@@ -16,13 +16,12 @@ import { mainFile, viewableImage } from "@/lib/version-info";
 
 playOneAtATime();
 
-/** Was im Durchgang zu hören ist: „Bisher“ (`compareVersion`), die aktuelle Version oder ein Kandidat des Laufs (Nummer). */
+/** What can be heard in the pass: "Before" (`compareVersion`), the current version or a run candidate (number). */
 export type PassVariant = "old" | "current" | number;
 
 /**
- * Was eine Variante zeigt, für die Viewer: eine Version des Assets aus `versionsQuery` oder ein Kandidat aus dem Set des
- * Laufs der aktuellen Version (dessen Dateien liegen unter der ID des Sets); `undefined`, solange sie lädt oder es sie nicht
- * gibt.
+ * What a variant shows, for the viewers: a version of the asset from `versionsQuery` or a candidate from the set of the
+ * current version's run (its files live under the set's ID); `undefined` while loading or if it does not exist.
  */
 function useVariantView(
   entry: CastEntry,
@@ -44,7 +43,7 @@ function useVariantView(
   return version ? { asset: asset(entry.assetId), version } : undefined;
 }
 
-/** Die Hauptdatei einer Variante mit Adresse (für den Ton); `undefined`, solange sie lädt oder es sie nicht gibt. */
+/** A variant's main file with URL (for audio); `undefined` while loading or if it does not exist. */
 function useVariantFile(entry: CastEntry, variant: PassVariant) {
   const view = useVariantView(entry, variant);
   const file = view && mainFile(view.version);
@@ -54,11 +53,11 @@ function useVariantFile(entry: CastEntry, variant: PassVariant) {
 }
 
 /**
- * Die große Wellenform des Durchgangs (ADR 0025: „Ton mit Wellenform, der sofort spielt“): ein Knopf über die volle Breite,
- * der die gewählte Variante abspielt oder anhält (`onToggle`), das Gespielte eingefärbt, dahinter ein unsichtbares
- * `<audio>` (`audio`). Jede Erhöhung von `playToken` spielt die Variante ab, auch wenn ihre Datei erst noch kommt; 0 spielt
- * nichts (ohne Geste auf der Seite verweigerte der Browser es ohnehin). Verweigert er es doch, bleibt der Knopf
- * „Abspielen“, ohne Meldung; lässt sich die Datei nicht laden, sagt es ein kurzer Hinweis unter dem Knopf.
+ * The pass's large waveform (ADR 0025: "audio with a waveform that plays immediately"): a full-width button that plays
+ * or pauses the selected variant (`onToggle`), the played part coloured, behind it an invisible `<audio>` (`audio`).
+ * Every increment of `playToken` plays the variant, even if its file is still on its way; 0 plays nothing (without a
+ * gesture on the page the browser would refuse anyway). If it refuses nonetheless, the button stays "Play" without a
+ * message; if the file cannot be loaded, a short hint below the button says so.
  */
 export function AudioStage({
   entry,
@@ -70,7 +69,7 @@ export function AudioStage({
 }: {
   entry: CastEntry;
   variant: PassVariant;
-  /** Name der Variante für den Knopf („Bisher · v2“, „#3“). */
+  /** The variant's name for the button ("Before · v2", "#3"). */
   variantLabel: string;
   playToken: number;
   audio: RefObject<HTMLAudioElement | null>;
@@ -90,13 +89,13 @@ export function AudioStage({
     [audio],
   );
   const url = target?.url;
-  // Die Datei, die sich nicht laden ließ (Fehler am `<audio>` oder ein Format, das der Browser nicht kann).
+  // The file that could not be loaded (error on the `<audio>` or a format the browser cannot play).
   const [failedUrl, setFailedUrl] = useState<string>();
   const failed = url !== undefined && failedUrl === url;
   useEffect(() => {
     if (playToken === 0 || !url || !element) return;
-    // Ohne Geste der Seite (`NotAllowedError`) oder wenn eine andere Wiedergabe dazwischenkommt (`AbortError`), lehnt der
-    // Browser ab: Der Knopf bleibt, ohne Meldung. Nur eine Datei, die er nicht abspielen kann, sagt der Hinweis.
+    // Without a gesture on the page (`NotAllowedError`) or when another playback interrupts (`AbortError`) the browser
+    // refuses: the button stays, without a message. The hint only reports a file it cannot play.
     element.play().catch((error: unknown) => {
       if (error instanceof DOMException && error.name === "NotSupportedError") setFailedUrl(url);
     });
@@ -116,14 +115,14 @@ export function AudioStage({
           title={label}
           onClick={onToggle}
           className={cn(
-            // Am Rechner so hoch, wie der Durchgang Platz lässt (`--stage-height`, `useStageFit`), zwischen 9 und 24 rem.
+            // On desktop as tall as the pass leaves room for (`--stage-height`, `useStageFit`), between 9 and 24 rem.
             STAGE_FIT,
             "grid h-28 w-full place-items-center text-muted-foreground transition-colors hover:bg-accent lg:h-[clamp(9rem,var(--stage-height,24rem),24rem)]",
             playing && "border-signal text-foreground",
           )}
         >
           {peaks ? (
-            // Ein Canvas dehnt sich mit `inset` nicht: Der Rahmen gibt die Größe vor.
+            // A canvas does not stretch with `inset`: the frame sets the size.
             <span className="absolute inset-4">
               <WaveformCanvas peaks={peaks} progress={progress} className="size-full" />
             </span>
@@ -140,8 +139,8 @@ export function AudioStage({
           {t("pass.loadFailed")}
         </p>
       )}
-      {/* Ohne `controls` unsichtbar; bedient wird über den Knopf und die Tasten. */}
-      {/* biome-ignore lint/a11y/useMediaCaption: Klänge aus Kiste haben keine Untertitel. */}
+      {/* Invisible without `controls`; operated via the button and the keys. */}
+      {/* biome-ignore lint/a11y/useMediaCaption: sounds in Kiste have no captions. */}
       <audio
         ref={attach}
         data-slot="pass-audio"
@@ -158,11 +157,10 @@ export function AudioStage({
 }
 
 /**
- * Die große Ansicht für Bild, 3D, Video, Text und alles Übrige (ADR 0025, Abschnitt 4, #353): der Viewer der Seite des
- * Assets für die gewählte Variante, also die aktuelle Version, „Bisher“ oder einen Kandidaten. Mit `slider` (ein Bild mit
- * „Bisher“) steht statt dessen der Schieberegler (F-13) mit „Bisher“ links und der aktuellen Version rechts, solange beide
- * Bilder sind, die der Browser zeigt; sonst „Bisher“ allein. Ein Video spielt nur, wenn man es startet (Leertaste oder sein
- * Player).
+ * The large view for image, 3D, video, text and everything else (ADR 0025, section 4): the asset page's viewer for the
+ * selected variant, i.e. the current version, "Before" or a candidate. With `slider` (an image with "Before") the slider
+ * (F-13) shows instead, with "Before" on the left and the current version on the right, as long as both are images the
+ * browser can display; otherwise "Before" alone. A video only plays when started (Space or its player).
  */
 export function ViewStage({
   entry,

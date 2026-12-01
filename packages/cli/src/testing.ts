@@ -1,4 +1,4 @@
-// Hilfen für Tests: eine `Runtime` mit Attrappen für Prozess und Netz, damit `run` ohne Kindprozess läuft.
+// Test helpers: a `Runtime` with fakes for process and network, so that `run` runs without a child process.
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { run } from "./run.ts";
 import { stateFilePath } from "./state.ts";
 
 export const SERVER = "http://kiste.test:3000";
-/** Sieht aus wie ein API-Token; die Tests prüfen, dass es nirgends ausgegeben wird. */
+/** Looks like an API token; the tests check that it is never printed. */
 export const TOKEN = "kiste_s3cr3t-T0ken_do-not-print";
 
 export const json = (body: unknown, status = 200) =>
@@ -23,7 +23,7 @@ export const ME_ADMIN = {
   isAdmin: true,
   scopes: ["read", "write", "comment"],
   allProjects: true,
-  projects: [{ id: "p1", slug: "space-boys", role: "project_admin" }],
+  projects: [{ id: "p1", slug: "moonbase", role: "project_admin" }],
   token: null,
 } satisfies Me;
 
@@ -34,7 +34,7 @@ export const ME_TOKEN = {
   scopes: ["read"],
   allProjects: false,
   projects: [
-    { id: "p1", slug: "space-boys", role: "editor" },
+    { id: "p1", slug: "moonbase", role: "editor" },
     { id: "p2", slug: "moon", role: "editor" },
   ],
   token: { id: "t1", name: "ci", prefix: "kiste_AbCd", expiresAt: null },
@@ -43,7 +43,7 @@ export const ME_TOKEN = {
 export type Seen = { method: string; url: string; authorization: string | null };
 type Handler = (request: Request) => Response | Promise<Response>;
 
-/** `fetch`, das Anfragen nach `<METHODE> <Pfad>` an Handler verteilt und sie in `seen` aufzeichnet. */
+/** A `fetch` that dispatches requests by `<METHOD> <path>` to handlers and records them in `seen`. */
 export function stubFetch(routes: Record<string, Handler>) {
   const seen: Seen[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -59,13 +59,13 @@ export function stubFetch(routes: Record<string, Handler>) {
   return { fetch, seen };
 }
 
-/** Ein Server, der `/health` und `/auth/me` beantwortet (Standard: Version 0.0.0, Admin-Token). */
+/** A server that answers `/health` and `/auth/me` (default: version 0.0.0, admin token). */
 export function stubServer(options: { version?: string; me?: unknown; validToken?: string } = {}) {
   return stubFetch({
     "GET /api/v1/health": () => json({ status: "ok", version: options.version ?? "0.0.0" }),
     "GET /api/v1/auth/me": (request) =>
       options.validToken && request.headers.get("authorization") !== `Bearer ${options.validToken}`
-        ? json({ error: { code: "unauthorized", message: "Nicht angemeldet" } }, 401)
+        ? json({ error: { code: "unauthorized", message: "Not logged in" } }, 401)
         : json(options.me ?? ME_ADMIN),
   });
 }
@@ -75,11 +75,11 @@ export const sha256Of = (bytes: Uint8Array | string) =>
 
 export const ASSET = {
   id: "a1",
-  ref: "space/anker",
+  ref: "space/anchor",
   projectId: "p1",
   projectSlug: "space",
-  slug: "anker",
-  name: "Anker",
+  slug: "anchor",
+  name: "Anchor",
   description: "",
   kind: "asset",
   type: "model",
@@ -95,7 +95,7 @@ export const ASSET = {
   archivedAt: null,
   createdAt: "2026-10-19T10:00:00.000Z",
   updatedAt: "2026-10-19T11:30:00.000Z",
-  url: `${SERVER}/p/space/a/anker`,
+  url: `${SERVER}/p/space/a/anchor`,
 } satisfies Asset;
 
 export const VERSION = {
@@ -111,8 +111,8 @@ export const VERSION = {
   createdAt: "2026-10-19T11:30:00.000Z",
   files: [
     {
-      path: "anker.glb",
-      sha256: sha256Of("anker"),
+      path: "anchor.glb",
+      sha256: sha256Of("anchor"),
       role: "main",
       size: 5,
       mime: "model/gltf-binary",
@@ -129,10 +129,10 @@ export type Recorded = {
 };
 
 /**
- * Wie `stubFetch`, nur dass die Handler die Anfrage samt Body bekommen und alle Anfragen (mit Body) in `requests`
- * stehen. Ein Handler, der nichts liefert, antwortet mit 404. Der Schlüssel `<METHODE> <Pfad>/*` gilt für alles, was
- * unter dem Pfad liegt (ein Teil mehr), wenn es keinen genaueren gibt. Wie das echte `fetch` sendet eine Anfrage mit
- * abgebrochenem Signal nichts und endet eine laufende, sobald ihr Signal abbricht, auch wenn der Handler nie antwortet.
+ * Like `stubFetch`, except that the handlers get the request including its body and all requests (with body) are in
+ * `requests`. A handler that returns nothing answers 404. The key `<METHOD> <path>/*` applies to everything below the
+ * path (one more segment) if there is no more specific one. Like the real `fetch`, a request with an aborted signal
+ * sends nothing, and a running one ends as soon as its signal aborts, even if the handler never answers.
  */
 export function recordingFetch(
   routes: Record<string, (request: Recorded) => Response | Promise<Response>>,
@@ -157,7 +157,7 @@ export function recordingFetch(
     const answer = Promise.resolve(
       handler ? handler(recorded) : json({ error: { code: "not_found", message: "x" } }, 404),
     );
-    // Hat der Handler selbst abgebrochen (Strg+C mitten in der Anfrage), kommt kein „abort“-Ereignis mehr.
+    // If the handler aborted itself (Ctrl+C in the middle of the request), no "abort" event follows.
     if (signal.aborted) throw signal.reason;
     return Promise.race([
       answer,
@@ -170,13 +170,13 @@ export function recordingFetch(
 }
 
 const TUS_API = "/api/v1";
-/** Der Hash, den die Attrappe `tusRoutes` für jeden fertigen tus-Upload meldet. */
+/** The hash the fake `tusRoutes` reports for every finished tus upload. */
 export const TUS_BLOB_SHA = "b".repeat(64);
 
 /**
- * Die Routen eines tus-Servers im Speicher (`POST/HEAD/PATCH /uploads`, dazu `PUT /blobs` für kleine Dateien), für
- * `recordingFetch`. `hooks` greifen nach dem n-ten angenommenen Abschnitt, lassen HEAD und PATCH wie bei abgerissener
- * Leitung scheitern (`down`) oder HEAD mit einem Status antworten (`headStatus`, der Server lehnt die Adresse ab).
+ * The routes of an in-memory tus server (`POST/HEAD/PATCH /uploads`, plus `PUT /blobs` for small files), for
+ * `recordingFetch`. `hooks` run after the n-th accepted chunk, make HEAD and PATCH fail as on a dropped connection
+ * (`down`) or make HEAD answer with a status (`headStatus`, the server rejects the URL).
  */
 export function tusRoutes() {
   const uploads = new Map<string, { offset: number; length: number }>();
@@ -197,10 +197,10 @@ export function tusRoutes() {
     [`HEAD ${TUS_API}/uploads/*`]: (r) => {
       if (hooks.down) throw new TypeError("fetch failed");
       if (hooks.headStatus) {
-        return json({ error: { code: "forbidden", message: "Nein" } }, hooks.headStatus);
+        return json({ error: { code: "forbidden", message: "No" } }, hooks.headStatus);
       }
       const upload = uploads.get(idOf(r));
-      if (!upload) return json({ error: { code: "not_found", message: "weg" } }, 404);
+      if (!upload) return json({ error: { code: "not_found", message: "gone" } }, 404);
       return new Response(null, {
         headers: { "upload-offset": String(upload.offset), "upload-length": String(upload.length) },
       });
@@ -208,7 +208,7 @@ export function tusRoutes() {
     [`PATCH ${TUS_API}/uploads/*`]: (r) => {
       if (hooks.down) throw new TypeError("fetch failed");
       const upload = uploads.get(idOf(r));
-      if (!upload) return json({ error: { code: "not_found", message: "weg" } }, 404);
+      if (!upload) return json({ error: { code: "not_found", message: "gone" } }, 404);
       if (Number(r.headers.get("upload-offset")) !== upload.offset)
         return new Response(null, { status: 409 });
       upload.offset += r.body.length;
@@ -228,8 +228,8 @@ export function tusRoutes() {
 }
 
 /**
- * Führt `run` aus, ohne die Wartezeiten zwischen Wiederholungen (bis zu einer Minute) abzuwarten: Die Zeit läuft nur
- * so schnell, wie `run` sie braucht. Echte Ein- und Ausgabe (Dateien) läuft normal weiter.
+ * Runs `run` without waiting for the delays between retries (up to a minute): time only passes as fast as `run` needs
+ * it. Real I/O (files) runs normally.
  */
 export async function withFakeTime<T>(run: () => Promise<T>): Promise<T> {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
@@ -238,8 +238,8 @@ export async function withFakeTime<T>(run: () => Promise<T>): Promise<T> {
     const result = run().finally(() => {
       done = true;
     });
-    // Begrenzt nach echter Zeit (die Uhr `Date` läuft weiter), damit ein hängender Lauf den Test nicht endlos im
-    // Hintergrund weiterdrehen lässt; eine Zahl von Schritten reichte nicht, denn Dateizugriffe brauchen echte Zeit.
+    // Limited by real time (the `Date` clock keeps running), so that a hanging run does not keep spinning in the
+    // background forever; a number of steps was not enough, because file access takes real time.
     const giveUp = Date.now() + 120_000;
     while (!done && Date.now() < giveUp) await vi.advanceTimersByTimeAsync(1000);
     return await result;
@@ -248,7 +248,7 @@ export async function withFakeTime<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Leeres Verzeichnis, das nach dem Test verschwindet. */
+/** An empty directory that disappears after the test. */
 export function tempDir() {
   const dir = mkdtempSync(join(tmpdir(), "kiste-cli-test-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
@@ -256,29 +256,29 @@ export function tempDir() {
 }
 
 type TestOptions = {
-  /** Konfigurationsverzeichnis (`XDG_CONFIG_HOME`); Standard: ein neues leeres, zum Teilen zwischen Aufrufen. */
+  /** Config directory (`XDG_CONFIG_HOME`); default: a new empty one, to share between calls. */
   dir?: string;
   env?: Record<string, string | undefined>;
   fetch?: typeof globalThis.fetch;
-  /** Inhalt von stdin; nicht-interaktiv, `""` wie ein geschlossenes stdin. */
+  /** Content of stdin; non-interactive, `""` like a closed stdin. */
   stdin?: string;
   homedir?: string | undefined;
-  /** Bricht laufende Anfragen ab, wie Strg+C. */
+  /** Cancels running requests, like Ctrl+C. */
   signal?: AbortSignal;
 };
 
 /**
- * Umgebung, in der die Anmeldung unter `<dir>/kiste/config.json` liegt: `XDG_CONFIG_HOME` gilt unter Linux und macOS,
- * `APPDATA` unter Windows (`configFilePath`).
+ * An environment in which the login is stored under `<dir>/kiste/config.json`: `XDG_CONFIG_HOME` applies on Linux and
+ * macOS, `APPDATA` on Windows (`configFilePath`).
  */
 export const configHome = (dir: string) => ({ XDG_CONFIG_HOME: dir, APPDATA: dir });
 
-/** Führt `kiste <argv>` mit Attrappen aus. */
+/** Runs `kiste <argv>` with fakes. */
 export async function kiste(argv: string[], options: TestOptions = {}) {
   const dir = options.dir ?? tempDir();
   const stdout: string[] = [];
   const stderr: string[] = [];
-  /** Zeilen auf stderr (`stderr: <Zeile>`) und Anfragen (`<METHODE> <Pfad>`) in der Reihenfolge, in der sie geschehen. */
+  /** Lines on stderr (`stderr: <line>`) and requests (`<METHOD> <path>`) in the order in which they happen. */
   const timeline: string[] = [];
   const fetch = options.fetch ?? stubServer().fetch;
   const rt: Runtime = {
@@ -292,7 +292,7 @@ export async function kiste(argv: string[], options: TestOptions = {}) {
       },
     },
     fetch: (input, init) => {
-      // Ohne neues `Request`: Das nähme einen Body als Stream an sich.
+      // Without a new `Request`: it would take over a body stream.
       const method = init?.method ?? (input instanceof Request ? input.method : "GET");
       const url = input instanceof Request ? input.url : String(input);
       timeline.push(`${method.toUpperCase()} ${new URL(url).pathname}`);
@@ -310,7 +310,7 @@ export async function kiste(argv: string[], options: TestOptions = {}) {
     stderr: stderr.join(""),
     timeline,
     configFile: join(dir, "kiste", "config.json"),
-    /** Die Datei mit dem Stand angefangener Uploads (siehe `state.ts`); liegt unter `dir`, nie im echten Zuhause. */
+    /** The file with the state of started uploads (see `state.ts`); lies under `dir`, never in the real home. */
     stateFile: stateFilePath(rt.env, rt.platform, rt.homedir),
   };
 }

@@ -1,5 +1,5 @@
-// Einladungen (F-71, ADR 0017): nur der Hash in der Datenbank, Einmaligkeit unter Parallelität, Ablauf, Widerruf,
-// Rollback und die Reihenfolge billig vor teuer.
+// Invitations (F-71, ADR 0017): only the hash in the database, single use under concurrency, expiry, revocation,
+// rollback and the order cheap before expensive.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,14 +33,14 @@ import {
   verifyPassword,
 } from "./index.ts";
 
-// Zähler um `hash`: Die Originalfunktion läuft weiter, gezählt wird jeder Aufruf.
+// Counter around `hash`: the original function keeps running, every call is counted.
 vi.mock("@node-rs/argon2", async (original) => {
   const actual = await original<typeof import("@node-rs/argon2")>();
   return { ...actual, hash: vi.fn(actual.hash) };
 });
 const hashCalls = () => vi.mocked(hash).mock.calls.length;
 
-const PASSWORD = "ein-langes-passwort-123";
+const PASSWORD = "a-long-password-123";
 const DAY = 24 * 60 * 60 * 1000;
 
 let db: Db;
@@ -48,7 +48,7 @@ let admin: ReturnType<typeof addHuman>;
 
 beforeEach(() => {
   db = openDb(join(mkdtempSync(join(tmpdir(), "kiste-links-")), "data"));
-  admin = addHuman(db, "rainer", { isAdmin: true });
+  admin = addHuman(db, "alex", { isAdmin: true });
   vi.mocked(hash).mockClear();
 });
 
@@ -69,8 +69,8 @@ const failure = async (p: Promise<unknown> | (() => unknown)) => {
   return "ok";
 };
 
-test("in der Datenbank liegt nur der SHA-256; das Token ist inv_ plus 43 Zeichen base64url", () => {
-  const { token, invitation } = invite({ createdBy: admin.id, note: "für Anna" });
+test("only the SHA-256 is in the database; the token is inv_ plus 43 characters base64url", () => {
+  const { token, invitation } = invite({ createdBy: admin.id, note: "for Anna" });
   expect(token).toMatch(/^inv_[A-Za-z0-9_-]{43}$/);
   const stored = row(invitation.id);
   expect(stored.token_sha256).toBe(hashSecret(token));
@@ -79,8 +79,8 @@ test("in der Datenbank liegt nur der SHA-256; das Token ist inv_ plus 43 Zeichen
   expect(JSON.stringify(invitation)).not.toContain(hashSecret(token));
 });
 
-describe("Einmaligkeit", () => {
-  test("zwei gleichzeitige Annahmen desselben Links: genau eine gelingt, ohne weitere Sperre", async () => {
+describe("Single use", () => {
+  test("two simultaneous acceptances of the same link: exactly one succeeds, without a further lock", async () => {
     const { token, invitation } = invite();
     const before = userCount();
     const results = await Promise.allSettled([
@@ -97,7 +97,7 @@ describe("Einmaligkeit", () => {
     expect(row(invitation.id).used_by).toBe(winner.id);
   });
 
-  test("ein benutzter Link löst kein zweites Mal ein", async () => {
+  test("a used link does not redeem a second time", async () => {
     const { token } = invite();
     await redeem(token);
     expect(await failure(redeem(token, { handle: "bert" }))).toBe("link_invalid");
@@ -105,8 +105,8 @@ describe("Einmaligkeit", () => {
   });
 });
 
-describe("Ablauf", () => {
-  test("bei now = expires_at abgelaufen, eine Millisekunde früher gültig", async () => {
+describe("Expiry", () => {
+  test("expired at now = expires_at, valid one millisecond earlier", async () => {
     const now = new Date("2026-10-21T10:00:00Z");
     const { token, invitation } = invite({ createdBy: null, expiresInDays: 1 }, now);
     const expiresAt = invitation.expiresAt.getTime();
@@ -119,11 +119,11 @@ describe("Ablauf", () => {
     expect(await failure(redeem(token, {}, new Date(expiresAt - 1)))).toBe("ok");
   });
 
-  test("läuft er zwischen Nachschlagen und Claim ab, bleibt used_at leer (der Claim prüft den Ablauf)", async () => {
+  test("if it expires between lookup and claim, used_at stays empty (the claim checks the expiry)", async () => {
     const { token, invitation } = invite();
     lookupAccountLink(db, token);
     const pending = redeem(token);
-    // Während Argon2 läuft: Ablauf in die Vergangenheit.
+    // While Argon2 runs: expiry into the past.
     db.$client
       .prepare("UPDATE account_links SET expires_at = ? WHERE id = ?")
       .run(Date.now() - 1000, invitation.id);
@@ -133,8 +133,8 @@ describe("Ablauf", () => {
   });
 });
 
-describe("Widerruf", () => {
-  test("zwischen Nachschlagen und Claim widerrufen: die Annahme scheitert", async () => {
+describe("Revocation", () => {
+  test("revoked between lookup and claim: the acceptance fails", async () => {
     const { token, invitation } = invite();
     lookupAccountLink(db, token);
     const pending = redeem(token);
@@ -144,7 +144,7 @@ describe("Widerruf", () => {
     expect(await failure(() => lookupAccountLink(db, token))).toBe("link_invalid");
   });
 
-  test("idempotent; ein benutzter Link bleibt benutzt; unbekannte ID und Reset-Zeile sind not_found", async () => {
+  test("idempotent; a used link stays used; unknown ID and reset row are not_found", async () => {
     const { invitation } = invite();
     const first = revokeInvitation(db, invitation.id, new Date("2026-10-21T10:00:00Z"));
     const second = revokeInvitation(db, invitation.id, new Date("2026-10-22T10:00:00Z"));
@@ -162,7 +162,7 @@ describe("Widerruf", () => {
   });
 });
 
-/** Eine Reset-Zeile direkt in der Datenbank (der Zweig kommt mit #201); liefert die ID, `token` das Token. */
+/** A reset row directly in the database; returns the ID, `token` the token. */
 function insertReset(token = "rst_x") {
   const id = newId();
   db.$client
@@ -174,7 +174,7 @@ function insertReset(token = "rst_x") {
 }
 
 describe("Rollback", () => {
-  test("zwei Links, derselbe Handle parallel: einer gelingt, der andere endet mit handle_taken und bleibt gültig", async () => {
+  test("two links, the same handle in parallel: one succeeds, the other ends with handle_taken and stays valid", async () => {
     const a = invite();
     const b = invite();
     const results = await Promise.allSettled([
@@ -189,15 +189,15 @@ describe("Rollback", () => {
     expect(await failure(redeem(loser.token, { handle: "bert" }))).toBe("ok");
   });
 
-  test("scheitert die Mitgliedschaft nach dem Claim, rollt alles zurück und der Link bleibt gültig", async () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("if the membership fails after the claim, everything rolls back and the link stays valid", async () => {
+    const project = createProject(db, { name: "Moonbase" });
     const { token, invitation } = invite({
       createdBy: null,
       memberships: [{ project: project.id, role: "editor" }],
     });
     db.$client.exec(`CREATE TRIGGER fail_member BEFORE INSERT ON project_members
-      BEGIN SELECT RAISE(ABORT, 'kaputt'); END`);
-    await expect(redeem(token)).rejects.toThrow("kaputt");
+      BEGIN SELECT RAISE(ABORT, 'broken'); END`);
+    await expect(redeem(token)).rejects.toThrow("broken");
     expect(userCount()).toBe(1);
     expect(row(invitation.id).used_at).toBeNull();
     db.$client.exec("DROP TRIGGER fail_member");
@@ -206,7 +206,7 @@ describe("Rollback", () => {
   });
 });
 
-test("billig vor teuer: ungültige Eingaben rufen Argon2 nie auf, die gültige Annahme genau einmal", async () => {
+test("cheap before expensive: invalid input never calls Argon2, the valid acceptance exactly once", async () => {
   const valid = invite();
   const used = invite();
   await redeem(used.token, { handle: "used" });
@@ -216,13 +216,13 @@ test("billig vor teuer: ungültige Eingaben rufen Argon2 nie auf, die gültige A
   vi.mocked(hash).mockClear();
 
   const cases: [string, Promise<unknown>][] = [
-    ["link_invalid", redeem("inv_unbekannt")],
+    ["link_invalid", redeem("inv_unknown")],
     ["link_invalid", redeem(used.token)],
     ["link_invalid", redeem(expired.token)],
     ["link_invalid", redeem(revoked.token)],
-    ["handle_taken", redeem(valid.token, { handle: "rainer" })],
+    ["handle_taken", redeem(valid.token, { handle: "alex" })],
     ["handle_reserved", redeem(valid.token, { handle: "admin" })],
-    ["password_too_short", redeem(valid.token, { password: "elf-zeichen" })],
+    ["password_too_short", redeem(valid.token, { password: "eleven-char" })],
     ["invalid", redeem(valid.token, { handle: undefined })],
     ["invalid", redeem(valid.token, { name: undefined })],
     ["invalid", redeem(valid.token, { name: "  " })],
@@ -234,8 +234,8 @@ test("billig vor teuer: ungültige Eingaben rufen Argon2 nie auf, die gültige A
   expect(hashCalls()).toBe(1);
 });
 
-describe("Ausstellen", () => {
-  test("vor dem Setup: setup_required, nichts angelegt; Annahme ohne Menschen: link_invalid", async () => {
+describe("Issuing", () => {
+  test("before setup: setup_required, nothing created; acceptance without humans: link_invalid", async () => {
     const fresh = openDb(join(mkdtempSync(join(tmpdir(), "kiste-links-")), "data"));
     expect(await failure(() => createInvitation(fresh, { createdBy: null }))).toBe(
       "setup_required",
@@ -243,7 +243,7 @@ describe("Ausstellen", () => {
     const count = () =>
       (fresh.$client.prepare("SELECT count(*) AS n FROM account_links").get() as { n: number }).n;
     expect(count()).toBe(0);
-    const token = "inv_direkt";
+    const token = "inv_direct";
     fresh.$client
       .prepare(
         "INSERT INTO account_links (id, kind, token_sha256, expires_at, created_at) VALUES (?, 'invite', ?, ?, ?)",
@@ -259,9 +259,9 @@ describe("Ausstellen", () => {
     ).toBe(0);
   });
 
-  test("Mitgliedschaften per ID und Slug, archiviert zählt; sie entstehen mit dem Konto", async () => {
-    const a = createProject(db, { name: "Space Boys" });
-    const b = createProject(db, { name: "Archiv" });
+  test("memberships by ID and slug, archived counts; they are created with the account", async () => {
+    const a = createProject(db, { name: "Moonbase" });
+    const b = createProject(db, { name: "Archive" });
     setProjectArchived(db, b.id, true);
     const { token, invitation } = invite({
       createdBy: admin.id,
@@ -279,8 +279,8 @@ describe("Ausstellen", () => {
     expect(listMembers(db, b.id).map((m) => [m.user.id, m.role])).toEqual([[user.id, "viewer"]]);
   });
 
-  test("doppeltes oder unbekanntes Projekt, falsche Rolle, Laufzeit oder zu lange Notiz: invalid", async () => {
-    const a = createProject(db, { name: "Space Boys" });
+  test("duplicate or unknown project, wrong role, lifetime or note too long: invalid", async () => {
+    const a = createProject(db, { name: "Moonbase" });
     for (const input of [
       {
         memberships: [
@@ -288,7 +288,7 @@ describe("Ausstellen", () => {
           { project: a.slug, role: "viewer" as const },
         ],
       },
-      { memberships: [{ project: "unbekannt", role: "editor" as const }] },
+      { memberships: [{ project: "unknown", role: "editor" as const }] },
       { memberships: [{ project: a.id, role: "owner" as "editor" }] },
       {
         memberships: Array.from({ length: 101 }, () => ({
@@ -304,10 +304,10 @@ describe("Ausstellen", () => {
     expect(listInvitations(db)).toEqual([]);
   });
 
-  test("Ausstellen löscht Zeilen, die vor mehr als 30 Tagen abgelaufen sind, und lässt jüngere und offene stehen", () => {
+  test("issuing deletes rows that expired more than 30 days ago and leaves younger and open ones", () => {
     const now = new Date("2026-10-21T10:00:00Z");
     const at = (daysAgo: number) => new Date(now.getTime() - daysAgo * DAY);
-    // Laufzeit 1 Tag: abgelaufen vor 31 bzw. 29 Tagen.
+    // Lifetime 1 day: expired 31 and 29 days ago.
     const old = invite({ createdBy: null, expiresInDays: 1 }, at(32)).invitation;
     const recent = invite({ createdBy: null, expiresInDays: 1 }, at(30)).invitation;
     const open = invite({ createdBy: null }, at(1)).invitation;
@@ -318,7 +318,7 @@ describe("Ausstellen", () => {
     expect(ids).toContain(open.id);
   });
 
-  test("die Liste: neueste zuerst, Status in allen vier Zuständen, Aussteller und Benutzer", async () => {
+  test("the list: newest first, status in all four states, issuer and user", async () => {
     const used = invite({ createdBy: admin.id });
     const { user } = await redeem(used.token);
     const revoked = invite();
@@ -333,32 +333,32 @@ describe("Ausstellen", () => {
       [used.invitation.id, "used"],
     ]);
     const first = list[3];
-    expect(first?.createdBy).toMatchObject({ id: admin.id, handle: "rainer" });
+    expect(first?.createdBy).toMatchObject({ id: admin.id, handle: "alex" });
     expect(first?.usedBy).toMatchObject({ id: user.id, handle: "anna", kind: "human" });
     expect(list[0]?.createdBy).toBeNull();
   });
 });
 
-describe("Nachschlagen und Annahme", () => {
-  test("lookup nennt Art, Ablauf, Namensvorschlag und Aussteller und verbraucht nichts", () => {
+describe("Lookup and acceptance", () => {
+  test("lookup names kind, expiry, name suggestion and issuer and consumes nothing", () => {
     const { token, invitation } = invite({
       createdBy: admin.id,
-      note: "geheim",
-      suggestedName: "Anna Beispiel",
+      note: "secret",
+      suggestedName: "Anna Example",
     });
     for (let i = 0; i < 3; i++) {
       expect(lookupAccountLink(db, token)).toEqual({
         kind: "invite",
         expiresAt: invitation.expiresAt,
-        suggestedName: "Anna Beispiel",
-        invitedBy: { handle: "rainer", name: "rainer" },
+        suggestedName: "Anna Example",
+        invitedBy: { handle: "alex", name: "alex" },
       });
     }
     expect(row(invitation.id).used_at).toBeNull();
     expect(lookupAccountLink(db, invite().token)).toMatchObject({ invitedBy: null });
   });
 
-  test("der neue Benutzer ist Mensch, nie Admin, mit Passwort-Hash", async () => {
+  test("the new user is a human, never admin, with a password hash", async () => {
     const { kind, user } = await redeem(invite().token, { handle: "anna", name: " Anna " });
     expect(kind).toBe("invite");
     expect(user).toMatchObject({ handle: "anna", name: "Anna", kind: "human", isAdmin: false });
@@ -369,7 +369,7 @@ describe("Nachschlagen und Annahme", () => {
   });
 });
 
-describe("Passwort-Reset (#201)", () => {
+describe("Password reset", () => {
   const issue = (input: Partial<PasswordResetInput> = {}, now?: Date) =>
     createPasswordReset(db, { userId: anna.id, createdBy: admin.id, ...input }, now);
   const reset = (token: string, input: Partial<RedeemInput> = {}, now?: Date) =>
@@ -379,11 +379,11 @@ describe("Passwort-Reset (#201)", () => {
     anna = addHuman(db, "anna", { name: "Anna" });
     db.$client
       .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
-      .run(await hash("acht-zei"), anna.id);
+      .run(await hash("eight-ch"), anna.id);
     vi.mocked(hash).mockClear();
   });
 
-  test("Token rst_ plus 43 Zeichen, nur der SHA-256 gespeichert, Laufzeit Standard 24 Stunden", () => {
+  test("token rst_ plus 43 characters, only the SHA-256 stored, lifetime default 24 hours", () => {
     const now = new Date("2026-10-21T10:00:00Z");
     const created = issue({}, now);
     expect(created.token).toMatch(/^rst_[A-Za-z0-9_-]{43}$/);
@@ -402,7 +402,7 @@ describe("Passwort-Reset (#201)", () => {
     );
   });
 
-  test("Agent, Unbekannte, deaktiviertes Konto und falsche Laufzeit", async () => {
+  test("agent, unknown ones, disabled account and wrong lifetime", async () => {
     const bot = addHuman(db, "bot", { kind: "agent" });
     const zora = addHuman(db, "zora", { disabled: true });
     expect(await failure(() => issue({ userId: bot.id }))).toBe("not_found");
@@ -414,7 +414,7 @@ describe("Passwort-Reset (#201)", () => {
     expect(db.$client.prepare("SELECT count(*) AS n FROM account_links").get()).toEqual({ n: 0 });
   });
 
-  test("ein zweiter Link widerruft den ersten; höchstens einer offen, listAccounts zeigt ihn", async () => {
+  test("a second link revokes the first; at most one open, listAccounts shows it", async () => {
     const first = issue();
     expect(first.supersededLinks).toBe(0);
     const second = issue();
@@ -432,18 +432,18 @@ describe("Passwort-Reset (#201)", () => {
       expiresAt: second.expiresAt,
     });
     expect(accounts.find((a) => a.id === admin.id)?.resetLink).toBeNull();
-    // Abgelaufen oder benutzt: kein offener Link mehr.
+    // Expired or used: no open link anymore.
     expect(getHuman(db, anna.id, second.expiresAt).resetLink).toBeNull();
     await reset(second.token);
     expect(getHuman(db, anna.id).resetLink).toBeNull();
   });
 
-  test("revokeTokens widerruft beim Ausstellen alle nicht widerrufenen Tokens und zählt nur diese", () => {
+  test("revokeTokens revokes all non-revoked tokens on issuing and counts only those", () => {
     const a = createApiToken(db, { userId: anna.id, name: "a", scopes: ["read"] });
     const b = createApiToken(db, { userId: anna.id, name: "b", scopes: ["read"] });
     const old = createApiToken(db, { userId: anna.id, name: "alt", scopes: ["read"] });
     revokeApiToken(db, anna.id, old.apiToken.id);
-    const foreign = createApiToken(db, { userId: admin.id, name: "rainer", scopes: ["read"] });
+    const foreign = createApiToken(db, { userId: admin.id, name: "alex", scopes: ["read"] });
 
     expect(issue().revokedTokens).toBe(0);
     expect(verifyApiToken(db, a.token)).toBeDefined();
@@ -453,7 +453,7 @@ describe("Passwort-Reset (#201)", () => {
     expect(verifyApiToken(db, foreign.token)?.user.id).toBe(admin.id);
   });
 
-  test("lookup meldet Art, Ablauf und Konto, nie den Aussteller", () => {
+  test("lookup reports kind, expiry and account, never the issuer", () => {
     const created = issue();
     expect(lookupAccountLink(db, created.token)).toEqual({
       kind: "reset",
@@ -463,7 +463,7 @@ describe("Passwort-Reset (#201)", () => {
     expect(row(created.id).used_at).toBeNull();
   });
 
-  test("redeem setzt das Passwort, beendet alle Sessions des Kontos und keine fremde", async () => {
+  test("redeem sets the password, ends all sessions of the account and none of others", async () => {
     const created = issue();
     const own = [createSession(db, anna.id), createSession(db, anna.id)];
     const foreign = createSession(db, admin.id);
@@ -475,19 +475,19 @@ describe("Passwort-Reset (#201)", () => {
     });
     for (const s of own) expect(getSession(db, s)).toBeUndefined();
     expect(getSession(db, foreign)).toBeDefined();
-    expect(await verifyPassword(db, "anna", "acht-zei")).toBeUndefined();
+    expect(await verifyPassword(db, "anna", "eight-ch")).toBeUndefined();
     expect(await verifyPassword(db, "anna", PASSWORD)).toMatchObject({ id: anna.id });
     expect(row(created.id)).toMatchObject({ used_by: anna.id });
     expect(await failure(reset(created.token))).toBe("link_invalid");
   });
 
-  test("billig vor teuer: handle oder name im Body invalid, ungültiges Token link_invalid, beides ohne Argon2", async () => {
+  test("cheap before expensive: handle or name in the body invalid, invalid token link_invalid, both without Argon2", async () => {
     const created = issue();
     const cases: [string, Promise<unknown>][] = [
-      ["link_invalid", reset("rst_unbekannt", { handle: "anna" })],
+      ["link_invalid", reset("rst_unknown", { handle: "anna" })],
       ["invalid", reset(created.token, { handle: "anna" })],
       ["invalid", reset(created.token, { name: "Anna" })],
-      ["password_too_short", reset(created.token, { password: "elf-zeichen" })],
+      ["password_too_short", reset(created.token, { password: "eleven-char" })],
     ];
     for (const [reason, pending] of cases) expect(await failure(pending)).toBe(reason);
     expect(hashCalls()).toBe(0);
@@ -496,7 +496,7 @@ describe("Passwort-Reset (#201)", () => {
     expect(hashCalls()).toBe(1);
   });
 
-  test("Deaktivieren widerruft den offenen Link, Aktivieren belebt ihn nicht", async () => {
+  test("disabling revokes the open link, enabling does not revive it", async () => {
     const created = issue();
     setUserDisabled(db, anna.id, "human", true);
     expect(row(created.id).revoked_at).not.toBeNull();
@@ -505,7 +505,7 @@ describe("Passwort-Reset (#201)", () => {
     expect(await failure(reset(created.token))).toBe("link_invalid");
   });
 
-  test("direkt in der Datenbank deaktiviert: lookup und redeem link_invalid, auch zwischen Nachschlagen und Claim", async () => {
+  test("disabled directly in the database: lookup and redeem link_invalid, also between lookup and claim", async () => {
     const created = issue();
     lookupAccountLink(db, created.token);
     const pending = reset(created.token);
@@ -516,18 +516,18 @@ describe("Passwort-Reset (#201)", () => {
     expect(await verifyPassword(db, "anna", PASSWORD)).toBeUndefined();
   });
 
-  test("zwei gleichzeitige Einlösungen: genau eine gelingt", async () => {
+  test("two simultaneous redemptions: exactly one succeeds", async () => {
     const created = issue();
     const results = await Promise.allSettled([
       reset(created.token),
-      reset(created.token, { password: "ein-anderes-passwort" }),
+      reset(created.token, { password: "another-password" }),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const lost = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
     expect(lost.reason.reason).toBe("link_invalid");
   });
 
-  test("Ablaufgrenze: bei now = expires_at abgelaufen, eine Millisekunde früher gültig", async () => {
+  test("expiry boundary: expired at now = expires_at, valid one millisecond earlier", async () => {
     const now = new Date("2026-10-21T10:00:00Z");
     const created = issue({ expiresInHours: 1 }, now);
     const at = created.expiresAt.getTime();
@@ -538,20 +538,20 @@ describe("Passwort-Reset (#201)", () => {
     expect(await failure(reset(created.token, {}, new Date(at - 1)))).toBe("ok");
   });
 
-  test("scheitert etwas nach dem Claim, rollt alles zurück und der Link bleibt gültig", async () => {
+  test("if something fails after the claim, everything rolls back and the link stays valid", async () => {
     const created = issue();
     const session = createSession(db, anna.id);
     db.$client.exec(`CREATE TRIGGER fail_reset BEFORE DELETE ON sessions
-      BEGIN SELECT RAISE(ABORT, 'kaputt'); END`);
-    await expect(reset(created.token)).rejects.toThrow("kaputt");
+      BEGIN SELECT RAISE(ABORT, 'broken'); END`);
+    await expect(reset(created.token)).rejects.toThrow("broken");
     db.$client.exec("DROP TRIGGER fail_reset");
     expect(row(created.id).used_at).toBeNull();
     expect(getSession(db, session)).toBeDefined();
-    expect(await verifyPassword(db, "anna", "acht-zei")).toMatchObject({ id: anna.id });
+    expect(await verifyPassword(db, "anna", "eight-ch")).toMatchObject({ id: anna.id });
     expect(await failure(reset(created.token))).toBe("ok");
   });
 
-  test("Ausstellen räumt lange abgelaufene Links weg, auch Einladungen", () => {
+  test("issuing clears long-expired links, invitations too", () => {
     const now = new Date("2026-10-21T10:00:00Z");
     const old = invite({ createdBy: null, expiresInDays: 1 }, new Date(now.getTime() - 32 * DAY));
     const oldReset = issue({ expiresInHours: 1 }, new Date(now.getTime() - 32 * DAY));
@@ -564,7 +564,7 @@ describe("Passwort-Reset (#201)", () => {
   });
 });
 
-test("die CHECK-Bedingung: reset ohne user_id und invite mit user_id scheitern an der Datenbank", () => {
+test("the CHECK constraint: reset without user_id and invite with user_id fail in the database", () => {
   const insert = (kind: string, userId: string | null) =>
     db.$client
       .prepare(

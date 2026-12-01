@@ -4,16 +4,16 @@ import { apiAs, inviteMember } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
-// Die Verwaltungsseiten am Handy (F-110, ADR 0012, #203), hochkant und quer, jeweils mit `expectPhoneFit`: das geöffnete
-// Benutzermenü, die Benutzer samt Rückfragen, die Konto-Seite, „Meine Tokens“ (Liste und Formular) und die Agenten mit den
-// Reitern der Verwaltung. Die erste Messung (vor #203) fand nur die Einträge des Benutzermenüs mit 28 px Höhe.
+// The administration pages on the phone (F-110, ADR 0012), portrait and landscape, each with `expectPhoneFit`: the open
+// user menu, the users with their confirmations, the account page, "My tokens" (list and form) and the agents with the
+// administration tabs.
 
 const SIZES = [
   { width: 390, height: 844 },
   { width: 844, height: 390 },
 ];
 
-/** Öffnet die Schublade und darin das Benutzermenü. */
+/** Opens the drawer and the user menu inside it. */
 async function openUserMenu(page: Page) {
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("button", { name: "User menu" }).click();

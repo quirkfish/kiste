@@ -1,6 +1,6 @@
-// Lokale Benutzerkonten, Agenten und Web-Sessions (F-70, F-73, N-4, ADR 0004, ADR 0008).
+// Local user accounts, agents and web sessions (F-70, F-73, N-4, ADR 0004, ADR 0008).
 import { createHash, randomBytes } from "node:crypto";
-// Argon2id mit den Standardwerten von @node-rs/argon2 (19 MiB, 2 Durchläufe; OWASP-Empfehlung).
+// Argon2id with the defaults of @node-rs/argon2 (19 MiB, 2 iterations; OWASP recommendation).
 import { hash, verify } from "@node-rs/argon2";
 import {
   and,
@@ -35,11 +35,11 @@ import { revokeShareLinksOf } from "./share-links.ts";
 
 export type User = { id: string; handle: string; name: string; kind: UserKind; isAdmin: boolean };
 
-/** Kurzform eines Benutzers, z. B. Ersteller einer Version oder Autor eines Kommentars; `kind` trennt Menschen von Agenten. */
+/** Short form of a user, e.g. creator of a version or author of a comment; `kind` separates humans from agents. */
 export type UserRef = Pick<User, "id" | "handle" | "name" | "kind">;
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** Die gleitende Verlängerung schreibt höchstens so oft (N-2: wenig Schreiblast). */
+/** The sliding extension writes at most this often (N-2: little write load). */
 const SESSION_TOUCH_MS = 60 * 60 * 1000;
 
 const sha256 = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -53,7 +53,7 @@ const toUser = (u: typeof users.$inferSelect): User => ({
 
 const userRefColumns = { id: users.id, handle: users.handle, name: users.name, kind: users.kind };
 
-/** Schlägt Benutzer zu IDs nach; leere IDs (Admin-Token, ohne Benutzer) und unbekannte ergeben `null`. */
+/** Looks up users by ID; empty IDs (admin token, without a user) and unknown ones give `null`. */
 export function userRefLookup(db: Conn, ids: (string | null)[]) {
   const unique = [...new Set(ids.filter((id) => id !== null))];
   const rows =
@@ -65,16 +65,16 @@ export function userRefLookup(db: Conn, ids: (string | null)[]) {
 }
 
 /**
- * Ein Benutzer in `listUsers`. `lastActiveAt` gibt es nur bei Agenten und nur für globale Admins (`UserView` `all`): die
- * jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; sonst fehlt das Feld (es ist nicht `null`).
+ * A user in `listUsers`. `lastActiveAt` exists only for agents and only for global admins (`UserView` `all`): the latest
+ * use of one of their tokens (F-73), `null` without use; otherwise the field is missing (it is not `null`).
  */
 export type ListedUser = UserRef & { lastActiveAt?: Date | null };
 
 /**
- * Wen ein Akteur unter den Benutzern sieht (ADR 0016). Agenten sieht jeder (Handle und Name). `all`: globale Admins
- * (Admin-Token, Admin-Session) sehen alle aktiven Menschen und bei Agenten `lastActiveAt`. `members`: alle anderen sehen
- * Menschen nur als Mitglieder der Projekte `projectIds` (die Reichweite des Akteurs; `null`: irgendeines Projekts, `[]`:
- * keines) plus sich selbst (`selfId`), ohne `lastActiveAt`. Deaktivierte sieht niemand.
+ * Whom an actor sees among the users (ADR 0016). Everyone sees agents (handle and name). `all`: global admins (admin
+ * token, admin session) see all active humans and `lastActiveAt` for agents. `members`: everyone else sees humans only
+ * as members of the projects `projectIds` (the actor's reach; `null`: any project, `[]`: none) plus themselves
+ * (`selfId`), without `lastActiveAt`. Nobody sees disabled users.
  */
 export type UserView =
   | { kind: "all" }
@@ -83,19 +83,19 @@ export type UserView =
 export type UserListFilter = {
   view: UserView;
   /**
-   * Nur Menschen, die Mitglied dieses Projekts sind (ID), plus alle Agenten; auch der Akteur selbst nur als Mitglied. Ob
-   * der Akteur das Projekt sehen darf, prüft der Aufrufer.
+   * Only humans who are members of this project (ID), plus all agents; the actor too only as a member. The caller checks
+   * whether the actor may see the project.
    */
   projectId?: string;
-  /** Handle oder Name beginnt damit, ohne Groß/klein, auch außerhalb von ASCII; ein führendes `@` zählt nicht. */
+  /** Handle or name starts with it, case-insensitive, also beyond ASCII; a leading `@` does not count. */
   prefix?: string;
-  /** Standard 20. */
+  /** Default 20. */
   limit?: number;
 };
 
 /**
- * Menschen, die Mitglied eines der Projekte sind (`null`: irgendeines). Mit Liste über den Primärschlüssel
- * `(project_id, user_id)` von `project_members`, ohne Liste über `project_members_user`; nie ein Scan der Tabelle.
+ * Humans who are members of one of the projects (`null`: any). With a list via the primary key `(project_id, user_id)`
+ * of `project_members`, without a list via `project_members_user`; never a scan of the table.
  */
 function memberOf(projectIds: readonly string[] | null): SQL {
   if (projectIds === null) {
@@ -108,7 +108,7 @@ function memberOf(projectIds: readonly string[] | null): SQL {
   )}))`;
 }
 
-/** Die Bedingung für sichtbare Benutzer: aktiv, und ein Agent oder ein Mensch, den die Sicht zeigt. */
+/** The condition for visible users: active, and an agent or a human the view shows. */
 function visibleUsers(view: UserView, projectId?: string): SQL | undefined {
   const humans =
     projectId !== undefined
@@ -123,9 +123,8 @@ function visibleUsers(view: UserView, projectId?: string): SQL | undefined {
 }
 
 /**
- * Ob der Benutzer in `listUsers` mit dieser Sicht erscheinen kann (ohne Präfix und Grenze): aktiv, und ein Agent oder ein
- * Mensch, den die Sicht zeigt. Dieselbe Regel für die Mitglieder-API (#186): Wen ein Projekt-Admin nicht sieht, kann er
- * nicht eintragen.
+ * Whether the user can appear in `listUsers` with this view (without prefix and limit): active, and an agent or a human
+ * the view shows. The same rule for the members API: whom a project admin does not see, they cannot add.
  */
 export function isUserVisible(db: Conn, view: UserView, userId: string): boolean {
   return !!db
@@ -135,19 +134,19 @@ export function isUserVisible(db: Conn, view: UserView, userId: string): boolean
     .get();
 }
 
-/** Für den Präfix: Unicode-Kompatibilitätsform, kleingeschrieben (wie `suggestTags`). */
+/** For the prefix: Unicode compatibility form, lowercased (like `suggestTags`). */
 const fold = (text: string) => text.normalize("NFKC").toLowerCase();
 
 /**
- * Sichtbare aktive Benutzer (`UserView`) für die @-Vervollständigung: Handle oder Name beginnt mit `prefix` (ohne
- * Groß/klein), nach Handle. Deaktivierte fehlen.
+ * Visible active users (`UserView`) for @ completion: handle or name starts with `prefix` (case-insensitive), by
+ * handle. Disabled users are missing.
  */
 export function listUsers(db: Conn, filter: UserListFilter): ListedUser[] {
   const prefix = fold(filter.prefix?.trim().replace(/^@/, "") ?? "");
   const limit = filter.limit ?? 20;
-  // ponytail: Mit Präfix filtert JS, weil SQLite Groß/klein nur für ASCII faltet („ömer“ fände „Ömer“ nicht). Geladen
-  // werden dafür alle sichtbaren aktiven Benutzer, bei einer Instanz für ein Team wenige Hundert Zeilen; ab vielen
-  // Tausend eine gefaltete Spalte mit Index anlegen.
+  // ponytail: with a prefix JS filters, because SQLite folds case only for ASCII ("ömer" would not find "Ömer"). All
+  // visible active users are loaded for it, a few hundred rows for an instance for one team; from many thousands on,
+  // create a folded column with an index.
   const query = db
     .select(userRefColumns)
     .from(users)
@@ -161,7 +160,7 @@ export function listUsers(db: Conn, filter: UserListFilter): ListedUser[] {
     : query.limit(limit).all();
   if (filter.view.kind !== "all") return page;
   const agentIds = page.filter((u) => u.kind === "agent").map((u) => u.id);
-  // Auch widerrufene und abgelaufene Tokens: Wann der Agent zuletzt etwas getan hat, bleibt wahr.
+  // Revoked and expired tokens too: when the agent last did something stays true.
   const lastUsed = new Map(
     agentIds.length === 0
       ? []
@@ -182,11 +181,11 @@ let dummyHash: Promise<string> | undefined;
 
 export function getUser(db: Conn, id: string): User {
   const user = db.select().from(users).where(eq(users.id, id)).get();
-  if (!user) throw new DomainError("not_found", "Benutzer nicht gefunden");
+  if (!user) throw new DomainError("not_found", "User not found");
   return toUser(user);
 }
 
-/** Benutzer per ID, wenn es ihn gibt und er nicht deaktiviert ist; sonst `undefined`. */
+/** User by ID if it exists and is not disabled; otherwise `undefined`. */
 export function getActiveUser(db: Conn, id: string): User | undefined {
   const user = db
     .select()
@@ -197,61 +196,57 @@ export function getActiveUser(db: Conn, id: string): User | undefined {
 }
 
 /**
- * ID des Benutzers mit genau diesem Handle, auch deaktiviert oder Agent; sonst `undefined`. Für `login.locked`: Nur die
- * Sperre eines bestehenden Handles kommt ins Audit-Log.
+ * ID of the user with exactly this handle, also disabled or an agent; otherwise `undefined`. For `login.locked`: only
+ * the lockout of an existing handle goes into the audit log.
  */
 export function userIdByHandle(db: Conn, handle: string): string | undefined {
   return db.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get()?.id;
 }
 
-/** true, solange es keinen Menschen gibt, die Ersteinrichtung also noch aussteht. */
+/** true as long as there is no human, i.e. the initial setup is still pending. */
 export function setupRequired(db: Conn): boolean {
   return !db.select({ id: users.id }).from(users).where(eq(users.kind, "human")).limit(1).get();
 }
 
 /**
- * Handle eines neuen Kontos (ADR 0017): Muster, Länge und Sperrliste (`handle_reserved`). Vorhandene Konten prüft
- * niemand nach.
+ * Handle of a new account (ADR 0017): pattern, length and block list (`handle_reserved`). Nobody re-checks existing
+ * accounts.
  */
 export function checkHandle(handle: string) {
   if (!HANDLE_PATTERN.test(handle) || handle.length > HANDLE_MAX_LENGTH) {
-    throw new DomainError("invalid", `Ungültiger Handle „${handle}“`);
+    throw new DomainError("invalid", `Invalid handle "${handle}"`);
   }
   if (RESERVED_HANDLES.includes(handle)) {
-    throw new DomainError("invalid", `Der Handle „${handle}“ ist reserviert`, "handle_reserved");
+    throw new DomainError("invalid", `The handle "${handle}" is reserved`, "handle_reserved");
   }
 }
 
-/** `conflict` mit `handle_taken`, wenn ein Mensch oder Agent den Handle schon trägt. */
+/** `conflict` with `handle_taken` if a human or agent already has the handle. */
 export function assertHandleFree(db: Conn, handle: string) {
   if (db.select({ id: users.id }).from(users).where(eq(users.handle, handle)).get()) {
-    throw new DomainError(
-      "conflict",
-      `Der Handle „${handle}“ ist bereits vergeben`,
-      "handle_taken",
-    );
+    throw new DomainError("conflict", `The handle "${handle}" is already taken`, "handle_taken");
   }
 }
 
-/** Länge eines neuen Passworts (ADR 0017); das Login prüft sie nicht, ältere kürzere Passwörter bleiben gültig. */
+/** Length of a new password (ADR 0017); login does not check it, older shorter passwords stay valid. */
 export function checkNewPassword(password: string) {
   if (password.length < PASSWORD_MIN_LENGTH) {
     throw new DomainError(
       "invalid",
-      `Das Passwort braucht mindestens ${PASSWORD_MIN_LENGTH} Zeichen`,
+      `The password needs at least ${PASSWORD_MIN_LENGTH} characters`,
       "password_too_short",
     );
   }
   if (password.length > PASSWORD_MAX_LENGTH) {
     throw new DomainError(
       "invalid",
-      `Das Passwort darf höchstens ${PASSWORD_MAX_LENGTH} Zeichen haben`,
+      `The password may have at most ${PASSWORD_MAX_LENGTH} characters`,
       "password_too_long",
     );
   }
 }
 
-/** Ersteinrichtung: legt den ersten Menschen als Admin an; danach `conflict`. Mit Kontext `setup.completed`. */
+/** Initial setup: creates the first human as admin; afterwards `conflict`. With context `setup.completed`. */
 export async function createFirstAdmin(
   db: Conn,
   input: { handle: string; name: string; password: string },
@@ -261,8 +256,8 @@ export async function createFirstAdmin(
   checkNewPassword(input.password);
   const passwordHash = await hash(input.password);
   return db.transaction((tx) => {
-    // Erst „bereits eingerichtet“, dann der Handle: Nach dem Setup soll niemand erfahren, welche Handles es gibt.
-    if (!setupRequired(tx)) throw new DomainError("conflict", "Kiste ist bereits eingerichtet");
+    // "Already set up" first, then the handle: after the setup nobody should learn which handles exist.
+    if (!setupRequired(tx)) throw new DomainError("conflict", "Kiste is already set up");
     assertHandleFree(tx, input.handle);
     const user = tx
       .insert(users)
@@ -280,9 +275,8 @@ export async function createFirstAdmin(
 }
 
 /**
- * Benutzer zu Handle und Passwort oder `undefined`. Unbekannte Handles prüfen gegen einen Dummy-Hash,
- * damit die Laufzeit nicht verrät, ob es den Handle gibt. Deaktivierte Benutzer bekommen dieselbe Antwort wie bei
- * einem falschen Passwort.
+ * User for handle and password, or `undefined`. Unknown handles are checked against a dummy hash so the run time does
+ * not reveal whether the handle exists. Disabled users get the same answer as for a wrong password.
  */
 export async function verifyPassword(
   db: Conn,
@@ -296,8 +290,8 @@ export async function verifyPassword(
 }
 
 /**
- * Setzt ein neues Passwort und beendet alle Sessions des Benutzers außer `keepSessionToken`. Mit Kontext
- * `password.changed` (nur `POST /auth/password`; die Annahme eines Resets schreibt `reset.redeemed`, ADR 0018).
+ * Sets a new password and ends all of the user's sessions except `keepSessionToken`. With context `password.changed`
+ * (only `POST /auth/password`; accepting a reset writes `reset.redeemed`, ADR 0018).
  */
 export async function setPassword(
   db: Conn,
@@ -324,10 +318,10 @@ export async function setPassword(
   });
 }
 
-/** Neue Session; liefert das Token fürs Cookie. In der Datenbank liegt nur sein SHA-256. */
+/** New session; returns the token for the cookie. Only its SHA-256 is in the database. */
 export function createSession(db: Conn, userId: string, now = new Date()): string {
   const token = randomBytes(32).toString("base64url");
-  // ponytail: abgelaufene Sessions räumt jedes Login weg; ein Job lohnt erst bei vielen Benutzern.
+  // ponytail: every login clears expired sessions; a job is only worth it with many users.
   db.delete(sessions).where(lt(sessions.expiresAt, now)).run();
   db.insert(sessions)
     .values({
@@ -342,8 +336,8 @@ export function createSession(db: Conn, userId: string, now = new Date()): strin
 }
 
 /**
- * Benutzer zur Session oder `undefined`, auch wenn er deaktiviert ist. Die Laufzeit verlängert sich gleitend auf
- * 30 Tage ab jetzt, geschrieben wird aber höchstens einmal pro Stunde; dann ist `renewed` true (Cookie neu setzen).
+ * User for the session or `undefined`, also if disabled. The lifetime extends sliding to 30 days from now, but is
+ * written at most once per hour; then `renewed` is true (set the cookie again).
  */
 export function getSession(
   db: Conn,
@@ -373,13 +367,13 @@ export function deleteSession(db: Conn, token: string) {
     .run();
 }
 
-// ---------------------------------------------------------------- Agenten
+// ---------------------------------------------------------------- Agents
 
-/** Agent (Service-Account, F-73) für die Verwaltung; `disabledAt` ist gesetzt, solange er deaktiviert ist. */
+/** Agent (service account, F-73) for administration; `disabledAt` is set while it is disabled. */
 export type Agent = Pick<User, "id" | "handle" | "name"> & {
   disabledAt: Date | null;
   createdAt: Date;
-  /** Jüngste Nutzung eines seiner Tokens, auch widerrufener oder abgelaufener; `null`, solange keines benutzt wurde. */
+  /** Latest use of one of its tokens, also revoked or expired ones; `null` as long as none was used. */
   lastActiveAt: Date | null;
 };
 
@@ -389,7 +383,7 @@ const agentColumns = {
   name: users.name,
   disabledAt: users.disabledAt,
   createdAt: users.createdAt,
-  // `users.id` ausgeschrieben wie in `selectAccounts`; `max` überspringt NULL (unbenutzte Tokens), `mapWith` macht ein Datum daraus.
+  // `users.id` written out as in `selectAccounts`; `max` skips NULL (unused tokens), `mapWith` turns it into a date.
   lastActiveAt:
     sql<Date | null>`(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = users.id)`.mapWith(
       apiTokens.lastUsedAt,
@@ -397,21 +391,21 @@ const agentColumns = {
 };
 
 function checkName(name: string) {
-  if (name.trim().length === 0) throw new DomainError("invalid", "Der Name darf nicht leer sein");
+  if (name.trim().length === 0) throw new DomainError("invalid", "The name must not be empty");
 }
 
-/** Agent per ID; Menschen gelten als nicht gefunden. */
+/** Agent by ID; humans count as not found. */
 export function getAgent(db: Conn, id: string): Agent {
   const agent = db
     .select(agentColumns)
     .from(users)
     .where(and(eq(users.id, id), eq(users.kind, "agent")))
     .get();
-  if (!agent) throw new DomainError("not_found", "Agent nicht gefunden");
+  if (!agent) throw new DomainError("not_found", "Agent not found");
   return agent;
 }
 
-/** Alle Agenten, auch deaktivierte, nach Handle. */
+/** All agents, disabled ones too, by handle. */
 export function listAgents(db: Conn): Agent[] {
   return db
     .select(agentColumns)
@@ -422,8 +416,8 @@ export function listAgents(db: Conn): Agent[] {
 }
 
 /**
- * Neuer Agent ohne Passwort und nie Admin; er arbeitet nur mit Tokens. Ein vergebener Handle ergibt `conflict` mit
- * `handle_taken`, ein reservierter `invalid` mit `handle_reserved`.
+ * New agent without a password and never admin; it works only with tokens. A taken handle gives `conflict` with
+ * `handle_taken`, a reserved one `invalid` with `handle_reserved`.
  */
 export function createAgent(
   db: Conn,
@@ -449,8 +443,8 @@ export function createAgent(
 }
 
 /**
- * Nur der Name ist änderbar. Der Handle bleibt, weil @Erwähnungen in Kommentaren und die Ersteller-Suche ihn
- * verwenden. Derselbe Name ändert nichts und schreibt kein `agent.renamed`.
+ * Only the name can be changed. The handle stays, because @mentions in comments and the creator search use it. The same
+ * name changes nothing and writes no `agent.renamed`.
  */
 export function renameAgent(db: Conn, id: string, name: string, audit?: AuditContext): Agent {
   checkName(name);
@@ -468,15 +462,15 @@ export function renameAgent(db: Conn, id: string, name: string, audit?: AuditCon
   });
 }
 
-// ---------------------------------------------------------------- Konten (Menschen, ADR 0017)
+// ---------------------------------------------------------------- Accounts (humans, ADR 0017)
 
-/** Ein Mensch in der Kontoverwaltung; `disabledAt` ist gesetzt, solange er deaktiviert ist. */
+/** A human in account management; `disabledAt` is set while they are disabled. */
 export type Account = Pick<User, "id" | "handle" | "name" | "isAdmin"> & {
   disabledAt: Date | null;
   createdAt: Date;
-  /** Jüngste Nutzung einer Session (`last_seen_at`) oder eines Tokens (`last_used_at`); `null` ohne beides. */
+  /** Latest use of a session (`last_seen_at`) or a token (`last_used_at`); `null` without either. */
   lastActiveAt: Date | null;
-  /** Der offene Reset-Link (höchstens einer, #201), nie sein Token; `null` ohne. */
+  /** The open reset link (at most one), never its token; `null` without. */
   resetLink: { expiresAt: Date } | null;
 };
 
@@ -489,11 +483,11 @@ function selectAccounts(db: Conn, now: Date) {
       isAdmin: users.isAdmin,
       disabledAt: users.disabledAt,
       createdAt: users.createdAt,
-      // `users.id` ausgeschrieben wie in `listUsers`; `max` als Aggregat überspringt NULL (unbenutzte Tokens).
+      // `users.id` written out as in `listUsers`; `max` as an aggregate skips NULL (unused tokens).
       lastActiveAt: sql<number | null>`(SELECT max(v) FROM (
         SELECT s.last_seen_at AS v FROM sessions s WHERE s.user_id = users.id
         UNION ALL SELECT t.last_used_at FROM api_tokens t WHERE t.user_id = users.id))`,
-      // Offen heißt: nicht benutzt, nicht widerrufen, nicht abgelaufen; `min`, falls doch zwei offen wären.
+      // Open means: not used, not revoked, not expired; `min` in case two were open after all.
       resetExpiresAt: sql<number | null>`(SELECT min(l.expires_at) FROM account_links l
         WHERE l.kind = 'reset' AND l.user_id = users.id AND l.used_at IS NULL AND l.revoked_at IS NULL
         AND l.expires_at > ${now.getTime()})`,
@@ -515,16 +509,16 @@ const toAccount = ({
   resetLink: resetExpiresAt === null ? null : { expiresAt: new Date(resetExpiresAt) },
 });
 
-/** Mensch per ID; Unbekannte und Agenten ergeben `not_found` (ein Agent ist nie Ziel einer Konten-Route). */
+/** Human by ID; unknown ones and agents give `not_found` (an agent is never the target of an account route). */
 export function getHuman(db: Conn, id: string, now = new Date()): Account {
   const row = selectAccounts(db, now)
     .where(and(eq(users.id, id), eq(users.kind, "human")))
     .get();
-  if (!row) throw new DomainError("not_found", "Konto nicht gefunden");
+  if (!row) throw new DomainError("not_found", "Account not found");
   return toAccount(row);
 }
 
-/** Alle Menschen, auch deaktivierte, nach Handle. */
+/** All humans, disabled ones too, by handle. */
 export function listAccounts(db: Conn, now = new Date()): Account[] {
   return selectAccounts(db, now)
     .where(eq(users.kind, "human"))
@@ -534,8 +528,8 @@ export function listAccounts(db: Conn, now = new Date()): Account[] {
 }
 
 /**
- * Widerruft die offenen Reset-Links eines Kontos (ADR 0017); benutzte, widerrufene und abgelaufene bleiben, wie sie sind.
- * Für eine laufende Transaktion (neuer Link, Deaktivieren). Liefert die Zahl der widerrufenen Links.
+ * Revokes an account's open reset links (ADR 0017); used, revoked and expired ones stay as they are. For a running
+ * transaction (new link, disabling). Returns the number of revoked links.
  */
 export function revokeResetLinks(tx: Conn, userId: string, now = new Date()): number {
   return tx
@@ -553,7 +547,7 @@ export function revokeResetLinks(tx: Conn, userId: string, now = new Date()): nu
     .run().changes;
 }
 
-/** Ziel einer Verwaltungsfunktion: gibt es den Benutzer mit dieser Art? Sonst `not_found`. */
+/** Target of an administration function: does the user of this kind exist? Otherwise `not_found`. */
 function getTarget(db: Conn, id: string, kind: UserKind) {
   const user = db
     .select({
@@ -566,23 +560,20 @@ function getTarget(db: Conn, id: string, kind: UserKind) {
     .where(and(eq(users.id, id), eq(users.kind, kind)))
     .get();
   if (!user) {
-    throw new DomainError(
-      "not_found",
-      kind === "agent" ? "Agent nicht gefunden" : "Konto nicht gefunden",
-    );
+    throw new DomainError("not_found", kind === "agent" ? "Agent not found" : "Account not found");
   }
   return user;
 }
 
-/** Selbständerungssperre (ADR 0017): Niemand deaktiviert oder stuft sich selbst herab. */
+/** Self-change lock (ADR 0017): nobody disables or demotes themselves. */
 function assertNotSelf(id: string, actingUserId: string | null, message: string) {
   if (actingUserId === id) throw new DomainError("conflict", message, "self_change");
 }
 
 /**
- * Zählung des letzten Admins (ADR 0017), in der Transaktion **nach** der Änderung: Bleibt kein aktiver Mensch mit
- * Admin-Recht und Passwort, wirft sie, und die Transaktion rollt zurück. Transaktionen laufen auf der einen Verbindung
- * hintereinander, zwei gleichzeitige Änderungen sehen also nie beide den alten Stand.
+ * Last-admin count (ADR 0017), in the transaction **after** the change: if no active human with admin rights and a
+ * password remains, it throws, and the transaction rolls back. Transactions on the one connection run one after another,
+ * so two simultaneous changes never both see the old state.
  */
 function assertAdminLeft(tx: Conn) {
   const left = tx
@@ -599,20 +590,24 @@ function assertAdminLeft(tx: Conn) {
     .limit(1)
     .get();
   if (!left) {
-    throw new DomainError("conflict", "Danach gäbe es keinen aktiven Admin mehr", "last_admin");
+    throw new DomainError(
+      "conflict",
+      "Afterwards there would be no active admin left",
+      "last_admin",
+    );
   }
 }
 
 /**
- * Deaktiviert einen Menschen oder Agenten oder aktiviert ihn wieder (ADR 0008, ADR 0017); `kind` ist die Art, die die
- * Route erwartet, jede andere ergibt `not_found`. Deaktivieren löscht alle Sessions (sonst gälten sie nach dem
- * Aktivieren wieder) und widerruft offene Reset-Links und die aktiven Gast-Links eines Menschen (ADR 0019, mit
- * `actingUserId` als `revoked_by`; Aktivieren belebt beides nicht); Tokens ruhen nur und gelten nach
- * dem Aktivieren wieder, sofern nicht widerrufen oder abgelaufen. Doppeltes Deaktivieren oder Aktivieren ändert nichts. Für Menschen gilt beim Deaktivieren zuerst die
- * Selbständerungssperre (`actingUserId`, `null` beim Admin-Token), dann die Zählung des letzten Admins.
+ * Disables a human or agent or enables them again (ADR 0008, ADR 0017); `kind` is the kind the route expects, any other
+ * gives `not_found`. Disabling deletes all sessions (otherwise they would be valid again after enabling) and revokes open
+ * reset links and a human's active guest links (ADR 0019, with `actingUserId` as `revoked_by`; enabling revives
+ * neither); tokens only rest and are valid again after enabling, unless revoked or expired. Disabling or enabling twice
+ * changes nothing. For humans, disabling first checks the self-change lock (`actingUserId`, `null` for the admin
+ * token), then the last-admin count.
  *
- * Alles in einer Transaktion. Mit Kontext `user.disabled` bzw. `user.enabled` mit `kind`, nur bei einem Zustandswechsel;
- * Agenten schreiben dieselben Aktionen. Je widerrufenem Gast-Link steht davor eine Zeile `share_link.revoked`.
+ * All in one transaction. With context `user.disabled` or `user.enabled` with `kind`, only on a state change; agents
+ * write the same actions. Each revoked guest link is preceded by a `share_link.revoked` row.
  */
 export function setUserDisabled(
   db: Conn,
@@ -625,7 +620,7 @@ export function setUserDisabled(
   db.transaction((tx) => {
     const target = getTarget(tx, id, kind);
     if (kind === "human" && disabled) {
-      assertNotSelf(id, actingUserId, "Das eigene Konto lässt sich nicht deaktivieren");
+      assertNotSelf(id, actingUserId, "You cannot disable your own account");
     }
     if (disabled === (target.disabledAt !== null)) return;
     tx.update(users)
@@ -644,7 +639,7 @@ export function setUserDisabled(
     const now = new Date();
     const endedSessions = tx.delete(sessions).where(eq(sessions.userId, id)).run().changes;
     const revokedLinks = revokeResetLinks(tx, id, now);
-    // Gast-Links widerrufen endgültig (ADR 0019): Aktivieren brächte sonst alte öffentliche Zugänge zurück.
+    // Revoking guest links is final (ADR 0019): enabling would otherwise bring back old public access.
     const revokedShareLinks =
       kind === "human" ? revokeShareLinksOf(tx, id, actingUserId, now, audit) : 0;
     if (kind === "human" && target.isAdmin) assertAdminLeft(tx);
@@ -658,9 +653,9 @@ export function setUserDisabled(
 }
 
 /**
- * Admin-Recht eines Menschen setzen oder entziehen; Agenten ergeben `not_found`, es gibt also nie einen Agenten als
- * Admin. Herabstufen prüft zuerst die Selbständerungssperre (`actingUserId`, `null` beim Admin-Token), dann die
- * Zählung des letzten Admins. Nimmt eine Verbindung oder Transaktion (`PATCH /accounts/{id}`, `updateAccount`).
+ * Grants or revokes a human's admin rights; agents give `not_found`, so there is never an agent as admin. Demoting first
+ * checks the self-change lock (`actingUserId`, `null` for the admin token), then the last-admin count. Takes a
+ * connection or transaction (`PATCH /accounts/{id}`, `updateAccount`).
  */
 export function setUserAdmin(
   db: Conn,
@@ -671,8 +666,7 @@ export function setUserAdmin(
 ) {
   db.transaction((tx) => {
     const target = getTarget(tx, id, "human");
-    if (!isAdmin)
-      assertNotSelf(id, actingUserId, "Das eigene Admin-Recht lässt sich nicht entziehen");
+    if (!isAdmin) assertNotSelf(id, actingUserId, "You cannot revoke your own admin rights");
     if (target.isAdmin === isAdmin) return;
     tx.update(users).set({ isAdmin }).where(eq(users.id, id)).run();
     if (!isAdmin) assertAdminLeft(tx);
@@ -686,8 +680,8 @@ export function setUserAdmin(
 }
 
 /**
- * Name eines Menschen ändern (Admin für jeden, jeder Mensch für sich); der Handle bleibt fest. Derselbe Name ändert
- * nichts und schreibt kein `user.renamed`.
+ * Changes a human's name (admins for anyone, every human for themselves); the handle stays fixed. The same name changes
+ * nothing and writes no `user.renamed`.
  */
 export function renameUser(db: Conn, id: string, name: string, audit?: AuditContext) {
   checkName(name);
@@ -705,9 +699,9 @@ export function renameUser(db: Conn, id: string, name: string, audit?: AuditCont
 }
 
 /**
- * `PATCH /accounts/{id}`: Name und Admin-Recht in **einer** Transaktion. Scheitert eine Prüfung (`self_change`,
- * `last_admin`), bleibt auch der Name unverändert. Liefert das Konto danach. Mit Kontext je geändertem Feld eine Zeile
- * (`user.renamed`, `user.admin_granted` bzw. `user.admin_revoked`).
+ * `PATCH /accounts/{id}`: name and admin rights in **one** transaction. If a check fails (`self_change`, `last_admin`),
+ * the name stays unchanged too. Returns the account afterwards. With context, one row per changed field
+ * (`user.renamed`, `user.admin_granted` or `user.admin_revoked`).
  */
 export function updateAccount(
   db: Conn,

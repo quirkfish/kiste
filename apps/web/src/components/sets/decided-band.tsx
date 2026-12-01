@@ -4,14 +4,13 @@ import { awaitsBuild } from "@/lib/candidates";
 import { formatDateTime } from "@/lib/format";
 
 /**
- * Das schlanke Band eines entschiedenen Sets (ADR 0020): „Entschieden: #3 gewählt · Rainer · 04.11.2026, 10:12“ bzw.
- * „Entschieden: Keiner passt · … · Gründe: Stil“, darunter die Notiz als Text. Zurücknehmen gibt es nicht; eine neue
- * Entscheidung ersetzt die alte, die Knöpfe der Ansicht bleiben dafür stehen. `pick` ist die Wahl des Sets, falls die
- * Entscheidung ihre Nummer nicht nennt (das Ziel ist verborgen). Ohne Urheber (`by` leer) steht keiner da: Das war das
- * Admin-Token oder, bei alten Sets, deren Entscheidung die Migration aus Übernahmen vor #185 ableitet, unbekannt; „Admin“
- * hieße dort jemand, der es nicht war. Ist die Wahl eines Rohmaterial-Sets (`raw`) noch nicht gebaut
- * (`decision.pick.version` ist `null`), sagt das Band, dass das Asset bleibt, bis der Agent eine neue Version gebaut hat
- * (ADR 0021).
+ * The slim band of a decided set (ADR 0020): "Decided: #3 picked · alex · 11/04/2026, 10:12" or
+ * "Decided: none fits · … · Reasons: style", with the note as text below. There is no undo; a new decision replaces the
+ * old one, and the view's buttons stay for that. `pick` is the set's pick, in case the decision does not name its
+ * number (the target is hidden). Without an author (`by` empty) none is shown: it was the admin token or, for old sets
+ * whose decision the migration derived from earlier takes, unknown; "Admin" would name someone who it was not. If the
+ * pick of a raw set (`raw`) is not built yet (`decision.pick.version` is `null`), the band says that the asset stays
+ * until the agent has built a new version (ADR 0021).
  */
 export function DecidedBand({
   decision,

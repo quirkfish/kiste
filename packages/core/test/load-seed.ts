@@ -1,11 +1,10 @@
-// Last-Seed für Messungen nach N-3 mit Projektfiltern (#174): dieselben Mengen wie die bestehenden N-3-Tests (100.000
-// Versionen, 10.000 Kommentare, 50 Kandidaten-Sets), aber reihum auf viele Projekte verteilt, damit eine Projektliste
-// mit 1, 12 oder 600 Einträgen verschieden viele Zeilen auswählt. Roh per SQL in einer Transaktion, sonst dauert der
-// Aufbau Minuten.
+// Load seed for N-3 measurements with project filters: the same amounts as the other N-3 tests (100,000 versions,
+// 10,000 comments, 50 candidate sets), but spread round-robin across many projects, so that a project list with 1, 12
+// or 600 entries selects different numbers of rows. Raw SQL in one transaction, otherwise building it takes minutes.
 import { type Db, rebuildSearchIndex, searchPromptOf } from "../src/db/index.ts";
 
 export type LoadSeed = {
-  /** Projekt-IDs in Reihenfolge: `projectIds[k]` hat die Assets `i` mit `i % projects === k` und das Set `k`. */
+  /** Project IDs in order: `projectIds[k]` has the assets `i` with `i % projects === k` and the set `k`. */
   projectIds: string[];
   human: { id: string; handle: string };
   agent: { id: string; handle: string };
@@ -29,30 +28,30 @@ const WORDS = [
   "dragon",
 ];
 
-/** Projekt-ID zum Index; sortiert wie der Index. */
+/** Project ID for an index; sorts like the index. */
 export const loadProjectId = (k: number) => `p${String(k).padStart(4, "0")}`;
 export const loadAssetId = (i: number) => `a${String(i).padStart(6, "0")}`;
 
 /**
- * Legt an: `projects` Projekte (mindestens 50, eines je Set), 24.500 Assets mit je 4 Versionen (Asset `i` im Projekt
- * `i % projects`), 50 Kandidaten-Sets mit je 40 Kandidaten (Set `k` im Projekt `k`), zusammen 100.000 Versionen;
- * 10.000 Kommentare, 40 Tags, den Suchindex; einen Menschen (`rainer`) und einen Agenten (`comfy-bot`).
+ * Creates `projects` projects (at least 50, one per set), 24,500 assets with 4 versions each (asset `i` in project
+ * `i % projects`), 50 candidate sets with 40 candidates each (set `k` in project `k`), 100,000 versions in total;
+ * 10,000 comments, 40 tags, the search index; one human (`alex`) and one agent (`comfy-bot`).
  *
- * Damit Eingang und offenes Feedback Arbeit haben: Die Versionen stammen vom Agenten, nur bei jedem siebten Asset vom
- * Menschen (außer es steht in Prüfung). Bei jedem zwölften Asset steht die aktuelle Version des Agenten in Prüfung, bei
- * jedem zehnten (`i % 10 === 3`) hat der Mensch sie verworfen, bei jedem fünften (`i % 5 === 1`) freigegeben. Jedes
- * fünfte Asset hat einen Thread aus Kommentar und Antwort; offen ist er bei jedem fünfundzwanzigsten, erledigt sonst.
- * Die Wurzel schreibt der Mensch, bei jedem fünfunddreißigsten Asset der Agent, der darin den Menschen erwähnt. Über
- * jedes vierte Set (`k % 4 === 3`) hat der Mensch „Keiner passt“ entschieden (ADR 0020), ohne Folge-Set; die übrigen
- * warten auf ihn. Je Set zwei Threads des Menschen an Kandidaten, einer offen.
+ * So that the inbox and open feedback have work: the versions come from the agent, only every seventh asset's from the
+ * human (unless it is in review). On every twelfth asset the agent's current version is in review, on every tenth
+ * (`i % 10 === 3`) the human rejected it, on every fifth (`i % 5 === 1`) approved it. Every fifth asset has a thread of
+ * a comment and a reply; it is open on every twenty-fifth, resolved otherwise. The human writes the root, except on
+ * every thirty-fifth asset, where the agent writes it and mentions the human. On every fourth set (`k % 4 === 3`) the
+ * human decided "none fits" (ADR 0020), without a follow-up set; the others wait for them. Each set has two threads of
+ * the human on candidates, one of them open.
  *
- * Die Mengen prüft der Seed selbst und wirft, wenn sie nicht stimmen.
+ * The seed checks the amounts itself and throws if they are wrong.
  */
 export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
   const raw = db.$client;
   const projectCount = options.projects;
-  if (projectCount < LOAD_SETS) throw new Error(`mindestens ${LOAD_SETS} Projekte`);
-  const human = { id: "u-rainer", handle: "rainer" };
+  if (projectCount < LOAD_SETS) throw new Error(`at least ${LOAD_SETS} projects`);
+  const human = { id: "u-alex", handle: "alex" };
   const agent = { id: "u-comfy-bot", handle: "comfy-bot" };
   const projectIds = Array.from({ length: projectCount }, (_, k) => loadProjectId(k));
   const now = Date.now();
@@ -61,18 +60,18 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
     const insUser = raw.prepare(
       "INSERT INTO users (id, handle, name, kind, created_at) VALUES (?, ?, ?, ?, ?)",
     );
-    insUser.run(human.id, human.handle, "Rainer", "human", now);
+    insUser.run(human.id, human.handle, "Alex", "human", now);
     insUser.run(agent.id, agent.handle, "ComfyUI Bot", "agent", now);
 
     const insProject = raw.prepare(
       "INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     );
     for (const [k, id] of projectIds.entries()) {
-      insProject.run(id, id, `Projekt ${String(k).padStart(4, "0")}`, now, now);
+      insProject.run(id, id, `Project ${String(k).padStart(4, "0")}`, now, now);
     }
 
     const insTag = raw.prepare("INSERT INTO tags (id, name) VALUES (?, ?)");
-    for (let t = 0; t < 40; t++) insTag.run(`t${t}`, `stil/variante-${t}`);
+    for (let t = 0; t < 40; t++) insTag.run(`t${t}`, `style/variant-${t}`);
 
     const insAsset = raw.prepare(
       "INSERT INTO assets (id, project_id, slug, name, description, type, type_auto, kind, created_at, updated_at) VALUES (?, ?, ?, ?, '', ?, 1, ?, ?, ?)",
@@ -95,7 +94,7 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
       const metadata = { auto: { generator: { tool: "comfyui", prompt } } };
       return { json: JSON.stringify(metadata), prompt: searchPromptOf(metadata, {}) };
     };
-    /** Thread aus Wurzel und Antwort an einer Version; erledigt hat ihn der Antwortende. */
+    /** A thread of a root and a reply on a version; the replier resolved it. */
     const thread = (
       id: string,
       assetId: string,
@@ -111,7 +110,7 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
         versionId,
         null,
         author,
-        `bitte ${WORDS[at % 10]} heller`,
+        `please make the ${WORDS[at % 10]} brighter`,
         open ? "open" : "resolved",
         open ? null : replier,
         open ? null : at + 1,
@@ -146,11 +145,11 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
       setCurrent.run(current, id);
       if (status === "review") insChange.run(`${id}s`, current, id, "review", null, creator, at);
       if (status === "rejected") {
-        insChange.run(`${id}s`, current, id, "rejected", "zu dunkel", human.id, at);
+        insChange.run(`${id}s`, current, id, "rejected", "too dark", human.id, at);
       }
       if (status === "approved")
         insChange.run(`${id}s`, current, id, "approved", null, human.id, at);
-      // Tags quer über die Projekte, damit jedes Projekt mehrere hat.
+      // Tags across the projects, so that every project has several.
       insAssetTag.run(id, `t${Math.floor(i / 7) % 40}`);
       if (i % 5 === 0) {
         const mention = i % 35 === 0;
@@ -171,9 +170,9 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
     for (let k = 0; k < LOAD_SETS; k++) {
       const id = `s${String(k).padStart(6, "0")}`;
       const at = now - k * 1000;
-      insSet.run(id, projectIds[k], id, `Lauf ${k}`, at, now - k * 500);
+      insSet.run(id, projectIds[k], id, `Run ${k}`, at, now - k * 500);
       for (let n = 1; n <= CANDIDATES_PER_SET; n++) {
-        const { json, prompt } = metadataOf(`${WORDS[(k + n) % 10]} luftschiff`);
+        const { json, prompt } = metadataOf(`${WORDS[(k + n) % 10]} airship`);
         insVersion.run(`${id}v${n}`, id, n, "draft", json, prompt, agent.id, at);
         insCandidate.run(`${id}v${n}`);
       }
@@ -190,7 +189,7 @@ export function seedLoad(db: Db, options: { projects: number }): LoadSeed {
   const expected = { versions: 100_000, comments: 10_000, projects: projectCount };
   for (const [table, n] of Object.entries(expected)) {
     const actual = count(table);
-    if (actual !== n) throw new Error(`Seed: ${table} ${actual} statt ${n}`);
+    if (actual !== n) throw new Error(`Seed: ${table} ${actual} instead of ${n}`);
   }
   return { projectIds, human, agent };
 }

@@ -20,16 +20,16 @@ import { cn } from "@/lib/utils";
 import { seedOf, viewableImage } from "@/lib/version-info";
 
 /**
- * „Bisher“ auf der Seite eines Sets: die aktuelle Version des Ziels, gegen die man einen Kandidaten hält. `name` steht auf
- * dem Bild und im Satz über der Bühne („Bisher · v2“).
+ * "Before" on a set's page: the target's current version, to hold a candidate against. `name` appears on the image and
+ * in the line above the stage ("Before · v2").
  */
 export type SetBefore = { target: { id: string; name: string }; version: Version; name: string };
 
 /**
- * Was auf der Bühne steht: der Kandidat im Viewer der Seite eines Assets (mit Punkten, Sprite und Ausrichtung des Sets),
- * mit `before` der Vergleich. Sind beide Bilder, die der Browser zeigt, ist es der Schieberegler (Bisher links, der
- * Kandidat rechts, F-13); sonst steht „Bisher“ allein auf der Bühne, ohne Punkte (`Pins` leer): weder die Marker des
- * Kandidaten noch „Punkt setzen“.
+ * What is on the stage: the candidate in the asset page's viewer (with the set's points, sprite and orientation), or
+ * with `before` the comparison. If both are images the browser can show, it is the slider (Before on the left, the
+ * candidate on the right, F-13); otherwise "Before" stands alone on the stage without points (`Pins` empty): neither the
+ * candidate's markers nor "Place a point".
  */
 function CandidateStage({
   set,
@@ -57,8 +57,8 @@ function CandidateStage({
         />
       );
     }
-    // Ohne Punkte: Die des Kandidaten gehören nicht auf das Ziel, und ein neuer Punkt würde am Kandidaten mit einem Ort
-    // im Ziel gespeichert.
+    // No points: the candidate's do not belong on the target, and a new point would be stored on the candidate with a
+    // position in the target.
     return (
       <Pins.Provider value={null}>
         <Viewer asset={{ ...before.target, type: set.type }} version={before.version} />
@@ -75,13 +75,13 @@ function CandidateStage({
 }
 
 /**
- * Große Ansicht eines Kandidaten (F-21, F-23; ADR 0029, Abschnitt 5): oben der Weg zurück zum Kontaktabzug (Esc), die
- * Überschrift, die Marken (Favorit des Agenten, Gewählt, Behalten), Dateiname, Seed und Herkunft; darunter links die Bühne
- * mit dem Kandidaten (oder dem Vergleich mit „Bisher“), rechts `facts` (die Angaben zum Set), Metadaten und die Kommentare
- * mit Punkten zu diesem Kandidaten, unter beiden über die ganze Breite `bar` (Filmstreifen und Urteilstasten, so in
- * einer Zeile, #427). Am Handy steht alles in einer Spalte, `bar` als letztes,
- * damit es unten am Rand kleben kann. Kommt die Ansicht aus dem Raster (`focusHeading`), nimmt ihre Überschrift den
- * Fokus: Die Kachel, auf der er lag, ist verschwunden, und der Screenreader liest, wo er ist.
+ * Large view of a candidate (F-21, F-23; ADR 0029, section 5): at the top the way back to the contact sheet (Esc), the
+ * heading, the badges (agent's favorite, picked, kept), file name, seed and provenance; below, on the left the stage
+ * with the candidate (or the comparison with "Before"), on the right `facts` (the set's details), metadata and the
+ * comments with points on this candidate; under both, across the full width, `bar` (filmstrip and verdict keys, so
+ * they fit in one row). On phones everything is in one column with `bar` last so it can stick to the bottom edge. When
+ * the view comes from the grid (`focusHeading`), its heading takes focus: the tile that had it is gone, and the screen
+ * reader reads where focus is now.
  */
 export function CandidateView({
   set,
@@ -97,20 +97,20 @@ export function CandidateView({
 }: {
   set: Asset;
   candidate: Candidate;
-  /** Alle Kandidaten des Sets (für die Versionen im Kommentarbereich und die Gesamtzahl). */
+  /** All candidates of the set (for the versions in the comments area and the total count). */
   candidates: readonly Candidate[];
   state: CandidateState;
-  /** Das Ziel des Sets als `projekt/asset`, für den Link der Wahl („Gewählt“, vor einer Entscheidung der Favorit). */
+  /** The set's target as `project/asset`, for the pick's link ("Picked", before a decision the favorite). */
   target: string | null;
-  /** Mit „Bisher“ steht der Vergleich auf der Bühne. */
+  /** With "Before" the comparison is on the stage. */
   before?: SetBefore;
-  /** Oben in der rechten Spalte, über den Metadaten: die Angaben zum Set (am Rechner, #427). */
+  /** At the top of the right column, above the metadata: the set's details (desktop). */
   facts?: ReactNode;
-  /** Unter Bühne und rechter Spalte: Filmstreifen und Urteilstasten; als Kind des Rasters setzt es seine Lage selbst (`lg:col-span-2`). */
+  /** Below the stage and right column: filmstrip and verdict keys; as a child of the grid it places itself (`lg:col-span-2`). */
   bar?: ReactNode;
-  /** Der Fokus geht beim Erscheinen auf die Überschrift (nur der Wert beim ersten Rendern zählt). */
+  /** Focus moves to the heading on mount (only the first render's value counts). */
   focusHeading?: boolean;
-  /** Zurück ins Raster (Esc). */
+  /** Back to the grid (Esc). */
   onBack: () => void;
 }) {
   const { t } = useTranslation();
@@ -123,30 +123,30 @@ export function CandidateView({
   useStageFit(stageSlot, stageContent);
 
   return (
-    // Am Handy ohne eigene Boxen (`contents`): Die Leiste klebt dann im Rahmen der ganzen Seite, nicht nur unter dem Kopf
-    // dieser Ansicht. Quer hielte sie sonst der Rand des Rasters zu tief (sie ist höher als der Platz darunter).
+    // On phones without boxes of its own (`contents`): the bar then sticks within the frame of the whole page, not just
+    // below this view's header. In landscape the grid's edge would otherwise hold it too low (it is taller than the space below).
     <div
       data-slot="candidate-view"
       className="grid min-w-0 gap-3 max-lg:contents lg:flex lg:flex-1 lg:flex-col"
     >
-      {/* Am Rechner eine Zeile, wo die Breite reicht: Zurück, Überschrift, Marken, Dateiname, Seed und Herkunft (#427). Am
-          Handy zwei Zeilen wie zuvor (`contents`). */}
+      {/* On desktop one row where the width allows: back, heading, badges, file name, seed and provenance. On phones
+          two rows as before (`contents`). */}
       <div className="min-w-0 max-lg:contents lg:flex lg:items-center lg:gap-x-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 lg:shrink-0">
           <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onBack}>
             <LayoutGridIcon />
-            {/* Auf dem Handy nur das Symbol: Der Platz gehört dem Titel. */}
+            {/* On phones only the icon: the space belongs to the title. */}
             <span className="max-md:sr-only">{t("sets.single.back")}</span>
             <Kbd>Esc</Kbd>
           </Button>
-          {/* `tabIndex={-1}`: fokussierbar per Programm, nicht in der Tab-Reihenfolge; ohne Rahmen, es ist keine Bedienfläche. */}
+          {/* `tabIndex={-1}`: focusable by script, not in the tab order; no outline, it is not a control. */}
           <h2 ref={heading} tabIndex={-1} className="type-row-title outline-none">
             {t("sets.single.title", { number: candidate.number, total: candidates.length })}
           </h2>
           <CandidateBadges candidate={candidate} state={state} target={target} />
         </div>
-        {/* Am Rechner einzeilig: Ein langer Dateiname wird gekürzt (ganz im `title` und für Screenreader), statt die Zeile
-            umzubrechen und die Bühne kleiner zu machen (#427). */}
+        {/* Single-line on desktop: a long file name is truncated (in full in `title` and for screen readers) instead
+            of wrapping the line and shrinking the stage. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm lg:flex-1 lg:flex-nowrap lg:justify-end">
           {name && (
             <p title={name} className="mono text-muted-foreground lg:min-w-0 lg:truncate">
@@ -165,12 +165,12 @@ export function CandidateView({
         </div>
       </div>
       <PinsProvider asset={set} shown={candidate}>
-        {/* Am Rechner füllt dieses Raster den Platz unter dem Kopf (`basis-0 grow`): links die Bühne mit dem Rest neben
-            „Bisher“-Satz und Werkzeugleiste (`useStageFit`), rechts Angaben, Metadaten und Kommentare, die darin scrollen;
-            darunter die Leiste über beide Spalten.
-            Beide Spalten tragen nichts zur Höhe bei (`h-0 min-h-full`), so kommt sie nie aus dem Inhalt. Die Zeile der Bühne
-            ist mindestens 15 rem hoch (Werkzeugleiste, „Bisher“-Satz und 10 rem Bühne); darunter scrollt die Seite, statt dass die Bühne
-            unter die Leiste rutscht (#419). */}
+        {/* On desktop this grid fills the space below the header (`basis-0 grow`): on the left the stage with the rest
+            next to the "Before" line and toolbar (`useStageFit`), on the right details, metadata and comments, which
+            scroll inside it; below, the bar across both columns.
+            Neither column contributes to the height (`h-0 min-h-full`), so it never derives from the content. The stage
+            row is at least 15 rem tall (toolbar, "Before" line and 10 rem of stage); below that the page scrolls instead
+            of the stage sliding under the bar. */}
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 max-lg:contents lg:grow lg:basis-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[minmax(15rem,1fr)_auto]">
           <div ref={stageSlot} className={cn("min-w-0 lg:h-0 lg:min-h-full", STAGE_SLOT)}>
             <div ref={stageContent} className="grid min-w-0 gap-2">
@@ -191,14 +191,14 @@ export function CandidateView({
               />
             </div>
           </div>
-          {/* Quer bei geringer Höhe folgt der Filmstreifen der Leiste gleich auf die Bühne; Angaben und Kommentare danach. */}
+          {/* In landscape with little height the filmstrip follows the stage right away; details and comments after it. */}
           <div className="grid min-w-0 content-start gap-4 lg:relative lg:-mx-1 lg:h-0 lg:min-h-full lg:overflow-y-auto lg:px-1 lg:pb-1 max-lg:[@media(max-height:30rem)]:order-1">
             {facts}
             <MetadataPanel version={candidate} />
-            {/* Mit `key`: Ein angefangener Kommentar gehört zu diesem Kandidaten, nicht zum nächsten, zu dem man blättert. */}
+            {/* With `key`: a comment in progress belongs to this candidate, not to the next one you page to. */}
             <CommentsPanel key={candidate.id} asset={set} versions={candidates} shown={candidate} />
           </div>
-          {/* Ein Kind des Rasters, nicht eingepackt: Nur so klebt es am Handy unten (`sticky` gilt im Raster). */}
+          {/* A direct child of the grid, not wrapped: only then does it stick to the bottom on phones (`sticky` works in the grid). */}
           {bar}
         </div>
       </PinsProvider>

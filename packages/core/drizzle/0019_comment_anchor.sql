@@ -1,3 +1,3 @@
--- Verortete Kommentare (F-53, ADR 0013): `anchor` ist der Ort an der Version als JSON nach `AnchorSchema`
--- (packages/core/src/anchors.ts). NULL heißt ohne Ort; so bleiben alle bisherigen Kommentare gültig, ein Backfill gibt es nicht.
+-- Anchored comments (F-53, ADR 0013): `anchor` is the place on the version as JSON per `AnchorSchema`
+-- (packages/core/src/anchors.ts). NULL means without a place; so all existing comments stay valid, there is no backfill.
 ALTER TABLE `comments` ADD `anchor` text;

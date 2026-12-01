@@ -30,8 +30,8 @@ function DialogOverlay({
   );
 }
 
-// Ohne das eingebaute Schließen-Kreuz von shadcn: sein Text ist fest verdrahtet. Schließen geht per Esc
-// und über die Abbrechen-Schaltfläche des jeweiligen Formulars (`DialogClose`).
+// Without shadcn's built-in close cross: its text is hard-coded. Closing works via Esc and the respective form's
+// cancel button (`DialogClose`).
 function DialogContent({
   className,
   children,

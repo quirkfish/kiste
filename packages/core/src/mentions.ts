@@ -1,18 +1,18 @@
-// @Erwähnungen in Kommentaren (F-50): ein Parser für Server und Web. Der Server speichert damit, wen ein Kommentar
-// erwähnt (`comment_mentions`, offenes Feedback), die Web-UI hebt dieselben Stellen hervor und bietet beim Tippen Namen
-// an. Beide lesen den Text als Markdown mit GFM (wie `react-markdown` mit `remark-gfm` in der Web-UI): Ein `@` in Code,
-// in Links (auch automatisch erkannten Adressen wie `https://…` und `name@host.de`), Bildern, Definitionen und rohem
-// HTML ist keine Erwähnung.
+// @mentions in comments (F-50): one parser for server and web. The server uses it to store whom a comment mentions
+// (`comment_mentions`, open feedback), the web UI highlights the same places and suggests names while typing. Both read
+// the text as Markdown with GFM (like `react-markdown` with `remark-gfm` in the web UI): an `@` in code, in links
+// (including autolinked addresses like `https://…` and `name@host.org`), images, definitions and raw HTML is not a
+// mention.
 //
-// Browserfest wie `index.ts`, aber ein eigener Einstieg (`@kiste/core/mentions`): Der Markdown-Parser (micromark mit GFM,
-// rund 100 KB) gehört in der Web-UI zu den Kommentaren und zum Markdown-Viewer, nicht in das, was jede Seite lädt. Über
-// `index.ts` weitergereicht, landete er im gemeinsamen Chunk aller Seiten.
+// Browser-safe like `index.ts`, but its own entry point (`@kiste/core/mentions`): the Markdown parser (micromark with
+// GFM, about 100 KB) belongs to the comments and the Markdown viewer in the web UI, not to what every page loads.
+// Re-exported via `index.ts`, it would end up in the chunk shared by all pages.
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN } from "./index.ts";
 
-/** Ein Knoten des Markdown-Syntaxbaums (mdast), nur mit den Feldern, die Erwähnungen brauchen. */
+/** A node of the Markdown syntax tree (mdast), only with the fields mentions need. */
 export type MarkdownNode = {
   type: string;
   value?: string;
@@ -21,8 +21,8 @@ export type MarkdownNode = {
 };
 
 /**
- * Knoten, unter denen `@handle` Text bleibt: Code (Block und Span), Links samt Text (kein Link im Link; dazu die von
- * GFM erkannten Adressen und E-Mail-Adressen), Bilder, Definitionen, Fußnoten-Verweise und rohes HTML.
+ * Nodes under which `@handle` stays text: code (block and span), links including their text (no link in a link; plus
+ * the addresses and e-mail addresses GFM recognizes), images, definitions, footnote references and raw HTML.
  */
 export const MENTION_FREE_NODES: ReadonlySet<string> = new Set([
   "code",
@@ -36,25 +36,25 @@ export const MENTION_FREE_NODES: ReadonlySet<string> = new Set([
   "footnoteReference",
 ]);
 
-/** Eine Erwähnung in einem Textstück: `start`/`end` umfassen `@` und Handle, wie es dasteht; `handle` klein. */
+/** A mention in a piece of text: `start`/`end` span `@` and the handle as written; `handle` lowercase. */
 export type MentionMatch = { handle: string; start: number; end: number };
 
 /**
- * Ein `@` am Wortanfang (nicht mitten in Wörtern, E-Mail-Adressen, `a.@b`, `@@b`, `a-@b`) und alles, was zum Wort
- * dahinter gehört; das Handle muss das ganze Wort sein (kein Zurückfallen auf einen Teil).
+ * An `@` at the start of a word (not inside words, e-mail addresses, `a.@b`, `@@b`, `a-@b`) and everything belonging to
+ * the word after it; the handle must be the whole word (no falling back to a part).
  */
 const WORD = /(?<![\p{L}\p{N}_.@-])@([\p{L}\p{N}_-]*)/gu;
 /**
- * Was direkt hinter dem Wort steht und es zu etwas anderem macht: `/name` (Paketname wie `@kiste/core`, Pfad), `.name`
- * (Domain, Datei wie `@host.de`) oder ein weiteres `@` (`@name@host`). Satzzeichen wie `.`, `,`, `)` beenden es nur.
+ * What directly follows the word and turns it into something else: `/name` (package name like `@kiste/core`, path),
+ * `.name` (domain, file like `@host.org`) or another `@` (`@name@host`). Punctuation like `.`, `,`, `)` only ends it.
  */
 const CONTINUES = /^(?:[/.][\p{L}\p{N}]|@)/u;
 
 /**
- * Erwähnungen in einem Textstück ohne Markdown (der Wert eines Textknotens): `@` am Wortanfang, dahinter genau ein
- * Handle (`HANDLE_PATTERN`, ohne Groß/klein, höchstens `HANDLE_MAX_LENGTH` Zeichen). Bindestriche am Ende gehören nicht
- * dazu (`@rainer-` ist `@rainer`); jedes andere Zeichen, das kein Handle sein kann (`@foo-bar_x`, `@foo--bar`,
- * `@raineräx`), macht das ganze Wort ungültig, statt auf einen Anfang wie `@foo` zurückzufallen.
+ * Mentions in a piece of text without Markdown (the value of a text node): `@` at the start of a word, followed by
+ * exactly one handle (`HANDLE_PATTERN`, case-insensitive, at most `HANDLE_MAX_LENGTH` characters). Trailing hyphens do
+ * not belong to it (`@alex-` is `@alex`); any other character that cannot be part of a handle (`@foo-bar_x`,
+ * `@foo--bar`, `@alexäx`) makes the whole word invalid instead of falling back to a start like `@foo`.
  */
 export function mentionsInText(text: string): MentionMatch[] {
   const found: MentionMatch[] = [];
@@ -72,12 +72,12 @@ export function mentionsInText(text: string): MentionMatch[] {
   return found;
 }
 
-/** Markdown wie in der Web-UI (`react-markdown` mit `remark-gfm`): CommonMark und GFM, ohne Plugins dazu. */
+/** Markdown as in the web UI (`react-markdown` with `remark-gfm`): CommonMark and GFM, without further plugins. */
 export function parseMarkdown(markdown: string): MarkdownNode {
   return fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
 }
 
-/** Die Textknoten eines Baums, in denen Erwähnungen zählen (nicht unter `MENTION_FREE_NODES`), in Lesereihenfolge. */
+/** The text nodes of a tree in which mentions count (not under `MENTION_FREE_NODES`), in reading order. */
 export function mentionTextNodes(tree: MarkdownNode): MarkdownNode[] {
   const nodes: MarkdownNode[] = [];
   const visit = (node: MarkdownNode) => {
@@ -88,7 +88,7 @@ export function mentionTextNodes(tree: MarkdownNode): MarkdownNode[] {
   return nodes;
 }
 
-/** Erwähnte Handles in einem Kommentar (Markdown), klein geschrieben, ohne Doppelte, in Lesereihenfolge. */
+/** Handles mentioned in a comment (Markdown), lowercase, without duplicates, in reading order. */
 export function mentionedHandles(markdown: string): string[] {
   const handles = new Set<string>();
   for (const node of mentionTextNodes(parseMarkdown(markdown))) {
@@ -97,17 +97,16 @@ export function mentionedHandles(markdown: string): string[] {
   return [...handles];
 }
 
-/** Eine angefangene Erwähnung: `start` ist die Position des `@`, `prefix` der Text danach bis zum Cursor. */
+/** A started mention: `start` is the position of the `@`, `prefix` the text after it up to the cursor. */
 export type MentionTrigger = { start: number; prefix: string };
 
-/** Ein `@` am Wortanfang (wie `mentionsInText`), dahinter Buchstaben, Ziffern und Bindestriche bis zum Cursor. */
+/** An `@` at the start of a word (like `mentionsInText`), followed by letters, digits and hyphens up to the cursor. */
 const TRIGGER = /(?<![\p{L}\p{N}_.@-])@([a-z0-9-]*)$/iu;
 
 /**
- * Steht der Cursor (`caret`) in einer angefangenen Erwähnung? Dann sagt das Ergebnis, wo sie beginnt und was schon
- * getippt ist; auch ein einzelnes `@` zählt. Wie bei fertigen Erwähnungen nicht in Code, Links und Adressen: Das `@`
- * muss in einem Textknoten stehen, der Erwähnungen trägt (der ganze Text zählt, auch ein schließender Backtick hinter
- * dem Cursor). Sonst `null`.
+ * Is the cursor (`caret`) in a started mention? Then the result says where it begins and what is typed already; a
+ * single `@` counts too. As with finished mentions, not in code, links and addresses: the `@` must be in a text node
+ * that carries mentions (the whole text counts, including a closing backtick after the cursor). Otherwise `null`.
  */
 export function mentionTrigger(text: string, caret: number): MentionTrigger | null {
   const match = TRIGGER.exec(text.slice(0, caret));

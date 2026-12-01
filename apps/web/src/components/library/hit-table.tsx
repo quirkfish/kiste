@@ -1,5 +1,5 @@
-// biome-ignore-all lint/a11y/useSemanticElements: Die Tabelle besteht aus Raster-Elementen mit ARIA-Rollen, damit sie auf dem Handy zur Liste werden kann (`display` von `<table>` nimmt ihr in manchen Browsern die Semantik).
-// biome-ignore-all lint/a11y/useFocusableInteractive: Zeilen und Zellen sind hier Struktur, keine Bedienelemente (kein `grid`); bedient wird, was darin steht.
+// biome-ignore-all lint/a11y/useSemanticElements: the table is built from grid elements with ARIA roles so it can become a list on phones (`display` on a `<table>` strips its semantics in some browsers).
+// biome-ignore-all lint/a11y/useFocusableInteractive: rows and cells are structure here, not controls (no `grid`); what is inside them is operated.
 import type { SearchHit } from "@kiste/api";
 import { Link } from "@tanstack/react-router";
 import { memo } from "react";
@@ -21,16 +21,16 @@ import { useWide } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 /**
- * Die Spalten der Tabelle: Kästchen, Vorschau, Name mit Beschreibung, Ersteller, Status und Aktivität. Ist die Liste schmal
- * (auf dem Handy, oder wenn die Vorschau daneben steht), bleibt eine Spalte neben Kästchen und Vorschau: Ersteller, Status
- * und Aktivität rücken unter den Namen (siehe `NEXT_TO_NAME`). Maßgeblich ist die Breite der Liste (`@container` an der
- * Tabelle), nicht die der Seite: Die sechs Spalten brauchen etwa 56 rem, ehe der Name genug Platz hat (`@4xl`).
+ * The table's columns: checkbox, preview, name with description, creator, status and activity. When the list is narrow
+ * (on phones, or when the preview sits next to it), one column remains beside checkbox and preview: creator, status and
+ * activity move below the name (see `NEXT_TO_NAME`). The list's width counts (`@container` on the table), not the
+ * page's: the six columns need about 56 rem before the name has enough room (`@4xl`).
  */
 const COLUMNS =
   "grid grid-cols-[auto_5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 @4xl:grid-cols-[2.25rem_8rem_minmax(0,1fr)_10rem_11rem_6rem] @4xl:gap-x-4";
 const NEXT_TO_NAME = "col-start-3 @4xl:col-start-auto";
 
-/** Status der Zeile: bei Assets Marke und Version, bei Sets die Marke „Kandidaten-Set“ mit Fortschrittsbalken. */
+/** Row status: for assets badge and version, for sets the "Candidate set" badge with a progress bar. */
 function StatusCell({ hit }: { hit: SearchHit }) {
   const { t } = useTranslation();
   const isSet = hit.kind === "candidate_set";
@@ -58,7 +58,7 @@ function StatusCell({ hit }: { hit: SearchHit }) {
         {hit.archivedAt && <Badge>{t("assets.archived")}</Badge>}
         {hit.openComments > 0 && <OpenCommentsBadge count={hit.openComments} />}
       </div>
-      {/* Die Zahl der Kandidaten steht schon als Marke; darunter die Wahl, wenn es eine gibt (ADR 0020). */}
+      {/* The number of candidates is already shown as a badge; below it the pick, if there is one (ADR 0020). */}
       {isSet && <SetPick pick={hit.pick} decision={hit.decision} className="w-full" />}
     </div>
   );
@@ -66,22 +66,22 @@ function StatusCell({ hit }: { hit: SearchHit }) {
 
 type RowProps = {
   hit: SearchHit;
-  /** Name des Projekts am Treffer, wenn die Liste mehrere Projekte umfasst. */
+  /** Project name on the hit when the list spans several projects. */
   projectName?: string;
-  /** Farbe des Projekts für die Kiste vor dem Namen. */
+  /** Project colour for the crate before the name. */
   projectColor?: string | null;
-  /** Der Cursor (siehe `HitPick`). */
+  /** The cursor (see `HitPick`). */
   current: boolean;
   selected: boolean;
   onCurrent: (id: string) => void;
   onToggle: (hit: SearchHit) => void;
-  /** Öffnet die Vorschau; `opener` ist das Element, zu dem der Fokus beim Schließen zurückkehrt. */
+  /** Opens the preview; `opener` is the element focus returns to on close. */
   onPreview: (id: string, opener: HTMLElement) => void;
 };
 
 /**
- * Eine Zeile der Tabelle. Mit `memo`: Bei langen Listen (endloses Scrollen) rendert ein neues Nachladen nur die neuen
- * Zeilen, und ein Wechsel des Cursors nur die beiden betroffenen.
+ * A table row. With `memo`: in long lists (infinite scroll) loading more renders only the new rows, and moving the
+ * cursor only the two affected ones.
  */
 const HitRow = memo(function HitRow({
   hit,
@@ -97,15 +97,15 @@ const HitRow = memo(function HitRow({
   const wide = useWide();
   const isSet = hit.kind === "candidate_set";
   const name = hit.highlights?.name ? <Highlight html={hit.highlights.name} /> : hit.name;
-  // In der schmalen Liste stehen Name, Ersteller (wenn es einen gibt), Status und Aktivität untereinander; Kästchen und
-  // Vorschau gehen über alle diese Zeilen.
+  // In the narrow list name, creator (if any), status and activity are stacked; checkbox and preview span all these
+  // lines.
   const span = hit.creator ? "row-span-4 @4xl:row-span-1" : "row-span-3 @4xl:row-span-1";
   return (
     <div
       role="row"
       data-hit-id={hit.id}
       aria-current={current || undefined}
-      // Der Fokus eines Elements der Zeile (Tab, Klick) macht sie zum Cursor.
+      // Focusing an element in the row (Tab, click) makes it the cursor.
       onFocus={() => onCurrent(hit.id)}
       className={cn(
         COLUMNS,
@@ -144,7 +144,7 @@ const HitRow = memo(function HitRow({
         </button>
       </div>
       <div role="rowheader" className={cn(NEXT_TO_NAME, "grid min-w-0 content-start gap-1")}>
-        {/* Am Handy steht der Name als Link von 44 px über dem Projekt, das dort nur Text ist (ein zweiter Link in der Zeile wäre zu klein). */}
+        {/* On phones the name is a 44 px link above the project, which is plain text there (a second link in the row would be too small). */}
         <div className="flex flex-wrap items-baseline gap-x-2 max-lg:flex-col max-lg:items-start max-lg:gap-0">
           <Link
             {...(isSet
@@ -182,7 +182,7 @@ const HitRow = memo(function HitRow({
           <MatchedIn hit={hit} />
         </p>
       </div>
-      {/* Ohne Ersteller (Admin-Token) bleibt die Zelle in der breiten Liste leer, damit die Spalten stehen; in der schmalen entfällt sie. */}
+      {/* Without a creator (admin token) the cell stays empty in the wide list so the columns line up; in the narrow list it is omitted. */}
       <div
         role="cell"
         className={cn(NEXT_TO_NAME, "min-w-0 text-sm", !hit.creator && "@max-4xl:hidden")}
@@ -202,9 +202,9 @@ const HitRow = memo(function HitRow({
 });
 
 /**
- * Die Trefferliste als Tabelle (`role="table"`): Kästchen, Vorschau, Name mit Projekt, Beschreibung mit Fundstellen und Tags,
- * Ersteller, Status mit Version (bei Sets der Fortschritt), Aktivität. Ist die Liste schmal, ist sie eine Liste: Die
- * Kopfzeile entfällt, Ersteller, Status und Aktivität stehen unter dem Namen.
+ * The hit list as a table (`role="table"`): checkbox, preview, name with project, description with snippets and tags,
+ * creator, status with version (progress for sets), activity. When narrow it is a list: the header row is dropped,
+ * creator, status and activity sit below the name.
  */
 export function HitTable({
   hits,

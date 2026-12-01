@@ -17,8 +17,8 @@ import { useUploadQueue } from "@/components/uploads/use-uploads";
 import { formatBytes } from "@/lib/format";
 
 /**
- * Dialog für die neue Version eines Assets aus `file`: Änderungsnotiz erfragen, dann in die Upload-Warteschlange.
- * Ohne `file` ist er zu; beim Schließen verschwindet die Notiz, beim Öffnen beginnt sie neu.
+ * Dialog for a new version of an asset from `file`: asks for a change note, then adds it to the upload queue. Without
+ * `file` it is closed; the note is discarded on close and starts fresh on open.
  */
 export function NewVersionDialog({
   asset,

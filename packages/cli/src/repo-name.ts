@@ -1,15 +1,15 @@
-// Der Name eines Repos für `kiste init` (ADR 0026, Nachtrag; #379): Er kommt vom Repository, nicht vom Verzeichnis, damit
-// jeder Checkout und jeder Worktree desselben Repos unter demselben Namen meldet. Fragt `git`, das in einem Repo ohnehin da
-// ist; ohne Git (oder außerhalb eines Repos) bleibt es beim Namen des Verzeichnisses.
+// The name of a repository for `kiste init` (ADR 0026, addendum): it comes from the repository, not from the directory,
+// so that every checkout and every worktree of the same repository reports under the same name. Asks `git`, which is
+// present in a repository anyway; without Git (or outside a repository) it falls back to the directory name.
 import { execFile } from "node:child_process";
 import { basename, dirname, resolve } from "node:path";
 
-/** Woher der Name kommt: die Adresse von `origin`, das Verzeichnis des Haupt-Worktrees oder das aktuelle Verzeichnis. */
+/** Where the name comes from: the `origin` URL, the directory of the main worktree or the current directory. */
 export type RepoNameSource = "origin" | "repository" | "directory";
 
-/** Eine Zeile Ausgabe von `git` in `dir`, oder `undefined` (kein Repo, kein Wert, kein Git). */
+/** One line of `git` output in `dir`, or `undefined` (no repository, no value, no Git). */
 function git(dir: string, args: string[]): Promise<string | undefined> {
-  // Nur das Verzeichnis bestimmt das Repo: Variablen eines umgebenden Git-Aufrufs (etwa in einem Hook) zählen nicht.
+  // Only the directory determines the repository: variables of a surrounding Git call (e.g. in a hook) do not count.
   const {
     GIT_DIR: _d,
     GIT_WORK_TREE: _w,
@@ -25,7 +25,7 @@ function git(dir: string, args: string[]): Promise<string | undefined> {
   });
 }
 
-/** Der letzte Teil einer Adresse ohne `.git`: `git@github.com:me/kritzel.git` und `https://…/kritzel/` ergeben `kritzel`. */
+/** The last part of a URL without `.git`: `git@github.com:me/sketchbook.git` and `https://…/sketchbook/` give `sketchbook`. */
 export function nameFromRemote(url: string): string | undefined {
   const last =
     url
@@ -33,16 +33,16 @@ export function nameFromRemote(url: string): string | undefined {
       .replace(/[/\\]+$/, "")
       .split(/[/\\:]/)
       .at(-1) ?? "";
-  // Ein Teil mit `@` ist `nutzer:passwort@host` einer Adresse ohne Pfad, kein Repository: Ein Passwort oder Token darf
-  // nie zum Namen werden (er steht in der `kiste.json` und geht an den Server).
+  // A part with `@` is the `user:password@host` of a URL without a path, not a repository: a password or token must
+  // never become the name (it is written to `kiste.json` and sent to the server).
   const name = last.includes("@") ? "" : last.replace(/\.git$/i, "");
   return name === "" ? undefined : name;
 }
 
 /**
- * Der Name des Repos, in dem `dir` liegt, noch nicht in der Form des ADR: aus der Adresse von `origin`, sonst aus dem
- * Verzeichnis des Haupt-Worktrees (`git rev-parse --git-common-dir`; in einem Worktree hieße er sonst wie der Worktree),
- * sonst der Name von `dir`.
+ * The name of the repository `dir` is in, not yet in the form of the ADR: from the `origin` URL, otherwise from the
+ * directory of the main worktree (`git rev-parse --git-common-dir`; in a worktree it would otherwise be named like the
+ * worktree), otherwise the name of `dir`.
  */
 export async function repoName(dir: string): Promise<{ name: string; source: RepoNameSource }> {
   const url = await git(dir, ["config", "--get", "remote.origin.url"]);
@@ -51,7 +51,7 @@ export async function repoName(dir: string): Promise<{ name: string; source: Rep
   const common = await git(dir, ["rev-parse", "--git-common-dir"]);
   if (common) {
     const absolute = resolve(dir, common);
-    // `…/kritzel/.git` im Normalfall; ein Repo ohne Arbeitsverzeichnis heißt `kritzel.git`.
+    // `…/sketchbook/.git` normally; a repository without a working tree is named `sketchbook.git`.
     const main =
       basename(absolute) === ".git"
         ? basename(dirname(absolute))

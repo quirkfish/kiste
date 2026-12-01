@@ -5,9 +5,9 @@ import { parseAssetSearch } from "@/lib/asset-search";
 import { SEARCH_FIELD_ID } from "@/lib/nav";
 
 /**
- * Die Bibliothek (ADR 0012): alle Assets und Kandidaten-Sets aller Projekte in einer Liste, mit der Suche nach Bedarf. Mit
- * `?project=<slug>` (die Projekte der Seitenleiste) zeigt sie nur dieses Projekt, das auch eine Facette ist. Die alte Adresse
- * `/search` leitet hierher um.
+ * The library (ADR 0012): all assets and candidate sets of all projects in one list, with the on-demand search. With
+ * `?project=<slug>` (the sidebar's projects) it shows only that project, which is also a facet. The old URL `/search`
+ * redirects here.
  */
 export const Route = createFileRoute("/_app/bibliothek")({
   validateSearch: parseAssetSearch,

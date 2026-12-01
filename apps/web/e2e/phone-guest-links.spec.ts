@@ -2,9 +2,9 @@ import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { assetAction, expectPhoneFit } from "./helpers.ts";
 
-// Gast-Links am Handy (ADR 0015, #216) bei 390 × 844, je mit `expectPhoneFit`: die Asset-Seite mit dem Knopf, der Dialog
-// (Formular), die Anzeige des langen Links (er bricht in seinem Kasten um, die Seite wird nicht breiter), das Panel mit
-// Karten und die Rückfrage vor dem Widerrufen.
+// Guest links on the phone (ADR 0015) at 390 × 844, each with `expectPhoneFit`: the asset page with the button, the
+// dialog (form), the display of the long link (it wraps inside its box, the page does not get wider), the panel with
+// cards and the confirmation before revoking.
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -14,18 +14,18 @@ test("guest link button, dialog, link display, panel and confirmation fit the ph
 }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
-  await data.createImage("space-boys", "Hull");
+  await data.createProject("Space Crew");
+  await data.createImage("space-crew", "Hull");
   const fits = (what: string) => expectPhoneFit(page, `${what}, 390 × 844`);
 
-  await page.goto("/p/space-boys/a/hull");
-  // Der Gast-Link steht im Menü „…“ (ADR 0029); das offene Menü passt aufs Handy.
+  await page.goto("/p/space-crew/a/hull");
+  // The guest link sits in the “…” menu (ADR 0029); the open menu fits the phone.
   await page.getByRole("button", { name: "More actions" }).click();
   const button = page.getByRole("menuitem", { name: "Guest link", exact: true });
   await expect(button).toBeVisible();
   await fits("asset page with the menu and its guest link entry");
 
-  // Eine erste Karte, damit das Panel mehr als den Leerzustand zeigt.
+  // A first card, so the panel shows more than the empty state.
   await button.click();
   const dialog = page.getByRole("dialog", { name: "Create guest link" });
   await dialog.getByLabel("Label").fill("For the client from the studio next door, round two");

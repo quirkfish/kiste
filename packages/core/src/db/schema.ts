@@ -29,8 +29,8 @@ import {
 } from "../index.ts";
 import type { UploadTarget } from "./uploads.ts";
 
-// Zeitstempel als Millisekunden, im App-Code gesetzt (keine SQLite-Spezialitäten, Postgres bleibt möglich).
-// IDs als UUIDv7 (sortierbar, siehe ids.ts).
+// Timestamps as milliseconds, set in app code (no SQLite specialties, Postgres stays possible).
+// IDs as UUIDv7 (sortable, see `newId`).
 const createdAt = () =>
   integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -43,20 +43,20 @@ const updatedAt = () =>
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
-  /** Für Login und @Erwähnungen: eindeutig, klein, `[a-z0-9-]`. */
+  /** For login and @mentions: unique, lowercase, `[a-z0-9-]`. */
   handle: text("handle").notNull().unique(),
   name: text("name").notNull(),
   email: text("email").unique(),
   kind: text("kind", { enum: USER_KINDS }).notNull(),
-  /** Argon2id im PHC-Format; leer bei Agenten. */
+  /** Argon2id in PHC format; empty for agents. */
   passwordHash: text("password_hash"),
   isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
-  /** Deaktiviert: keine Anmeldung, keine gültigen Tokens, fehlt in `GET /users` (ADR 0008). */
+  /** Disabled: no sign-in, no valid tokens, missing from `GET /users` (ADR 0008). */
   disabledAt: integer("disabled_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
 });
 
-/** Web-Sessions (ADR 0004). Gespeichert wird nur der SHA-256 des Tokens aus dem Cookie. */
+/** Web sessions (ADR 0004). Only the SHA-256 of the cookie's token is stored. */
 export const sessions = sqliteTable(
   "sessions",
   {
@@ -72,9 +72,8 @@ export const sessions = sqliteTable(
 );
 
 /**
- * API-Tokens für Menschen (CLI, MCP) und Agenten (F-73, F-74, ADR 0008). Gespeichert wird nur der SHA-256 des Tokens;
- * `prefix` sind die ersten Zeichen nach `kiste_`, damit man ein Token in Listen wiedererkennt. Leere `project_ids`
- * heißen: alle Projekte.
+ * API tokens for humans (CLI, MCP) and agents (F-73, F-74, ADR 0008). Only the token's SHA-256 is stored; `prefix` are
+ * the first characters after `kiste_`, so a token can be recognized in lists. Empty `project_ids` means: all projects.
  */
 export const apiTokens = sqliteTable(
   "api_tokens",
@@ -88,10 +87,10 @@ export const apiTokens = sqliteTable(
     prefix: text("prefix").notNull(),
     scopes: text("scopes", { mode: "json" }).$type<TokenScope[]>().notNull(),
     projectIds: text("project_ids", { mode: "json" }).$type<string[]>().notNull(),
-    /** Leer: läuft nicht ab. */
+    /** Empty: does not expire. */
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
     revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
-    /** Höchstens einmal pro Minute geschrieben (N-2: wenig Schreiblast). */
+    /** Written at most once per minute (N-2: little write load). */
     lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
@@ -104,20 +103,20 @@ export const projects = sqliteTable("projects", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   /**
-   * Farbe des Projekts (ADR 0029): ein Schlüssel aus `PROJECT_COLORS`, geprüft im Code wie `users.kind`. Der Standard
-   * dient nur der Migration (SQLite verlangt ihn für `ADD COLUMN … NOT NULL`); `createProject` vergibt immer ausdrücklich.
+   * Project color (ADR 0029): a key from `PROJECT_COLORS`, checked in code like `users.kind`. The default only serves the
+   * migration (SQLite requires it for `ADD COLUMN … NOT NULL`); `createProject` always assigns one explicitly.
    */
   color: text("color", { enum: PROJECT_COLORS }).notNull().default("amber"),
   archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
-  /** Letzter `kiste sync` (ADR 0023): bis dahin ist „im Spiel“ aktuell; leer, solange nie gemeldet wurde. */
+  /** Last `kiste sync` (ADR 0023): "in game" is current up to then; empty as long as nothing was ever reported. */
   usageSyncedAt: integer("usage_synced_at", { mode: "timestamp_ms" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
 
 /**
- * Mitgliedschaft eines Menschen in einem Projekt mit seiner Rolle (F-72, ADR 0016). Keine Zeile heißt kein Zugriff. `role`
- * ist aus `PROJECT_ROLES`, geprüft im Code wie `users.kind`; Agenten haben keine Zeilen.
+ * A human's membership in a project with their role (F-72, ADR 0016). No row means no access. `role` is from
+ * `PROJECT_ROLES`, checked in code like `users.kind`; agents have no rows.
  */
 export const projectMembers = sqliteTable(
   "project_members",
@@ -133,7 +132,7 @@ export const projectMembers = sqliteTable(
   },
   (t) => [
     primaryKey({ columns: [t.projectId, t.userId] }),
-    // Die Abfrage je Request: die Rollen eines Menschen (`projectRolesOf`).
+    // The per-request query: a human's roles (`projectRolesOf`).
     index("project_members_user").on(t.userId),
   ],
 );
@@ -149,59 +148,59 @@ export const assets = sqliteTable(
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
     type: text("type", { enum: ASSET_TYPES }).notNull(),
-    /** true: Typ folgt der Hauptdatei der aktuellen Version; false: vom Nutzer festgelegt. */
+    /** true: the type follows the main file of the current version; false: set by the user. */
     typeAuto: integer("type_auto", { mode: "boolean" }).notNull().default(true),
-    /** `candidate_set`: Kandidaten-Set, jede Version ist ein Kandidat (ADR 0006). */
+    /** `candidate_set`: candidate set, each version is a candidate (ADR 0006). */
     kind: text("kind", { enum: ASSET_KINDS }).notNull().default("asset"),
     /**
-     * Nur bei Kandidaten-Sets: gemeinsame Herkunft aller Kandidaten (z. B. Workflow). Sie geht beim Anlegen in die
-     * Herkunft jedes Kandidaten ein; dessen eigene Werte gewinnen.
+     * Only for candidate sets: shared provenance of all candidates (e.g. workflow). It goes into each candidate's
+     * provenance on creation; the candidate's own values win.
      */
     sharedProvenance: text("shared_provenance", { mode: "json" }).$type<Record<string, unknown>>(),
     /**
-     * Nur bei Kandidaten-Sets: die Entscheidung eines Menschen über das Set (ADR 0020), `picked` (ein Kandidat gilt) oder
-     * `none` („Keiner passt“), `NULL` ohne Entscheidung; die übrigen vier gehören dazu und sind dann gesetzt, sonst
-     * `NULL`. Der Name stammt vom Ausgang eines Laufs (ADR 0014), dessen `refine` Migration 0028 zu `none` machte.
+     * Only for candidate sets: a human's decision on the set (ADR 0020), `picked` (a candidate counts) or `none` ("None
+     * fits"), `NULL` without a decision; the other four belong to it and are set then, otherwise `NULL`. The name comes
+     * from the outcome of a run (ADR 0014), whose `refine` migration 0028 turned into `none`.
      */
     setOutcome: text("set_outcome", { enum: SET_DECISIONS }),
-    /** Gründe aus `OUTCOME_REASONS`, einmal je Set; leer ist erlaubt (bei `picked` immer). */
+    /** Reasons from `OUTCOME_REASONS`, once per set; empty is allowed (always for `picked`). */
     setOutcomeReasons: text("set_outcome_reasons", { mode: "json" }).$type<OutcomeReason[]>(),
-    /** Freitext, höchstens `OUTCOME_NOTE_MAX_LENGTH` Zeichen; leer ist erlaubt. */
+    /** Free text, at most `OUTCOME_NOTE_MAX_LENGTH` characters; empty is allowed. */
     setOutcomeNote: text("set_outcome_note"),
-    /** Wer entschieden hat; leer, wenn das Admin-Token handelte. */
+    /** Who decided; empty if the admin token acted. */
     setOutcomeBy: text("set_outcome_by").references(() => users.id),
-    /** Zeitpunkt der Entscheidung; ein Folge-Set (`provenance.derivedFrom`) muss danach angelegt sein. */
+    /** Time of the decision; a follow-up set (`provenance.derivedFrom`) must be created after it. */
     setOutcomeAt: integer("set_outcome_at", { mode: "timestamp_ms" }),
-    /** Nur bei Kandidaten-Sets (ADR 0020): der Favorit des Agenten, ein Kandidat des Sets; leer ohne Favorit. */
+    /** Only for candidate sets (ADR 0020): the agent's favorite, a candidate of the set; empty without a favorite. */
     setFavoriteId: text("set_favorite_id").references((): AnySQLiteColumn => versions.id),
-    /** Nur bei Kandidaten-Sets: die Wahl, der Kandidat, der gilt (zuerst der Favorit, dann der eines Menschen). */
+    /** Only for candidate sets: the pick, the candidate that counts (first the favorite, then a human's). */
     setPickId: text("set_pick_id").references((): AnySQLiteColumn => versions.id),
-    /** Nur bei Kandidaten-Sets: das Ziel, das normale Asset, in dem die Wahl als Version liegt; danach unveränderlich. */
+    /** Only for candidate sets: the target, the normal asset in which the pick lies as a version; immutable afterwards. */
     setTargetId: text("set_target_id").references((): AnySQLiteColumn => assets.id),
     /**
-     * Nur bei Kandidaten-Sets: der zuletzt angelegte Thread „Gewählt: … statt …“, seit ADR 0021 am Kandidaten der Wahl
-     * (ältere stehen an der Version der Wahl im Ziel).
+     * Only for candidate sets: the most recently created "Picked: … instead of …" thread, since ADR 0021 on the pick's
+     * candidate (older ones are on the pick's version in the target).
      */
     setPickThreadId: text("set_pick_thread_id").references((): AnySQLiteColumn => comments.id),
     /**
-     * Nur bei Kandidaten-Sets: Rohmaterial (ADR 0021). Der Agent baut aus einem Kandidaten erst das Asset; Kiste kopiert
-     * nie einen Kandidaten ins Ziel, der Agent meldet jede gebaute Version mit `set_built`. Beim Anlegen festgelegt
-     * (oder von den Vorgängern geerbt), danach unveränderlich; bei Assets immer false.
+     * Only for candidate sets: raw material (ADR 0021). The agent first builds the asset from a candidate; Kiste never
+     * copies a candidate into the target, and the agent reports every built version with `set_built`. Fixed on creation
+     * (or inherited from the predecessors), immutable afterwards; always false for assets.
      */
     setRaw: integer("set_raw", { mode: "boolean" }).notNull().default(false),
     currentVersionId: text("current_version_id").references((): AnySQLiteColumn => versions.id),
     archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
     /**
-     * Im Papierkorb seit (ADR 0024); dann ist auch `archived_at` gesetzt. Nach `KISTE_TRASH_DAYS` räumt Kiste es weg.
+     * In the trash since (ADR 0024); then `archived_at` is set too. After `KISTE_TRASH_DAYS` Kiste clears it away.
      */
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
-    /** Wer es in den Papierkorb legte; leer beim Admin-Token. */
+    /** Who put it in the trash; empty for the admin token. */
     deletedBy: text("deleted_by").references(() => users.id),
-    /** Löschvorschlag (ADR 0024): seit wann, von wem (leer beim Admin-Token) und warum; leer ohne Vorschlag. */
+    /** Deletion suggestion (ADR 0024): since when, by whom (empty for the admin token) and why; empty without a suggestion. */
     deletionSuggestedAt: integer("deletion_suggested_at", { mode: "timestamp_ms" }),
     deletionSuggestedBy: text("deletion_suggested_by").references(() => users.id),
     deletionSuggestionReason: text("deletion_suggestion_reason"),
-    /** „Gebraucht für“ (ADR 0028): Zweck außerhalb des Spiels, seit wann, von wem (leer beim Admin-Token); leer ohne. */
+    /** "Needed for" (ADR 0028): purpose outside the game, since when, by whom (empty for the admin token); empty without. */
     neededFor: text("needed_for"),
     neededAt: integer("needed_at", { mode: "timestamp_ms" }),
     neededBy: text("needed_by").references(() => users.id),
@@ -213,13 +212,13 @@ export const assets = sqliteTable(
     index("assets_created").on(t.createdAt),
     index("assets_updated").on(t.updatedAt),
     index("assets_type").on(t.type),
-    // Der Papierkorb und das Aufräumen nach Frist lesen nur die wenigen gelöschten.
+    // The trash and the cleanup after the deadline read only the few deleted ones.
     index("assets_deleted").on(t.deletedAt).where(sql`${t.deletedAt} IS NOT NULL`),
-    // Offene Verwerfungen: Ist die verworfene Version noch die aktuelle ihres Assets? (#51)
+    // Open rejections: is the rejected version still the current one of its asset?
     index("assets_current_version").on(t.currentVersionId),
-    // Entschiedene Sets: Feedback und Eingang finden die wenigen Sets mit Entscheidung, ohne alle Assets zu lesen.
+    // Decided sets: feedback and inbox find the few sets with a decision without reading all assets.
     index("assets_set_outcome").on(t.setOutcomeAt).where(sql`${t.setOutcome} IS NOT NULL`),
-    // Überholte Sets (ADR 0020): Der Eingang sucht je wartendem Set ein später angelegtes mit demselben Ziel.
+    // Superseded sets (ADR 0020): the inbox looks for a later set with the same target per waiting set.
     index("assets_set_target")
       .on(t.setTargetId, t.createdAt)
       .where(sql`${t.setTargetId} IS NOT NULL`),
@@ -239,9 +238,9 @@ export const versions = sqliteTable(
     metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
     provenance: text("provenance", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
     /**
-     * Prompt für den Volltextindex, abgeleitet aus `metadata.auto.generator.prompt` und `provenance.prompt`
-     * (`searchPromptOf`): Der Index liest ihn, statt die Metadaten samt `auto.raw` (bei ComfyUI der ganze Workflow) zu
-     * parsen, und ein Set prüft damit billig, ob ein Kandidat einen neuen Prompt bringt.
+     * Prompt for the full-text index, derived from `metadata.auto.generator.prompt` and `provenance.prompt`
+     * (`searchPromptOf`): the index reads it instead of parsing the metadata including `auto.raw` (with ComfyUI the whole
+     * workflow), and a set uses it to check cheaply whether a candidate brings a new prompt.
      */
     searchPrompt: text("search_prompt").notNull().default(""),
     createdBy: text("created_by").references(() => users.id),
@@ -249,9 +248,9 @@ export const versions = sqliteTable(
   },
   (t) => [
     uniqueIndex("versions_asset_number").on(t.assetId, t.number),
-    // Offenes Feedback (#51): eigene Versionen eines Akteurs, mit dem Status gleich die verworfenen.
+    // Open feedback: an actor's own versions, with the status the rejected ones right away.
     index("versions_created_by").on(t.createdBy, t.status),
-    // Hat ein anderer Kandidat des Sets denselben Prompt? (`setPromptsChanged`), ohne die Zeilen zu lesen.
+    // Does another candidate of the set have the same prompt? (`setPromptsChanged`), without reading the rows.
     index("versions_asset_prompt").on(t.assetId, t.searchPrompt),
   ],
 );
@@ -318,13 +317,13 @@ export const assetTags = sqliteTable(
   (t) => [primaryKey({ columns: [t.assetId, t.tagId] }), index("asset_tags_tag").on(t.tagId)],
 );
 
-/** Einzelwerte des Servers, z. B. der Hash des automatisch erzeugten Admin-Tokens. */
+/** Single values of the server, e.g. the hash of the automatically generated admin token. */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
 
-/** Hintergrund-Jobs (F-80), z. B. Thumbnails. `ref` verweist auf das betroffene Objekt, meist eine Version. */
+/** Background jobs (F-80), e.g. thumbnails. `ref` points to the affected object, usually a version. */
 export const jobs = sqliteTable(
   "jobs",
   {
@@ -341,9 +340,9 @@ export const jobs = sqliteTable(
       .notNull()
       .$defaultFn(() => new Date()),
     lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
-    /** Technische Meldung des letzten Fehlers, für Logs; ältere Zeilen haben nur sie, auf Deutsch. */
+    /** Technical message of the last error, for logs; older rows have only this, in German. */
     error: text("error"),
-    /** Der letzte Fehler als Code mit Parametern (`JOB_ERROR_CODES`, ADR 0011); die Web-UI übersetzt ihn. */
+    /** The last error as a code with parameters (`JOB_ERROR_CODES`, ADR 0011); the web UI translates it. */
     errorCode: text("error_code"),
     errorParams: text("error_params", { mode: "json" }).$type<Record<string, string | number>>(),
     createdAt: createdAt(),
@@ -353,14 +352,14 @@ export const jobs = sqliteTable(
 );
 
 /**
- * Kommentare an Versionen (F-50, F-51). Antworten hängen an einem Wurzelkommentar (eine Ebene) und haben
- * keinen eigenen Zustand (`state` leer). Autor und `resolved_by` sind leer, wenn das Admin-Token handelt.
+ * Comments on versions (F-50, F-51). Replies hang on a root comment (one level) and have no state of their own (`state`
+ * empty). Author and `resolved_by` are empty if the admin token acts.
  */
 export const comments = sqliteTable(
   "comments",
   {
     id: text("id").primaryKey(),
-    /** Denormalisiert aus der Version, damit Listen und Zähler je Asset ohne Join auskommen. */
+    /** Denormalized from the version, so lists and counters per asset need no join. */
     assetId: text("asset_id")
       .notNull()
       .references(() => assets.id),
@@ -369,29 +368,29 @@ export const comments = sqliteTable(
       .references(() => versions.id),
     parentId: text("parent_id").references((): AnySQLiteColumn => comments.id),
     authorId: text("author_id").references(() => users.id),
-    /** Markdown, höchstens `COMMENT_MAX_LENGTH` Zeichen. */
+    /** Markdown, at most `COMMENT_MAX_LENGTH` characters. */
     body: text("body").notNull(),
     /**
-     * Ort an der Version (F-53, ADR 0013), JSON nach `AnchorSchema`; leer: ohne Ort, so alle älteren Kommentare. Nur
-     * Wurzelkommentare tragen einen, und er ändert sich nicht mehr.
+     * Place on the version (F-53, ADR 0013), JSON per `AnchorSchema`; empty: without a place, like all older comments.
+     * Only root comments carry one, and it never changes afterwards.
      */
     anchor: text("anchor", { mode: "json" }).$type<Anchor>(),
     state: text("state", { enum: COMMENT_STATES }),
     resolvedBy: text("resolved_by").references(() => users.id),
     resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
-    /** Version, die den Kommentar behebt; gehört zum selben Asset. */
+    /** Version that fixes the comment; belongs to the same asset. */
     resolvedInVersionId: text("resolved_in_version_id").references(() => versions.id),
     /**
-     * Letztes Wiederöffnen (nur Wurzelkommentare); zählt im offenen Feedback als Änderung des Threads (#51), außer für
-     * den, der wieder geöffnet hat.
+     * Last reopening (root comments only); counts as a change of the thread in open feedback, except for whoever
+     * reopened it.
      */
     reopenedAt: integer("reopened_at", { mode: "timestamp_ms" }),
-    /** Wer zuletzt wieder geöffnet hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+    /** Who last reopened; empty for the admin token and for older rows (unknown). */
     reopenedBy: text("reopened_by").references(() => users.id),
     createdAt: createdAt(),
-    /** Letzte Änderung des Texts; leer, solange er unverändert ist. */
+    /** Last change of the text; empty while it is unchanged. */
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
-    /** Wer den Text zuletzt geändert hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+    /** Who last changed the text; empty for the admin token and for older rows (unknown). */
     editedBy: text("edited_by").references(() => users.id),
   },
   (t) => [
@@ -402,9 +401,9 @@ export const comments = sqliteTable(
 );
 
 /**
- * Verlauf der Statuswechsel einer Version (F-52): jeder Wechsel zu einem anderen Status mit Akteur, Zeitpunkt und
- * optionaler Begründung. Der Akteur ist leer, wenn das Admin-Token handelt. `from`/`to` heißen in SQL
- * `from_status`/`to_status`, weil `from` und `to` Schlüsselwörter sind.
+ * History of a version's status changes (F-52): every change to another status with actor, time and optional reason.
+ * The actor is empty if the admin token acts. `from`/`to` are called `from_status`/`to_status` in SQL, because `from`
+ * and `to` are keywords.
  */
 export const statusChanges = sqliteTable(
   "status_changes",
@@ -413,13 +412,13 @@ export const statusChanges = sqliteTable(
     versionId: text("version_id")
       .notNull()
       .references(() => versions.id),
-    /** Denormalisiert aus der Version, damit der Verlauf eines Assets ohne Join auskommt. */
+    /** Denormalized from the version, so an asset's history needs no join. */
     assetId: text("asset_id")
       .notNull()
       .references(() => assets.id),
     from: text("from_status", { enum: VERSION_STATUSES }).notNull(),
     to: text("to_status", { enum: VERSION_STATUSES }).notNull(),
-    /** Höchstens `STATUS_REASON_MAX_LENGTH` Zeichen; leer, wenn keine angegeben wurde. */
+    /** At most `STATUS_REASON_MAX_LENGTH` characters; empty if none was given. */
     reason: text("reason"),
     actorId: text("actor_id").references(() => users.id),
     createdAt: createdAt(),
@@ -431,9 +430,9 @@ export const statusChanges = sqliteTable(
 );
 
 /**
- * Welche Version der Verbraucher eines Projekts (das Spiel) benutzt (F-15, ADR 0023): je Pfad in `kiste.json` eine
- * Zeile, solange er gemeldet wird. `until` leer heißt „im Spiel“; fällt der Pfad aus der Liste oder zeigt er auf eine
- * andere Version, bekommt die Zeile `until`, und eine neue beginnt. `modified`: Die Datei im Repo weicht von der Version ab.
+ * Which version a project's consumer (the game) uses (F-15, ADR 0023): one row per path in `kiste.json` while it is
+ * reported. `until` empty means "in game"; if the path drops out of the list or points to another version, the row gets
+ * `until` and a new one begins. `modified`: the file in the repo differs from the version.
  */
 export const usage = sqliteTable(
   "usage",
@@ -442,7 +441,7 @@ export const usage = sqliteTable(
     projectId: text("project_id")
       .notNull()
       .references(() => projects.id),
-    /** Denormalisiert aus der Version: Zustand je Asset ohne Join. */
+    /** Denormalized from the version: state per asset without a join. */
     assetId: text("asset_id")
       .notNull()
       .references(() => assets.id),
@@ -450,14 +449,14 @@ export const usage = sqliteTable(
       .notNull()
       .references(() => versions.id),
     path: text("path").notNull(),
-    /** Der Verbraucher, dessen Liste die Zeile gehört (ADR 0026); Zeilen von vor ADR 0026 heißen `default`. */
+    /** The consumer whose list the row belongs to (ADR 0026); rows from before ADR 0026 are called `default`. */
     consumer: text("consumer").notNull().default("default"),
     modified: integer("modified", { mode: "boolean" }).notNull().default(false),
     since: integer("since", { mode: "timestamp_ms" }).notNull(),
     until: integer("until", { mode: "timestamp_ms" }),
   },
   (t) => [
-    // Ein Pfad zeigt je Verbraucher zur Zeit auf höchstens eine Version.
+    // Per consumer a path points to at most one version at a time.
     uniqueIndex("usage_open_path")
       .on(t.projectId, t.consumer, t.path)
       .where(sql`${t.until} IS NULL`),
@@ -466,9 +465,9 @@ export const usage = sqliteTable(
 );
 
 /**
- * Der letzte Durchgang eines Menschen durch ein Projekt (ADR 0025, „Neu heißt: seit deinem letzten Durchgang“): eine Zeile
- * je Mensch und Projekt. Ein Asset, das sich nach `seen_at` geändert hat und nicht beurteilt ist, ist für ihn „neu“; ohne
- * Zeile ist alles nicht Beurteilte neu. `seen_at` geht nie rückwärts (`setProjectSeen`).
+ * A human's last pass through a project (ADR 0025, "New means: since your last pass"): one row per human and project.
+ * An asset that changed after `seen_at` and is not judged is "new" for them; without a row everything not judged is new.
+ * `seen_at` never goes backwards (`setProjectSeen`).
  */
 export const projectSeen = sqliteTable(
   "project_seen",
@@ -485,9 +484,9 @@ export const projectSeen = sqliteTable(
 );
 
 /**
- * Kandidaten eines Kandidaten-Sets (F-20–F-22, ADR 0006): je Version eines Sets genau eine Zeile, nach dem Behalten mit
- * der daraus entstandenen Version eines eigenen Assets und, seit er Favorit oder Wahl war, mit seiner Version im Ziel des
- * Sets (ADR 0020); in einem Rohmaterial-Set (ADR 0021) erst, seit der Agent sie mit `set_built` meldete.
+ * Candidates of a candidate set (F-20–F-22, ADR 0006): exactly one row per version of a set, after keeping with the
+ * version of an asset of its own that came from it and, since it was favorite or pick, with its version in the set's
+ * target (ADR 0020); in a raw set (ADR 0021) only since the agent reported it with `set_built`.
  */
 export const candidates = sqliteTable(
   "candidates",
@@ -496,31 +495,31 @@ export const candidates = sqliteTable(
       .primaryKey()
       .references(() => versions.id),
     /**
-     * „Behalten als“ (ADR 0020): die erste Version des eigenen Assets, das beim Behalten (`POST …/promote`, `new-asset`)
-     * entstand. Ältere Übernahmen in ein anderes Asset als das Ziel stehen ebenfalls hier.
+     * "Kept as" (ADR 0020): the first version of the asset of its own created when keeping (`POST …/promote`,
+     * `new-asset`). Older promotions into an asset other than the target are here too.
      */
     promotedVersionId: text("promoted_version_id").references(() => versions.id),
-    /** Zeitpunkt des Behaltens, zugleich `created_at` der entstandenen Version. */
+    /** Time of keeping, also `created_at` of the created version. */
     promotedAt: integer("promoted_at", { mode: "timestamp_ms" }),
-    /** Wer behalten hat; leer beim Admin-Token und bei älteren Zeilen (unbekannt, #185). */
+    /** Who kept it; empty for the admin token and for older rows (unknown). */
     promotedBy: text("promoted_by").references(() => users.id),
     /**
-     * Die Version des Kandidaten im Ziel seines Sets (ADR 0020): seit er zum ersten Mal Favorit oder Wahl war; wird er es
-     * wieder, wird diese Version wieder aktuell, statt dass eine zweite entsteht. In Rohmaterial-Sets (ADR 0021) setzt sie
-     * nur der Agent mit `set_built`; meldet er dieselbe Version für einen anderen Kandidaten desselben Sets, wechselt sie
-     * dorthin.
+     * The candidate's version in its set's target (ADR 0020): since it was favorite or pick for the first time; if it
+     * becomes that again, this version becomes current again instead of a second one being created. In raw sets
+     * (ADR 0021) only the agent sets it with `set_built`; if it reports the same version for another candidate of the
+     * same set, it moves there.
      */
     targetVersionId: text("target_version_id").references(() => versions.id),
   },
   (t) => [
-    // Eine Version gehört höchstens einem Kandidaten (ADR 0021); `set_built` prüft das vorher (`version_taken`).
+    // A version belongs to at most one candidate (ADR 0021); `set_built` checks this beforehand (`version_taken`).
     uniqueIndex("candidates_target_version")
       .on(t.targetVersionId)
       .where(sql`${t.targetVersionId} IS NOT NULL`),
   ],
 );
 
-/** Aufgelöste @Erwähnungen eines Kommentars; unbekannte Handles bleiben nur Text. */
+/** Resolved @mentions of a comment; unknown handles stay plain text. */
 export const commentMentions = sqliteTable(
   "comment_mentions",
   {
@@ -538,8 +537,8 @@ export const commentMentions = sqliteTable(
 );
 
 /**
- * Stabile Ganzzahl je Asset als `rowid` im Volltextindex `asset_fts` (FTS5, siehe Migration 0005).
- * So bleiben Index-Updates auch bei vielen Assets O(log n).
+ * Stable integer per asset as `rowid` in the full-text index `asset_fts` (FTS5, see migration 0005).
+ * This keeps index updates O(log n) even with many assets.
  */
 export const searchDocs = sqliteTable("search_docs", {
   id: integer("id").primaryKey(),
@@ -550,19 +549,19 @@ export const searchDocs = sqliteTable("search_docs", {
 });
 
 /**
- * Upload-Absichten (F-61, ADR 0009): Was aus der Datei wird, die einmal ohne Anmeldung über eine vorsignierte URL
- * kommt. Sie ist die Hauptdatei einer neuen Version mit `path`, Notiz, Metadaten, Herkunft und mitgelieferten
- * Renditions (schon hochgeladene Blobs). Aussteller sind die Art der Anmeldung (`issuer_kind`), der Benutzer (leer beim
- * Admin-Token) und das Token, mit dem er die Absicht anlegte (leer bei Session und Admin-Token); beim Einlösen zählen
- * ihre Rechte von dann, und passen die drei nicht zusammen, gilt die Absicht nicht. `used_at` setzt das Einlösen, das
- * die Version anlegt, und in derselben Transaktion `version_id`: So erfährt, wer die Antwort auf den Upload verlor, bei
- * einem zweiten `PUT` (`url_used`), welche Version entstand (#56).
+ * Upload intents (F-61, ADR 0009): what becomes of the file that arrives once without authentication via a presigned
+ * URL. It is the main file of a new version with `path`, note, metadata, provenance and supplied renditions (already
+ * uploaded blobs). Issuers are the kind of authentication (`issuer_kind`), the user (empty for the admin token) and the
+ * token they created the intent with (empty for session and admin token); on redemption their rights at that time count,
+ * and if the three do not match, the intent is invalid. Redeeming sets `used_at` when it creates the version, and
+ * `version_id` in the same transaction: so whoever lost the response to the upload learns on a second `PUT`
+ * (`url_used`) which version was created.
  */
 export const uploadIntents = sqliteTable("upload_intents", {
   id: text("id").primaryKey(),
   target: text("target", { mode: "json" }).$type<UploadTarget>().notNull(),
   path: text("path").notNull(),
-  /** Leer: Content-Type des Uploads, sonst `application/octet-stream`. */
+  /** Empty: the upload's Content-Type, otherwise `application/octet-stream`. */
   mime: text("mime"),
   note: text("note").notNull().default(""),
   metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
@@ -575,31 +574,31 @@ export const uploadIntents = sqliteTable("upload_intents", {
   tokenId: text("token_id").references(() => apiTokens.id),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   usedAt: integer("used_at", { mode: "timestamp_ms" }),
-  /** Die angelegte Version bzw. der Kandidat; leer, solange unbenutzt, und bei Absichten, die vor #56 benutzt wurden. */
+  /** The created version or candidate; empty while unused, and for intents used before this column existed. */
   versionId: text("version_id").references(() => versions.id),
   createdAt: createdAt(),
 });
 
 /**
- * Antworten zu `Idempotency-Key` (ADR 0011): je Akteur, Route und Schlüssel höchstens eine Zeile. Solange die erste
- * Anfrage läuft, fehlt die Antwort (`response_status` leer) und `claim` ist die Kennung dieses Laufs; danach steht hier
- * die Antwort der erfolgreichen Anfrage, 24 Stunden lang. Gescheiterte Anfragen hinterlassen keine Zeile. Die Antwort
- * enthält keine Geheimnisse: Vorsignierte URLs leitet die Route bei einer Wiederholung neu ab.
+ * Responses for `Idempotency-Key` (ADR 0011): at most one row per actor, route and key. While the first request runs,
+ * the response is missing (`response_status` empty) and `claim` identifies this run; afterwards the response of the
+ * successful request is here, for 24 hours. Failed requests leave no row. The response contains no secrets: the route
+ * derives presigned URLs anew on a repetition.
  */
 export const idempotencyKeys = sqliteTable(
   "idempotency_keys",
   {
-    /** `admin`, `user:<id>` (Session) oder `token:<Benutzer>:<Token>`. */
+    /** `admin`, `user:<id>` (session) or `token:<user>:<token>`. */
     actor: text("actor").notNull(),
-    /** Methode und registrierter Pfad der Route, wie in der Scope-Tabelle. */
+    /** Method and registered path of the route, as in the scope table. */
     route: text("route").notNull(),
     key: text("key").notNull(),
     claim: text("claim").notNull(),
-    /** SHA-256 über Methode, Pfad und Body der ersten Anfrage; gesetzt mit der Antwort. */
+    /** SHA-256 over method, path and body of the first request; set with the response. */
     fingerprint: text("fingerprint"),
     responseStatus: integer("response_status"),
     responseBody: text("response_body", { mode: "json" }).$type<unknown>(),
-    /** Ablauf der Antwort, bei einer laufenden Anfrage ihrer Belegung. */
+    /** Expiry of the response, for a running request of its claim. */
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     createdAt: createdAt(),
   },
@@ -610,40 +609,39 @@ export const idempotencyKeys = sqliteTable(
 );
 
 /**
- * Audit-Log (F-75, ADR 0018): nur anhängend, eine Zeile je Änderung bzw. je verdichtetem Zugriff. Absichtlich ohne
- * Fremdschlüssel, auch nicht auf `users`: Das Protokoll überlebt das Löschen seiner Ziele (F-94) und hält Handle, Präfix
- * und Referenz so fest, wie sie damals waren. Geschrieben und gelesen wird nur in `db/audit.ts`; keine Fachlogik liest
- * die Tabelle. `created_at` ist der Zeitstempel der ID, Zeitfilter laufen darum über ID-Grenzen (kein Index auf
- * `created_at`).
+ * Audit log (F-75, ADR 0018): append-only, one row per change or per condensed access. Deliberately without foreign
+ * keys, not even to `users`: the log survives the deletion of its targets (F-94) and keeps handle, prefix and reference
+ * as they were at the time. Written and read only in `db/audit.ts`; no domain logic reads the table. `created_at` is the
+ * ID's timestamp, so time filters go via ID bounds (no index on `created_at`).
  */
 export const auditEvents = sqliteTable(
   "audit_events",
   {
     id: text("id").primaryKey(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-    /** Code aus `AUDIT_ACTIONS`. */
+    /** Code from `AUDIT_ACTIONS`. */
     action: text("action").notNull(),
     auth: text("auth", { enum: AUDIT_AUTH }).notNull(),
-    /** Benutzer und Handle zum Zeitpunkt; leer bei `admin` und `system` (das Handle auch, wenn es den Benutzer nicht gab). */
+    /** User and handle at the time; empty for `admin` and `system` (the handle too if the user did not exist). */
     actorId: text("actor_id"),
     actorHandle: text("actor_handle"),
-    /** Bei `auth = token`: das Token und sein Präfix zum Zeitpunkt. */
+    /** For `auth = token`: the token and its prefix at the time. */
     tokenId: text("token_id"),
     tokenPrefix: text("token_prefix"),
     via: text("via", { enum: AUDIT_VIA }).notNull().default("direct"),
-    /** Denormalisiert; leer bei Ereignissen ohne Projekt (Konten, Tokens, Sperren). */
+    /** Denormalized; empty for events without a project (accounts, tokens, lockouts). */
     projectId: text("project_id"),
     targetType: text("target_type"),
     targetId: text("target_id"),
     targetRef: text("target_ref"),
     details: text("details", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
     requestId: text("request_id"),
-    /** Verdichtung, nur Zugriffe: Zahl der Zugriffe im Fenster und Zeitpunkt des letzten. */
+    /** Condensing, accesses only: number of accesses in the window and time of the last one. */
     count: integer("count").notNull().default(1),
     lastAt: integer("last_at", { mode: "timestamp_ms" }),
-    /** Nur Zugriffe: Schlüssel des Fensters (`recordAccess`). */
+    /** Accesses only: key of the window (`recordAccess`). */
     dedupeKey: text("dedupe_key"),
-    /** Ablauf nach der Aufbewahrung der Klasse; leer heißt unbegrenzt. */
+    /** Expiry after the class's retention; empty means unlimited. */
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
   },
   (t) => [
@@ -657,10 +655,9 @@ export const auditEvents = sqliteTable(
 );
 
 /**
- * Einmalige Links für Konten (F-71, ADR 0017): Einladung (`invite`) und Passwort-Reset (`reset`, nur mit `user_id`).
- * Gespeichert ist nur der SHA-256 des Tokens. Der Status wird nie gespeichert, sondern aus `used_at`, `revoked_at` und
- * `expires_at` abgeleitet. Absichtlich ohne `is_admin` und `handle`: Ein Link trägt weder Admin-Recht noch einen
- * vorab vergebenen Namen.
+ * One-time links for accounts (F-71, ADR 0017): invitation (`invite`) and password reset (`reset`, only with `user_id`).
+ * Only the token's SHA-256 is stored. The status is never stored but derived from `used_at`, `revoked_at` and
+ * `expires_at`. Deliberately without `is_admin` and `handle`: a link carries neither admin rights nor a preassigned name.
  */
 export const accountLinks = sqliteTable(
   "account_links",
@@ -668,22 +665,22 @@ export const accountLinks = sqliteTable(
     id: text("id").primaryKey(),
     kind: text("kind", { enum: ACCOUNT_LINK_KINDS }).notNull(),
     tokenSha256: text("token_sha256").notNull().unique(),
-    /** Nur `reset`: das Konto. */
+    /** Only `reset`: the account. */
     userId: text("user_id").references(() => users.id),
-    /** Aussteller; leer beim Admin-Token. */
+    /** Issuer; empty for the admin token. */
     createdBy: text("created_by").references(() => users.id),
-    /** Für die Admin-Liste; der Empfänger sieht sie nie. */
+    /** For the admin list; the recipient never sees it. */
     note: text("note").notNull().default(""),
-    /** Nur `invite`: Vorbelegung des Namens. */
+    /** Only `invite`: prefilled name. */
     suggestedName: text("suggested_name"),
-    /** Nur `invite`: geprüfte Projekt-IDs mit Rolle. */
+    /** Only `invite`: checked project IDs with role. */
     memberships: text("memberships", { mode: "json" })
       .$type<{ projectId: string; role: ProjectRole }[]>()
       .notNull()
       .default([]),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     usedAt: integer("used_at", { mode: "timestamp_ms" }),
-    /** `invite`: der neue Benutzer; `reset`: dasselbe Konto. */
+    /** `invite`: the new user; `reset`: the same account. */
     usedBy: text("used_by").references(() => users.id),
     revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
@@ -696,10 +693,10 @@ export const accountLinks = sqliteTable(
 );
 
 /**
- * Gast-Links (F-76, ADR 0019): eine ablaufende Fähigkeit auf **eine** eingefrorene Version eines Assets, nur Ansicht.
- * Gespeichert ist nur der SHA-256 des Tokens. Ob ein Link gilt, wird bei jedem Abruf neu abgeleitet (`resolveShareLink`):
- * Nur Widerruf und Ablauf stehen in der Zeile; Rolle des Erstellers und Archivstand werden nie gespeichert.
- * `asset_id` und `version_id` sind echte Fremdschlüssel; ein Board als Ziel wäre später eine weitere nullable Spalte.
+ * Guest links (F-76, ADR 0019): an expiring capability for **one** frozen version of an asset, view only. Only the
+ * token's SHA-256 is stored. Whether a link is valid is derived anew on every request (`resolveShareLink`): only
+ * revocation and expiry are in the row; the creator's role and archive state are never stored. `asset_id` and
+ * `version_id` are real foreign keys; a board as target would later be another nullable column.
  */
 export const shareLinks = sqliteTable(
   "share_links",
@@ -709,21 +706,21 @@ export const shareLinks = sqliteTable(
     assetId: text("asset_id")
       .notNull()
       .references(() => assets.id),
-    /** Die eingefrorene Version; gehört zu `asset_id` (die Auflösung prüft es erneut). */
+    /** The frozen version; belongs to `asset_id` (resolution checks it again). */
     versionId: text("version_id")
       .notNull()
       .references(() => versions.id),
-    /** Privater Zettel des Erstellers, höchstens `SHARE_LINK_LABEL_MAX_LENGTH` Zeichen; geht nie an Gäste. */
+    /** The creator's private note, at most `SHARE_LINK_LABEL_MAX_LENGTH` characters; never sent to guests. */
     label: text("label").notNull().default(""),
-    /** Immer ein Mensch mit Session. */
+    /** Always a human with a session. */
     createdBy: text("created_by")
       .notNull()
       .references(() => users.id),
     expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
     revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
-    /** Leer nur, wenn das Admin-Token ein Konto deaktivierte und dabei dessen Links widerrief. */
+    /** Empty only if the admin token disabled an account and revoked its links along the way. */
     revokedBy: text("revoked_by").references(() => users.id),
-    /** Letzter gültiger Abruf eines Gasts, höchstens einmal pro Minute geschrieben (N-2). */
+    /** Last valid access by a guest, written at most once per minute (N-2). */
     lastAccessedAt: integer("last_accessed_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },

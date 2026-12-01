@@ -1,5 +1,5 @@
-// Selbstprüfung (`metadata.checks`) und „überholte“ Zwischenstände im Web, ohne React. Die Form der Checks und den
-// Vergleich bestimmt `@kiste/core/checks` (browserfest, ohne Zod); Panel und Marken stehen unter
+// Self-checks (`metadata.checks`) and "superseded" intermediate states on the web, without React. The shape of the checks
+// and the comparison are defined by `@kiste/core/checks` (browser-safe, without Zod); panel and badges live in
 // `components/asset-detail/checks-panel.tsx`.
 import type { Version } from "@kiste/api";
 
@@ -12,7 +12,7 @@ export {
   compareChecks,
 } from "@kiste/core/checks";
 
-/** Die Vorversion: die mit der nächstkleineren Nummer; `undefined` bei der ersten. */
+/** The previous version: the one with the next lower number; `undefined` for the first. */
 export function previousVersion<V extends Pick<Version, "number">>(
   versions: readonly V[],
   number: number,
@@ -27,10 +27,10 @@ export function previousVersion<V extends Pick<Version, "number">>(
 }
 
 /**
- * Hat eine neuere aktuelle Version diese abgelöst? Dann die Nummer der aktuellen, sonst `undefined`. Das gilt nur für
- * Zwischenstände (`draft`, `review`) eines Assets: Freigegebene und verworfene Versionen sind entschieden, die aktuelle
- * ist nicht überholt, und eine neuere als die aktuelle (nach „Als aktuell markieren“) auch nicht. Reine Anzeige, kein
- * eigener Status.
+ * Has a newer current version superseded this one? Then the number of the current one, otherwise `undefined`. This only
+ * applies to an asset's intermediate states (`draft`, `review`): approved and rejected versions are decided, the current
+ * one is not superseded, and neither is one newer than the current one (after "Mark as current"). Display only, not a
+ * status of its own.
  */
 export function supersededBy(
   asset: { kind: string; currentVersion: number | null },

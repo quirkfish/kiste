@@ -1,5 +1,5 @@
-// Audit-Log (F-75, ADR 0018): Schreiben, Verdichten, Lesen und Aufräumen von `audit_events`. Nur diese Datei (und
-// `schema.ts`) berührt die Tabelle; keine Fachlogik liest sie (Test in audit.test.ts). Der Katalog liegt in `../audit.ts`.
+// Audit log (F-75, ADR 0018): writing, condensing, reading and pruning `audit_events`. Only this file (and `schema.ts`)
+// touches the table; no domain logic reads it (test in audit.test.ts). The catalog is in `../audit.ts`.
 import { createHash } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm";
 import {
@@ -21,13 +21,13 @@ import type { Conn } from "./index.ts";
 import { apiTokens, assets, auditEvents, projects, users, versions } from "./schema.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Größer werden `details` nie gespeichert; sie werden dann durch `{ truncated: true }` ersetzt. */
+/** `details` larger than this are never stored; they are replaced by `{ truncated: true }`. */
 export const AUDIT_DETAILS_MAX_BYTES = 4_096;
-/** Fenster der Verdichtung von Zugriffen (Downloads, Download-URLs). */
+/** Window for condensing accesses (downloads, download URLs). */
 export const AUDIT_ACCESS_WINDOW_MS = 10 * 60 * 1000;
-/** Fenster der Verdichtung von `login.locked`: eine Zeile je Handle und Tag. */
+/** Window for condensing `login.locked`: one row per handle and day. */
 export const AUDIT_LOCK_WINDOW_MS = DAY_MS;
-/** Blockgröße beim Aufräumen: 1.000 Zeilen kosten rund 31 ms, 5.000 schon 157 ms Event-Loop (gemessen). */
+/** Chunk size when pruning: 1,000 rows cost about 31 ms, 5,000 already 157 ms of event loop (measured). */
 export const AUDIT_PRUNE_CHUNK = 1_000;
 export const AUDIT_PAGE_SIZE = 50;
 export const AUDIT_MAX_PAGE_SIZE = 200;
@@ -37,14 +37,14 @@ export type AuditRow = typeof auditEvents.$inferSelect;
 let retention = { eventsDays: 0, accessDays: 90 };
 
 /**
- * Aufbewahrung in Tagen, 0 heißt unbegrenzt: `eventsDays` für Sicherheit und Inhalt (`KISTE_AUDIT_RETENTION_DAYS`),
- * `accessDays` für Zugriffe (`KISTE_AUDIT_ACCESS_RETENTION_DAYS`). Eine Prozess-Einstellung; sie wirkt nur auf Zeilen,
- * die danach entstehen (`expires_at` steht fest).
+ * Retention in days, 0 means unlimited: `eventsDays` for security and content (`KISTE_AUDIT_RETENTION_DAYS`),
+ * `accessDays` for accesses (`KISTE_AUDIT_ACCESS_RETENTION_DAYS`). A process setting; it only affects rows created
+ * afterwards (`expires_at` is fixed).
  */
 export function configureAuditRetention(days: { eventsDays: number; accessDays: number }) {
   for (const value of [days.eventsDays, days.accessDays]) {
     if (!Number.isSafeInteger(value) || value < 0) {
-      throw new Error(`Aufbewahrung in ganzen Tagen ab 0 erwartet, nicht ${value}`);
+      throw new Error(`Expected retention in whole days from 0, not ${value}`);
     }
   }
   retention = { ...days };
@@ -55,16 +55,16 @@ function expiresAt(action: AuditAction, createdAt: number): Date | null {
   return days > 0 ? new Date(createdAt + days * DAY_MS) : null;
 }
 
-/** `details` als gespeicherter Wert: zu große werden ersetzt, statt die Änderung scheitern zu lassen. */
+/** `details` as the stored value: too large ones are replaced instead of letting the change fail. */
 function storedDetails(details: object): Record<string, unknown> {
   return Buffer.byteLength(JSON.stringify(details), "utf8") > AUDIT_DETAILS_MAX_BYTES
     ? { truncated: true }
     : (details as Record<string, unknown>);
 }
 
-/** Die Spalten einer neuen Zeile; Handle und Token-Präfix kommen als Schnappschuss aus `users` und `api_tokens`. */
+/** The columns of a new row; handle and token prefix come as a snapshot from `users` and `api_tokens`. */
 function rowOf(db: Conn, audit: AuditContext, event: AuditEvent) {
-  if (!(event.action in AUDIT_CATALOG)) throw new Error(`Unbekannte Audit-Aktion ${event.action}`);
+  if (!(event.action in AUDIT_CATALOG)) throw new Error(`Unknown audit action ${event.action}`);
   const id = newId();
   const createdAt = idTimestamp(id);
   const actorHandle = audit.actorId
@@ -99,10 +99,10 @@ function rowOf(db: Conn, audit: AuditContext, event: AuditEvent) {
 }
 
 /**
- * Schreibt die Zeile einer Änderung (Klassen Sicherheit und Inhalt) in der Verbindung bzw. Transaktion der Änderung:
- * Scheitert sie, scheitert die Änderung. Ohne Kontext (Tests, Skripte) passiert nichts, und `event` wird nicht
- * aufgerufen; so kostet ein Ereignis, das Abfragen braucht (Ziel, Vorher-Zustand), ohne Kontext nichts. Wer selbst
- * protokolliert, reicht den Kontext nicht an verschachtelte Funktionen weiter: ein Vorgang, eine Zeile.
+ * Writes the row of a change (security and content classes) in the change's connection or transaction: if it fails,
+ * the change fails. Without a context (tests, scripts) nothing happens, and `event` is not called; so an event that
+ * needs queries (target, previous state) costs nothing without a context. Whoever records themselves does not pass the
+ * context on to nested functions: one operation, one row.
  */
 export function recordAudit(
   db: Conn,
@@ -112,14 +112,14 @@ export function recordAudit(
   if (!audit) return;
   const built = event();
   if (auditClassOf(built.action) === "access") {
-    throw new Error(`${built.action} ist ein Zugriff und gehört zu recordAccess`);
+    throw new Error(`${built.action} is an access and belongs to recordAccess`);
   }
   db.insert(auditEvents)
     .values(rowOf(db, audit, built))
     .run();
 }
 
-/** Schlüssel eines Zugriffs im Fenster: wer, auf welchem Weg, welche Datei, welches Fenster. */
+/** Key of an access in the window: who, by which path, which file, which window. */
 function dedupeKey(audit: AuditContext, event: AuditEvent, createdAt: number, windowMs: number) {
   const details = event.details as { path?: string; rendition?: string };
   const parts = [
@@ -135,10 +135,10 @@ function dedupeKey(audit: AuditContext, event: AuditEvent, createdAt: number, wi
 }
 
 /**
- * Schreibt einen Zugriff (Klasse Zugriff), verdichtet: je Aktion, Akteur (Token, sonst Benutzer), `via`, Ziel, Datei und
- * Fenster eine Zeile; ein weiterer Zugriff im Fenster erhöht nur `count` und setzt `last_at`. Ein Statement ohne
- * vorheriges Lesen (Upsert gegen den Teilindex `audit_dedupe`). `login.locked` nimmt `AUDIT_LOCK_WINDOW_MS`. Der Server
- * ruft es fail-open auf (Fehler loggen, Antwort bleibt).
+ * Writes an access (access class), condensed: one row per action, actor (token, otherwise user), `via`, target, file
+ * and window; a further access in the window only increases `count` and sets `last_at`. One statement without reading
+ * first (upsert against the partial index `audit_dedupe`). `login.locked` takes `AUDIT_LOCK_WINDOW_MS`. The server calls
+ * it fail-open (log errors, the response stays).
  */
 export function recordAccess(
   db: Conn,
@@ -148,7 +148,7 @@ export function recordAccess(
 ) {
   if (!audit) return;
   if (auditClassOf(event.action) !== "access") {
-    throw new Error(`${event.action} ist kein Zugriff und gehört zu recordAudit`);
+    throw new Error(`${event.action} is not an access and belongs to recordAudit`);
   }
   const row = rowOf(db, audit, event);
   db.insert(auditEvents)
@@ -167,23 +167,23 @@ export function recordAccess(
 export type AuditFilter = {
   projectId?: string;
   actorId?: string;
-  /** Eine oder mehrere Aktionen; ein Präfix löst der Aufrufer mit `actionsWithPrefix` auf. Leer: keine Treffer. */
+  /** One or more actions; the caller resolves a prefix with `actionsWithPrefix`. Empty: no hits. */
   actions?: AuditAction | readonly AuditAction[];
   target?: { type: string; id: string };
-  /** Ab diesem Zeitpunkt (einschließlich), auf die Millisekunde der ID. */
+  /** From this time on (inclusive), to the millisecond of the ID. */
   from?: Date;
-  /** Bis vor diesen Zeitpunkt (ausschließlich). */
+  /** Until before this time (exclusive). */
   to?: Date;
-  /** Die Seite endet vor dieser ID (`nextCursor` der vorigen Seite). */
+  /** The page ends before this ID (`nextCursor` of the previous page). */
   cursor?: string;
-  /** Standard `AUDIT_PAGE_SIZE`, höchstens `AUDIT_MAX_PAGE_SIZE`. */
+  /** Default `AUDIT_PAGE_SIZE`, at most `AUDIT_MAX_PAGE_SIZE`. */
   limit?: number;
 };
 
 /**
- * Zeilen des Protokolls, neueste zuerst, als Rohzeilen. Blättern über `id < cursor` (kein `OFFSET`, kein `COUNT`), Zeiten
- * als ID-Grenzen, damit der Primärschlüssel trägt; mehrere Aktionen als `action IN (…)` (ADR 0018: SQLite bricht je Wert
- * ab, sobald `LIMIT` Zeilen vorliegen). Da IDs streng aufsteigen, verschieben neue Zeilen keine späteren Seiten.
+ * Rows of the log, newest first, as raw rows. Paging via `id < cursor` (no `OFFSET`, no `COUNT`), times as ID bounds so
+ * the primary key carries the query; several actions as `action IN (…)` (ADR 0018: SQLite stops per value as soon as
+ * `LIMIT` rows are there). Since IDs strictly ascend, new rows do not shift later pages.
  */
 export function listAudit(
   db: Conn,
@@ -197,8 +197,8 @@ export function listAudit(
 }
 
 /**
- * Die Abfrage einer Seite von `listAudit` (eine Zeile mehr als `limit`, um das Ende zu erkennen), oder `undefined`, wenn
- * es keine Treffer geben kann. Getrennt, damit Tests und der Lasttest (#208) ihren Plan prüfen.
+ * The query of a page of `listAudit` (one row more than `limit`, to detect the end), or `undefined` if there can be no
+ * hits. Separate so tests and the load test can check its plan.
  */
 export function listAuditQuery(db: Conn, filter: AuditFilter = {}) {
   const limit = Math.min(
@@ -238,8 +238,8 @@ export function listAuditQuery(db: Conn, filter: AuditFilter = {}) {
 }
 
 /**
- * Benutzer-ID zu einer ID oder einem Handle, auch für deaktivierte Benutzer (Filter `actor` von `GET /audit`); erst die
- * ID, dann der Handle. Unbekannt: `undefined`.
+ * User ID for an ID or a handle, also for disabled users (filter `actor` of `GET /audit`); first the ID, then the
+ * handle. Unknown: `undefined`.
  */
 export function auditActorId(db: Conn, idOrHandle: string): string | undefined {
   const rows = db
@@ -250,13 +250,12 @@ export function auditActorId(db: Conn, idOrHandle: string): string | undefined {
   return (rows.find((r) => r.id === idOrHandle) ?? rows[0])?.id;
 }
 
-/** Aktueller Zustand eines Benutzers für die Anzeige einer Zeile. */
+/** Current state of a user for displaying a row. */
 export type AuditUserState = { kind: UserKind; disabled: boolean };
 
 /**
- * Nachschlagen für eine Seite des Protokolls: aktuelle Slugs der Projekte und Zustand der Benutzer, je eine Abfrage
- * (kein Join in der Hauptabfrage, ADR 0018). Fehlt ein Projekt oder Benutzer, fehlt der Eintrag; die Zeile behält ihren
- * Schnappschuss.
+ * Lookups for a page of the log: current slugs of the projects and state of the users, one query each (no join in the
+ * main query, ADR 0018). If a project or user is missing, the entry is missing; the row keeps its snapshot.
  */
 export function auditPageRefs(db: Conn, rows: readonly AuditRow[]) {
   const projectIds = [...new Set(rows.flatMap((r) => (r.projectId ? [r.projectId] : [])))];
@@ -286,9 +285,9 @@ export function auditPageRefs(db: Conn, rows: readonly AuditRow[]) {
 }
 
 /**
- * Löscht höchstens `chunk` abgelaufene Zeilen (`expires_at <= now`); Zeilen ohne Ablauf bleiben. Über eine Unterabfrage
- * statt `DELETE … LIMIT`, das nicht jeder SQLite-Build kann. Wie oft und wann es läuft und die Zeile `audit.pruned`
- * regelt der Aufrufer (#209).
+ * Deletes at most `chunk` expired rows (`expires_at <= now`); rows without an expiry stay. Via a subquery instead of
+ * `DELETE … LIMIT`, which not every SQLite build supports. The caller decides how often and when it runs, and the
+ * `audit.pruned` row.
  */
 export function pruneAudit(db: Conn, now = new Date(), chunk = AUDIT_PRUNE_CHUNK) {
   const expired = db
@@ -300,16 +299,16 @@ export function pruneAudit(db: Conn, now = new Date(), chunk = AUDIT_PRUNE_CHUNK
   return { deleted: changes };
 }
 
-// Zielbauer: Referenz zum Zeitpunkt, damit die Hooks keine Slug-Abfragen kopieren. Unbekannte Objekte sind `not_found`.
+// Target builders: reference at the time, so the hooks do not copy slug queries. Unknown objects are `not_found`.
 
-/** Ein Projekt: `project_id` und Ziel mit dem Slug. */
+/** A project: `project_id` and target with the slug. */
 export function projectTarget(db: Conn, projectId: string) {
   const row = db
     .select({ slug: projects.slug })
     .from(projects)
     .where(eq(projects.id, projectId))
     .get();
-  if (!row) throw new DomainError("not_found", "Projekt nicht gefunden");
+  if (!row) throw new DomainError("not_found", "Project not found");
   const target: AuditTarget = { type: "project", id: projectId, ref: row.slug };
   return { projectId, target };
 }
@@ -321,18 +320,18 @@ function assetRef(db: Conn, assetId: string) {
     .innerJoin(projects, eq(projects.id, assets.projectId))
     .where(eq(assets.id, assetId))
     .get();
-  if (!row) throw new DomainError("not_found", "Asset nicht gefunden");
+  if (!row) throw new DomainError("not_found", "Asset not found");
   return { projectId: row.projectId, ref: `${row.projectSlug}/${row.slug}` };
 }
 
-/** Ein Asset oder Set: `project_id` und Ziel `projekt/asset`. */
+/** An asset or set: `project_id` and target `project/asset`. */
 export function assetTarget(db: Conn, assetId: string) {
   const { projectId, ref } = assetRef(db, assetId);
   const target: AuditTarget = { type: "asset", id: assetId, ref };
   return { projectId, target };
 }
 
-/** Eine Version: `project_id` und Ziel `projekt/asset@n` mit der ID der Version. */
+/** A version: `project_id` and target `project/asset@n` with the version's ID. */
 export function versionTarget(db: Conn, assetId: string, number: number) {
   const { projectId, ref } = assetRef(db, assetId);
   const row = db
@@ -340,25 +339,25 @@ export function versionTarget(db: Conn, assetId: string, number: number) {
     .from(versions)
     .where(and(eq(versions.assetId, assetId), eq(versions.number, number)))
     .get();
-  if (!row) throw new DomainError("not_found", "Version nicht gefunden");
+  if (!row) throw new DomainError("not_found", "Version not found");
   const target: AuditTarget = { type: "version", id: row.id, ref: `${ref}@${number}` };
   return { projectId, target };
 }
 
-/** Ein Benutzer als Ziel `@handle`; `project_id` setzt der Aufrufer (bei Mitgliedschaften das Projekt). */
+/** A user as target `@handle`; the caller sets `project_id` (for memberships the project). */
 export function userTarget(db: Conn, userId: string): AuditTarget {
   const row = db.select({ handle: users.handle }).from(users).where(eq(users.id, userId)).get();
-  if (!row) throw new DomainError("not_found", "Benutzer nicht gefunden");
+  if (!row) throw new DomainError("not_found", "User not found");
   return { type: "user", id: userId, ref: `@${row.handle}` };
 }
 
-/** Ein API-Token als Ziel mit seinem Präfix. */
+/** An API token as target with its prefix. */
 export function tokenTarget(db: Conn, tokenId: string): AuditTarget {
   const row = db
     .select({ prefix: apiTokens.prefix })
     .from(apiTokens)
     .where(eq(apiTokens.id, tokenId))
     .get();
-  if (!row) throw new DomainError("not_found", "Token nicht gefunden");
+  if (!row) throw new DomainError("not_found", "Token not found");
   return { type: "token", id: tokenId, ref: row.prefix };
 }

@@ -1,7 +1,7 @@
--- Gast-Links (F-76, ADR 0019): ein ablaufender Link auf eine eingefrorene Version eines Assets, nur Ansicht. Gespeichert
--- ist nur der SHA-256 des Tokens. NULL heißt bei `revoked_at` nicht widerrufen, bei `revoked_by` widerrufen durch das
--- Admin-Token (beim Deaktivieren des Erstellers), bei `last_accessed_at` noch nie abgerufen. Keine Kaskaden.
--- Es gibt noch keine Gast-Links, ein Backfill gibt es nicht: Die Tabelle beginnt leer.
+-- Guest links (F-76, ADR 0019): an expiring link to a frozen version of an asset, view only. Only the SHA-256 of the
+-- token is stored. NULL means not revoked for `revoked_at`, revoked by the admin token (when disabling the creator) for
+-- `revoked_by`, never accessed for `last_accessed_at`. No cascades.
+-- There are no guest links yet, so there is no backfill: the table starts empty.
 CREATE TABLE `share_links` (
 	`id` text PRIMARY KEY NOT NULL,
 	`token_sha256` text NOT NULL,

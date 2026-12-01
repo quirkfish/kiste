@@ -4,11 +4,10 @@ import { inviteMember, OUTSIDER, type Person } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
-// Handy-Prüfung der Projekte auf dem Start (#194, #393, ADR 0015, ADR 0029): für den globalen Admin mit einem aktiven und
-// einem archivierten Projekt (dann steht „Archived (1)“ da) und für einen Menschen ohne Mitgliedschaft (Leerzustand). In
-// einer eigenen Datei, damit mehrere Web-Issues nicht dieselbe Stelle in `phone.spec.ts` ändern.
+// Phone check of the projects on the start page (ADR 0015, ADR 0029): for the global admin with one active and one
+// archived project (which shows "Archived (1)") and for a person without a membership (empty state).
 
-/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Start da. */
+/** Signs `person` (from `inviteMember`) in through the form; afterwards the start page is shown. */
 async function signIn(page: Page, person: Person) {
   await page.context().clearCookies();
   await page.goto("/login");
@@ -27,7 +26,7 @@ test.describe("phone, 390 × 844", () => {
   }) => {
     await setupAdmin(page);
     const data = seed(baseURL);
-    await data.createProject("Space Boys");
+    await data.createProject("Space Crew");
     const old = await data.createProject("Old Stuff");
     const archived = await page.request.post(`/api/v1/projects/${old.id}/archive`, {
       headers: { Origin: new URL(baseURL).origin },
@@ -38,7 +37,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: "New project" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Empty" }).getByRole("link")).toHaveText([
-      "Space Boys",
+      "Space Crew",
     ]);
     await expectPhoneFit(page, "start projects (admin)");
 

@@ -1,5 +1,5 @@
-// Filter, Suchbegriff und Sortierung der Asset-Ansicht. Sie stehen in der Adresse, damit Ansichten
-// teilbar sind und die Zurück-Taste sie wiederherstellt.
+// Filters, search term and sort order of the asset view. They live in the URL so views can be shared and the back
+// button restores them.
 import {
   ASSET_KINDS,
   ASSET_TYPES,
@@ -19,52 +19,52 @@ import {
 export type AssetSearch = {
   q?: string;
   /**
-   * Nur Assets dieses Projekts (Slug), gesetzt über die Projekte der Seitenleiste. Es ist kein Filter der Leiste
-   * (`FILTER_KEYS`): Es zählt nicht mit, und „Filter zurücksetzen“ lässt es stehen. Die Projektansicht `/p/<slug>`
-   * hat ihr Projekt in der Adresse, und das geht vor.
+   * Only assets of this project (slug), set via the projects in the sidebar. It is not a filter of the filter bar
+   * (`FILTER_KEYS`): it is not counted, and "Reset filters" keeps it. The project view `/p/<slug>` has its project in the
+   * path, and that takes precedence.
    */
   project?: string;
   /**
-   * Nur Assets oder nur Kandidaten-Sets. Ohne Angabe zeigt die Bibliothek beide in einer Liste (`kind=any` der API); die
-   * Projektansicht hat für Sets einen eigenen Reiter und fragt nur Assets.
+   * Only assets or only candidate sets. Without it the library shows both in one list (`kind=any` in the API); the
+   * project view has its own tab for sets and asks for assets only.
    */
   kind?: AssetKind;
   type?: AssetType;
-  /** Status der aktuellen Version; bei Sets (`kind`) gibt es ihn nicht (ADR 0006), dort fällt er weg. */
+  /** Status of the current version; sets (`kind`) have none (ADR 0006), so it is dropped there. */
   status?: VersionStatus;
-  /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
+  /** Also matches sub-tags: `style` finds `style/lowpoly`. */
   tag?: string;
-  /** Handle (oder ID) der Person bzw. des Agenten, die die aktuelle Version angelegt hat. */
+  /** Handle (or ID) of the person or agent who created the current version. */
   creator?: string;
-  /** Angelegt ab bzw. bis, als `JJJJ-MM-TT` (UTC-Tage). */
+  /** Created from / until, as `YYYY-MM-DD` (UTC days). */
   from?: string;
   to?: string;
   sort?: SearchSort;
   /**
-   * Wie mehrere Suchwörter wirken. Mit Suchbegriff genügt eines (ODER, die Suche nach Bedarf); in der Adresse steht nur
-   * die Abweichung, `all` (alle Wörter müssen vorkommen).
+   * How several search words combine. With a search term one is enough (OR, the on-demand search); the URL only holds
+   * the deviation, `all` (every word must occur).
    */
   match?: SearchMatch;
-  /** Nur Assets mit offenen Kommentaren. */
+  /** Only assets with open comments. */
   openComments?: true;
-  /** „Im Spiel“ (ADR 0023); nur Assets, bei Sets fällt er weg. */
+  /** "In game" (ADR 0023); assets only, dropped for sets. */
   inGame?: UsageState;
-  /** Archivierte Assets einblenden. */
+  /** Show archived assets. */
   archived?: true;
-  /** Nur der Papierkorb (ADR 0024); hat Vorrang vor `archived`. */
+  /** Only the trash (ADR 0024); takes precedence over `archived`. */
   trash?: true;
-  /** Nur Assets mit Löschvorschlag (ADR 0024). */
+  /** Only assets with a deletion suggestion (ADR 0024). */
   deletionSuggested?: true;
-  /** Verworfene Assets zeigen: Die Bibliothek blendet sie standardmäßig aus (sie stehen bei „Freigegebene zuerst“ am Ende). */
+  /** Show rejected assets: the library hides them by default (with "Approved first" they sort last). */
   withRejected?: true;
-  /** Darstellung als Tabelle statt als Raster (Standard: Raster, dort ist Audio zu sehen und zu hören). */
+  /** Show a table instead of a grid (default: grid, where audio can be seen and heard). */
   view?: "list";
 };
 
-/** Änderung am Zustand: rohe Eingaben, die `changeAssetSearch` prüft; `undefined` entfernt den Wert. */
+/** A change to the state: raw input that `changeAssetSearch` validates; `undefined` removes the value. */
 export type SearchPatch = { [K in keyof AssetSearch]?: unknown };
 
-/** Die Filter ohne Suchbegriff und Sortierung. */
+/** The filters without search term and sort order. */
 export const FILTER_KEYS = [
   "kind",
   "type",
@@ -81,7 +81,7 @@ export const FILTER_KEYS = [
   "withRejected",
 ] as const;
 
-/** Alle Filter abwählen. */
+/** Clear all filters. */
 export const NO_FILTERS: SearchPatch = Object.fromEntries(
   FILTER_KEYS.map((key) => [key, undefined]),
 );
@@ -89,18 +89,18 @@ export const NO_FILTERS: SearchPatch = Object.fromEntries(
 const oneOf = <T extends string>(list: readonly T[], value: unknown) =>
   list.find((item) => item === value);
 
-/** Text aus der Adresse; `?q=2024` liest der Router als Zahl, deshalb auch Zahlen annehmen. */
+/** Text from the URL; the router reads `?q=2024` as a number, so numbers are accepted too. */
 function text(value: unknown) {
   const s = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
   return s || undefined;
 }
 
-/** Ein Kalendertag `JJJJ-MM-TT`; `2026-02-31` kennt der Server nicht (422), also fällt es hier weg. */
+/** A calendar day `YYYY-MM-DD`; the server does not know `2026-02-31` (422), so it is dropped here. */
 function day(value: unknown) {
   const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
   if (!match) return undefined;
   const [year = 0, month = 0, date = 0] = match.slice(1).map(Number);
-  // `setUTCFullYear` statt `Date.UTC`: Jahre unter 100 bleiben, wie sie sind.
+  // `setUTCFullYear` instead of `Date.UTC`: years below 100 stay as they are.
   const check = new Date(0);
   check.setUTCFullYear(year, month - 1, date);
   const valid =
@@ -111,16 +111,16 @@ function day(value: unknown) {
 }
 
 /**
- * Darf ein Datum aus dem Datumsfeld sofort übernommen werden? Leer (Feld geleert) oder mit vierstelligem Jahr ab 1000. Beim
- * Tippen des Jahres ergeben schon „0002“, „0020“ und „0202“ gültige Daten, die keine Suche verdienen; sie warten, bis das
- * Feld verlassen wird.
+ * May a date from the date field be applied right away? Empty (field cleared) or with a four-digit year from 1000. While
+ * typing the year, "0002", "0020" and "0202" are already valid dates that do not deserve a search; they wait until the
+ * field loses focus.
  */
 export const isPlausibleDay = (value: string) => value === "" || /^[1-9]\d{3}-/.test(value);
 
 /**
- * Sortierung nach Relevanz gibt es nur mit Suchbegriff; ohne ihn fragt der Server sonst mit 422 ab. Ein Set hat keinen
- * Status (ADR 0006): Mit `kind` fällt er weg, der Filter ist dort ausgeblendet und soll nicht unsichtbar weiterwirken.
- * `match` wirkt nur mit Suchbegriff, und nur `all` weicht vom Standard ab.
+ * Sorting by relevance exists only with a search term; without one the server rejects it with 422. A set has no status
+ * (ADR 0006): with `kind` it is dropped, the filter is hidden there and must not keep working invisibly. `match` only
+ * applies with a search term, and only `all` deviates from the default.
  */
 const normalize = (search: AssetSearch): AssetSearch => ({
   ...search,
@@ -131,15 +131,15 @@ const normalize = (search: AssetSearch): AssetSearch => ({
 });
 
 /**
- * Zustand aus der Adresse; Unbekanntes und Ungültiges fällt weg, statt die Seite zu brechen. Jeder Schlüssel
- * steht im Ergebnis, auch als `undefined`: Der Router führt die Adresse mit dem Ergebnis zusammen, nur so
- * überschreibt der Wert `undefined` einen ungültigen Rohwert.
+ * State from the URL; unknown and invalid values are dropped instead of breaking the page. Every key is present in the
+ * result, even as `undefined`: the router merges the URL with the result, and only this way does `undefined` overwrite an
+ * invalid raw value.
  */
 export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
   return normalize({
     q: text(raw.q),
     project: text(raw.project),
-    // `any` (alte Links, die API) ist der Standard der Bibliothek und steht nicht in der Adresse.
+    // `any` (old links, the API) is the library's default and is not kept in the URL.
     kind: oneOf(ASSET_KINDS, raw.kind),
     type: oneOf(ASSET_TYPES, raw.type),
     status: oneOf(VERSION_STATUSES, raw.status),
@@ -159,27 +159,27 @@ export function parseAssetSearch(raw: Record<string, unknown>): AssetSearch {
   });
 }
 
-/** Neuer Zustand nach einer Änderung; ungültige und leere Werte entfernen den Wert. */
+/** The new state after a change; invalid and empty values remove the value. */
 export function changeAssetSearch(current: AssetSearch, patch: SearchPatch): AssetSearch {
   return parseAssetSearch({ ...current, ...patch });
 }
 
-/** Angezeigte Sortierung: Standard ist „Freigegebene zuerst“ mit Suchbegriff (Suche nach Bedarf), sonst „Neueste“. */
+/** The effective sort order: "Approved first" with a search term (on-demand search), otherwise "Newest". */
 export function sortOf(search: AssetSearch): SearchSort {
   return normalize(search).sort ?? (search.q ? "relevance" : "created");
 }
 
-/** Wie die Suchwörter wirken: mit Suchbegriff genügt eines (Standard), `all` verlangt alle; ohne Suchbegriff gibt es nichts zu verknüpfen. */
+/** How the search words combine: with a search term one is enough (default), `all` requires all; without a search term there is nothing to combine. */
 export const matchOf = (search: AssetSearch): SearchMatch =>
   search.q ? (search.match ?? "any") : "all";
 
-/** Längster Suchbegriff, den der Server annimmt. */
+/** Longest search term the server accepts. */
 export const SEARCH_Q_MAX = 500;
 
-/** Eingabe, die der Server mit 422 ablehnen würde: Die Ansicht zeigt dafür einen Hinweis statt einer Fehlerkarte. */
+/** Input the server would reject with 422: the view shows a hint for it instead of an error card. */
 export type SearchIssue = "qTooLong" | "tagInvalid";
 
-/** Was an Suchbegriff und Tag der Suche nicht stimmt, oder `undefined`; dann kann die Abfrage hinaus. */
+/** What is wrong with the search term and tag, or `undefined`; then the query may go out. */
 export function searchIssue(search: AssetSearch): SearchIssue | undefined {
   if (search.q && search.q.length > SEARCH_Q_MAX) return "qTooLong";
   if (search.tag) {
@@ -192,14 +192,14 @@ export function searchIssue(search: AssetSearch): SearchIssue | undefined {
   return undefined;
 }
 
-/** Anzahl der gesetzten Filter (ohne Suchbegriff und Sortierung). */
+/** Number of filters set (without search term and sort order). */
 export const activeFilters = (search: AssetSearch) =>
   FILTER_KEYS.filter((key) => search[key] !== undefined).length;
 
 /**
- * Query-Parameter für `GET /search` (ohne `cursor` und `limit`); den Status gibt es bei Sets nicht, er geht nicht mit.
- * Die Bibliothek fragt Assets und Sets in einer Liste (`kind=any`), die Projektseite (`project`) nur Assets. Darstellung
- * und verworfene Assets gehen nicht mit: Sie sind Sache der Oberfläche.
+ * Query parameters for `GET /search` (without `cursor` and `limit`); sets have no status, so it is not sent. The library
+ * asks for assets and sets in one list (`kind=any`), the project page (`project`) for assets only. Display mode and
+ * rejected assets are not sent: they are a matter of the UI.
  */
 export function searchParams(search: AssetSearch, project?: string) {
   return {
@@ -221,7 +221,7 @@ export function searchParams(search: AssetSearch, project?: string) {
   };
 }
 
-/** Die Filter, die `kiste search` nicht kennt: Sie wirken nur in der Oberfläche. */
+/** The filters `kiste search` does not know: they only apply in the UI. */
 const CLI_GAPS = [
   "creator",
   "from",
@@ -234,20 +234,20 @@ const CLI_GAPS = [
 export type CliGap = (typeof CLI_GAPS)[number];
 
 /**
- * Ein Wort für die Shell: Einfache Wörter in Anführungszeichen, wie man sie tippen würde; alles andere in einfachen, in
- * denen die Shell nichts auswertet (`$(…)`, Backticks, `!`). Der Text kann aus einem fremden Link stammen.
+ * A word for the shell: simple words in double quotes, as one would type them; everything else in single quotes, inside
+ * which the shell evaluates nothing (`$(…)`, backticks, `!`). The text may come from someone else's link.
  */
 const shellWord = (text: string) =>
   /^[\p{L}\p{N} _.,:;/@+=#-]*$/u.test(text) ? `"${text}"` : `'${text.replaceAll("'", "'\\''")}'`;
 
-/** Slugs, Handles und Tags stehen ohne Anführungszeichen da, solange nichts darin der Shell etwas sagt. */
+/** Slugs, handles and tags stand without quotes as long as nothing in them means something to the shell. */
 const optionValue = (text: string) => (/^[\w./@:+=-]+$/.test(text) ? text : shellWord(text));
 
 /**
- * Der gleichwertige Befehl der CLI (`kiste search …`) zur Suche, wie ihn die Agent-Sicht zeigt, und die Filter, die die CLI
- * nicht kennt (`unsupported`; sie fehlen im Befehl). Er fragt dasselbe wie `searchParams`: `--any` ist `match=any`, die
- * Sortierung steht nur, wenn sie von der des Servers abweicht (Relevanz mit Suchbegriff, sonst Neueste), die Art nur,
- * wenn sie von den Assets abweicht.
+ * The equivalent CLI command (`kiste search …`) for the search, as the agent view shows it, and the filters the CLI does
+ * not know (`unsupported`; they are missing from the command). It asks the same as `searchParams`: `--any` is
+ * `match=any`, the sort order appears only when it differs from the server's (relevance with a search term, otherwise
+ * newest), the kind only when it differs from assets.
  */
 export function agentCommand(search: AssetSearch, project?: string) {
   const params = searchParams(search, project);

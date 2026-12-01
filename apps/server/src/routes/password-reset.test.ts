@@ -1,18 +1,18 @@
-// Passwort-Reset-Links über HTTP (F-71, ADR 0017, #201): ausstellen per `POST /accounts/{id}/password-reset`,
-// nachschlagen und einlösen über die öffentlichen Routen der Konto-Links. Dieselben Eigenschaften wie bei Einladungen
-// (#196): Einmaligkeit, Ablauf, Rollback, ein Body für alle ungültigen Zustände, Origin-Prüfung, Token nie im Log.
+// Password reset links over HTTP (F-71, ADR 0017): issue via `POST /accounts/{id}/password-reset`, look up and redeem
+// via the public routes of the account links. The same properties as for invitations: single use, expiry, rollback,
+// one body for all invalid states, origin check, token never in the log.
 import { createHash } from "node:crypto";
 import { Writable } from "node:stream";
 import { pino } from "pino";
 import { describe, expect, test, vi } from "vitest";
 import { TEST_PUBLIC_URL, testApp } from "../testing.ts";
 
-const OLD_PASSWORD = "acht-zei";
-// Argon2id von „acht-zei“, vorab erzeugt (wie in `auth.test.ts`): Der Server hängt nicht selbst an @node-rs/argon2.
-// Den Zähler um `hash` (billig vor teuer) prüft `account-links.test.ts` in core.
+const OLD_PASSWORD = "eight-ch";
+// Argon2id of "eight-ch", generated in advance (as in `auth.test.ts`): the server does not depend on @node-rs/argon2.
+// `account-links.test.ts` in core checks the counter around `hash` (cheap before expensive).
 const OLD_HASH =
-  "$argon2id$v=19$m=19456,t=2,p=1$q42s7EReP5lCjilLze+RCQ$oXo3m/cHqvTJMEftBR1t9Wt5HY1fXlsTYkc7VGlOvaM";
-const PASSWORD = "ein-langes-passwort-123";
+  "$argon2id$v=19$m=19456,t=2,p=1$NZTCw2TznM/uZ1KGkAiIlw$5EHLynedmmmm+z08StsRQ04O5nJNcdQFDhx4hQaFq3s";
+const PASSWORD = "a-long-password-123";
 const FOREIGN = "https://boese.example";
 const HOUR = 60 * 60 * 1000;
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -22,8 +22,8 @@ type Created = { id: string; url: string; token: string; expiresAt: string; revo
 
 async function setUp(options: Parameters<typeof testApp>[0] = {}) {
   const t = testApp(options);
-  const admin = t.user("rainer", { isAdmin: true });
-  // Mit Passwort-Hash: Nur so zählt ein Admin für `last_admin`, und Anna kann sich anmelden (altes 8-Zeichen-Passwort).
+  const admin = t.user("robin", { isAdmin: true });
+  // With a password hash: only then does an admin count for `last_admin`, and Anna can sign in (old 8-character password).
   const anna = t.user("anna");
   t.db.$client
     .prepare("UPDATE users SET password_hash = ? WHERE id IN (?, ?)")
@@ -42,7 +42,7 @@ async function setUp(options: Parameters<typeof testApp>[0] = {}) {
     const text = await res.text();
     return {
       status: res.status,
-      // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+      // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
       body: (text ? JSON.parse(text) : undefined) as any,
       text,
       setCookie: res.headers.get("set-cookie") ?? "",
@@ -54,7 +54,7 @@ async function setUp(options: Parameters<typeof testApp>[0] = {}) {
   const redeem = (token: string, body: Record<string, unknown> = {}, opts?: PublicOptions) =>
     pub("/account-links/redeem", { token, password: PASSWORD, ...body }, opts);
   const login = (handle: string, password: string) => pub("/auth/login", { handle, password });
-  /** Stellt mit der Admin-Session einen Reset-Link aus. */
+  /** Issues a reset link with the admin session. */
   async function issue(userId = anna.id, body: Record<string, unknown> = {}) {
     const res = await admin.request("POST", `/accounts/${userId}/password-reset`, body);
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -76,8 +76,8 @@ async function setUp(options: Parameters<typeof testApp>[0] = {}) {
   return { ...t, admin, anna, pub, lookup, redeem, login, issue, linkRow, sessionsOf, me };
 }
 
-describe("Ausstellen", () => {
-  test("201 mit rst_-Token, Link auf die Annahme-Seite, Standardlaufzeit 24 Stunden", async () => {
+describe("issuing", () => {
+  test("201 with rst_ token, link to the acceptance page, default lifetime 24 hours", async () => {
     const t = await setUp();
     const before = Date.now();
     const created = await t.issue();
@@ -100,7 +100,7 @@ describe("Ausstellen", () => {
     expect(new Date(hours).getTime()).toBeGreaterThanOrEqual(before + 168 * HOUR);
   });
 
-  test("Agent und unbekannte ID 404, deaktiviertes Konto 409 account_disabled, Laufzeit 0 und 169 400", async () => {
+  test("agent and unknown ID 404, disabled account 409 account_disabled, lifetime 0 and 169 400", async () => {
     const t = await setUp();
     const bot = t.agent("comfy-bot");
     const zora = t.user("zora");
@@ -132,9 +132,9 @@ describe("Ausstellen", () => {
     ).toEqual({ n: 0 });
   });
 
-  test("Betrachter und Projekt-Admin 403 admin_required, API-Token 403 token_not_allowed, das Admin-Token geht", async () => {
+  test("viewer and project admin 403 admin_required, API token 403 token_not_allowed, the admin token works", async () => {
     const t = await setUp();
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     const viewer = t.user("vera", { projects: { [project.slug]: "viewer" } });
     const projectAdmin = t.user("paula", { projects: { [project.slug]: "project_admin" } });
     const path = `/accounts/${t.anna.id}/password-reset`;
@@ -151,7 +151,7 @@ describe("Ausstellen", () => {
     expect(t.linkRow(byToken.body.id).created_by).toBeNull();
   });
 
-  test("ein zweiter Link widerruft den ersten; GET /accounts zeigt resetLink nur für den offenen", async () => {
+  test("a second link revokes the first; GET /accounts shows resetLink only for the open one", async () => {
     const t = await setUp();
     const first = await t.issue();
     const second = await t.issue();
@@ -175,18 +175,18 @@ describe("Ausstellen", () => {
     };
     const list = await accounts();
     expect(list.get("anna")?.resetLink).toEqual({ expiresAt: second.expiresAt });
-    expect(list.get("rainer")?.resetLink).toBeNull();
+    expect(list.get("robin")?.resetLink).toBeNull();
     expect(JSON.stringify([...list.values()])).not.toContain(second.token);
 
     expect((await t.redeem(second.token)).status).toBe(200);
     expect((await accounts()).get("anna")?.resetLink).toBeNull();
   });
 
-  test("revokeTokens: alle persönlichen Tokens sofort ungültig, auch ihre vorsignierten URLs; ohne Schalter bleiben sie", async () => {
+  test("revokeTokens: all personal tokens invalid immediately, their presigned URLs too; without the switch they stay", async () => {
     const t = await setUp();
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     t.join(t.anna, project.id, "editor");
-    const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anker" })).body;
+    const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anchor" })).body;
     const a = t.token(t.anna.id);
     const b = t.token(t.anna.id);
     const old = t.token(t.anna.id);
@@ -194,7 +194,7 @@ describe("Ausstellen", () => {
     const foreign = t.token(t.admin.id);
     const intent = await a.request("POST", "/upload-intents", {
       target: { kind: "version", assetId: asset.id },
-      path: "bild.txt",
+      path: "image.txt",
     });
     expect(intent.status, JSON.stringify(intent.body)).toBe(201);
 
@@ -213,8 +213,8 @@ describe("Ausstellen", () => {
   });
 });
 
-describe("Nachschlagen und Einlösen", () => {
-  test("der ganze Ablauf: lookup, redeem 200 mit Cookie, altes Passwort ungültig, frühere Sessions beendet", async () => {
+describe("lookup and redemption", () => {
+  test("the whole flow: lookup, redeem 200 with cookie, old password invalid, earlier sessions ended", async () => {
     const t = await setUp();
     const otherBrowser = t.user("otto");
     const annaSession = (await t.login("anna", OLD_PASSWORD)).cookie;
@@ -246,7 +246,7 @@ describe("Nachschlagen und Einlösen", () => {
     });
     expect(res.setCookie).toMatch(/^kiste_session=[^;]+;/);
     expect(await t.me(res.cookie)).toBe(200);
-    // Alle früheren Sessions des Kontos enden; die Session des Browsers (otto) auch, wie bei Einladungen.
+    // All earlier sessions of the account end; the browser's session (otto) too, as with invitations.
     expect(await t.me(annaSession)).toBe(401);
     expect(await t.me(t.anna.cookie)).toBe(401);
     expect(await t.me(otherBrowser.cookie)).toBe(401);
@@ -254,14 +254,14 @@ describe("Nachschlagen und Einlösen", () => {
     expect((await t.login("anna", OLD_PASSWORD)).status).toBe(401);
     expect((await t.login("anna", PASSWORD)).status).toBe(200);
     expect(t.linkRow(created.id)).toMatchObject({ used_by: t.anna.id });
-    // Ein zweites Mal geht nicht.
+    // A second time does not work.
     expect((await t.redeem(created.token)).status).toBe(404);
   });
 
-  test("handle oder name im Body 422 invalid; mit ungültigem Token und handle 404 link_invalid", async () => {
+  test("handle or name in the body 422 invalid; with an invalid token and handle 404 link_invalid", async () => {
     const t = await setUp();
     const created = await t.issue();
-    for (const body of [{ handle: "anna" }, { name: "Anna" }, { handle: "neu", name: "Neu" }]) {
+    for (const body of [{ handle: "anna" }, { name: "Anna" }, { handle: "new", name: "New" }]) {
       const res = await t.redeem(created.token, body);
       expect([res.status, res.body.error.code], JSON.stringify(body)).toEqual([422, "invalid"]);
     }
@@ -271,7 +271,7 @@ describe("Nachschlagen und Einlösen", () => {
     expect((await t.redeem(created.token)).status).toBe(200);
   });
 
-  test("ungültiges Token, zu kurzes Passwort und ein handle im Body ändern nichts (Argon2-Zähler: core)", async () => {
+  test("an invalid token, a too short password and a handle in the body change nothing (Argon2 counter: core)", async () => {
     const t = await setUp();
     const created = await t.issue();
     const stored = () =>
@@ -279,7 +279,7 @@ describe("Nachschlagen und Einlösen", () => {
     const before = stored();
     expect((await t.redeem("rst_unbekannt")).status).toBe(404);
     expect((await t.redeem(created.token, { handle: "anna" })).status).toBe(422);
-    const short = await t.redeem(created.token, { password: "elf-zeichen" });
+    const short = await t.redeem(created.token, { password: "eleven-char" });
     expect([short.status, short.body.error.code]).toEqual([400, "validation_failed"]);
     expect(stored()).toEqual(before);
     expect(t.linkRow(created.id).used_at).toBeNull();
@@ -287,7 +287,7 @@ describe("Nachschlagen und Einlösen", () => {
     expect(stored()).not.toEqual(before);
   });
 
-  test("Passwort mindestens 12 Zeichen; ein Konto mit altem 8-Zeichen-Passwort lässt sich zurücksetzen", async () => {
+  test("password at least 12 characters; an account with an old 8-character password can be reset", async () => {
     const t = await setUp();
     expect((await t.login("anna", OLD_PASSWORD)).status).toBe(200);
     const created = await t.issue();
@@ -297,16 +297,16 @@ describe("Nachschlagen und Einlösen", () => {
     expect((await t.login("anna", "a".repeat(12))).status).toBe(200);
   });
 
-  test("Sperre aufgehoben: nach 10 Fehlversuchen (429) und dem Einlösen geht der Login sofort", async () => {
+  test("lock lifted: after 10 failed attempts (429) and redemption, sign-in works right away", async () => {
     const t = await setUp();
-    for (let i = 0; i < 10; i++) expect((await t.login("anna", `falsch-${i}`)).status).toBe(401);
+    for (let i = 0; i < 10; i++) expect((await t.login("anna", `wrong-${i}`)).status).toBe(401);
     expect((await t.login("anna", OLD_PASSWORD)).status).toBe(429);
     const created = await t.api("POST", `/accounts/${t.anna.id}/password-reset`, {});
     expect((await t.redeem(created.body.token)).status).toBe(200);
     expect((await t.login("anna", PASSWORD)).status).toBe(200);
   });
 
-  test("Deaktivieren widerruft den offenen Link, Aktivieren belebt ihn nicht", async () => {
+  test("disabling revokes the open link, enabling does not revive it", async () => {
     const t = await setUp();
     const created = await t.issue();
     expect((await t.admin.request("POST", `/accounts/${t.anna.id}/disable`, {})).status).toBe(200);
@@ -317,7 +317,7 @@ describe("Nachschlagen und Einlösen", () => {
     expect((await t.redeem(created.token)).status).toBe(404);
   });
 
-  test("direkt in der Datenbank deaktiviert (ohne Widerruf): lookup und redeem 404", async () => {
+  test("disabled directly in the database (without revocation): lookup and redeem 404", async () => {
     const t = await setUp();
     const created = await t.issue();
     t.db.$client
@@ -330,18 +330,18 @@ describe("Nachschlagen und Einlösen", () => {
     expect(t.linkRow(created.id).used_at).toBeNull();
   });
 
-  test("zwei parallele Einlösungen: 200 und 404, genau eine neue Session", async () => {
+  test("two parallel redemptions: 200 and 404, exactly one new session", async () => {
     const t = await setUp();
     const created = await t.issue();
     const results = await Promise.all([
       t.redeem(created.token),
-      t.redeem(created.token, { password: "ein-anderes-passwort" }),
+      t.redeem(created.token, { password: "another-password" }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 404]);
     expect(t.sessionsOf(t.anna.id)).toBe(1);
   });
 
-  test("Ablaufgrenze: bei expires_at abgelaufen, eine Millisekunde früher gültig", async () => {
+  test("expiry boundary: expired at expires_at, valid one millisecond earlier", async () => {
     const t = await setUp();
     const created = await t.issue(t.anna.id, { expiresInHours: 1 });
     const at = Date.parse(created.expiresAt);
@@ -357,11 +357,11 @@ describe("Nachschlagen und Einlösen", () => {
     }
   });
 
-  test("scheitert etwas nach dem Claim, rollt alles zurück und der Link bleibt gültig", async () => {
+  test("if something fails after the claim, everything rolls back and the link stays valid", async () => {
     const t = await setUp();
     const created = await t.issue();
     t.db.$client.exec(`CREATE TRIGGER fail_reset BEFORE UPDATE OF password_hash ON users
-      BEGIN SELECT RAISE(ABORT, 'kaputt'); END`);
+      BEGIN SELECT RAISE(ABORT, 'broken'); END`);
     expect((await t.redeem(created.token)).status).toBe(500);
     t.db.$client.exec("DROP TRIGGER fail_reset");
     expect(t.linkRow(created.id).used_at).toBeNull();
@@ -370,11 +370,11 @@ describe("Nachschlagen und Einlösen", () => {
     expect((await t.redeem(created.token)).status).toBe(200);
   });
 
-  test("unbekannt, benutzt, abgelaufen und widerrufen: identischer 404-Body, gleich dem der Einladungen", async () => {
+  test("unknown, used, expired and revoked: identical 404 body, the same as for invitations", async () => {
     const t = await setUp();
     const used = await t.issue(t.user("bert").id);
     expect((await t.redeem(used.token)).status).toBe(200);
-    // Der zweite Link widerruft den ersten; der zweite läuft danach ab, ohne widerrufen zu sein.
+    // The second link revokes the first; the second then expires without being revoked.
     const revoked = await t.issue();
     const expired = await t.issue();
     t.db.$client
@@ -393,7 +393,7 @@ describe("Nachschlagen und Einlösen", () => {
     }
   });
 
-  test("fremder Origin 403 und der Link bleibt unverbraucht", async () => {
+  test("foreign origin 403 and the link stays unused", async () => {
     const t = await setUp();
     const created = await t.issue();
     for (const opts of [{ origin: FOREIGN }, { origin: FOREIGN, cookie: t.anna.cookie }]) {
@@ -410,7 +410,7 @@ describe("Nachschlagen und Einlösen", () => {
   });
 });
 
-test("das Token steht in keiner Logzeile und in keiner Antwort außer der des Ausstellens", async () => {
+test("the token is in no log line and in no response except the one of issuing", async () => {
   let log = "";
   const sink = new Writable({
     write(chunk, _encoding, done) {

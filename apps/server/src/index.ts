@@ -24,13 +24,13 @@ const admin = adminTokenHash(db, config.adminToken);
 if (admin.generated) {
   logger.warn(
     { adminToken: admin.generated },
-    "Admin-Token erzeugt. Es wird nur dieses eine Mal angezeigt; KISTE_ADMIN_TOKEN setzt ein eigenes.",
+    "Admin token created. It is shown only this once; KISTE_ADMIN_TOKEN sets your own.",
   );
 }
 
 const webDir = fileURLToPath(new URL("../../web/dist", import.meta.url));
-// Die gebaute CLI (`pnpm build`). Im Image liegt sie an derselben Stelle relativ zum Server: Der Pfad ist mit dem
-// `COPY … kiste.mjs` im Dockerfile gekoppelt (und mit dem Schritt `kiste.mjs --version` im Job `docker`).
+// The built CLI (`pnpm build`). In the image it sits at the same place relative to the server: the path is coupled to
+// `COPY … kiste.mjs` in the Dockerfile (and to the step `kiste.mjs --version` in the `docker` job).
 const cliBundle = fileURLToPath(new URL("../../../packages/cli/dist/kiste.mjs", import.meta.url));
 const blobs = createLocalBlobStore(join(config.dataDir, "blobs"));
 const worker = createWorker({
@@ -39,10 +39,7 @@ const worker = createWorker({
   timeLimits: VERSION_JOB_TIME_LIMITS,
   concurrency: config.jobConcurrency,
   onError: (job, err) =>
-    logger.warn(
-      { err, job: { id: job.id, type: job.type, attempts: job.attempts } },
-      "Job fehlgeschlagen",
-    ),
+    logger.warn({ err, job: { id: job.id, type: job.type, attempts: job.attempts } }, "job failed"),
 });
 worker.start();
 
@@ -60,12 +57,9 @@ const app = createApp({
   cliBundle,
 });
 
-// Die E2E-Fixture (`apps/web/e2e/fixtures.ts`) erkennt an `port` und `dataDir` dieser Zeile, dass ihr Server lauscht.
+// The E2E fixture (`apps/web/e2e/fixtures.ts`) recognizes from `port` and `dataDir` in this line that its server is listening.
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
-  logger.info(
-    { port: info.port, publicUrl: config.publicUrl, dataDir: config.dataDir },
-    "gestartet",
-  );
+  logger.info({ port: info.port, publicUrl: config.publicUrl, dataDir: config.dataDir }, "started");
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {

@@ -8,20 +8,20 @@ import { routeTree } from "./routeTree.gen";
 export type RouterContext = { queryClient: QueryClient };
 
 /**
- * 403-Codes, nach denen die Rollen der Oberfläche veraltet sind: Die Person wurde im Projekt herabgestuft oder ist kein
- * globaler Admin mehr. `forbidden` (CSRF) und `insufficient_scope` (Token) ändern an Rollen nichts.
+ * 403 codes after which the UI's roles are stale: the person was demoted in the project or is no longer a global
+ * admin. `forbidden` (CSRF) and `insufficient_scope` (token) say nothing about roles.
  */
 const ROLE_ERRORS = new Set(["insufficient_role", "admin_required"]);
 
 /**
- * Router und Query-Client; ein 401 aus der API führt zum Login mit Rücksprung, ein Rollenfehler (403) frischt Projekte
- * (mit `role`) und `me` (mit `isAdmin`) auf, damit die Oberfläche anbietet, was der Server noch erlaubt.
+ * Router and query client. A 401 from the API leads to the login with a return path; a role error (403) refreshes the
+ * projects (with `role`) and `me` (with `isAdmin`), so the UI offers only what the server still allows.
  */
 export function createAppRouter(history?: RouterHistory) {
   const onError = (error: Error) => {
     if (!(error instanceof KisteApiError)) return;
     if (error.status === 401) {
-      // Session abgelaufen: `_app` prüft beim Neuladen der Route und leitet zum Login weiter.
+      // Session expired: `_app` checks when the route reloads and redirects to the login.
       queryClient.setQueryData(meQuery.queryKey, null);
       void router.invalidate();
     } else if (error.status === 403 && ROLE_ERRORS.has(error.code ?? "")) {
@@ -29,8 +29,8 @@ export function createAppRouter(history?: RouterHistory) {
     }
   };
   /**
-   * Lädt Projektliste und `me` neu und danach die Routen: `_app` liest `me` in `beforeLoad` in den Routenkontext, aus dem
-   * z. B. das Benutzermenü den Eintrag „Verwaltung“ ableitet; erst `router.invalidate()` setzt ihn neu.
+   * Reloads the project list and `me`, then the routes: `_app` reads `me` into the route context in `beforeLoad`, from
+   * which e.g. the user menu derives its admin entry; only `router.invalidate()` sets it anew.
    */
   const refreshRoles = async () => {
     await Promise.all([
@@ -42,11 +42,11 @@ export function createAppRouter(history?: RouterHistory) {
   const queryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
-    // Mutationen behalten den Netzmodus-Standard von TanStack Query, `online` (offline pausieren); welche nie pausieren,
-    // regelt `NEVER_PAUSE` in `lib/mutation-mode.ts`.
+    // Mutations keep TanStack Query's default network mode, `online` (pause while offline); which ones never pause is
+    // decided by `NEVER_PAUSE` in `lib/mutation-mode.ts`.
     defaultOptions: {
       queries: {
-        // Antworten 4xx (z. B. 404 für ein unbekanntes Projekt) ändern sich beim Wiederholen nicht.
+        // 4xx responses (e.g. 404 for an unknown project) do not change on retry.
         retry: (failureCount, error) =>
           !(error instanceof KisteApiError && error.status < 500) && failureCount < 1,
       },

@@ -1,8 +1,8 @@
-// Verortete Kommentare (F-53, ADR 0013): die Form eines Ankers, seine Prüfung gegen den Dateityp der Version und die
-// Umrechnung in Pixel. Ein Anker gehört zum Wurzelkommentar und damit zur kommentierten (unveränderlichen) Version.
+// Anchored comments (F-53, ADR 0013): the shape of an anchor, its check against the version's file type and the
+// conversion to pixels. An anchor belongs to the root comment and thus to the commented (immutable) version.
 //
-// Browserfest wie `index.ts`, aber ein eigener Einstieg (`@kiste/core/anchors`): Zod gehört nicht in das, was jede Seite
-// und die CLI laden.
+// Browser-safe like `index.ts`, but its own entry point (`@kiste/core/anchors`): Zod does not belong in what every page
+// and the CLI load.
 import { z } from "zod";
 import {
   type AssetType,
@@ -15,12 +15,12 @@ import {
 export const ANCHOR_KINDS = ["point", "rect", "time", "lines", "surface"] as const;
 export type AnchorKind = (typeof ANCHOR_KINDS)[number];
 
-/** Ein Anker ist als JSON höchstens so groß (Bytes). */
+/** An anchor is at most this large as JSON (bytes). */
 export const ANCHOR_MAX_BYTES = 2048;
-/** Höchstlänge des markierten Texts (`lines.quote`) in Zeichen. */
+/** Maximum length of the marked text (`lines.quote`) in characters. */
 export const ANCHOR_QUOTE_MAX_LENGTH = 500;
 
-/** Welche Arten zu welchem Dateityp passen; ein Modell nur als glTF, OBJ oder STL (`checkAnchorTarget`). */
+/** Which kinds fit which file type; a model only as glTF, OBJ or STL (`checkAnchorTarget`). */
 export const ANCHOR_KINDS_BY_TYPE: Record<AssetType, readonly AnchorKind[]> = {
   image: ["point", "rect"],
   video: ["point", "time"],
@@ -30,65 +30,64 @@ export const ANCHOR_KINDS_BY_TYPE: Record<AssetType, readonly AnchorKind[]> = {
   other: [],
 };
 
-// Meldungen sind Prädikate zum Feldnamen („x muss zwischen 0 und 1 liegen“): `anchorMessage` setzt den Pfad davor.
+// Messages are predicates on the field name ("x must be between 0 and 1"): `anchorMessage` puts the path in front.
 const wrong = (expected: string) => ({
   error: (issue: { input?: unknown }) =>
-    issue.input === undefined ? "fehlt" : `muss ${expected} sein`,
+    issue.input === undefined ? "is missing" : `must be ${expected}`,
 });
-const number = () => z.number(wrong("eine Zahl"));
-const unit = () =>
-  number().min(0, "muss zwischen 0 und 1 liegen").max(1, "muss zwischen 0 und 1 liegen");
-const seconds = () => number().min(0, "darf nicht negativ sein");
+const number = () => z.number(wrong("a number"));
+const unit = () => number().min(0, "must be between 0 and 1").max(1, "must be between 0 and 1");
+const seconds = () => number().min(0, "must not be negative");
 const line = () =>
   z
-    .number(wrong("eine ganze Zahl ab 1"))
-    .int("muss eine ganze Zahl ab 1 sein")
-    .min(1, "muss eine ganze Zahl ab 1 sein");
-// Kein `z.tuple`: openapi-fetch macht aus Tupeln der Schemas Arrays (`Readable`), und die Typen der Antworten passten
-// nicht mehr zu den benannten Schemas (`Comment`, `FeedbackThread`) des Clients.
+    .number(wrong("an integer of at least 1"))
+    .int("must be an integer of at least 1")
+    .min(1, "must be an integer of at least 1");
+// No `z.tuple`: openapi-fetch turns tuples of the schemas into arrays (`Readable`), and the response types would no
+// longer match the client's named schemas (`Comment`, `FeedbackThread`).
 const vec3 = (description: string) => {
-  const three = "muss aus drei Zahlen [x, y, z] bestehen";
+  const three = "must consist of three numbers [x, y, z]";
   return z.array(number(), { error: three }).length(3, three).describe(description);
 };
 const text = (max?: number) => {
-  const base = z.string(wrong("Text")).min(1, "darf nicht leer sein");
-  return max === undefined ? base : base.max(max, `darf höchstens ${max} Zeichen haben`);
+  const base = z.string(wrong("a text")).min(1, "must not be empty");
+  return max === undefined ? base : base.max(max, `must have at most ${max} characters`);
 };
 
-/** Gemeinsam: die Datei, auf die sich der Anker bezieht. */
+/** Shared: the file the anchor refers to. */
 const on = text()
   .optional()
   .describe(
-    `Art der Rendition, auf die sich der Anker bezieht (etwa \`${PREVIEW_GLB_KIND}\`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. \`.blend\`) \`${PREVIEW_GLB_KIND}\``,
+    `Kind of the rendition the anchor refers to (such as \`${PREVIEW_GLB_KIND}\`); if omitted the main file, for 3D without a glTF main file (e.g. \`.blend\`) \`${PREVIEW_GLB_KIND}\``,
   );
-/** `to` nicht vor `from`. */
+/** `to` not before `from`. */
 const ordered = (a: { from: number; to?: number }) => a.to === undefined || a.to >= a.from;
-const notBefore = { message: "darf nicht vor from liegen", path: ["to"] };
+const notBefore = { message: "must not be before from", path: ["to"] };
 
 const point = z
   .object({
     kind: z.literal("point"),
-    x: unit().describe("Von links, 0–1"),
-    y: unit().describe("Von oben, 0–1"),
-    t: seconds().optional().describe("Nur bei Video: Zeit in Sekunden"),
+    x: unit().describe("From the left, 0–1"),
+    y: unit().describe("From the top, 0–1"),
+    t: seconds().optional().describe("Video only: time in seconds"),
     on,
   })
   .strict();
 const rect = z
   .object({
     kind: z.literal("rect"),
-    x: unit().describe("Linke Kante von links, 0–1"),
-    y: unit().describe("Obere Kante von oben, 0–1"),
-    w: unit().describe("Breite, 0–1"),
-    h: unit().describe("Höhe, 0–1"),
+    x: unit().describe("Left edge from the left, 0–1"),
+    y: unit().describe("Top edge from the top, 0–1"),
+    w: unit().describe("Width, 0–1"),
+    h: unit().describe("Height, 0–1"),
     on,
   })
   .strict();
 const time = z
   .object({
     kind: z.literal("time"),
-    from: seconds().describe("Beginn in Sekunden"),
-    to: seconds().optional().describe("Ende in Sekunden, nicht vor `from`"),
+    from: seconds().describe("Start in seconds"),
+    to: seconds().optional().describe("End in seconds, not before `from`"),
     on,
   })
   .strict()
@@ -96,9 +95,9 @@ const time = z
 const lines = z
   .object({
     kind: z.literal("lines"),
-    from: line().describe("Erste Zeile, 1-basiert"),
-    to: line().optional().describe("Letzte Zeile, nicht vor `from`"),
-    quote: text(ANCHOR_QUOTE_MAX_LENGTH).optional().describe("Der markierte Text"),
+    from: line().describe("First line, 1-based"),
+    to: line().optional().describe("Last line, not before `from`"),
+    quote: text(ANCHOR_QUOTE_MAX_LENGTH).optional().describe("The marked text"),
     on,
   })
   .strict()
@@ -106,66 +105,66 @@ const lines = z
 const surface = z
   .object({
     kind: z.literal("surface"),
-    position: vec3("Punkt auf der Oberfläche [x, y, z] in Metern (glTF-Achsen, Y oben)"),
-    normal: vec3("Oberflächennormale [x, y, z]").optional(),
-    node: text().optional().describe("Name des glTF-Knotens, etwa des Objekts aus Blender"),
+    position: vec3("Point on the surface [x, y, z] in meters (glTF axes, Y up)"),
+    normal: vec3("Surface normal [x, y, z]").optional(),
+    node: text().optional().describe("Name of the glTF node, such as the object from Blender"),
     camera: z
       .object({
-        position: vec3("Position der Kamera in Metern"),
-        target: vec3("Blickziel der Kamera in Metern"),
+        position: vec3("Position of the camera in meters"),
+        target: vec3("Look-at target of the camera in meters"),
         fov: number()
-          .gt(0, "muss zwischen 0 und 180 Grad liegen")
-          .lt(180, "muss zwischen 0 und 180 Grad liegen")
-          .describe("Vertikaler Öffnungswinkel in Grad"),
+          .gt(0, "must be between 0 and 180 degrees")
+          .lt(180, "must be between 0 and 180 degrees")
+          .describe("Vertical field of view in degrees"),
       })
       .strict()
-      .describe("Die Ansicht, aus der der Anker gesetzt wurde"),
+      .describe("The view the anchor was set from"),
     on,
   })
   .strict();
 
 const encoder = new TextEncoder();
 
-/** Ein Anker nach Art (`kind`); Zod ist die einzige Quelle: OpenAPI und Client entstehen daraus. */
+/** An anchor by kind (`kind`); Zod is the single source: OpenAPI and the client are generated from it. */
 export const AnchorSchema = z
   .discriminatedUnion("kind", [point, rect, time, lines, surface], {
-    error: `kind muss ${ANCHOR_KINDS.slice(0, -1).join(", ")} oder ${ANCHOR_KINDS.at(-1)} sein`,
+    error: `kind must be ${ANCHOR_KINDS.slice(0, -1).join(", ")} or ${ANCHOR_KINDS.at(-1)}`,
   })
   .refine((a) => encoder.encode(JSON.stringify(a)).length <= ANCHOR_MAX_BYTES, {
-    message: `Anker ist größer als ${ANCHOR_MAX_BYTES / 1024} KiB`,
+    message: `Anchor is larger than ${ANCHOR_MAX_BYTES / 1024} KiB`,
   });
 export type Anchor = z.infer<typeof AnchorSchema>;
 
-/** Ein Anker in Pixeln der Hauptdatei, wie `Comment.anchorPx`: `point` ohne, `rect` mit Breite und Höhe. */
+/** An anchor in pixels of the main file, like `Comment.anchorPx`: `point` without, `rect` with width and height. */
 export type AnchorPx = { x: number; y: number; w?: number; h?: number };
 
 type Issue = { code: string; path: PropertyKey[]; message: string; keys?: string[] };
 
-/** Die Meldung zu den Fehlern von `AnchorSchema`, für Menschen und Agenten; `path` ist relativ zum Anker. */
+/** The message for errors of `AnchorSchema`, for humans and agents; `path` is relative to the anchor. */
 export function anchorMessage(issues: readonly Issue[]): string {
   const parts = issues.map(({ code, path, message, keys }) => {
-    const what = code === "unrecognized_keys" ? `kennt ${keys?.join(", ")} nicht` : message;
+    const what = code === "unrecognized_keys" ? `does not know ${keys?.join(", ")}` : message;
     return [path.map(String).join("."), what].filter(Boolean).join(" ");
   });
-  return `Ungültiger Anker: ${parts.join("; ")}`;
+  return `Invalid anchor: ${parts.join("; ")}`;
 }
 
-/** Prüft Form und Werte eines Ankers (z. B. aus einer Anfrage); `invalid` mit dem Grund `anchor_invalid`. */
+/** Checks shape and values of an anchor (e.g. from a request); `invalid` with the reason `anchor_invalid`. */
 export function parseAnchor(value: unknown): Anchor {
   const result = AnchorSchema.safeParse(value);
   if (result.success) return result.data;
   throw new DomainError("invalid", anchorMessage(result.error.issues), "anchor_invalid");
 }
 
-/** Was die Prüfung von der Version wissen muss: Hauptdatei und Renditions mit dem MIME-Typ ihrer Datei. */
+/** What the check needs to know about the version: main file and renditions with the MIME type of their file. */
 export type AnchorVersion = {
   main: { path: string; mime: string };
   renditions: readonly { kind: string; mime: string }[];
 };
 
 /**
- * Dateityp für Anker: wie `deriveAssetType`, aber ein Modell nur als glTF, OBJ oder STL (`isViewableModel`), denn nur die
- * zeigt der 3D-Viewer direkt.
+ * File type for anchors: like `deriveAssetType`, but a model only as glTF, OBJ or STL (`isViewableModel`), because only
+ * those are shown directly by the 3D viewer.
  */
 function anchorFileType(file: { path: string; mime: string }): AssetType {
   const type = deriveAssetType(file.mime, file.path);
@@ -173,9 +172,10 @@ function anchorFileType(file: { path: string; mime: string }): AssetType {
 }
 
 /**
- * Passt der Anker zur Version? Seine Art muss zum Dateityp passen, `on` auf eine vorhandene Rendition zeigen, und `t`
- * gibt es nur bei Video. Ohne `on` zählt die Hauptdatei, bei `surface` ohne direkt gezeigte Hauptdatei (glTF, OBJ, STL;
- * z. B. bei `.blend`) die Rendition `preview-glb`. Zeilen und Zeiten werden nicht gegen den Inhalt geprüft: Er liegt nicht in der Datenbank.
+ * Does the anchor fit the version? Its kind must fit the file type, `on` must point to an existing rendition, and `t`
+ * exists only for video. Without `on` the main file counts, for `surface` without a directly shown main file (glTF, OBJ,
+ * STL; e.g. for `.blend`) the rendition `preview-glb`. Lines and times are not checked against the content: it is not
+ * in the database.
  */
 export function checkAnchorTarget(anchor: Anchor, version: AnchorVersion) {
   const refuse = (message: string) => new DomainError("invalid", message, "anchor_invalid");
@@ -190,29 +190,29 @@ export function checkAnchorTarget(anchor: Anchor, version: AnchorVersion) {
     if (!rendition) {
       throw refuse(
         anchor.on === undefined
-          ? `Ein Anker der Art „surface“ braucht ein glTF (.glb, .gltf), OBJ oder STL als Hauptdatei oder die Rendition ${PREVIEW_GLB_KIND}; ${main.path} hat keine`
-          : `Die Version hat keine Rendition „${name}“`,
+          ? `An anchor of kind "surface" needs a glTF (.glb, .gltf), OBJ or STL main file or the rendition ${PREVIEW_GLB_KIND}; ${main.path} has neither`
+          : `The version has no rendition "${name}"`,
       );
     }
     label = `Rendition ${name}`;
-    // Die Vorschau ist ein glTF, auch wenn der Uploader keinen passenden MIME-Typ nannte.
+    // The preview is a glTF, even if the uploader named no matching MIME type.
     type = name === PREVIEW_GLB_KIND ? "model" : anchorFileType({ path: "", mime: rendition.mime });
   }
   const allowed = ANCHOR_KINDS_BY_TYPE[type];
   if (!allowed.includes(anchor.kind)) {
     throw refuse(
-      `Ein Anker der Art „${anchor.kind}“ passt nicht zu ${label} (${type}); ${allowed.length > 0 ? `dort gelten: ${allowed.join(", ")}` : "für diesen Dateityp gibt es keine Anker"}`,
+      `An anchor of kind "${anchor.kind}" does not fit ${label} (${type}); ${allowed.length > 0 ? `allowed there: ${allowed.join(", ")}` : "there are no anchors for this file type"}`,
     );
   }
   if (anchor.kind === "point" && anchor.t !== undefined && type !== "video") {
-    throw refuse(`Die Zeit t (Sekunden) gibt es nur bei Video, nicht bei ${label} (${type})`);
+    throw refuse(`The time t (seconds) exists only for video, not for ${label} (${type})`);
   }
 }
 
 /**
- * Der Anker in Pixeln der Hauptdatei, gerundet; `point` und `rect` auf einem Bild bekannter Größe, sonst `null`. Ein
- * Anker auf einer Rendition (`on`) hat keine: Ihre Größe kennt die Version nicht. Ein Punkt am Rand liegt auf dem
- * letzten Pixel (Breite − 1).
+ * The anchor in pixels of the main file, rounded; `point` and `rect` on an image of known size, otherwise `null`. An
+ * anchor on a rendition (`on`) has none: the version does not know its size. A point on the edge lies on the last pixel
+ * (width − 1).
  */
 export function anchorPixels(
   anchor: Anchor,

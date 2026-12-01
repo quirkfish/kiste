@@ -1,5 +1,5 @@
-// Audit-Log im Verwaltungsbereich (#210, F-75, ADR 0018): Zeilen mit Zeit, Akteur, Aktion und Ziel, Filter in der Adresse,
-// Cursor-Seiten, Zustände und das Tor für Nicht-Admins.
+// Audit log in the administration area (F-75, ADR 0018): rows with time, actor, action and target, filters in the
+// address, cursor pages, states and the gate for non-admins.
 import { AUDIT_ACTIONS } from "@kiste/core";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
@@ -18,25 +18,25 @@ import {
 afterEach(cleanup);
 
 const HOUR = 3600_000;
-const MOON = project("moon-base", { name: "Moon Base" });
-const SPACE = project("space-boys", { name: "Space Boys" });
+const MOON = project("mars-base", { name: "Mars Base" });
+const SPACE = project("moonbase", { name: "Moonbase" });
 
 const auditCalls = (calls: Call[]) => calls.filter((c) => c.route === "GET /audit");
 const lastQuery = (calls: Call[]) => Object.fromEntries(auditCalls(calls).at(-1)?.query ?? []);
 const table = () => within(screen.getByRole("table", { name: "Events" }));
-/** Zeilen ohne die Kopfzeile. */
+/** Rows without the header row. */
 const rows = () =>
   table()
     .getAllByRole("row")
     .filter((row) => row.hasAttribute("data-audit-id"));
 const rowOf = (id: string) => {
   const row = rows().find((r) => r.getAttribute("data-audit-id") === id);
-  if (!row) throw new Error(`Keine Zeile ${id}`);
+  if (!row) throw new Error(`No row ${id}`);
   return within(row);
 };
 const filters = () => within(screen.getByRole("search", { name: "Filter the audit log" }));
 
-/** Öffnet das Audit-Log als Admin und wartet auf die erste Antwort. */
+/** Opens the audit log as an admin and waits for the first response. */
 async function openAudit(extra: Partial<FakeState> = {}, path = "/admin/audit") {
   const state: FakeState = { loggedIn: true, projects: [MOON, SPACE], ...extra };
   const calls = fakeServer(state);
@@ -49,14 +49,14 @@ async function openAudit(extra: Partial<FakeState> = {}, path = "/admin/audit") 
 const ARCHIVED = auditEvent("asset.archived", {
   id: "e-archived",
   project: { id: MOON.id, slug: MOON.slug },
-  target: { type: "asset", id: "a-hull", ref: "moon-base/hull" },
+  target: { type: "asset", id: "a-hull", ref: "mars-base/hull" },
 });
 const BY_TOKEN = auditEvent("project.created", {
   id: "e-admin",
   actor: { auth: "admin", id: null, handle: null, kind: null, disabled: false },
   project: { id: SPACE.id, slug: SPACE.slug },
-  target: { type: "project", id: SPACE.id, ref: "space-boys" },
-  details: { name: "Space Boys", slug: "space-boys" },
+  target: { type: "project", id: SPACE.id, ref: "moonbase" },
+  details: { name: "Moonbase", slug: "moonbase" },
   requestId: "req-42",
 });
 const PRUNED = auditEvent("audit.pruned", {
@@ -73,13 +73,13 @@ const PRESIGNED = auditEvent("file.downloaded", {
   actor: { auth: "token", id: "agent-comfy", handle: "comfy-bot", kind: "agent", disabled: false },
   via: "presigned",
   project: { id: MOON.id, slug: MOON.slug },
-  target: { type: "version", id: "v-hull-3", ref: "moon-base/hull@3" },
+  target: { type: "version", id: "v-hull-3", ref: "mars-base/hull@3" },
   count: 7,
   lastAt: new Date(Date.now() - HOUR).toISOString(),
 });
 const SAMPLE = [ARCHIVED, BY_TOKEN, PRUNED, BY_OLGA, PRESIGNED];
 
-test("Zeilen mit Zeit, Akteur, Aktion und Ziel; Admin-Token, System, deaktiviert, vorsigniert und ×n", async () => {
+test("rows with time, actor, action and target; admin token, system, disabled, presigned and ×n", async () => {
   await openAudit({ audit: SAMPLE });
   await waitFor(() => expect(rows()).toHaveLength(5));
   expect(
@@ -90,24 +90,25 @@ test("Zeilen mit Zeit, Akteur, Aktion und Ziel; Admin-Token, System, deaktiviert
 
   const archived = rowOf("e-archived");
   expect(archived.getByText("this minute").getAttribute("title")).toMatch(/\d/);
-  expect(archived.getByText("@rainer")).toBeTruthy();
+  // The default actor of `auditEvent`.
+  expect(archived.getByText(`@${ARCHIVED.actor.handle}`)).toBeTruthy();
   expect(archived.getByRole("img", { name: "Person" })).toBeTruthy();
   expect(archived.getByText("archived the asset")).toBeTruthy();
-  expect(archived.getByRole("button", { name: "Filter by moon-base/hull" })).toBeTruthy();
-  expect(archived.getByRole("link", { name: "Open moon-base/hull" }).getAttribute("href")).toBe(
-    "/p/moon-base/a/hull",
+  expect(archived.getByRole("button", { name: "Filter by mars-base/hull" })).toBeTruthy();
+  expect(archived.getByRole("link", { name: "Open mars-base/hull" }).getAttribute("href")).toBe(
+    "/p/mars-base/a/hull",
   );
 
   const admin = rowOf("e-admin");
   expect(admin.getByText("Admin token")).toBeTruthy();
   expect(admin.queryByRole("img")).toBeNull();
-  expect(admin.getByRole("link", { name: "Open space-boys" }).getAttribute("href")).toBe(
-    "/p/space-boys",
+  expect(admin.getByRole("link", { name: "Open moonbase" }).getAttribute("href")).toBe(
+    "/p/moonbase",
   );
-  // Details: aufklappbar, mit den `details` als JSON und der Request-ID.
+  // Details: expandable, with the `details` as JSON and the request ID.
   const summary = admin.getByText("Details");
   expect(summary.tagName).toBe("SUMMARY");
-  expect(summary.closest("details")?.textContent).toContain('"slug": "space-boys"');
+  expect(summary.closest("details")?.textContent).toContain('"slug": "moonbase"');
   expect(summary.closest("details")?.textContent).toContain("Request ID: req-42");
 
   expect(rowOf("e-system").getByText("System")).toBeTruthy();
@@ -115,22 +116,22 @@ test("Zeilen mit Zeit, Akteur, Aktion und Ziel; Admin-Token, System, deaktiviert
   expect(rowOf("e-system").queryByText("Details")).toBeNull();
 
   const olga = rowOf("e-olga");
-  // Einmal als Akteur, einmal als Ziel.
+  // Once as the actor, once as the target.
   expect(olga.getAllByText("@olga")).toHaveLength(2);
   expect(olga.getByText("disabled")).toBeTruthy();
-  // Benutzer sind kein Ziel mit eigener Seite: nur der Filter.
+  // Users are not a target with their own page: only the filter.
   expect(olga.queryByRole("link")).toBeNull();
 
   const presigned = rowOf("e-presigned");
   expect(presigned.getByRole("img", { name: "Agent" })).toBeTruthy();
   expect(presigned.getByText("presigned")).toBeTruthy();
   expect(presigned.getByText("×7").getAttribute("title")).toMatch(/^7 accesses, last /);
-  expect(presigned.getByRole("link", { name: "Open moon-base/hull@3" }).getAttribute("href")).toBe(
-    "/p/moon-base/a/hull?v=3",
+  expect(presigned.getByRole("link", { name: "Open mars-base/hull@3" }).getAttribute("href")).toBe(
+    "/p/mars-base/a/hull?v=3",
   );
 });
 
-test("auf Deutsch: Aktionen, Admin-Token, System, deaktiviert, vorsigniert", async () => {
+test("in German: actions, admin token, system, disabled, presigned", async () => {
   try {
     await i18n.changeLanguage("de");
     fakeServer({ loggedIn: true, projects: [MOON], audit: SAMPLE });
@@ -154,13 +155,13 @@ test("auf Deutsch: Aktionen, Admin-Token, System, deaktiviert, vorsigniert", asy
   }
 });
 
-test("jede Aktion des Katalogs zeigt ihren Text, eine unbekannte ihren Code", async () => {
+test("every action of the catalog shows its text, an unknown one its code", async () => {
   const events = [
     ...AUDIT_ACTIONS.map((action) => auditEvent(action, { id: `e-${action}` })),
     auditEvent("board.created", { id: "e-unknown" }),
   ];
   await openAudit({ audit: events });
-  // Der Katalog ist länger als eine Seite (50): weiterblättern, bis alle Zeilen da sind.
+  // The catalog is longer than one page (50): load more until all rows are there.
   for (let shown = 0; shown < events.length; ) {
     await waitFor(() => expect(rows().length).toBeGreaterThan(shown));
     shown = rows().length;
@@ -175,15 +176,15 @@ test("jede Aktion des Katalogs zeigt ihren Text, eine unbekannte ihren Code", as
   expect(rowOf("e-unknown").getByText("board.created")).toBeTruthy();
 });
 
-test("jeder Filter steht in der Adresse und löst genau eine Abfrage aus; die Zurück-Taste stellt ihn wieder her", async () => {
+test("every filter is kept in the address and triggers exactly one query; the back button restores it", async () => {
   const { calls, router } = await openAudit({ audit: SAMPLE });
   expect(lastQuery(calls)).toEqual({ limit: "50" });
   const search = () => router.state.location.search as Record<string, unknown>;
 
-  fireEvent.change(filters().getByLabelText("Project"), { target: { value: "moon-base" } });
+  fireEvent.change(filters().getByLabelText("Project"), { target: { value: "mars-base" } });
   await waitFor(() => expect(auditCalls(calls)).toHaveLength(2));
-  expect(search().project).toBe("moon-base");
-  expect(lastQuery(calls)).toEqual({ limit: "50", project: "moon-base" });
+  expect(search().project).toBe("mars-base");
+  expect(lastQuery(calls)).toEqual({ limit: "50", project: "mars-base" });
   await waitFor(() => expect(rows()).toHaveLength(2));
 
   const action = filters().getByLabelText("Action") as HTMLSelectElement;
@@ -192,7 +193,7 @@ test("jeder Filter steht in der Adresse und löst genau eine Abfrage aus; die Zu
   fireEvent.change(action, { target: { value: "asset." } });
   await waitFor(() => expect(auditCalls(calls)).toHaveLength(3));
   expect(search().action).toBe("asset.");
-  expect(lastQuery(calls)).toEqual({ limit: "50", project: "moon-base", action: "asset." });
+  expect(lastQuery(calls)).toEqual({ limit: "50", project: "mars-base", action: "asset." });
   await waitFor(() => expect(rows()).toHaveLength(1));
 
   const before = Date.now();
@@ -203,7 +204,7 @@ test("jeder Filter steht in der Adresse und löst genau eine Abfrage aus; die Zu
   expect(from).toBeGreaterThanOrEqual(before - 24 * HOUR);
   expect(from).toBeLessThanOrEqual(Date.now() - 24 * HOUR);
 
-  // Wer: entprellt, eine Abfrage für das ganze Wort.
+  // Who: debounced, one query for the whole word.
   type("Who (handle)", "o");
   type("Who (handle)", "ol");
   type("Who (handle)", "@olga");
@@ -212,7 +213,7 @@ test("jeder Filter steht in der Adresse und löst genau eine Abfrage aus; die Zu
   expect(auditCalls(calls)).toHaveLength(5);
   expect(lastQuery(calls)).toMatchObject({ actor: "olga", action: "asset." });
 
-  // Zurück: der Zustand vor „Wer“, ohne neue Rechnung des Zeitraums außer der einen Abfrage.
+  // Back: the state before “Who”, without recomputing the time range apart from the one query.
   act(() => router.history.back());
   await waitFor(() => expect(search().actor).toBeUndefined());
   expect((filters().getByLabelText("Who (handle)") as HTMLInputElement).value).toBe("");
@@ -220,7 +221,7 @@ test("jeder Filter steht in der Adresse und löst genau eine Abfrage aus; die Zu
   await waitFor(() => expect(search().range).toBeUndefined());
   expect((filters().getByLabelText("Time range") as HTMLSelectElement).value).toBe("");
   await waitFor(() =>
-    expect(lastQuery(calls)).toEqual({ limit: "50", project: "moon-base", action: "asset." }),
+    expect(lastQuery(calls)).toEqual({ limit: "50", project: "mars-base", action: "asset." }),
   );
 
   fireEvent.click(filters().getByRole("button", { name: "Reset filters" }));
@@ -229,12 +230,12 @@ test("jeder Filter steht in der Adresse und löst genau eine Abfrage aus; die Zu
   await waitFor(() => expect(rows()).toHaveLength(5));
 });
 
-test("ungültige Werte in der Adresse fallen weg, gültige bleiben", async () => {
+test("invalid values in the address are dropped, valid ones stay", async () => {
   const { calls, router } = await openAudit(
     { audit: SAMPLE },
-    "/admin/audit?action=nope&range=2y&target=foo&project=moon-base&actor=%40olga",
+    "/admin/audit?action=nope&range=2y&target=foo&project=mars-base&actor=%40olga",
   );
-  expect(lastQuery(calls)).toEqual({ limit: "50", project: "moon-base", actor: "olga" });
+  expect(lastQuery(calls)).toEqual({ limit: "50", project: "mars-base", actor: "olga" });
   const search = router.state.location.search as Record<string, unknown>;
   expect(search.action).toBeUndefined();
   expect(search.range).toBeUndefined();
@@ -242,7 +243,7 @@ test("ungültige Werte in der Adresse fallen weg, gültige bleiben", async () =>
   expect(auditCalls(calls)).toHaveLength(1);
 });
 
-test("„Mehr laden“ hängt Seiten an, ist beim Laden deaktiviert und verschwindet auf der letzten", async () => {
+test("“Load more” appends pages, is disabled while loading and disappears on the last one", async () => {
   const events = Array.from({ length: 120 }, (_, i) =>
     auditEvent("project.updated", { id: `e-${i}` }),
   );
@@ -264,9 +265,9 @@ test("„Mehr laden“ hängt Seiten an, ist beim Laden deaktiviert und verschwi
   expect(auditCalls(calls)).toHaveLength(3);
 });
 
-test("ein Klick auf das Ziel setzt den Filter, der Chip nimmt ihn wieder weg", async () => {
+test("a click on the target sets the filter, the chip removes it again", async () => {
   const { calls, router } = await openAudit({ audit: SAMPLE });
-  fireEvent.click(rowOf("e-archived").getByRole("button", { name: "Filter by moon-base/hull" }));
+  fireEvent.click(rowOf("e-archived").getByRole("button", { name: "Filter by mars-base/hull" }));
   await waitFor(() => expect(lastQuery(calls)).toEqual({ limit: "50", target: "asset:a-hull" }));
   expect((router.state.location.search as Record<string, unknown>).target).toBe("asset:a-hull");
   await waitFor(() => expect(rows()).toHaveLength(1));
@@ -278,7 +279,7 @@ test("ein Klick auf das Ziel setzt den Filter, der Chip nimmt ihn wieder weg", a
   await waitFor(() => expect(rows()).toHaveLength(5));
 });
 
-test("der Reiter „Audit log“ steht in der Verwaltung", async () => {
+test("the “Audit log” tab is in the administration", async () => {
   await openAudit({ audit: SAMPLE });
   const tabs = within(screen.getByRole("navigation", { name: "Administration" }));
   const tab = tabs.getByRole("link", { name: "Audit log" });
@@ -286,7 +287,7 @@ test("der Reiter „Audit log“ steht in der Verwaltung", async () => {
   expect(tab.getAttribute("aria-current")).toBe("page");
 });
 
-test("Nicht-Admin: 404-Seite, keine Anfrage an /audit, kein Eintrag im Menü", async () => {
+test("non-admin: 404 page, no request to /audit, no menu entry", async () => {
   const calls = fakeServer({ loggedIn: true, me: { isAdmin: false }, audit: SAMPLE });
   renderApp("/admin/audit");
   await screen.findByRole("heading", { name: "Page not found", level: 1 });
@@ -297,7 +298,7 @@ test("Nicht-Admin: 404-Seite, keine Anfrage an /audit, kein Eintrag im Menü", a
   expect(auditCalls(calls)).toHaveLength(0);
 });
 
-test("leer: Hinweis auf den Zeitraum, wenn einer gewählt ist", async () => {
+test("empty: a note on the time range when one is chosen", async () => {
   await openAudit({ audit: [] });
   expect(await screen.findByText("No events for these filters")).toBeTruthy();
   expect(screen.getByText(/^Change the filters or reset them/)).toBeTruthy();
@@ -308,7 +309,7 @@ test("leer: Hinweis auf den Zeitraum, wenn einer gewählt ist", async () => {
   expect(screen.getByText(/^Nothing happened in the chosen time range/)).toBeTruthy();
 });
 
-test("Laden und Fehler mit „Erneut versuchen“", async () => {
+test("loading and error with “Try again”", async () => {
   let release = () => {};
   const state: FakeState = {
     loggedIn: true,

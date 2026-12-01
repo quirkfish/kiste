@@ -1,7 +1,7 @@
-// Migration 0030: Nachtragung alter Rohmaterial-Sets aus `provenance.sources` (ADR 0021, „Altbestand“, #309). Getestet
-// wird der Weg eines Updates: Eine Datenbank im Stand davor bekommt per SQL Sets ohne Favorit, deren Kandidaten Versionen
-// normaler Assets in `sources` nennen, je eines für jede Bedingung, die fehlt, und kaputte Herkunft; dann öffnet `openDb`
-// sie mit allen Migrationen.
+// Migration 0030: backfill of old raw sets from `provenance.sources` (ADR 0021, "legacy data"). The test follows an
+// update: a database in the state before gets, via SQL, sets without a favorite whose candidates are named in `sources`
+// by versions of normal assets, one for each missing condition, and broken provenance; then `openDb` opens it with all
+// migrations.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,13 +14,13 @@ import { getCandidateSet, inbox, listCandidates, openDb, schema } from "./index.
 
 const MIGRATION = "0030_raw_backfill";
 const SHA = "a".repeat(64);
-const P = "zwergen-idler";
+const P = "harbor";
 
-/** Herkunft mit `sources` (als JSON-Text, `sources` beliebig). */
+/** Provenance with `sources` (as JSON text, `sources` arbitrary). */
 const sourcing = (sources: unknown) => JSON.stringify({ tool: "blender", sources });
 
 type Row = Record<string, unknown>;
-/** Alle Zeilen, die die Migration berühren könnte, je Tabelle nach Schlüssel. */
+/** All rows the migration could touch, per table by key. */
 const dump = (sqlite: Database.Database) => {
   const rows = (query: string, key: string) =>
     Object.fromEntries((sqlite.prepare(query).all() as Row[]).map((r) => [r[key], r]));
@@ -36,8 +36,8 @@ const dump = (sqlite: Database.Database) => {
   };
 };
 
-test("alte Rohmaterial-Sets bekommen Ziel, Version im Ziel, Favorit und Wahl aus `sources`; alle anderen bleiben", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("old raw sets get target, version in the target, favorite and pick from `sources`; all others stay", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-raw-backfill-migration-"));
@@ -57,7 +57,7 @@ test("alte Rohmaterial-Sets bekommen Ziel, Version im Ziel, Favorit und Wahl aus
       `INSERT INTO versions (id, asset_id, number, status, metadata, provenance, created_at)
        VALUES (?, ?, ?, ?, '{}', ?, ?)`,
     );
-    /** Ein Set mit `n` Kandidaten (Versionen `<id>-1` …), Slug `id`. */
+    /** A set with `n` candidates (versions `<id>-1` …), slug `id`. */
     const set = (id: string, n: number, project = "p1") => {
       insertAsset.run(id, project, id, id, "candidate_set");
       for (let number = 1; number <= n; number++) {
@@ -70,8 +70,8 @@ test("alte Rohmaterial-Sets bekommen Ziel, Version im Ziel, Favorit und Wahl aus
       }
     };
     /**
-     * Ein normales Asset mit einer Version je Herkunft (`<id>-1` …, roher JSON-Text, auch kaputter); die letzte ist die
-     * aktuelle.
+     * A normal asset with one version per provenance (`<id>-1` …, raw JSON text, broken ones too); the last one is the
+     * current one.
      */
     const asset = (id: string, provenances: string[], project = "p1") => {
       insertAsset.run(id, project, id, id, "asset");
@@ -84,123 +84,123 @@ test("alte Rohmaterial-Sets bekommen Ziel, Version im Ziel, Favorit und Wahl aus
     };
 
     sqlite.exec(`
-      INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', '${P}', 'Zwergen', ${now}, ${now});
-      INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p2', 'kritzel', 'Kritzel', ${now}, ${now});
+      INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', '${P}', 'Harbor', ${now}, ${now});
+      INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p2', 'sketchbook', 'Sketchbook', ${now}, ${now});
       INSERT INTO blobs (sha256, size, mime, created_at) VALUES ('${SHA}', 1, 'image/png', ${now});
-      INSERT INTO users (id, handle, name, kind, created_at) VALUES ('u1', 'rainer', 'Rainer', 'human', ${now});
+      INSERT INTO users (id, handle, name, kind, created_at) VALUES ('u1', 'alex', 'Alex', 'human', ${now});
     `);
 
-    // Der Fall „durst“: Version 1 und 2 von „durst“ nennen Kandidat #1 von „durst-aufnahmen“ (2 neben einem Verweis auf
-    // ein Asset und einem Kandidaten, den es nicht gibt), Version 3 ist eine spätere Fassung ohne `sources` und aktuell.
-    set("durst-aufnahmen", 2);
-    asset("durst", [
-      sourcing([`${P}/durst-aufnahmen#1`]),
-      sourcing([`${P}/durst-aufnahmen#1`, `${P}/fels@2`, `${P}/durst-aufnahmen#7`]),
+    // The case "thirst": versions 1 and 2 of "thirst" name candidate #1 of "thirst-takes" (2 next to a reference to an
+    // asset and a candidate that does not exist), version 3 is a later revision without `sources` and current.
+    set("thirst-takes", 2);
+    asset("thirst", [
+      sourcing([`${P}/thirst-takes#1`]),
+      sourcing([`${P}/thirst-takes#1`, `${P}/rock@2`, `${P}/thirst-takes#7`]),
       "{}",
     ]);
     sqlite.exec(`
-      UPDATE versions SET status = 'approved' WHERE id = 'durst-1';
-      UPDATE versions SET status = 'review' WHERE id = 'durst-2';
+      UPDATE versions SET status = 'approved' WHERE id = 'thirst-1';
+      UPDATE versions SET status = 'review' WHERE id = 'thirst-2';
     `);
-    // Die Form `@n`, mit dem Ziel schon beim Anlegen (dasselbe Asset): Kandidat #2.
-    set("funken", 3);
-    asset("funke", [sourcing([`${P}/funken@2`])]);
-    sqlite.exec(`UPDATE assets SET set_target_id = 'funke' WHERE id = 'funken'`);
-    // Nur die Version zählt nicht, die zwei Kandidaten nennt, die übrigen des Sets schon: „gm“ 1 nennt #1, 2 nennt #1 in
-    // beiden Formen (ein Kandidat), 3 nennt #1 und @2. Die jüngste gezählte Version ist 2, nicht die jüngste nennende 3.
-    set("gemischt", 2);
+    // The form `@n`, with the target already set on creation (the same asset): candidate #2.
+    set("sparks", 3);
+    asset("spark", [sourcing([`${P}/sparks@2`])]);
+    sqlite.exec(`UPDATE assets SET set_target_id = 'spark' WHERE id = 'sparks'`);
+    // Only the version that names two candidates does not count, the set's others do: "gm" 1 names #1, 2 names #1 in
+    // both forms (one candidate), 3 names #1 and @2. The latest counted version is 2, not the latest naming one, 3.
+    set("mixed", 2);
     asset("gm", [
-      sourcing([`${P}/gemischt#1`]),
-      sourcing([`${P}/gemischt#1`, `${P}/gemischt@1`]),
-      sourcing([`${P}/gemischt#1`, `${P}/gemischt@2`]),
+      sourcing([`${P}/mixed#1`]),
+      sourcing([`${P}/mixed#1`, `${P}/mixed@1`]),
+      sourcing([`${P}/mixed#1`, `${P}/mixed@2`]),
     ]);
 
-    // Ab hier fehlt jedem Set eine Bedingung; es bleibt, wie es ist.
-    // Zwei Kandidaten in einer Version, auch zweier Sets.
-    set("zwei-kandidaten", 2);
-    asset("zk", [sourcing([`${P}/zwei-kandidaten#1`, `${P}/zwei-kandidaten@2`])]);
+    // From here on each set lacks one condition; it stays as it is.
+    // Two candidates in one version, also of two sets.
+    set("two-candidates", 2);
+    asset("zk", [sourcing([`${P}/two-candidates#1`, `${P}/two-candidates@2`])]);
     set("set-a", 1);
     set("set-b", 1);
     asset("ab", [sourcing([`${P}/set-a#1`, `${P}/set-b#1`])]);
-    // Zwei Assets nennen denselben Kandidaten.
-    set("zwei-assets", 1);
-    asset("za-1", [sourcing([`${P}/zwei-assets#1`])]);
-    asset("za-2", [sourcing([`${P}/zwei-assets#1`])]);
-    // Zwei Versionen eines Assets nennen verschiedene Kandidaten.
-    set("zwei-nummern", 2);
-    asset("zn", [sourcing([`${P}/zwei-nummern#1`]), sourcing([`${P}/zwei-nummern#2`])]);
-    // Ein anderes Ziel.
-    set("fremdziel", 1);
-    asset("boje", ["{}"]);
-    asset("fz", [sourcing([`${P}/fremdziel#1`])]);
-    sqlite.exec(`UPDATE assets SET set_target_id = 'boje' WHERE id = 'fremdziel'`);
-    // Ein Favorit (Kandidat #2), ohne Version im Ziel.
-    set("favorit", 2);
-    asset("fav", [sourcing([`${P}/favorit#1`])]);
+    // Two assets name the same candidate.
+    set("two-assets", 1);
+    asset("za-1", [sourcing([`${P}/two-assets#1`])]);
+    asset("za-2", [sourcing([`${P}/two-assets#1`])]);
+    // Two versions of an asset name different candidates.
+    set("two-numbers", 2);
+    asset("zn", [sourcing([`${P}/two-numbers#1`]), sourcing([`${P}/two-numbers#2`])]);
+    // Another target.
+    set("foreign-target", 1);
+    asset("buoy", ["{}"]);
+    asset("fz", [sourcing([`${P}/foreign-target#1`])]);
+    sqlite.exec(`UPDATE assets SET set_target_id = 'buoy' WHERE id = 'foreign-target'`);
+    // A favorite (candidate #2), without a version in the target.
+    set("favorite", 2);
+    asset("fav", [sourcing([`${P}/favorite#1`])]);
     sqlite.exec(
-      `UPDATE assets SET set_favorite_id = 'favorit-2', set_pick_id = 'favorit-2' WHERE id = 'favorit'`,
+      `UPDATE assets SET set_favorite_id = 'favorite-2', set_pick_id = 'favorite-2' WHERE id = 'favorite'`,
     );
-    // Eine Entscheidung „Keiner passt“.
-    set("entschieden", 1);
-    asset("ent", [sourcing([`${P}/entschieden#1`])]);
+    // A "None fits" decision.
+    set("decided", 1);
+    asset("ent", [sourcing([`${P}/decided#1`])]);
     sqlite.exec(`
       UPDATE assets SET set_outcome = 'none', set_outcome_reasons = '[]', set_outcome_note = '', set_outcome_by = 'u1',
         set_outcome_at = ${now + 50}
-      WHERE id = 'entschieden';
+      WHERE id = 'decided';
     `);
-    // Ein archiviertes Asset.
-    set("archiv", 1);
-    asset("arch", [sourcing([`${P}/archiv#1`])]);
+    // An archived asset.
+    set("archived", 1);
+    asset("arch", [sourcing([`${P}/archived#1`])]);
     sqlite.exec(`UPDATE assets SET archived_at = ${now + 60} WHERE id = 'arch'`);
-    // Ein Asset in einem anderen Projekt.
-    set("projekt", 1);
-    asset("fremd", [sourcing([`${P}/projekt#1`])], "p2");
-    // Ein alter Slug des Sets.
-    set("neuer-name", 1);
-    asset("alt", [sourcing([`${P}/alter-name#1`])]);
-    // Ein anderer Slug des Projekts (Projekt „kritzel“ gibt es, das Set liegt aber in „zwergen-idler“).
-    set("alt-projekt", 1);
-    asset("ap", [sourcing([`kritzel/alt-projekt#1`])]);
-    // Ein Kandidat, den es nicht gibt.
-    set("fehlt", 2);
-    asset("fe", [sourcing([`${P}/fehlt#3`])]);
-    // Eine Version, die schon Version eines Kandidaten im Ziel ist (Kopie aus dem Set „quelle“ mit Favorit).
-    set("kopie", 1);
-    set("quelle", 1);
-    asset("ko", [sourcing([`${P}/kopie#1`])]);
+    // An asset in another project.
+    set("project", 1);
+    asset("foreign", [sourcing([`${P}/project#1`])], "p2");
+    // An old slug of the set.
+    set("new-name", 1);
+    asset("old", [sourcing([`${P}/old-name#1`])]);
+    // Another slug of the project (project "sketchbook" exists, but the set lies in "harbor").
+    set("old-project", 1);
+    asset("ap", [sourcing([`sketchbook/old-project#1`])]);
+    // A candidate that does not exist.
+    set("missing", 2);
+    asset("fe", [sourcing([`${P}/missing#3`])]);
+    // A version that is already a candidate's version in the target (copy from the set "source" with a favorite).
+    set("copy", 1);
+    set("source", 1);
+    asset("ko", [sourcing([`${P}/copy#1`])]);
     sqlite.exec(`
-      UPDATE candidates SET target_version_id = 'ko-1' WHERE version_id = 'quelle-1';
-      UPDATE assets SET set_target_id = 'ko', set_favorite_id = 'quelle-1', set_pick_id = 'quelle-1' WHERE id = 'quelle';
+      UPDATE candidates SET target_version_id = 'ko-1' WHERE version_id = 'source-1';
+      UPDATE assets SET set_target_id = 'ko', set_favorite_id = 'source-1', set_pick_id = 'source-1' WHERE id = 'source';
     `);
-    // Schon ein Rohmaterial-Set (nach #307 angelegt), ohne Favorit: Version 1 und 2 von „gb“ nennen #1, Version 2 ist mit
-    // `set_built` gemeldet und bleibt die Version von #1 im Ziel.
-    set("gebaut", 2);
-    asset("gb", [sourcing([`${P}/gebaut#1`]), sourcing([`${P}/gebaut#1`])]);
+    // Already a raw set, without a favorite: versions 1 and 2 of "gb" name #1, version 2 is reported with `set_built` and
+    // stays the version of #1 in the target.
+    set("built", 2);
+    asset("gb", [sourcing([`${P}/built#1`]), sourcing([`${P}/built#1`])]);
     sqlite.exec(`
-      UPDATE assets SET set_raw = 1, set_target_id = 'gb' WHERE id = 'gebaut';
-      UPDATE candidates SET target_version_id = 'gb-2' WHERE version_id = 'gebaut-1';
+      UPDATE assets SET set_raw = 1, set_target_id = 'gb' WHERE id = 'built';
+      UPDATE candidates SET target_version_id = 'gb-2' WHERE version_id = 'built-1';
     `);
-    // Ein Kandidat eines Folge-Sets (kein Asset der Art `asset`) nennt Kandidat #1.
-    set("basis", 1);
-    set("folge", 1);
+    // A candidate of a follow-up set (not an asset of kind `asset`) names candidate #1.
+    set("base", 1);
+    set("follow-up", 1);
     sqlite
-      .prepare("UPDATE versions SET provenance = ? WHERE id = 'folge-1'")
-      .run(sourcing([`${P}/basis#1`]));
-    // `sources` als Text, als Objekt und mit Einträgen, die keine Zeichenketten sind.
+      .prepare("UPDATE versions SET provenance = ? WHERE id = 'follow-up-1'")
+      .run(sourcing([`${P}/base#1`]));
+    // `sources` as text, as an object and with entries that are not strings.
     set("text", 1);
     asset("tx", [sourcing(`${P}/text#1`)]);
-    set("objekt", 1);
-    asset("ob", [sourcing({ ref: `${P}/objekt#1` })]);
-    set("eintraege", 1);
-    asset("ei", [sourcing([{ ref: `${P}/eintraege#1` }, [`${P}/eintraege#1`], 1, null, true])]);
-    // Kaputte Herkunft: abgeschnittenes JSON, kein JSON, leer, JSON5, ein Array statt eines Objekts.
-    set("kaputt", 1);
+    set("object", 1);
+    asset("ob", [sourcing({ ref: `${P}/object#1` })]);
+    set("entries", 1);
+    asset("ei", [sourcing([{ ref: `${P}/entries#1` }, [`${P}/entries#1`], 1, null, true])]);
+    // Broken provenance: truncated JSON, no JSON, empty, JSON5, an array instead of an object.
+    set("broken", 1);
     asset("ka", [
-      `{"sources": ["${P}/kaputt#1"`,
-      `sources: ${P}/kaputt#1`,
+      `{"sources": ["${P}/broken#1"`,
+      `sources: ${P}/broken#1`,
       "",
-      `{sources: ['${P}/kaputt#1']}`,
-      JSON.stringify([`${P}/kaputt#1`]),
+      `{sources: ['${P}/broken#1']}`,
+      JSON.stringify([`${P}/broken#1`]),
     ]);
 
     const before = dump(sqlite);
@@ -211,69 +211,69 @@ test("alte Rohmaterial-Sets bekommen Ziel, Version im Ziel, Favorit und Wahl aus
     try {
       const sql = db.$client;
       const after = dump(sql);
-      // Spalten späterer Migrationen (0032 Papierkorb) gab es vorher nicht.
+      // Columns of later migrations (0032 trash) did not exist before.
       for (const row of Object.values(after.assets) as Row[]) {
         for (const key of Object.keys(row))
           if (!(key in (before.assets[row.id as string] as Row))) delete row[key];
       }
 
-      // Genau die drei Sets und ihre Kandidaten ändern sich, sonst nichts: weder Assets (aktuelle Version, Ziel,
-      // `updated_at`) noch Versionen (Status), Kommentare oder Audit.
+      // Exactly the three sets and their candidates change, nothing else: neither assets (current version, target,
+      // `updated_at`) nor versions (status), comments or audit.
       const expected = structuredClone(before);
-      Object.assign(expected.assets["durst-aufnahmen"] as Row, {
+      Object.assign(expected.assets["thirst-takes"] as Row, {
         set_raw: 1,
-        set_target_id: "durst",
-        set_favorite_id: "durst-aufnahmen-1",
-        set_pick_id: "durst-aufnahmen-1",
+        set_target_id: "thirst",
+        set_favorite_id: "thirst-takes-1",
+        set_pick_id: "thirst-takes-1",
       });
-      Object.assign(expected.candidates["durst-aufnahmen-1"] as Row, {
-        target_version_id: "durst-2",
+      Object.assign(expected.candidates["thirst-takes-1"] as Row, {
+        target_version_id: "thirst-2",
       });
-      Object.assign(expected.assets.funken as Row, {
+      Object.assign(expected.assets.sparks as Row, {
         set_raw: 1,
-        set_favorite_id: "funken-2",
-        set_pick_id: "funken-2",
+        set_favorite_id: "sparks-2",
+        set_pick_id: "sparks-2",
       });
-      Object.assign(expected.candidates["funken-2"] as Row, { target_version_id: "funke-1" });
-      Object.assign(expected.assets.gemischt as Row, {
+      Object.assign(expected.candidates["sparks-2"] as Row, { target_version_id: "spark-1" });
+      Object.assign(expected.assets.mixed as Row, {
         set_raw: 1,
         set_target_id: "gm",
-        set_favorite_id: "gemischt-1",
-        set_pick_id: "gemischt-1",
+        set_favorite_id: "mixed-1",
+        set_pick_id: "mixed-1",
       });
-      Object.assign(expected.candidates["gemischt-1"] as Row, { target_version_id: "gm-2" });
+      Object.assign(expected.candidates["mixed-1"] as Row, { target_version_id: "gm-2" });
       expect(after).toEqual(expected);
       expect(after.audit).toBe(0);
-      expect(after.assets.durst).toMatchObject({ current_version_id: "durst-3" });
+      expect(after.assets.thirst).toMatchObject({ current_version_id: "thirst-3" });
 
-      // Wie Set und Kandidaten es lesen: Rohmaterial, Ziel mit der jüngsten nennenden Version, Favorit und Wahl #1, keine
-      // Entscheidung; die aktuelle Version des Ziels bleibt 3.
-      expect(getCandidateSet(db, "durst-aufnahmen")).toMatchObject({
+      // As set and candidates read it: raw, target with the latest naming version, favorite and pick #1, no decision;
+      // the target's current version stays 3.
+      expect(getCandidateSet(db, "thirst-takes")).toMatchObject({
         raw: true,
         favorite: 1,
         pick: 1,
-        target: { assetId: "durst", ref: `${P}/durst`, version: 2, currentVersion: 3 },
+        target: { assetId: "thirst", ref: `${P}/thirst`, version: 2, currentVersion: 3 },
         decision: null,
       });
       expect(
-        listCandidates(db, "durst-aufnahmen").items.map((c) => c.targetVersion?.version ?? null),
+        listCandidates(db, "thirst-takes").items.map((c) => c.targetVersion?.version ?? null),
       ).toEqual([2, null]);
-      expect(getCandidateSet(db, "funken")).toMatchObject({
+      expect(getCandidateSet(db, "sparks")).toMatchObject({
         raw: true,
         favorite: 2,
         pick: 2,
-        target: { ref: `${P}/funke`, version: 1, currentVersion: 1 },
+        target: { ref: `${P}/spark`, version: 1, currentVersion: 1 },
         decision: null,
       });
-      expect(getCandidateSet(db, "gemischt")).toMatchObject({
+      expect(getCandidateSet(db, "mixed")).toMatchObject({
         raw: true,
         favorite: 1,
         pick: 1,
         target: { ref: `${P}/gm`, version: 2, currentVersion: 3 },
         decision: null,
       });
-      // Das Rohmaterial-Set mit gemeldeter Version bleibt eine Frage ohne Favorit; #1 liegt weiter als Version 2 im Ziel.
-      expect(getCandidateSet(db, "gebaut")).toMatchObject({
+      // The raw set with a reported version stays a question without a favorite; #1 still lies as version 2 in the target.
+      expect(getCandidateSet(db, "built")).toMatchObject({
         raw: true,
         favorite: null,
         pick: null,
@@ -281,34 +281,34 @@ test("alte Rohmaterial-Sets bekommen Ziel, Version im Ziel, Favorit und Wahl aus
         decision: null,
       });
       expect(
-        listCandidates(db, "gebaut").items.map((c) => c.targetVersion?.version ?? null),
+        listCandidates(db, "built").items.map((c) => c.targetVersion?.version ?? null),
       ).toEqual([2, null]);
-      expect(getCandidateSet(db, "zwei-nummern")).toMatchObject({
+      expect(getCandidateSet(db, "two-numbers")).toMatchObject({
         raw: false,
         favorite: null,
         pick: null,
         target: null,
       });
 
-      // Mit Favorit warten die drei nicht mehr; die übrigen Sets ohne Favorit und Entscheidung schon.
+      // With a favorite the three no longer wait; the other sets without a favorite and decision still do.
       const waiting = inbox(db, { userId: "u1", side: "me", limit: 100 }).items.map(
         (e) => e.assetId,
       );
-      expect(waiting).not.toContain("durst-aufnahmen");
-      expect(waiting).not.toContain("funken");
-      expect(waiting).not.toContain("gemischt");
+      expect(waiting).not.toContain("thirst-takes");
+      expect(waiting).not.toContain("sparks");
+      expect(waiting).not.toContain("mixed");
       expect(waiting).toEqual(
         expect.arrayContaining([
-          "zwei-nummern",
-          "kaputt",
-          "eintraege",
-          "kopie",
-          "alt-projekt",
-          "gebaut",
+          "two-numbers",
+          "broken",
+          "entries",
+          "copy",
+          "old-project",
+          "built",
         ]),
       );
 
-      // Die temporären Tabellen sind weg.
+      // The temporary tables are gone.
       expect(
         sql.prepare("SELECT name FROM sqlite_temp_master WHERE name LIKE 'raw_backfill%'").all(),
       ).toEqual([]);

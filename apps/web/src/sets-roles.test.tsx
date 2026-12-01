@@ -1,6 +1,6 @@
-// Die Ansicht eines Sets je Rolle (#191, F-72, ADR 0016, ADR 0020): Nehmen, + Behalten, Passt und Keiner passt sind
-// Entscheidungen (`write`); ohne fehlen sie samt Kürzel, die Marken und das Band einer Entscheidung bleiben. Die Erwartung
-// je Rolle steht als Tabelle von Hand hier, nicht aus `can` berechnet.
+// The candidate set view per role (F-72, ADR 0016, ADR 0020): take, + keep, looks good and none fits are decisions
+// (`write`); without it they are missing along with their shortcuts, while the marks and the decision band stay. The
+// expectation per role is a hand-written table here, not computed from `can`.
 import type { ProjectRole } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
@@ -8,15 +8,15 @@ import { heldActions } from "./components/sets/held";
 import { roleLoaded } from "./test-roles";
 import { candidate, type FakeState, fakeServer, hit, project, renderApp } from "./test-utils";
 
-const SET = hit("space-boys", "Anchor Run", {
+const SET = hit("moonbase", "Anchor Run", {
   id: "set1",
   kind: "candidate_set",
   currentVersion: 6,
 });
-const TARGET = hit("space-boys", "Anchor", { id: "a-anchor" });
-const PATH = "/p/space-boys/sets/anchor-run";
+const TARGET = hit("moonbase", "Anchor", { id: "a-anchor" });
+const PATH = "/p/moonbase/sets/anchor-run";
 
-/** Sechs Kandidaten; #3 ist der Favorit des Agenten und die Wahl, #5 ist behalten. */
+/** Six candidates; #3 is the agent's favorite and the pick, #5 is kept. */
 const CANDIDATES = Array.from({ length: 6 }, (_, i) =>
   candidate("set1", i + 1, {
     targetVersion: i + 1 === 3 ? { version: 1, url: "x" } : null,
@@ -25,7 +25,7 @@ const CANDIDATES = Array.from({ length: 6 }, (_, i) =>
         ? {
             versionId: "v",
             assetId: "a-x",
-            ref: "space-boys/anchor-5",
+            ref: "moonbase/anchor-5",
             version: 1,
             by: null,
             at: "2026-01-01T00:00:00.000Z",
@@ -39,16 +39,16 @@ afterEach(cleanup);
 type Who = ProjectRole | "admin";
 const WHO: readonly Who[] = ["viewer", "commenter", "editor", "project_admin", "admin"];
 
-/** Der Teil von `FakeState` für die Person: `role` im Projekt des Sets; der globale Admin ist dort Betrachter. */
+/** The person's part of `FakeState`: `role` in the set's project; the global admin is a viewer there. */
 const stateOf = (who: Who): Partial<FakeState> =>
   who === "admin"
     ? {
         me: { isAdmin: true },
-        projects: [project("space-boys", { name: "Space Boys", role: "viewer" })],
+        projects: [project("moonbase", { name: "Moonbase", role: "viewer" })],
       }
     : {
         me: { isAdmin: false },
-        projects: [project("space-boys", { name: "Space Boys", role: who })],
+        projects: [project("moonbase", { name: "Moonbase", role: who })],
       };
 
 async function open(who: Who, path = PATH) {
@@ -66,7 +66,7 @@ async function open(who: Who, path = PATH) {
           pick: { number: 3, ref: TARGET.ref, version: 1, url: "x" },
           favorite: 3,
           reasons: ["style"],
-          note: "Alles zu bunt",
+          note: "Far too colorful",
           by: null,
           at: "2026-01-01T00:00:00.000Z",
         },
@@ -76,7 +76,7 @@ async function open(who: Who, path = PATH) {
   });
   renderApp(path);
   await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
   return calls;
 }
 
@@ -87,7 +87,7 @@ const key = (name: string) =>
   fireEvent.keyDown(document.body, { key: name, bubbles: true, cancelable: true });
 const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 
-/** Was das Raster zeigt, je mit der Abfrage, die es findet. */
+/** What the grid shows, each with the query that finds it. */
 const GRID = {
   take: () => within(tile(1)).queryByRole("button", { name: "Take candidate 1" }),
   keep: () => within(tile(1)).queryByRole("button", { name: "Keep candidate 1" }),
@@ -97,7 +97,7 @@ const GRID = {
 type GridControl = keyof typeof GRID;
 const GRID_ALL = Object.keys(GRID) as GridControl[];
 
-/** Was jede Rolle sieht (Tabelle im Issue #191, von Hand): Ohne `write` nur die Marken. */
+/** What each role sees (written by hand): without `write` only the marks. */
 const GRID_VISIBLE: Record<Who, readonly GridControl[]> = {
   viewer: [],
   commenter: [],
@@ -114,7 +114,7 @@ const NOTICE: Record<Who, string | null> = {
 };
 
 test.each(WHO)(
-  "Raster als %s: Aktionen nur mit `write`; Marken und das Band der Entscheidung für alle",
+  "grid as %s: actions only with `write`; marks and the decision band for everyone",
   async (who) => {
     await open(who);
     await screen.findByRole("list", { name: "Candidates" });
@@ -122,19 +122,19 @@ test.each(WHO)(
       expect(GRID_ALL.filter((control) => GRID[control]() !== null)).toEqual(GRID_VISIBLE[who]),
     );
     expect(bar() !== null).toBe(GRID_VISIBLE[who].length > 0);
-    // Marken und Band sehen alle.
+    // Everyone sees the marks and the band.
     expect(within(tile(3)).getByText("Agent's favorite")).toBeTruthy();
     expect(within(tile(3)).getByText("Rejected")).toBeTruthy();
-    // Nach „Keiner passt“ sitzt der Link auf die Version der Wahl an „Rejected“, nicht mehr am Favoriten.
+    // After "none fits" the link to the picked version sits on "Rejected", no longer on the favorite.
     expect(within(tile(3)).queryByRole("link", { name: /^Agent's favorite:/ })).toBeNull();
     expect(
       within(tile(3))
-        .getByRole("link", { name: "Picked: version 1 of space-boys/anchor" })
+        .getByRole("link", { name: "Picked: version 1 of moonbase/anchor" })
         .getAttribute("href"),
-    ).toBe("/p/space-boys/a/anchor?v=1");
+    ).toBe("/p/moonbase/a/anchor?v=1");
     expect(within(tile(5)).getByText("Kept")).toBeTruthy();
     expect(band().getByText("Decided: none fits")).toBeTruthy();
-    expect(band().getByText("Alles zu bunt")).toBeTruthy();
+    expect(band().getByText("Far too colorful")).toBeTruthy();
     const notice = NOTICE[who];
     if (notice) expect(screen.getByText(notice)).toBeTruthy();
     else expect(screen.queryByText(/In this project you can/)).toBeNull();
@@ -142,7 +142,7 @@ test.each(WHO)(
 );
 
 test.each(["viewer", "commenter"] as const)(
-  "Raster als %s: n, b, p und x bewirken nichts (nichts zurückgehalten, kein Dialog)",
+  "grid as %s: n, b, p and x do nothing (nothing held, no dialog)",
   async (who) => {
     await open(who);
     await screen.findByRole("list", { name: "Candidates" });
@@ -154,7 +154,7 @@ test.each(["viewer", "commenter"] as const)(
 );
 
 test.each(["editor", "admin"] as const)(
-  "Gegenprobe als %s: b behält, x öffnet Keiner passt",
+  "cross-check as %s: b keeps, x opens none fits",
   async (who) => {
     await open(who);
     await screen.findByRole("list", { name: "Candidates" });
@@ -168,7 +168,7 @@ test.each(["editor", "admin"] as const)(
   },
 );
 
-test.each(WHO)("Einzelansicht als %s", async (who) => {
+test.each(WHO)("single view as %s", async (who) => {
   await open(who, `${PATH}?c=2`);
   await screen.findByRole("heading", { name: "Candidate 2 of 6", level: 2 });
   const visible = GRID_VISIBLE[who].length > 0;
@@ -176,7 +176,7 @@ test.each(WHO)("Einzelansicht als %s", async (who) => {
     expect(screen.queryByRole("button", { name: "Take candidate 2" }) !== null).toBe(visible),
   );
   expect(screen.queryByRole("button", { name: "Keep candidate 2" }) !== null).toBe(visible);
-  // Der Filmstreifen wählt für alle.
+  // The filmstrip selects for everyone.
   const film = within(screen.getByRole("group", { name: "Filmstrip of the candidates" }));
   expect(film.getByRole("button", { name: "Candidate 4", pressed: false })).toBeTruthy();
   key("n");

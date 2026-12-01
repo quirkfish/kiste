@@ -1,30 +1,29 @@
-// Idempotenz anlegender Anfragen (ADR 0011): Wiederholt ein Client eine Anfrage mit demselben `Idempotency-Key`, etwa
-// weil die Antwort verloren ging, bekommt er die gespeicherte Antwort, statt dass ein zweites Asset entsteht. Die
-// HTTP-Seite (Header, Fingerabdruck, Antwort) liegt im Server.
+// Idempotency of creating requests (ADR 0011): if a client repeats a request with the same `Idempotency-Key`, say
+// because the response got lost, it gets the stored response instead of a second asset being created. The HTTP side
+// (header, fingerprint, response) lives in the server.
 import { and, eq, isNull, lte } from "drizzle-orm";
 import { newId } from "../index.ts";
 import type { Conn } from "./index.ts";
 import { idempotencyKeys } from "./schema.ts";
 
-/** So lange gilt die gespeicherte Antwort zu einem Schlüssel. */
+/** How long the stored response for a key is valid. */
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * So lange hält eine laufende Anfrage ihren Schlüssel, falls sie nie fertig wird (Absturz). Länger läuft keine: Node
- * bricht eine Anfrage ab, deren Body nach 5 Minuten (`requestTimeout`) nicht da ist, und die Routen arbeiten danach
- * synchron in einer Transaktion.
+ * How long a running request holds its key in case it never finishes (crash). None runs longer: Node aborts a request
+ * whose body is not there after 5 minutes (`requestTimeout`), and the routes then work synchronously in one transaction.
  */
 export const IDEMPOTENCY_PENDING_MS = 10 * 60 * 1000;
 
-/** Wofür ein Schlüssel gilt: je Akteur und Route ein eigener Namensraum. */
+/** What a key applies to: a namespace of its own per actor and route. */
 export type IdempotencyScope = { actor: string; route: string; key: string };
 
 export type IdempotencyClaim =
-  /** Der Schlüssel ist jetzt für diese Anfrage belegt; `claim` übergeben an `complete…` bzw. `release…`. */
+  /** The key is now taken for this request; pass `claim` to `complete…` or `release…`. */
   | { state: "claimed"; claim: string }
-  /** Eine Anfrage mit demselben Schlüssel läuft noch. */
+  /** A request with the same key is still running. */
   | { state: "in_progress" }
-  /** Die Antwort der ersten Anfrage. */
+  /** The response of the first request. */
   | { state: "done"; fingerprint: string; status: number; body: unknown };
 
 const sameScope = (scope: IdempotencyScope) =>
@@ -35,8 +34,8 @@ const sameScope = (scope: IdempotencyScope) =>
   );
 
 /**
- * Belegt den Schlüssel oder meldet, was es zu ihm schon gibt, in einer Transaktion: Von zwei gleichzeitigen Anfragen
- * belegt genau eine. Räumt dabei abgelaufene Einträge auf (Antworten nach 24 Stunden, liegen gebliebene Belegungen).
+ * Takes the key or reports what already exists for it, in one transaction: of two simultaneous requests exactly one
+ * takes it. Clears expired entries along the way (responses after 24 hours, abandoned claims).
  */
 export function claimIdempotencyKey(
   db: Conn,
@@ -69,7 +68,7 @@ export function claimIdempotencyKey(
   });
 }
 
-/** Speichert die Antwort einer erfolgreichen Anfrage zu ihrer Belegung, gültig `IDEMPOTENCY_TTL_MS`. */
+/** Stores the response of a successful request for its claim, valid for `IDEMPOTENCY_TTL_MS`. */
 export function completeIdempotencyKey(
   db: Conn,
   scope: IdempotencyScope,
@@ -94,7 +93,7 @@ export function completeIdempotencyKey(
     .run();
 }
 
-/** Gibt den Schlüssel wieder frei, wenn die Anfrage scheiterte: Fehler werden nicht gespeichert. */
+/** Releases the key if the request failed: errors are not stored. */
 export function releaseIdempotencyKey(db: Conn, scope: IdempotencyScope, claim: string) {
   db.delete(idempotencyKeys)
     .where(

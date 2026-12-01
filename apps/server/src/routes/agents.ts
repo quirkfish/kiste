@@ -1,5 +1,5 @@
-// Agenten als Service-Accounts (F-73, ADR 0008): anlegen, umbenennen, deaktivieren und ihre Tokens verwalten, nur mit
-// Admin-Session oder Admin-Token. Tokens verwalten keine Agenten (`no-token` in der Scope-Tabelle).
+// Agents as service accounts (F-73, ADR 0008): create, rename, disable and manage their tokens, only with an admin
+// session or the admin token. Tokens manage no agents (`no-token` in the scope table).
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   type Agent,
@@ -28,11 +28,11 @@ const AgentSchema = z
     disabledAt: z
       .string()
       .nullable()
-      .openapi({ description: "Gesetzt, solange der Agent deaktiviert ist" }),
+      .openapi({ description: "Set as long as the agent is disabled" }),
     createdAt: z.string(),
     lastActiveAt: z.string().nullable().openapi({
       description:
-        "Jüngste Nutzung eines seiner Tokens (auch widerrufener); `null`, solange keines benutzt wurde",
+        "Most recent use of one of its tokens (revoked ones too); `null` as long as none was used",
     }),
   })
   .openapi("Agent");
@@ -47,10 +47,10 @@ const toAgentDto = (a: Agent): z.infer<typeof AgentSchema> => ({
 });
 
 const AgentParam = z.object({
-  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID des Agenten" }),
+  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID of the agent" }),
 });
-const tags = ["Agenten"];
-const ADMIN_ONLY = "Nur mit Admin-Anmeldung oder Admin-Token.";
+const tags = ["Agents"];
+const ADMIN_ONLY = "Only with admin sign-in or admin token.";
 
 export function agentRoutes(db: Db) {
   const router = createRouter();
@@ -61,10 +61,10 @@ export function agentRoutes(db: Db) {
       path: "/agents",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Alle Agenten, auch deaktivierte, nach Handle",
+      summary: "All agents, including disabled ones, by handle",
       description: ADMIN_ONLY,
       responses: {
-        200: json(z.object({ items: z.array(AgentSchema) }).openapi("AgentList"), "Agenten"),
+        200: json(z.object({ items: z.array(AgentSchema) }).openapi("AgentList"), "Agents"),
         ...errorResponses(403),
       },
     }),
@@ -79,10 +79,10 @@ export function agentRoutes(db: Db) {
       path: "/agents",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Agenten anlegen: eigene Identität ohne Passwort, arbeitet nur mit Tokens",
-      description: `${ADMIN_ONLY} Der Handle ist danach fest (siehe \`PATCH /agents/{id}\`). Trägt ihn schon ein Mensch oder Agent: 409 \`handle_taken\`; reservierte Handles (z. B. \`admin\`, \`team\`): 422 \`handle_reserved\`.`,
+      summary: "Create an agent: its own identity without a password, works only with tokens",
+      description: `${ADMIN_ONLY} The handle is fixed afterwards (see \`PATCH /agents/{id}\`). If a human or agent already has it: 409 \`handle_taken\`; reserved handles (e.g. \`admin\`, \`team\`): 422 \`handle_reserved\`.`,
       request: jsonBody(z.object({ handle: Handle, name: Name }).strict().openapi("AgentCreate")),
-      responses: { 201: json(AgentSchema, "Angelegt"), ...errorResponses(403, 409, 422) },
+      responses: { 201: json(AgentSchema, "Created"), ...errorResponses(403, 409, 422) },
     }),
     (c) => {
       return c.json(toAgentDto(createAgent(db, c.req.valid("json"), auditContext(c))), 201);
@@ -95,13 +95,13 @@ export function agentRoutes(db: Db) {
       path: "/agents/{id}",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Agenten umbenennen; nur der Name ändert sich",
-      description: `${ADMIN_ONLY} Der Handle bleibt stabil, weil @Erwähnungen in Kommentaren, der Verlauf und die Ersteller-Suche ihn verwenden; ein \`handle\` im Body lehnt die Route mit 400 ab.`,
+      summary: "Rename an agent; only the name changes",
+      description: `${ADMIN_ONLY} The handle stays stable because @mentions in comments, the history and the creator search use it; the route rejects a \`handle\` in the body with 400.`,
       request: {
         params: AgentParam,
         ...jsonBody(z.object({ name: Name }).strict().openapi("AgentUpdate")),
       },
-      responses: { 200: json(AgentSchema, "Geändert"), ...errorResponses(403, 404, 422) },
+      responses: { 200: json(AgentSchema, "Changed"), ...errorResponses(403, 404, 422) },
     }),
     (c) => {
       const agent = renameAgent(
@@ -123,12 +123,12 @@ export function agentRoutes(db: Db) {
         middleware: [adminOnly] as const,
         summary:
           action === "disable"
-            ? "Agenten deaktivieren: keines seiner Tokens gilt mehr, er fehlt in `GET /users`"
-            : "Agenten wieder aktivieren: seine nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder",
+            ? "Disable an agent: none of its tokens applies anymore, it is missing from `GET /users`"
+            : "Enable an agent again: its tokens that are not revoked or expired apply again",
         description: ADMIN_ONLY,
         request: { params: AgentParam },
         responses: {
-          200: json(AgentSchema, action === "disable" ? "Deaktiviert" : "Aktiviert"),
+          200: json(AgentSchema, action === "disable" ? "Disabled" : "Enabled"),
           ...errorResponses(403, 404),
         },
       }),
@@ -146,7 +146,7 @@ export function agentRoutes(db: Db) {
       path: "/agents/{id}/tokens",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Tokens eines Agenten, neueste zuerst, auch widerrufene und abgelaufene",
+      summary: "Tokens of an agent, newest first, including revoked and expired ones",
       description: ADMIN_ONLY,
       request: { params: AgentParam },
       responses: { 200: json(TokenList, "Tokens"), ...errorResponses(403, 404) },
@@ -163,10 +163,10 @@ export function agentRoutes(db: Db) {
       path: "/agents/{id}/tokens",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Token für einen Agenten anlegen; das Token steht nur in dieser Antwort",
-      description: `${ADMIN_ONLY} Ein deaktivierter Agent bekommt kein Token (409).`,
+      summary: "Create a token for an agent; the token appears only in this response",
+      description: `${ADMIN_ONLY} A disabled agent gets no token (409).`,
       request: { params: AgentParam, ...jsonBody(ApiTokenCreate) },
-      responses: { 201: json(ApiTokenCreated, "Angelegt"), ...errorResponses(403, 404, 409, 422) },
+      responses: { 201: json(ApiTokenCreated, "Created"), ...errorResponses(403, 404, 409, 422) },
     }),
     (c) => {
       const agent = getAgent(db, c.req.valid("param").id);
@@ -186,14 +186,14 @@ export function agentRoutes(db: Db) {
       path: "/agents/{id}/tokens/{tokenId}/revoke",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Token eines Agenten widerrufen; es gilt sofort nicht mehr",
+      summary: "Revoke a token of an agent; it stops working immediately",
       description: ADMIN_ONLY,
       request: {
         params: AgentParam.extend({
           tokenId: z.string().openapi({ param: { name: "tokenId", in: "path" } }),
         }),
       },
-      responses: { 200: json(ApiTokenSchema, "Widerrufen"), ...errorResponses(403, 404) },
+      responses: { 200: json(ApiTokenSchema, "Revoked"), ...errorResponses(403, 404) },
     }),
     (c) => {
       const { id, tokenId } = c.req.valid("param");

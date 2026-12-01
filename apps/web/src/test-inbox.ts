@@ -1,9 +1,8 @@
-// Die Listen des Starts im Fake-Server (siehe `test-utils.tsx`): `GET /inbox` und `GET /inbox/counts` aus den Einträgen
-// des Tests,
-// seitenweise wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge
-// der Antwort anzugeben (neueste Änderung zuerst). Ein Asset, dessen Status sich seit dem Eintrag geändert hat (Freigeben,
-// Verwerfen), wartet nicht mehr auf den Benutzer, es sei denn, ihn hält noch ein anderer Grund; ebenso ein Set, über das
-// seither entschieden wurde (ADR 0020).
+// The start page's lists in the fake server (see `test-utils.tsx`): `GET /inbox` and `GET /inbox/counts` from the test's
+// entries, paged like the server (the cursor here is the number of entries already delivered). Give the entries in
+// response order (most recent change first). An asset whose status has changed since the entry (approve, reject) no
+// longer waits for the user unless another reason still holds it; the same goes for a set that has been decided since
+// (ADR 0020).
 
 import type { Comment, SearchHit } from "@kiste/api";
 import type { InboxSide } from "@kiste/core";
@@ -14,8 +13,8 @@ export type InboxState = { me?: InboxEntry[]; agents?: InboxEntry[] };
 const NOW = "2026-01-01T00:00:00.000Z";
 
 /**
- * Eintrag mit Standardwerten: ein Bild, dessen erste Version (in Prüfung) dein Feedback als erledigt meldet
- * (`fix_reported`); `assetId` und `ref` folgen aus Projekt und Name.
+ * Entry with defaults: an image whose first version (in review) reports your feedback as fixed (`fix_reported`);
+ * `assetId` and `ref` derive from project and name.
  */
 export function inboxEntry(
   projectSlug: string,
@@ -34,7 +33,7 @@ export function inboxEntry(
     name,
     type: "image",
     currentVersion: set ? null : 1,
-    // Bei Sets gibt es keinen Status.
+    // Sets have no status.
     status: set ? null : "review",
     thumbnailSha256: null,
     reasons: [set ? "candidates" : "fix_reported"],
@@ -47,10 +46,10 @@ export function inboxEntry(
 }
 
 /**
- * `GET /inbox?side=&project=&limit=&cursor=` und `GET /inbox/counts`. Zwei Regeln des Servers kennt der Fake: Hat der
- * Benutzer an der Version, die sein Feedback als erledigt meldet, einen offenen Wurzelthread (sein Kommentar), gilt
- * `fix_reported` nicht mehr, und der Eintrag steht bei „Wartet auf Agenten“ (`open_thread`). So wandert ein Eintrag nach
- * einem Kommentar zwischen den Listen.
+ * `GET /inbox?side=&project=&limit=&cursor=` and `GET /inbox/counts`. The fake knows two server rules: if the user has
+ * an open root thread (their comment) on the version that reports their feedback as fixed, `fix_reported` no longer
+ * applies and the entry moves to "waiting for agents" (`open_thread`). That is how an entry moves between the lists
+ * after a comment.
  */
 export function inboxApi(
   data: {
@@ -58,7 +57,7 @@ export function inboxApi(
     assets: SearchHit[];
     comments: Comment[];
     me: { id: string };
-    /** Die Sets (ID), über die entschieden ist. */
+    /** The sets (by ID) that have been decided. */
     decided: (setId: string) => boolean;
   },
   route: string,
@@ -74,7 +73,7 @@ export function inboxApi(
         c.author?.id === data.me.id &&
         c.version === entry.currentVersion,
     );
-  // Archivierte Assets fallen aus jeder Liste, wie beim Server (`activeAssets`).
+  // Archived assets drop out of every list, as on the server (`activeAssets`).
   const active = (entry: InboxEntry) =>
     !data.assets.find((a) => a.id === entry.assetId)?.archivedAt;
   const waiting = (side: InboxSide): InboxEntry[] => waitingAll(side).filter(active);
@@ -91,8 +90,7 @@ export function inboxApi(
       .map((entry) => {
         const asset = data.assets.find((a) => a.id === entry.assetId);
         const decided = asset && entry.kind === "asset" && asset.status !== entry.status;
-        // Freigeben, Verwerfen und ein eigener Kommentar beenden `fix_reported`; ein anderer Grund (eine Erwähnung) hält
-        // den Eintrag.
+        // Approving, rejecting and an own comment end `fix_reported`; another reason (a mention) keeps the entry.
         const gone = (reason: string) =>
           ((decided || commented(entry)) && reason === "fix_reported") ||
           (reason === "candidates" && data.decided(entry.assetId));

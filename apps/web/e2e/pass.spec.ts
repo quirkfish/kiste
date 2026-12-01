@@ -3,30 +3,30 @@ import { CLIP_WEBM, seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, heldNotice } from "./helpers.ts";
 
-// Der Durchgang durch die neuen Töne eines Projekts (ADR 0025, Abschnitt 4, #352), nur mit der Tastatur.
+// The pass through a project's new sounds (ADR 0025, section 4), with the keyboard only.
 
-const NAMES = ["Alarm", "Boom", "Klick", "Laser", "Pfiff", "Schritt", "Tuer", "Zisch"];
+const NAMES = ["Alarm", "Boom", "Click", "Laser", "Ping", "Step", "Thud", "Zap"];
 
 /**
- * „Kritzel“ ohne Durchgang (alles ist neu): acht Töne. Boom hat einen Lauf des Agenten mit zwei Kandidaten, dessen Favorit #1
- * die aktuelle Version v2 ist; „Bisher“ ist v1. Die übrigen haben keinen Lauf.
+ * "Kestrel" without a pass (everything is new): eight sounds. Boom has an agent run with two candidates whose favorite #1
+ * is the current version v2; "Before" is v1. The others have no run.
  */
 async function project(page: Page, baseURL: string, names = NAMES) {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Kritzel");
+  await data.createProject("Kestrel");
   const assets = Object.fromEntries(
-    await Promise.all(names.map(async (name) => [name, await data.createAudio("kritzel", name)])),
+    await Promise.all(names.map(async (name) => [name, await data.createAudio("kestrel", name)])),
   );
   const agent = await seedAsAgent(baseURL, "claude", "Claude");
-  const { set } = await agent.createAudioCandidateSet("kritzel", "Boom, Lauf 1", {
-    target: "kritzel/boom",
+  const { set } = await agent.createAudioCandidateSet("kestrel", "Boom, run 1", {
+    target: "kestrel/boom",
   });
   await agent.setFavorite(set.id, 1);
   return { data, assets, set };
 }
 
-/** Hält fest, welche Dateien die Seite abgespielt hat (`playing`, in der Capture-Phase am Dokument). */
+/** Records which files the page played (`playing`, in the capture phase on the document). */
 async function recordPlayback(page: Page) {
   await page.addInitScript(() => {
     const played: string[] = [];
@@ -47,8 +47,8 @@ async function recordPlayback(page: Page) {
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
 /**
- * Eine Urteilstaste (Enter, X, C): Sie gilt erst 300 ms nach dem Erscheinen des Assets (ADR 0025, Nachtrag); bis dahin
- * steht `data-keys="off"` am Asset.
+ * A verdict key (Enter, X, C): it only counts 300 ms after the asset appears (ADR 0025, addendum); until then the asset
+ * carries `data-keys="off"`.
  */
 async function pressVerdict(page: Page, key: string) {
   await expect(page.locator("[data-slot=pass-asset]")).toHaveAttribute("data-keys", "on");
@@ -62,15 +62,15 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
 }) => {
   const { data, assets, set } = await project(page, baseURL);
   const played = await recordPlayback(page);
-  await page.goto("/p/kritzel");
-  // Kopf und Dock tragen denselben Namen; hier der im Kopf.
+  await page.goto("/p/kestrel");
+  // Header and dock carry the same name; here the one in the header.
   await page
     .locator("[data-slot=project-heading]")
     .getByRole("link", { name: "Start pass, 8 new" })
     .click();
-  await expect(page).toHaveURL(/\/p\/kritzel\/durchgang$/);
+  await expect(page).toHaveURL(/\/p\/kestrel\/durchgang$/);
   await expect(page.getByText("1 of 8", { exact: true })).toBeVisible();
-  // Ohne Geste auf dieser Seite spielt nichts von selbst; der Knopf zum Abspielen steht da.
+  // Without a gesture on this page nothing plays by itself; the play button is there.
   await expect(page.getByRole("button", { name: /^Play: Current · v\d$/ })).toBeVisible();
   await page.waitForTimeout(500);
   expect(await played()).toEqual([]);
@@ -82,10 +82,10 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
     const asset = assets[name] as { id: string };
     seen.push(name);
     if (i > 0) {
-      // Nach einem Urteil spielt der Ton des nächsten Assets sofort (die aktuelle Version).
+      // After a verdict the next asset's sound plays at once (the current version).
       const file =
         name === "Boom"
-          ? `versions/2/files/boom-lauf-1_1.wav`
+          ? `versions/2/files/boom-run-1_1.wav`
           : `versions/1/files/${name.toLowerCase()}.wav`;
       await expect
         .poll(played, { timeout: 10_000 })
@@ -104,9 +104,9 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
       await expect(page.getByRole("button", { name: "Take #2" })).toBeVisible();
       await expect
         .poll(played, { timeout: 10_000 })
-        .toContain(`/api/v1/assets/${set.id}/versions/2/files/boom-lauf-1_2.flac`);
+        .toContain(`/api/v1/assets/${set.id}/versions/2/files/boom-run-1_2.flac`);
     } else {
-      // Ohne Lauf der aktuellen Version keine Kandidaten: nur „Bisher“ (gesperrt, es gibt nur v1) und „Aktuell“.
+      // Without a run for the current version no candidates: only "Before" (disabled, there is only v1) and "Current".
       await expect(variants(page).getByRole("button")).toHaveCount(2);
       await expect(variants(page).getByRole("button", { name: "Before" })).toBeDisabled();
       await expect(variants(page).getByRole("button", { name: "Current · v1" })).toBeVisible();
@@ -120,7 +120,7 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
   await expect(page.locator("[data-slot=pass-to-agent] li")).toHaveText([
     "Boom: Picked: #2 instead of #1",
   ]);
-  // Die Hinweise der Urteile stapeln sich nicht und verdecken die Zusammenfassung nicht.
+  // The verdict notices do not pile up and do not cover the summary.
   const notices = page.locator("[data-slot=held-notice]");
   expect(await notices.count()).toBeLessThanOrEqual(1);
   if ((await notices.count()) === 1) {
@@ -129,7 +129,7 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
     expect(box && title && box.y + box.height <= title.y).toBe(true);
   }
 
-  // Nach 5 s gehen die Urteile raus: Boom bekommt Kandidat 2 als neue, freigegebene Version, die anderen sind freigegeben.
+  // After 5 s the verdicts are sent: Boom gets candidate 2 as a new, approved version, the others are approved.
   await expect
     .poll(async () => (await data.candidateSet(set.id)).decision?.kind, { timeout: 15_000 })
     .toBe("picked");
@@ -137,20 +137,20 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
   await expect
     .poll(async () => (await data.versions(boom.id)).map((v) => v.status), { timeout: 15_000 })
     .toEqual(["draft", "draft", "approved"]);
-  const klick = assets.Klick as { id: string };
+  const click = assets.Click as { id: string };
   await expect
-    .poll(async () => (await data.versions(klick.id)).map((v) => v.status))
+    .poll(async () => (await data.versions(click.id)).map((v) => v.status))
     .toEqual(["approved"]);
 
-  // Die Projektseite hat nichts Neues mehr.
+  // The project page has nothing new any more.
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/p\/kritzel$/);
+  await expect(page).toHaveURL(/\/p\/kestrel$/);
   await expect(page.getByRole("link", { name: /^Start pass/ })).toHaveCount(0);
 });
 
 test("?at= restores the position after a reload", async ({ page, baseURL }) => {
-  await project(page, baseURL, ["Boom", "Klick", "Zisch"]);
-  await page.goto("/p/kritzel/durchgang");
+  await project(page, baseURL, ["Boom", "Click", "Zap"]);
+  await page.goto("/p/kestrel/durchgang");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
@@ -164,7 +164,7 @@ test("?at= restores the position after a reload", async ({ page, baseURL }) => {
 });
 
 const passAudio = (page: Page) => page.locator("audio[data-slot=pass-audio]");
-/** Der Ton läuft in Schleife: Eine halbe Sekunde wäre vorbei, ehe die Leertaste ankommt. */
+/** The sound loops: half a second would be over before the space key arrives. */
 const loop = (page: Page) =>
   passAudio(page).evaluate((audio: HTMLAudioElement) => {
     audio.loop = true;
@@ -174,19 +174,19 @@ test("after a mouse click Enter and Space keep their meaning: click the wave, th
   page,
   baseURL,
 }) => {
-  await project(page, baseURL, ["Boom", "Klick"]);
+  await project(page, baseURL, ["Boom", "Click"]);
   const played = await recordPlayback(page);
-  await page.goto("/p/kritzel/durchgang?at=boom");
+  await page.goto("/p/kestrel/durchgang?at=boom");
   await expect(heading(page)).toHaveText("Boom");
   await loop(page);
   await page.getByRole("button", { name: /^Play: Current · v2$/ }).click();
   await expect.poll(played, { timeout: 10_000 }).toHaveLength(1);
   await pressVerdict(page, "Enter");
   await expect(page.locator("[data-slot=held-notice]")).toContainText(
-    "Looks good: #1 · Boom, Lauf 1",
+    "Looks good: #1 · Boom, run 1",
   );
-  await expect(heading(page)).toHaveText("Klick");
-  // Nach dem Wechsel liegt der Fokus auf dem Namen.
+  await expect(heading(page)).toHaveText("Click");
+  // After the change the focus is on the name.
   await expect(heading(page)).toBeFocused();
 
   await loop(page);
@@ -205,11 +205,11 @@ test("many new assets: one progress strip of equal pieces without jump instead o
   page,
   baseURL,
 }) => {
-  const names = Array.from({ length: 45 }, (_, i) => `Ton${String(i + 1).padStart(2, "0")}`);
+  const names = Array.from({ length: 45 }, (_, i) => `Tone${String(i + 1).padStart(2, "0")}`);
   await project(page, baseURL, ["Boom", ...names]);
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/p/kritzel/durchgang");
+    await page.goto("/p/kestrel/durchgang");
     await expect(page.getByText("1 of 46", { exact: true })).toBeVisible();
     const bar = page.locator("[data-slot=pass-progress-bar]");
     await expect(bar).toBeVisible();
@@ -223,11 +223,11 @@ test("many new assets: one progress strip of equal pieces without jump instead o
   }
 });
 
-// #399: Das Urteil als Fettstift-Zeichen auf dem Inhalt und der Fortschritt als Streifen (ADR 0029, Abschnitt 5).
+// The verdict as a marker stroke on the content and the progress as a strip (ADR 0029, section 5).
 
 const marks = (page: Page) => page.locator("[data-slot=pass-marks] [data-slot=verdict-mark]");
 const tally = (page: Page) => page.locator("[data-slot=pass-tally]");
-/** Die Animationen eines Zeichens: Dauer in ms und ob sie noch laufen. */
+/** The animations of a mark: duration in ms. */
 const markAnimations = (mark: Locator) =>
   mark.evaluate((element) =>
     element.getAnimations({ subtree: true }).map((animation) => ({
@@ -239,14 +239,14 @@ test("verdict marks: the ring is drawn on the judged asset for 0.4 s, then the p
   page,
   baseURL,
 }) => {
-  await project(page, baseURL, ["Boom", "Klick", "Zisch"]);
-  await page.goto("/p/kritzel/durchgang");
+  await project(page, baseURL, ["Boom", "Click", "Zap"]);
+  await page.goto("/p/kestrel/durchgang");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await expect(marks(page)).toHaveCount(0);
   const first = (await heading(page).textContent()) ?? "";
 
   await pressVerdict(page, "Enter");
-  // Der Ring wird auf dem beurteilten Asset gezogen (0,4 s), dann schaltet der Durchgang weiter.
+  // The ring is drawn on the judged asset (0.4 s), then the pass moves on.
   const ring = marks(page);
   await expect(ring).toHaveCount(1);
   await expect(heading(page)).toHaveText(first);
@@ -254,7 +254,7 @@ test("verdict marks: the ring is drawn on the judged asset for 0.4 s, then the p
   await expect(ring).toHaveAttribute("data-draw", "");
   expect((await markAnimations(ring)).map((animation) => animation.duration)).toEqual([400]);
   await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
-  // Über dem nächsten Asset steht kein Zeichen des vorigen, auch nicht kurz.
+  // The next asset carries no mark of the previous one, not even briefly.
   expect(await marks(page).count()).toBe(0);
   await expect(tally(page)).toHaveText("1 confirmed · 2 open");
   const second = (await heading(page).textContent()) ?? "";
@@ -265,7 +265,7 @@ test("verdict marks: the ring is drawn on the judged asset for 0.4 s, then the p
   expect(await marks(page).count()).toBe(0);
   await expect(tally(page)).toHaveText("1 confirmed · 1 none fits · 1 open");
 
-  // Zurückgeblättert: das Zeichen des Assets, fertig, ohne Zeichnen.
+  // Going back: the asset's mark, complete, without drawing.
   await page.keyboard.press("ArrowLeft");
   await expect(heading(page)).toHaveText(second);
   const cross = marks(page);
@@ -282,7 +282,7 @@ test("verdict marks: the ring is drawn on the judged asset for 0.4 s, then the p
   await expect(heading(page)).toHaveText(first);
   await expect(marks(page)).toHaveAttribute("data-kind", "ring");
 
-  // Rückgängig nimmt das Urteil und sein Zeichen.
+  // Undo removes the verdict and its mark.
   await heldNotice(page).filter({ hasText: second }).getByRole("button", { name: "Undo" }).click();
   await expect(heading(page)).toHaveText(second);
   await expect(marks(page)).toHaveCount(0);
@@ -294,13 +294,13 @@ test("verdict marks with reduced motion: the mark stands at once without drawing
   baseURL,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await project(page, baseURL, ["Boom", "Klick"]);
-  await page.goto("/p/kritzel/durchgang");
+  await project(page, baseURL, ["Boom", "Click"]);
+  await page.goto("/p/kestrel/durchgang");
   await expect(page.getByText("1 of 2", { exact: true })).toBeVisible();
   await pressVerdict(page, "Enter");
   const ring = marks(page);
   await expect(ring).toHaveAttribute("data-kind", "ring");
-  // Keine Zeichenbewegung: jede Animation dauert praktisch nichts, das Zeichen steht voll da.
+  // No drawing motion: every animation takes practically no time, the mark stands fully.
   for (const animation of await markAnimations(ring)) {
     expect(animation.duration).toBeLessThan(1);
   }
@@ -313,8 +313,8 @@ test("progress up to 40 assets: a stroke per asset in the colour of its verdict,
   page,
   baseURL,
 }) => {
-  await project(page, baseURL, ["Boom", "Klick", "Zisch"]);
-  await page.goto("/p/kritzel/durchgang");
+  await project(page, baseURL, ["Boom", "Click", "Zap"]);
+  await page.goto("/p/kestrel/durchgang");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   const progress = page.getByRole("navigation", { name: "Progress" });
   const strokes = progress.getByRole("button");
@@ -325,7 +325,7 @@ test("progress up to 40 assets: a stroke per asset in the colour of its verdict,
   await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
   await expect(strokes.nth(0)).toHaveAttribute("data-mark", "confirmed");
   await expect(strokes.nth(1)).toHaveAttribute("aria-current", "step");
-  // Ein Klick springt (auch zurück zu einem beurteilten).
+  // A click jumps (also back to a judged one).
   await strokes.nth(2).click();
   await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
   await strokes.nth(0).click();
@@ -334,10 +334,10 @@ test("progress up to 40 assets: a stroke per asset in the colour of its verdict,
   await expect(tally(page)).toHaveText("1 confirmed · 2 open");
 });
 
-// #353: Bild, 3D, Video und Text im Durchgang, und die Hinweise, wenn ein Urteil scheitert.
+// Image, 3D, video and text in the pass, and the notices when a verdict fails.
 
 const stage = (page: Page) => page.locator("[data-slot=pass-stage]");
-/** Die Pfade der Bilder in der großen Ansicht (Vorschau und Original). */
+/** The paths of the images in the large view (preview and original). */
 const stageImages = (page: Page) =>
   stage(page)
     .locator("img")
@@ -350,37 +350,37 @@ test("one asset of each type through the pass: the image with the slider (B) and
   test.slow();
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Kritzel");
-  const image = await data.createImage("kritzel", "Held");
-  await data.createHull("kritzel", "Rumpf");
-  const clip = await data.createFile("kritzel", "Clip", {
+  await data.createProject("Kestrel");
+  const image = await data.createImage("kestrel", "Hero");
+  await data.createHull("kestrel", "Hull");
+  const clip = await data.createFile("kestrel", "Clip", {
     path: "clip.webm",
     data: new Blob([CLIP_WEBM], { type: "video/webm" }),
   });
-  await data.createNote("kritzel", "Notiz");
-  await data.createAudio("kritzel", "Ton");
-  // Ein Lauf für das Bild: Der Favorit #1 wird v2, „Bisher“ ist v1.
+  await data.createNote("kestrel", "Note");
+  await data.createAudio("kestrel", "Tone");
+  // A run for the image: favorite #1 becomes v2, "Before" is v1.
   const agent = await seedAsAgent(baseURL, "claude", "Claude");
-  const { set } = await agent.createCandidateSet("kritzel", "Held, Lauf 1", 2, {
-    target: "kritzel/held",
+  const { set } = await agent.createCandidateSet("kestrel", "Hero, run 1", 2, {
+    target: "kestrel/hero",
   });
   await agent.setFavorite(set.id, 1);
   const played = await recordPlayback(page);
 
-  await page.goto("/p/kritzel/durchgang");
+  await page.goto("/p/kestrel/durchgang");
   await expect(page.getByText("1 of 5", { exact: true })).toBeVisible();
   const seen: string[] = [];
   for (let i = 0; i < 5; i++) {
     await expect(page.getByText(`${i + 1} of 5`, { exact: true })).toBeVisible();
     const name = (await heading(page).textContent()) ?? "";
     seen.push(name);
-    // Jeder Typ hat den Filmstreifen unter der Bühne bzw. der Lesefläche.
+    // Every type has the filmstrip below the stage or the reading area.
     await expect(variants(page).getByRole("button", { name: /^Before/ })).toBeVisible();
-    if (name === "Held") {
+    if (name === "Hero") {
       await expect
         .poll(() => stageImages(page))
         .toContainEqual(expect.stringMatching(`/api/v1/assets/${image.id}/versions/2/files/`));
-      // B: der Schieberegler mit Bisher (v1) und der aktuellen Version (v2); noch einmal B: wieder das Bild.
+      // B: the slider with Before (v1) and the current version (v2); B again: the image again.
       await page.keyboard.press("b");
       await expect(
         stage(page).getByRole("slider", {
@@ -389,18 +389,18 @@ test("one asset of each type through the pass: the image with the slider (B) and
       ).toBeVisible();
       await page.keyboard.press("b");
       await expect(stage(page).getByRole("slider")).toHaveCount(0);
-      // Ein Kandidat zeigt sein Bild; Enter nimmt ihn.
+      // A candidate shows its image; Enter takes it.
       await page.keyboard.press("2");
       await expect
         .poll(() => stageImages(page))
         .toContainEqual(expect.stringMatching(`/api/v1/assets/${set.id}/versions/2/files/`));
       await expect(page.getByRole("button", { name: "Take #2" })).toBeVisible();
-    } else if (name === "Rumpf") {
+    } else if (name === "Hull") {
       await expect(stage(page).locator("canvas")).toBeVisible({ timeout: 15_000 });
     } else if (name === "Clip") {
       const video = stage(page).locator("video");
       await expect(video).toBeVisible();
-      // Nach einem Urteil spielt kein Video von selbst.
+      // After a verdict no video plays by itself.
       await page.waitForTimeout(500);
       expect(await played()).not.toContainEqual(expect.stringContaining(clip.id));
       await video.evaluate((element: HTMLVideoElement) => {
@@ -410,18 +410,18 @@ test("one asset of each type through the pass: the image with the slider (B) and
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
       await page.keyboard.press(" ");
       await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
-    } else if (name === "Notiz") {
-      await expect(stage(page).getByText("Notiz", { exact: true })).toBeVisible();
+    } else if (name === "Note") {
+      await expect(stage(page).getByText("Note", { exact: true })).toBeVisible();
     } else {
       await expect(page.locator("audio[data-slot=pass-audio]")).toHaveCount(1);
     }
     await pressVerdict(page, "Enter");
   }
-  expect([...seen].sort()).toEqual(["Clip", "Held", "Notiz", "Rumpf", "Ton"]);
+  expect([...seen].sort()).toEqual(["Clip", "Hero", "Hull", "Note", "Tone"]);
   await expect(page.getByRole("heading", { level: 1, name: "5 assets judged" })).toBeVisible();
   await expect(page.getByText("4 confirmed, 1 repicked, 0 none fits, 0 commented.")).toBeVisible();
   await expect(page.locator("[data-slot=pass-to-agent] li")).toHaveText([
-    "Held: Picked: #2 instead of #1",
+    "Hero: Picked: #2 instead of #1",
   ]);
 });
 
@@ -430,37 +430,37 @@ test("the filmstrip selects a variant by click and by digit without taking the a
   baseURL,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await project(page, baseURL, ["Boom", "Klick"]);
+  await project(page, baseURL, ["Boom", "Click"]);
   const played = await recordPlayback(page);
-  await page.goto("/p/kritzel/durchgang");
+  await page.goto("/p/kestrel/durchgang");
   await expect(heading(page)).toHaveText("Boom");
   const strip = variants(page);
   const first = strip.getByRole("button", { name: "Candidate 1, favorite of Claude" });
   const second = strip.getByRole("button", { name: "Candidate 2" });
   await expect(first.locator("[data-slot=filmstrip-favorite]")).toBeVisible();
-  // Anfangs zeigt die Bühne die aktuelle Version, die Kopie des Favoriten: Er trägt den weißen Rahmen (#422).
+  // At first the stage shows the current version, the favorite's copy: the favorite carries the white frame.
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await expect(second).toHaveAttribute("aria-pressed", "false");
 
-  // Klick: gewählt und gespielt; Enter bleibt danach das Urteil („#2 nehmen“).
+  // Click: selected and played; Enter stays the verdict afterwards ("Take #2").
   await second.click();
   await expect(second).toHaveAttribute("aria-pressed", "true");
   await expect.poll(played).toContainEqual(expect.stringMatching(/\/versions\/2\/files\//));
   await expect(page.getByRole("button", { name: "Take #2" })).toBeVisible();
-  // Ziffer: wählt den Favoriten.
+  // Digit: selects the favorite.
   await page.keyboard.press("1");
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await expect(second).toHaveAttribute("aria-pressed", "false");
-  // Tab erreicht jedes Bild; ein Pfeil auf einem Bild blättert zum nächsten Asset.
+  // Tab reaches every image; an arrow on an image moves to the next asset.
   await first.focus();
   await page.keyboard.press("Tab");
   await expect(second).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(heading(page)).toHaveText("Klick");
+  await expect(heading(page)).toHaveText("Click");
   await page.keyboard.press("ArrowLeft");
   await expect(heading(page)).toHaveText("Boom");
 
-  // Die Tastenhilfe: mit „?“ und mit dem Knopf in der Kopfzeile.
+  // The keyboard help: with "?" and with the button in the header.
   await page.keyboard.press("?");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(help.locator("dt")).toHaveText([
@@ -483,8 +483,8 @@ test("the filmstrip selects a variant by click and by digit without taking the a
 });
 
 /**
- * Kein Hinweis der Urteile reicht über den oberen Rand von `target`. Geprüft wird der Anfang der Seite (der Link zur
- * Projektseite): Liegt er frei, liegen es Name und Zusammenfassung darunter erst recht.
+ * No verdict notice reaches over the top edge of `target`. The start of the page is checked (the link to the project
+ * page): if it is clear, the name and summary below it are clear all the more.
  */
 async function expectClearOfNotices(page: Page, target: Locator) {
   await expect
@@ -513,9 +513,9 @@ for (const [where, viewport] of [
     await page.setViewportSize(viewport);
     await setupAdmin(page);
     const data = seed(baseURL);
-    await data.createProject("Kritzel");
-    for (const name of ["Alarm", "Klick", "Zisch"]) await data.createAudio("kritzel", name);
-    // Das erste Urteil scheitert beim Server.
+    await data.createProject("Kestrel");
+    for (const name of ["Alarm", "Click", "Zap"]) await data.createAudio("kestrel", name);
+    // The first verdict fails at the server.
     let fail = true;
     await page.route("**/api/v1/assets/*/versions/*/status", (route) => {
       if (fail && route.request().method() === "POST") {
@@ -523,27 +523,27 @@ for (const [where, viewport] of [
         return route.fulfill({
           status: 500,
           contentType: "application/json",
-          body: JSON.stringify({ error: { code: "internal", message: "Kaputt" } }),
+          body: JSON.stringify({ error: { code: "internal", message: "Broken" } }),
         });
       }
       return route.fallback();
     });
-    await page.goto("/p/kritzel/durchgang");
+    await page.goto("/p/kestrel/durchgang");
     await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
-    const back = page.getByRole("link", { name: "Kritzel", exact: true });
+    const back = page.getByRole("link", { name: "Kestrel", exact: true });
     const first = (await heading(page).textContent()) ?? "";
     await pressVerdict(page, "Enter");
     await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
     await expect(heldNotice(page).and(page.locator("[data-state=failed]"))).toBeVisible({
       timeout: 15_000,
     });
-    // Ein zweites Urteil: der gescheiterte Hinweis mit seiner Fehlerzeile und der jüngste.
+    // A second verdict: the failed notice with its error line and the newest one.
     await pressVerdict(page, "Enter");
     await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
     await expect(heldNotice(page)).toHaveCount(2);
     await expectClearOfNotices(page, back);
     await expectClearOfNotices(page, heading(page));
-    // Nach dem dritten geht es zum gescheiterten zurück.
+    // After the third it goes back to the failed one.
     await pressVerdict(page, "Enter");
     await expect(heading(page)).toHaveText(first);
     await expectClearOfNotices(page, heading(page));
@@ -556,9 +556,9 @@ for (const [where, viewport] of [
   });
 }
 
-// #419: Die Bühne bekommt am Rechner die Höhe aus dem Layout; Tasten, Filmstreifen und Fortschritt liegen im Fenster.
+// On the desktop the stage gets its height from the layout; keys, filmstrip and progress lie inside the window.
 const LONG_NAME =
-  "Held mit dem sehr langen Namen, der über die Breite der Seite hinaus in eine zweite Zeile umbricht";
+  "Hero with the very long name that wraps past the width of the page into a second line";
 
 test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, variants, Looks good and the progress fit without scrolling, for images (with candidates, a long note, a two-line title), a 3D model, a video and a text; the stage takes the rest", async ({
   page,
@@ -567,32 +567,32 @@ test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, va
   test.slow();
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Kritzel");
-  const held = await data.createImage("kritzel", "Held");
-  // Eine lange Notiz (zwei Zeilen und „Mehr“) passt mit auf den Bildschirm.
+  await data.createProject("Kestrel");
+  const hero = await data.createImage("kestrel", "Hero");
+  // A long note (two lines and "More") fits on the screen too.
   await data.addImageVersion(
-    held.id,
-    "held2.png",
-    "Der Held schwingt die Axt: drei Bilder mehr für den Ausholschwung, die Klinge heller, der Schatten weicher. ".repeat(
+    hero.id,
+    "hero2.png",
+    "The hero swings the axe: three more frames for the backswing, the blade brighter, the shadow softer. ".repeat(
       4,
     ),
   );
-  // Ein Lauf mit Kandidaten im Filmstreifen.
+  // A run with candidates in the filmstrip.
   const agent = await seedAsAgent(baseURL, "claude", "Claude");
-  const { set } = await agent.createCandidateSet("kritzel", "Held, Lauf 1", 3, {
-    target: "kritzel/held",
+  const { set } = await agent.createCandidateSet("kestrel", "Hero, run 1", 3, {
+    target: "kestrel/hero",
   });
   await agent.setFavorite(set.id, 1);
-  await data.createImage("kritzel", "Bild");
-  await data.createImage("kritzel", LONG_NAME);
-  await data.createHull("kritzel", "Rumpf");
-  await data.createFile("kritzel", "Clip", {
+  await data.createImage("kestrel", "Picture");
+  await data.createImage("kestrel", LONG_NAME);
+  await data.createHull("kestrel", "Hull");
+  await data.createFile("kestrel", "Clip", {
     path: "clip.webm",
     data: new Blob([CLIP_WEBM], { type: "video/webm" }),
   });
-  await data.createFile("kritzel", "Notiz", {
-    path: "notiz.txt",
-    data: new Blob([Array.from({ length: 300 }, (_, i) => `Zeile ${i + 1}`).join("\n")], {
+  await data.createFile("kestrel", "Note", {
+    path: "note.txt",
+    data: new Blob([Array.from({ length: 300 }, (_, i) => `Line ${i + 1}`).join("\n")], {
       type: "text/plain",
     }),
   });
@@ -602,17 +602,17 @@ test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, va
     { width: 1280, height: 720 },
   ]) {
     await page.setViewportSize(size);
-    await page.goto("/p/kritzel/durchgang");
+    await page.goto("/p/kestrel/durchgang");
     for (let i = 0; i < total; i++) {
       await expect(page.getByText(`${i + 1} of ${total}`, { exact: true })).toBeVisible();
       const name = (await heading(page).textContent()) ?? "";
       const where = `${name.slice(0, 12)} at ${size.width} × ${size.height}`;
-      // Erst wenn der Viewer steht, hat die Bühne ihre Höhe.
-      if (name === "Rumpf")
+      // Only once the viewer is there does the stage have its height.
+      if (name === "Hull")
         await expect(stage(page).locator("canvas")).toBeVisible({ timeout: 15_000 });
       else if (name === "Clip") await expect(stage(page).locator("video")).toBeVisible();
-      else if (name === "Notiz")
-        await expect(stage(page).getByText("Zeile 1", { exact: true })).toBeVisible();
+      else if (name === "Note")
+        await expect(stage(page).getByText("Line 1", { exact: true })).toBeVisible();
       else await expect(stage(page).locator("img").first()).toBeVisible();
       const looksGood = page
         .getByRole("group", { name: `Verdict on ${name}` })
@@ -634,9 +634,9 @@ test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, va
         await page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0),
         `${where}: not scrolled`,
       ).toBe(0);
-      // Die Bühne nimmt den Rest: mindestens ihre Mindesthöhe (10 rem), und zwischen dem Viewer (Werkzeugleiste, Bühne,
-      // Knöpfe des Videos) und dem Filmstreifen bleibt kein leerer Platz (höchstens der Abstand der Spalte).
-      if (name !== "Notiz") {
+      // The stage takes the rest: at least its minimum height (10 rem), and between the viewer (toolbar, stage, video
+      // buttons) and the filmstrip there is no empty space (at most the column gap).
+      if (name !== "Note") {
         const area = await box(stage(page).locator("[data-slot=stage]").first());
         expect(area.height, `${where}: stage height`).toBeGreaterThanOrEqual(160);
         const [viewer, film] = [await box(stage(page)), await box(variants(page))];
@@ -644,7 +644,7 @@ test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, va
         expect(gap, `${where}: the viewer ends above the variants`).toBeGreaterThanOrEqual(0);
         expect(gap, `${where}: the viewer reaches the variants`).toBeLessThanOrEqual(16);
       }
-      // Die Fläche der Bühne (`useStageFit`) läuft nicht über: Alles im Viewer passt hinein, ohne dass sie scrollt.
+      // The stage area (`useStageFit`) does not overflow: everything in the viewer fits without it scrolling.
       expect(
         await stage(page).evaluate((element) => {
           const slot = element.parentElement?.parentElement;
@@ -652,8 +652,8 @@ test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, va
         }),
         `${where}: the stage area does not scroll`,
       ).toBeLessThanOrEqual(0);
-      // Ohne Notiz und mit kurzem Namen ist die Bühne eines Bilds bei 1440 × 900 mindestens so hoch wie vor ADR 0029.
-      if (name === "Bild" && size.height === 900) {
+      // Without a note and with a short name, an image's stage at 1440 × 900 is at least as tall as before ADR 0029.
+      if (name === "Picture" && size.height === 900) {
         expect(Math.round((await box(stage(page))).height), where).toBeGreaterThanOrEqual(508);
       }
       await page.keyboard.press("ArrowRight");
@@ -661,19 +661,19 @@ test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, va
   }
 });
 
-// Nachtrag zu ADR 0025 (Gesamtprüfung, #369): Der Durchgang hat ein Ende, auch wenn nicht jedes Asset ein Urteil hat.
+// Addendum to ADR 0025: the pass has an end even when not every asset has a verdict.
 
 test("a pass with skipped assets reaches the end with → and with End pass; the button names the unjudged assets of the snapshot, and afterwards New is empty", async ({
   page,
   baseURL,
 }) => {
-  await project(page, baseURL, ["Boom", "Klick", "Zisch"]);
-  await page.goto("/p/kritzel/durchgang");
+  await project(page, baseURL, ["Boom", "Click", "Zap"]);
+  await page.goto("/p/kestrel/durchgang");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   const first = (await heading(page).textContent()) ?? "";
   await pressVerdict(page, "Enter");
   await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
-  // Zwei überspringen: → hinter dem letzten Asset führt zum Ende.
+  // Skip two: → after the last asset leads to the end.
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
   const last = (await heading(page).textContent()) ?? "";
@@ -686,7 +686,7 @@ test("a pass with skipped assets reaches the end with → and with End pass; the
   const markRest = page.getByRole("button", { name: "Mark the rest as seen (2 in the project)" });
   await expect(markRest).toBeVisible();
 
-  // ← führt zurück zum letzten Asset, „End pass“ wieder zum Ende; nichts davon schickt etwas.
+  // ← leads back to the last asset, "End pass" to the end again; none of it sends anything.
   await page.keyboard.press("ArrowLeft");
   await expect(heading(page)).toHaveText(last);
   await expect(page.getByText("3 of 3", { exact: true })).toBeVisible();
@@ -695,30 +695,30 @@ test("a pass with skipped assets reaches the end with → and with End pass; the
 
   const seen = page.waitForResponse(
     (response) =>
-      response.request().method() === "PUT" && response.url().endsWith("/projects/kritzel/seen"),
+      response.request().method() === "PUT" && response.url().endsWith("/projects/kestrel/seen"),
     { timeout: 15_000 },
   );
   await markRest.click();
   expect((await seen).status()).toBe(200);
 
-  await page.goto("/p/kritzel?state=new");
+  await page.goto("/p/kestrel?state=new");
   await expect(
     page.getByRole("navigation", { name: "States" }).getByRole("link", { name: /^New/ }),
   ).toHaveText(/New\s*0/);
   await expect(page.getByRole("link", { name: /^Start pass/ })).toHaveCount(0);
 });
 
-test("a long name without spaces wraps on the desktop: main does not scroll sideways and the heading stays inside (#422)", async ({
+test("a long name without spaces wraps on the desktop: main does not scroll sideways and the heading stays inside", async ({
   page,
   baseURL,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Kritzel");
+  await data.createProject("Kestrel");
   const name = `tavern_ambience_loop_variant_${"0123456789".repeat(6)}`;
-  await data.createImage("kritzel", name);
-  await page.goto("/p/kritzel/durchgang");
+  await data.createImage("kestrel", name);
+  await page.goto("/p/kestrel/durchgang");
   await expect(heading(page)).toHaveText(name);
   const main = page.locator("main");
   const overflow = await main.evaluate((el) => el.scrollWidth - el.clientWidth);

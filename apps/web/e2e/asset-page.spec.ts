@@ -4,18 +4,18 @@ import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { assetAction, assetTab, expectPhoneFit } from "./helpers.ts";
 
-// Die Asset-Seite nach ADR 0029 (#400): Inhalt zuerst, Freigeben und Verwerfen ohne Scrollen, die Reiter rechts (am
-// Handy darunter), das Menü „…“, Kürzel aus jedem Reiter und der Sprung zu einem Thread.
+// The asset page following ADR 0029: content first, approve and reject without scrolling, the tabs on the right (below
+// on the phone), the "…" menu, shortcuts from every tab and the jump to a thread.
 
-/** Ein Bild mit zwei Versionen und drei Kommentaren, der erste an Version 1 (erledigt), die anderen an Version 2. */
+/** An image with two versions and three comments, the first on version 1 (resolved), the others on version 2. */
 async function seedHull(baseURL: string) {
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const hull = await data.createImage("moon-base", "Hull");
   await data.addImageVersion(hull.id, "hull-v2.png", "second try");
-  const old = await data.createComment(hull.id, "Zu dunkel in v1", { version: 1 });
+  const old = await data.createComment(hull.id, "Too dark in v1", { version: 1 });
   await data.resolveComment(old.id);
-  for (let i = 0; i < 2; i++) await data.createComment(hull.id, `Kommentar ${i}`, { version: 2 });
+  for (let i = 0; i < 2; i++) await data.createComment(hull.id, `Comment ${i}`, { version: 2 });
   return { data, hull, old };
 }
 
@@ -37,7 +37,7 @@ for (const size of [
     const stage = page.getByRole("application", { name: "Image view: Hull" });
     await expect(stage).toBeVisible();
 
-    // Kopf, Bühne, Versionsleiste und Reiter liegen im Fenster, nichts davon unter dem Falz.
+    // Header, stage, version strip and tabs are inside the window, none of it below the fold.
     await inViewport(page, "To review");
     await expect(page.getByRole("button", { name: /^Approve/ })).toBeInViewport();
     await expect(page.getByRole("button", { name: /^Reject/ })).toBeInViewport();
@@ -50,9 +50,9 @@ for (const size of [
       await page.getByRole("tablist").boundingBox(),
     ];
     expect(stageBox && tabsBox && stageBox.x + stageBox.width <= tabsBox.x).toBe(true);
-    // Die Reiter sind etwa 380 px breit.
+    // The tabs are about 380 px wide.
     expect(tabsBox && Math.abs(tabsBox.width - 380) <= 8).toBe(true);
-    // Die Bühne nimmt den Rest der Spalte (#419): mindestens 18 rem, und die Seite scrollt nicht.
+    // The stage takes the rest of the column: at least 18 rem, and the page does not scroll.
     expect(stageBox?.height ?? 0).toBeGreaterThanOrEqual(288);
     expect(
       await page.getByRole("main").evaluate((main) => main.scrollHeight - main.clientHeight),
@@ -60,7 +60,7 @@ for (const size of [
   });
 }
 
-test("asset page with a 3D model at 1440 × 900 and 1280 × 720: the stage takes the rest of the column, the version strip stays in the window, the page does not scroll (#419)", async ({
+test("asset page with a 3D model at 1440 × 900 and 1280 × 720: the stage takes the rest of the column, the version strip stays in the window, the page does not scroll", async ({
   page,
   baseURL,
 }) => {
@@ -106,7 +106,7 @@ test("asset page: the menu holds the rare actions; tabs and keys work from every
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
 
-  // Ein Dialog aus dem Menü gibt den Fokus beim Schließen an „…“ zurück.
+  // A dialog from the menu returns the focus to "…" when closed.
   await assetAction(page, "Needed for …");
   const needed = page.getByRole("dialog", { name: "What is “Hull” needed for?" });
   await expect(needed).toBeVisible();
@@ -114,7 +114,7 @@ test("asset page: the menu holds the rare actions; tabs and keys work from every
   await expect(needed).toBeHidden();
   await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
 
-  // Die Reiter mit den Pfeiltasten; die Adresse trägt den Reiter.
+  // The tabs with the arrow keys; the address carries the tab.
   await page.getByRole("tab", { name: "Details" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: /^Versions/ })).toBeFocused();
@@ -122,13 +122,13 @@ test("asset page: the menu holds the rare actions; tabs and keys work from every
   await expect(page.getByRole("region", { name: "Versions", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Files", exact: true })).toBeHidden();
 
-  // Aus dem Reiter „Versionen“: a gibt die angezeigte Version frei.
+  // From the "Versions" tab: a approves the shown version.
   await page.locator("h1").click();
   await page.keyboard.press("a");
   await expect(
     page.locator("main header").first().getByText("Approved", { exact: true }),
   ).toBeVisible();
-  // Aus „Versionen“: c öffnet „Kommentare“ mit dem Editor.
+  // From "Versions": c opens "Comments" with the editor.
   await page.keyboard.press("c");
   await expect(page.getByRole("combobox", { name: "New comment" })).toBeFocused();
   await expect(page.getByRole("tab", { name: /^Comments/ })).toHaveAttribute(
@@ -137,7 +137,7 @@ test("asset page: the menu holds the rare actions; tabs and keys work from every
   );
   await page.getByRole("button", { name: "Cancel" }).click();
 
-  // Auf der Projektseite gelten a und r der Asset-Seite nicht.
+  // On the project page the asset page's a and r do not apply.
   await data.client.api.POST("/assets/{id}/versions/{n}/status", {
     params: { path: { id: hull.id, n: 2 } },
     body: { status: "review" },
@@ -162,7 +162,7 @@ test("asset page: a link to a thread opens Comments and focuses the thread, also
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`/p/moon-base/a/hull?thread=${old.id}`);
   const comments = page.getByRole("region", { name: "Comments", exact: true });
-  const thread = comments.getByRole("listitem").filter({ hasText: "Zu dunkel in v1" });
+  const thread = comments.getByRole("listitem").filter({ hasText: "Too dark in v1" });
   await expect(thread).toBeFocused();
   await expect(thread).toBeInViewport();
   await expect(comments.getByRole("checkbox", { name: "All versions" })).toBeChecked();
@@ -170,7 +170,7 @@ test("asset page: a link to a thread opens Comments and focuses the thread, also
     "aria-selected",
     "true",
   );
-  // Ein Wechsel der Version (Leiste) verlässt den Sprung, der Reiter „Kommentare“ bleibt.
+  // Changing the version (strip) leaves the jump, the "Comments" tab stays.
   await page
     .getByRole("navigation", { name: "Version strip" })
     .getByRole("link", { name: /^v1/ })
@@ -180,7 +180,7 @@ test("asset page: a link to a thread opens Comments and focuses the thread, also
     "aria-selected",
     "true",
   );
-  // Ein Wechsel des Reiters auf „Details“ schreibt den Standard nicht in die Adresse.
+  // Switching the tab to "Details" does not write the default into the address.
   await assetTab(page, "Details");
   await expect(page).toHaveURL(/\/a\/hull\?v=1$/);
 });
@@ -195,15 +195,15 @@ test("asset page: the thread link of `GET /feedback/open` (kiste feedback, MCP) 
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const hull = await comfy.createImage("moon-base", "Hull");
   await data.addImageVersion(hull.id, "hull-v2.png", "second try");
-  await data.createComment(hull.id, "Rost zu orange in v1", { version: 1 });
-  // Was der Agent liest: je Thread ein Link in die Web-UI.
+  await data.createComment(hull.id, "Rust too orange in v1", { version: 1 });
+  // What the agent reads: a link into the web UI per thread.
   const feedback = unwrap(await comfy.client.api.GET("/feedback/open", {}));
   const url = new URL(feedback.items[0]?.threads[0]?.url ?? "");
   expect(url.search).toMatch(/^\?v=1&thread=[\w-]+$/);
 
   await page.goto(url.pathname + url.search);
   const comments = page.getByRole("region", { name: "Comments", exact: true });
-  const thread = comments.getByRole("listitem").filter({ hasText: "Rost zu orange in v1" });
+  const thread = comments.getByRole("listitem").filter({ hasText: "Rust too orange in v1" });
   await expect(thread).toBeFocused();
   await expect(page.getByRole("tab", { name: /^Comments/ })).toHaveAttribute(
     "aria-selected",
@@ -254,7 +254,7 @@ test("asset page: with many versions the strip scrolls the shown one into view, 
   await page.setViewportSize({ width: 1280, height: 720 });
   const strip = page.getByRole("navigation", { name: "Version strip" });
   const chip = (n: number) => strip.getByRole("link", { name: new RegExp(`^v${n}\\D`) });
-  /** Liegt der Eintrag waagerecht ganz im sichtbaren Teil des Streifens? (Senkrecht kann die Seite tiefer liegen.) */
+  /** Is the entry horizontally fully in the visible part of the strip? (Vertically the page can lie lower.) */
   const inStrip = (n: number) =>
     expect
       .poll(async () => {
@@ -270,7 +270,7 @@ test("asset page: with many versions the strip scrolls the shown one into view, 
   await inStrip(1);
   expect(await page.getByRole("main").evaluate((el) => el.scrollTop)).toBe(0);
 
-  // Wechsel per `k` bis zur neuesten: Sie kommt wieder in den Blick.
+  // Change with `k` up to the newest: it comes back into view.
   await page.goto("/p/moon-base/a/hull?v=12");
   await inStrip(12);
   await page.locator("h1").click();

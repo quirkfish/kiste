@@ -16,7 +16,7 @@ test.each([
   ["https://localhost/einladung#t=inv_x", "localhost"],
   ["http://127.0.0.1:3000/einladung#t=inv_x", "localhost"],
   ["http://[::1]:3000/einladung#t=inv_x", "localhost"],
-  ["kein Link", undefined],
+  ["not a link", undefined],
 ])("linkWarnings(%s) = %s", (url, expected) => {
   expect(linkWarnings(url)).toBe(expected);
 });

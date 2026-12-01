@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** Platzhalter beim Laden: eine Tönung der Schrift, damit er auf jeder Fläche sichtbar ist (Seitenleiste, Arbeitsfläche, Karte). */
+/** Loading placeholder: a tint of the text colour so it is visible on every surface (sidebar, workspace, card). */
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div

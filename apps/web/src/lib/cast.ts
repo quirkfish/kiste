@@ -1,5 +1,5 @@
-// Besetzung eines Projekts (ADR 0025, Abschnitt 1): Zustand der Ansicht in der Adresse, die Schalter, die Gruppen der
-// geladenen Einträge und der Satz zum Stand einer Zeile. Die Darstellung steht unter `components/cast/`.
+// A project's cast (ADR 0025, section 1): view state in the URL, the toggles, the groups of the loaded entries and the
+// sentence about a row's state. The rendering lives in `components/cast/`.
 import type { components } from "@kiste/api";
 import {
   ASSET_TYPES,
@@ -14,27 +14,27 @@ export type CastEntry = components["schemas"]["CastEntry"];
 export type CastCounts = Cast["counts"];
 export type CastRun = NonNullable<CastEntry["currentRun"]>;
 
-/** Ein Schalter über der Liste: ein Zustand oder „Alle“. */
+/** A toggle above the list: a state or "All". */
 export type CastView = CastState | "all";
 
 export type CastSearch = {
-  /** Der gewählte Schalter; ohne Angabe gilt der erste nicht leere Zustand (`defaultCastState`). */
+  /** The selected toggle; without it the first non-empty state applies (`defaultCastState`). */
   state?: CastView;
-  /** Nur dieser Typ; der Server filtert danach, auch die Zahlen. */
+  /** Only this type; the server filters by it, the counts too. */
   type?: AssetType;
-  /** Die aufgeklappte Zeile (Slug des Assets bzw. Sets). */
+  /** The expanded row (slug of the asset or set). */
   open?: string;
 };
 
-/** Text aus der Adresse; Zahlen auch, weil der Router `?open=2024` als Zahl liest. */
+/** Text from the URL; numbers too, because the router reads `?open=2024` as a number. */
 function text(value: unknown) {
   const s = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
   return s || undefined;
 }
 
 /**
- * Zustand aus der Adresse; Unbekanntes fällt weg, statt die Seite zu brechen. Jeder Schlüssel steht im Ergebnis, auch als
- * `undefined`: Der Router führt die Adresse mit dem Ergebnis zusammen, nur so überschreibt `undefined` einen ungültigen Rohwert.
+ * State from the URL; unknown values are dropped instead of breaking the page. Every key is present in the result, even
+ * as `undefined`: the router merges the URL with the result, and only this way does `undefined` overwrite an invalid raw value.
  */
 export function parseCastSearch(raw: Record<string, unknown>): CastSearch {
   return {
@@ -45,49 +45,49 @@ export function parseCastSearch(raw: Record<string, unknown>): CastSearch {
 }
 
 /**
- * Die Zustände mit Schalter, in der Rangfolge. Ohne Abgleich (`kiste sync` nie gelaufen) gibt es statt der drei
- * Spiel-Zustände nur „Bestand“: Dann ist jedes Asset `never`, und dieser Schalter heißt so.
+ * The states with a toggle, in ranking order. Without a sync (`kiste sync` never ran) there is only "Inventory" instead
+ * of the three in-game states: then every asset is `never`, and this toggle is called that.
  */
 export function shownStates(synced: boolean): readonly CastState[] {
   return synced ? CAST_STATES : ["waiting", "new", "needed", "never"];
 }
 
-/** Vorgewählt ist der erste nicht leere Zustand in der Rangfolge; ist alles leer, „Alle“. */
+/** Preselected is the first non-empty state in ranking order; if all are empty, "All". */
 export function defaultCastState(counts: CastCounts, synced: boolean): CastView {
   return shownStates(synced).find((state) => counts[state] > 0) ?? "all";
 }
 
 /**
- * Der Pfad im Spiel, wie Kiste ihn zeigt (ADR 0026, Nr. 4): der Verbraucher davor („kritzel-spiel · sfx/boom.wav“), wenn er
- * nicht `default` heißt oder das Asset Zeilen mehrerer Verbraucher hat (`several`; Projektseite und Durchgang:
- * `usage.consumers > 1`, siehe `castUsageLabel`).
+ * The path in the game as Kiste shows it (ADR 0026, no. 4): prefixed by the consumer ("moonbase-game · sfx/boom.wav")
+ * when it is not called `default` or the asset has rows from several consumers (`several`; project page and pass:
+ * `usage.consumers > 1`, see `castUsageLabel`).
  */
 export function usageLabel(path: string, consumer: string | null, several = false): string {
   const shown = consumer !== null && (several || consumer !== USAGE_DEFAULT_CONSUMER);
   return shown ? `${consumer} · ${path}` : path;
 }
 
-/** Die gezeigte Zeile der Besetzung als Pfad im Spiel (`usageLabel`); `null` ohne Pfad. */
+/** The cast row shown, as a path in the game (`usageLabel`); `null` without a path. */
 export function castUsageLabel(usage: CastEntry["usage"]): string | null {
   return usage.path === null ? null : usageLabel(usage.path, usage.consumer, usage.consumers > 1);
 }
 
-/** Das Verzeichnis eines Pfads im Spiel (`assets/sfx/boom.wav` → `assets/sfx`); im Wurzelverzeichnis und ohne Pfad leer. */
+/** The directory of a path in the game (`assets/sfx/boom.wav` → `assets/sfx`); empty in the root directory and without a path. */
 export function usageDir(path: string | null): string {
   if (!path) return "";
   const slash = path.lastIndexOf("/");
   return slash < 0 ? "" : path.slice(0, slash);
 }
 
-/** Wonach ein Zustand gruppiert: im Spiel und nicht mehr im Spiel nach dem Ordner im Spiel, sonst nach Typ. */
+/** What a state groups by: in game and no longer in game by the folder in the game, otherwise by type. */
 export const groupsByDir = (state: CastState) => state === "in_game" || state === "left_game";
 
 export type CastGroup = { key: string; entries: CastEntry[] };
 
 /**
- * Die geladenen Einträge eines Zustands in Gruppen: nach dem Verzeichnis von `usage.path` (`groupsByDir`), sonst nach Typ.
- * Die Gruppen stehen alphabetisch nach ihrem angezeigten Namen (`label`, ohne Angabe der Schlüssel), darin bleibt die
- * Reihenfolge des Servers. Weitere Seiten fügen sich so in die vorhandenen Gruppen ein.
+ * The loaded entries of a state in groups: by the directory of `usage.path` (`groupsByDir`), otherwise by type. Groups
+ * are sorted alphabetically by their displayed name (`label`, otherwise the key), and within them the server's order
+ * stays. Further pages thus slot into the existing groups.
  */
 export function castGroups(
   entries: readonly CastEntry[],
@@ -106,7 +106,7 @@ export function castGroups(
     .sort((a, b) => label(a.key).localeCompare(label(b.key)));
 }
 
-/** Der Satz zum Stand einer Zeile ohne Zeit und Läufe; `key` unter `cast.stand.*`. */
+/** The sentence about a row's state without time and runs; `key` under `cast.stand.*`. */
 export type Stand =
   | { key: "replaces"; values: { version: number } }
   | { key: "notYetInGame" }
@@ -114,11 +114,11 @@ export type Stand =
   | { key: "until"; values: { until: string }; deletion: boolean };
 
 /**
- * Was die Zeile über den Stand sagt (ADR 0025): Neues, das nie im Spiel war, ist „noch nicht im Spiel“, sonst ersetzt es
- * „Bisher“ (`compareVersion`); nutzt das Spiel eine andere als die aktuelle Version, steht das da (der Server zeigt eine
- * Zeile, die zurückliegt, vor den übrigen, #379: so genügt die gezeigte Zeile, gleich wie die Verbraucher heißen); nicht mehr im Spiel
- * „bis 19.11. im Spiel“, mit Löschvorschlag. Sonst nichts. Ohne Abgleich (`synced` falsch) weiß Kiste nicht, was im Spiel
- * ist: Dann fehlt „noch nicht im Spiel“ (ADR 0025, Nachtrag).
+ * What the row says about the state (ADR 0025): something new that was never in game is "not in game yet", otherwise it
+ * replaces "Before" (`compareVersion`); if the game uses a version other than the current one, that is shown (the server
+ * shows a row that lags behind before the others, so the row shown is enough, whatever the consumers are called); no
+ * longer in game is "in game until 19.11.", with a deletion suggestion. Otherwise nothing. Without a sync (`synced`
+ * false) Kiste does not know what is in game: then "not in game yet" is omitted (ADR 0025, addendum).
  */
 export function standOf(entry: CastEntry, synced: boolean): Stand | undefined {
   const { usage } = entry;

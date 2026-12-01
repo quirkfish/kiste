@@ -13,9 +13,9 @@ import { TokenCreated } from "./token-created";
 import { type CreatedToken, TokenForm } from "./token-form";
 
 /**
- * Inhalt des Dialogs: erst das Formular, nach dem Anlegen die einmalige Anzeige. Das Token steht allein hier im Zustand.
- * Der Inhalt eines Radix-Dialogs wird beim Schließen abgebaut, damit ist das Token weg: Es gibt keinen Weg zurück zu
- * ihm, weder in der Seite noch im Cache (Query- und Mutation-Cache bekommen es nie) noch im Speicher des Browsers.
+ * Dialog content: first the form, after creation the one-time display. The token lives in state only here. A Radix
+ * dialog's content is unmounted on close, which removes the token: there is no way back to it, neither on the page nor
+ * in a cache (the query and mutation caches never get it) nor in browser storage.
  */
 function TokenDialogBody({
   agent,
@@ -57,11 +57,10 @@ function TokenDialogBody({
 }
 
 /**
- * Dialog zum Anlegen eines API-Tokens, für die angemeldete Person oder (mit `agent`) für einen Agenten; `children` ist
- * der Auslöser. Nach dem Anlegen zeigt er das Token einmalig; solange es zu sehen ist, schließt ein Klick neben den Dialog ihn
- * nicht (Esc und „Fertig“ schon): Das Token ließe sich nicht zurückholen. Solange die Anfrage läuft, schließt gar nichts
- * den Dialog (Esc, Klick daneben, Abbrechen): Mit dem Dialog wäre auch die Antwort mit dem Token verloren, ohne dass
- * jemand es je gesehen hätte.
+ * Dialog for creating an API token, for the signed-in person or (with `agent`) for an agent; `children` is the trigger.
+ * After creation it shows the token once; while it is visible, a click outside does not close the dialog (Esc and
+ * "Done" do): the token could not be retrieved again. While the request is running nothing closes the dialog (Esc,
+ * click outside, Cancel): closing it would also lose the response with the token without anyone ever seeing it.
  */
 export function TokenDialog({
   agent,
@@ -71,9 +70,9 @@ export function TokenDialog({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  // Nur ein Merker, ob das Token zu sehen ist; das Token selbst hält `TokenDialogBody`.
+  // Only a flag for whether the token is visible; `TokenDialogBody` holds the token itself.
   const [shown, setShown] = useState(false);
-  // Die Anfrage zum Anlegen läuft; das meldet das Formular.
+  // The create request is running; the form reports this.
   const [pending, setPending] = useState(false);
 
   return (

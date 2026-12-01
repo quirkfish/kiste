@@ -9,7 +9,7 @@ const png = (width: number, height: number) =>
     .then((b) => new Uint8Array(b));
 
 describe("Renditions", () => {
-  test("nach dem Upload eines Bildes liegen beide Thumbnails innerhalb weniger Sekunden vor", async () => {
+  test("after uploading an image both thumbnails are there within a few seconds", async () => {
     const { app, api, upload, worker } = testApp();
     worker.start();
     try {
@@ -17,8 +17,8 @@ describe("Renditions", () => {
       const sha = await upload(await png(1600, 900), "image/png");
       const { body: asset } = await api("POST", "/assets", {
         project: "p",
-        name: "Bild",
-        version: { files: [{ path: "bild.png", sha256: sha, role: "main" }] },
+        name: "Image",
+        version: { files: [{ path: "image.png", sha256: sha, role: "main" }] },
       });
 
       const started = Date.now();
@@ -40,7 +40,7 @@ describe("Renditions", () => {
     }
   });
 
-  test("mitgelieferte Thumbnails bleiben; Neu-Erzeugen ersetzt nur erzeugte", async () => {
+  test("supplied thumbnails stay; regenerating only replaces generated ones", async () => {
     const { api, upload, drain } = testApp();
     await api("POST", "/projects", { name: "P" });
     const sha = await upload(await png(400, 300), "image/png");
@@ -48,9 +48,9 @@ describe("Renditions", () => {
 
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
-      name: "Bild",
+      name: "Image",
       version: {
-        files: [{ path: "bild.png", sha256: sha, role: "main" }],
+        files: [{ path: "image.png", sha256: sha, role: "main" }],
         renditions: [{ kind: "thumb-256", sha256: own }],
       },
     });
@@ -71,10 +71,10 @@ describe("Renditions", () => {
     expect(body.items[1].sha256).toBe(own);
   });
 
-  test("keine Bilder → status none; unbekannte Rendition-Blobs → 422", async () => {
+  test("no images → status none; unknown rendition blobs → 422", async () => {
     const { api, upload, drain } = testApp();
     await api("POST", "/projects", { name: "P" });
-    const txt = await upload("hallo", "text/plain");
+    const txt = await upload("hello", "text/plain");
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
       name: "Text",
@@ -93,16 +93,16 @@ describe("Renditions", () => {
     expect(bad.status).toBe(422);
   });
 
-  test("gescheiterte Erzeugung: Fehler als Code mit Parametern, kein Satz", async () => {
+  test("failed generation: error as a code with parameters, not a sentence", async () => {
     const { api, upload, drain } = testApp();
     await api("POST", "/projects", { name: "P" });
-    const broken = await upload("kein bild", "image/png");
+    const broken = await upload("not an image", "image/png");
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
       name: "Kaputt",
-      version: { files: [{ path: "kaputt.png", sha256: broken, role: "main" }] },
+      version: { files: [{ path: "broken.png", sha256: broken, role: "main" }] },
     });
-    await drain(); // Backoff 0: alle Versuche sofort
+    await drain(); // backoff 0: all attempts right away
     expect((await api("GET", `/assets/${asset.id}/versions/1/renditions`)).body).toEqual({
       status: "failed",
       error: { code: "job_failed", params: { detail: expect.any(String) } },
@@ -110,11 +110,11 @@ describe("Renditions", () => {
     });
   });
 
-  test("Datei fehlt im Speicher: Hinweis und Fehler als `blob_missing`, ohne deutschen Satz", async () => {
+  test("file missing in the store: notice and error as `blob_missing`, without a sentence", async () => {
     const { api, upload, drain, blobs } = testApp();
     await api("POST", "/projects", { name: "P" });
     const sha = await upload(await png(20, 20), "image/png");
-    await blobs.delete(sha); // die Zeile in `blobs` bleibt, die Datei ist weg
+    await blobs.delete(sha); // the row in `blobs` stays, the file is gone
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
       name: "Weg",
@@ -125,10 +125,10 @@ describe("Renditions", () => {
     const version = (await api("GET", `/assets/${asset.id}/versions/1`)).body;
     expect(renditions.error).toEqual({ code: "blob_missing" });
     expect(version.metadata.auto).toEqual({ warnings: [{ code: "blob_missing" }] });
-    expect(JSON.stringify([renditions, version.metadata])).not.toMatch(/nicht gefunden|fehlt/);
+    expect(JSON.stringify([renditions, version.metadata])).not.toMatch(/not found|missing from/);
   });
 
-  test("nachträglich angehängt: Audio bekommt ein `thumb-256`, ein zweiter Lauf ändert nichts (ADR 0022)", async () => {
+  test("attached later: audio gets a `thumb-256`, a second run changes nothing (ADR 0022)", async () => {
     const { api, upload, drain } = testApp();
     await api("POST", "/projects", { name: "P" });
     const wav = await upload(new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4]), "audio/wav");
@@ -139,7 +139,7 @@ describe("Renditions", () => {
     });
     await drain();
     const list = () => api("GET", `/assets/${asset.id}/versions/1/renditions`);
-    // Der Server erzeugt aus Audio nichts: ohne diese Route bleibt die Kachel für immer ein Typ-Symbol.
+    // The server generates nothing from audio: without this route the tile stays a type icon forever.
     expect((await list()).body).toMatchObject({ status: "none", items: [] });
 
     const welle = await upload(await png(256, 64), "image/png");
@@ -158,7 +158,7 @@ describe("Renditions", () => {
       },
     ]);
 
-    // Zweiter Lauf: Die Art gibt es schon, also 200 und unverändert — ein Nachtrag darf wiederholbar sein.
+    // Second run: the kind already exists, so 200 and unchanged — attaching later must be repeatable.
     const zweiter = await upload(await png(256, 32), "image/png");
     const again = await api("POST", `/assets/${asset.id}/versions/1/renditions`, {
       kind: "thumb-256",
@@ -167,7 +167,7 @@ describe("Renditions", () => {
     expect(again.status).toBe(200);
     expect(again.body.items.map((r: { sha256: string }) => r.sha256)).toEqual([welle]);
 
-    // Unbekannter Blob und unbekannte Version werden abgewiesen.
+    // Unknown blob and unknown version are rejected.
     expect(
       (
         await api("POST", `/assets/${asset.id}/versions/1/renditions`, {

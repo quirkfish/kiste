@@ -8,12 +8,12 @@ import { png, type Rgba } from "./png.ts";
 const RED: Rgba = [200, 30, 30, 255];
 const BLUE: Rgba = [30, 60, 200, 255];
 /**
- * Zwei einfarbige Bilder in verschiedener Größe (gleiches Seitenverhältnis): Aus dem Pixel ist ablesbar, welche
- * Version man sieht. Groß genug, dass der Rahmen sie hoch genug zeigt, um unter dem Griff der Trennlinie zu messen.
+ * Two single-colour images of different sizes (same aspect ratio): a pixel tells which version is shown. Large enough
+ * for the frame to show them tall enough to measure below the divider's handle.
  */
 const RED_PNG = png(320, 240, () => RED);
 const BLUE_PNG = png(640, 480, () => BLUE);
-/** Dasselbe im Hochformat: Im breiten Rahmen bleibt neben dem Bild viel leerer Rand. */
+/** The same in portrait: the wide frame leaves a lot of empty margin beside the image. */
 const RED_TALL = png(240, 480, () => RED);
 const BLUE_TALL = png(480, 960, () => BLUE);
 const RED_SEEN = "200,30,30";
@@ -24,8 +24,8 @@ const hasDimensions = ({ metadata }: Metadata) =>
   !!(metadata.auto as { image?: { width?: number } } | undefined)?.image?.width;
 
 /**
- * Asset „Hull“ mit zwei Versionen: klein und rot, dann groß und blau (oder die Bilder `images`), je mit eigenem
- * Prompt und eigener Notiz.
+ * Asset “Hull” with two versions: small and red, then large and blue (or the images `images`), each with its own
+ * prompt and note.
  */
 async function seedHull(
   baseURL: string,
@@ -52,7 +52,7 @@ async function seedHull(
     [{ path: "hull-v2.png", data: new Blob([images[1]], { type: "image/png" }) }],
     { note: "bigger and blue", provenance: { prompt: "a blue hull" } },
   );
-  // Die Abmessungen lesen Hintergrund-Jobs aus, eine Version nach der anderen.
+  // Background jobs read the dimensions, one version after the other.
   await expect
     .poll(async () => (await data.versions(asset.id)).filter(hasDimensions).length)
     .toBe(2);
@@ -78,21 +78,21 @@ const overflows = (page: Page) =>
     return !main || main.scrollWidth > main.clientWidth;
   });
 
-/** Die Mitte der Trennlinie in Pixeln der Seite. */
+/** The centre of the divider in page pixels. */
 async function center(slider: Locator) {
   const rect = await box(slider);
   return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
 }
 
 /**
- * Was links und rechts der Trennlinie auf dem Bildschirm zu sehen ist (Farben aus einem echten Screenshot, auf
- * halber Höhe unterhalb des Griffs). Eine Seite ohne Platz im Bild ist leer.
+ * What is visible on screen left and right of the divider (colours from a real screenshot, below the handle). A side
+ * without room in the image is empty.
  */
 async function shownBesides(page: Page, slider: Locator, image: Locator) {
   const area = await box(image);
   const line = (await center(slider)).x;
   const [top, height] = [area.y + area.height * 0.6, area.height * 0.2];
-  const [start, end] = [area.x + 4, area.x + area.width - 4]; // der Rand des Bildes bleibt außen vor
+  const [start, end] = [area.x + 4, area.x + area.width - 4]; // leave out the image's edge
   const span = async (from: number, to: number) =>
     to - from > 4 ? colorsIn(page, { x: from, y: top, width: to - from, height }) : [];
   return {
@@ -102,8 +102,8 @@ async function shownBesides(page: Page, slider: Locator, image: Locator) {
 }
 
 /**
- * Was eine Pixelzeile im unteren Teil des Bildes (unterhalb des Griffs) zeigt: wie viele Pixel rot und wie viele
- * blau sind und wo (Pixel der Seite) das letzte rote und das erste blaue liegt. Die Linie selbst ist weder rot noch blau.
+ * What a pixel row in the lower part of the image (below the handle) shows: how many pixels are red and how many blue,
+ * and where (in page pixels) the last red and the first blue one are. The line itself is neither red nor blue.
  */
 async function shownAcross(page: Page, image: Locator) {
   const area = await box(image);
@@ -132,7 +132,7 @@ test("version compare: pick two versions, see them side by side, move the slider
   await setupAdmin(page);
   await seedHull(baseURL);
 
-  // Aus der Versionsliste (Reiter „Versionen“) zwei Versionen wählen, der Link führt zum Vergleich.
+  // Pick two versions in the version list (“Versions” tab); the link leads to the comparison.
   await page.goto("/p/space/a/hull?tab=versions");
   const versions = region(page, "Versions");
   await versions.getByRole("checkbox", { name: "Select version 1 for comparison" }).check();
@@ -141,7 +141,7 @@ test("version compare: pick two versions, see them side by side, move the slider
   await expect(page).toHaveURL(/\/p\/space\/a\/hull\/compare\?a=1&b=2$/);
   await expect(page.getByRole("heading", { name: "Compare versions of Hull" })).toBeVisible();
 
-  // Nebeneinander, je mit Nummer, Notiz, Ersteller und Datum; jede Seite zeigt ihr Bild.
+  // Side by side, each with number, note, creator and date; each side shows its image.
   const [one, two] = [region(page, "Version 1"), region(page, "Version 2")];
   await expect(one.getByText("first, red")).toBeVisible();
   await expect(two.getByText("bigger and blue")).toBeVisible();
@@ -153,15 +153,15 @@ test("version compare: pick two versions, see them side by side, move the slider
   expect(first.x).toBeLessThan(second.x);
   expect(first.y).toBeCloseTo(second.y, 0);
 
-  // Die Tabelle nennt nur, was sich unterscheidet.
+  // The table lists only what differs.
   const diff = region(page, "Differences in metadata");
   await expect(diff.getByRole("row", { name: /^Prompt/ })).toContainText("a red hull");
   await expect(diff.getByRole("row", { name: /^Prompt/ })).toContainText("a blue hull");
   await expect(diff.getByRole("row", { name: /^Dimensions/ })).toContainText("320 × 240 px");
   await expect(diff.getByRole("row", { name: /^Dimensions/ })).toContainText("640 × 480 px");
-  await expect(diff.getByRole("row", { name: /^Format/ })).toHaveCount(0); // beide PNG
+  await expect(diff.getByRole("row", { name: /^Format/ })).toHaveCount(0); // both PNG
 
-  // Schieberegler: beide Bilder übereinander, trotz verschiedener Größe auf derselben Anzeigegröße.
+  // Slider: both images on top of each other, at the same display size despite their different sizes.
   await page.getByRole("radio", { name: "Slider" }).click();
   const [red, blue] = [imageOf(stageOf(page), 1), imageOf(stageOf(page), 2)];
   await expect(red).toHaveJSProperty("naturalWidth", 320);
@@ -174,15 +174,15 @@ test("version compare: pick two versions, see them side by side, move the slider
   await expect(slider).toHaveAttribute("aria-valuenow", "50");
   await expect(slider).toHaveAttribute("aria-valuemin", "0");
   await expect(slider).toHaveAttribute("aria-valuemax", "100");
-  // In der Mitte: links die rote, rechts die blaue Version.
+  // In the middle: the red version on the left, the blue one on the right.
   expect(await shownBesides(page, slider, red)).toEqual({ left: [RED_SEEN], right: [BLUE_SEEN] });
 
-  // Tastatur: Pfeile verschieben um 1 %, Pos1 und Ende an die Ränder.
+  // Keyboard: arrows move by 1 %, Home and End to the edges.
   const before = (await center(slider)).x;
   await slider.focus();
   for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuenow", "60");
-  // Die Linie geht um ein Zehntel der Breite des Bildes weiter, nicht des Rahmens.
+  // The line moves by a tenth of the image's width, not the frame's.
   expect((await center(slider)).x - before).toBeCloseTo(redBox.width * 0.1, 0);
   expect(await shownBesides(page, slider, red)).toEqual({ left: [RED_SEEN], right: [BLUE_SEEN] });
   await page.keyboard.press("End");
@@ -194,7 +194,7 @@ test("version compare: pick two versions, see them side by side, move the slider
   await page.keyboard.press("PageUp");
   await expect(slider).toHaveAttribute("aria-valuenow", "10");
 
-  // Maus: Ziehen am Griff bis auf drei Viertel der Breite des Bildes.
+  // Mouse: drag the handle to three quarters of the image's width.
   const grip = await center(slider);
   await page.mouse.move(grip.x, grip.y);
   await page.mouse.down();
@@ -203,7 +203,7 @@ test("version compare: pick two versions, see them side by side, move the slider
   expect(await percentOf(slider)).toBeGreaterThanOrEqual(74);
   expect(await percentOf(slider)).toBeLessThanOrEqual(76);
   expect(await shownBesides(page, slider, red)).toEqual({ left: [RED_SEEN], right: [BLUE_SEEN] });
-  // Zurück zur Ansicht nebeneinander.
+  // Back to the side-by-side view.
   await page.getByRole("radio", { name: "Side by side" }).click();
   await expect(sliderOf(page)).toHaveCount(0);
   await expect(imageOf(region(page, "Version 2"), 2)).toBeVisible();
@@ -221,13 +221,13 @@ test("version compare: on a narrow image the divider stays on the image and ever
   const [red, blue] = [imageOf(stageOf(page), 1), imageOf(stageOf(page), 2)];
   await expect(red).toHaveJSProperty("naturalWidth", 240);
   await expect(blue).toHaveJSProperty("naturalWidth", 480);
-  // Das Hochformat füllt nur einen Teil des breiten Rahmens; der Rest ist leerer Rand.
+  // The portrait image fills only part of the wide frame; the rest is empty margin.
   const [image, stage] = [await box(red), await box(stageOf(page))];
   expect(image.width).toBeLessThan(stage.width / 2);
   const near = (a: number, b: number, by = 1) => expect(Math.abs(a - b)).toBeLessThanOrEqual(by);
 
-  // Von Pos1 bis Ende in Schritten von 10 %: Die Linie liegt immer auf dem Bild, wandert mit jedem Schritt, und genau
-  // an ihr wechselt das Bild von Rot (Version 1, links) zu Blau (Version 2, rechts). Es gibt keine tote Strecke.
+  // From Home to End in steps of 10 %: the line always lies on the image, moves with every step, and exactly at the
+  // line the image changes from red (version 1, left) to blue (version 2, right). There is no dead range.
   const slider = sliderOf(page);
   await slider.focus();
   await page.keyboard.press("Home");
@@ -255,20 +255,20 @@ test("version compare: on a narrow image the divider stays on the image and ever
   }
   await expect(slider).toHaveAttribute("aria-valuenow", "100");
 
-  // Auch kleine Schritte zeigen sofort Wirkung: Fünf Pfeiltasten von links bringen schon ein Stück Rot ins Bild.
+  // Small steps have an effect right away too: five arrow presses from the left already bring some red into view.
   await page.keyboard.press("Home");
   expect((await shownAcross(page, red)).reds).toBe(0);
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
   await expect(slider).toHaveAttribute("aria-valuenow", "5");
   expect((await shownAcross(page, red)).reds).toBeGreaterThan(4);
 
-  // Die Beschriftungen sitzen an den oberen Ecken des Bildes, nicht des Rahmens.
+  // The labels sit at the top corners of the image, not of the frame.
   const label = (text: string) => stageOf(page).locator("span[aria-hidden]", { hasText: text });
   near((await box(label("Version 1"))).x, image.x + 8);
   const second = await box(label("Version 2"));
   near(second.x + second.width, image.x + image.width - 8);
 
-  // Maus: Ziehen bis in den Rand links oder rechts neben dem Bild setzt die Linie an dessen Kante, in die Mitte des Bildes in dessen Mitte.
+  // Mouse: dragging into the margin left or right of the image puts the line on the image's edge; dragging to the image's centre puts it in the centre.
   const drag = async (toX: number) => {
     const grip = await center(slider);
     await page.mouse.move(grip.x, grip.y);
@@ -285,7 +285,7 @@ test("version compare: on a narrow image the divider stays on the image and ever
   await expect(slider).toHaveAttribute("aria-valuenow", "100");
   near((await center(slider)).x, image.x + image.width);
 
-  // Zoomt man über den Rahmen hinaus, ist die ganze Breite des Rahmens die Strecke der Linie.
+  // Zoomed in beyond the frame, the full width of the frame is the line's range.
   for (let i = 0; i < 8; i++) await stageOf(page).press("+");
   await expect.poll(async () => (await box(red)).width).toBeGreaterThan(stage.width);
   await slider.focus();
@@ -308,7 +308,7 @@ test("version compare: the address can be shared, reload and a fresh tab show th
   await expect(page).toHaveURL(/\/compare\?a=1&b=2$/);
   await expect(region(page, "Version 2").getByText("bigger and blue")).toBeVisible();
 
-  // Dieselbe Adresse in einem neuen Tab (gleiche Anmeldung), die Seiten vertauscht.
+  // The same address in a new tab (same session), with the sides swapped.
   const other = await page.context().newPage();
   await other.goto("/p/space/a/hull/compare?a=2&b=1");
   await expect(other.getByRole("heading", { name: "Compare versions of Hull" })).toBeVisible();
@@ -316,14 +316,14 @@ test("version compare: the address can be shared, reload and a fresh tab show th
   await expect(left.getByText("bigger and blue")).toBeVisible();
   expect((await box(left)).x).toBeLessThan((await box(right)).x);
 
-  // Ungültige oder unvollständige Adressen: Bitte um die Auswahl bzw. Hinweis, kein Absturz.
+  // Invalid or incomplete addresses: a request to choose or a notice, no crash.
   for (const search of ["", "?a=1", "?a=2&b=2", "?a=abc&b=2"]) {
     await other.goto(`/p/space/a/hull/compare${search}`);
     await expect(other.getByText("Choose two versions to compare")).toBeVisible();
   }
   await other.goto("/p/space/a/hull/compare?a=1&b=9");
   await expect(other.getByText("Version 9 does not exist")).toBeVisible();
-  // Vom Hinweis zurück zur Detailseite.
+  // From the notice back to the detail page.
   await other.getByRole("link", { name: "Back to Hull" }).click();
   await expect(other).toHaveURL(/\/p\/space\/a\/hull$/);
 });
@@ -342,12 +342,12 @@ test.describe("on a phone", () => {
     const [one, two] = [region(page, "Version 1"), region(page, "Version 2")];
     await expect(imageOf(one, 1)).toHaveJSProperty("naturalWidth", 320);
     await expect(imageOf(two, 2)).toHaveJSProperty("naturalWidth", 640);
-    // Untereinander, in voller Breite.
+    // Stacked, at full width.
     const [first, second] = [await box(one), await box(two)];
     expect(first.y + first.height).toBeLessThanOrEqual(second.y + 1);
     expect(first.x).toBeCloseTo(second.x, 0);
     expect(await overflows(page)).toBe(false);
-    // Auch die Tabelle der Unterschiede passt in die Breite.
+    // The table of differences fits the width too.
     await expect(region(page, "Differences in metadata").getByText("a blue hull")).toBeVisible();
     expect(await overflows(page)).toBe(false);
 
@@ -358,7 +358,7 @@ test.describe("on a phone", () => {
     await slider.scrollIntoViewIfNeeded();
     await expect(slider).toHaveAttribute("aria-valuenow", "50");
 
-    // Wischen am Griff verschiebt die Trennlinie, die Seite scrollt dabei nicht.
+    // Swiping the handle moves the divider; the page does not scroll.
     const scrolled = () => page.evaluate(() => document.querySelector("main")?.scrollTop ?? 0);
     const resting = await scrolled();
     const grip = await center(slider);
@@ -370,7 +370,7 @@ test.describe("on a phone", () => {
     const left = await percentOf(slider);
     expect(left).toBeLessThan(moved);
 
-    // Ein senkrechtes Wischen am Griff scrollt dagegen die Seite (`touch-pan-y`) und lässt die Linie, wo sie ist.
+    // A vertical swipe on the handle scrolls the page instead (`touch-pan-y`) and leaves the line where it is.
     const handle = await center(slider);
     await touch(page, [{ from: handle, to: { x: handle.x, y: handle.y - 150 } }]);
     await expect.poll(scrolled).toBeGreaterThan(resting);

@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
 
-/** Agenten (F-73), nur für Admins: Das Tor des Verwaltungsbereichs (`admin.tsx`) zeigt allen anderen die 404-Seite. */
+/** Agents (F-73), admins only: the admin area's gate (`admin.tsx`) shows everyone else the 404 page. */
 export const Route = createFileRoute("/_app/admin/agents")({ component: AgentsPage });
 
 function AgentsPage() {

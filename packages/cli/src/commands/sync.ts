@@ -50,7 +50,7 @@ export const sync: Command = {
     }
     const manifest = await readManifest(file);
     const consumer = consumerOf(manifest);
-    // Einmal je Lauf, auf stderr in jeder Betriebsart; stdout bleibt, wie es war (#379).
+    // Once per run, on stderr in every mode; stdout stays as it was.
     if (manifest.consumer === undefined) ctx.out.alert(UNNAMED_NOTE);
     const { kept, missing, modified, byProject } = await checkManifest(file, manifest);
 
@@ -91,7 +91,7 @@ export const sync: Command = {
         `${plain(project)}: ${entries.length} in the game (${result.added} new, ${result.removed} removed, ${result.changed} changed).`,
       );
     }
-    // Auch ein übersprungenes Projekt bleibt in der Datei, damit der nächste Lauf es wieder versucht.
+    // A skipped project also stays in the file, so that the next run tries it again.
     manifest.assets = kept.map(({ state: _, ...e }) => e);
     manifest.projects = [...byProject.keys()];
     await writeManifest(file, manifest);
@@ -106,7 +106,7 @@ export const sync: Command = {
       },
       lines.join("\n") || "Nothing to report.",
     );
-    // Auf stderr in jeder Betriebsart, auch mit --quiet und --json.
+    // On stderr in every mode, including --quiet and --json.
     for (const skip of skipped) {
       ctx.out.alert(
         `Skipped ${plain(skip.project)}: the token cannot reach it (${describeSkip(skip)}), so nothing was reported there. ${SKIP_REMEDY}`,

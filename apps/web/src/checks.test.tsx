@@ -4,8 +4,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import { previousVersion, supersededBy } from "./lib/version-checks";
 import { fakeServer, hit, project, renderApp, version } from "./test-utils";
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const GUN = hit("space-boys", "Gun", { type: "model", currentVersion: 2, status: "draft" });
+const SPACE = project("moonbase", { name: "Moonbase" });
+const GUN = hit("moonbase", "Gun", { type: "model", currentVersion: 2, status: "draft" });
 const THUMB = "e".repeat(64);
 
 const V1 = version(GUN.id, 1, {
@@ -21,7 +21,7 @@ const V1 = version(GUN.id, 1, {
 });
 const V2 = version(GUN.id, 2, {
   metadata: {
-    farbe: "grau",
+    color: "grey",
     checks: [
       {
         name: "triangles",
@@ -31,7 +31,7 @@ const V2 = version(GUN.id, 2, {
         rendition: "thumb-1024",
       },
       { name: "scale", pass: true, value: "1.0 m" },
-      { name: "uv", pass: false, detail: "<b>Inseln</b> überlappen" },
+      { name: "uv", pass: false, detail: "<b>Islands</b> overlap" },
       { name: "normals", pass: false, rendition: "preview-glb" },
     ],
   },
@@ -64,10 +64,10 @@ async function detail(path: string) {
   return page;
 }
 
-describe("Panel „Selbstprüfung“", () => {
-  test("Zusammenfassung, Liste mit Status, Wert, Detail und Beleg; Vergleich zur Vorversion", async () => {
+describe("“Self-check” panel", () => {
+  test("summary, list with status, value, detail and evidence; comparison with the previous version", async () => {
     server([V1, V2]);
-    const page = await detail("/p/space-boys/a/gun");
+    const page = await detail("/p/moonbase/a/gun");
     const panel = within(await page.findByRole("region", { name: "Self-check" }));
     expect(panel.getByText("2 of 4 passed")).toBeTruthy();
     expect(
@@ -80,47 +80,47 @@ describe("Panel „Selbstprüfung“", () => {
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringMatching(/^Passed:triangles1840Budget 2000/),
       expect.stringMatching(/^Passed:scale1\.0 mnewly passed$/),
-      // Das Detail ist Text, nie HTML.
-      "Failed:uvnewly failed<b>Inseln</b> überlappen",
+      // The detail is text, never HTML.
+      "Failed:uvnewly failed<b>Islands</b> overlap",
       expect.stringMatching(/^Failed:normalsnew/),
-      // Entfallen: nur in der Vorversion, am Ende.
+      // Dropped: only in the previous version, at the end.
       "legacydropped",
     ]);
     const [triangles, , , normals] = rows.map((row) => within(row));
-    // Beleg-Rendition: ein Bild als Vorschau, verlinkt; eine fehlende nur mit Namen.
+    // Evidence rendition: an image as a linked preview; a missing one only by name.
     const link = await triangles?.findByRole("link", { name: "Evidence: thumb-1024" });
     expect(link?.getAttribute("href")).toBe(`/api/v1/blobs/${THUMB}`);
-    // Die Vorschau ist Schmuck im Link (der Text benennt ihn).
+    // The preview is decoration inside the link (the text names it).
     expect(link?.querySelector("img")?.getAttribute("src")).toBe(`/api/v1/blobs/${THUMB}`);
     expect(normals?.getByText("Evidence: preview-glb (not available)")).toBeTruthy();
     expect(document.querySelector("b")).toBeNull();
 
-    // Badge in der Versionsliste je Version.
+    // Badge per version in the version list.
     const versions = within(page.getByRole("region", { name: "Versions" }));
     const [second, first] = versions.getAllByRole("listitem").map((li) => within(li));
     expect(second?.getByText("Self-check: 2 of 4 passed")).toBeTruthy();
     expect(first?.getByText("Self-check: 3 of 4 passed")).toBeTruthy();
-    // Der erste Test lädt die Routen-Chunks kalt.
+    // The first test loads the route chunks cold.
   }, 30_000);
 
-  test("ohne Checks in der Vorversion kein Vergleich; ohne Checks kein Panel und kein Badge", async () => {
+  test("no comparison without checks in the previous version; no panel and no badge without checks", async () => {
     server([version(GUN.id, 1), V2]);
-    let page = await detail("/p/space-boys/a/gun");
+    let page = await detail("/p/moonbase/a/gun");
     const panel = within(await page.findByRole("region", { name: "Self-check" }));
     expect(panel.queryByText(/Compared with/)).toBeNull();
     expect(panel.queryByText("newly passed")).toBeNull();
     cleanup();
 
     server([version(GUN.id, 1), version(GUN.id, 2, { metadata: { checks: [] } })]);
-    page = await detail("/p/space-boys/a/gun");
+    page = await detail("/p/moonbase/a/gun");
     await page.findByRole("region", { name: "Metadata" });
     expect(page.queryByRole("region", { name: "Self-check" })).toBeNull();
     expect(page.queryByText(/Self-check:/)).toBeNull();
   });
 });
 
-describe("„überholt“", () => {
-  const ASSET = hit("space-boys", "Turm", { currentVersion: 5, status: "draft" });
+describe("“superseded”", () => {
+  const ASSET = hit("moonbase", "Tower", { currentVersion: 5, status: "draft" });
   const VERSIONS = [
     version(ASSET.id, 1, { status: "approved" }),
     version(ASSET.id, 2, { status: "rejected" }),
@@ -129,9 +129,9 @@ describe("„überholt“", () => {
     version(ASSET.id, 5, { status: "draft" }),
   ];
 
-  test("an nicht aktuellen Zwischenständen (draft, review), nicht an freigegebenen/verworfenen, nicht an der aktuellen; auch im Kopf", async () => {
+  test("on non-current intermediate states (draft, review), not on approved/rejected ones, not on the current one; also in the header", async () => {
     server(VERSIONS, ASSET);
-    const page = await detail("/p/space-boys/a/turm?v=3");
+    const page = await detail("/p/moonbase/a/tower?v=3");
     const versions = within(page.getByRole("region", { name: "Versions" }));
     const items = versions.getAllByRole("listitem");
     const text = (n: number) =>
@@ -141,19 +141,19 @@ describe("„überholt“", () => {
     expect(text(3)).toContain("superseded by v5");
     expect(text(2)).not.toContain("superseded");
     expect(text(1)).not.toContain("superseded");
-    // Kopf: Status der angezeigten Version mit dem Zusatz.
+    // Header: status of the shown version with the suffix.
     const header = within(page.getByRole("banner"));
     expect(header.getByText("superseded by v5")).toBeTruthy();
   });
 
-  test("supersededBy: nur Zwischenstände älter als die aktuelle, nur bei Assets", () => {
+  test("supersededBy: only intermediate states older than the current one, only for assets", () => {
     const asset = { kind: "asset", currentVersion: 3 };
     expect(supersededBy(asset, { number: 1, status: "draft" })).toBe(3);
     expect(supersededBy(asset, { number: 2, status: "review" })).toBe(3);
     expect(supersededBy(asset, { number: 1, status: "approved" })).toBeUndefined();
     expect(supersededBy(asset, { number: 1, status: "rejected" })).toBeUndefined();
     expect(supersededBy(asset, { number: 3, status: "draft" })).toBeUndefined();
-    // Neuer als die aktuelle (eine ältere wurde wieder aktuell): nicht abgelöst.
+    // Newer than the current one (an older one became current again): not superseded.
     expect(supersededBy(asset, { number: 4, status: "draft" })).toBeUndefined();
     expect(
       supersededBy({ kind: "candidate_set", currentVersion: 3 }, { number: 1, status: "draft" }),
@@ -163,7 +163,7 @@ describe("„überholt“", () => {
     ).toBeUndefined();
   });
 
-  test("previousVersion: die nächstkleinere Nummer, auch mit Lücken", () => {
+  test("previousVersion: the next lower number, even with gaps", () => {
     const list = [{ number: 1 }, { number: 4 }, { number: 2 }];
     expect(previousVersion(list, 4)).toEqual({ number: 2 });
     expect(previousVersion(list, 2)).toEqual({ number: 1 });

@@ -1,4 +1,4 @@
-// Texte der Aktionen im Audit-Log (ADR 0018): `audit.action.<objekt>.<verb>`, verschachtelt, weil i18next am Punkt trennt.
+// Texts of the audit log actions (ADR 0018): `audit.action.<object>.<verb>`, nested because i18next splits at the dot.
 import { AUDIT_ACTIONS } from "@kiste/core";
 import { expect, test } from "vitest";
 import de from "./locales/de.json";
@@ -6,7 +6,7 @@ import en from "./locales/en.json";
 
 type Tree = { [key: string]: string | Tree };
 
-/** Alle Blätter unter `tree` als Pfad mit Punkten. */
+/** All leaves under `tree` as a dotted path. */
 function leaves(tree: Tree, prefix = ""): Map<string, string | Tree> {
   const result = new Map<string, string | Tree>();
   for (const [key, value] of Object.entries(tree)) {
@@ -23,12 +23,12 @@ function leaves(tree: Tree, prefix = ""): Map<string, string | Tree> {
 test.each([
   ["de", de],
   ["en", en],
-])("%s: jede Aktion hat einen Text, und kein Text steht ohne Aktion", (_, locale) => {
+])("%s: every action has a text, and no text exists without an action", (_, locale) => {
   const texts = leaves(locale.audit.action as Tree);
   for (const action of AUDIT_ACTIONS) {
     const text = texts.get(action);
     expect(typeof text === "string" && text.trim() !== "", action).toBe(true);
-    // Ein Satzteil ohne Platzhalter; Angaben aus `details` zeigt die Oberfläche (#210).
+    // A phrase without placeholders; the UI shows the values from `details` itself.
     expect(String(text), action).not.toMatch(/\{\{/);
   }
   const actions = new Set<string>(AUDIT_ACTIONS);

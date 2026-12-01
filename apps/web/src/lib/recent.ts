@@ -1,14 +1,14 @@
-// „Zuletzt angesehen“ der Bibliothek: die zuletzt geöffneten Assets, nur in diesem Browser (`localStorage`). Die
-// Asset-Seite schreibt, die Bibliothek liest. Der Speicher kann fehlen oder Fremdes enthalten (privates Fenster, andere
-// Version): Alles wird defensiv gelesen, und ein Fehler beim Schreiben bleibt folgenlos. Die Reihe gehört einem Benutzer:
-// Teilen sich mehrere einen Browser, sieht keiner die Projekte und Assets des anderen.
+// The library's "Recently viewed": the assets opened last, only in this browser (`localStorage`). The asset page writes,
+// the library reads. Storage may be missing or hold foreign data (private window, another version): everything is read
+// defensively, and a write error has no consequences. The row belongs to one user: if several share a browser, none sees
+// the other's projects and assets.
 import { ASSET_TYPES, type AssetType } from "@kiste/core";
 
 export const recentKey = (userId: string) => `kiste.user.${userId}.recent`;
-/** Der Schlüssel ohne Benutzer von früher: wird gelöscht, nicht übernommen. */
+/** The old key without a user: deleted, not migrated. */
 const LEGACY_KEY = "kiste.recent";
 
-/** So viele Assets merkt sich die Reihe höchstens. */
+/** The row remembers at most this many assets. */
 export const RECENT_MAX = 12;
 
 export type Recent = {
@@ -16,7 +16,7 @@ export type Recent = {
   slug: string;
   name: string;
   type: AssetType;
-  /** Das Thumbnail, soweit es beim Öffnen bekannt war (die Bibliothek kennt es, die Asset-Seite nicht). */
+  /** The thumbnail, as far as it was known on opening (the library knows it, the asset page does not). */
   thumbnailSha256?: string;
 };
 
@@ -42,7 +42,7 @@ function valid(entry: unknown): Recent | undefined {
   };
 }
 
-/** Die zuletzt angesehenen Assets des Benutzers, das neueste zuerst. Den alten Schlüssel ohne Benutzer löscht das Lesen. */
+/** The user's recently viewed assets, newest first. Reading deletes the old key without a user. */
 export function readRecent(userId: string): Recent[] {
   try {
     localStorage.removeItem(LEGACY_KEY);
@@ -54,7 +54,7 @@ export function readRecent(userId: string): Recent[] {
   }
 }
 
-/** Merkt sich das Asset als das zuletzt angesehene; ein Thumbnail, das schon bekannt war, bleibt, wenn keins hinzukommt. */
+/** Remembers the asset as the one viewed last; a thumbnail already known stays if no new one comes along. */
 export function rememberAsset(
   userId: string,
   asset: {
@@ -81,6 +81,6 @@ export function rememberAsset(
       JSON.stringify([entry, ...previous.filter((other) => !same(other))].slice(0, RECENT_MAX)),
     );
   } catch {
-    // Kein Speicher: Die Reihe bleibt, wie sie war.
+    // No storage: the row stays as it was.
   }
 }

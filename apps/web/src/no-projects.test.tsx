@@ -2,9 +2,9 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { fakeServer, project, renderApp } from "./test-utils";
 
-// Wer keinem Projekt zugeordnet ist (F-72, ADR 0016), sieht überall leere Listen. Dann steht auf dem Start, in der
-// Seitenleiste und in der Bibliothek „keinem Projekt zugeordnet“ statt „Lege das erste an“ oder „Noch keine Assets“.
-// Globale Admins ohne Projekte behalten die alten Texte: Sie können eines anlegen.
+// Someone who is not a member of any project (F-72, ADR 0016) sees empty lists everywhere. Then the start page, the
+// sidebar and the library say "not a member of any project" instead of "create the first one" or "no assets yet".
+// Global admins without projects keep the usual texts: they can create one.
 
 afterEach(cleanup);
 
@@ -19,7 +19,7 @@ const ADMIN = { loggedIn: true, projects: [], inbox: { me: [], agents: [] } };
 const main = async () => within(await screen.findByRole("main"));
 const sidebar = async () => within(await screen.findByRole("navigation", { name: "Projects" }));
 
-test("Start und Seitenleiste: „keinem Projekt zugeordnet“, kein „Neues Projekt“", async () => {
+test('start page and sidebar: "not a member of any project", no "New project"', async () => {
   fakeServer(NOBODY);
   renderApp("/");
 
@@ -33,7 +33,7 @@ test("Start und Seitenleiste: „keinem Projekt zugeordnet“, kein „Neues Pro
   expect((await sidebar()).queryByText("No active projects")).toBeNull();
 });
 
-test("Bibliothek ohne Projektfilter: „keinem Projekt zugeordnet“ statt „Noch keine Assets“", async () => {
+test('library without project filter: "not a member of any project" instead of "No assets yet"', async () => {
   fakeServer({ ...NOBODY, assets: [] });
   renderApp("/bibliothek");
 
@@ -43,7 +43,7 @@ test("Bibliothek ohne Projektfilter: „keinem Projekt zugeordnet“ statt „No
   expect(page.queryByText("No assets yet")).toBeNull();
 });
 
-test("globale Admins ohne Projekte behalten die alten Texte an allen drei Orten", async () => {
+test("global admins without projects keep the usual texts in all three places", async () => {
   fakeServer({ ...ADMIN, assets: [] });
   renderApp("/");
   const page = await main();
@@ -58,7 +58,7 @@ test("globale Admins ohne Projekte behalten die alten Texte an allen drei Orten"
   expect(await (await main()).findByText("No assets yet")).toBeTruthy();
 });
 
-test("wer nur in einem archivierten Projekt ist, ist zugeordnet: die alten Texte", async () => {
+test("someone only in an archived project is a member: the usual texts", async () => {
   fakeServer({
     ...NOBODY,
     projects: [

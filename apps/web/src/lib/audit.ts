@@ -1,9 +1,9 @@
-// Filter des Audit-Logs (F-75, ADR 0018) in der Adresse, die Gruppen des Aktionsfilters aus dem Katalog und die Verweise
-// eines Eintrags auf die Seiten von Projekt, Asset und Version.
+// Audit log filters (F-75, ADR 0018) in the URL, the groups of the action filter from the catalog, and the links from an
+// entry to the pages of project, asset and version.
 import type { AuditEvent } from "@kiste/api";
 import { AUDIT_ACTIONS, AUDIT_TARGET_TYPES, actionsWithPrefix } from "@kiste/core";
 
-/** Zeiträume der Auswahl; ohne Angabe gilt alles, was das Protokoll noch hat. */
+/** Selectable time ranges; without one, everything the log still has applies. */
 export const AUDIT_RANGES = ["1h", "24h", "7d", "30d"] as const;
 export type AuditRange = (typeof AUDIT_RANGES)[number];
 
@@ -15,18 +15,18 @@ const RANGE_MS: Record<AuditRange, number> = {
 };
 
 export type AuditSearch = {
-  /** Slug des Projekts. */
+  /** Project slug. */
   project?: string;
-  /** Eine Aktion des Katalogs (`asset.archived`) oder ein Präfix `objekt.` (`asset.`). */
+  /** An action from the catalog (`asset.archived`) or a prefix `object.` (`asset.`). */
   action?: string;
-  /** Handle des Handelnden, ohne `@`. */
+  /** Handle of the actor, without `@`. */
   actor?: string;
   range?: AuditRange;
-  /** Ziel als `typ:id`. */
+  /** Target as `type:id`. */
   target?: string;
 };
 
-/** Die Filter, die „Filter zurücksetzen“ leert: alle. */
+/** The filters "Reset filters" clears: all of them. */
 export const NO_AUDIT_FILTERS: AuditSearch = {
   project: undefined,
   action: undefined,
@@ -35,7 +35,7 @@ export const NO_AUDIT_FILTERS: AuditSearch = {
   target: undefined,
 };
 
-/** Längen wie beim Server (`GET /audit`): Was er mit 400 ablehnen würde, fällt hier schon weg. */
+/** Lengths as on the server (`GET /audit`): what it would reject with 400 is dropped here already. */
 const MAX = { project: 100, actor: 100, target: 200 };
 
 function text(value: unknown, max: number) {
@@ -43,14 +43,14 @@ function text(value: unknown, max: number) {
   return s && s.length <= max ? s : undefined;
 }
 
-/** Eine Aktion des Katalogs oder ein Präfix `objekt.`, das mindestens eine trifft; sonst `undefined`. */
+/** An action from the catalog or a prefix `object.` that matches at least one; otherwise `undefined`. */
 function action(value: unknown) {
   if (typeof value !== "string") return undefined;
   if ((AUDIT_ACTIONS as readonly string[]).includes(value)) return value;
   return /^[a-z_]+\.$/.test(value) && actionsWithPrefix(value).length > 0 ? value : undefined;
 }
 
-/** `typ:id` mit einem Typ aus `AUDIT_TARGET_TYPES`; sonst `undefined`. */
+/** `type:id` with a type from `AUDIT_TARGET_TYPES`; otherwise `undefined`. */
 function target(value: unknown) {
   const s = text(value, MAX.target);
   if (!s) return undefined;
@@ -62,8 +62,8 @@ function target(value: unknown) {
 }
 
 /**
- * Filter aus der Adresse; Unbekanntes und Ungültiges fällt weg, statt die Seite zu brechen. Jeder Schlüssel steht im
- * Ergebnis, auch als `undefined`, damit der Router einen ungültigen Rohwert damit überschreibt (wie `parseAssetSearch`).
+ * Filters from the URL; unknown and invalid values are dropped instead of breaking the page. Every key is present in the
+ * result, even as `undefined`, so the router overwrites an invalid raw value with it (like `parseAssetSearch`).
  */
 export function parseAuditSearch(raw: Record<string, unknown>): AuditSearch {
   const actor = text(raw.actor, MAX.actor + 1)?.replace(/^@/, "");
@@ -76,19 +76,19 @@ export function parseAuditSearch(raw: Record<string, unknown>): AuditSearch {
   };
 }
 
-/** Neuer Zustand nach einer Änderung; ungültige und leere Werte entfernen den Wert. */
+/** The new state after a change; invalid and empty values remove the value. */
 export const changeAuditSearch = (current: AuditSearch, patch: Record<string, unknown>) =>
   parseAuditSearch({ ...current, ...patch });
 
-/** Ist irgendein Filter gesetzt? */
+/** Is any filter set? */
 export const hasAuditFilters = (search: AuditSearch) =>
   Object.values(search).some((value) => value !== undefined);
 
-/** Beginn des Zeitraums als ISO-Zeitpunkt, gerechnet ab `now`; ohne Zeitraum `undefined`. */
+/** Start of the time range as an ISO timestamp, counted from `now`; `undefined` without a range. */
 export const rangeStart = (range: AuditRange | undefined, now: number) =>
   range ? new Date(now - RANGE_MS[range]).toISOString() : undefined;
 
-/** Query-Parameter für `GET /audit` (ohne `cursor` und `limit`). */
+/** Query parameters for `GET /audit` (without `cursor` and `limit`). */
 export const auditParams = (search: AuditSearch, from: string | undefined) => ({
   project: search.project,
   action: search.action,
@@ -97,7 +97,7 @@ export const auditParams = (search: AuditSearch, from: string | undefined) => ({
   from,
 });
 
-/** Die Gruppen des Aktionsfilters: die Objekt-Präfixe des Katalogs in seiner Reihenfolge, je mit ihren Aktionen. */
+/** The groups of the action filter: the catalog's object prefixes in its order, each with its actions. */
 export function auditGroups(): { prefix: string; actions: string[] }[] {
   const groups = new Map<string, string[]>();
   for (const a of AUDIT_ACTIONS) {
@@ -107,7 +107,7 @@ export function auditGroups(): { prefix: string; actions: string[] }[] {
   return [...groups].map(([prefix, actions]) => ({ prefix, actions }));
 }
 
-/** Der Filterwert `typ:id` zum Ziel eines Eintrags. */
+/** The filter value `type:id` for an entry's target. */
 export const targetFilter = (t: NonNullable<AuditEvent["target"]>) => `${t.type}:${t.id}`;
 
 export type TargetPage =
@@ -119,9 +119,9 @@ export type TargetPage =
     };
 
 /**
- * Die Seite zum Ziel, wenn es eine gibt und der Slug bekannt ist: Projekt, Asset und Version mit dem heutigen Slug des
- * Projekts; den Slug des Assets und die Versionsnummer liest es aus der Referenz zum Zeitpunkt (`projekt/asset@3`). Wurde
- * das Asset seitdem umbenannt, führt der Verweis auf die 404-Seite; das Protokoll hält nur fest, was damals galt.
+ * The page for the target, if there is one and the slug is known: project, asset and version with the project's current
+ * slug; the asset slug and version number come from the reference at that time (`project/asset@3`). If the asset has
+ * been renamed since, the link leads to the 404 page; the log only records what was true back then.
  */
 export function targetPage(event: Pick<AuditEvent, "project" | "target">): TargetPage | undefined {
   const project = event.project?.slug;

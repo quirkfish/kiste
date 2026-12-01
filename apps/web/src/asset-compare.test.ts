@@ -1,16 +1,16 @@
 import { expect, test } from "vitest";
 import { compareSearch, parseCompareSearch } from "@/lib/asset-compare";
 
-test("a und b aus der Adresse, als Zahl oder Text", () => {
+test("a and b from the address, as number or text", () => {
   expect(parseCompareSearch({ a: 3, b: 5 })).toEqual({ a: 3, b: 5 });
   expect(parseCompareSearch({ a: "3", b: "05" })).toEqual({ a: 3, b: 5 });
-  // Die Reihenfolge bleibt, wie sie in der Adresse steht: Die linke Seite ist, was der Link sagt.
+  // The order stays as it is in the address: the left side is what the link says.
   expect(parseCompareSearch({ a: 5, b: 3 })).toEqual({ a: 5, b: 3 });
 });
 
-test("Ungültiges fällt weg, der Schlüssel bleibt (Router-Merge)", () => {
+test("invalid values are dropped, the key stays (router merge)", () => {
   for (const raw of [0, -1, 1.5, "abc", "", true, null, [1], {}, undefined]) {
-    // `toStrictEqual`: Beide Schlüssel müssen mit dem Wert `undefined` im Ergebnis stehen.
+    // `toStrictEqual`: both keys must be in the result with the value `undefined`.
     expect(parseCompareSearch({ a: raw, b: raw }), String(raw)).toStrictEqual({
       a: undefined,
       b: undefined,
@@ -21,14 +21,14 @@ test("Ungültiges fällt weg, der Schlüssel bleibt (Router-Merge)", () => {
   expect(parseCompareSearch({})).toStrictEqual({ a: undefined, b: undefined });
 });
 
-test("dieselbe Version zweimal ist kein Vergleich: b fällt weg", () => {
+test("the same version twice is no comparison: b is dropped", () => {
   expect(parseCompareSearch({ a: 3, b: 3 })).toStrictEqual({ a: 3, b: undefined });
   expect(parseCompareSearch({ a: "3", b: 3 })).toStrictEqual({ a: 3, b: undefined });
-  // Zwei ungültige Werte sind nicht „gleich“, nur beide leer.
+  // Two invalid values are not "equal", just both empty.
   expect(parseCompareSearch({ a: "x", b: "x" })).toStrictEqual({ a: undefined, b: undefined });
 });
 
-test("zwei gewählte Versionen: die ältere links, die neuere rechts, in jeder Reihenfolge des Wählens", () => {
+test("two picked versions: the older on the left, the newer on the right, in any picking order", () => {
   expect(compareSearch(3, 5)).toEqual({ a: 3, b: 5 });
   expect(compareSearch(5, 3)).toEqual({ a: 3, b: 5 });
 });

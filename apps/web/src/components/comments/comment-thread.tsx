@@ -23,7 +23,7 @@ import { formatDateTime } from "@/lib/format";
 import { useFocusReturn } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
-/** Wer wann erledigt hat und in welcher Version es behoben ist. */
+/** Who resolved it when, and in which version it is fixed. */
 function ResolvedInfo({ asset, root, shown }: { asset: Asset; root: Comment; shown: number }) {
   const { t, i18n } = useTranslation();
   return (
@@ -50,15 +50,14 @@ function ResolvedInfo({ asset, root, shown }: { asset: Asset; root: Comment; sho
 }
 
 /**
- * Ein Thread: der Wurzelkommentar mit seinen Antworten. Ein offener lässt sich beantworten und erledigen
- * (gibt es spätere Versionen, wahlweise mit der, die ihn behebt), ein erledigter wieder öffnen; erledigt oder
- * geöffnet wandert der Thread in die andere Liste, `onMoved` meldet das (der Fokus braucht dann ein neues Ziel).
- * Angefangene Antworten und Änderungen überstehen den Umzug (`drafts.tsx`). Hat der Thread einen Ort (F-53), steht über
- * dem Kommentar seine Kopfzeile (Nummer, Ort) und rechts der Ausschnitt der Stelle; er und sein Marker im Viewer
- * heben einander hervor, wenn der Zeiger oder der Fokus auf einem von beiden liegt, und ein Klick auf den Marker holt
- * den Fokus hierher. Antworten, Erledigen und Wieder öffnen gibt es ab der Rolle Kommentator; Ändern und Löschen regelt
- * `mayChange` (eigene ab Kommentator, fremde der Projekt-Admin). `targeted`: Die Seite springt zu diesem Thread (Link
- * mit `?thread=`); er kommt ins Bild, bekommt den Fokus und bleibt hervorgehoben.
+ * A thread: the root comment with its replies. An open one can be replied to and resolved (if there are later
+ * versions, optionally with the one that fixes it), a resolved one reopened; when resolved or reopened the thread moves
+ * to the other list, which `onMoved` reports (focus then needs a new target). Replies and edits in progress survive the
+ * move (`drafts.tsx`). If the thread has a location (F-53), its header (number, location) sits above the comment and the
+ * excerpt of the spot on the right; it and its marker in the viewer highlight each other when pointer or focus is on
+ * either, and a click on the marker brings focus here. Reply, resolve and reopen require the commenter role; editing
+ * and deleting are governed by `mayChange` (own from commenter, others' by the project admin). `targeted`: the page
+ * jumps to this thread (link with `?thread=`); it scrolls into view, receives focus and stays highlighted.
  */
 export function CommentThread({
   asset,
@@ -72,7 +71,7 @@ export function CommentThread({
   asset: Asset;
   thread: Thread;
   versions: readonly Version[];
-  /** Nummer der angezeigten Version. */
+  /** Number of the displayed version. */
   shown: number;
   me: User | null | undefined;
   targeted?: boolean;
@@ -81,11 +80,11 @@ export function CommentThread({
   const { t } = useTranslation();
   const { root, replies } = thread;
   const resolved = root.state === "resolved";
-  // Spätere Kandidaten eines Sets sind keine Fassungen, die etwas beheben: Dort gibt es nichts zu wählen.
+  // Later candidates of a set are not revisions that fix something: there is nothing to choose there.
   const fixes = asset.kind === "candidate_set" ? [] : fixingVersions(versions, root.version);
   const drafts = useCommentDrafts();
   const replyKey = replyDraft(root.id);
-  // Neu aufgebaut (der Thread wechselte die Liste) ist eine angefangene Antwort noch offen.
+  // When rebuilt (the thread switched lists), a reply in progress is still open.
   const [replying, setReplying] = useState(() => drafts.has(replyKey));
   const closeReply = () => {
     drafts.delete(replyKey);
@@ -109,13 +108,13 @@ export function CommentThread({
   const selected = selection?.id === root.id;
   const active = selected || pins?.hovered === root.id;
   const item = useRef<HTMLLIElement>(null);
-  // Ein Klick auf den Marker (oder `select` mit `thread`) holt den Fokus hierher und zeigt den Thread.
+  // A click on the marker (or `select` with `thread`) brings focus here and shows the thread.
   useEffect(() => {
     if (selection?.id !== root.id || selection.focus !== "thread") return;
     item.current?.scrollIntoView?.({ block: "nearest" });
     item.current?.focus({ preventScroll: true });
   }, [selection, root.id]);
-  // Der Sprung aus der Adresse: einmal beim Erscheinen (bzw. wenn der Thread zum Ziel wird).
+  // The jump from the URL: once on appearance (or when the thread becomes the target).
   useEffect(() => {
     if (!targeted) return;
     item.current?.scrollIntoView?.({ block: "start" });
@@ -146,7 +145,7 @@ export function CommentThread({
         (pin || targeted) && "outline-none focus-visible:ring-3 focus-visible:ring-ring",
         (active || targeted) && "border-signal ring-1 ring-signal",
       )}
-      // Nur verortete Threads sind mit einem Marker verknüpft; die ohne Ort bleiben, wie sie waren.
+      // Only located threads are linked to a marker; those without a location stay as they were.
       {...(pins &&
         pin && {
           tabIndex: -1,
@@ -269,7 +268,7 @@ export function CommentThread({
                 disabled={resolve.isPending}
                 onClick={() => {
                   resolve.reset();
-                  // Ohne spätere Version gibt es nichts zu wählen: ein Tipp genügt.
+                  // Without a later version there is nothing to choose: one click is enough.
                   if (fixes.length === 0) resolve.mutate(undefined);
                   else setResolving(true);
                 }}

@@ -1,58 +1,57 @@
-// Der Durchgang (ADR 0025, Abschnitt 4, #352): die neuen Assets eines Projekts nacheinander, mit Urteilen per Tastatur. Hier
-// steht, was sich ohne React prüfen lässt: Adresse, Reihenfolge, Stelle, das nächste Asset ohne Urteil und die Urteile des
-// Durchgangs. Die Darstellung steht unter `components/pass/`.
+// The pass (ADR 0025, section 4): a project's new assets one after another, with verdicts by keyboard. What can be tested
+// without React lives here: URL, order, position, the next asset without a verdict and the pass's verdicts. The
+// rendering lives in `components/pass/`.
 //
-// Der Durchgang arbeitet auf einem Abzug der neuen Einträge, der beim Öffnen entsteht: Reihenfolge und „3 von 8“ bleiben
-// stehen, auch wenn beurteilte Einträge die Liste des Servers verlassen. Neu laden (mit `?at=`) nimmt einen neuen Abzug.
+// The pass works on a snapshot of the new entries taken when it opens: order and "3 of 8" stay put even when judged
+// entries leave the server's list. Reloading (with `?at=`) takes a new snapshot.
 import { ASSET_TYPES, type AssetType } from "@kiste/core";
 import type { TFunction } from "i18next";
 import { type CastEntry, castGroups } from "@/lib/cast";
 import type { HeldAction } from "@/lib/held-actions";
 
 /**
- * Zeiten des Durchgangs. `verdictKeyDelayMs`: So lange nach dem Erscheinen eines Assets gelten seine Urteilstasten (Enter, `X`,
- * `C`) noch nicht; zwei schnelle Enter beurteilten sonst das nächste Asset ungesehen (ADR 0025, Nachtrag). `markDrawMs`: So
- * lange steht ein Urteil mit Fettstift-Zeichen noch auf seinem Asset, während das Zeichen gezogen wird (0,4 s, `index.css`),
- * dann schaltet der Durchgang weiter, und das Zeichen ist mit dem Asset weg; über dem nächsten stünde es wie dessen Urteil
- * (#419). Veränderlich nur für Tests, die ohne Wartezeit urteilen.
+ * Timings of the pass. `verdictKeyDelayMs`: for this long after an asset appears its verdict keys (Enter, `X`, `C`) do
+ * not work yet; otherwise two quick Enters would judge the next asset unseen (ADR 0025, addendum). `markDrawMs`: for
+ * this long a verdict with a marker stroke stays on its asset while the stroke is drawn (0.4 s, `index.css`), then the
+ * pass moves on and the stroke leaves with the asset; above the next one it would look like that asset's verdict.
+ * Mutable only for tests that judge without waiting.
  */
 export const PASS_TIMING = { verdictKeyDelayMs: 300, markDrawMs: 400 };
 
 export type PassSearch = {
-  /** Nur dieser Typ (wie der Filter der Liste). */
+  /** Only this type (like the list's filter). */
   type?: AssetType;
-  /** Slug des Assets, an dem der Durchgang steht. */
+  /** Slug of the asset the pass is at. */
   at?: string;
 };
 
-/** Text aus der Adresse; Zahlen auch, weil der Router `?at=2024` als Zahl liest. */
+/** Text from the URL; numbers too, because the router reads `?at=2024` as a number. */
 function text(value: unknown) {
   const s = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
   return s || undefined;
 }
 
-/** Adresse des Durchgangs; Unbekanntes fällt weg. Jeder Schlüssel steht im Ergebnis (siehe `parseCastSearch`). */
+/** The pass's URL; unknown values are dropped. Every key is present in the result (see `parseCastSearch`). */
 export function parsePassSearch(raw: Record<string, unknown>): PassSearch {
   return { type: ASSET_TYPES.find((type) => type === raw.type), at: text(raw.at) };
 }
 
 /**
- * Die Reihenfolge wie in der Liste „Neu“ der Projektseite: Gruppen nach Typ, alphabetisch nach ihrem angezeigten Namen
- * (`label`), darin die Reihenfolge des Servers.
+ * The order as in the project page's "New" list: groups by type, alphabetical by their displayed name (`label`), within
+ * them the server's order.
  */
 export const passOrder = (entries: readonly CastEntry[], label: (type: string) => string) =>
   castGroups(entries, "new", label).flatMap((group) => group.entries);
 
-/** Die Stelle zu `?at=`: das Asset mit diesem Slug, sonst (unbekannt oder nicht mehr neu) das erste. */
+/** The position for `?at=`: the asset with this slug, otherwise (unknown or no longer new) the first. */
 export function startIndex(entries: readonly CastEntry[], at: string | undefined): number {
   const index = entries.findIndex((entry) => entry.slug === at);
   return index < 0 ? 0 : index;
 }
 
 /**
- * Ein Urteil im Durchgang: `confirmed` (Passt), `repicked` (Nehmen, mit `number`), `none` (Keiner passt) oder `commented`.
- * Die drei ersten gehen über den Rückhalt-Speicher (`actionId`), und `state` folgt dem der Aktion; ein Kommentar ist sofort
- * angekommen.
+ * A verdict in the pass: `confirmed` (Fits), `repicked` (Take, with `number`), `none` (None fits) or `commented`. The
+ * first three go through the hold store (`actionId`), and `state` follows the action's; a comment has arrived right away.
  */
 export type PassMark = {
   verdict: "confirmed" | "repicked" | "none" | "commented";
@@ -63,15 +62,15 @@ export type PassMark = {
 
 export type PassMarks = ReadonlyMap<string, PassMark>;
 
-/** Der Satz zu einem Urteil des Durchgangs („Gewählt: #2“). */
+/** The sentence for a verdict of the pass ("Picked: #2"). */
 export const markLabel = (t: TFunction, mark: PassMark) =>
   t(`pass.verdict.${mark.verdict}`, { number: mark.number });
 
-/** Hat das Asset ein Urteil? Ein gescheitertes zählt nicht (der Hinweis bietet „Erneut versuchen“). */
+/** Does the asset have a verdict? A failed one does not count (the notice offers "Try again"). */
 export const isJudged = (mark: PassMark | undefined) =>
   mark !== undefined && mark.state !== "failed";
 
-/** Das Urteil zu einer eben zurückgehaltenen Aktion (`useVerdicts`). */
+/** The verdict for an action just held (`useVerdicts`). */
 export function markOf(action: Pick<HeldAction, "id" | "kind" | "number" | "state">): PassMark {
   const verdict =
     action.kind === "take"
@@ -88,9 +87,9 @@ export function markOf(action: Pick<HeldAction, "id" | "kind" | "number" | "stat
 }
 
 /**
- * Gleicht die Urteile mit dem Rückhalt-Speicher ab: Sie folgen dem Zustand ihrer Aktion. Fehlt die Aktion, war sie zuletzt
- * wartend (Rückgängig) oder gescheitert (der Hinweis ist geschlossen), ist das Urteil weg; eine angekommene verschwindet
- * nach ihrem Hinweis, das Urteil bleibt. Ohne Änderung kommt dieselbe Map zurück.
+ * Syncs the verdicts with the hold store: they follow the state of their action. If the action is missing and was last
+ * waiting (Undo) or failed (the notice is closed), the verdict is gone; an arrived one disappears after its notice, the
+ * verdict stays. Without a change the same map comes back.
  */
 export function reconcileMarks(marks: PassMarks, actions: readonly HeldAction[]): PassMarks {
   let next: Map<string, PassMark> | undefined;
@@ -108,8 +107,8 @@ export function reconcileMarks(marks: PassMarks, actions: readonly HeldAction[])
 }
 
 /**
- * Das nächste Asset ohne Urteil nach `from`, danach von vorn; `undefined`, wenn alle ein Urteil haben (dann folgt die
- * Zusammenfassung).
+ * The next asset without a verdict after `from`, then from the start; `undefined` if all have a verdict (then the summary
+ * follows).
  */
 export function nextOpen(
   entries: readonly CastEntry[],
@@ -125,8 +124,8 @@ export function nextOpen(
 }
 
 /**
- * Was Enter tut: „Passt“ ohne gewählten Kandidaten, mit der Wahl des Laufs der aktuellen Version oder ohne Lauf; mit einem
- * anderen Kandidaten, den man nehmen kann (`takeable`, siehe `canTake`), „#n nehmen“.
+ * What Enter does: "Fits" without a chosen candidate, with the pick of the current version's run, or without a run; with
+ * another candidate that can be taken (`takeable`, see `canTake`), "Take #n".
  */
 export function enterChoice(
   entry: CastEntry,
@@ -141,8 +140,8 @@ export function enterChoice(
 }
 
 /**
- * Am Ende: wie viele Urteile welcher Art, was davon an den Agenten geht (alles außer „bestätigt“), in der Reihenfolge, und
- * wie viele Assets ohne Urteil blieben (`unjudged`).
+ * At the end: how many verdicts of which kind, what of it goes to the agent (everything except "confirmed"), in order, and
+ * how many assets were left without a verdict (`unjudged`).
  */
 export function passSummary(entries: readonly CastEntry[], marks: PassMarks) {
   const counts = { confirmed: 0, repicked: 0, none: 0, commented: 0 };
@@ -160,15 +159,15 @@ export function passSummary(entries: readonly CastEntry[], marks: PassMarks) {
   return { counts, toAgent, judged: entries.length - unjudged, unjudged };
 }
 
-/** Der Ton eines Assets im Fortschritt: sein Urteil, ohne Urteil (oder gescheitert) `open`. */
+/** An asset's tone in the progress: its verdict; without a verdict (or failed) `open`. */
 export type ProgressTone = PassMark["verdict"] | "open";
 
 export const progressTone = (mark: PassMark | undefined): ProgressTone =>
   mark && isJudged(mark) ? mark.verdict : "open";
 
 /**
- * Der Zähler unter dem Fortschritt („27 bestätigt · 1 umgewählt · 4 verworfen · 8 kommentiert · 240 offen“): die Urteile
- * in dieser Reihenfolge, nur mit Zahl über 0, „offen“ immer.
+ * The counter below the progress ("27 confirmed · 1 repicked · 4 rejected · 8 commented · 240 open"): the verdicts in
+ * this order, only with a count above 0, "open" always.
  */
 export function progressTally(
   entries: readonly CastEntry[],
@@ -184,8 +183,8 @@ export function progressTally(
 }
 
 /**
- * Das Fettstift-Zeichen eines Urteils auf der Bühne (ADR 0029, Abschnitt 5): „Passt“ und „Nehmen“ der Ring, „Keiner
- * passt“ das Kreuz; ein Kommentar, ein gescheitertes Urteil und keins tragen keins.
+ * A verdict's marker stroke on the stage (ADR 0029, section 5): the ring for "Fits" and "Take", the cross for "None
+ * fits"; a comment, a failed verdict and none carry none.
  */
 export function verdictMarkKind(mark: PassMark | undefined): "ring" | "cross" | undefined {
   if (!mark || !isJudged(mark)) return undefined;

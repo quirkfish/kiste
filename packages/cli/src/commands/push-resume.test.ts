@@ -1,6 +1,6 @@
-// `push` setzt den Upload großer Dateien über mehrere Läufe fort: Die Adresse des tus-Uploads steht in der Zustandsdatei
-// (`state.ts`), solange die Datei unverändert ist. Der tus-Server ist eine Attrappe im Speicher, die Datei eine
-// Sparse-Datei knapp über 50 MB (das Anlegen kostet nichts, gelesen werden Nullen).
+// `push` resumes the upload of large files across several runs: the URL of the tus upload is in the state file
+// (`state.ts`) as long as the file is unchanged. The tus server is an in-memory fake, the file a sparse file just over
+// 50 MB (creating it costs nothing, reading it yields zeros).
 import { existsSync, readFileSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DIRECT_UPLOAD_LIMIT } from "@kiste/api";
@@ -23,11 +23,11 @@ import {
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
 const MIB = 1024 * 1024;
-/** Knapp über der Grenze: tus, in 8-MiB-Abschnitten (sechs ganze und ein Rest). */
+/** Just over the limit: tus, in 8 MiB chunks (six whole ones and a remainder). */
 const BIG = DIRECT_UPLOAD_LIMIT + 1;
 const CHUNK = 8 * MIB;
 
-/** Ein tus-Server im Speicher (`tusRoutes`), dazu das Asset `space/anker` mit dem Anlegen einer Version. */
+/** An in-memory tus server (`tusRoutes`), plus the asset `space/anchor` with version creation. */
 function tusServer() {
   const { routes, uploads, hooks } = tusRoutes();
   const server = recordingFetch({
@@ -38,8 +38,8 @@ function tusServer() {
   return { ...server, uploads, hooks };
 }
 
-/** Eine Sparse-Datei der Größe `size`. */
-function bigFile(dir: string, name = "schiff.bin", size = BIG) {
+/** A sparse file of size `size`. */
+function bigFile(dir: string, name = "ship.bin", size = BIG) {
   const path = join(dir, name);
   writeFileSync(path, "");
   truncateSync(path, size);
@@ -53,16 +53,16 @@ const patchOffsets = (requests: Recorded[], from = 0) =>
     .filter((r) => r.method === "PATCH")
     .map((r) => Number(r.headers.get("upload-offset")));
 
-// Jeder Lauf schiebt rund 50 MB durch die Attrappe, etliche Läufe je Test; 60 s statt der 5 s von Vitest, weil der
-// CI-Runner (NAS) langsam ist.
-describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_000 }, () => {
-  /** Ein erster Lauf, der nach dem zweiten Abschnitt mit Strg+C endet (der Server hat 16 MiB). */
+// Every run pushes about 50 MB through the fake, several runs per test; 60 s instead of Vitest's 5 s, because the CI
+// runner is slow.
+describe("push: resuming large files across several runs", { timeout: 60_000 }, () => {
+  /** A first run that ends with Ctrl+C after the second chunk (the server has 16 MiB). */
   async function interrupted(server: ReturnType<typeof tusServer>, dir: string, file: string) {
     const controller = new AbortController();
     server.hooks.onPatch = (n) => {
       if (n === 2) controller.abort();
     };
-    const result = await kiste(["push", file, "--asset", "space/anker"], {
+    const result = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env,
       fetch: server.fetch,
@@ -72,7 +72,7 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     return result;
   }
 
-  test("nach Strg+C setzt der nächste Lauf beim Stand des Servers fort statt von vorn", async () => {
+  test("after Ctrl+C the next run continues at the server's offset instead of from the beginning", async () => {
     const dir = tempDir();
     const file = bigFile(dir);
     const server = tusServer();
@@ -94,20 +94,20 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
         },
       ],
     });
-    // Das Token steht nirgends in der Datei.
+    // The token is nowhere in the file.
     expect(readFileSync(first.stateFile ?? "", "utf8")).not.toContain(TOKEN);
     expect(server.uploads.get("u1")?.offset).toBe(2 * CHUNK);
     const before = server.requests.length;
 
-    const second = await kiste(["push", file, "--asset", "space/anker"], {
+    const second = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env,
       fetch: server.fetch,
     });
     expect(second.code).toBe(0);
-    expect(second.stderr).toContain("Resuming the earlier upload of schiff.bin");
+    expect(second.stderr).toContain("Resuming the earlier upload of ship.bin");
     expect(second.stdout).toContain("as version 3");
-    // Kein neuer Upload, kein Byte vor 16 MiB noch einmal: HEAD, dann die übrigen Abschnitte ab Offset 16 MiB.
+    // No new upload, no byte before 16 MiB again: HEAD, then the remaining chunks from offset 16 MiB.
     const methods = uploadRequests(server.requests, before).map((r) => r.method);
     expect(methods).not.toContain("POST");
     expect(methods[0]).toBe("HEAD");
@@ -120,11 +120,11 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     ]);
     expect(server.uploads.get("u1")?.offset).toBe(BIG);
     expect(server.uploads.size).toBe(1);
-    // Fertig: nichts bleibt zurück.
+    // Done: nothing is left behind.
     expect(existsSync(second.stateFile ?? "")).toBe(false);
   });
 
-  test("ohne Antwort des Servers (Ausfall länger als das Wiederholen) bleibt der Stand, ein neuer Lauf setzt fort", async () => {
+  test("without an answer from the server (an outage longer than the retries) the state stays, a new run resumes", async () => {
     const dir = tempDir();
     const file = bigFile(dir);
     const server = tusServer();
@@ -132,7 +132,7 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
       if (n === 3) server.hooks.down = true;
     };
     const failed = await withFakeTime(() =>
-      kiste(["push", file, "--asset", "space/anker", "--json"], { dir, env, fetch: server.fetch }),
+      kiste(["push", file, "--asset", "space/anchor", "--json"], { dir, env, fetch: server.fetch }),
     );
     expect(failed.code).toBe(1);
     expect(JSON.parse(failed.stdout).error.code).toBe("network");
@@ -141,7 +141,7 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
 
     server.hooks.down = false;
     const before = server.requests.length;
-    const again = await kiste(["push", file, "--asset", "space/anker"], {
+    const again = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env,
       fetch: server.fetch,
@@ -151,13 +151,13 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     expect(uploadRequests(server.requests, before).map((r) => r.method)).not.toContain("POST");
   });
 
-  describe("eine veränderte Datei beginnt von vorn", () => {
+  describe("a changed file starts from the beginning", () => {
     test.each([
       [
-        "andere Änderungszeit",
+        "different modification time",
         (file: string) => utimesSync(file, new Date(), new Date(Date.now() + 60_000)),
       ],
-      ["andere Größe", (file: string) => truncateSync(file, BIG + MIB)],
+      ["different size", (file: string) => truncateSync(file, BIG + MIB)],
     ])("%s", async (_, change) => {
       const dir = tempDir();
       const file = bigFile(dir);
@@ -166,14 +166,14 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
       change(file);
       const before = server.requests.length;
 
-      const result = await kiste(["push", file, "--asset", "space/anker"], {
+      const result = await kiste(["push", file, "--asset", "space/anchor"], {
         dir,
         env,
         fetch: server.fetch,
       });
       expect(result.code).toBe(0);
       expect(result.stderr).not.toContain("Resuming");
-      // Ein neuer Upload, ab Offset 0; der alte bleibt auf dem Server liegen (er verfällt dort).
+      // A new upload, from offset 0; the old one stays on the server (it expires there).
       const methods = uploadRequests(server.requests, before).map((r) => r.method);
       expect(methods[0]).toBe("POST");
       expect(methods).not.toContain("HEAD");
@@ -183,14 +183,14 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     });
   });
 
-  test("ein anderer Server kennt den Stand nicht", async () => {
+  test("another server does not know the state", async () => {
     const dir = tempDir();
     const file = bigFile(dir);
     const server = tusServer();
     expect((await interrupted(server, dir, file)).code).toBe(1);
     const before = server.requests.length;
-    // Dieselbe Attrappe unter einer anderen Adresse (die URLs der Anfragen sind dort andere).
-    const result = await kiste(["push", file, "--asset", "space/anker"], {
+    // The same fake under another URL (the request URLs differ there).
+    const result = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env: { KISTE_SERVER: "http://anders.test:3000", KISTE_TOKEN: TOKEN },
       fetch: server.fetch,
@@ -199,7 +199,7 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     expect(uploadRequests(server.requests, before)[0]?.method).toBe("POST");
   });
 
-  test("vergisst der Server die Adresse (404), beginnt ein neuer Upload und der Stand zeigt auf ihn", async () => {
+  test("if the server forgot the URL (404), a new upload starts and the state points to it", async () => {
     const dir = tempDir();
     const file = bigFile(dir);
     const server = tusServer();
@@ -207,7 +207,7 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     server.uploads.clear();
     const before = server.requests.length;
 
-    const result = await kiste(["push", file, "--asset", "space/anker"], {
+    const result = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env,
       fetch: server.fetch,
@@ -223,27 +223,27 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     expect(existsSync(result.stateFile ?? "")).toBe(false);
   });
 
-  test("lehnt der Server die Adresse ab (403), scheitert der Lauf, vergisst den Stand, und der nächste beginnt von vorn", async () => {
+  test("if the server rejects the URL (403), the run fails, forgets the state, and the next one starts from the beginning", async () => {
     const dir = tempDir();
     const file = bigFile(dir);
     const server = tusServer();
     expect((await interrupted(server, dir, file)).code).toBe(1);
     server.hooks.headStatus = 403;
 
-    const rejected = await kiste(["push", file, "--asset", "space/anker"], {
+    const rejected = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env,
       fetch: server.fetch,
     });
     expect(rejected.code).toBe(1);
     expect(rejected.stderr).toContain(
-      "Not allowed (HTTP 403): Nein. The earlier upload of schiff.bin could not be continued; the next run starts it from the beginning.",
+      "Not allowed (HTTP 403): No. The earlier upload of ship.bin could not be continued; the next run starts it from the beginning.",
     );
     expect(existsSync(rejected.stateFile ?? "")).toBe(false);
 
     server.hooks.headStatus = undefined;
     const before = server.requests.length;
-    const fresh = await kiste(["push", file, "--asset", "space/anker"], {
+    const fresh = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env,
       fetch: server.fetch,
@@ -254,17 +254,17 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
     expect(patchOffsets(server.requests, before)[0]).toBe(0);
   });
 
-  test("auch eine große Rendition setzt fort, getrennt von der Hauptdatei", async () => {
+  test("a large rendition resumes too, separately from the main file", async () => {
     const dir = tempDir();
     const main = join(dir, "modell.blend");
     writeFileSync(main, "BLENDER");
-    const preview = bigFile(dir, "vorschau.glb");
+    const preview = bigFile(dir, "preview.glb");
     const server = tusServer();
     const controller = new AbortController();
     server.hooks.onPatch = (n) => {
       if (n === 2) controller.abort();
     };
-    const argv = ["push", main, "--asset", "space/anker", "--rendition", `preview-glb=${preview}`];
+    const argv = ["push", main, "--asset", "space/anchor", "--rendition", `preview-glb=${preview}`];
     const first = await kiste(argv, { dir, env, fetch: server.fetch, signal: controller.signal });
     expect(first.code).toBe(1);
     expect(JSON.parse(readFileSync(first.stateFile ?? "", "utf8")).uploads).toMatchObject([
@@ -275,32 +275,32 @@ describe("push: große Dateien über mehrere Läufe fortsetzen", { timeout: 60_0
 
     const second = await kiste(argv, { dir, env, fetch: server.fetch });
     expect(second.code).toBe(0);
-    expect(second.stderr).toContain("Resuming the earlier upload of vorschau.glb");
+    expect(second.stderr).toContain("Resuming the earlier upload of preview.glb");
     expect(patchOffsets(server.requests, before)[0]).toBe(2 * CHUNK);
     expect(existsSync(second.stateFile ?? "")).toBe(false);
   });
 
-  test("eine Datei bis 50 MB geht in einem PUT: kein Stand, keine Datei", async () => {
+  test("a file up to 50 MB goes in one PUT: no state, no file", async () => {
     const dir = tempDir();
-    const small = join(dir, "klein.bin");
-    writeFileSync(small, "klein");
+    const small = join(dir, "small.bin");
+    writeFileSync(small, "small");
     const { fetch, requests } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () => json(ASSET),
       [`PUT ${API}/blobs`]: () =>
         json({ sha256: TUS_BLOB_SHA, size: 5, mime: "application/octet-stream" }, 201),
       [`POST ${API}/assets/a1/versions`]: () => json({ ...VERSION, number: 3 }, 201),
     });
-    const result = await kiste(["push", small, "--asset", "space/anker"], { dir, env, fetch });
+    const result = await kiste(["push", small, "--asset", "space/anchor"], { dir, env, fetch });
     expect(result.code).toBe(0);
     expect(requests.some((r) => r.path.startsWith(`${API}/uploads`))).toBe(false);
     expect(existsSync(result.stateFile ?? "")).toBe(false);
   });
 
-  test("ohne Zuhause (kein Ort für die Datei) läuft der Upload trotzdem", async () => {
+  test("without a home (no place for the file) the upload still runs", async () => {
     const dir = tempDir();
     const file = bigFile(dir);
     const server = tusServer();
-    const result = await kiste(["push", file, "--asset", "space/anker"], {
+    const result = await kiste(["push", file, "--asset", "space/anchor"], {
       dir,
       env,
       homedir: undefined,

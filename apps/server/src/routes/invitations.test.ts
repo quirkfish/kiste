@@ -1,5 +1,5 @@
-// Einladungen über HTTP (F-71, ADR 0017): Admin-Routen, öffentliche Routen `lookup` und `redeem`, ein Body für alle
-// ungültigen Zustände, kein Handle-Orakel, Origin-Prüfung, Token nie im Log und nie in einer anderen Antwort.
+// Invitations over HTTP (F-71, ADR 0017): admin routes, public routes `lookup` and `redeem`, one body for all invalid
+// states, no handle oracle, origin check, token never in the log and never in another response.
 import { createHash } from "node:crypto";
 import { Writable } from "node:stream";
 import { newId } from "@kiste/core";
@@ -7,7 +7,7 @@ import { pino } from "pino";
 import { describe, expect, test } from "vitest";
 import { TEST_PUBLIC_URL, testApp } from "../testing.ts";
 
-const PASSWORD = "ein-langes-passwort-123";
+const PASSWORD = "a-long-password-123";
 const FOREIGN = "https://boese.example";
 const DAY = 24 * 60 * 60 * 1000;
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -16,9 +16,9 @@ type PublicOptions = { cookie?: string; origin?: string | null };
 
 function setUp(options: Parameters<typeof testApp>[0] = {}) {
   const t = testApp(options);
-  const admin = t.user("rainer", { isAdmin: true });
+  const admin = t.user("robin", { isAdmin: true });
 
-  /** Request ohne Anmeldung, wie ein Browser ohne Session (Origin nur auf Wunsch). */
+  /** Request without sign-in, like a browser without a session (origin only on request). */
   async function pub(path: string, body: unknown, opts: PublicOptions = {}) {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (opts.cookie) headers.Cookie = opts.cookie;
@@ -31,7 +31,7 @@ function setUp(options: Parameters<typeof testApp>[0] = {}) {
     const text = await res.text();
     return {
       status: res.status,
-      // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+      // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
       body: (text ? JSON.parse(text) : undefined) as any,
       text,
       setCookie: res.headers.get("set-cookie") ?? "",
@@ -46,7 +46,7 @@ function setUp(options: Parameters<typeof testApp>[0] = {}) {
       { token, password: PASSWORD, handle: "anna", name: "Anna", ...body },
       opts,
     );
-  /** Stellt mit der Admin-Session eine Einladung aus und liefert die Antwort (mit `token` und `url`). */
+  /** Issues an invitation with the admin session and returns the response (with `token` and `url`). */
   async function invite(body: Record<string, unknown> = {}) {
     const res = await admin.request("POST", "/invitations", body);
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -66,7 +66,7 @@ function setUp(options: Parameters<typeof testApp>[0] = {}) {
   return { ...t, admin, pub, lookup, redeem, invite, linkRow, count, userByHandle };
 }
 
-/** Eine Einladung direkt in der Datenbank, für Zustände ohne Route (abgelaufen, vor dem Setup). */
+/** An invitation directly in the database, for states without a route (expired, before setup). */
 function insertLink(
   db: ReturnType<typeof testApp>["db"],
   token: string,
@@ -88,23 +88,23 @@ function insertLink(
   return id;
 }
 
-describe("Ausstellen und Verwalten", () => {
-  test("Admin-Session: 201 mit Token, Link aus KISTE_PUBLIC_URL und Standardlaufzeit 7 Tage", async () => {
+describe("issuing and managing", () => {
+  test("admin session: 201 with token, link from KISTE_PUBLIC_URL and default lifetime 7 days", async () => {
     const t = setUp();
     const before = Date.now();
-    const created = await t.invite({ note: "für Anna" });
+    const created = await t.invite({ note: "for Anna" });
     expect(created.token).toMatch(/^inv_[A-Za-z0-9_-]{43}$/);
     expect(created.url).toBe(`${TEST_PUBLIC_URL}/einladung#t=${created.token}`);
     const expires = new Date(created.expiresAt).getTime();
     expect(expires).toBeGreaterThanOrEqual(before + 7 * DAY);
     expect(expires).toBeLessThan(before + 7 * DAY + 60_000);
-    expect(created).toMatchObject({ status: "pending", note: "für Anna", usedBy: null });
+    expect(created).toMatchObject({ status: "pending", note: "for Anna", usedBy: null });
     expect(t.linkRow(created.id).created_by).toBe(t.admin.id);
   });
 
-  test("Nicht-Admins 403 admin_required, API-Tokens 403 token_not_allowed, das Admin-Token geht", async () => {
+  test("non-admins 403 admin_required, API tokens 403 token_not_allowed, the admin token works", async () => {
     const t = setUp();
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     const created = await t.invite();
     const viewer = t.user("vera", { projects: { [project.slug]: "viewer" } });
     const projectAdmin = t.user("paula", { projects: { [project.slug]: "project_admin" } });
@@ -136,9 +136,9 @@ describe("Ausstellen und Verwalten", () => {
     expect((await t.api("POST", `/invitations/${byToken.body.id}/revoke`)).status).toBe(200);
   });
 
-  test("400 für isAdmin, handle, eine andere Laufzeit, eine lange Notiz, eine fremde Rolle und über 100 Projekte", async () => {
+  test("400 for isAdmin, handle, another lifetime, a long note, a foreign role and over 100 projects", async () => {
     const t = setUp();
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     for (const body of [
       { isAdmin: true },
       { handle: "anna" },
@@ -161,7 +161,7 @@ describe("Ausstellen und Verwalten", () => {
     }
   });
 
-  test("vor dem Setup: 409 setup_required und nichts angelegt; eine eingefügte Einladung löst nicht ein", async () => {
+  test("before setup: 409 setup_required and nothing created; an inserted invitation does not redeem", async () => {
     const t = testApp();
     const res = await t.api("POST", "/invitations", {});
     expect([res.status, res.body.error.code]).toEqual([409, "setup_required"]);
@@ -181,7 +181,7 @@ describe("Ausstellen und Verwalten", () => {
     );
   });
 
-  test("kein Idempotency-Key: zweimal derselbe Schlüssel ergibt zwei Einladungen und keine gespeicherte Antwort", async () => {
+  test("no Idempotency-Key: the same key twice gives two invitations and no stored response", async () => {
     const t = setUp();
     const post = () =>
       t.app.request("/api/v1/invitations", {
@@ -190,7 +190,7 @@ describe("Ausstellen und Verwalten", () => {
           Cookie: t.admin.cookie,
           Origin: TEST_PUBLIC_URL,
           "Content-Type": "application/json",
-          "Idempotency-Key": "einmal",
+          "Idempotency-Key": "once",
         },
         body: "{}",
       });
@@ -201,9 +201,9 @@ describe("Ausstellen und Verwalten", () => {
     expect(t.count("SELECT count(*) AS n FROM idempotency_keys")).toBe(0);
   });
 
-  test("Mitgliedschaften per ID und Slug, archiviert zählt; nach der Annahme beide mit Rolle", async () => {
+  test("memberships by ID and slug, archived counts; after acceptance both with a role", async () => {
     const t = setUp();
-    const a = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const a = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     const b = (await t.api("POST", "/projects", { name: "Archiv" })).body;
     await t.api("POST", `/projects/${b.id}/archive`);
     const created = await t.invite({
@@ -225,15 +225,15 @@ describe("Ausstellen und Verwalten", () => {
     }
   });
 
-  test("doppeltes und unbekanntes Projekt: 422", async () => {
+  test("duplicate and unknown project: 422", async () => {
     const t = setUp();
-    const a = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const a = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     for (const memberships of [
       [
         { project: a.id, role: "editor" },
         { project: a.slug, role: "viewer" },
       ],
-      [{ project: "gibt-es-nicht", role: "viewer" }],
+      [{ project: "does-not-exist", role: "viewer" }],
     ]) {
       const res = await t.admin.request("POST", "/invitations", { memberships });
       expect([res.status, res.body.error.code]).toEqual([422, "invalid"]);
@@ -241,9 +241,9 @@ describe("Ausstellen und Verwalten", () => {
     expect((await t.admin.request("GET", "/invitations")).body.items).toEqual([]);
   });
 
-  test("die Liste: neueste zuerst, Status in allen vier Zuständen, Aussteller, Konto, Projekte; nie Token oder Hash", async () => {
+  test("the list: newest first, status in all four states, issuer, account, projects; never token or hash", async () => {
     const t = setUp();
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     const used = await t.invite({ memberships: [{ project: project.slug, role: "commenter" }] });
     const anna = (await t.redeem(used.token)).body;
     const revoked = await t.invite();
@@ -264,10 +264,10 @@ describe("Ausstellen und Verwalten", () => {
       [used.id, "used"],
     ]);
     expect(items[3]).toMatchObject({
-      createdBy: { id: t.admin.id, handle: "rainer" },
+      createdBy: { id: t.admin.id, handle: "robin" },
       usedBy: { id: anna.id, handle: "anna", kind: "human" },
       memberships: [
-        { project: { id: project.id, slug: project.slug, name: "Space Boys" }, role: "commenter" },
+        { project: { id: project.id, slug: project.slug, name: "Moonbase" }, role: "commenter" },
       ],
     });
     expect(items[0].suggestedName).toBe("Bert");
@@ -279,7 +279,7 @@ describe("Ausstellen und Verwalten", () => {
     expect(items.every((i: object) => !("token" in i) && !("url" in i))).toBe(true);
   });
 
-  test("Widerrufen ist idempotent, ein benutzter Link bleibt benutzt, eine unbekannte ID ist 404", async () => {
+  test("revoking is idempotent, a used link stays used, an unknown ID is 404", async () => {
     const t = setUp();
     const created = await t.invite();
     const first = await t.admin.request("POST", `/invitations/${created.id}/revoke`, {});
@@ -295,13 +295,13 @@ describe("Ausstellen und Verwalten", () => {
   });
 });
 
-describe("Nachschlagen", () => {
-  test("liefert genau kind, expiresAt, suggestedName und invitedBy und verbraucht nichts", async () => {
+describe("lookup", () => {
+  test("returns exactly kind, expiresAt, suggestedName and invitedBy and uses nothing up", async () => {
     const t = setUp();
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     const created = await t.invite({
-      note: "geheime Notiz",
-      suggestedName: "Anna Beispiel",
+      note: "secret note",
+      suggestedName: "Anna Example",
       memberships: [{ project: project.id, role: "editor" }],
     });
     for (let i = 0; i < 3; i++) {
@@ -310,12 +310,12 @@ describe("Nachschlagen", () => {
       expect(res.body).toEqual({
         kind: "invite",
         expiresAt: created.expiresAt,
-        suggestedName: "Anna Beispiel",
-        invitedBy: { handle: "rainer", name: "rainer" },
+        suggestedName: "Anna Example",
+        invitedBy: { handle: "robin", name: "robin" },
       });
     }
     expect(t.linkRow(created.id).used_at).toBeNull();
-    // Ohne Namensvorschlag und mit dem Admin-Token als Aussteller.
+    // Without a name suggestion and with the admin token as issuer.
     const byToken = (await t.api("POST", "/invitations", {})).body;
     expect((await t.lookup(byToken.token)).body).toEqual({
       kind: "invite",
@@ -325,10 +325,10 @@ describe("Nachschlagen", () => {
   });
 });
 
-describe("Annahme", () => {
-  test("legt einen Menschen ohne Admin-Recht an, normalisiert den Handle und meldet an", async () => {
+describe("acceptance", () => {
+  test("creates a human without admin rights, normalizes the handle and signs in", async () => {
     const t = setUp({ publicUrl: "https://kiste.example" });
-    // Die Session-Hilfe schickt den Origin von TEST_PUBLIC_URL; hier stellt das Admin-Token aus.
+    // The session helper sends the origin of TEST_PUBLIC_URL; here the admin token issues.
     const created = (await t.api("POST", "/invitations", {})).body;
     const res = await t.redeem(created.token, { handle: " Anna ", name: "Anna" });
     expect(res.status).toBe(201);
@@ -348,14 +348,14 @@ describe("Annahme", () => {
     expect(t.linkRow(created.id)).toMatchObject({ used_by: res.body.id });
   });
 
-  test("ohne https kein Secure", async () => {
+  test("without https no Secure", async () => {
     const t = setUp();
     const res = await t.redeem((await t.invite()).token);
     expect(res.status).toBe(201);
     expect(res.setCookie).not.toContain("Secure");
   });
 
-  test("beendet die Session des Cookies und legt eine neue an", async () => {
+  test("ends the cookie's session and creates a new one", async () => {
     const t = setUp();
     const other = t.user("otto");
     const res = await t.redeem(
@@ -370,7 +370,7 @@ describe("Annahme", () => {
     expect(me.status).toBe(200);
   });
 
-  test("zwei parallele Annahmen desselben Links: 201 und 404, genau eine Session", async () => {
+  test("two parallel acceptances of the same link: 201 and 404, exactly one session", async () => {
     const t = setUp();
     const created = await t.invite();
     const sessionsBefore = t.count("SELECT count(*) AS n FROM sessions");
@@ -383,12 +383,12 @@ describe("Annahme", () => {
     expect(t.count("SELECT count(*) AS n FROM users WHERE handle IN ('anna', 'bert')")).toBe(1);
   });
 
-  test("vergebener Handle: 409, kein Benutzer, keine Session, der Link bleibt gültig", async () => {
+  test("taken handle: 409, no user, no session, the link stays valid", async () => {
     const t = setUp();
     const created = await t.invite();
     const sessionsBefore = t.count("SELECT count(*) AS n FROM sessions");
     const usersBefore = t.count("SELECT count(*) AS n FROM users");
-    const res = await t.redeem(created.token, { handle: "rainer" });
+    const res = await t.redeem(created.token, { handle: "robin" });
     expect([res.status, res.body.error.code]).toEqual([409, "handle_taken"]);
     expect(res.setCookie).toBe("");
     expect(t.linkRow(created.id).used_at).toBeNull();
@@ -397,7 +397,7 @@ describe("Annahme", () => {
     expect((await t.redeem(created.token, { handle: "anna" })).status).toBe(201);
   });
 
-  test("widerrufen oder abgelaufen zwischen Nachschlagen und Annahme: 404", async () => {
+  test("revoked or expired between lookup and acceptance: 404", async () => {
     const t = setUp();
     const revoked = await t.invite();
     expect((await t.lookup(revoked.token)).status).toBe(200);
@@ -413,10 +413,10 @@ describe("Annahme", () => {
     expect(t.linkRow(expired.id).used_at).toBeNull();
   });
 
-  test("unbekannt, benutzt, abgelaufen und widerrufen: 404 link_invalid mit identischem Body", async () => {
+  test("unknown, used, expired and revoked: 404 link_invalid with an identical body", async () => {
     const t = setUp();
     const used = await t.invite();
-    await t.redeem(used.token, { handle: "erste" });
+    await t.redeem(used.token, { handle: "first" });
     const revoked = await t.invite();
     await t.admin.request("POST", `/invitations/${revoked.id}/revoke`, {});
     const expired = "inv_abgelaufen";
@@ -430,9 +430,9 @@ describe("Annahme", () => {
     }
   });
 
-  test("kein Handle-Orakel: mit ungültigem Token immer 404, mit gültigem 409, 422 und 422 invalid", async () => {
+  test("no handle oracle: with an invalid token always 404, with a valid one 409, 422 and 422 invalid", async () => {
     const t = setUp();
-    for (const body of [{ handle: "rainer" }, { handle: "admin" }, { handle: undefined }]) {
+    for (const body of [{ handle: "robin" }, { handle: "admin" }, { handle: undefined }]) {
       const res = await t.redeem("inv_unbekannt", body);
       expect([res.status, res.body.error.code], JSON.stringify(body)).toEqual([
         404,
@@ -441,7 +441,7 @@ describe("Annahme", () => {
     }
     const { token } = await t.invite();
     for (const [body, expected] of [
-      [{ handle: "rainer" }, [409, "handle_taken"]],
+      [{ handle: "robin" }, [409, "handle_taken"]],
       [{ handle: "admin" }, [422, "handle_reserved"]],
       [{ handle: undefined }, [422, "invalid"]],
       [{ name: undefined }, [422, "invalid"]],
@@ -452,7 +452,7 @@ describe("Annahme", () => {
     expect(t.userByHandle("anna")).toBeUndefined();
   });
 
-  test("fremder Origin 403 und der Link bleibt unverbraucht; Cookie ohne Origin 403; ohne beides wird bearbeitet", async () => {
+  test("foreign origin 403 and the link stays unused; cookie without origin 403; without both it is processed", async () => {
     const t = setUp();
     const created = await t.invite();
     for (const opts of [
@@ -470,13 +470,13 @@ describe("Annahme", () => {
     expect((await t.lookup(created.token, { origin: TEST_PUBLIC_URL })).status).toBe(200);
     expect(t.linkRow(created.id).used_at).toBeNull();
     expect(t.userByHandle("anna")).toBeUndefined();
-    // curl: weder Cookie noch Origin.
+    // curl: neither cookie nor origin.
     expect((await t.lookup(created.token)).status).toBe(200);
     expect((await t.redeem(created.token)).status).toBe(201);
   });
 });
 
-test("das Token steht in keiner Logzeile und in keiner Antwort außer der des Ausstellens", async () => {
+test("the token is in no log line and in no response except the one of issuing", async () => {
   let log = "";
   const sink = new Writable({
     write(chunk, _encoding, done) {
@@ -497,16 +497,16 @@ test("das Token steht in keiner Logzeile und in keiner Antwort außer der des Au
   await keep(t.lookup(created.token));
   await keep(t.lookup(created.token, { origin: FOREIGN }));
   await keep(t.redeem(created.token, {}, { origin: FOREIGN }));
-  await keep(t.redeem(created.token, { handle: "rainer" }));
+  await keep(t.redeem(created.token, { handle: "robin" }));
   const tooLong = `${created.token}${"x".repeat(201 - created.token.length)}`;
   expect(tooLong).toHaveLength(201);
   const validation = await keep(t.lookup(tooLong));
   expect([validation.status, validation.body.error.code]).toEqual([400, "validation_failed"]);
   await keep(t.redeem(tooLong));
-  // Ein zu kurzes Passwort mit gültigem Token: auch die Details von `validation_failed` nennen es nicht.
+  // A too short password with a valid token: the details of `validation_failed` do not name it either.
   await keep(t.redeem(created.token, { password: "kurz" }));
   expect((await keep(t.redeem(created.token))).status).toBe(201);
-  await keep(t.redeem(created.token, { handle: "zweite" }));
+  await keep(t.redeem(created.token, { handle: "second" }));
   await keep(t.lookup(created.token));
   const list = await t.admin.request("GET", "/invitations");
   responses.push(JSON.stringify(list.body));

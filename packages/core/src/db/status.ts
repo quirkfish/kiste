@@ -1,5 +1,5 @@
-// Status von Versionen (F-52): Wechsel mit Akteur, Zeitpunkt und Begründung im Verlauf, dazu die offenen
-// Verwerfungen, die Agenten als Feedback lesen (#51).
+// Status of versions (F-52): changes with actor, time and reason in the history, plus the open rejections that agents
+// read as feedback.
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
@@ -18,8 +18,8 @@ import { indexAsset } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
- * Wer den Status setzt: ein Benutzer oder das Admin-Token (`userId: null`). Agenten setzen nur `AGENT_STATUSES`;
- * weitere Rechte folgen mit den Rollen (M5). `audit`: Kontext für das Audit-Log (`version.status_changed`).
+ * Who sets the status: a user or the admin token (`userId: null`). Agents set only `AGENT_STATUSES`; project roles
+ * restrict the rest. `audit`: context for the audit log (`version.status_changed`).
  */
 export type StatusActor = { userId: string | null; audit?: AuditContext };
 
@@ -27,13 +27,13 @@ export type StatusChange = {
   id: string;
   assetId: string;
   versionId: string;
-  /** Nummer der Version, deren Status sich geändert hat. */
+  /** Number of the version whose status changed. */
   version: number;
   from: VersionStatus;
   to: VersionStatus;
-  /** `null`, wenn keine Begründung angegeben wurde. */
+  /** `null` if no reason was given. */
   reason: string | null;
-  /** `null`, wenn das Admin-Token den Status gesetzt hat. */
+  /** `null` if the admin token set the status. */
   actor: UserRef | null;
   createdAt: Date;
 };
@@ -56,31 +56,31 @@ const changeSelect = (db: Conn) =>
     .from(statusChanges)
     .innerJoin(changeVersion, eq(changeVersion.id, statusChanges.versionId));
 
-/** Begründung ohne Rand; leer wird zu `null`. */
+/** Reason without surrounding whitespace; empty becomes `null`. */
 function checkReason(reason: string | undefined): string | null {
   if (reason !== undefined && reason.length > STATUS_REASON_MAX_LENGTH) {
     throw new DomainError(
       "invalid",
-      `Die Begründung ist länger als ${STATUS_REASON_MAX_LENGTH} Zeichen`,
+      `The reason is longer than ${STATUS_REASON_MAX_LENGTH} characters`,
     );
   }
   return reason?.trim() || null;
 }
 
-/** Status, die nur Menschen setzen: ein Urteil (ADR 0008, ADR 0025). */
+/** Statuses only humans set: a verdict (ADR 0008, ADR 0025). */
 const HUMAN_STATUSES: readonly VersionStatus[] = ["approved", "rejected"];
 
 /**
- * Setzt den Status der Version `number` und schreibt den Wechsel in den Verlauf. Jeder Wechsel zu einem anderen
- * Status ist erlaubt (kein Zustandsautomat); beim gleichen Status ändert sich nichts, es gibt weder einen Eintrag
- * noch Aktivität (sicheres Wiederholen). Ausnahme (#185): Eine schon verworfene Version erneut mit einer nicht leeren
- * Begründung verwerfen, die sich von der der letzten Verwerfung unterscheidet (ohne Verlaufszeile oder ohne Begründung
- * dort gilt diese als leer), ergibt `conflict` mit dem Grund `already_rejected` und der bestehenden Verwerfung in
- * `details` (`reason`, `by`, `at`); sonst ginge die zweite Begründung still verloren. Ein Wechsel zählt als Aktivität des Assets (F-43), auch bei einer Version, die nicht die
- * aktuelle ist. Agenten dürfen nur `draft` und `review` setzen, Freigeben und Verwerfen bleibt Menschen vorbehalten
- * (ADR 0008); sonst `forbidden` mit dem Grund `agent_status_forbidden`, auch wenn sich nichts ändern würde. Dasselbe
- * gilt für jeden Wechsel eines Agenten an einer Version mit `approved` oder `rejected` (ADR 0025, Nachtrag): Diese
- * Status setzen nur Menschen, und ein Agent nimmt ihr Urteil nicht zurück; sein Weg ist eine neue Version.
+ * Sets the status of version `number` and writes the change to the history. Every change to another status is allowed
+ * (no state machine); with the same status nothing changes, there is neither an entry nor activity (safe to repeat).
+ * Exception: rejecting an already rejected version again with a non-empty reason that differs from that of the last
+ * rejection (without a history row or without a reason there, it counts as empty) gives `conflict` with the reason
+ * `already_rejected` and the existing rejection in `details` (`reason`, `by`, `at`); otherwise the second reason would
+ * be lost silently. A change counts as activity of the asset (F-43), also for a version that is not the current one.
+ * Agents may only set `draft` and `review`; approving and rejecting is reserved for humans (ADR 0008); otherwise
+ * `forbidden` with the reason `agent_status_forbidden`, even if nothing would change. The same applies to every change
+ * by an agent on a version with `approved` or `rejected` (ADR 0025, addendum): only humans set these statuses, and an
+ * agent does not undo their verdict; its way forward is a new version.
  */
 export function setVersionStatus(
   db: Conn,
@@ -103,8 +103,8 @@ export function setVersionStatus(
         throw new DomainError(
           "forbidden",
           AGENT_STATUSES.includes(input.status)
-            ? "Ein Mensch hat diese Version beurteilt; ein Agent ändert ihren Status nicht. Der Weg ist eine neue Version"
-            : `Agenten setzen nur ${AGENT_STATUSES.join(" oder ")}; Freigeben und Verwerfen bleibt Menschen vorbehalten`,
+            ? "A human has judged this version; an agent does not change its status. The way forward is a new version"
+            : `Agents set only ${AGENT_STATUSES.join(" or ")}; approving and rejecting is reserved for humans`,
           "agent_status_forbidden",
         );
       }
@@ -126,7 +126,7 @@ export function setVersionStatus(
           const by = last ? userRefLookup(tx, [last.actorId])(last.actorId) : null;
           throw new DomainError(
             "conflict",
-            "Die Version ist schon verworfen, mit einer anderen Begründung",
+            "The version is already rejected, with a different reason",
             "already_rejected",
             { reason: last?.reason ?? null, by, at: last?.createdAt.toISOString() ?? null },
           );
@@ -147,14 +147,14 @@ export function setVersionStatus(
         actorId: actor.userId,
       })
       .run();
-    // Die Begründung bleibt in `status_changes`; das Protokoll verweist nur auf den Eintrag.
+    // The reason stays in `status_changes`; the audit log only refers to the entry.
     recordAudit(tx, actor.audit, () => ({
       action: "version.status_changed",
       ...versionTarget(tx, assetId, number),
       details: { number, from: version.status, to: input.status, statusChangeId },
     }));
     touchAsset(tx, assetId);
-    // Die Suche filtert über die aktuelle Version; der Index bleibt trotzdem in einem Zug mit der Änderung.
+    // The search filters via the current version; the index still stays in step with the change.
     indexAsset(tx, assetId);
     return getVersion(tx, assetId, number);
   });
@@ -173,8 +173,7 @@ function toChanges(db: Conn, rows: ChangeRow[]) {
 }
 
 /**
- * Verlauf der Statuswechsel eines Assets, älteste zuerst; mit `version` nur der einer Version (die es geben
- * muss).
+ * History of an asset's status changes, oldest first; with `version` only that of one version (which must exist).
  */
 export function listStatusChanges(
   db: Conn,
@@ -196,34 +195,33 @@ export function listStatusChanges(
 }
 
 export type OpenRejection = {
-  /** Das Asset; `ref` ist `projekt/asset`. */
+  /** The asset; `ref` is `project/asset`. */
   asset: { id: string; ref: string; name: string };
-  /** Die verworfene Version, zugleich die aktuelle des Assets. */
+  /** The rejected version, which is also the asset's current one. */
   version: number;
   versionId: string;
-  /** Wer die verworfene Version angelegt hat; `null` ohne Benutzer (Admin-Token). */
+  /** Who created the rejected version; `null` without a user (admin token). */
   creator: UserRef | null;
-  /** Begründung, Urheber und Zeit der letzten Verwerfung; leer, wenn die Version verworfen wurde, bevor es einen Verlauf gab. */
+  /** Reason, author and time of the last rejection; empty if the version was rejected before there was a history. */
   reason: string | null;
   rejectedBy: UserRef | null;
   rejectedAt: Date | null;
 };
 
 export type RejectionFilter = {
-  /** Nur Versionen, die dieser Benutzer angelegt hat. */
+  /** Only versions this user created. */
   createdBy?: string;
-  /** Nur Assets dieser Projekte (Projekt-Filter, erlaubte Projekte eines Tokens). */
+  /** Only assets of these projects (project filter, allowed projects of a token). */
   projectIds?: readonly string[];
 };
 
 const lastRejection = alias(statusChanges, "last_rejection");
 
 /**
- * Offene Verwerfungen (F-52, Feedback für Agenten): Eine Verwerfung ist offen, solange die verworfene Version die
- * aktuelle Version ihres Assets ist. Mit einer neuen Version (sie wird automatisch aktuell) oder wenn eine andere
- * Version zur aktuellen wird, ist sie erledigt; nichts davon muss gespeichert werden, die Regel folgt aus dem
- * Stand. Nur aktive normale Assets in aktiven Projekten, keine Kandidaten-Sets. Älteste Verwerfung zuerst; ohne
- * Verlauf verworfene (Altbestand) vorneweg.
+ * Open rejections (F-52, feedback for agents): a rejection is open as long as the rejected version is the current
+ * version of its asset. With a new version (it becomes current automatically) or when another version becomes current,
+ * it is resolved; none of this needs to be stored, the rule follows from the state. Only active normal assets in active
+ * projects, no candidate sets. Oldest rejection first; those rejected without history (legacy data) first of all.
  */
 export function openRejections(db: Conn, filter: RejectionFilter = {}): OpenRejection[] {
   const rows = db
@@ -242,7 +240,7 @@ export function openRejections(db: Conn, filter: RejectionFilter = {}): OpenReje
     .from(versions)
     .innerJoin(assets, eq(assets.currentVersionId, versions.id))
     .innerJoin(projects, eq(projects.id, assets.projectId))
-    // Der letzte Wechsel zu „verworfen“ je Version; bei gleicher Zeit der spätere (IDs sind zeitlich sortiert).
+    // The last change to "rejected" per version; at the same time the later one (IDs are sorted by time).
     .leftJoin(
       lastRejection,
       eq(
@@ -254,13 +252,13 @@ export function openRejections(db: Conn, filter: RejectionFilter = {}): OpenReje
     .where(
       and(
         eq(versions.status, "rejected"),
-        // Kandidaten-Sets haben keine fachlich aktuelle Version (ADR 0006); ihre Kandidaten sind keine Verwerfungen.
+        // Candidate sets have no current version in the domain sense (ADR 0006); their candidates are not rejections.
         eq(assets.kind, "asset"),
         isNull(assets.archivedAt),
         isNull(projects.archivedAt),
         filter.createdBy === undefined ? undefined : eq(versions.createdBy, filter.createdBy),
-        // `+`: Den Weg über die eigenen Versionen (`versions_created_by`) nimmt SQLite sonst nicht, sobald ein
-        // Projekt-Filter da ist, und läuft stattdessen über alle Assets des Projekts.
+        // `+`: otherwise SQLite does not take the path via the own versions (`versions_created_by`) as soon as there is
+        // a project filter, and runs over all assets of the project instead.
         filter.projectIds ? inArray(sql`+${assets.projectId}`, [...filter.projectIds]) : undefined,
       ),
     )

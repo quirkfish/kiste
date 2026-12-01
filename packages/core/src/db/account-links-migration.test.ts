@@ -1,5 +1,5 @@
-// Migration `account_links` (F-71, ADR 0017). Getestet wird der Weg eines Updates: Eine Datenbank im Stand davor bekommt
-// einen Benutzer und ein Projekt, dann öffnet `openDb` sie mit allen Migrationen.
+// Migration `account_links` (F-71, ADR 0017). Tested is the update path: a database in the state before it gets a user
+// and a project, then `openDb` opens it with all migrations.
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,8 +16,8 @@ const journal = JSON.parse(
 ) as { entries: { idx: number; tag: string; when: number }[] };
 const MIGRATION = journal.entries.find((e) => e.tag.endsWith("_account_links"))?.tag ?? "";
 
-test("ein Update legt die Tabelle leer an und lässt alle alten Zeilen stehen", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("an update creates the table empty and leaves all old rows in place", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   expect(MIGRATION).not.toBe("");
@@ -29,7 +29,7 @@ test("ein Update legt die Tabelle leer an und lässt alle alten Zeilen stehen", 
   migrate(drizzle(sqlite, { schema }), { migrationsFolder: join(root, "before") });
   const now = Date.now();
   sqlite.exec(`
-    INSERT INTO users (id, handle, name, kind, is_admin, created_at) VALUES ('u1', 'rainer', 'Rainer', 'human', 1, ${now});
+    INSERT INTO users (id, handle, name, kind, is_admin, created_at) VALUES ('u1', 'alex', 'Alex', 'human', 1, ${now});
     INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
   `);
   sqlite.close();
@@ -39,10 +39,10 @@ test("ein Update legt die Tabelle leer an und lässt alle alten Zeilen stehen", 
     const sql = db.$client;
     expect(sql.prepare("SELECT count(*) AS n FROM account_links").get()).toEqual({ n: 0 });
     expect(sql.prepare("SELECT id, handle FROM users").all()).toEqual([
-      { id: "u1", handle: "rainer" },
+      { id: "u1", handle: "alex" },
     ]);
     expect(sql.prepare("SELECT id, slug FROM projects").all()).toEqual([{ id: "p1", slug: "p" }]);
-    // Standardwerte: leere Notiz, keine Mitgliedschaften.
+    // Defaults: empty note, no memberships.
     sql
       .prepare(
         "INSERT INTO account_links (id, kind, token_sha256, expires_at, created_at) VALUES ('l1', 'invite', 'h', ?, ?)",
@@ -57,7 +57,7 @@ test("ein Update legt die Tabelle leer an und lässt alle alten Zeilen stehen", 
   }
 });
 
-test("das Journal hat aufsteigende `when`-Werte, die Migration liegt über actor_columns", () => {
+test("the journal has ascending `when` values, the migration lies above actor_columns", () => {
   const whens = journal.entries.map((e) => e.when);
   expect(whens).toEqual([...whens].sort((a, b) => a - b));
   const when = (tag: string) => journal.entries.find((e) => e.tag === tag)?.when ?? 0;

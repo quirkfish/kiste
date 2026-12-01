@@ -15,7 +15,7 @@ describe("parseRange", () => {
     ["bytes=0-1,4-5", 10, undefined],
     ["items=0-1", 10, undefined],
     ["bytes=-", 10, undefined],
-  ] as const)("%s bei %i Bytes → %j", (header, size, expected) => {
+  ] as const)("%s at %i bytes → %j", (header, size, expected) => {
     expect(parseRange(header, size)).toEqual(expected);
   });
 });

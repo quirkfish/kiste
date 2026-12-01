@@ -11,7 +11,7 @@ import { createApp } from "./app.ts";
 import { type AuthVariables, adminTokenHash, authenticate } from "./auth.ts";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "./testing.ts";
 
-const TOKEN = "geheimes-admin-token-123";
+const TOKEN = "secret-admin-token-123";
 const freshDir = () => join(mkdtempSync(join(tmpdir(), "kiste-auth-")), "data");
 const freshDb = () => openDb(freshDir());
 const storage = () => {
@@ -20,7 +20,7 @@ const storage = () => {
 };
 
 describe("adminTokenHash", () => {
-  test("erzeugt ohne Konfiguration einmalig ein Token und speichert nur den Hash", () => {
+  test("generates a token once without configuration and stores only the hash", () => {
     const db = freshDb();
     const first = adminTokenHash(db);
     const second = adminTokenHash(db);
@@ -31,7 +31,7 @@ describe("adminTokenHash", () => {
     expect(stored).not.toContain(first.generated);
   });
 
-  test("KISTE_ADMIN_TOKEN hat Vorrang", () => {
+  test("KISTE_ADMIN_TOKEN takes precedence", () => {
     const db = freshDb();
     const generated = adminTokenHash(db);
     const configured = adminTokenHash(db, TOKEN);
@@ -40,7 +40,7 @@ describe("adminTokenHash", () => {
   });
 });
 
-describe("authenticate mit Bearer-Token", () => {
+describe("authenticate with a bearer token", () => {
   const db = freshDb();
   const { hash } = adminTokenHash(db, TOKEN);
   const app = new Hono<{ Variables: AuthVariables }>()
@@ -52,23 +52,23 @@ describe("authenticate mit Bearer-Token", () => {
         isPublic: () => false,
       }),
     )
-    .get("/wer", (c) => c.json(c.get("actor")));
+    .get("/who", (c) => c.json(c.get("actor")));
 
   test.each([
-    ["ohne Header", {}],
-    ["falsches Token", { Authorization: "Bearer falsch" }],
-    ["falsches Schema", { Authorization: `Basic ${TOKEN}` }],
-  ])("%s → 401 im Fehlerformat", async (_, headers) => {
-    const res = await app.request("/wer", { headers });
+    ["without header", {}],
+    ["wrong token", { Authorization: "Bearer wrong" }],
+    ["wrong scheme", { Authorization: `Basic ${TOKEN}` }],
+  ])("%s → 401 in the error format", async (_, headers) => {
+    const res = await app.request("/who", { headers });
     expect(res.status).toBe(401);
     expect(res.headers.get("www-authenticate")).toContain("Bearer");
     expect(await res.json()).toEqual({
-      error: { code: "unauthorized", message: "Nicht angemeldet oder Token ungültig" },
+      error: { code: "unauthorized", message: "Not signed in or token invalid" },
     });
   });
 
-  test("richtiges Token setzt den Actor", async () => {
-    const res = await app.request("/wer", { headers: { Authorization: `Bearer ${TOKEN}` } });
+  test("the right token sets the actor", async () => {
+    const res = await app.request("/who", { headers: { Authorization: `Bearer ${TOKEN}` } });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       kind: "admin",
@@ -83,8 +83,8 @@ describe("authenticate mit Bearer-Token", () => {
   });
 });
 
-describe("App", () => {
-  test("Health und OpenAPI ohne Token, Rest nur mit; Token nie im Log", async () => {
+describe("app", () => {
+  test("health and OpenAPI without a token, the rest only with one; the token never in the log", async () => {
     let log = "";
     const sink = new Writable({
       write(chunk, _encoding, done) {
@@ -104,17 +104,17 @@ describe("App", () => {
 
     expect((await app.request("/api/v1/health")).status).toBe(200);
     expect((await app.request("/api/v1/openapi.json")).status).toBe(200);
-    expect((await app.request("/api/v1/irgendwas")).status).toBe(401);
-    const authorized = await app.request("/api/v1/irgendwas?x=1", {
+    expect((await app.request("/api/v1/anything")).status).toBe(401);
+    const authorized = await app.request("/api/v1/anything?x=1", {
       headers: { Authorization: `Bearer ${TOKEN}` },
     });
     expect(authorized.status).toBe(404);
 
-    expect(log).toContain("/api/v1/irgendwas");
+    expect(log).toContain("/api/v1/anything");
     expect(log).not.toContain(TOKEN);
   });
 
-  test("OpenAPI beschreibt Bearer- und Cookie-Auth, Health ist ausgenommen", async () => {
+  test("OpenAPI describes bearer and cookie auth, health is exempt", async () => {
     const db = freshDb();
     const { hash } = adminTokenHash(db, TOKEN);
     const app = createApp({
@@ -140,13 +140,13 @@ describe("App", () => {
   });
 });
 
-describe("Bearer schlägt Cookie", () => {
-  /** Ein Request mit Cookie (und eigenem Origin) und dem `Authorization`-Header `authorization`. */
+describe("bearer beats cookie", () => {
+  /** A request with a cookie (and the own origin) and the `Authorization` header `authorization`. */
   async function setup() {
     const t = testApp();
-    const own = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
-    const foreign = (await t.api("POST", "/projects", { name: "Geheim" })).body;
-    const admin = t.user("rainer", { isAdmin: true });
+    const own = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
+    const foreign = (await t.api("POST", "/projects", { name: "Secret" })).body;
+    const admin = t.user("robin", { isAdmin: true });
     const bot = t.agent("comfy-bot");
     const request = async (authorization: string, method: string, path: string, body?: unknown) => {
       const res = await t.app.request(`/api/v1${path}`, {
@@ -169,7 +169,7 @@ describe("Bearer schlägt Cookie", () => {
     return { ...t, own, foreign, admin, bot, request };
   }
 
-  test("ein gültiges Token zählt allein: seine Scopes und Projekte, nicht die Admin-Session daneben", async () => {
+  test("a valid token counts alone: its scopes and projects, not the admin session next to it", async () => {
     const { request, token, bot, own, foreign } = await setup();
     const { token: secret } = token(bot.id, { scopes: ["read"], projects: [own.id] });
     const bearer = `Bearer ${secret}`;
@@ -181,28 +181,28 @@ describe("Bearer schlägt Cookie", () => {
     expect([write.status, write.body.error?.code]).toEqual([403, "insufficient_scope"]);
     const manage = await request(bearer, "GET", "/tokens");
     expect([manage.status, manage.body.error?.code]).toEqual([403, "token_not_allowed"]);
-    // Das Admin-Token ist ebenfalls Bearer: kein Benutzer, auch wenn die Session einen hat.
+    // The admin token is bearer too: no user, even if the session has one.
     expect((await request(`Bearer ${TEST_TOKEN}`, "GET", "/auth/me")).body).toMatchObject({
       auth: "admin",
       user: null,
     });
   });
 
-  test("ein ungültiger Authorization-Header → 401, auch mit gültigem Cookie: Die Session springt nicht ein", async () => {
+  test("an invalid Authorization header → 401, even with a valid cookie: the session does not step in", async () => {
     const { request, token, bot, admin, api } = await setup();
     const revoked = token(bot.id);
     await api("POST", `/agents/${bot.id}/tokens/${revoked.id}/revoke`);
     for (const authorization of [
-      "Bearer kiste_gibt-es-nicht",
+      "Bearer kiste_does-not-exist",
       `Bearer ${revoked.token}`,
       "Bearer ",
       "Bearer",
-      `Basic ${Buffer.from("rainer:geheim").toString("base64")}`,
+      `Basic ${Buffer.from("robin:secret").toString("base64")}`,
     ]) {
       for (const [method, path, body] of [
         ["GET", "/auth/me", undefined],
         ["GET", "/projects", undefined],
-        ["POST", "/projects", { name: "Neu" }],
+        ["POST", "/projects", { name: "New" }],
       ] as const) {
         const res = await request(authorization, method, path, body);
         expect([res.status, res.body.error?.code], `${authorization} ${method} ${path}`).toEqual([
@@ -211,7 +211,7 @@ describe("Bearer schlägt Cookie", () => {
         ]);
       }
     }
-    // Ohne den Header gilt die Session.
+    // Without the header the session applies.
     expect((await admin.request("GET", "/auth/me")).body).toMatchObject({ auth: "session" });
     expect((await api("GET", "/projects")).body.items).toHaveLength(2);
   });

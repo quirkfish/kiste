@@ -22,23 +22,23 @@ import { useFocusReturn } from "@/lib/hooks";
 import { anchorWhere } from "@/lib/pins";
 import { timeline } from "@/lib/status";
 
-/** Taste, die den Editor öffnet. */
+/** Key that opens the editor. */
 const COMPOSE_KEY = "c";
 
 /**
- * Kommentare zum Asset (F-50, F-51): die Threads der angezeigten Version, mit dem Umschalter „Alle Versionen“ die
- * aller Versionen; erledigte Threads sind eingeklappt. Hier entsteht auch ein neuer Kommentar zur angezeigten
- * Version, per Schaltfläche oder mit `c`. Antworten, Ändern, Löschen, Erledigen und Wiederöffnen stehen an den
- * Threads. Statuswechsel mit Begründung stehen als eigene, nur lesbare Einträge zwischen den offenen Threads, nach Zeit
- * geordnet; Kommentare sind sie nicht. Schreiben (Knopf, Editor, `c`) gibt es ab der Rolle Kommentator. `target` ist ein
- * Thread, zu dem die Seite springt (aus der Adresse): Er kommt ins Bild und bekommt den Fokus, auch wenn er zu einer
- * anderen Version gehört (dann zeigt das Panel alle Versionen) oder erledigt ist. `onReveal` hört, wenn das Panel ins Bild
- * muss (`c` öffnet den Editor); eine Seite mit Reitern öffnet dann „Kommentare“.
+ * Comments on the asset (F-50, F-51): the threads of the displayed version, with the "All versions" toggle those of
+ * all versions; resolved threads are collapsed. New comments on the displayed version are created here too, via the
+ * button or with `c`. Reply, edit, delete, resolve and reopen are on the threads. Status changes with a reason appear as
+ * separate read-only entries between the open threads, ordered by time; they are not comments. Writing (button,
+ * editor, `c`) requires the commenter role. `target` is a thread the page jumps to (from the URL): it scrolls into view
+ * and receives focus, even if it belongs to another version (then the panel shows all versions) or is resolved.
+ * `onReveal` is called when the panel must come into view (`c` opens the editor); a page with tabs then opens
+ * "Comments".
  */
 export function CommentsPanel(props: {
   asset: Asset;
   versions: readonly Version[];
-  /** Die angezeigte Version. */
+  /** The displayed version. */
   shown: Version;
   target?: string;
   onReveal?: () => void;
@@ -84,8 +84,8 @@ function Comments({
   const editorBox = useRef<HTMLFieldSetElement>(null);
   useFocusReturn(composing, composeButton);
 
-  // Am Rechner liegt der Editor im Panel, vielleicht unter dem Rand: Er soll ins Bild kommen, wenn er aufgeht (am Handy ist
-  // er ein Blatt von unten und liegt ohnehin da).
+  // On desktop the editor sits in the panel, possibly below the fold: it should scroll into view when it opens (on phones
+  // it is a bottom sheet and is visible anyway).
   useEffect(() => {
     if (composing) editorBox.current?.scrollIntoView?.({ block: "nearest" });
   }, [composing]);
@@ -104,9 +104,9 @@ function Comments({
     mayComment ? [{ key: COMPOSE_KEY, description: "comments.shortcut", handler: openEditor }] : [],
   );
 
-  // Ein gesetzter Ort (Punkt im Bild, gewählte Zeilen) öffnet den Editor und holt den Fokus in ihn; ein neuer Ort
-  // ersetzt den alten, der angefangene Text bleibt.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nur ein neuer Ort öffnet oder fokussiert den Editor
+  // A set location (point in the image, selected lines) opens the editor and moves focus into it; a new location
+  // replaces the old one, the text in progress stays.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new location opens or focuses the editor
   useEffect(() => {
     if (!place) return;
     if (composing) textarea.current?.focus();
@@ -115,7 +115,7 @@ function Comments({
       setComposing(true);
     }
   }, [place]);
-  // Fällt der Ort weg, ohne dass das Panel ihn zurücknahm (die Version wechselte), schließt auch der Editor, der zu ihm gehörte.
+  // If the location goes away without the panel withdrawing it (the version changed), the editor belonging to it closes too.
   const hadPlace = useRef(false);
   useEffect(() => {
     if (hadPlace.current && !place) setComposing(false);
@@ -127,8 +127,8 @@ function Comments({
   };
 
   const threads = buildThreads(comments.data ?? []);
-  // Der Sprung zu einem Thread (`target`), einmal je Ziel und im selben Rendern: Gehört er zu einer anderen Version, zeigt
-  // das Panel alle; ist er erledigt, klappt die Liste auf. Danach gehören die Umschalter wieder der Person.
+  // The jump to a thread (`target`), once per target and in the same render: if it belongs to another version, the panel
+  // shows all; if it is resolved, the list expands. Afterwards the toggles belong to the person again.
   const [jumped, setJumped] = useState<string>();
   const targetThread = threads.find((thread) => thread.root.id === target);
   if (target && targetThread && jumped !== target) {
@@ -148,9 +148,9 @@ function Comments({
   const openElsewhere = threads.filter(
     (thread) => thread.root.state !== "resolved" && thread.root.version !== shown.number,
   ).length;
-  // Wandert ein Thread mit offenem Editor in die eingeklappte Liste „erledigt“ (erledigt, während hier jemand schreibt),
-  // klappt sie auf, im selben Rendern: Der Text verschwindet nicht aus dem Blick. Nur beim Hineinwandern; danach gehört
-  // der Umschalter wieder der Person, auch solange der Editor offen ist (der Entwurf bleibt dann im Speicher).
+  // If a thread with an open editor moves into the collapsed "resolved" list (resolved while someone is writing here),
+  // the list expands in the same render: the text does not disappear from view. Only when moving in; afterwards the
+  // toggle belongs to the person again, even while the editor is open (the draft then stays in the store).
   const resolvedKey = resolved.map((thread) => thread.root.id).join(" ");
   const [seenResolved, setSeenResolved] = useState(resolvedKey);
   if (resolvedKey !== seenResolved) {
@@ -159,16 +159,16 @@ function Comments({
     const movedIn = resolved.filter((thread) => !before.has(thread.root.id));
     if (movedIn.some((thread) => holdsDraft(drafts, thread))) setShowResolved(true);
   }
-  // Ein Klick auf den Marker eines erledigten Threads klappt die Liste auf, damit der Thread da ist, wenn der Fokus kommt.
+  // A click on the marker of a resolved thread expands the list so the thread is there when focus arrives.
   const selection = usePins()?.selected;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nur eine neue Wahl klappt auf, danach gehört der Umschalter wieder der Person
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new selection expands; afterwards the toggle belongs to the person again
   useEffect(() => {
     if (selection && resolved.some((thread) => thread.root.id === selection.id)) {
       setShowResolved(true);
     }
   }, [selection]);
-  // Erledigt, geöffnet oder gelöscht: Das Element, das den Fokus hatte, ist weg; er geht zum Editor-Knopf, oder, während
-  // ein neuer Kommentar entsteht (dann gibt es den Knopf nicht), in dessen Textfeld.
+  // Resolved, reopened or deleted: the element that had focus is gone; focus goes to the editor button or, while a new
+  // comment is being written (then the button does not exist), into its text field.
   const focusCompose = () => (composeButton.current ?? textarea.current)?.focus();
 
   const renderThread = (thread: Thread) => (
@@ -278,7 +278,7 @@ function Comments({
             <div className="grid gap-3">
               <button
                 type="button"
-                // Am Handy ein Ziel von 44 px (ADR 0015), wie jede Taste.
+                // A 44 px target on phones (ADR 0015), like every button.
                 className="flex w-fit items-center gap-1 rounded-md py-1 text-sm hover:underline max-lg:min-h-11"
                 aria-expanded={showResolved}
                 aria-controls={resolvedId}

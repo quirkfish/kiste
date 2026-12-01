@@ -1,18 +1,18 @@
-// Die Quelle der Gastseite (F-76, ADR 0019): Die Viewer lesen Dateien und Renditions über die Gast-Routen
-// `/api/v1/shared/<token>/…` statt über die Session-API, und die Version kommt aus der Whitelist-DTO `SharedAsset`.
+// The guest page's source (F-76, ADR 0019): the viewers read files and renditions via the guest routes
+// `/api/v1/shared/<token>/…` instead of the session API, and the version comes from the whitelist DTO `SharedAsset`.
 import type { SharedAsset } from "@kiste/api";
 import { PREVIEW_GLB_KIND } from "@kiste/core";
 import type { ViewerAsset, ViewerVersion } from "@/components/asset-detail/viewer";
 import type { AssetSource, SourceRenditionList } from "@/lib/asset-source";
 
-/** Anfang aller Adressen eines Gast-Links (relativ zum eigenen Ursprung, wie die Session-Quelle). */
+/** Prefix of all URLs of a guest link (relative to our own origin, like the session source). */
 const sharedBase = (token: string) => `/api/v1/shared/${encodeURIComponent(token)}`;
 
 /**
- * Die `AssetSource` eines Gast-Links: Dateien unter `/api/v1/shared/<token>/files/<Pfad, je Segment kodiert>` (`''` ist
- * das Verzeichnis mit `/`, die `base` eines `.gltf`), Renditions unter `/api/v1/shared/<token>/renditions/<kind>`. Die
- * Renditions-Liste steht schon in der DTO (eingefrorene Version): Die Abfrage fragt nicht beim Server nach und läuft nie
- * nach. Der Cache-Schlüssel des Text-Viewers folgt aus Token und Pfad (die DTO hat keinen Hash).
+ * The `AssetSource` of a guest link: files under `/api/v1/shared/<token>/files/<path, encoded per segment>` (`''` is the
+ * directory with `/`, the `base` of a `.gltf`), renditions under `/api/v1/shared/<token>/renditions/<kind>`. The
+ * renditions list is already in the DTO (frozen version): the query never asks the server and never refetches. The
+ * text viewer's cache key derives from token and path (the DTO has no hash).
  */
 export function guestSource(token: string, shared: SharedAsset): AssetSource {
   const base = sharedBase(token);
@@ -20,7 +20,7 @@ export function guestSource(token: string, shared: SharedAsset): AssetSource {
   return {
     fileUrl: (path) => `${base}/files/${path.split("/").map(encodeURIComponent).join("/")}`,
     renditionUrl: (rendition) => `${base}/renditions/${encodeURIComponent(rendition.kind)}`,
-    // Ein Objektliteral statt `queryOptions()`: Der Typ `RenditionsQueryOptions` verlangt einen allgemeinen `QueryKey`.
+    // An object literal instead of `queryOptions()`: the type `RenditionsQueryOptions` requires a generic `QueryKey`.
     renditions: () => ({
       queryKey: ["guest", token, "renditions", shared.version.number],
       queryFn: async () => list,
@@ -30,18 +30,18 @@ export function guestSource(token: string, shared: SharedAsset): AssetSource {
   };
 }
 
-/** Das Asset, so weit die Viewer es lesen: Name und Typ, ohne ID. */
+/** The asset as far as the viewers read it: name and type, no ID. */
 export const toViewerAsset = (shared: SharedAsset): ViewerAsset => ({
   name: shared.name,
   type: shared.type,
 });
 
 /**
- * Die Version, die die Viewer lesen, aus der DTO: die eine Hauptdatei (`role: 'main'`) und die ausgelesenen Werte unter
- * `metadata.auto` in der Form der Session-API (`image`, `model` mit `triangles`, `boundingBox.size` und
- * `source: 'preview-glb'` genau dann, wenn die Werte aus der Vorschau stammen). So lesen `imageSize` und `modelStats`
- * (`lib/version-info.ts`) unverändert die Werte der DTO; fehlen sie dort, fehlen sie hier. Bei OBJ/STL steht dazu
- * `metadata.model` (Oben-Achse und Einheit) da, damit der Viewer das Modell richtig hinstellt.
+ * The version the viewers read, built from the DTO: the single main file (`role: 'main'`) and the extracted values under
+ * `metadata.auto` in the session API's shape (`image`, `model` with `triangles`, `boundingBox.size` and
+ * `source: 'preview-glb'` exactly when the values come from the preview). That way `imageSize` and `modelStats`
+ * (`lib/version-info.ts`) read the DTO's values unchanged; if they are missing there, they are missing here. For OBJ/STL
+ * `metadata.model` (up axis and unit) is added so the viewer orients the model correctly.
  */
 export function toViewerVersion(shared: SharedAsset): ViewerVersion {
   const { number, file, image, model } = shared.version;
@@ -54,8 +54,8 @@ export function toViewerVersion(shared: SharedAsset): ViewerVersion {
       ...(model.fromPreview && { source: PREVIEW_GLB_KIND }),
     };
   }
-  // OBJ/STL: Ausrichtung und Einheit, wie der Viewer sie aus `metadata.model` liest. Die Maße der DTO sind schon in Metern
-  // (ohne `unitAssumed`), sie werden nicht noch einmal umgerechnet.
+  // OBJ/STL: orientation and unit as the viewer reads them from `metadata.model`. The DTO's dimensions are already in
+  // metres (without `unitAssumed`) and are not converted again.
   const orientation = model?.up && model.unit ? { model: { up: model.up, unit: model.unit } } : {};
   return {
     number,

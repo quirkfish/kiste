@@ -8,8 +8,8 @@ import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 /**
- * Seite ohne App-Rahmen für Einrichtung, Anmeldung und Konto-Links. Die Ränder weichen Kerbe und Home-Balken aus
- * (`viewport-fit=cover`): Quer am Handy lag das Ende der Karte sonst unter dem Streifen unten.
+ * Page without the app frame for setup, sign-in and account links. The margins avoid the notch and home indicator
+ * (`viewport-fit=cover`): in landscape on a phone, the end of the card otherwise lay under the bottom strip.
  */
 export function AuthPage({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -23,7 +23,7 @@ export function AuthPage({ title, children }: { title: string; children: ReactNo
   );
 }
 
-/** Beschriftung und optionaler Hinweis um ein Eingabeelement; `children` bekommt die ARIA-Attribute. */
+/** Label and optional hint around an input element; `children` receives the ARIA attributes. */
 function Labelled({
   label,
   hint,
@@ -47,7 +47,7 @@ function Labelled({
   );
 }
 
-/** Beschriftetes Eingabefeld mit optionalem Hinweis. */
+/** Labelled input with optional hint. */
 export function Field({
   label,
   hint,
@@ -60,7 +60,7 @@ export function Field({
   );
 }
 
-/** Beschriftete Auswahl (native `<select>`: auf dem Handy mit dem Auswahldialog des Systems) mit optionalem Hinweis. */
+/** Labelled select (native `<select>`: the system picker on phones) with optional hint. */
 export function SelectField({
   label,
   hint,
@@ -83,7 +83,7 @@ export function SelectField({
   );
 }
 
-/** Beschriftetes mehrzeiliges Eingabefeld mit optionalem Hinweis. */
+/** Labelled multi-line input with optional hint. */
 export function TextAreaField({
   label,
   hint,
@@ -97,8 +97,8 @@ export function TextAreaField({
 }
 
 /**
- * Übersetzte Meldung zu einem API-Fehler (`error.code`) oder einem eigenen Fehler (`error.message`);
- * `scope` erlaubt eigene Texte pro Bereich (siehe `errorText`).
+ * Translated message for an API error (`error.code`) or a local error (`error.message`);
+ * `scope` allows texts per area (see `errorText`).
  */
 export function FormError({ error, scope }: { error: Error | null; scope?: string }) {
   const { t } = useTranslation();
@@ -110,5 +110,5 @@ export function FormError({ error, scope }: { error: Error | null; scope?: strin
   );
 }
 
-/** Wert eines Formularfelds als String. */
+/** A form field's value as a string. */
 export const field = (form: FormData, name: string) => String(form.get(name) ?? "");

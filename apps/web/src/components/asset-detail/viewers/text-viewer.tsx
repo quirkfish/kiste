@@ -15,14 +15,14 @@ function TextFile({ asset, version, file }: ViewerProps & { file: SourceFile }) 
   const query = useQuery(fileTextQuery(useAssetSource(asset, version), file));
   if (hardError(query)) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   if (!query.data) return <Skeleton className={`${STAGE_SIZE} w-full`} />;
-  // Ein NUL-Byte steht in keinem Text: Es ist eine Binärdatei, etwa ein Asset, das jemand auf „Text“ gestellt hat.
+  // No text contains a NUL byte: it is a binary file, e.g. an asset someone set to "Text".
   if (looksBinary(query.data.text)) return <FileInfoViewer asset={asset} version={version} />;
   return <TextDisplay asset={asset} version={version} file={file} {...query.data} />;
 }
 
 /**
- * Text-Viewer der Detailseite (F-32): Text, Markdown, JSON, YAML und Godot-Ressourcen mit Hervorhebung. Lädt nur den
- * Anfang der Hauptdatei (höchstens 1 MB, per Range-Request); der Rest bleibt dem Download.
+ * Text viewer of the detail page (F-32): text, Markdown, JSON, YAML and Godot resources with highlighting. Only loads
+ * the beginning of the main file (at most 1 MB, via range request); the rest is left to the download.
  */
 export default function TextViewer({ asset, version }: ViewerProps) {
   const file = mainFile(version);

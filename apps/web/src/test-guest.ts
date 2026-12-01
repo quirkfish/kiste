@@ -1,15 +1,15 @@
-// Die öffentlichen Gast-Routen für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers (#213):
-// `GET /shared/{token}` liefert die Whitelist-DTO, `…/files/{path}` die Hauptdatei (mit `Range`), `…/renditions/{kind}`
-// eine Rendition aus der DTO. Jeder ungültige Link ist dieselbe 404 `not_found`, ohne Anmeldung.
+// The public guest routes for the fake server (see `test-utils.tsx`), modelled on the real server:
+// `GET /shared/{token}` returns the allow-listed DTO, `…/files/{path}` the main file (with `Range`), `…/renditions/{kind}`
+// a rendition from the DTO. Every invalid link is the same 404 `not_found`, without login.
 import type { SharedAsset } from "@kiste/api";
 
 const error = (status: number, code: string, message = code) =>
   Response.json({ error: { code, message } }, { status });
 
-/** Ein Gast-Link des Fakes: die DTO und der Inhalt der Hauptdatei (Vorgabe: leer). */
+/** A guest link of the fake: the DTO and the content of the main file (default: empty). */
 export type FakeShared = { asset: SharedAsset; content?: string };
 
-/** Die DTO eines Gast-Links mit Standardwerten: ein Bild `hull.png` in Version 2, gültig bis Mitte 2026. */
+/** A guest link's DTO with defaults: an image `hull.png` in version 2, valid until mid-2026. */
 export function sharedAsset(
   fields: Partial<Omit<SharedAsset, "version">> & {
     version?: Partial<SharedAsset["version"]>;
@@ -31,8 +31,8 @@ export function sharedAsset(
 }
 
 /**
- * Die Gast-Routen; `links` liest der Fake bei jeder Anfrage neu (ohne Kopie): Entfernt ein Test einen Link, ist er ab
- * der nächsten Anfrage widerrufen. `undefined` für andere Routen.
+ * The guest routes; the fake reads `links` afresh on every request (no copy): if a test removes a link, it is revoked
+ * from the next request on. `undefined` for other routes.
  */
 export function guestApi(
   links: Record<string, FakeShared>,
@@ -43,16 +43,16 @@ export function guestApi(
   if (!match) return undefined;
   const [, rawToken = "", part, rawRest = ""] = match;
   const link = links[decodeURIComponent(rawToken)];
-  if (!link) return error(404, "not_found", "Dieser Link ist nicht (mehr) gültig");
+  if (!link) return error(404, "not_found", "This link is not valid (anymore)");
   const { version } = link.asset;
   if (!part) return Response.json(link.asset);
   const rest = rawRest.split("/").map(decodeURIComponent).join("/");
   if (part === "renditions") {
     const rendition = version.renditions.find((r) => r.kind === rest);
-    if (!rendition) return error(404, "not_found", "Datei nicht gefunden");
+    if (!rendition) return error(404, "not_found", "File not found");
     return new Response("rendition", { headers: { "content-type": rendition.mime } });
   }
-  if (rest !== version.file.path) return error(404, "not_found", "Datei nicht gefunden");
+  if (rest !== version.file.path) return error(404, "not_found", "File not found");
   const content = link.content ?? "";
   const range = request.headers.get("range")?.match(/^bytes=(\d+)-(\d+)$/);
   if (range) {

@@ -42,11 +42,11 @@ import {
 import { HELP_KEY } from "@/lib/shortcuts";
 
 /**
- * Das Ende des Durchgangs (jederzeit erreichbar, ADR 0025, Nachtrag): was entschieden wurde (bestätigt, umgewählt, keiner
- * passt, kommentiert), was nicht beurteilt ist, was davon an den Agenten geht, „Rest als gesehen markieren“ (dieselbe
- * zurückgehaltene Marke wie „Alles gesehen“ der Projektseite, bis `asOf` des Abzugs) und „Zur Projektseite“. Die Zahl an
- * „Rest als gesehen markieren“ ist die der Einträge des Abzugs ohne Urteil (`rest`, alle Typen): genau die markiert
- * `until = asOf`. Was seitdem neu ist, bleibt neu; das sagt ein Satz.
+ * The end of the pass (reachable at any time, ADR 0025, addendum): what was decided (confirmed, re-picked, none fit,
+ * commented), what was not judged, which of it goes to the agent, "Mark rest as seen" (the same held mark as
+ * "All seen" on the project page, up to the snapshot's `asOf`) and "To project page". The count on "Mark rest as seen"
+ * is the number of snapshot entries without a verdict (`rest`, all types): exactly those are marked by
+ * `until = asOf`. Anything new since then stays new; one sentence says so.
  */
 function PassEnd({
   project,
@@ -59,12 +59,12 @@ function PassEnd({
 }: {
   project: Project;
   entries: readonly CastEntry[];
-  /** Die Einträge des Abzugs ohne Urteil, auch die anderer Typen. */
+  /** The snapshot entries without a verdict, including those of other types. */
   rest: number;
   marks: PassMarks;
   asOf: string;
   type: PassSearch["type"];
-  /** Beim Erreichen geht der Fokus auf die Überschrift. */
+  /** On arrival focus goes to the heading. */
   focus: boolean;
 }) {
   const { t } = useTranslation();
@@ -127,14 +127,14 @@ function PassEnd({
   );
 }
 
-/** Abstand zwischen dem letzten Hinweis und dem, was darunter steht. */
+/** Spacing between the last notice and whatever is below it. */
 const NOTICE_GAP = 8;
 
 /**
- * Wie viel Platz die Seite `page` oben freihalten muss, damit die Hinweise der Urteile (fest am oberen Rand, `HeldNotices`)
- * weder den Namen noch die Zusammenfassung verdecken: von ihrem Anfang (wie ohne Scrollen) bis unter den letzten Hinweis.
- * Es können mehrere sein (jeder gescheiterte mit seiner Fehlerzeile und dazu der jüngste), und am Handy brechen sie um; darum
- * gemessen statt geschätzt: nach jeder Änderung der Aktionen (`held`), der Größe der Hinweise und des Fensters.
+ * How much space the page `page` must keep free at the top so the verdict notices (fixed at the top edge, `HeldNotices`)
+ * cover neither the name nor the summary: from their start (as without scrolling) to below the last notice. There can
+ * be several (every failed one with its error line plus the latest), and they wrap on phones; hence measured rather
+ * than estimated: after every change of the actions (`held`), of the notices' size and of the window.
  */
 function useNoticeRoom(page: HTMLElement | null, held: unknown) {
   const [room, setRoom] = useState(0);
@@ -149,7 +149,7 @@ function useNoticeRoom(page: HTMLElement | null, held: unknown) {
     const top = page.getBoundingClientRect().top + (page.closest("main")?.scrollTop ?? 0);
     setRoom(Math.max(0, Math.ceil(bottom + NOTICE_GAP - top)));
   }, [page]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `held` ändert die Hinweise; gemessen wird ihr DOM
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `held` changes the notices; their DOM is measured
   useLayoutEffect(measure, [measure, held]);
   useEffect(() => {
     const notices = document.querySelector("[data-slot=held-notices]");
@@ -166,16 +166,15 @@ function useNoticeRoom(page: HTMLElement | null, held: unknown) {
 }
 
 /**
- * Der Durchgang (ADR 0025, Abschnitt 4, #352). Er arbeitet auf einem Abzug der neuen Einträge, der beim Öffnen entsteht
- * (`passSnapshotQuery`, ohne die Assets, über die gerade ein Urteil wartet): Reihenfolge und „3 von 8“ bleiben stehen,
- * auch wenn beurteilte Einträge die Liste des Servers verlassen. Die Stelle steht in `?at=` (`onAt` ersetzt die Adresse);
- * kommt eine andere von außen (Rückgängig führt zur Stelle des Urteils zurück), springt der Durchgang dorthin.
+ * The pass (ADR 0025, section 4). It works on a snapshot of the new entries taken on open (`passSnapshotQuery`,
+ * without the assets with a pending verdict): order and "3 of 8" stay fixed even when judged entries leave the
+ * server's list. The position is in `?at=` (`onAt` replaces the URL); if a different one comes from outside (Undo leads
+ * back to the verdict's position), the pass jumps there.
  *
- * Nach einem Urteil folgt das nächste Asset ohne Urteil, ohne auf die 5 s des Rückhalts zu warten; dessen Ton spielt
- * sofort, sobald es auf dieser Seite eine Geste gab (Taste oder Klick). Haben alle eins, kommt die Zusammenfassung. Sie ist
- * auch sonst jederzeit erreichbar (ADR 0025, Nachtrag): `→` hinter dem letzten Asset und „Durchgang beenden“; `←` führt vom
- * Ende zum letzten Asset, `→` zum ersten. Das Ende zu erreichen sendet nichts und verwirft nichts. `Esc` führt zur
- * Projektseite.
+ * After a verdict the next asset without a verdict follows without waiting for the 5 s hold; its audio plays
+ * immediately once there was a gesture on this page (key or click). When all have one, the summary comes. It is
+ * reachable at any time too (ADR 0025, addendum): `→` after the last asset and "End pass"; `←` leads from the end to the
+ * last asset, `→` to the first. Reaching the end sends nothing and discards nothing. `Esc` leads to the project page.
  */
 export function PassPage({
   project,
@@ -194,7 +193,7 @@ export function PassPage({
   const noticeRoom = useNoticeRoom(page, held);
   const mayWrite = useCan(project.slug, "write");
   const mayComment = useCan(project.slug, "comment");
-  // Jedes Öffnen nimmt einen eigenen Abzug; was beim Öffnen schon beurteilt wird (oder gesehen), gehört nicht hinein.
+  // Every open takes its own snapshot; whatever is already being judged (or seen) on open does not belong in it.
   const [opened] = useState(() => {
     const actions = heldActions.getSnapshot();
     return {
@@ -204,8 +203,8 @@ export function PassPage({
     };
   });
   const snapshot = useQuery(passSnapshotQuery(project.slug, opened.at));
-  // Der Abzug ohne das, was beim Öffnen schon beurteilt wurde, aller Typen (für „Rest als gesehen markieren“); der Durchgang
-  // geht nur die des Typs durch.
+  // The snapshot without what was already judged on open, all types (for "Mark rest as seen"); the pass only goes
+  // through those of the type.
   const open = useMemo(
     () =>
       snapshot.data &&
@@ -223,8 +222,8 @@ export function PassPage({
   );
 
   const [marks, setMarks] = useState<PassMarks>(() => new Map());
-  // Der jüngste Stand für Rückrufe, die später kommen (ein Kommentar nach der Antwort des Servers): Sie sollen nichts
-  // überschreiben, was der Abgleich inzwischen geändert hat.
+  // The latest state for callbacks that arrive later (a comment after the server's response): they must not overwrite
+  // what the sync has changed meanwhile.
   const marksRef = useRef(marks);
   const putMarks = (next: PassMarks) => {
     marksRef.current = next;
@@ -232,19 +231,19 @@ export function PassPage({
   };
 
   /**
-   * Das Zeichen des eben gefällten Urteils (ADR 0029, Abschnitt 5; #419): Es wird auf dem beurteilten Asset gezogen
-   * (`PASS_TIMING.markDrawMs`), dann schaltet der Durchgang weiter, und mit dem Asset ist das Zeichen weg. Über dem
-   * nächsten Asset steht nie ein Zeichen des vorigen. Blättern, Rückgängig und das Ende nehmen es sofort weg.
+   * The mark of the verdict just given (ADR 0029, section 5): it is drawn on the judged asset
+   * (`PASS_TIMING.markDrawMs`), then the pass moves on, and the mark leaves with the asset. A mark of the previous asset
+   * never sits over the next one. Paging, Undo and the end remove it immediately.
    */
   const [drawing, setDrawing] = useState<{ id: number; assetId: string; kind: "ring" | "cross" }>();
   const draws = useRef(0);
-  /** Weiter zum nächsten offenen Asset nach dem aktuellen, gibt es keins, zum Ende; aus dem jüngsten Stand der Urteile. */
+  /** On to the next open asset after the current one, or to the end if there is none; from the latest verdict state. */
   const advanceRef = useRef(() => {});
   useEffect(() => {
     if (!drawing) return;
     const timer = setTimeout(() => {
       setDrawing((now) => (now?.id === drawing.id ? undefined : now));
-      // Nur, wenn das Asset noch dasteht und beurteilt ist (Rückgängig während des Zeichnens hält den Durchgang an).
+      // Only if the asset is still shown and judged (Undo while drawing stops the pass).
       const judgedHere =
         isJudged(marksRef.current.get(drawing.assetId)) &&
         !endedRef.current &&
@@ -255,18 +254,18 @@ export function PassPage({
   }, [drawing]);
 
   const [chosen, setChosen] = useState<number>();
-  /** Steht der Durchgang am Ende (nach dem letzten Urteil, mit `→` hinter dem letzten Asset oder „Durchgang beenden“)? */
+  /** Is the pass at the end (after the last verdict, with `→` after the last asset or "End pass")? */
   const [ended, setEnded] = useState(false);
   const endedRef = useRef(ended);
   endedRef.current = ended;
   const index = chosen ?? (entries ? startIndex(entries, search.at) : 0);
   const indexRef = useRef(index);
   indexRef.current = index;
-  /** Was der Screenreader nach einem Wechsel hört („3 von 8: Boom“). */
+  /** What the screen reader hears after a change ("3 of 8: Boom"). */
   const [announcement, setAnnouncement] = useState("");
-  /** Nach einem Wechsel geht der Fokus auf den Namen des neuen Assets (bzw. die Überschrift des Endes). */
+  /** After a change focus goes to the new asset's name (or the end's heading). */
   const [focusNext, setFocusNext] = useState(false);
-  // Die Stellen, die der Durchgang selbst in die Adresse geschrieben hat: Sie kommen verzögert zurück und sind kein Sprung.
+  // The positions the pass wrote to the URL itself: they come back delayed and are not a jump.
   const own = useRef<string[]>([]);
   useEffect(() => {
     if (!entries || search.at === undefined) return;
@@ -282,7 +281,7 @@ export function PassPage({
     }
   }, [search.at, entries]);
 
-  // Ein Ton spielt von selbst erst nach einer Geste auf dieser Seite; ohne sie verweigerte der Browser es.
+  // Audio only autoplays after a gesture on this page; without one the browser would refuse.
   const gestured = useRef(false);
   useEffect(() => {
     const on = () => {
@@ -328,14 +327,14 @@ export function PassPage({
   };
   const goToRef = useRef(goTo);
   goToRef.current = goTo;
-  /** Zum Ende; die Stelle (`?at=`) bleibt, `←` führt von dort zurück zum letzten Asset. */
+  /** To the end; the position (`?at=`) stays, `←` leads back from there to the last asset. */
   const end = () => {
     setDrawing(undefined);
     setEnded(true);
     setAnnouncement(t("pass.end.title", { count: passSummary(list, marksRef.current).judged }));
     setFocusNext(true);
   };
-  /** Blättern über die Assets und das Ende dahinter, im Kreis. */
+  /** Paging through the assets and the end after them, wrapping around. */
   const step = (direction: 1 | -1) => {
     const at = ended ? list.length : index;
     const next = (at + direction + list.length + 1) % (list.length + 1);
@@ -349,8 +348,8 @@ export function PassPage({
   };
   advanceRef.current = advance;
 
-  // Solange das Blatt „Andere“ offen ist, gehört `Esc` ihm (es schließt sich). Am Ende blättern die Pfeile hier (die Tasten
-  // eines Assets hängen an `PassAsset`).
+  // While the "Others" sheet is open it owns `Esc` (it closes itself). At the end the arrows page here (an asset's keys
+  // are attached in `PassAsset`).
   const [sheetOpen, setSheetOpen] = useState(false);
   useShortcuts(
     sheetOpen
@@ -366,9 +365,9 @@ export function PassPage({
         ],
   );
 
-  // Abgleich mit dem Rückhalt-Speicher. Scheitert ein Urteil, während das Ende steht, geht der Durchgang zum gescheiterten
-  // Asset zurück; nimmt „Rückgängig“ eins zurück, nachdem alle beurteilt waren, zum wieder offenen.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nur der Speicher löst den Abgleich aus; `list` steht mit dem Abzug fest
+  // Sync with the hold store. If a verdict fails while the end is shown, the pass returns to the failed asset; if "Undo"
+  // takes one back after all were judged, to the reopened one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the store triggers the sync; `list` is fixed with the snapshot
   useEffect(() => {
     const before = marksRef.current;
     const next = reconcileMarks(before, held);
@@ -413,7 +412,7 @@ export function PassPage({
   }
 
   const judge = (entry: CastEntry, mark: PassMark) => {
-    // Aus dem jüngsten Stand, nicht aus dem dieses Renderns (der Kommentar meldet sich erst nach der Antwort des Servers).
+    // From the latest state, not this render's (the comment only reports after the server's response).
     const next = new Map(marksRef.current).set(entry.assetId, mark);
     putMarks(next);
     const kind = verdictMarkKind(mark);
@@ -422,14 +421,13 @@ export function PassPage({
     } else advance();
   };
   const current = list[Math.min(index, list.length - 1)] as CastEntry;
-  // Die Einträge des Abzugs (aller Typen) ohne Urteil in diesem Durchgang: so viele markiert „Rest als gesehen markieren“.
+  // The snapshot entries (all types) without a verdict in this pass: that many are marked by "Mark rest as seen".
   const rest = (open ?? []).filter((entry) => !isJudged(marks.get(entry.assetId))).length;
 
   /**
-   * Nach einem Klick auf eine Schaltfläche des Durchgangs (Wellenform, Variante, Fortschritt) gehören Enter und Leertaste
-   * wieder den Tasten der Seite, nicht der zuletzt geklickten Schaltfläche: Der Fokus geht auf den Namen des Assets. Mit
-   * der Tastatur ausgelöst (`detail` 0) bleibt er, wo er ist; Klicks in Dialogen (Portale, nicht im DOM dieses Elements)
-   * zählen nicht.
+   * After a click on a pass button (waveform, variant, progress) Enter and Space belong to the page's keys again, not to
+   * the last clicked button: focus moves to the asset's name. Triggered by keyboard (`detail` 0) it stays where it is;
+   * clicks in dialogs (portals, not in this element's DOM) do not count.
    */
   const refocus = (event: MouseEvent<HTMLDivElement>) => {
     const target = event.target as Element;
@@ -440,12 +438,12 @@ export function PassPage({
   };
 
   return (
-    // Am Rechner eine Spalte in Fensterhöhe (`min-h-full` des scrollenden `main`): Kopfzeile, Asset und Fortschritt; die
-    // Bühne des Assets nimmt, was bleibt (#419).
-    // Oben Platz für die Hinweise der Urteile (fest am oberen Rand), solange einer dasteht: Sie verdecken weder Namen noch
-    // Zusammenfassung, auch nicht mehrere (`useNoticeRoom`). Die Projektfarbe (`data-crate`) gilt für die ganze Seite.
-    // biome-ignore lint/a11y/noStaticElementInteractions: fängt nur die Klicks der Schaltflächen darin ab (Fokus), keine eigene Bedienung
-    // biome-ignore lint/a11y/useKeyWithClickEvents: mit der Tastatur bleibt der Fokus, wo er ist
+    // On desktop a column at window height (`min-h-full` of the scrolling `main`): header, asset and progress; the
+    // asset's stage takes what remains.
+    // Room at the top for the verdict notices (fixed at the top edge) while one is shown: they cover neither name nor
+    // summary, not even several (`useNoticeRoom`). The project colour (`data-crate`) applies to the whole page.
+    // biome-ignore lint/a11y/noStaticElementInteractions: only intercepts clicks on the buttons inside (focus), no interaction of its own
+    // biome-ignore lint/a11y/useKeyWithClickEvents: with the keyboard focus stays where it is
     <div
       ref={setPage}
       data-slot="pass-page"
@@ -457,7 +455,7 @@ export function PassPage({
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {/* Die schmale Kopfzeile: Projekt, „n von m“, Tastenhilfe (ab `lg`, wie alle Tastenhinweise) und Beenden. */}
+      {/* The narrow header: project, "n of m", key help (from `lg`, like all key hints) and End. */}
       <div className="flex min-w-0 items-center gap-2 max-lg:-order-2">
         {back}
         <p className="flex shrink-0 items-baseline gap-2">
@@ -522,7 +520,7 @@ export function PassPage({
           onSheetChange={setSheetOpen}
         />
       )}
-      {/* Am Rechner unter den Tasten; am Handy unter der Kopfzeile, denn unten kleben die Tasten am Rand. */}
+      {/* On desktop below the buttons; on phones below the header, because the buttons stick to the bottom edge. */}
       <div className="min-w-0 max-lg:-order-1">
         <ProgressStrip entries={list} marks={marks} index={ended ? -1 : index} onJump={goTo} />
       </div>

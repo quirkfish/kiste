@@ -1,12 +1,12 @@
-// Endpunkte der Kandidaten-Sets für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers: Sets
-// eines Projekts mit Zählern, ein Set mit Kandidaten (Cursor), Favorit, Wahl, Ziel und Entscheidung (ADR 0020), „Behalten“
-// (`POST …/promote` als neues Asset, 409 bei schon Behaltenem oder archiviertem Set) und die Entscheidung
-// (`PUT …/decision`: Nehmen, `makeCurrent: true`, macht die Version im Ziel aktuell oder legt sie an, ohne Ziel ein neues
-// Asset; Passt bestätigt nur eine Wahl, die schon im Ziel liegt, sonst 409 `not_in_target` (ADR 0021); Keiner passt
-// behält die Wahl), dazu die Herkunftskette. In einem Rohmaterial-Set (`raw`, ADR 0021) machen Nehmen und Passt einen
-// nicht gebauten Kandidaten (ohne `targetVersion`) nur zur Wahl: kein Ziel, keine Kopie, kein `not_in_target`.
-// Behalten und Entscheidung kennen den `Idempotency-Key` (ADR 0011). Ein Set ist ein Asset der Art `candidate_set` in
-// `assets`; seine Kandidaten sind die Versionen in `versions` (`candidate()`), wie auf dem Server.
+// Candidate set endpoints for the fake server (see `test-utils.tsx`), modelled on the real server: a project's sets
+// with counts, a set with candidates (cursor), favorite, pick, target and decision (ADR 0020), "keep" (`POST …/promote`
+// as a new asset, 409 for an already kept candidate or an archived set) and the decision (`PUT …/decision`: take,
+// `makeCurrent: true`, makes the version in the target current or creates it, without a target a new asset; "looks
+// good" only confirms a pick that is already in the target, otherwise 409 `not_in_target` (ADR 0021); "none fits"
+// keeps the pick), plus the provenance chain. In a raw set (`raw`, ADR 0021), take and "looks good" only make an
+// unbuilt candidate (without `targetVersion`) the pick: no target, no copy, no `not_in_target`.
+// Keep and decision honour the `Idempotency-Key` (ADR 0011). A set is an asset of kind `candidate_set` in `assets`;
+// its candidates are the versions in `versions` (`candidate()`), as on the server.
 import type { Candidate, CandidateSet, Project, SearchHit, UserRef, Version } from "@kiste/api";
 import { OUTCOME_NOTE_MAX_LENGTH, OUTCOME_REASONS, suggestName } from "@kiste/core";
 import type { Origin } from "@/lib/origin";
@@ -16,10 +16,10 @@ const NOW = "2026-01-01T00:00:00.000Z";
 const error = (status: number, code: string, message = code) =>
   Response.json({ error: { code, message } }, { status });
 
-/** Thumbnail der Kandidaten, solange ein Test keins vorgibt. */
+/** Candidate thumbnail, unless a test sets one. */
 export const THUMB = "e".repeat(64);
 
-/** Kandidat mit Standardwerten: ungeprüft, mit Thumbnail und einer Hauptdatei `<Nummer>.png`; `id` folgt aus Set und Nummer. */
+/** Candidate with defaults: unreviewed, with a thumbnail and one main file `<number>.png`; `id` follows from set and number. */
 export function candidate(
   setId: string,
   number: number,
@@ -52,7 +52,7 @@ export function candidate(
   };
 }
 
-/** Favorit, Wahl, Ziel (die ID eines Assets in `assets`), Entscheidung und Rohmaterial (`raw`) eines Sets. */
+/** Favorite, pick, target (the ID of an asset in `assets`), decision and raw flag (`raw`) of a set. */
 export type FakeChoices = {
   favorite: number | null;
   pick: number | null;
@@ -66,11 +66,11 @@ type Data = {
   projects: Project[];
   versions: Record<string, Version[]>;
   me: { id: string; handle: string; name: string };
-  /** Favorit, Wahl, Ziel, Entscheidung und Rohmaterial je Set (ID); ohne Eintrag hat das Set nichts davon. */
+  /** Favorite, pick, target, decision and raw flag per set (ID); without an entry the set has none of these. */
   choices: Map<string, Partial<FakeChoices>>;
-  /** Die direkten Vorgänger je Set (ID). */
+  /** The direct predecessors per set (ID). */
   derived: Map<string, Origin[]>;
-  /** Gespeicherte Antworten je Route und `Idempotency-Key`. */
+  /** Stored responses per route and `Idempotency-Key`. */
   keys: Map<string, { fingerprint: string; status: number; body: unknown }>;
 };
 
@@ -78,16 +78,16 @@ const slugOf = (name: string) => name.toLowerCase().replace(/\W+/g, "-");
 const webUrl = (ref: string, version?: number) =>
   `https://kiste.example/p/${ref.replace("/", "/a/")}${version === undefined ? "" : `?v=${version}`}`;
 
-/** Zähler wie der Server (`CandidateCounts`) aus den Kandidaten. */
+/** Counts like the server (`CandidateCounts`) from the candidates. */
 const countsOf = (candidates: readonly Candidate[]): CandidateSet["counts"] => ({
   total: candidates.length,
   kept: candidates.filter((c) => c.promoted).length,
 });
 
 /**
- * Das Set als `CandidateSet` der API: das Asset ohne Suchfelder, mit gemeinsamer Herkunft, Zählern, dem Ersteller des
- * ersten Kandidaten, den Thumbnails der ersten vier Kandidaten, die eins haben, und Favorit, Wahl, Ziel und Entscheidung
- * (wie der Server).
+ * The set as the API's `CandidateSet`: the asset without search fields, with shared provenance, counts, the creator of
+ * the first candidate, the thumbnails of the first four candidates that have one, and favorite, pick, target and
+ * decision (like the server).
  */
 function setDto(data: Data, set: SearchHit, candidates: Candidate[]): CandidateSet {
   const { highlights: _, thumbnailSha256: __, counts: ___, pick: ____, ...asset } = set;
@@ -103,7 +103,7 @@ function setDto(data: Data, set: SearchHit, candidates: Candidate[]): CandidateS
     previewSha256s: candidates
       .flatMap((c) => (c.thumbnailSha256 ? [c.thumbnailSha256] : []))
       .slice(0, 4),
-    // Der Fake kennt keine Jobs: Die Vorschau ist immer fertig.
+    // The fake knows no jobs: the preview is always ready.
     previewPending: false,
     derivedFrom: data.derived.get(set.id) ?? [],
     favorite: choices.favorite ?? null,
@@ -124,8 +124,8 @@ function setDto(data: Data, set: SearchHit, candidates: Candidate[]): CandidateS
 }
 
 /**
- * Wie die Middleware des Servers (ADR 0011): Gleicher Schlüssel und gleiche Anfrage geben die gespeicherte Antwort wieder
- * (mit `Idempotent-Replayed`), derselbe Schlüssel mit anderem Inhalt ist 422; gespeichert werden nur Erfolge.
+ * Like the server's middleware (ADR 0011): the same key and the same request replay the stored response (with
+ * `Idempotent-Replayed`), the same key with a different body is 422; only successes are stored.
  */
 async function idempotent(
   data: Data,
@@ -158,8 +158,8 @@ async function idempotent(
 }
 
 /**
- * `GET /projects/{project}/candidate-sets`, `GET /candidate-sets/{id}`, `POST …/promote` und `PUT …/decision`. Behalten
- * und Entscheidung legen Assets und Versionen in `assets` und `versions` an.
+ * `GET /projects/{project}/candidate-sets`, `GET /candidate-sets/{id}`, `POST …/promote` and `PUT …/decision`. Keep and
+ * decision create assets and versions in `assets` and `versions`.
  */
 export async function candidatesApi(
   data: Data,
@@ -169,7 +169,7 @@ export async function candidatesApi(
   headers: Headers,
 ) {
   const [method, path = ""] = route.split(" ");
-  // Die Liste eines Projekts zeigt wie der Server nur aktive Sets; ein archiviertes bleibt lesbar.
+  // Like the server, a project's list only shows active sets; an archived one stays readable.
   const sets = (projectId?: string) =>
     data.assets.filter(
       (a) =>
@@ -181,7 +181,7 @@ export async function candidatesApi(
   if (inProject && method === "GET") {
     const target = data.projects.find((p) => p.slug === inProject[1] || p.id === inProject[1]);
     if (!target) return error(404, "not_found");
-    // Neueste zuerst; der Cursor ist hier die Zahl der schon gelieferten Sets.
+    // Newest first; the cursor here is the number of sets already delivered.
     const all = sets(target.id).reverse();
     const start = Number(query.get("cursor") ?? 0);
     const limit = Number(query.get("limit") ?? 50);
@@ -218,7 +218,7 @@ export async function candidatesApi(
   }
   return undefined;
 
-  /** Ein neues Asset im Projekt des Sets; der Slug bekommt bei Bedarf ein Zahlenende wie am Server (`freeSlug`). */
+  /** A new asset in the set's project; the slug gets a number suffix if needed, like on the server (`freeSlug`). */
   function newAsset(name: string): SearchHit {
     const projectOf = set as SearchHit;
     const base = slugOf(name);
@@ -246,7 +246,7 @@ export async function candidatesApi(
     return asset;
   }
 
-  /** Der Kandidat als neue Version von `asset`, wie beim Server (dieselben Dateien, Herkunft mit `candidate`). */
+  /** The candidate as a new version of `asset`, like the server (same files, provenance with `candidate`). */
   function copyInto(asset: SearchHit, c: Candidate): Version {
     const versions = data.versions[asset.id] ?? [];
     data.versions[asset.id] = versions;
@@ -268,18 +268,18 @@ export async function candidatesApi(
     return version;
   }
 
-  /** „+ Behalten“ (`POST …/promote` mit `new-asset`): ein Kandidat wird ein eigenes Asset. */
+  /** "+ Keep" (`POST …/promote` with `new-asset`): a candidate becomes an asset of its own. */
   function keep() {
     if (!set) return error(404, "not_found");
-    if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
+    if (set.archivedAt) return error(409, "set_archived", "The set is archived");
     const ids = (body?.ids ?? []) as string[];
     const target = body?.target as { kind: string; name: string } | undefined;
     const chosen = ids.map((id) => candidates.find((c) => c.id === id));
     if (chosen.some((c) => !c) || target?.kind !== "new-asset") {
-      return error(422, "invalid", "Keine Kandidaten dieses Sets");
+      return error(422, "invalid", "Not candidates of this set");
     }
     const picked = chosen as Candidate[];
-    if (picked.some((c) => c.promoted)) return error(409, "conflict", "Bereits behalten");
+    if (picked.some((c) => c.promoted)) return error(409, "conflict", "Already kept");
     const asset = newAsset(target.name);
     const versions = picked.map((c) => {
       const version = copyInto(asset, c);
@@ -297,12 +297,12 @@ export async function candidatesApi(
   }
 
   /**
-   * Die Entscheidung (`PUT …/decision`): `picked` mit `makeCurrent` nimmt einen Kandidaten (Nehmen), ohne bestätigt es ihn
-   * nur (Passt, die aktuelle Version des Ziels bleibt); `none` heißt Keiner passt.
+   * The decision (`PUT …/decision`): `picked` with `makeCurrent` takes a candidate (take); without it, it only confirms
+   * it ("looks good", the target's current version stays); `none` means "none fits".
    */
   function decide() {
     if (!set) return error(404, "not_found");
-    if (set.archivedAt) return error(409, "set_archived", "Das Set ist archiviert");
+    if (set.archivedAt) return error(409, "set_archived", "The set is archived");
     const choices = data.choices.get(set.id) ?? {};
     data.choices.set(set.id, choices);
     const asked = (body?.reasons ?? []) as string[];
@@ -311,21 +311,21 @@ export async function candidatesApi(
       asked.some((reason) => !(OUTCOME_REASONS as readonly string[]).includes(reason)) ||
       note.length > OUTCOME_NOTE_MAX_LENGTH
     ) {
-      return error(422, "invalid", "Ungültige Entscheidung");
+      return error(422, "invalid", "Invalid decision");
     }
     if (body?.kind === "picked") {
       const chosen = candidates.find((c) => c.number === body.number);
-      if (!chosen) return error(422, "invalid", `Das Set hat keinen Kandidaten ${body.number}`);
+      if (!chosen) return error(422, "invalid", `The set has no candidate ${body.number}`);
       if (body.makeCurrent !== undefined && typeof body.makeCurrent !== "boolean") {
-        return error(422, "invalid", "makeCurrent ist kein Boolean");
+        return error(422, "invalid", "makeCurrent is not a boolean");
       }
       let target = data.assets.find((a) => a.id === choices.targetId);
-      // Rohmaterial-Set, nicht gebaut: Nehmen und Passt machen ihn nur zur Wahl; das Ziel bleibt, wie es ist.
+      // Raw set, not built: take and "looks good" only make it the pick; the target stays as it is.
       const onlyPick = choices.raw === true && !chosen.targetVersion;
       if (!onlyPick && body.makeCurrent !== true) {
-        // Passt: Nur ein Kandidat, der schon als Version im Ziel liegt; am Ziel ändert sich nichts.
+        // Looks good: only a candidate that is already a version in the target; nothing changes in the target.
         if (!target || !chosen.targetVersion) {
-          return error(409, "not_in_target", `Kandidat ${chosen.number} liegt nicht im Ziel`);
+          return error(409, "not_in_target", `Candidate ${chosen.number} is not in the target`);
         }
       } else if (!onlyPick) {
         if (!target) {
@@ -344,14 +344,14 @@ export async function candidatesApi(
       }
       choices.pick = chosen.number;
     } else if (body?.kind !== "none") {
-      return error(422, "invalid", "Ungültige Entscheidung");
+      return error(422, "invalid", "Invalid decision");
     }
     const target = data.assets.find((a) => a.id === choices.targetId);
     const version = candidates.find((c) => c.number === choices.pick)?.targetVersion?.version;
     choices.decision = {
       kind: body.kind,
-      // Wie der Server: Die Wahl steht da, sobald es eine gibt; ohne Version im Ziel (nicht gebaut) mit `version` und
-      // `url` `null`, ohne Ziel auch `ref`.
+      // Like the server: the pick is there as soon as there is one; without a version in the target (not built) with
+      // `version` and `url` `null`, without a target also `ref`.
       pick:
         choices.pick != null
           ? {

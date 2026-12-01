@@ -17,18 +17,18 @@ const LABELS = {
   approved: "status.actions.approve",
   rejected: "status.actions.reject",
 } as const;
-/** Tasten der Kürzel: `a` gibt frei, `r` öffnet den Dialog zum Verwerfen. */
+/** Shortcut keys: `a` approves, `r` opens the reject dialog. */
 const KEYS: Partial<Record<StatusTarget, string>> = { approved: "a", rejected: "r" };
 
-/** Hat niemand etwas im Fokus (die Schaltfläche, die ihn hatte, ist weg), liegt er auf `body`. */
+/** If nothing has focus (the button that had it is gone), it is on `body`. */
 const focusLost = () => !document.activeElement || document.activeElement === document.body;
 
 /**
- * Aktionen am Status der angezeigten Version: „Zur Prüfung“, „Freigeben“ und „Verwerfen“, außer der, die den
- * jetzigen Status setzen würde. Verwerfen fragt in einem Dialog nach einer Begründung (sie darf leer bleiben), die
- * anderen wirken sofort. Kürzel: `a` gibt frei, `r` öffnet den Dialog. Ändert sich der Status und verschwindet dabei
- * die Schaltfläche, die den Fokus hatte, geht er auf die Gruppe, und ein Hinweis für Screenreader sagt den neuen Status an.
- * Ohne Schreibrecht im Projekt (ab Bearbeiter) gibt es weder Knöpfe noch Kürzel.
+ * Actions on the shown version's status: "In review", "Approve" and "Reject", except the one that would set the
+ * current status. Reject asks for a reason in a dialog (it may stay empty); the others take effect immediately.
+ * Shortcuts: `a` approves, `r` opens the dialog. If the status changes and the button that had focus disappears, focus
+ * moves to the group, and a screen reader notice announces the new status.
+ * Without write access in the project (editor and up) there are neither buttons nor shortcuts.
  */
 export function StatusActions({ asset, version }: { asset: Asset; version: Version }) {
   const { t } = useTranslation();
@@ -54,7 +54,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
     );
   }
 
-  // Ein neuer Anlauf beginnt ohne die Meldung des vorigen; wer abbricht, lässt keine Meldung zurück.
+  // A new attempt starts without the previous one's message; cancelling leaves no message behind.
   const setDialog = (open: boolean) => {
     if (open || !setStatus.isPending) setStatus.reset();
     setRejecting(open);
@@ -69,7 +69,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
       : []),
   ]);
 
-  // Hat sich der Status dieser Version geändert und ist der Fokus dabei verloren gegangen, geht er auf die Gruppe.
+  // If this version's status changed and focus was lost in the process, it moves to the group.
   const last = useRef({ number: version.number, status: version.status });
   useEffect(() => {
     const was = last.current;
@@ -91,13 +91,13 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
         variant={target === "rejected" ? "destructive" : "outline"}
         aria-keyshortcuts={key}
         disabled={setStatus.isPending}
-        // Verwerfen öffnet der `DialogTrigger`, den dieser Knopf trägt.
+        // Reject is opened by the `DialogTrigger` this button carries.
         onClick={target === "rejected" ? undefined : () => change(target)}
       >
         <Icon />
         {t(LABELS[target])}
         {key && (
-          // `aria-keyshortcuts` sagt das Kürzel an; die Taste im Namen der Schaltfläche stünde nur im Weg.
+          // `aria-keyshortcuts` announces the shortcut; the key in the button's name would only get in the way.
           <kbd
             aria-hidden
             className="ml-1 hidden rounded border bg-secondary px-1 font-mono text-muted-foreground text-xs md:inline"
@@ -129,7 +129,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
           )}
         </fieldset>
         <StatusError error={rejecting ? null : setStatus.error} />
-        {/* Kein `role="status"`: Das ist die Rolle der Ladeanzeigen, und die Seite soll fertig keine mehr haben. */}
+        {/* No `role="status"`: that is the role of loading indicators, and a finished page should have none. */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">
           {announcement}
         </p>
@@ -140,7 +140,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
         error={rejecting ? setStatus.error : null}
         onSubmit={(reason) => change("rejected", reason)}
         onCloseAutoFocus={(event) => {
-          // Der Verwerfen-Knopf ist nach dem Wechsel weg; dann übernimmt die Gruppe den Fokus.
+          // The reject button is gone after the change; then the group takes focus.
           if (!rejectButton.current?.isConnected) {
             event.preventDefault();
             group.current?.focus({ preventScroll: true });

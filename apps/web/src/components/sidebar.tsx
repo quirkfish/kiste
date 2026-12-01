@@ -17,7 +17,7 @@ function toggleTheme() {
   localStorage.setItem("theme", dark ? "dark" : "light");
 }
 
-/** Geht zur Bibliothek, falls man woanders ist, und fokussiert dort das Suchfeld. */
+/** Goes to the library if you are elsewhere and focuses its search field there. */
 function useFocusSearch() {
   const navigate = useNavigate();
   const router = useRouter();
@@ -27,20 +27,20 @@ function useFocusSearch() {
   }, [navigate, router]);
 }
 
-/** Wo Tasten dem Dialog oder Menü gehören, in dem der Fokus liegt. */
+/** Where keys belong to the dialog or menu that has focus. */
 const OWN_KEYS = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 
-/** `⌘K` bzw. `Strg+K` gilt auf jeder Seite, auch aus Eingabefeldern, nur nicht in einem offenen Dialog oder Menü. */
+/** `⌘K` or `Ctrl+K` works on every page, even from inputs, just not in an open dialog or menu. */
 function useSearchShortcut(focusSearch: () => void) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const mod = event.metaKey || event.ctrlKey;
       if (!mod || event.altKey || event.shiftKey || event.isComposing) return;
       if (event.key.toLowerCase() !== "k") return;
-      // Dort gehört die Taste dem Dialog; die Seite dahinter bleibt, wo sie ist.
+      // There the key belongs to the dialog; the page behind it stays where it is.
       const inside = event.target instanceof Element && event.target.closest(OWN_KEYS);
       if (inside) return;
-      // Der Browser soll mit Strg+K nichts Eigenes tun (Firefox und Chrome fokussieren damit die Adressleiste).
+      // The browser should not do anything of its own with Ctrl+K (Firefox and Chrome focus the address bar with it).
       event.preventDefault();
       if (!event.repeat) focusSearch();
     }
@@ -49,19 +49,19 @@ function useSearchShortcut(focusSearch: () => void) {
   }, [focusSearch]);
 }
 
-/** Hauptnavigation: Start mit den „Fragen an dich“ und die Bibliothek mit dem Hinweis auf ⌘K (ADR 0029, Abschnitt 1). */
+/** Main navigation: Start with "Questions for you", and the library with the ⌘K hint (ADR 0029, section 1). */
 function MainNav({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
   const scope = useNavScope();
   const counts = useQuery(inboxCountsQuery).data;
-  // Die Bibliothek ohne Projekt ist der aktuelle Eintrag, mit Suche, Filtern und Ersteller; mit `?project=` ist es das Projekt.
+  // The library without a project is the current entry, with search, filters and creator; with `?project=` the project is.
   const library = scope !== undefined && !scope.project;
 
   return (
     <nav aria-label={t("nav.main")}>
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
         <li>
-          {/* Der Zähler nennt die „Fragen an dich“ und hält sie auf jeder Seite sichtbar. */}
+          {/* The counter shows the "Questions for you" and keeps them visible on every page. */}
           <Link
             to="/"
             activeOptions={{ exact: true, includeSearch: false }}
@@ -97,10 +97,9 @@ function MainNav({ onNavigate }: { onNavigate: () => void }) {
 }
 
 /**
- * Die Seitenleiste auf dem Grund (ADR 0029, Abschnitt 1): Marke, Start, Bibliothek, die Projekte und unten Benutzer
- * (mit Konto, Tokens, Verwaltung und Abmelden im Menü), Sprache und Hell/Dunkel. Am Rechner steht sie neben der
- * Seite, auf dem Handy ist sie eine Schublade (`open`); geschlossen ist sie unsichtbar und damit auch aus der
- * Tab-Reihenfolge.
+ * The sidebar on the ground layer (ADR 0029, section 1): brand, Start, library, the projects and at the bottom the user
+ * (with account, tokens, administration and sign-out in the menu), language and light/dark. On desktop it sits next to
+ * the page, on phones it is a drawer (`open`); when closed it is invisible and therefore also out of the tab order.
  */
 export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
   const { t, i18n } = useTranslation();
@@ -130,8 +129,8 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
         {PRODUCT_NAME}
       </Link>
       <MainNav onNavigate={onNavigate} />
-      {/* Nur die Projekte scrollen, wenn es viele sind; Start und Bibliothek bleiben stehen. Der Rand gibt Fokusrahmen und
-          Kante Platz. */}
+      {/* Only the projects scroll when there are many; Start and library stay put. The padding leaves room for focus
+          rings and the edge. */}
       <div className="-mx-1.5 min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
         <ProjectNav onNavigate={onNavigate} />
       </div>

@@ -9,16 +9,16 @@ import { forgetInviteToken, takeInviteToken, tokenFromHash } from "./lib/invite"
 import { createAppRouter } from "./router";
 import { type Call, type FakeLink, type FakeState, fakeServer, ME, type } from "./test-utils";
 
-// Die Seite zum Annehmen von Einladungen und Reset-Links (F-71, ADR 0017, #202). Gerendert mit der Browser-Historie
-// wie in der App: So zeigt sich, ob das Token auch aus `window.location` verschwindet, nicht nur aus dem Router.
+// The page for accepting invitations and reset links (F-71, ADR 0017). Rendered with the browser history as in the
+// app: this shows whether the token also disappears from `window.location`, not only from the router.
 
-const TOKEN = "inv_GeheimesToken0123456789abcdefghijklmnopqrs";
-const PASSWORD = "neues-passwort-123";
-/** Je Test neu: Der Fake markiert eingelöste Links. */
+const TOKEN = "inv_SecretTokenAB0123456789abcdefghijklmnopqrs";
+const PASSWORD = "new-password-1234";
+/** New per test: the fake marks redeemed links. */
 const anna = (): FakeLink => ({
   kind: "invite",
   suggestedName: "Anna Berg",
-  invitedBy: { handle: "rainer", name: "Rainer" },
+  invitedBy: { handle: "alex", name: "Alex" },
 });
 const reset = (): FakeLink => ({
   kind: "reset",
@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 function renderAt(path: string, { strict = false } = {}) {
-  window.scrollTo = vi.fn(); // jsdom kennt kein scrollTo, der Router ruft es auf
+  window.scrollTo = vi.fn(); // jsdom has no scrollTo, the router calls it
   window.history.replaceState(null, "", path);
   const { router, queryClient } = createAppRouter(createBrowserHistory());
   const app = (
@@ -50,7 +50,7 @@ function renderAt(path: string, { strict = false } = {}) {
   return { router, queryClient };
 }
 
-/** Der Fake liest `state` je Anfrage neu: Ein Test ändert es, der Fake sieht es. */
+/** The fake reads `state` anew per request: a test changes it, the fake sees it. */
 function serve(state: Partial<FakeState> = {}) {
   return fakeServer(
     Object.assign(state, { loggedIn: false, links: { [TOKEN]: anna() }, ...state }),
@@ -62,33 +62,33 @@ const field = (label: string) => screen.getByLabelText(label) as HTMLInputElemen
 const lookups = (calls: Call[]) => calls.filter((c) => c.route === "POST /account-links/lookup");
 const redeems = (calls: Call[]) => calls.filter((c) => c.route === "POST /account-links/redeem");
 
-/** Das Formular der Einladung ausfüllen (Name und Handle bleiben, wie sie sind, wenn nicht angegeben). */
+/** Fill in the invitation form (name and handle stay as they are unless given). */
 function fillPasswords(password = PASSWORD, repeat = password) {
   type("Password", password);
   type("Repeat password", repeat);
 }
 
-test("das Token aus dem Fragment: `#t=…` mit und ohne `#`, sonst nichts", () => {
+test("the token from the fragment: `#t=…` with and without `#`, nothing else", () => {
   expect(tokenFromHash("#t=abc")).toBe("abc");
   expect(tokenFromHash("t=abc")).toBe("abc");
   expect(tokenFromHash("")).toBeNull();
   expect(tokenFromHash("#x=abc")).toBeNull();
   expect(tokenFromHash("#t=")).toBeNull();
-  // Einmal gelesen, ist es ohne Fragment weiter da; nach dem Vergessen nicht mehr.
+  // Once read, it is still there without a fragment; after forgetting, no longer.
   expect(takeInviteToken("#t=abc")).toBe("abc");
   expect(takeInviteToken()).toBe("abc");
-  expect(takeInviteToken("#t=neu")).toBe("neu");
+  expect(takeInviteToken("#t=new")).toBe("new");
   forgetInviteToken();
   expect(takeInviteToken()).toBeNull();
 });
 
-test("Einladung: schlägt nach, Name vorbelegt, Handle folgt dem Namen; die Annahme meldet an und führt zum Start", async () => {
+test("invitation: looks up, name preset, handle follows the name; accepting signs in and leads to the start page", async () => {
   const calls = serve();
   const { router, queryClient } = renderAt(`/einladung#t=${TOKEN}`);
 
   await screen.findByRole("heading", { name: "Accept invitation" });
   expect(lookups(calls).map((c) => c.body)).toEqual([{ token: TOKEN }]);
-  expect(screen.getByText(/Rainer \(@rainer\) invited you/)).toBeTruthy();
+  expect(screen.getByText(/Alex \(@alex\) invited you/)).toBeTruthy();
   expect(field("Name").value).toBe("Anna Berg");
   expect(field("Handle").value).toBe("anna-berg");
   type("Name", "Anna Maria");
@@ -97,7 +97,7 @@ test("Einladung: schlägt nach, Name vorbelegt, Handle folgt dem Namen; die Anna
   type("Name", "Anna B.");
   expect(field("Handle").value).toBe("anna");
 
-  queryClient.setQueryData(["projects"], [{ slug: "vom-vorgaenger" }]);
+  queryClient.setQueryData(["projects"], [{ slug: "from-previous-user" }]);
   fillPasswords();
   submit("Create account");
   await screen.findByRole("heading", { name: "Start", level: 1 });
@@ -105,28 +105,28 @@ test("Einladung: schlägt nach, Name vorbelegt, Handle folgt dem Namen; die Anna
     { token: TOKEN, handle: "anna", name: "Anna B.", password: PASSWORD },
   ]);
   expect(router.state.location.pathname).toBe("/");
-  expect(queryClient.getQueryData(["projects", "vom-vorgaenger"])).toBeUndefined();
-  expect(queryClient.getQueryData(["projects"])).not.toEqual([{ slug: "vom-vorgaenger" }]);
+  expect(queryClient.getQueryData(["projects", "from-previous-user"])).toBeUndefined();
+  expect(queryClient.getQueryData(["projects"])).not.toEqual([{ slug: "from-previous-user" }]);
   expect(queryClient.getQueryData(meQuery.queryKey)).toMatchObject({
     handle: "anna",
     name: "Anna B.",
   });
 });
 
-test("das Token steht nie in einer Adresse, im Query-Cache oder im Browser-Speicher, auch mit StrictMode", async () => {
+test("the token never appears in an address, the query cache or browser storage, even with StrictMode", async () => {
   const calls = serve();
   const { router, queryClient } = renderAt(`/einladung?x=1#t=${TOKEN}`, { strict: true });
 
-  // StrictMode führt Initialisierer und Effekte doppelt aus: trotzdem das Formular, nicht der Fehlerzustand.
+  // StrictMode runs initializers and effects twice: still the form, not the error state.
   await screen.findByRole("heading", { name: "Accept invitation" });
   expect(window.location.hash).toBe("");
   expect(router.state.location.hash).toBe("");
-  // Pfad und Suche bleiben.
+  // Path and search stay.
   expect(window.location.pathname).toBe("/einladung");
   expect(window.location.search).toBe("?x=1");
   expect(window.history.state?.__TSR_key).toBeDefined();
   expect(lookups(calls)).toHaveLength(1);
-  // Bis zur Annahme legt die Seite nichts im Browser-Speicher ab.
+  // Until accepting, the page stores nothing in browser storage.
   expect(window.localStorage.length).toBe(0);
   expect(window.sessionStorage.length).toBe(0);
 
@@ -147,7 +147,7 @@ test("das Token steht nie in einer Adresse, im Query-Cache oder im Browser-Speic
     .map((m) => JSON.stringify([m.options.mutationKey, m.state.data]));
   for (const entry of [...cache, ...mutations]) expect(entry).not.toContain(TOKEN);
   expect(window.location.href).not.toContain(TOKEN);
-  // Was die App nach der Anmeldung je Benutzer ablegt (`kiste.user.<id>.*`), enthält es nicht.
+  // What the app stores per user after signing in (`kiste.user.<id>.*`) does not contain it.
   for (const storage of [window.localStorage, window.sessionStorage]) {
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i) ?? "";
@@ -156,7 +156,7 @@ test("das Token steht nie in einer Adresse, im Query-Cache oder im Browser-Speic
   }
 });
 
-test("ohne Fragment der Fehlerzustand, ohne Request", async () => {
+test("without a fragment the error state, without a request", async () => {
   const calls = serve();
   renderAt("/einladung");
 
@@ -169,7 +169,7 @@ test("ohne Fragment der Fehlerzustand, ohne Request", async () => {
 });
 
 test.each(["used", "expired", "revoked", "unknown"] as const)(
-  "ungültiger Link (%s): genau ein Text, kein Formular",
+  "invalid link (%s): exactly one text, no form",
   async (how) => {
     serve({
       links: how === "unknown" ? {} : { [TOKEN]: { ...anna(), state: how } },
@@ -183,7 +183,7 @@ test.each(["used", "expired", "revoked", "unknown"] as const)(
   },
 );
 
-test("Netzwerkfehler beim Nachschlagen: ‚Erneut versuchen‘ gelingt ohne Fragment, das Token liegt im Speicher", async () => {
+test("network error on lookup: “Try again” works without a fragment, the token is kept in storage", async () => {
   const state: Partial<FakeState> = { offline: ["POST /account-links/lookup"] };
   const calls = serve(state);
   renderAt(`/einladung#t=${TOKEN}`);
@@ -196,7 +196,7 @@ test("Netzwerkfehler beim Nachschlagen: ‚Erneut versuchen‘ gelingt ohne Frag
   expect(lookups(calls).map((c) => c.body)).toEqual([{ token: TOKEN }, { token: TOKEN }]);
 });
 
-test("Absenden: vergebener und reservierter Handle bleiben am Formular, danach gelingt derselbe Link", async () => {
+test("submit: taken and reserved handles stay on the form, then the same link works", async () => {
   const calls = serve({ users: [{ id: "u2", handle: "anna-berg", name: "Anna", kind: "human" }] });
   renderAt(`/einladung#t=${TOKEN}`);
   await screen.findByRole("heading", { name: "Accept invitation" });
@@ -219,17 +219,17 @@ test("Absenden: vergebener und reservierter Handle bleiben am Formular, danach g
   expect(redeems(calls).map((c) => c.body?.handle)).toEqual(["anna-berg", "admin", "anna"]);
 });
 
-test("Absenden: die Passwörter müssen übereinstimmen; zu kurz und zu lang nennt der Server", async () => {
+test("submit: the passwords must match; the server reports too short and too long", async () => {
   const calls = serve();
   renderAt(`/einladung#t=${TOKEN}`);
   await screen.findByRole("heading", { name: "Accept invitation" });
 
-  fillPasswords(PASSWORD, "anders-als-oben");
+  fillPasswords(PASSWORD, "different-from-above");
   submit("Create account");
   expect((await screen.findByRole("alert")).textContent).toBe("The passwords do not match");
   expect(redeems(calls)).toEqual([]);
 
-  fillPasswords("kurz");
+  fillPasswords("short");
   submit("Create account");
   await waitFor(() =>
     expect(screen.getByRole("alert").textContent).toBe(
@@ -245,7 +245,7 @@ test("Absenden: die Passwörter müssen übereinstimmen; zu kurz und zu lang nen
   );
 });
 
-test("Absenden: 403 nennt den Text aus errors.forbidden, 404 wechselt in den Fehlerzustand", async () => {
+test("submit: 403 shows the text from errors.forbidden, 404 switches to the error state", async () => {
   const link = anna();
   const state: Partial<FakeState> = {
     links: { [TOKEN]: link },
@@ -261,7 +261,7 @@ test("Absenden: 403 nennt den Text aus errors.forbidden, 404 wechselt in den Feh
     "Request rejected: the address does not match KISTE_PUBLIC_URL",
   );
 
-  // Inzwischen eingelöst (etwa in einem anderen Tab): Der Server antwortet 404.
+  // Redeemed in the meantime (say, in another tab): the server answers 404.
   state.denied = {};
   link.state = "used";
   submit("Create account");
@@ -269,7 +269,7 @@ test("Absenden: 403 nennt den Text aus errors.forbidden, 404 wechselt in den Feh
   expect(screen.queryByLabelText("Password")).toBeNull();
 });
 
-test("Reset: nur Passwort und Wiederholung, nennt das Konto, sendet nur Token und Passwort und meldet an", async () => {
+test("reset: only password and repeat, names the account, sends only token and password and signs in", async () => {
   const calls = serve({ links: { [TOKEN]: reset() } });
   const { queryClient } = renderAt(`/einladung#t=${TOKEN}`);
 
@@ -286,7 +286,7 @@ test("Reset: nur Passwort und Wiederholung, nennt das Konto, sendet nur Token un
   expect(queryClient.getQueryData(meQuery.queryKey)).toMatchObject({ handle: "dora" });
 });
 
-test("ist jemand angemeldet, nennt die Seite ihn und dass die Annahme das Konto wechselt", async () => {
+test("if someone is signed in, the page names them and says that accepting switches the account", async () => {
   serve({ loggedIn: true });
   renderAt(`/einladung#t=${TOKEN}`);
   expect((await screen.findByText(/You are signed in as/)).textContent).toBe(
@@ -294,7 +294,7 @@ test("ist jemand angemeldet, nennt die Seite ihn und dass die Annahme das Konto 
   );
 });
 
-test("ohne Anmeldung kein Hinweis", async () => {
+test("without a session no notice", async () => {
   const calls = serve();
   renderAt(`/einladung#t=${TOKEN}`);
   await screen.findByRole("heading", { name: "Accept invitation" });
@@ -302,7 +302,7 @@ test("ohne Anmeldung kein Hinweis", async () => {
   expect(screen.queryByText(/You are signed in as/)).toBeNull();
 });
 
-test("Felder: Passwörter `new-password`, Handle `username`, Mindestlänge aus dem Core", async () => {
+test("fields: passwords `new-password`, handle `username`, minimum length from core", async () => {
   serve();
   renderAt(`/einladung#t=${TOKEN}`);
   await screen.findByRole("heading", { name: "Accept invitation" });

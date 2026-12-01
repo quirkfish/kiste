@@ -1,14 +1,15 @@
-// Die Urteile der Besetzung (ADR 0025, Abschnitt 3, #351): Passt, Nehmen, Keiner passt (Kommentieren ist ein gewöhnlicher
-// Kommentar, siehe `CommentDialog`). Hier steht nur, welche Anfrage ein Urteil für einen Eintrag schickt und wo es angeboten
-// wird; die Knöpfe der Zeile (`verdict-actions.tsx`) und der Durchgang (#352, Tastatur) rufen dieselben Funktionen.
+// The cast verdicts (ADR 0025, section 3): Fits, Take, None fits (Comment is an ordinary comment, see
+// `CommentDialog`). This file only defines which request a verdict sends for an entry and where it is offered; the
+// row buttons (`verdict-actions.tsx`) and the pass (keyboard) call the same functions.
 //
-// Alle Urteile gehen über den Rückhalt-Speicher (`lib/held-actions.ts`): 5 s, „Rückgängig“, Senden beim Verlassen der
-// Seite. `verdictOn` nennt das Asset, über das geurteilt wird: Urteile über dasselbe Asset ersetzen einander, solange sie
-// warten, auch wenn eins an den Lauf und eins an die Version geht; und solange ein beurteilendes Urteil nicht gescheitert
-// ist, steht das Asset nicht mehr in „Neu“ (`judgedAssetIds`). Nach jedem Versuch lädt `HeldNotices` die Besetzung neu. Antwortet der Server auf „Passt“ mit 409
-// `version_changed` (Rohmaterial-Set: der Agent hat dem Kandidaten inzwischen eine andere Version zugeordnet), ist nichts
-// geschrieben (ebenso bei „Keiner passt“, wenn der Agent die Wahl verlegt hat); der Hinweis sagt das (`sets.held.errors.version_changed`), bietet kein „Erneut versuchen“ an
-// (`isVersionChanged` in `lib/errors.ts`), und die neu geladene Liste zeigt die Version, um die es jetzt geht.
+// All verdicts go through the held-actions store (`lib/held-actions.ts`): 5 s, "Undo", sending when leaving the page.
+// `verdictOn` names the asset being judged: verdicts on the same asset replace each other while they are pending, even
+// if one goes to the run and one to the version; and as long as a judging verdict has not failed, the asset is no
+// longer in "New" (`judgedAssetIds`). After each attempt `HeldNotices` reloads the cast. If the server answers "Fits"
+// with 409 `version_changed` (raw set: the agent has since assigned another version to the candidate), nothing is
+// written (likewise for "None fits" when the agent has moved the pick); the notice says so
+// (`sets.held.errors.version_changed`), offers no "Try again" (`isVersionChanged` in `lib/errors.ts`), and the
+// reloaded list shows the version that is now at stake.
 import type { SetDecisionInput } from "@kiste/api";
 import { useRouter } from "@tanstack/react-router";
 import { holdAction } from "@/components/sets/held";
@@ -16,13 +17,13 @@ import type { NoneInput } from "@/components/sets/none-dialog";
 import type { CastEntry, CastRun } from "@/lib/cast";
 import type { HeldAction, HeldInput, HeldTarget } from "@/lib/held-actions";
 
-/** `projekt/slug` als Teile. */
+/** `project/slug` as parts. */
 function refParts(ref: string) {
   const [projectSlug = "", slug = ""] = ref.split("/");
   return { projectSlug, slug };
 }
 
-/** Der Lauf als Ziel einer Entscheidung. */
+/** The run as the target of a decision. */
 const runTarget = (run: Pick<CastRun, "id" | "ref" | "name">): HeldTarget => ({
   kind: "set",
   id: run.id,
@@ -30,7 +31,7 @@ const runTarget = (run: Pick<CastRun, "id" | "ref" | "name">): HeldTarget => ({
   name: run.name,
 });
 
-/** Die angezeigte (aktuelle) Version des Assets als Ziel eines Statuswechsels; ohne aktuelle Version keins. */
+/** The asset's displayed (current) version as the target of a status change; none without a current version. */
 function versionTarget(entry: CastEntry): HeldTarget | undefined {
   if (entry.kind !== "asset" || entry.currentVersion === null) return undefined;
   return {
@@ -43,27 +44,26 @@ function versionTarget(entry: CastEntry): HeldTarget | undefined {
   };
 }
 
-/** Der Lauf, über den ein Asset-Eintrag entscheidet: der der aktuellen Version (`currentRun`). */
+/** The run an asset entry decides on: that of the current version (`currentRun`). */
 const runOf = (entry: CastEntry) => (entry.kind === "asset" ? entry.currentRun : null);
 
-/** Ein Urteil über das Asset des Eintrags, das seine aktuelle Version beurteilt. */
+/** A verdict on the entry's asset that judges its current version. */
 const judging = (entry: CastEntry) => ({ assetId: entry.assetId, judges: true });
 
 /**
- * **Passt:** Hat der Lauf der aktuellen Version noch keine Entscheidung oder „Keiner passt“, bekommt er `picked` für die
- * angezeigte Wahl, mit der angezeigten Versionsnummer (nur so gibt die Entscheidung in einem Rohmaterial-Set frei; hat der
- * Agent inzwischen eine andere Version zugeordnet, antwortet der Server 409 `version_changed`). `picked` ersetzt `none`, so
- * bleibt für den Agenten kein „Keiner passt“ offen, das der Mensch zurückgenommen hat (ADR 0025, Nachtrag). Sonst wird die
- * angezeigte Version freigegeben, genau diese Nummer: Eine Version, die der Agent nach dem Laden hochlud, bleibt ungesehen,
- * wie sie ist.
+ * **Fits:** if the current version's run has no decision yet or "None fits", it gets `picked` for the displayed pick,
+ * with the displayed version number (only then does the decision release a raw set; if the agent has since assigned
+ * another version, the server answers 409 `version_changed`). `picked` replaces `none`, so no "None fits" that the
+ * human took back stays open for the agent (ADR 0025, addendum). Otherwise the displayed version is approved, exactly
+ * this number: a version the agent uploaded after loading stays unseen as it is.
  */
 export function passInput(entry: CastEntry, from: string): HeldInput | undefined {
   const target = versionTarget(entry);
   if (target?.kind !== "asset") return undefined;
   const run = runOf(entry);
-  // `run.pick` und `target.version` passen beim Laden immer zusammen: `currentRun` ist per Definition der Lauf, dessen
-  // Wahl im Ziel die aktuelle Version IST (`runsOf` in `packages/core/src/db/cast.ts`). 409 `version_changed` gibt es also
-  // nur, wenn der Agent nach dem Laden etwas geändert hat, und genau das sagt der Hinweis.
+  // `run.pick` and `target.version` always match at load time: `currentRun` is by definition the run whose pick in the
+  // target IS the current version (`runsOf` in `packages/core/src/db/cast.ts`). So 409 `version_changed` only happens
+  // when the agent changed something after loading, and that is exactly what the notice says.
   if (run && run.decision !== "picked" && run.pick !== null) {
     const body: SetDecisionInput = {
       kind: "picked",
@@ -84,11 +84,11 @@ export function passInput(entry: CastEntry, from: string): HeldInput | undefined
 }
 
 /**
- * **Nehmen #n:** `picked` mit `makeCurrent`, ohne `version`: Der Mensch hat den Kandidaten gesehen, nicht die gebaute Version.
- * Am Asset aus dem Lauf der aktuellen Version, an einem wartenden Set ohne Ziel aus dessen Kandidaten. In einem
- * Rohmaterial-Set gibt das nicht frei, die Zeile bleibt unbeurteilt (`judges: false`); es ersetzt aber wie jedes Urteil
- * ein wartendes über dasselbe Asset. Ein Set ohne Ziel ist kein Asset der Besetzung: Dort ersetzt nur eine Entscheidung am
- * selben Set. Ohne Lauf `undefined`.
+ * **Take #n:** `picked` with `makeCurrent`, without `version`: the human has seen the candidate, not the built version.
+ * On the asset from the current version's run, on a waiting set without a target from its candidates. In a raw set
+ * this does not release; the row stays unjudged (`judges: false`), but like every verdict it replaces a pending one on
+ * the same asset. A set without a target is not a cast asset: there only a decision on the same set replaces it.
+ * Without a run `undefined`.
  */
 export function takeInput(entry: CastEntry, number: number, from: string): HeldInput | undefined {
   const body: SetDecisionInput = { kind: "picked", number, makeCurrent: true };
@@ -114,9 +114,9 @@ export function takeInput(entry: CastEntry, number: number, from: string): HeldI
 }
 
 /**
- * **Keiner passt** mit Lauf: die Entscheidung `none` mit Gründen und Notiz (verwirft die Version der Wahl), mit der
- * angezeigten Versionsnummer wie bei „Passt“: Hat der Agent die Wahl inzwischen verlegt, antwortet der Server 409
- * `version_changed`, und nichts wird verworfen, was der Mensch nicht gesehen hat (ADR 0025, Nachtrag).
+ * **None fits** with a run: the decision `none` with reasons and note (rejects the pick's version), with the displayed
+ * version number as for "Fits": if the agent has since moved the pick, the server answers 409 `version_changed`, and
+ * nothing the human has not seen is rejected (ADR 0025, addendum).
  */
 export function noneInput(entry: CastEntry, input: NoneInput, from: string): HeldInput | undefined {
   const run = runOf(entry);
@@ -126,7 +126,7 @@ export function noneInput(entry: CastEntry, input: NoneInput, from: string): Hel
   return { kind: "none", target: runTarget(run), body, from, verdictOn: judging(entry) };
 }
 
-/** **Keiner passt** ohne Lauf: die angezeigte Version wird verworfen, die Begründung darf fehlen. */
+/** **None fits** without a run: the displayed version is rejected; the reason may be missing. */
 export function rejectInput(
   entry: CastEntry,
   reason: string | undefined,
@@ -144,10 +144,10 @@ export function rejectInput(
 }
 
 /**
- * Wo die Urteile eines Eintrags stehen: `row` an der Zeile („Neu“ und eine gemeldete Korrektur), `details` im
- * Aufgeklappten (jeder andere Zustand), `none` gar nicht. Ein Asset, das auf eine Wahl unter Kandidaten ohne Favorit wartet,
- * behält seinen Weg zur Frage (Set-Seite) und bekommt nur „Nehmen“ an den Kandidaten; ein Set ohne Ziel ebenso.
- * „Nehmen“ steht immer an den Kandidaten im Aufgeklappten.
+ * Where an entry's verdicts go: `row` on the row ("New" and a reported fix), `details` in the expanded part (any other
+ * state), `none` nowhere. An asset waiting for a pick among candidates without a favorite keeps its way to the question
+ * (set page) and only gets "Take" on the candidates; likewise a set without a target. "Take" is always on the
+ * candidates in the expanded part.
  */
 export function verdictPlace(entry: CastEntry): "row" | "details" | "none" {
   if (entry.kind !== "asset" || entry.currentVersion === null) return "none";
@@ -159,7 +159,7 @@ export function verdictPlace(entry: CastEntry): "row" | "details" | "none" {
   return "details";
 }
 
-/** Die Assets, über die gerade ein beurteilendes Urteil unterwegs ist (zurückgehalten, gesendet oder eben angekommen). */
+/** The assets on which a judging verdict is currently in flight (held back, sent or just arrived). */
 export const judgedAssetIds = (actions: readonly HeldAction[]): ReadonlySet<string> =>
   new Set(
     actions.flatMap((a) =>
@@ -168,9 +168,9 @@ export const judgedAssetIds = (actions: readonly HeldAction[]): ReadonlySet<stri
   );
 
 /**
- * Das Urteil über ein Asset, das gerade wartet oder unterwegs ist (die Zeile zeigt es, solange man es noch ändern bzw.
- * zurücknehmen kann), das jüngste; sonst `undefined`. Wartend gibt es höchstens eins, weil Urteile über dasselbe Asset
- * einander ersetzen.
+ * The latest verdict on an asset that is currently pending or in flight (the row shows it while it can still be
+ * changed or undone); otherwise `undefined`. At most one is pending, because verdicts on the same asset replace each
+ * other.
  */
 export const pendingVerdict = (actions: readonly HeldAction[], assetId: string) =>
   actions.findLast(
@@ -178,9 +178,9 @@ export const pendingVerdict = (actions: readonly HeldAction[], assetId: string) 
   );
 
 /**
- * Die Urteile, gebunden an den Rückhalt-Speicher und die aktuelle Adresse („Rückgängig“ führt dorthin zurück). Jede Funktion
- * gibt die zurückgehaltene Aktion zurück, `undefined`, wenn der Eintrag das Urteil nicht kennt. `fromOf` nennt statt der
- * aktuellen Adresse eine eigene je Eintrag (der Durchgang: die Stelle dieses Assets, `?at=`).
+ * The verdicts, bound to the held-actions store and the current URL ("Undo" leads back there). Each function returns
+ * the held-back action, `undefined` if the entry does not support the verdict. `fromOf` names a URL per entry instead
+ * of the current one (the pass: this asset's position, `?at=`).
  */
 export function useVerdicts(fromOf?: (entry: CastEntry) => string) {
   const router = useRouter();

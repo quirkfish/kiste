@@ -12,7 +12,7 @@ import {
 } from "three";
 import type { LightPreset, Vec3 } from "@/lib/model-view";
 
-/** Leuchtende Fläche der Umgebung (wie eine Softbox), zur Mitte ausgerichtet; `intensity` über 1 strahlt heller als Weiß. */
+/** Glowing surface in the environment (like a softbox), facing the centre; `intensity` above 1 is brighter than white. */
 type Panel = {
   position: Vec3;
   scale: [number, number];
@@ -22,11 +22,11 @@ type Panel = {
 };
 
 /**
- * Umgebungen der Presets: ein Raum mit Grundfarbe und leuchtenden Flächen. Er dient nur den Reflexionen und dem
- * indirekten Licht, er ist nicht als Hintergrund zu sehen. Ohne Umgebung wären metallische PBR-Materialien schwarz.
+ * Preset environments: a room with a base colour and glowing surfaces. It serves only reflections and indirect light
+ * and is not visible as a background. Without an environment, metallic PBR materials would be black.
  */
 const ENVIRONMENTS: Record<LightPreset, { background: string; panels: Panel[] }> = {
-  // Dunkler Raum mit Softboxen: Führungslicht links oben, Aufheller rechts, Kante von hinten, Decke.
+  // Dark room with softboxes: key light top left, fill light right, rim from behind, ceiling.
   studio: {
     background: "#202020",
     panels: [
@@ -36,7 +36,7 @@ const ENVIRONMENTS: Record<LightPreset, { background: string; panels: Panel[] }>
       { position: [0, 8, 0], scale: [8, 8] },
     ],
   },
-  // Blauer Himmel, brauner Boden, warme Sonne.
+  // Blue sky, brown ground, warm sun.
   outdoor: {
     background: "#9cc3ea",
     panels: [
@@ -44,14 +44,13 @@ const ENVIRONMENTS: Record<LightPreset, { background: string; panels: Panel[] }>
       { position: [5, 8, 3], scale: [3, 3], color: "#fff3dd", intensity: 20, round: true },
     ],
   },
-  // Gleichmäßig von allen Seiten: zeigt die Farben der Materialien ohne Glanzlichter und Schatten.
+  // Even from all sides: shows the materials' colours without highlights and shadows.
   neutral: { background: "#ffffff", panels: [] },
 };
 
 /**
- * Licht-Presets des 3D-Viewers, ganz ohne HDR-Dateien (N-5): direkte Lichter plus eine Umgebung, die aus einem
- * kleinen Raum hier im Browser berechnet wird. Die Presets von drei laden HDRs von einem CDN und bleiben deshalb
- * außen vor.
+ * Lighting presets of the 3D viewer, without any HDR files (N-5): direct lights plus an environment computed in the
+ * browser from a small room. three's presets load HDRs from a CDN and are therefore not used.
  */
 export function Lighting({ preset }: { preset: LightPreset }) {
   return (
@@ -68,7 +67,7 @@ export function Lighting({ preset }: { preset: LightPreset }) {
   );
 }
 
-/** Rendert den Raum des Presets einmal zu einer Umgebungs-Textur (PMREM) und setzt sie als `scene.environment`. */
+/** Renders the preset's room once into an environment texture (PMREM) and sets it as `scene.environment`. */
 function Environment({ preset }: { preset: LightPreset }) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);

@@ -1,22 +1,22 @@
-// Sprite-Sheets: Animationen als Raster in einem Bild (z. B. die Frames eines Videos aus ComfyUI). Konvention: Der
-// Uploader gibt `metadata.spritesheet = { columns, rows, frames?, fps? }` mit; die Frames laufen zeilenweise von links
-// oben. Raster lassen sich nicht zuverlässig erraten, darum gibt es keine Erkennung.
+// Sprite sheets: animations as a grid in one image (e.g. the frames of a video from ComfyUI). Convention: the uploader
+// supplies `metadata.spritesheet = { columns, rows, frames?, fps? }`; frames run row by row from the top left. Grids
+// cannot be guessed reliably, so there is no detection.
 //
-// Browserfest und ohne Zod (`@kiste/core/spritesheet`): Schon das Anlegen eines Zod-Objektschemas prüft mit
-// `new Function`, ob es Code erzeugen darf, und das meldet die Content-Security-Policy der Weboberfläche als Verstoß. Das
-// Schema für API und Prüfung beim Speichern steht in `spritesheet-schema.ts`.
+// Browser-safe and without Zod (`@kiste/core/spritesheet`): merely creating a Zod object schema checks with
+// `new Function` whether it may generate code, and the web UI's Content Security Policy reports that as a violation. The
+// schema for the API and the check on save is in `spritesheet-schema.ts`.
 
-/** Höchstzahl der Spalten bzw. Zeilen eines Rasters. */
+/** Maximum number of columns or rows of a grid. */
 export const SPRITESHEET_MAX_CELLS = 64;
-/** Höchste Bildrate (Frames je Sekunde). */
+/** Maximum frame rate (frames per second). */
 export const SPRITESHEET_MAX_FPS = 120;
-/** Bildrate, wenn `fps` fehlt. */
+/** Frame rate if `fps` is missing. */
 export const SPRITESHEET_DEFAULT_FPS = 24;
 
-/** Das Raster eines Sprite-Sheets, wie es in `metadata.spritesheet` steht (Form: `SpriteSheetSchema`). */
+/** The grid of a sprite sheet as stored in `metadata.spritesheet` (shape: `SpriteSheetSchema`). */
 export type SpriteSheet = { columns: number; rows: number; frames?: number; fps?: number };
 
-/** Ein Raster mit allen Werten: `frames` und `fps` aufgelöst. */
+/** A grid with all values: `frames` and `fps` resolved. */
 export type ResolvedSpriteSheet = Required<SpriteSheet>;
 
 const KEYS = new Set(["columns", "rows", "frames", "fps"]);
@@ -24,7 +24,7 @@ const intIn = (value: unknown, max: number) =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= max;
 
 /**
- * Ist `value` ein gültiges Raster (dieselben Regeln wie `SpriteSheetSchema`)? Der Test hält beide Prüfungen gleich.
+ * Is `value` a valid grid (same rules as `SpriteSheetSchema`)? The test keeps both checks in line.
  */
 export function isSpriteSheet(value: unknown): value is SpriteSheet {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -39,7 +39,7 @@ export function isSpriteSheet(value: unknown): value is SpriteSheet {
   );
 }
 
-/** Das Raster aus den Metadaten einer Version mit aufgelösten Standardwerten; `undefined`, wenn keins (gültiges) da ist. */
+/** The grid from a version's metadata with resolved defaults; `undefined` if there is no (valid) one. */
 export function spriteSheetOf(
   metadata: Record<string, unknown> | null | undefined,
 ): ResolvedSpriteSheet | undefined {
@@ -54,14 +54,13 @@ export function spriteSheetOf(
   };
 }
 
-/** Ein Rechteck in Pixeln des Bildes. */
+/** A rectangle in pixels of the image. */
 export type FrameRect = { x: number; y: number; w: number; h: number };
 
 /**
- * Wo Frame `i` (ab 0, zeilenweise von links oben) in einem Bild von `width` × `height` Pixeln liegt. Die Kanten liegen auf
- * ganzen Pixeln (gerundet), damit nichts vom Nachbarn hineinblutet; geht die Teilung nicht auf, sind die Zellen um
- * höchstens ein Pixel verschieden groß und schließen lückenlos aneinander. `i` außerhalb `0 … frames − 1` läuft ringsum
- * (−1 ist der letzte Frame).
+ * Where frame `i` (from 0, row by row from the top left) lies in an image of `width` × `height` pixels. Edges lie on
+ * whole pixels (rounded) so nothing bleeds in from the neighbor; if the division is not even, cells differ in size by
+ * at most one pixel and fit together without gaps. `i` outside `0 … frames − 1` wraps around (−1 is the last frame).
  */
 export function frameRect(
   sheet: Pick<SpriteSheet, "columns" | "rows" | "frames">,

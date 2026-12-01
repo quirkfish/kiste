@@ -1,4 +1,4 @@
-// Das Token einlesen, ohne dass es auf dem Bildschirm oder in der Shell-History landet.
+// Reads the token without it showing up on screen or in the shell history.
 import { CliError, usageError } from "./errors.ts";
 import type { Writer } from "./output.ts";
 
@@ -7,14 +7,14 @@ export type Input = NodeJS.ReadableStream & {
   setRawMode?: (mode: boolean) => unknown;
 };
 
-// Escape-Folgen (Pfeiltasten, Einfügen in Klammern `ESC [ 200 ~`), die im Rohmodus als Zeichen ankommen.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: ESC ist genau das Zeichen, nach dem gesucht wird.
+// Escape sequences (arrow keys, bracketed paste `ESC [ 200 ~`) that arrive as characters in raw mode.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: ESC is exactly the character being searched for.
 const ESCAPE_SEQUENCE = /\u001b\[[0-9;]*[A-Za-z~]/g;
 
 /**
- * Liest ein Geheimnis. An einem Terminal im Rohmodus ohne Echo, mit `label` als Eingabeaufforderung auf `prompt`
- * (stderr, damit stdout sauber bleibt). Sonst, etwa bei `printf %s "$TOKEN" | kiste login …`, die erste Zeile der
- * Eingabe ohne Aufforderung. Leere Eingabe ist ein Fehler.
+ * Reads a secret. On a terminal in raw mode without echo, with `label` as the prompt on `prompt` (stderr, so that stdout
+ * stays clean). Otherwise, e.g. with `printf %s "$TOKEN" | kiste login …`, the first line of input without a prompt.
+ * Empty input is an error.
  */
 export async function readSecret(input: Input, prompt: Writer, label: string): Promise<string> {
   const secret = (
@@ -49,7 +49,7 @@ function readHidden(input: Input, prompt: Writer, label: string) {
     const onData = (chunk: string | Buffer) => {
       for (const char of String(chunk).replace(ESCAPE_SEQUENCE, "")) {
         if (char === "\r" || char === "\n") return finish(() => resolve(value));
-        // Strg+C (im Rohmodus kein Signal) und Strg+D auf leerer Eingabe brechen ab.
+        // Ctrl+C (no signal in raw mode) and Ctrl+D on empty input cancel.
         if (char === "\u0003" || (char === "\u0004" && !value)) {
           return finish(() => reject(new CliError("cancelled", "Cancelled")));
         }
@@ -57,7 +57,7 @@ function readHidden(input: Input, prompt: Writer, label: string) {
         else if (char >= " ") value += char;
       }
     };
-    // Wird das Terminal geschlossen, ohne dass der Promise endet, beendet Node den Prozess mit Code 13.
+    // If the terminal is closed without the promise ending, Node exits the process with code 13.
     const onEnd = () => finish(() => reject(new CliError("cancelled", "Input closed")));
     prompt.write(label);
     input.setEncoding("utf8");

@@ -11,9 +11,9 @@ import { useCan } from "@/lib/can";
 import { parseCastSearch } from "@/lib/cast";
 
 /**
- * Die Projektseite ist die Besetzung (ADR 0025, Abschnitt 1): jedes Asset des Projekts einmal, nach seinem Zustand. Der
- * Kopf (ADR 0029, Abschnitt 6) trägt die Projektfarbe, „Durchgang starten · n“ und „Hochladen“; die bisherige Ansicht
- * (Bibliothek mit Projektfilter) erreicht das Suchfeld über der Liste (`/bibliothek?project=<slug>&q=…`).
+ * The project page is the cast (ADR 0025, section 1): every asset of the project once, by its state. The header (ADR 0029,
+ * section 6) carries the project colour, "Start pass · n" and "Upload"; the previous view (library with project filter)
+ * is reached through the search field above the list (`/bibliothek?project=<slug>&q=…`).
  */
 export const Route = createFileRoute("/_app/p/$project/")({
   validateSearch: parseCastSearch,
@@ -25,7 +25,7 @@ function ProjectPage() {
   return (
     <ProjectLoader slug={slug}>
       {
-        // Neu je Projekt: Hinweis, Suchbegriff und die zuletzt gezeigten Zahlen gehören dem Projekt, nicht der Route.
+        // New per project: hint, search term and the counts shown last belong to the project, not to the route.
         (project) => <ProjectCast key={project.id} project={project} />
       }
     </ProjectLoader>
@@ -37,13 +37,13 @@ function ProjectCast({ project }: { project: Project }) {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const queue = useUploadQueue();
-  // Hochladen braucht die Rolle Bearbeiter; ohne sie bleibt die Drop-Zone nur, damit der Browser die Datei nicht öffnet.
+  // Uploading needs the editor role; without it the drop zone stays only so the browser does not open the file.
   const mayWrite = useCan(project.slug, "write");
 
-  // Jede Datei wird ein neues Asset dieses Projekts, ob gezogen oder gewählt.
+  // Every file becomes a new asset of this project, whether dragged or chosen.
   const addFiles = (files: File[]) => queue.add(files, { kind: "asset", project: project.slug });
   return (
-    // Die Projektfarbe gilt für die ganze Seite: Kiste, Tasten der Variante `crate`, Rand des Bestandsstreifens.
+    // The project colour applies to the whole page: crate, buttons of the `crate` variant, edge of the inventory strip.
     <div data-crate={project.color} className="contents">
       <FileDropZone
         readOnly={!mayWrite}

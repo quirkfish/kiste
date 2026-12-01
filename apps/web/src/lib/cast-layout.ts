@@ -1,6 +1,6 @@
-// Liste oder Raster in der Besetzung (ADR 0029, Abschnitt 6): Standard ist das Raster für Bild, 3D und Video, sonst die
-// Liste. Die Wahl merkt sich der Browser je Typfilter (`localStorage`); ohne Speicher (privates Fenster, gesperrte
-// Cookies) gilt der Standard, und die Seite rendert trotzdem.
+// List or grid in the cast (ADR 0029, section 6): the default is the grid for image, 3D and video, otherwise the list.
+// The browser remembers the choice per type filter (`localStorage`); without storage (private window, blocked cookies)
+// the default applies and the page still renders.
 import type { AssetType } from "@kiste/core";
 import { useState } from "react";
 
@@ -9,14 +9,14 @@ export type CastLayout = (typeof CAST_LAYOUTS)[number];
 
 const GRID_TYPES: readonly AssetType[] = ["image", "model", "video"];
 
-/** Der Standard für einen Typfilter: Raster für Bild, 3D und Video, sonst (auch ohne Filter) die Liste. */
+/** The default for a type filter: grid for image, 3D and video, otherwise (also without a filter) the list. */
 export const defaultCastLayout = (type: AssetType | undefined): CastLayout =>
   type && GRID_TYPES.includes(type) ? "grid" : "list";
 
-/** Der Schlüssel im Speicher des Browsers, je Typfilter (`all` ohne). */
+/** The key in the browser's storage, per type filter (`all` without one). */
 export const castLayoutKey = (type: AssetType | undefined) => `kiste.castLayout.${type ?? "all"}`;
 
-/** Die gemerkte Wahl für den Typfilter, sonst `undefined` (auch, wenn der Browser den Speicher verweigert). */
+/** The remembered choice for the type filter, otherwise `undefined` (also when the browser refuses storage). */
 export function storedCastLayout(type: AssetType | undefined): CastLayout | undefined {
   try {
     const value = globalThis.localStorage?.getItem(castLayoutKey(type));
@@ -26,16 +26,16 @@ export function storedCastLayout(type: AssetType | undefined): CastLayout | unde
   }
 }
 
-/** Merkt die Wahl für den Typfilter; verweigert der Browser den Speicher, gilt sie nur bis zum Neuladen. */
+/** Remembers the choice for the type filter; if the browser refuses storage, it only lasts until the next reload. */
 export function storeCastLayout(type: AssetType | undefined, layout: CastLayout) {
   try {
     globalThis.localStorage?.setItem(castLayoutKey(type), layout);
   } catch {
-    // Ohne Speicher bleibt die Wahl im Zustand der Seite.
+    // Without storage the choice stays in the page state.
   }
 }
 
-/** Liste oder Raster für den Typfilter: die Wahl dieser Sitzung, sonst die gemerkte, sonst der Standard. */
+/** List or grid for the type filter: this session's choice, otherwise the remembered one, otherwise the default. */
 export function useCastLayout(type: AssetType | undefined) {
   const [chosen, setChosen] = useState<Partial<Record<string, CastLayout>>>({});
   const key = castLayoutKey(type);

@@ -8,9 +8,9 @@ import type { CastEntry } from "@/lib/cast";
 import { cn } from "@/lib/utils";
 
 /**
- * Vorschau einer Zeile der Besetzung (auch für den Durchgang, #352): das Thumbnail, bei Ton die Wellenform der aktuellen
- * Version mit „Abspielen“, sonst (und solange es kein Thumbnail gibt) das Symbol des Typs. Ein wartendes Set ohne Ziel
- * zeigt seinen ersten Kandidaten, abgespielt wird dort nichts: Die Kandidaten stehen im aufgeklappten Teil.
+ * Preview of a cast row (also used by the pass): the thumbnail, for sound the current version's waveform with "Play",
+ * otherwise (and while there is no thumbnail) the type icon. A waiting set without a target shows its first candidate;
+ * nothing plays there: the candidates are in the expanded part.
  */
 export function CastPreview({
   entry,

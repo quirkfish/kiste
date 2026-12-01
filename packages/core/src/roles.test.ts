@@ -11,7 +11,7 @@ import {
 import { minRole } from "./roles.ts";
 
 describe("roleAllows", () => {
-  // Ausgeschrieben, nicht aus der Leiter berechnet: so fällt eine falsche Zuordnung auf.
+  // Written out, not computed from the ladder, so a wrong mapping shows up.
   const TABLE: Record<ProjectRole, Record<TokenScope, boolean>> = {
     viewer: { read: true, comment: false, write: false },
     commenter: { read: true, comment: true, write: false },
@@ -20,13 +20,13 @@ describe("roleAllows", () => {
   };
 
   test.each(PROJECT_ROLES.flatMap((role) => TOKEN_SCOPES.map((scope) => [role, scope] as const)))(
-    "%s und Scope %s",
+    "%s and scope %s",
     (role, scope) => {
       expect(roleAllows(role, scope)).toBe(TABLE[role][scope]);
     },
   );
 
-  test("wer einen Scope darf, dessen höhere Rollen dürfen ihn auch", () => {
+  test("higher roles may use any scope a lower role may use", () => {
     for (const scope of TOKEN_SCOPES) {
       PROJECT_ROLES.forEach((role, i) => {
         if (roleAllows(role, scope)) {
@@ -37,7 +37,7 @@ describe("roleAllows", () => {
   });
 });
 
-test("roleAtLeast ordnet PROJECT_ROLES lückenlos", () => {
+test("roleAtLeast orders PROJECT_ROLES without gaps", () => {
   PROJECT_ROLES.forEach((role, i) => {
     PROJECT_ROLES.forEach((min, j) => {
       expect(roleAtLeast(role, min), `${role} >= ${min}`).toBe(i >= j);
@@ -57,7 +57,7 @@ describe("minRole", () => {
     ["read", "comment", "write"],
   ];
 
-  test("liefert für alle Teilmengen der Scopes, auch die leere, die kleinste Rolle, die alle hat", () => {
+  test("returns the lowest role with all scopes for every subset of scopes, including the empty one", () => {
     expect(subsets).toHaveLength(2 ** TOKEN_SCOPES.length);
     for (const scopes of subsets) {
       const expected = PROJECT_ROLES.find((role) => scopes.every((s) => roleAllows(role, s)));
@@ -65,7 +65,7 @@ describe("minRole", () => {
     }
   });
 
-  test("die Beispiele des Issues", () => {
+  test("the examples from the specification", () => {
     expect(minRole([])).toBe("viewer");
     expect(minRole(["read"])).toBe("viewer");
     expect(minRole(["comment"])).toBe("commenter");
@@ -74,7 +74,7 @@ describe("minRole", () => {
   });
 });
 
-test("roles.ts hat keine Laufzeit-Imports, die Web-UI lädt es ohne Node", () => {
+test("roles.ts has no runtime imports, so the web UI loads it without Node", () => {
   const source = readFileSync(new URL("./roles.ts", import.meta.url), "utf8");
   const imports = source.split("\n").filter((line) => /^\s*(import|export)\b.*\bfrom\b/.test(line));
   expect(imports).toEqual(['import type { TokenScope } from "./index.ts";']);

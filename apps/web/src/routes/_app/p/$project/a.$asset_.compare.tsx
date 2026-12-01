@@ -3,7 +3,7 @@ import { AssetLoader } from "@/components/asset-detail/asset-loader";
 import { VersionCompare } from "@/components/asset-detail/version-compare";
 import { parseCompareSearch } from "@/lib/asset-compare";
 
-// `$asset_`: Der Vergleich liegt unter der Detailseite (`…/a/$asset/compare`), ersetzt sie aber, statt in ihr zu stehen.
+// `$asset_`: the comparison lives below the detail page (`…/a/$asset/compare`) but replaces it instead of nesting in it.
 export const Route = createFileRoute("/_app/p/$project/a/$asset_/compare")({
   validateSearch: parseCompareSearch,
   component: ComparePage,

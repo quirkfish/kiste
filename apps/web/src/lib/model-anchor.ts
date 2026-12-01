@@ -1,9 +1,9 @@
-// Verortete Kommentare am 3D-Modell (F-53, ADR 0013): aus einem Klick auf die Oberfläche wird der Anker `surface`, und
-// ein Punkt des Modells wird auf die Leinwand projiziert. Rechnet mit three.js (Strahl, Projektion), aber nicht mit WebGL;
-// zieht three.js nach: nur aus dem Chunk des Viewers importieren, nie aus dem Haupt-Bundle.
+// Anchored comments on the 3D model (F-53, ADR 0013): a click on the surface becomes a `surface` anchor, and a point of
+// the model is projected onto the canvas. Computes with three.js (ray, projection) but not with WebGL; pulls in
+// three.js: import only from the viewer's chunk, never from the main bundle.
 //
-// Das Modell steht unverändert im Ursprung (`<primitive object={model.scene} />`): Weltraum und Modellraum sind dasselbe,
-// Meter, glTF-Achsen mit Y oben. Darum sind die Zahlen des Strahls schon die des Ankers.
+// The model sits unchanged at the origin (`<primitive object={model.scene} />`): world space and model space are the
+// same, metres, glTF axes with Y up. That is why the ray's numbers are already the anchor's.
 import {
   type Intersection,
   Matrix3,
@@ -25,29 +25,29 @@ import {
 } from "@/lib/model-view";
 import type { SurfaceAnchor } from "@/lib/pins";
 
-/** Der Vektor als Tripel, wie die reine Rechnung (`model-view`) ihn kennt. */
+/** The vector as a triple, as the pure math (`model-view`) knows it. */
 export const vec3 = ({ x, y, z }: Vector3): Vec3 => [x, y, z];
 
-/** Was die Rechnung von der Szene braucht: das Modell (nur daran trifft der Strahl), die Kamera und die Leinwand. */
+/** What the math needs from the scene: the model (the ray only hits that), the camera and the canvas. */
 export type SceneView = {
   model: Object3D;
   camera: PerspectiveCamera;
-  /** Blickziel der Orbit-Steuerung. */
+  /** Target of the orbit controls. */
   target: Vec3;
   size: { width: number; height: number };
 };
 
-/** Ein Marker, dessen Mitte weiter als so viele Pixel außerhalb der Leinwand liegt, gilt als nicht im Bild. */
+/** A marker whose centre lies more than this many pixels outside the canvas counts as out of view. */
 const MARGIN = 16;
 
-/** Auf fünf Stellen gerundet (Zehntelmillimeter): Der Anker bleibt kurz, und es gibt kein −0 (`+ 0`). */
+/** Rounded to five places (tenths of a millimetre): the anchor stays short, and there is no −0 (`+ 0`). */
 const round = (value: number) => Math.round(value * 1e5) / 1e5 + 0;
 const rounded = (values: readonly number[]) => values.map(round);
 
 /**
- * Kann der Strahl das Objekt treffen? Es muss samt seinen Vorfahren sichtbar sein (three.js lässt den Strahl auch
- * unsichtbare Objekte treffen), und keiner davon darf ein Knoten sein, den eine Game-Engine nicht zeichnet (Kollision u. a.,
- * `HIDDEN_BY_ENGINE`): Auch eingeblendet sind solche Formen nicht der Ort eines Punkts.
+ * Can the ray hit the object? It and its ancestors must be visible (three.js lets the ray hit invisible objects too), and
+ * none of them may be a node a game engine does not draw (collision etc., `HIDDEN_BY_ENGINE`): even when shown, such
+ * shapes are not the location of a point.
  */
 function pickable(object: Object3D | null): boolean {
   for (let o = object; o; o = o.parent) {
@@ -56,18 +56,17 @@ function pickable(object: Object3D | null): boolean {
   return true;
 }
 
-/** Der erste Treffer auf einer sichtbaren Fläche; Linien und Punkte zählen nicht (three.js lässt sie bis einen Meter neben dem Strahl treffen). */
+/** The first hit on a visible surface; lines and points do not count (three.js lets them hit up to a metre beside the ray). */
 const firstHit = (ray: Raycaster, model: Object3D): Intersection | undefined =>
   ray
     .intersectObject(model, true)
     .find((hit) => (hit.object as Mesh).isMesh && pickable(hit.object));
 
 /**
- * Der Name des getroffenen Knotens: der Name aus der glTF-Datei, den GLTFLoader unverändert in `userData.name` legt
- * (`name` selbst macht three.js eindeutig und ersetzt Leerzeichen; „Hull Aft“ wird „Hull_Aft“). Ein Knoten mit mehreren
- * Primitiven wird zu einer Gruppe, deren Kinder die Meshes sind: Dann zählt die Gruppe. Sonst gibt es keinen Namen: Was
- * three.js einem Mesh ohne benannten Knoten ausdenkt (`mesh_0`, bereinigt, mit Nummer) steht nicht in der Datei, und ein
- * benannter Vorfahre ist nicht der getroffene Knoten.
+ * The name of the node hit: the name from the glTF file, which GLTFLoader puts unchanged into `userData.name` (three.js
+ * makes `name` itself unique and replaces spaces; "Hull Aft" becomes "Hull_Aft"). A node with several primitives becomes
+ * a group whose children are the meshes: then the group counts. Otherwise there is no name: what three.js makes up for a
+ * mesh without a named node (`mesh_0`, sanitized, numbered) is not in the file, and a named ancestor is not the node hit.
  */
 function nodeName(hit: Object3D, model: Object3D): string | undefined {
   const named = (object: Object3D) => {
@@ -82,10 +81,10 @@ function nodeName(hit: Object3D, model: Object3D): string | undefined {
 }
 
 /**
- * Wirft einen Strahl durch den Punkt `at` der Leinwand und macht aus dem ersten sichtbaren Treffer den Anker `surface`:
- * Position und Normale auf der Fläche (die Normale zeigt zur Kamera, auch bei einer zweiseitigen Fläche von hinten),
- * der Name des Knotens und die Kamera, aus der geklickt wurde. `undefined`, wenn der Strahl das Modell verfehlt.
- * `on` (die Rendition, auf die sich der Anker bezieht) setzt der Aufrufer.
+ * Casts a ray through point `at` on the canvas and turns the first visible hit into a `surface` anchor: position and
+ * normal on the surface (the normal faces the camera, even for a double-sided surface hit from behind), the node's name
+ * and the camera the click came from. `undefined` if the ray misses the model. The caller sets `on` (the rendition the
+ * anchor refers to).
  */
 export function castAnchor(
   { model, camera, target, size }: SceneView,
@@ -115,11 +114,11 @@ export function castAnchor(
   };
 }
 
-/** Wo ein Punkt des Modells auf der Leinwand steht (Pixel) und ob er im Bild ist (nicht hinter der Kamera oder weit daneben). */
+/** Where a point of the model sits on the canvas (pixels) and whether it is in view (not behind the camera or far off). */
 export function projectPoint({ camera, size }: SceneView, position: Vec3) {
   camera.updateMatrixWorld();
   const point = new Vector3(...position);
-  // Die Kamera blickt in ihrem Raum entlang −Z; was dahinter liegt, projiziert three.js gespiegelt.
+  // The camera looks along −Z in its own space; three.js projects what lies behind it mirrored.
   const inFront = point.clone().applyMatrix4(camera.matrixWorldInverse).z < 0;
   point.project(camera);
   const x = ((point.x + 1) / 2) * size.width;
@@ -134,8 +133,8 @@ export function projectPoint({ camera, size }: SceneView, position: Vec3) {
 }
 
 /**
- * Verdeckt etwas vom Modell den Punkt `position`, von der Kamera aus gesehen? Der Punkt liegt selbst auf der Fläche; der
- * Strahl zu ihm endet darum `tolerance` Meter davor, sonst träfe er sich selbst.
+ * Does part of the model hide point `position`, seen from the camera? The point itself lies on the surface; the ray to it
+ * therefore ends `tolerance` metres before it, otherwise it would hit itself.
  */
 export function isOccluded({ model, camera }: SceneView, position: Vec3, tolerance: number) {
   camera.updateMatrixWorld();
@@ -146,10 +145,10 @@ export function isOccluded({ model, camera }: SceneView, position: Vec3, toleran
   return firstHit(ray, model) !== undefined;
 }
 
-/** Die Orbit-Steuerung, soweit eine Ansicht sie braucht. */
+/** The orbit controls, as far as a view needs them. */
 export type Orbit = { target: Vector3; update: () => unknown };
 
-/** Die Steuerung, soweit sie einen nachlaufenden Schwung kennt (OrbitControls von three-stdlib mit Dämpfung). */
+/** The controls, as far as they have trailing momentum (OrbitControls from three-stdlib with damping). */
 export type Inertial = Orbit & {
   enableDamping: boolean;
   getAzimuthalAngle(): number;
@@ -159,10 +158,10 @@ export type Inertial = Orbit & {
 };
 
 /**
- * Beendet einen Schwung, der nach dem Wischen noch nachläuft, ohne dass die Kamera springt: Sonst triebe er sie nach der
- * Fahrt wieder fort und ließe die Fahrt als fremde Bewegung abbrechen. `setAzimuthalAngle` und `setPolarAngle` setzen den
- * Schwung auf den Weg zum gegebenen Winkel, mit dem jetzigen also auf null. Ein Rest vom Verschieben hat keine solche
- * Funktion; er wird in einem Bild zu Ende gerechnet (ein kleiner Sprung des Ziels, nur nach dem Verschieben mit Nachlauf).
+ * Stops momentum still running after a swipe, without the camera jumping: otherwise it would push the camera on after
+ * the flight and make the flight abort as a foreign movement. `setAzimuthalAngle` and `setPolarAngle` set the momentum
+ * on its way to the given angle, so with the current one to zero. A remainder from panning has no such function; it is
+ * computed to the end in one frame (a small jump of the target, only after panning with momentum).
  */
 export function stopInertia(orbit: Inertial) {
   orbit.setAzimuthalAngle(orbit.getAzimuthalAngle());
@@ -173,17 +172,17 @@ export function stopInertia(orbit: Inertial) {
   orbit.enableDamping = damping;
 }
 
-/** Stellt die Kamera auf die Ansicht: Position und Ziel, die Steuerung richtet sie danach aus und hält ihre Grenzen ein. */
+/** Sets the camera to the view: position and target; the controls then align it and keep their limits. */
 function applyLook(camera: PerspectiveCamera, orbit: Orbit, { position, target }: Look) {
   camera.position.set(...position);
   orbit.target.set(...target);
   orbit.update();
 }
 
-/** Eine laufende Fahrt der Kamera: der Plan und die Stelle, an die sie die Kamera zuletzt gestellt hat. */
+/** A camera flight in progress: the plan and the place it last put the camera. */
 export type Run = { plan: Flight; last: Vector3 };
 
-/** Beginnt zur Zeit `now` (ms) eine Fahrt von der jetzigen Ansicht zu `to`; `ms` 0 ist ein Sprung. */
+/** Starts a flight from the current view to `to` at time `now` (ms); `ms` 0 is a jump. */
 export function startFlight(
   camera: PerspectiveCamera,
   orbit: Orbit,
@@ -196,10 +195,10 @@ export function startFlight(
 }
 
 /**
- * Ein Schritt der Fahrt zur Zeit `now` (ms): `flying` (es folgt ein weiteres Bild), `arrived` (die Kamera steht genau bei
- * der Zielansicht) oder `interrupted`: Jemand hat die Kamera seit dem letzten Schritt bewegt (Zeiger, Rad, Tasten,
- * „Kamera zurücksetzen“), sie gehört wieder ihm, und die Fahrt rührt sie nicht mehr an. Was die Steuerung selbst an der
- * gestellten Ansicht ändert (ihre Grenzen), liest `last` mit, denn es wird nach dem Stellen gemerkt.
+ * One step of the flight at time `now` (ms): `flying` (another frame follows), `arrived` (the camera is exactly at the
+ * target view) or `interrupted`: someone moved the camera since the last step (pointer, wheel, keys, "Reset camera"), it
+ * belongs to them again, and the flight no longer touches it. What the controls themselves change about the set view
+ * (their limits) is picked up by `last`, because it is recorded after setting.
  */
 export function stepFlight(
   run: Run,

@@ -14,10 +14,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** Was „Keiner passt“ dem Server schickt: Gründe in der Reihenfolge der Liste und die Notiz. */
+/** What "None fits" sends to the server: reasons in list order and the note. */
 export type NoneInput = { reasons: OutcomeReason[]; note: string };
 
-/** Inhalt des Dialogs; entsteht beim Öffnen neu, so beginnt jede Entscheidung leer. */
+/** Dialog content; created anew on open, so every decision starts empty. */
 function NoneForm({
   agent,
   pick,
@@ -109,9 +109,9 @@ function NoneForm({
 }
 
 /**
- * Der kleine Dialog hinter **Keiner passt …** (ADR 0020): die fünf Gründe als Schalter und die Notiz für den Agenten
- * (`agent`), sonst nichts; keine Rückfrage, denn die Aktion lässt sich 5 s lang zurücknehmen. Gibt es eine Wahl (`pick`),
- * sagt er, dass ihre Version im Ziel verworfen wird. Die Notiz nimmt beim Öffnen den Fokus; ⌘/Strg+Enter schickt ab.
+ * The small dialog behind **None fits …** (ADR 0020): the five reasons as toggles and the note for the agent (`agent`),
+ * nothing else; no confirmation, since the action can be undone for 5 s. If there is a pick (`pick`), it says that its
+ * version in the target will be rejected. The note takes focus on open; ⌘/Ctrl+Enter submits.
  */
 export function NoneDialog({
   open,

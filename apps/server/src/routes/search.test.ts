@@ -9,59 +9,59 @@ const names = (body: { items: { name: string }[] }) => body.items.map((a) => a.n
 
 async function setup() {
   const t = testApp();
-  await t.api("POST", "/projects", { name: "Space Boys" });
-  await t.api("POST", "/projects", { name: "Anderes" });
+  await t.api("POST", "/projects", { name: "Moonbase" });
+  await t.api("POST", "/projects", { name: "Other" });
   const png = await t.upload(comfyPng, "image/png");
-  const txt = await t.upload("notiz", "text/plain");
+  const txt = await t.upload("note", "text/plain");
   const create = async (project: string, name: string, sha: string, tags: string[]) => {
     const { body } = await t.api("POST", "/assets", {
       project,
       name,
-      version: { files: [{ path: "datei", sha256: sha, role: "main" }] },
+      version: { files: [{ path: "file", sha256: sha, role: "main" }] },
     });
     await t.api("PUT", `/assets/${body.id}/tags`, { tags });
     return body;
   };
-  const rumpf = await create("space-boys", "Rumpf", png, ["Stil/LowPoly", "schiff"]);
-  const notiz = await create("space-boys", "Notiz", txt, ["stil/realistisch"]);
-  const fremd = await create("anderes", "Fremdes Bild", png, ["stil"]);
-  await t.drain(); // Metadaten-Jobs liefern den Prompt
-  return { ...t, rumpf, notiz, fremd };
+  const keel = await create("moonbase", "Keel", png, ["Style/LowPoly", "ship"]);
+  const noteAsset = await create("moonbase", "Note", txt, ["style/realistic"]);
+  const foreign = await create("other", "Foreign Image", png, ["style"]);
+  await t.drain(); // metadata jobs deliver the prompt
+  return { ...t, keel, noteAsset, foreign };
 }
 
 describe("Tags", () => {
-  test("PUT normalisiert, GET /tags schlägt mit Anzahl vor", async () => {
-    const { api, rumpf } = await setup();
-    expect((await api("GET", `/assets/${rumpf.id}`)).body.tags).toEqual(["schiff", "stil/lowpoly"]);
-    expect((await api("GET", "/tags?prefix=stil")).body.items).toEqual([
-      { name: "stil", count: 1 },
-      { name: "stil/lowpoly", count: 1 },
-      { name: "stil/realistisch", count: 1 },
+  test("PUT normalizes, GET /tags suggests with counts", async () => {
+    const { api, keel } = await setup();
+    expect((await api("GET", `/assets/${keel.id}`)).body.tags).toEqual(["ship", "style/lowpoly"]);
+    expect((await api("GET", "/tags?prefix=style")).body.items).toEqual([
+      { name: "style", count: 1 },
+      { name: "style/lowpoly", count: 1 },
+      { name: "style/realistic", count: 1 },
     ]);
-    expect((await api("PUT", `/assets/${rumpf.id}/tags`, { tags: ["a b?"] })).status).toBe(422);
+    expect((await api("PUT", `/assets/${keel.id}/tags`, { tags: ["a b?"] })).status).toBe(422);
   });
 });
 
 describe("GET /search", () => {
-  test("Wort aus dem ComfyUI-Prompt findet das Asset, mit Hervorhebung", async () => {
+  test("a word from the ComfyUI prompt finds the asset, with highlighting", async () => {
     const { api } = await setup();
-    const { body } = await api("GET", "/search?q=spaceship&project=space-boys");
-    expect(names(body)).toEqual(["Rumpf"]);
+    const { body } = await api("GET", "/search?q=spaceship&project=moonbase");
+    expect(names(body)).toEqual(["Keel"]);
     expect(body.items[0].highlights.prompt).toContain("<mark>spaceship</mark>");
     expect(body.items[0]).toMatchObject({
-      ref: "space-boys/rumpf",
-      tags: ["schiff", "stil/lowpoly"],
+      ref: "moonbase/keel",
+      tags: ["ship", "style/lowpoly"],
     });
   });
 
-  test("Treffer nennen das Thumbnail der aktuellen Version, das sich laden lässt", async () => {
-    const { api, app, rumpf } = await setup();
+  test("hits name the thumbnail of the current version, which can be loaded", async () => {
+    const { api, app, keel } = await setup();
     const { body } = await api("GET", "/search?sort=name");
     const hit = (name: string) => body.items.find((a: { name: string }) => a.name === name);
 
-    expect(hit("Notiz").thumbnailSha256).toBeNull(); // Text: kein Thumbnail
-    const sha = hit("Rumpf").thumbnailSha256;
-    const renditions = (await api("GET", `/assets/${rumpf.id}/versions/1/renditions`)).body;
+    expect(hit("Note").thumbnailSha256).toBeNull(); // text: no thumbnail
+    const sha = hit("Keel").thumbnailSha256;
+    const renditions = (await api("GET", `/assets/${keel.id}/versions/1/renditions`)).body;
     expect(sha).toBe(renditions.items.find((r: { kind: string }) => r.kind === "thumb-256").sha256);
     const blob = await app.request(`/api/v1/blobs/${sha}`, {
       headers: { Authorization: `Bearer ${TEST_TOKEN}` },
@@ -69,56 +69,56 @@ describe("GET /search", () => {
     expect(blob.headers.get("content-type")).toBe("image/webp");
   });
 
-  test("kombinierte Filter: Tag-Hierarchie, Typ, Status, Projekt, Zeitraum, Sortierung", async () => {
-    const { api, notiz } = await setup();
+  test("combined filters: tag hierarchy, type, status, project, time range, sort order", async () => {
+    const { api, noteAsset } = await setup();
     const search = async (query: string) => names((await api("GET", `/search?${query}`)).body);
 
-    expect(await search("tag=stil&sort=name")).toEqual(["Fremdes Bild", "Notiz", "Rumpf"]);
-    expect(await search("tag=stil&type=image&sort=name")).toEqual(["Fremdes Bild", "Rumpf"]);
-    expect(await search("tag=stil&type=image&project=space-boys")).toEqual(["Rumpf"]);
-    expect(await search("q=orange&tag=stil/lowpoly")).toEqual(["Rumpf"]);
+    expect(await search("tag=style&sort=name")).toEqual(["Foreign Image", "Keel", "Note"]);
+    expect(await search("tag=style&type=image&sort=name")).toEqual(["Foreign Image", "Keel"]);
+    expect(await search("tag=style&type=image&project=moonbase")).toEqual(["Keel"]);
+    expect(await search("q=orange&tag=style/lowpoly")).toEqual(["Keel"]);
 
-    await api("POST", `/assets/${notiz.id}/versions/1/status`, { status: "approved" });
-    expect(await search("status=approved")).toEqual(["Notiz"]);
-    expect(await search("tag=stil&status=draft&sort=name")).toEqual(["Fremdes Bild", "Rumpf"]);
+    await api("POST", `/assets/${noteAsset.id}/versions/1/status`, { status: "approved" });
+    expect(await search("status=approved")).toEqual(["Note"]);
+    expect(await search("tag=style&status=draft&sort=name")).toEqual(["Foreign Image", "Keel"]);
 
     const today = new Date().toISOString().slice(0, 10);
     expect(await search(`from=${today}&to=${today}&sort=name`)).toEqual([
-      "Fremdes Bild",
-      "Notiz",
-      "Rumpf",
+      "Foreign Image",
+      "Keel",
+      "Note",
     ]);
     expect(await search("to=2000-01-01")).toEqual([]);
   });
 
-  test("match=any findet Teiltreffer und nennt, welche Wörter in welchem Feld getroffen haben", async () => {
+  test("match=any finds partial hits and names which words matched in which field", async () => {
     const { api } = await setup();
-    // Standard und `all`: Alle Wörter müssen vorkommen, kein Asset heißt „Rumpf“ und „Notiz“.
-    expect(names((await api("GET", "/search?q=rumpf+notiz")).body)).toEqual([]);
-    expect(names((await api("GET", "/search?q=rumpf+notiz&match=all")).body)).toEqual([]);
-    const { body } = await api("GET", "/search?q=rumpf+notiz&match=any&sort=name");
-    expect(names(body)).toEqual(["Notiz", "Rumpf"]);
+    // Default and `all`: all words must occur, no asset is called both "Keel" and "Note".
+    expect(names((await api("GET", "/search?q=keel+note")).body)).toEqual([]);
+    expect(names((await api("GET", "/search?q=keel+note&match=all")).body)).toEqual([]);
+    const { body } = await api("GET", "/search?q=keel+note&match=any&sort=name");
+    expect(names(body)).toEqual(["Keel", "Note"]);
     expect(
       body.items.map((a: { name: string; matchedTerms: unknown }) => [a.name, a.matchedTerms]),
     ).toEqual([
-      ["Notiz", { name: ["notiz"] }],
-      ["Rumpf", { name: ["rumpf"] }],
+      ["Keel", { name: ["keel"] }],
+      ["Note", { name: ["note"] }],
     ]);
-    // Auch ohne `match=any` nennt die Antwort die Felder.
+    // The response names the fields without `match=any` too.
     expect((await api("GET", "/search?q=spaceship")).body.items[0].matchedTerms).toEqual({
       prompt: ["spaceship"],
     });
     expect((await api("GET", "/search")).body.items[0].matchedTerms).toBeUndefined();
   });
 
-  test("sort=approved: Freigegebene zuerst, Verworfene zuletzt, Blättern per Cursor", async () => {
-    const { api, rumpf, notiz } = await setup();
-    await api("POST", `/assets/${notiz.id}/versions/1/status`, { status: "approved" });
-    await api("POST", `/assets/${rumpf.id}/versions/1/status`, { status: "rejected" });
-    const expected = ["Notiz", "Fremdes Bild", "Rumpf"];
+  test("sort=approved: approved first, rejected last, paging with a cursor", async () => {
+    const { api, keel, noteAsset } = await setup();
+    await api("POST", `/assets/${noteAsset.id}/versions/1/status`, { status: "approved" });
+    await api("POST", `/assets/${keel.id}/versions/1/status`, { status: "rejected" });
+    const expected = ["Note", "Foreign Image", "Keel"];
     expect(names((await api("GET", "/search?sort=approved")).body)).toEqual(expected);
-    // Auch mit Suchwort: Alle drei tragen einen Tag „stil…“, der Rang entscheidet.
-    expect(names((await api("GET", "/search?q=stil&sort=approved")).body)).toEqual(expected);
+    // With a search word too: all three carry a tag "style…", the rank decides.
+    expect(names((await api("GET", "/search?q=style&sort=approved")).body)).toEqual(expected);
 
     const seen: string[] = [];
     let cursor: string | undefined;
@@ -132,97 +132,97 @@ describe("GET /search", () => {
     expect(seen).toEqual(expected);
   });
 
-  test("kind=any listet Assets und Sets zusammen, ohne kind bleibt es bei Assets", async () => {
+  test("kind=any lists assets and sets together, without kind it stays with assets", async () => {
     const { api } = await setup();
-    const set = await api("POST", "/projects/space-boys/candidate-sets", { name: "Rumpf-Lauf" });
+    const set = await api("POST", "/projects/moonbase/candidate-sets", { name: "Keel-Run" });
     expect(set.status).toBe(201);
-    expect(names((await api("GET", "/search?q=rumpf")).body)).toEqual(["Rumpf"]);
-    const { body } = await api("GET", "/search?q=rumpf&kind=any&sort=name");
-    expect(names(body)).toEqual(["Rumpf", "Rumpf-Lauf"]);
+    expect(names((await api("GET", "/search?q=keel")).body)).toEqual(["Keel"]);
+    const { body } = await api("GET", "/search?q=keel&kind=any&sort=name");
+    expect(names(body)).toEqual(["Keel", "Keel-Run"]);
     expect(body.items.map((a: { kind: string }) => a.kind)).toEqual(["asset", "candidate_set"]);
-    expect(names((await api("GET", "/search?q=rumpf&kind=any&status=draft")).body)).toEqual([
-      "Rumpf",
+    expect(names((await api("GET", "/search?q=keel&kind=any&status=draft")).body)).toEqual([
+      "Keel",
     ]);
   });
 
-  test("Treffer nennen den Ersteller und, bei Sets, die Zähler von GET /candidate-sets/{id}", async () => {
+  test("hits name the creator and, for sets, the counters of GET /candidate-sets/{id}", async () => {
     const t = testApp();
-    await t.api("POST", "/projects", { name: "Space Boys" });
+    await t.api("POST", "/projects", { name: "Moonbase" });
     const bot = t.token(t.agent("comfy-bot").id);
-    const rainer = t.user("rainer", { projects: { "space-boys": "editor" } });
+    const robin = t.user("robin", { projects: { moonbase: "editor" } });
     const sha256 = await t.upload("png", "image/png");
-    const files = [{ path: "anker.png", sha256, role: "main" }];
-    const asset = (name: string) => ({ project: "space-boys", name, version: { files } });
-    expect((await bot.request("POST", "/assets", asset("Anker Agent"))).status).toBe(201);
-    expect((await rainer.request("POST", "/assets", asset("Anker Mensch"))).status).toBe(201);
-    // Das Admin-Token handelt ohne Benutzer.
-    expect((await t.api("POST", "/assets", asset("Anker Token"))).status).toBe(201);
-    const set = await bot.request("POST", "/projects/space-boys/candidate-sets", {
-      name: "Anker-Lauf",
+    const files = [{ path: "anchor.png", sha256, role: "main" }];
+    const asset = (name: string) => ({ project: "moonbase", name, version: { files } });
+    expect((await bot.request("POST", "/assets", asset("Anchor Agent"))).status).toBe(201);
+    expect((await robin.request("POST", "/assets", asset("Anchor human"))).status).toBe(201);
+    // The admin token acts without a user.
+    expect((await t.api("POST", "/assets", asset("Anchor Token"))).status).toBe(201);
+    const set = await bot.request("POST", "/projects/moonbase/candidate-sets", {
+      name: "Anchor-Run",
     });
     const added = await bot.request("POST", `/candidate-sets/${set.body.id}/candidates`, {
       candidates: [1, 2, 3].map((seed) => ({ files, provenance: { seed } })),
     });
     expect(added.status).toBe(201);
     const [first] = added.body.items as { id: string }[];
-    // Rainer behält #1 als eigenes Asset: `counts.kept` zählt es.
-    const kept = await rainer.request("POST", `/candidate-sets/${set.body.id}/promote`, {
+    // Robin keeps #1 as an asset of its own: `counts.kept` counts it.
+    const kept = await robin.request("POST", `/candidate-sets/${set.body.id}/promote`, {
       ids: [first?.id],
-      target: { kind: "new-asset", name: "Behalten" },
+      target: { kind: "new-asset", name: "Kept" },
     });
     expect(kept.status).toBe(201);
-    await t.api("POST", "/projects/space-boys/candidate-sets", { name: "Leerer Lauf" });
-    // Der Favorit des Agenten ist die Wahl (ADR 0020): Der Treffer nennt sie.
+    await t.api("POST", "/projects/moonbase/candidate-sets", { name: "Leerer Run" });
+    // The agent's favorite is the pick (ADR 0020): the hit names it.
     expect(
       (await bot.request("PUT", `/candidate-sets/${set.body.id}/favorite`, { number: 3 })).status,
     ).toBe(200);
 
-    const { status, body } = await rainer.request("GET", "/search?kind=any&sort=name");
+    const { status, body } = await robin.request("GET", "/search?kind=any&sort=name");
     expect(status).toBe(200);
     const hit = (name: string) => body.items.find((a: { name: string }) => a.name === name);
-    expect(hit("Anker Agent")).toMatchObject({
+    expect(hit("Anchor Agent")).toMatchObject({
       creator: { handle: "comfy-bot", kind: "agent" },
       counts: null,
       pick: null,
     });
-    expect(hit("Anker Mensch")).toMatchObject({
-      creator: { handle: "rainer", kind: "human" },
+    expect(hit("Anchor human")).toMatchObject({
+      creator: { handle: "robin", kind: "human" },
       counts: null,
     });
-    expect(hit("Anker Token")).toMatchObject({ creator: null, counts: null });
-    // Ein Set trägt Ersteller und Zähler wie sein Detail; ohne Kandidaten gibt es Zähler, aber keinen Ersteller.
-    expect(hit("Anker-Lauf")).toMatchObject({
+    expect(hit("Anchor Token")).toMatchObject({ creator: null, counts: null });
+    // A set carries creator and counters like its detail; without candidates there are counters but no creator.
+    expect(hit("Anchor-Run")).toMatchObject({
       creator: { handle: "comfy-bot", kind: "agent" },
       counts: { total: 3, kept: 1 },
       pick: 3,
       decision: null,
     });
-    expect(hit("Leerer Lauf")).toMatchObject({
+    expect(hit("Leerer Run")).toMatchObject({
       creator: null,
       counts: { total: 0, kept: 0 },
       pick: null,
       decision: null,
     });
-    expect(hit("Anker Agent")).toMatchObject({ decision: null });
+    expect(hit("Anchor Agent")).toMatchObject({ decision: null });
 
-    // „Keiner passt“: Die Wahl bleibt gespeichert, ihre Version ist verworfen; der Treffer sagt es mit der Art.
+    // "None fits": the pick stays stored, its version is rejected; the hit says so with the kind.
     expect(
       (
-        await rainer.request("PUT", `/candidate-sets/${set.body.id}/decision`, {
+        await robin.request("PUT", `/candidate-sets/${set.body.id}/decision`, {
           kind: "none",
           reasons: ["style"],
         })
       ).status,
     ).toBe(200);
-    const after = await rainer.request("GET", "/search?kind=any&sort=name");
-    expect(after.body.items.find((a: { name: string }) => a.name === "Anker-Lauf")).toMatchObject({
+    const after = await robin.request("GET", "/search?kind=any&sort=name");
+    expect(after.body.items.find((a: { name: string }) => a.name === "Anchor-Run")).toMatchObject({
       pick: 3,
       decision: "none",
     });
     for (const found of after.body.items.filter(
       (a: { kind: string }) => a.kind === "candidate_set",
     )) {
-      const detail = await rainer.request("GET", `/candidate-sets/${found.id}`);
+      const detail = await robin.request("GET", `/candidate-sets/${found.id}`);
       expect(
         {
           creator: found.creator,
@@ -240,20 +240,20 @@ describe("GET /search", () => {
     }
   });
 
-  test("Blättern per Cursor, Fehler bei ungültigen Angaben", async () => {
+  test("paging with a cursor, errors on invalid values", async () => {
     const { api } = await setup();
     const first = await api("GET", "/search?sort=name&limit=2");
-    expect(names(first.body)).toEqual(["Fremdes Bild", "Notiz"]);
+    expect(names(first.body)).toEqual(["Foreign Image", "Keel"]);
     const second = await api("GET", `/search?sort=name&limit=2&cursor=${first.body.nextCursor}`);
-    expect(names(second.body)).toEqual(["Rumpf"]);
+    expect(names(second.body)).toEqual(["Note"]);
     expect(second.body.nextCursor).toBeUndefined();
 
     expect((await api("GET", "/search?sort=relevance")).status).toBe(422);
-    expect((await api("GET", "/search?cursor=kaputt")).status).toBe(422);
-    expect((await api("GET", "/search?project=nix")).status).toBe(404);
-    expect((await api("GET", "/search?from=gestern")).status).toBe(400);
-    expect((await api("GET", "/search?match=vielleicht")).status).toBe(400);
-    expect((await api("GET", "/search?kind=alles")).status).toBe(400);
-    expect((await api("GET", "/search?sort=beste")).status).toBe(400);
+    expect((await api("GET", "/search?cursor=broken")).status).toBe(422);
+    expect((await api("GET", "/search?project=nope")).status).toBe(404);
+    expect((await api("GET", "/search?from=yesterday")).status).toBe(400);
+    expect((await api("GET", "/search?match=maybe")).status).toBe(400);
+    expect((await api("GET", "/search?kind=everything")).status).toBe(400);
+    expect((await api("GET", "/search?sort=best")).status).toBe(400);
   });
 });

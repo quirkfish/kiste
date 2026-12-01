@@ -1,6 +1,6 @@
 import type { Me } from "@kiste/api";
 
-/** Wie die Anmeldung dem Menschen beschrieben wird (auch von `login` genutzt). */
+/** How the login is described to a human (also used by `login`). */
 export function describeMe(me: Me): {
   who: string;
   auth: string;
@@ -22,12 +22,12 @@ export function describeMe(me: Me): {
   };
 }
 
-/** Höchstens so viele Projekte nennt die Zeile `Projects:` einzeln. */
+/** At most this many projects are named individually on the `Projects:` line. */
 const LISTED_PROJECTS = 8;
 
 /**
- * Die Projekte mit der Rolle je Projekt, in der Reihenfolge des Servers (nach Slug). Eine leere Liste heißt „kein
- * Projekt“, nie „alle“; alle sagt nur `allProjects`.
+ * The projects with the role in each, in the server's order (by slug). An empty list means "no project", never "all";
+ * only `allProjects` says all.
  */
 function describeProjects(me: Me): string {
   if (me.allProjects) {

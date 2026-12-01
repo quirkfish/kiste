@@ -2,9 +2,9 @@ import { type RefObject, useId, useLayoutEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils";
 
 /**
- * Die Striche (Mockup, Richtung D) in einem Feld von 200 × 120; sie werden auf die Größe der Bühne gestreckt. Der Ring
- * endet oben ein Stück hinter seinem Anfang, wie ein Stift, der übers Ziel läuft: Ein Ende knapp neben dem Anfang ließ
- * gestreckt und vom Filter verschoben eine Lücke.
+ * The strokes (mockup, direction D) in a 200 × 120 box; they are stretched to the stage's size. The ring ends at the
+ * top a little past its start, like a pen overshooting: an end just short of the start left a gap once stretched and
+ * displaced by the filter.
  */
 const PATHS = {
   ring: ["M100 10C46 6 8 34 12 62c4 34 52 52 98 48 50-4 84-28 78-62C184 22 152 6 84 13"],
@@ -12,10 +12,10 @@ const PATHS = {
 };
 
 /**
- * Streckt einen Pfad aus `PATHS` auf `width` × `height` px. Alle Befehle dort (M, C, c und die folgenden Paare) bestehen
- * aus Zahlenpaaren x, y; jede erste Zahl eines Paars wird mit `width / 200`, jede zweite mit `height / 120` multipliziert.
- * So bleibt der Strich gleich dick (statt `preserveAspectRatio="none"` mit `vector-effect`, wobei Chrome die Strichlänge
- * aus `pathLength` falsch anwendet und die Linie in Stücke zerfällt).
+ * Stretches a path from `PATHS` to `width` × `height` px. All commands there (M, C, c and the following pairs) consist
+ * of x, y number pairs; the first number of each pair is multiplied by `width / 200`, the second by `height / 120`. That
+ * keeps the stroke width constant (instead of `preserveAspectRatio="none"` with `vector-effect`, where Chrome applies the
+ * stroke length from `pathLength` wrongly and the line falls apart).
  */
 export function stretchPath(d: string, width: number, height: number) {
   let i = 0;
@@ -28,9 +28,9 @@ export function stretchPath(d: string, width: number, height: number) {
 export type StageBox = { top: number; left: number; width: number; height: number };
 
 /**
- * Wo in `host` die Bühne steht (die Fläche des Viewers ohne seine Werkzeugleiste, beim Ton die Wellenform), in px relativ
- * zu `host`, damit das Zeichen auf dem Inhalt liegt und nicht auf den Werkzeugen. Gemessen, solange `active`: bei jeder
- * Größenänderung und wenn der Viewer seinen Inhalt tauscht (er lädt nach). Ohne Bühne `host` selbst.
+ * Where the stage is inside `host` (the viewer's area without its toolbar, the waveform for audio), in px relative to
+ * `host`, so the mark sits on the content and not on the tools. Measured while `active`: on every resize and when the
+ * viewer swaps its content (it loads lazily). Without a stage, `host` itself.
  */
 export function useStageBox(host: RefObject<HTMLElement | null>, active: boolean) {
   const [box, setBox] = useState<StageBox>();
@@ -69,12 +69,12 @@ export function useStageBox(host: RefObject<HTMLElement | null>, active: boolean
 }
 
 /**
- * Das Fettstift-Zeichen eines Urteils auf dem Inhalt (ADR 0029, Abschnitt 5): „Passt“ ein gelber Ring (`stage-favorite`),
- * „Keiner passt“ ein rotes Kreuz (`stage-mark-none`). Mit `draw` wird es gezogen (0,4 s, Klassen in `index.css`), sonst
- * steht es fertig da. Die leichte Unruhe der Linie macht ein SVG-Filter (`feTurbulence` verschiebt den Strich); seine ID
- * ist je Zeichen eigen (`useId`), denn ein zweites kann gleichzeitig stehen. Das Feld misst sich selbst
- * (`ResizeObserver`), die Pfade stehen in Pixeln. Kein `style`-Attribut (ADR 0007): Farbe, Strich und Filter sind
- * Attribute und Klassen. Für Screenreader ausgeblendet, das Urteil steht als Text daneben.
+ * A verdict's marker stroke on the content (ADR 0029, section 5): "Fits" a yellow ring (`stage-favorite`), "None fit" a
+ * red cross (`stage-mark-none`). With `draw` it is drawn (0.4 s, classes in `index.css`), otherwise it appears complete.
+ * The line's slight wobble comes from an SVG filter (`feTurbulence` displaces the stroke); its ID is unique per mark
+ * (`useId`), since a second one can be shown at the same time. The box measures itself (`ResizeObserver`), the paths
+ * are in pixels. No `style` attribute (ADR 0007): colour, stroke and filter are attributes and classes. Hidden from
+ * screen readers; the verdict is next to it as text.
  */
 export function VerdictMark({
   kind,

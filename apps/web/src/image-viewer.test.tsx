@@ -7,7 +7,7 @@ import ImageViewer from "@/components/asset-detail/viewers/image-viewer";
 import type { Rect } from "@/lib/compare-slider";
 import { fakeServer, hit, version } from "./test-utils";
 
-/** Der Rahmen des Viewers hat in jsdom keine Größe; hier misst er 800 × 600. */
+/** The viewer's frame has no size in jsdom; here it measures 800 × 600. */
 function mockFrame(width = 800, height = 600) {
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(height);
@@ -15,7 +15,7 @@ function mockFrame(width = 800, height = 600) {
 
 beforeEach(() => {
   mockFrame();
-  Element.prototype.setPointerCapture = vi.fn(); // jsdom kennt es nicht
+  Element.prototype.setPointerCapture = vi.fn(); // jsdom lacks it
 });
 afterEach(() => {
   cleanup();
@@ -26,11 +26,11 @@ afterEach(() => {
 
 const stage = () => screen.getByRole("application", { name: "Image view: Hull" });
 const button = (name: string) => screen.getByRole("button", { name });
-/** Die Zoomstufe aus der Werkzeugleiste, z. B. `20%`. */
+/** The zoom level from the toolbar, e.g. `20%`. */
 const zoom = () => screen.getByText(/^[\d,]+%$/).textContent;
 const checkerboard = () => document.querySelector<HTMLElement>("[data-slot=checkerboard]");
 const original = () => screen.getByRole("img", { name: "Hull" }) as HTMLImageElement;
-/** Die Lage des Bildes: Verschiebung und Maßstab aus dem `transform` seiner Fläche. */
+/** The image's placement: offset and scale from its surface's `transform`. */
 function placement() {
   const style = (original().parentElement as HTMLElement).style.transform;
   const [, x, y, scale] =
@@ -38,7 +38,7 @@ function placement() {
   return { x: Number(x), y: Number(y), scale: Math.round(Number(scale) * 1e4) / 1e4 };
 }
 const sources = () => [...document.querySelectorAll("img")].map((img) => img.getAttribute("src"));
-/** Dem Bild Abmessungen geben und sein Laden melden (jsdom lädt keine Bilder). */
+/** Give the image dimensions and report it loaded (jsdom loads no images). */
 function loaded(img: Element, size?: { width: number; height: number }) {
   if (size) {
     Object.defineProperty(img, "naturalWidth", { value: size.width });
@@ -47,24 +47,24 @@ function loaded(img: Element, size?: { width: number; height: number }) {
   fireEvent.load(img);
 }
 
-/** Ein 4000 × 3000 großes Bild im Rahmen 800 × 600: eingepasst 20 %. */
+/** A 4000 × 3000 image in an 800 × 600 frame: fitted at 20 %. */
 const photo = (props: Partial<ImageDisplayProps> = {}) =>
   render(<ImageDisplay src="/orig.png" width={4000} height={3000} alt="Hull" {...props} />);
 
-describe("Einpassen, 1:1 und Zoom", () => {
-  test("beginnt eingepasst; Größe und Zoomstufe sind zu sehen", () => {
+describe("fit, 1:1 and zoom", () => {
+  test("starts fitted; size and zoom level are visible", () => {
     photo();
     expect(zoom()).toBe("20%");
     expect(screen.getByText("4,000 × 3,000 px")).toBeTruthy();
     expect(button("Fit to window").getAttribute("aria-pressed")).toBe("true");
     expect(button("Actual size (1:1)").getAttribute("aria-pressed")).toBe("false");
-    // Eingepasst gibt es nichts zu verkleinern; auf dem Handy bleibt senkrechtes Wischen bei der Seite.
+    // Fitted, there is nothing to zoom out; on a phone, vertical swiping stays with the page.
     expect(button("Zoom out").getAttribute("aria-disabled")).toBe("true");
     expect(stage().style.touchAction).toBe("pan-y");
     expect(placement()).toEqual({ x: 0, y: 0, scale: 0.2 });
   });
 
-  test("1:1 und zurück; ab 100 % sind Pixel scharf, darunter geglättet", () => {
+  test("1:1 and back; from 100 % pixels are sharp, below that smoothed", () => {
     photo();
     loaded(original());
     expect(original().style.imageRendering).toBe("");
@@ -74,11 +74,11 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(button("Actual size (1:1)").getAttribute("aria-pressed")).toBe("true");
     expect(button("Fit to window").getAttribute("aria-pressed")).toBe("false");
     expect(original().style.imageRendering).toBe("pixelated");
-    // Um die Mitte: 4000 × 3000 Pixel, der Rahmen zeigt die mittleren 800 × 600.
+    // Around the centre: 4000 × 3000 pixels, the frame shows the middle 800 × 600.
     expect(placement()).toEqual({ x: -1600, y: -1200, scale: 1 });
-    expect(stage().style.touchAction).toBe("none"); // das Bild ragt hinaus: Ziehen gehört dem Viewer
+    expect(stage().style.touchAction).toBe("none"); // the image extends beyond: dragging belongs to the viewer
 
-    // Ein Schritt heraus (÷ 1,25 = 80 %): wieder geglättet.
+    // One step out (÷ 1.25 = 80 %): smoothed again.
     fireEvent.click(button("Zoom out"));
     expect(zoom()).toBe("80%");
     expect(original().style.imageRendering).toBe("");
@@ -88,14 +88,14 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(button("Fit to window").getAttribute("aria-pressed")).toBe("true");
   });
 
-  test("Zoomknöpfe: schrittweise hinein und heraus, am Ende ohne Wirkung", () => {
+  test("zoom buttons: step in and out, no effect at the limit", () => {
     photo();
     fireEvent.click(button("Zoom in"));
     expect(zoom()).toBe("25%");
     fireEvent.click(button("Zoom out"));
     expect(zoom()).toBe("20%");
     expect(button("Zoom out").getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(button("Zoom out")); // eingepasst: nichts mehr zu verkleinern
+    fireEvent.click(button("Zoom out")); // fitted: nothing left to zoom out
     expect(zoom()).toBe("20%");
     for (let i = 0; i < 40; i++) fireEvent.click(button("Zoom in"));
     expect(zoom()).toBe("6,400%");
@@ -104,21 +104,21 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(zoom()).toBe("6,400%");
   });
 
-  test("erreicht ein Knopf seine Grenze, bleibt er im Fokus: gesperrt per aria-disabled, nicht per disabled", () => {
+  test("a button at its limit keeps focus: blocked via aria-disabled, not disabled", () => {
     photo();
     fireEvent.click(button("Zoom in"));
     const out = button("Zoom out");
     expect(out.getAttribute("aria-disabled")).toBeNull();
     out.focus();
-    fireEvent.click(out); // zurück auf „eingepasst“: Verkleinern ist am Ende
+    fireEvent.click(out); // back to “fitted”: zooming out is at its limit
     expect(zoom()).toBe("20%");
-    // Ein `disabled`-Knopf verlöre hier den Fokus (und wäre für Tastatur und Screenreader weg).
+    // A `disabled` button would lose focus here (and be gone for keyboard and screen reader).
     expect((out as HTMLButtonElement).disabled).toBe(false);
     expect(out.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(out);
-    expect(out.className).toContain("opacity-50"); // sieht gesperrt aus
+    expect(out.className).toContain("opacity-50"); // looks blocked
 
-    // Dasselbe oben: Vergrößern am Anschlag.
+    // The same at the top: zooming in at the limit.
     const zoomIn = button("Zoom in");
     zoomIn.focus();
     for (let i = 0; i < 40; i++) fireEvent.click(zoomIn);
@@ -126,13 +126,13 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect((zoomIn as HTMLButtonElement).disabled).toBe(false);
     expect(zoomIn.getAttribute("aria-disabled")).toBe("true");
     expect(document.activeElement).toBe(zoomIn);
-    // Wieder frei, sobald es etwas zu tun gibt.
+    // Free again as soon as there is something to do.
     fireEvent.click(out);
     expect(out.getAttribute("aria-disabled")).toBeNull();
     expect(zoomIn.getAttribute("aria-disabled")).toBeNull();
   });
 
-  test("ein kleines Bild bleibt eingepasst bei 100 %, auch pixelig scharf", () => {
+  test("a small image stays fitted at 100 %, with sharp pixels too", () => {
     photo({ width: 64, height: 64 });
     loaded(original());
     expect(zoom()).toBe("100%");
@@ -140,7 +140,7 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(placement()).toEqual({ x: 368, y: 268, scale: 1 });
   });
 
-  test("Vektorbilder werden nie pixelig", () => {
+  test("vector images are never pixelated", () => {
     photo({ vector: true });
     loaded(original());
     fireEvent.click(button("Actual size (1:1)"));
@@ -148,24 +148,24 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(original().style.imageRendering).toBe("");
   });
 
-  test("ohne Maße aus den Metadaten zählen die des geladenen Bildes", () => {
+  test("without dimensions from the metadata, those of the loaded image count", () => {
     render(<ImageDisplay src="/orig.png" alt="Hull" />);
-    expect(screen.queryByText(/ px$/)).toBeNull(); // noch unbekannt
+    expect(screen.queryByText(/ px$/)).toBeNull(); // not known yet
     loaded(original(), { width: 2000, height: 1500 });
     expect(screen.getByText("2,000 × 1,500 px")).toBeTruthy();
     expect(zoom()).toBe("40%");
   });
 
-  test("ein SVG ohne Maße zeigt keine erfundene Größe, füllt aber den Rahmen", () => {
+  test("an SVG without dimensions shows no made-up size but fills the frame", () => {
     render(<ImageDisplay src="/logo.svg" alt="Hull" vector />);
-    loaded(original()); // der Browser kennt keine Maße (naturalWidth 0)
+    loaded(original()); // the browser knows no dimensions (naturalWidth 0)
     expect(screen.queryByText(/ px$/)).toBeNull();
-    // Die Fläche ist eine Annahme (512 × 512), das Bild passt als Vektorbild in den Rahmen 800 × 600.
+    // The surface is an assumption (512 × 512); as a vector image it fits into the 800 × 600 frame.
     expect(zoom()).toBe("117%");
-    expect(original().style.imageRendering).toBe(""); // nie pixelig
+    expect(original().style.imageRendering).toBe(""); // never pixelated
   });
 
-  test("ein SVG mit Maßen zeigt sie und passt auch kleine Maße an den Rahmen an", () => {
+  test("an SVG with dimensions shows them and fits even small dimensions to the frame", () => {
     render(<ImageDisplay src="/logo.svg" alt="Hull" vector />);
     loaded(original(), { width: 100, height: 50 });
     expect(screen.getByText("100 × 50 px")).toBeTruthy();
@@ -173,13 +173,13 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(placement()).toEqual({ x: 0, y: 100, scale: 8 });
   });
 
-  test("ein Vektorbild füllt eingepasst den Rahmen; 1:1 gibt es dann nicht mehr, Hinein und Einpassen gehen", () => {
+  test("a fitted vector image fills the frame; 1:1 is then gone, zoom in and fit work", () => {
     photo({ width: 100, height: 100, vector: true });
     loaded(original());
     expect(zoom()).toBe("600%");
     expect(button("Fit to window").getAttribute("aria-pressed")).toBe("true");
     expect(button("Zoom out").getAttribute("aria-disabled")).toBe("true");
-    // Kleiner als eingepasst wird nicht gezoomt: 1:1 hätte hier nichts zu tun.
+    // It never zooms below fitted: 1:1 would have nothing to do here.
     expect(button("Actual size (1:1)").getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(button("Actual size (1:1)"));
     expect(zoom()).toBe("600%");
@@ -191,14 +191,14 @@ describe("Einpassen, 1:1 und Zoom", () => {
     expect(zoom()).toBe("600%");
   });
 
-  test("dasselbe Bild als Raster bleibt bei 100 %: Nur Vektorbilder werden vergrößert", () => {
+  test("the same image as raster stays at 100 %: only vector images are enlarged", () => {
     photo({ width: 100, height: 100 });
     loaded(original());
     expect(zoom()).toBe("100%");
     expect(button("Actual size (1:1)").getAttribute("aria-disabled")).toBeNull();
   });
 
-  test("Maße des Browsers gelten vor den Metadaten (gedrehtes Foto: Breite und Höhe vertauscht)", () => {
+  test("the browser's dimensions take precedence over the metadata (rotated photo: width and height swapped)", () => {
     photo({ width: 3000, height: 4000 });
     loaded(original(), { width: 4000, height: 3000 });
     expect(screen.getByText("4,000 × 3,000 px")).toBeTruthy();
@@ -206,7 +206,7 @@ describe("Einpassen, 1:1 und Zoom", () => {
   });
 });
 
-test("ändert sich der Rahmen (Fenster, Handy gedreht), folgt das eingepasste Bild; ein gewählter Zoom bleibt", () => {
+test("when the frame changes (window, rotated phone), a fitted image follows; a chosen zoom stays", () => {
   const resized: (() => void)[] = [];
   vi.stubGlobal(
     "ResizeObserver",
@@ -231,7 +231,7 @@ test("ändert sich der Rahmen (Fenster, Handy gedreht), folgt das eingepasste Bi
   expect(zoom()).toBe("10%");
   expect(placement()).toEqual({ x: 0, y: 0, scale: 0.1 });
 
-  // Nach eigenem Zoom bleibt die Stufe, auch wenn der Rahmen wächst; das Bild wird nur zurechtgerückt.
+  // After a manual zoom the level stays, even if the frame grows; the image is only repositioned.
   fireEvent.click(button("Actual size (1:1)"));
   resize(800, 600);
   expect(zoom()).toBe("100%");
@@ -239,15 +239,15 @@ test("ändert sich der Rahmen (Fenster, Handy gedreht), folgt das eingepasste Bi
   expect(placement().x).toBeLessThanOrEqual(0);
   expect(placement().x).toBeGreaterThanOrEqual(800 - 4000);
 
-  // Passt das Bild danach wieder ganz hinein, ist es eingepasst und folgt dem Rahmen.
+  // If the image then fits entirely again, it is fitted and follows the frame.
   fireEvent.click(button("Fit to window"));
   resize(4000, 3000);
   expect(zoom()).toBe("100%");
   expect(placement()).toEqual({ x: 0, y: 0, scale: 1 });
 });
 
-describe("Tasten", () => {
-  test("+ − 0 1 zoomen, Pfeile verschieben", () => {
+describe("keys", () => {
+  test("+ − 0 1 zoom, arrows pan", () => {
     photo();
     const keys = (key: string, init: KeyboardEventInit = {}) =>
       fireEvent.keyDown(stage(), { key, ...init });
@@ -264,7 +264,7 @@ describe("Tasten", () => {
     keys("1");
     expect(zoom()).toBe("100%");
     expect(placement()).toMatchObject({ x: -1600, y: -1200 });
-    // Die Pfeiltaste bewegt den Ausschnitt: nach links heißt, das Bild rückt nach rechts.
+    // The arrow key moves the viewport: left means the image moves to the right.
     keys("ArrowLeft");
     expect(placement()).toMatchObject({ x: -1536, y: -1200 });
     keys("ArrowDown");
@@ -275,46 +275,46 @@ describe("Tasten", () => {
 
     keys("0");
     expect(zoom()).toBe("20%");
-    // Eingepasst bleibt das Bild mittig, auch wenn Pfeiltasten gedrückt werden.
+    // Fitted, the image stays centred even when arrow keys are pressed.
     keys("ArrowLeft");
     expect(placement()).toMatchObject({ x: 0, y: 0 });
   });
 
-  test("Browser-Kürzel und fremde Tasten bleiben unberührt", () => {
+  test("browser shortcuts and other keys are left alone", () => {
     photo();
-    // Strg + Plus zoomt die Seite des Browsers, nicht das Bild.
+    // Ctrl + Plus zooms the browser page, not the image.
     expect(fireEvent.keyDown(stage(), { key: "+", ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(stage(), { key: "Tab" })).toBe(true);
     expect(zoom()).toBe("20%");
-    // Tasten, die die Ansicht ändern, scrollen die Seite nicht.
+    // Keys that change the view do not scroll the page.
     expect(fireEvent.keyDown(stage(), { key: "+" })).toBe(false);
     expect(fireEvent.keyDown(stage(), { key: "ArrowDown" })).toBe(false);
   });
 
-  test("Pfeiltasten gehören dem Viewer nur, solange sie die Ansicht ändern; sonst scrollt die Seite", () => {
+  test("arrow keys belong to the viewer only while they change the view; otherwise the page scrolls", () => {
     photo();
     const arrows = () =>
       ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((key) =>
         fireEvent.keyDown(stage(), { key }),
       );
-    // Eingepasst gibt es nichts zu verschieben: Alle Pfeile bleiben bei der Seite (`true`: nicht verhindert).
+    // Fitted, there is nothing to pan: all arrows stay with the page (`true`: not prevented).
     expect(arrows()).toEqual([true, true, true, true]);
     expect(placement()).toEqual({ x: 0, y: 0, scale: 0.2 });
 
-    // Vergrößert (1:1 um die Mitte, x = −1600): Der Viewer verschiebt und hält die Seite fest ...
+    // Zoomed in (1:1 around the centre, x = −1600): the viewer pans and holds the page ...
     fireEvent.keyDown(stage(), { key: "1" });
     expect(arrows()).toEqual([false, false, false, false]);
     expect(placement()).toMatchObject({ x: -1600, y: -1200 });
-    // ... bis zum Rand: Nach links rückt das Bild nach rechts, bis es anstößt (x = 0).
+    // ... up to the edge: left moves the image right until it hits the edge (x = 0).
     for (let i = 0; i < 24; i++) fireEvent.keyDown(stage(), { key: "ArrowLeft" });
     expect(placement()).toMatchObject({ x: -64 });
-    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(false); // der letzte Schritt
+    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(false); // the last step
     expect(placement()).toMatchObject({ x: 0 });
-    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(true); // am Rand: die Seite darf scrollen
-    expect(fireEvent.keyDown(stage(), { key: "ArrowRight" })).toBe(false); // zurück ins Bild
+    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(true); // at the edge: the page may scroll
+    expect(fireEvent.keyDown(stage(), { key: "ArrowRight" })).toBe(false); // back into the image
   });
 
-  test("der Rahmen nimmt den Fokus und nennt seine Tasten", () => {
+  test("the frame takes focus and names its keys", () => {
     photo();
     stage().focus();
     expect(document.activeElement).toBe(stage());
@@ -322,55 +322,55 @@ describe("Tasten", () => {
   });
 });
 
-describe("Mausrad, Ziehen und Pinch", () => {
-  test("das Rad zoomt um den Zeiger und scrollt die Seite nicht", () => {
+describe("mouse wheel, dragging and pinch", () => {
+  test("the wheel zooms around the pointer and does not scroll the page", () => {
     photo();
     const notPrevented = fireEvent.wheel(stage(), { deltaY: -100, clientX: 600, clientY: 150 });
     expect(notPrevented).toBe(false);
     expect(zoom()).toBe("24%");
-    // Der Punkt unter dem Zeiger bleibt dort: das Bild rückt nach links oben.
+    // The point under the pointer stays there: the image moves up and left.
     const { x, y } = placement();
     expect(x).toBeLessThan(0);
     expect(y).toBeLessThan(0);
 
     fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 });
     expect(zoom()).toBe("20%");
-    expect(placement()).toEqual({ x: 0, y: 0, scale: 0.2 }); // wieder eingepasst
+    expect(placement()).toEqual({ x: 0, y: 0, scale: 0.2 }); // fitted again
   });
 
-  test("das Rad gehört dem Viewer nur, solange es die Ansicht ändert; sonst scrollt die Seite", () => {
+  test("the wheel belongs to the viewer only while it changes the view; otherwise the page scrolls", () => {
     photo();
-    // Eingepasst und weiter hinaus: nichts zu tun, die Seite scrollt (`true`: nicht verhindert).
+    // Fitted and further out: nothing to do, the page scrolls (`true`: not prevented).
     expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(true);
     expect(zoom()).toBe("20%");
-    // Hinein zoomt und hält die Seite fest.
+    // Zooming in zooms and holds the page.
     expect(fireEvent.wheel(stage(), { deltaY: -100, clientX: 600, clientY: 150 })).toBe(false);
     expect(zoom()).toBe("24%");
-    // Wieder heraus bis zum Einpassen: Der Schritt, der noch etwas ändert, gehört dem Viewer, der nächste der Seite.
+    // Back out to fitted: the step that still changes something belongs to the viewer, the next one to the page.
     expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(false);
     expect(zoom()).toBe("20%");
     expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(true);
 
-    // Am Maximum bleibt hinein ebenso bei der Seite.
+    // At the maximum, zooming in likewise stays with the page.
     for (let i = 0; i < 40; i++) fireEvent.click(button("Zoom in"));
     expect(zoom()).toBe("6,400%");
     expect(fireEvent.wheel(stage(), { deltaY: -100, clientX: 600, clientY: 150 })).toBe(true);
     expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(false);
   });
 
-  test("Strg + Rad (Trackpad-Pinch) gehört immer dem Viewer, auch an den Grenzen: Der Browser zoomt nicht die Seite", () => {
+  test("Ctrl + wheel (trackpad pinch) always belongs to the viewer, even at the limits: the browser does not zoom the page", () => {
     photo();
     const pinch = (deltaY: number) =>
       fireEvent.wheel(stage(), { deltaY, ctrlKey: true, clientX: 600, clientY: 150 });
-    // Eingepasst und weiter hinaus: Das gewöhnliche Rad bliebe bei der Seite, der Pinch nicht.
+    // Fitted and further out: the plain wheel would stay with the page, the pinch does not.
     expect(fireEvent.wheel(stage(), { deltaY: 100, clientX: 600, clientY: 150 })).toBe(true);
     expect(pinch(10)).toBe(false);
     expect(zoom()).toBe("20%");
-    // Hinein zoomt (und hält die Seite ebenfalls fest).
+    // Zooming in zooms (and holds the page as well).
     expect(pinch(-10)).toBe(false);
     expect(zoom()).not.toBe("20%");
 
-    // Am Maximum: weiter hinein ändert nichts, bleibt aber beim Viewer.
+    // At the maximum: further in changes nothing but stays with the viewer.
     for (let i = 0; i < 40; i++) fireEvent.click(button("Zoom in"));
     expect(zoom()).toBe("6,400%");
     expect(fireEvent.wheel(stage(), { deltaY: -100, clientX: 600, clientY: 150 })).toBe(true);
@@ -378,7 +378,7 @@ describe("Mausrad, Ziehen und Pinch", () => {
     expect(zoom()).toBe("6,400%");
   });
 
-  test("Ziehen verschiebt, nur mit der linken Taste; am Rand ist Schluss", () => {
+  test("dragging pans, only with the left button; it stops at the edge", () => {
     photo();
     fireEvent.click(button("Actual size (1:1)"));
     expect(stage().className).toContain("cursor-grab");
@@ -395,17 +395,17 @@ describe("Mausrad, Ziehen und Pinch", () => {
     expect(stage().className).toContain("cursor-grabbing");
     touch("pointerMove", 130, 90);
     expect(placement()).toMatchObject({ x: -1570, y: -1210 });
-    touch("pointerMove", 100000, 0); // weit über den Rand hinaus
+    touch("pointerMove", 100000, 0); // far past the edge
     expect(placement()).toMatchObject({ x: 0, y: -1300 });
     touch("pointerUp", 0, 0);
     expect(stage().className).not.toContain("cursor-grabbing");
 
-    // Nach dem Loslassen bewegt sich nichts mehr.
+    // After releasing, nothing moves any more.
     const rested = placement();
     touch("pointerMove", 10, 10);
     expect(placement()).toEqual(rested);
 
-    // Die rechte Maustaste verschiebt nicht (Kontextmenü).
+    // The right mouse button does not pan (context menu).
     fireEvent.pointerDown(stage(), {
       pointerId: 2,
       pointerType: "mouse",
@@ -422,7 +422,7 @@ describe("Mausrad, Ziehen und Pinch", () => {
     expect(placement()).toEqual(rested);
   });
 
-  test("Pinch mit zwei Fingern zoomt um ihre Mitte (Handy)", () => {
+  test("a two-finger pinch zooms around their centre (phone)", () => {
     photo();
     const finger = (
       type: "pointerDown" | "pointerMove" | "pointerUp",
@@ -432,13 +432,13 @@ describe("Mausrad, Ziehen und Pinch", () => {
 
     finger("pointerDown", 1, 300);
     finger("pointerDown", 2, 500);
-    finger("pointerMove", 1, 200); // Abstand 200 → 300
+    finger("pointerMove", 1, 200); // distance 200 → 300
     finger("pointerMove", 2, 600); // 300 → 400
     expect(zoom()).toBe("40%");
-    // Die Mitte der Finger blieb bei (400, 300): Das Bild bleibt um sie gezoomt.
+    // The fingers' centre stayed at (400, 300): the image stays zoomed around it.
     expect(placement()).toEqual({ x: -400, y: -300, scale: 0.4 });
 
-    // Wieder zusammenführen verkleinert; ein Finger allein verschiebt nur.
+    // Bringing them together zooms out; one finger alone only pans.
     finger("pointerMove", 2, 500);
     finger("pointerMove", 1, 300);
     expect(zoom()).toBe("20%");
@@ -446,7 +446,7 @@ describe("Mausrad, Ziehen und Pinch", () => {
     finger("pointerUp", 2, 0);
   });
 
-  test("ein Finger verschiebt, auch nach einem Pinch", () => {
+  test("one finger pans, also after a pinch", () => {
     photo();
     fireEvent.click(button("Actual size (1:1)"));
     const finger = (type: "pointerDown" | "pointerMove" | "pointerUp", id: number, x: number) =>
@@ -459,20 +459,20 @@ describe("Mausrad, Ziehen und Pinch", () => {
   });
 });
 
-describe("Schachbrett", () => {
-  test("liegt unter dem geladenen Bild, in Bildschirmgröße des Bildes, ist auf der Bühne dunkel und lässt sich hell schalten", () => {
+describe("checkerboard", () => {
+  test("lies under the loaded image, at the image's screen size, is dark on the stage and can be switched to light", () => {
     photo();
-    // Solange nichts geladen ist, gibt es nichts zu hinterlegen.
+    // As long as nothing is loaded, there is nothing to put behind.
     expect(checkerboard()).toBeNull();
     loaded(original());
     expect(checkerboard()?.style.width).toBe("800px");
     expect(checkerboard()?.style.height).toBe("600px");
-    expect(checkerboard()?.style.getPropertyValue("--checker")).toBe("8px"); // Quadratgröße unabhängig vom Zoom
+    expect(checkerboard()?.style.getPropertyValue("--checker")).toBe("8px"); // square size independent of zoom
     fireEvent.click(button("Zoom in"));
     expect(checkerboard()?.style.width).toBe("1000px");
     expect(checkerboard()?.style.getPropertyValue("--checker")).toBe("8px");
 
-    // Der Rahmen ist die Bühne (ADR 0029), und auf ihr ist das Schachbrett zuerst dunkel.
+    // The frame is the stage (ADR 0029), and on it the checkerboard starts dark.
     expect(stage().dataset.slot).toBe("stage");
     const toggle = button("Dark checkerboard");
     expect(stage().getAttribute("data-checker")).toBe("dark");
@@ -485,11 +485,11 @@ describe("Schachbrett", () => {
   });
 });
 
-describe("zuerst die Vorschau, dann das Original", () => {
+describe("first the preview, then the original", () => {
   const withPreview = () => photo({ previewSrc: "/thumb-1024.webp", width: 4096, height: 3072 });
   const thumb = () => document.querySelector("img[src='/thumb-1024.webp']") as HTMLImageElement;
 
-  test("das Original wird erst angefordert, wenn die Vorschau da ist, und ersetzt sie dann", () => {
+  test("the original is requested only once the preview is there, and then replaces it", () => {
     withPreview();
     expect(sources()).toEqual(["/thumb-1024.webp"]);
     expect(screen.getByRole("status").textContent).toBe("Loading …");
@@ -498,14 +498,14 @@ describe("zuerst die Vorschau, dann das Original", () => {
     loaded(thumb(), { width: 1024, height: 768 });
     expect(sources()).toEqual(["/thumb-1024.webp", "/orig.png"]);
     expect(screen.getByRole("status").textContent).toBe("Loading full resolution …");
-    // Die Vorschau ist sichtbar, das noch ladende Original nicht.
+    // The preview is visible, the still-loading original is not.
     expect(thumb().className).not.toContain("opacity-0");
     expect(original().className).toContain("opacity-0");
     expect(checkerboard()).not.toBeNull();
-    // Sie füllt die Fläche des Originals: Maße und Zoom sind schon die des Originals.
+    // It fills the original's surface: dimensions and zoom are already those of the original.
     expect(screen.getByText("4,096 × 3,072 px")).toBeTruthy();
     expect(zoom()).toBe("20%");
-    // Die Vorschau ist nie „pixelig“, auch nicht bei 100 %.
+    // The preview is never “pixelated”, not even at 100 %.
     fireEvent.click(button("Actual size (1:1)"));
     expect(thumb().style.imageRendering).toBe("");
 
@@ -514,10 +514,10 @@ describe("zuerst die Vorschau, dann das Original", () => {
     expect(original().className).not.toContain("opacity-0");
     expect(screen.queryByRole("status")).toBeNull();
     expect(original().style.imageRendering).toBe("pixelated");
-    expect(zoom()).toBe("100%"); // der Zoom bleibt beim Wechsel
+    expect(zoom()).toBe("100%"); // the zoom stays when switching
   });
 
-  test("ohne Maße des Originals gelten die der Vorschau, dann die des Originals", () => {
+  test("without the original's dimensions, the preview's apply, then the original's", () => {
     render(<ImageDisplay src="/orig.png" previewSrc="/thumb-1024.webp" alt="Hull" />);
     loaded(thumb(), { width: 1024, height: 768 });
     expect(screen.getByText("1,024 × 768 px")).toBeTruthy();
@@ -525,7 +525,7 @@ describe("zuerst die Vorschau, dann das Original", () => {
     expect(screen.getByText("4,096 × 3,072 px")).toBeTruthy();
   });
 
-  test("fehlt die Vorschau, lädt das Original gleich", () => {
+  test("without a preview, the original loads at once", () => {
     withPreview();
     fireEvent.error(thumb());
     expect(sources()).toEqual(["/orig.png"]);
@@ -534,7 +534,7 @@ describe("zuerst die Vorschau, dann das Original", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  test("schlägt das Original fehl, bleibt die Vorschau mit Hinweis; ohne Vorschau steht ein Fehler da", () => {
+  test("if the original fails, the preview stays with a notice; without a preview an error shows", () => {
     withPreview();
     loaded(thumb());
     fireEvent.error(original());
@@ -547,12 +547,12 @@ describe("zuerst die Vorschau, dann das Original", () => {
     fireEvent.error(original());
     expect(screen.getByRole("alert").textContent).toBe("The image could not be displayed.");
     expect(sources()).toEqual([]);
-    // Die Bedienelemente bleiben, der Rahmen ist da: nichts bricht weg.
+    // The controls stay, the frame is there: nothing breaks away.
     expect(stage()).toBeTruthy();
   });
 });
 
-describe("Bild-Viewer der Detailseite", () => {
+describe("image viewer of the detail page", () => {
   const THUMB_256 = "2".repeat(64);
   const THUMB_1024 = "3".repeat(64);
   const rendition = (kind: string, sha256: string) => ({
@@ -562,7 +562,7 @@ describe("Bild-Viewer der Detailseite", () => {
     size: 900,
     mime: "image/webp",
   });
-  const ASSET = hit("space-boys", "Hull");
+  const ASSET = hit("moonbase", "Hull");
   const png = (fields: Partial<Version> = {}) =>
     version(ASSET.id, 1, {
       files: [
@@ -572,7 +572,7 @@ describe("Bild-Viewer der Detailseite", () => {
       ...fields,
     });
 
-  /** Rendert den Viewer; die Renditions antwortet ein Fake-Server. */
+  /** Renders the viewer; a fake server answers the renditions. */
   function show(shown: Version, renditions?: RenditionList, failing: string[] = []) {
     fakeServer({
       loggedIn: true,
@@ -590,12 +590,12 @@ describe("Bild-Viewer der Detailseite", () => {
     );
   }
 
-  test("wartet auf die Renditions, zeigt thumb-1024 zuerst und lädt dann die Hauptdatei", async () => {
+  test("waits for the renditions, shows thumb-1024 first and then loads the main file", async () => {
     const view = show(png(), {
       status: "done",
       items: [rendition("thumb-256", THUMB_256), rendition("thumb-1024", THUMB_1024)],
     });
-    // Bis die Renditions bekannt sind, wird nichts geladen (das Original soll nicht vor dem Thumbnail kommen).
+    // Until the renditions are known nothing loads (the original must not come before the thumbnail).
     expect(view.container.querySelector("img")).toBeNull();
 
     await waitFor(() => expect(sources()).toEqual([`/api/v1/blobs/${THUMB_1024}`]));
@@ -604,25 +604,25 @@ describe("Bild-Viewer der Detailseite", () => {
       `/api/v1/blobs/${THUMB_1024}`,
       `/api/v1/assets/${ASSET.id}/versions/1/files/hull.png`,
     ]);
-    // Die Maße aus den Metadaten gelten für das Original.
+    // The dimensions from the metadata apply to the original.
     expect(screen.getByText("4,096 × 3,072 px")).toBeTruthy();
   });
 
-  test("ohne thumb-1024 lädt gleich das Original (thumb-256 ist zu klein)", async () => {
+  test("without thumb-1024 the original loads at once (thumb-256 is too small)", async () => {
     show(png(), { status: "done", items: [rendition("thumb-256", THUMB_256)] });
     await waitFor(() =>
       expect(sources()).toEqual([`/api/v1/assets/${ASSET.id}/versions/1/files/hull.png`]),
     );
   });
 
-  test("scheitern die Renditions, lädt das Original trotzdem", async () => {
+  test("if the renditions fail, the original loads anyway", async () => {
     show(png(), undefined, ["/renditions"]);
     await waitFor(() =>
       expect(sources()).toEqual([`/api/v1/assets/${ASSET.id}/versions/1/files/hull.png`]),
     );
   });
 
-  test("MIME-Parameter ändern nichts: ein PNG mit Parametern bekommt Vorschau und scharfe Pixel", async () => {
+  test("MIME parameters change nothing: a PNG with parameters gets a preview and sharp pixels", async () => {
     const parameterized = png({
       files: [
         {
@@ -642,7 +642,7 @@ describe("Bild-Viewer der Detailseite", () => {
     expect(original().style.imageRendering).toBe("pixelated");
   });
 
-  test("ein SVG mit MIME-Parametern gilt als Vektorbild: keine Vorschau, nie pixelig, nur <img>", async () => {
+  test("an SVG with MIME parameters counts as a vector image: no preview, never pixelated, only <img>", async () => {
     const svg = png({
       files: [
         {
@@ -657,7 +657,7 @@ describe("Bild-Viewer der Detailseite", () => {
     });
     const view = show(svg, { status: "done", items: [rendition("thumb-1024", THUMB_1024)] });
     await waitFor(() => expect(sources()).toHaveLength(1));
-    // Gleich die Datei statt eines gerasterten Thumbnails.
+    // The file at once instead of a rasterized thumbnail.
     expect(sources()).toEqual([`/api/v1/assets/${ASSET.id}/versions/1/files/logo.svg`]);
     loaded(original(), { width: 64, height: 64 });
     fireEvent.click(button("Zoom in"));
@@ -665,7 +665,7 @@ describe("Bild-Viewer der Detailseite", () => {
     expect(view.container.querySelectorAll("object, iframe, embed, script")).toHaveLength(0);
   });
 
-  test("SVG nur als <img>: nie als Objekt, Rahmen oder Markup, ohne Vorschau und ohne scharfe Pixel", async () => {
+  test("SVG only as <img>: never as object, frame or markup, without a preview and without sharp pixels", async () => {
     const svg = png({
       files: [
         {
@@ -683,19 +683,19 @@ describe("Bild-Viewer der Detailseite", () => {
       items: [rendition("thumb-1024", THUMB_1024)],
     });
     await waitFor(() => expect(sources()).toHaveLength(1));
-    // Keine Vorschau, sondern gleich die Datei; Dateipfad Segment für Segment kodiert.
+    // No preview but the file at once; file path encoded segment by segment.
     expect(sources()).toEqual([`/api/v1/assets/${ASSET.id}/versions/1/files/icons/my%20logo.svg`]);
     expect(original().tagName).toBe("IMG");
     loaded(original(), { width: 64, height: 64 });
     fireEvent.click(button("Zoom in"));
     expect(original().style.imageRendering).toBe("");
-    // Kein Weg, auf dem Skripte der Datei laufen könnten.
+    // No way for the file's scripts to run.
     expect(view.container.querySelectorAll("object, iframe, embed, script")).toHaveLength(0);
     expect(view.container.querySelectorAll("img")).toHaveLength(1);
   });
 });
 
-describe("zwei Bilder übereinander (Versionsvergleich)", () => {
+describe("two images stacked (version comparison)", () => {
   const first = { src: "/a.png", width: 4000, height: 3000, alt: "Hull A" };
   const second = { src: "/b.png", width: 2000, height: 1500, alt: "Hull B" };
   const compare = (props: Partial<ImageDisplayProps> = {}) =>
@@ -709,24 +709,24 @@ describe("zwei Bilder übereinander (Versionsvergleich)", () => {
   const surface = (img: HTMLElement) => img.parentElement as HTMLElement;
   const clip = (img: HTMLElement) => (surface(img).parentElement as HTMLElement).style.clipPath;
 
-  test("ein Rahmen für beide: gemeinsame Bezeichnung, kein einzelnes Maß, Bedienelemente darüber", () => {
+  test("one frame for both: a shared label, no single size, controls above", () => {
     compare();
     expect(screen.getByRole("region", { name: "Image comparison" })).toBeTruthy();
     expect(
       screen.getByRole("application", { name: "Image comparison: Hull A and Hull B" }),
     ).toBeTruthy();
-    // Die Maße der einzelnen Bilder stehen nicht für das Ganze.
+    // The individual images' dimensions do not stand for the whole.
     expect(screen.queryByText(/ px$/)).toBeNull();
-    // Die Kinder liegen im Rahmen (dort sitzt die Trennlinie).
+    // The children are inside the frame (where the divider sits).
     expect(
       screen.getByRole("button", { name: "Griff" }).closest("[role=application]"),
     ).toBeTruthy();
-    // Alle Werkzeuge des Viewers bleiben.
+    // All viewer tools remain.
     expect(button("Zoom in")).toBeTruthy();
     expect(button("Dark checkerboard")).toBeTruthy();
   });
 
-  test("beide auf derselben Fläche (der größeren), mit gemeinsamer Lage; jedes zeigt nur seine Seite der Trennlinie", () => {
+  test("both on the same surface (the larger one), with a shared placement; each shows only its side of the divider", () => {
     compare();
     expect(surface(imgA()).style.width).toBe("4000px");
     expect(surface(imgA()).style.height).toBe("3000px");
@@ -735,19 +735,19 @@ describe("zwei Bilder übereinander (Versionsvergleich)", () => {
     expect(surface(imgA()).style.transform).toContain("scale(0.2)");
     expect(imgA().className).toContain("object-contain");
     expect(imgB().className).toContain("object-contain");
-    // Das Bild füllt den Rahmen (800 px): Links von 25 % (Pixel 200) das erste, rechts davon das zweite.
-    // Durchsichtiges im oberen lässt das untere nicht durchscheinen.
+    // The image fills the frame (800 px): left of 25 % (pixel 200) the first, right of it the second.
+    // Transparent parts of the upper one do not let the lower one show through.
     expect(clip(imgA())).toBe("inset(0 600px 0 0)");
     expect(clip(imgB())).toBe("inset(0 0 0 200px)");
 
-    // Der Zoom gilt für beide.
+    // The zoom applies to both.
     fireEvent.click(button("Actual size (1:1)"));
     expect(surface(imgA()).style.transform).toContain("scale(1)");
     expect(surface(imgB()).style.transform).toBe(surface(imgA()).style.transform);
   });
 
-  test("die Trennlinie wandert nur über das Bild: schmaler als der Rahmen sind dessen Ränder tabu", () => {
-    // Hochformat 300 × 600 im Rahmen 800 × 600: Es bleibt 1:1 und liegt bei Pixel 250 bis 550.
+  test("the divider moves only across the image: if it is narrower than the frame, the frame's margins are off limits", () => {
+    // Portrait 300 × 600 in an 800 × 600 frame: it stays at 1:1 and spans pixels 250 to 550.
     const seen: (Rect | undefined)[] = [];
     const portrait = { width: 300, height: 600 };
     const view = (split: number) =>
@@ -768,12 +768,12 @@ describe("zwei Bilder übereinander (Versionsvergleich)", () => {
 
     view(0.5);
     expect(seen.at(-1)).toEqual({ left: 250, top: 0, width: 300, height: 600 });
-    // Mitte des Bildes (Pixel 400), nicht des Rahmens (ebenfalls 400, hier fällt es zusammen).
+    // Centre of the image (pixel 400), not of the frame (also 400, here they coincide).
     expect(clip(imgA())).toBe("inset(0 400px 0 0)");
     expect(clip(imgB())).toBe("inset(0 0 0 400px)");
     cleanup();
 
-    // An den Rändern des Bildes, nicht denen des Rahmens: bei 0 sieht man nur das zweite, bei 1 nur das erste.
+    // At the image's edges, not the frame's: at 0 only the second is visible, at 1 only the first.
     view(0);
     expect(clip(imgA())).toBe("inset(0 550px 0 0)");
     expect(clip(imgB())).toBe("inset(0 0 0 250px)");
@@ -783,7 +783,7 @@ describe("zwei Bilder übereinander (Versionsvergleich)", () => {
     expect(clip(imgB())).toBe("inset(0 0 0 550px)");
     cleanup();
 
-    // Jeder Schritt von 10 % ändert den Zuschnitt, es gibt keine tote Strecke.
+    // Every 10 % step changes the crop; there is no dead zone.
     const clips = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((split) => {
       view(split);
       const one = clip(imgA());
@@ -793,7 +793,7 @@ describe("zwei Bilder übereinander (Versionsvergleich)", () => {
     expect(new Set(clips).size).toBe(11);
   });
 
-  test("gezoomt über den Rahmen hinaus ist die sichtbare Fläche der Rahmen, Zoom und Verschieben bleiben gemeinsam", () => {
+  test("zoomed beyond the frame, the visible area is the frame; zoom and pan stay shared", () => {
     const seen: (Rect | undefined)[] = [];
     render(
       <ImageDisplay
@@ -810,52 +810,52 @@ describe("zwei Bilder übereinander (Versionsvergleich)", () => {
         }}
       </ImageDisplay>,
     );
-    // Auf 1:1 und 3× (Breite 900 > 800) gezoomt: Dann bedeckt das Bild den Rahmen.
+    // Zoomed to 1:1 and 3× (width 900 > 800): then the image covers the frame.
     for (let i = 0; i < 4; i++) fireEvent.click(button("Zoom in"));
     expect(seen.at(-1)?.left).toBe(Math.round((800 - 300 * 1.25 ** 4) / 2));
     expect(clip(imgA())).not.toBe("inset(0 600px 0 0)");
     fireEvent.click(button("Zoom in"));
     expect(seen.at(-1)).toEqual({ left: 0, top: 0, width: 800, height: 600 });
-    // Wie bei einem Bild, das den Rahmen füllt: ein Viertel der Rahmenbreite.
+    // As with an image that fills the frame: a quarter of the frame width.
     expect(clip(imgA())).toBe("inset(0 600px 0 0)");
     expect(clip(imgB())).toBe("inset(0 0 0 200px)");
-    // Verschoben bleibt es der Rahmen, solange das Bild ihn bedeckt.
+    // Panned, it stays the frame as long as the image covers it.
     fireEvent.keyDown(screen.getByRole("application"), { key: "ArrowRight" });
     const panned = seen.at(-1);
     expect(panned).toMatchObject({ left: 0, top: 0, height: 600 });
-    // Bis auf den halben Pixel, den das Runden der Bildecke am rechten Rand lässt (das Bild liegt auf ganzen Pixeln).
+    // Up to the half pixel that rounding the image corner leaves at the right edge (the image sits on whole pixels).
     expect(Math.abs((panned?.width ?? 0) - 800)).toBeLessThan(1);
     expect(surface(imgB()).style.transform).toBe(surface(imgA()).style.transform);
   });
 
-  test("ein Bild, das nur halb so groß ist, wird früher pixelig als das große", () => {
+  test("an image half the size becomes pixelated sooner than the large one", () => {
     compare();
     loaded(imgA());
     loaded(imgB());
-    // Eingepasst (20 %): Das kleine Bild ist doppelt vergrößert (40 %), noch geglättet.
+    // Fitted (20 %): the small image is enlarged twice as much (40 %), still smoothed.
     expect(imgA().style.imageRendering).toBe("");
     expect(imgB().style.imageRendering).toBe("");
-    // Nach fünf Zoomschritten (61 %) füllt ein Pixel des kleinen Bildes mehr als einen Bildschirmpixel, ein Pixel des großen nicht.
+    // After five zoom steps (61 %) a pixel of the small image fills more than one screen pixel, a pixel of the large one does not.
     for (let i = 0; i < 5; i++) fireEvent.click(button("Zoom in"));
     expect(zoom()).toBe("61%");
     expect(imgA().style.imageRendering).toBe("");
     expect(imgB().style.imageRendering).toBe("pixelated");
   });
 
-  test("Maße fehlen: Die Fläche folgt den geladenen Bildern, sobald beide da sind", () => {
+  test("dimensions missing: the surface follows the loaded images once both are there", () => {
     compare({ width: undefined, height: undefined, overlay: { src: "/b.png", alt: "Hull B" } });
-    // Noch unbekannt: nichts ist gezeichnet.
+    // Still unknown: nothing is drawn.
     expect(surface(imgA()).style.width).toBe("");
     loaded(imgA(), { width: 1000, height: 500 });
     expect(surface(imgA()).style.width).toBe("1000px");
     loaded(imgB(), { width: 500, height: 1000 });
-    // Die kleinste Fläche, in die beide passen.
+    // The smallest surface both fit into.
     expect(surface(imgA()).style.width).toBe("1000px");
     expect(surface(imgA()).style.height).toBe("1000px");
     expect(surface(imgB()).style.height).toBe("1000px");
   });
 
-  test("Ladezustand und Fehler nennen das Bild, das gemeint ist", () => {
+  test("loading state and errors name the image they refer to", () => {
     compare();
     expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual([
       "Hull A: Loading …",
@@ -863,12 +863,12 @@ describe("zwei Bilder übereinander (Versionsvergleich)", () => {
     ]);
     fireEvent.error(imgB());
     expect(screen.getByRole("alert").textContent).toBe("Hull B: The image could not be displayed.");
-    // Das andere Bild lädt weiter und bleibt.
+    // The other image keeps loading and stays.
     expect(screen.getAllByRole("status").map((s) => s.textContent)).toEqual(["Hull A: Loading …"]);
     expect(imgA()).toBeTruthy();
   });
 
-  test("ohne zweites Bild bleibt alles wie bei einem einzelnen: Bezeichnung, Maß, keine Zuschneide-Ebene", () => {
+  test("without a second image everything stays as with a single one: label, size, no crop layer", () => {
     photo();
     expect(screen.getByRole("region", { name: "Image viewer" })).toBeTruthy();
     expect(screen.getByText("4,000 × 3,000 px")).toBeTruthy();

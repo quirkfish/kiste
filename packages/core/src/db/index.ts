@@ -31,12 +31,12 @@ export * from "./users.ts";
 export { schema };
 
 export type Db = ReturnType<typeof openDb>;
-/** Datenbank oder laufende Transaktion; Services nehmen beides, damit sie sich kombinieren lassen. */
+/** Database or running transaction; services accept both so they can be combined. */
 export type Conn = BaseSQLiteDatabase<"sync", RunResult, typeof schema>;
 
 const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
-/** Öffnet bzw. erzeugt `<dataDir>/kiste.db` und wendet ausstehende Migrationen an. */
+/** Opens or creates `<dataDir>/kiste.db` and applies pending migrations. */
 export function openDb(dataDir: string) {
   mkdirSync(dataDir, { recursive: true });
   const sqlite = new Database(join(dataDir, "kiste.db"));

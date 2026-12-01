@@ -15,8 +15,8 @@ import { formatDateTime } from "@/lib/format";
 import { guestQuery } from "@/lib/guest";
 
 /**
- * Rahmen jeder Gastseite: schmal, ohne Menü und Seitenleiste, mit eigenen Rändern für Kerbe und Home-Balken
- * (`viewport-fit=cover` in `index.html`, `env(safe-area-inset-*)`), zuerst fürs Handy (F-110, ADR 0015).
+ * Frame of every guest page: narrow, without menu and sidebar, with its own margins for notch and home indicator
+ * (`viewport-fit=cover` in `index.html`, `env(safe-area-inset-*)`), phone first (F-110, ADR 0015).
  */
 function GuestFrame({ children }: { children: ReactNode }) {
   return (
@@ -28,8 +28,8 @@ function GuestFrame({ children }: { children: ReactNode }) {
 }
 
 /**
- * Der Link taugt nicht: unbekannt, abgelaufen, widerrufen oder ruhend. Ein Text für alle Fälle, ohne Grund und ohne
- * „Erneut versuchen“, wie der Server (eine 404 für alle, ADR 0019).
+ * The link is not usable: unknown, expired, revoked or suspended. One text for all cases, without a reason and without
+ * "Try again", like the server (one 404 for all, ADR 0019).
  */
 function InvalidGuestLink() {
   const { t } = useTranslation();
@@ -41,7 +41,7 @@ function InvalidGuestLink() {
   );
 }
 
-/** Die geteilte Version: Name, Typ, „Stand v<n>“, der Viewer über die Gast-Quelle, Download und „Gültig bis …“. */
+/** The shared version: name, type, "As of v<n>", the viewer via the guest source, download and "Valid until …". */
 function SharedView({ token, shared }: { token: string; shared: SharedAsset }) {
   const { t, i18n } = useTranslation();
   const source = useMemo(() => guestSource(token, shared), [token, shared]);
@@ -87,10 +87,10 @@ function SharedView({ token, shared }: { token: string; shared: SharedAsset }) {
 }
 
 /**
- * Die Gastseite `/s/<token>` (F-76, ADR 0019): ohne Konto, ohne App-Rahmen, nur Ansicht. Sie fragt ausschließlich
- * `/api/v1/shared/<token>…` an. Jedes 404 zeigt die Fehlerseite, auch beim Nachladen mit schon geladenen Daten (TanStack
- * Query behält `data` bei einem Fehler); ein anderer Fehler beim Nachladen lässt die Seite stehen, ohne Daten zeigt er
- * die Meldung mit „Erneut versuchen“.
+ * The guest page `/s/<token>` (F-76, ADR 0019): no account, no app frame, view only. It requests only
+ * `/api/v1/shared/<token>…`. Every 404 shows the error page, even on a refetch with data already loaded (TanStack Query
+ * keeps `data` on an error); another error on refetch leaves the page as is, and without data it shows the message
+ * with "Try again".
  */
 export function GuestPage({ token }: { token: string }) {
   const { t } = useTranslation();

@@ -1,5 +1,5 @@
-// Selbstprüfung (`metadata.checks`): Prüfen beim Anlegen (Version, Kandidat, Upload-Absicht) und beim Ändern über
-// `PATCH …/versions/{n}`; ungültig oder Doppelname → 422 `invalid`, nichts entsteht oder ändert sich.
+// Self-check (`metadata.checks`): checking on creation (version, candidate, upload intent) and on change via
+// `PATCH …/versions/{n}`; invalid or a duplicate name → 422 `invalid`, nothing is created or changed.
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
@@ -12,23 +12,23 @@ const TWICE = [
   { name: "triangles", pass: false },
 ];
 
-/** Projekt, ein Asset mit Version 1 (Metadaten `farbe`) und ein leeres Kandidaten-Set. */
+/** Project, an asset with version 1 (metadata `color`) and an empty candidate set. */
 async function setup() {
   const t = testApp();
-  await t.api("POST", "/projects", { name: "Space Boys" });
-  const asset = (await t.api("POST", "/assets", { project: "space-boys", name: "Geschütz" })).body;
+  await t.api("POST", "/projects", { name: "Moonbase" });
+  const asset = (await t.api("POST", "/assets", { project: "moonbase", name: "Turret" })).body;
   const sha256 = await t.upload("model", "image/png");
   const files = [{ path: "model.png", sha256, role: "main" }];
   expect(
-    (await t.api("POST", `/assets/${asset.id}/versions`, { files, metadata: { farbe: "rot" } }))
+    (await t.api("POST", `/assets/${asset.id}/versions`, { files, metadata: { color: "red" } }))
       .status,
   ).toBe(201);
-  const set = (await t.api("POST", "/projects/space-boys/candidate-sets", { name: "Lauf" })).body;
+  const set = (await t.api("POST", "/projects/moonbase/candidate-sets", { name: "Run" })).body;
   return { ...t, asset, set, files };
 }
 
-describe("metadata.checks beim Anlegen", () => {
-  test("gültig an Version, Kandidat und Upload-Absicht: bleibt, wie es kam", async () => {
+describe("metadata.checks on creation", () => {
+  test("valid on version, candidate and upload intent: stays as it came", async () => {
     const { api, asset, set, files } = await setup();
     const version = await api("POST", `/assets/${asset.id}/versions`, {
       files,
@@ -49,7 +49,7 @@ describe("metadata.checks beim Anlegen", () => {
     expect(intent.status).toBe(201);
   });
 
-  test("ungültig oder Doppelname → 422 invalid an Version, Kandidat und Upload-Absicht; nichts entsteht", async () => {
+  test("invalid or duplicate name → 422 invalid on version, candidate and upload intent; nothing is created", async () => {
     const { api, asset, set, files } = await setup();
     const version = await api("POST", `/assets/${asset.id}/versions`, {
       files,
@@ -66,30 +66,30 @@ describe("metadata.checks beim Anlegen", () => {
     for (const res of [version, candidate, intent]) {
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe("invalid");
-      expect(res.body.error.message).toMatch(/^Ungültiges metadata\.checks: /);
+      expect(res.body.error.message).toMatch(/^Invalid metadata\.checks: /);
     }
-    expect(version.body.error.message).toContain("„triangles“ kommt mehrfach vor");
+    expect(version.body.error.message).toContain('name "triangles" occurs more than once');
     expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.candidates).toHaveLength(0);
   });
 });
 
 describe("PATCH …/versions/{n}", () => {
-  test("gültige Checks ersetzen die Metadaten; Doppelname → 422 invalid, nichts geändert", async () => {
+  test("valid checks replace the metadata; duplicate name → 422 invalid, nothing changed", async () => {
     const { api, asset } = await setup();
     const bad = await api("PATCH", `/assets/${asset.id}/versions/1`, {
-      metadata: { farbe: "blau", checks: TWICE },
+      metadata: { color: "blue", checks: TWICE },
     });
     expect(bad.status).toBe(422);
     expect(bad.body.error.code).toBe("invalid");
-    expect(bad.body.error.message).toContain("kommt mehrfach vor");
+    expect(bad.body.error.message).toContain("occurs more than once");
     expect((await api("GET", `/assets/${asset.id}/versions/1`)).body.metadata).toEqual({
-      farbe: "rot",
+      color: "red",
     });
     const good = await api("PATCH", `/assets/${asset.id}/versions/1`, {
-      metadata: { farbe: "rot", checks: CHECKS },
+      metadata: { color: "red", checks: CHECKS },
     });
     expect(good.status).toBe(200);
-    expect(good.body.metadata).toEqual({ farbe: "rot", checks: CHECKS });
+    expect(good.body.metadata).toEqual({ color: "red", checks: CHECKS });
   });
 });

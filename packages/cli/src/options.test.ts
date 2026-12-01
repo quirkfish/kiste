@@ -14,8 +14,8 @@ import {
 } from "./options.ts";
 import { tempDir } from "./testing.ts";
 
-describe("Optionen lesen", () => {
-  test("stringOption und stringsOption", () => {
+describe("reading options", () => {
+  test("stringOption and stringsOption", () => {
     expect(stringOption({ a: "x" }, "a")).toBe("x");
     expect(stringOption({ a: true }, "a")).toBeUndefined();
     expect(stringOption({}, "a")).toBeUndefined();
@@ -23,10 +23,10 @@ describe("Optionen lesen", () => {
     expect(stringsOption({}, "a")).toEqual([]);
   });
 
-  test("integerOption: ganze Zahlen im Bereich, sonst ein Aufruffehler (Exit 2)", () => {
+  test("integerOption: integers in range, otherwise a usage error (exit 2)", () => {
     expect(integerOption({}, "n", { min: 1 })).toBeUndefined();
     expect(integerOption({ n: "5" }, "n", { min: 1, max: 10 })).toBe(5);
-    for (const bad of ["0", "11", "-1", "1.5", "1e2", " 3", "", "drei"]) {
+    for (const bad of ["0", "11", "-1", "1.5", "1e2", " 3", "", "three"]) {
       expect(() => integerOption({ n: bad }, "n", { min: 1, max: 10 })).toThrow(
         expect.objectContaining({ code: "usage", exitCode: 2 }),
       );
@@ -34,7 +34,7 @@ describe("Optionen lesen", () => {
     expect(() => integerOption({ n: "0" }, "n", { min: 1 })).toThrow("from 1 or more");
   });
 
-  test("choiceOption nennt die Möglichkeiten", () => {
+  test("choiceOption names the choices", () => {
     expect(choiceOption({ t: "a" }, "t", ["a", "b"] as const)).toBe("a");
     expect(choiceOption({}, "t", ["a", "b"] as const)).toBeUndefined();
     expect(() => choiceOption({ t: "c" }, "t", ["a", "b"] as const)).toThrow(
@@ -44,7 +44,7 @@ describe("Optionen lesen", () => {
 });
 
 describe("timeOption", () => {
-  test("Zeitpunkte mit Zeitzone und Daten werden zu UTC in ISO-Schreibweise, wie der Server sie annimmt", () => {
+  test("points in time with a time zone and dates become UTC in ISO notation, as the server accepts them", () => {
     const time = (raw: string) => timeOption({ since: raw }, "since");
     expect(timeOption({}, "since")).toBeUndefined();
     expect(time("2026-10-19T08:00:00.123Z")).toBe("2026-10-19T08:00:00.123Z");
@@ -55,19 +55,19 @@ describe("timeOption", () => {
   });
 
   test.each([
-    "gestern",
+    "yesterday",
     "2h",
     "",
-    // ohne Zeitzone (je nach Rechner ein anderer Zeitpunkt)
+    // without a time zone (a different point in time depending on the machine)
     "2026-10-19T08:00:00",
-    // Daten und Zeiten, die es nicht gibt
+    // dates and times that do not exist
     "2026-02-30",
     "2026-13-01",
     "2025-02-29",
     "2026-10-19T24:00:00Z",
     "2026-10-19T08:60:00Z",
     "2026-10-19 08:00:00Z",
-  ])('"%s" ist ein Aufruffehler (Exit 2)', (raw) => {
+  ])('"%s" is a usage error (exit 2)', (raw) => {
     expect(() => timeOption({ since: raw }, "since")).toThrow(
       expect.objectContaining({ code: "usage", exitCode: 2 }),
     );
@@ -75,12 +75,12 @@ describe("timeOption", () => {
 });
 
 describe("parseJson", () => {
-  test("liest JSON wie JSON.parse, aber ohne ganze Zahlen über 2^53 stillschweigend zu runden", () => {
+  test("reads JSON like JSON.parse, but without silently rounding integers above 2^53", () => {
     expect(parseJson('{"a": [1, 2.5, -3, 1e30, "x"], "b": null}')).toEqual({
       ok: true,
       value: { a: [1, 2.5, -3, 1e30, "x"], b: null },
     });
-    // Genau die größte sichere Zahl ist in Ordnung, die nächste nicht.
+    // Exactly the largest safe integer is fine, the next one is not.
     expect(parseJson("9007199254740991")).toEqual({ ok: true, value: 9007199254740991 });
     expect(parseJson("9007199254740992")).toEqual({
       ok: false,
@@ -96,7 +96,7 @@ describe("parseJson", () => {
       problem: "unsafe-integer",
       digits: "-9007199254740993",
     });
-    // Als Zeichenkette (der richtige Weg) und als Gleitkommazahl bleibt es, wie es ist.
+    // As a string (the right way) and as a floating-point number it stays as it is.
     expect(parseJson('{"seed": "18446744073709551615"}')).toEqual({
       ok: true,
       value: { seed: "18446744073709551615" },
@@ -105,7 +105,7 @@ describe("parseJson", () => {
     expect(parseJson("1e400")).toMatchObject({ ok: true });
   });
 
-  test("kaputtes JSON ist ein Syntaxfehler ohne die Meldung von JSON.parse", () => {
+  test("broken JSON is a syntax error without the message of JSON.parse", () => {
     for (const text of ["{nope", "", "[1,]", '{"a": }']) {
       expect(parseJson(text)).toEqual({ ok: false, problem: "syntax" });
     }
@@ -113,7 +113,7 @@ describe("parseJson", () => {
 });
 
 describe("jsonObjectOption", () => {
-  test("JSON im Wert oder in einer Datei", async () => {
+  test("JSON in the value or in a file", async () => {
     const dir = tempDir();
     writeFileSync(join(dir, "m.json"), '{"seed": 7, "nested": {"a": [1]}}');
     expect(await jsonObjectOption({ m: '{"a": 1}' }, "m")).toEqual({ a: 1 });
@@ -124,7 +124,7 @@ describe("jsonObjectOption", () => {
     expect(await jsonObjectOption({}, "m")).toBeUndefined();
   });
 
-  test("eine ganze Zahl über 2^53 ist ein Aufruffehler, der sagt, wie man sie schreibt; lange Zahlen werden gekürzt", async () => {
+  test("an integer above 2^53 is a usage error that says how to write it; long numbers are shortened", async () => {
     const dir = tempDir();
     writeFileSync(join(dir, "seed.json"), '{"seed": 18446744073709551615}');
     for (const raw of ['{"seed": 18446744073709551615}', `@${join(dir, "seed.json")}`]) {
@@ -142,70 +142,70 @@ describe("jsonObjectOption", () => {
     expect((failure as Error).message).toContain(`${"1".repeat(40)}…`);
   });
 
-  test.each(["[1]", "3", '"x"', "null", "true"])("%s ist kein Objekt", async (raw) => {
+  test.each(["[1]", "3", '"x"', "null", "true"])("%s is not an object", async (raw) => {
     await expect(jsonObjectOption({ m: raw }, "m")).rejects.toThrow("must be a JSON object");
   });
 
-  test("kaputtes JSON und unlesbare Datei: Aufruffehler ohne die Meldung von JSON.parse oder des Dateisystems", async () => {
+  test("broken JSON and unreadable file: usage error without the message of JSON.parse or the file system", async () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "kaputt.json"), '{"token": "geheim"');
+    writeFileSync(join(dir, "broken.json"), '{"token": "secret"');
     const failures = await Promise.all(
-      ['{"token": "geheim"', `@${join(dir, "kaputt.json")}`, `@${join(dir, "fehlt.json")}`].map(
+      ['{"token": "secret"', `@${join(dir, "broken.json")}`, `@${join(dir, "missing.json")}`].map(
         (raw) => jsonObjectOption({ m: raw }, "m").catch((e: Error) => e),
       ),
     );
     for (const failure of failures) {
       expect(failure).toMatchObject({ code: "usage", exitCode: 2 });
-      expect((failure as Error).message).not.toMatch(/geheim|Unexpected|ENOENT|position/);
+      expect((failure as Error).message).not.toMatch(/secret|Unexpected|ENOENT|position/);
     }
   });
 });
 
 describe("textOption", () => {
-  test("Text im Wert oder in einer Datei, aus der Datei ohne Leerraum am Ende", async () => {
+  test("text in the value or in a file, from the file without trailing whitespace", async () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "t.txt"), "Ruhig und weit\n\n");
+    writeFileSync(join(dir, "t.txt"), "Calm and wide\n\n");
     expect(await textOption({}, "d")).toBeUndefined();
-    expect(await textOption({ d: "direkt" }, "d")).toBe("direkt");
+    expect(await textOption({ d: "direct" }, "d")).toBe("direct");
     expect(await textOption({ d: "" }, "d")).toBe("");
-    expect(await textOption({ d: `@${join(dir, "t.txt")}` }, "d")).toBe("Ruhig und weit");
+    expect(await textOption({ d: `@${join(dir, "t.txt")}` }, "d")).toBe("Calm and wide");
   });
 
-  test("unlesbare Datei: Aufruffehler ohne die Meldung des Dateisystems", async () => {
-    await expect(textOption({ d: "@/gibt/es/nicht.txt" }, "d")).rejects.toThrow(
+  test("unreadable file: usage error without the file system's message", async () => {
+    await expect(textOption({ d: "@/does/not/exist.txt" }, "d")).rejects.toThrow(
       expect.objectContaining({
         code: "usage",
         exitCode: 2,
-        message: '--d: cannot read the file "/gibt/es/nicht.txt".',
+        message: '--d: cannot read the file "/does/not/exist.txt".',
       }),
     );
   });
 });
 
 describe("tagsOption", () => {
-  test("normalisiert wie der Server, ohne Doppelte, in der Reihenfolge der Angabe", () => {
+  test("normalised like the server, without duplicates, in the order given", () => {
     expect(tagsOption({}, "tag")).toEqual([]);
     expect(
-      tagsOption({ tag: ["Stil/Rost", " schiff ", "stil/rost", "Mein Tag", "a//b"] }, "tag"),
-    ).toEqual(["stil/rost", "schiff", "mein-tag", "a/b"]);
+      tagsOption({ tag: ["Style/Rust", " ship ", "style/rust", "My Tag", "a//b"] }, "tag"),
+    ).toEqual(["style/rust", "ship", "my-tag", "a/b"]);
   });
 
-  test.each(["", "/", "kaputt?", "x".repeat(101)])(
-    "%j ist ein Aufruffehler (Exit 2), der die Regeln nennt",
+  test.each(["", "/", "broken?", "x".repeat(101)])(
+    "%j is a usage error (exit 2) that names the rules",
     (bad) => {
-      expect(() => tagsOption({ untag: ["gut", bad] }, "untag")).toThrow(
+      expect(() => tagsOption({ untag: ["good", bad] }, "untag")).toThrow(
         expect.objectContaining({
           code: "usage",
           exitCode: 2,
           message: expect.stringMatching(
-            /^--untag: ".*" is not a valid tag\. Use letters, digits, "_" and "-", parts separated by "\/" \(e\.g\. stil\/rost\), at most 100 characters\.$/,
+            /^--untag: ".*" is not a valid tag\. Use letters, digits, "_" and "-", parts separated by "\/" \(e\.g\. style\/rust\), at most 100 characters\.$/,
           ),
         }),
       );
     },
   );
 
-  test("ein langer Tag steht gekürzt in der Meldung", () => {
+  test("a long tag is shortened in the message", () => {
     expect(() => tagsOption({ tag: ["?".repeat(300)] }, "tag")).toThrow(
       expect.objectContaining({ message: expect.not.stringContaining("?".repeat(100)) }),
     );

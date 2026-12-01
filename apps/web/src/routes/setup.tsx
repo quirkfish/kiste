@@ -36,7 +36,7 @@ function SetupPage() {
       );
     },
     onSuccess: async (me) => {
-      // Wie beim Login: Nichts aus einem früheren Stand des Caches gehört dem neuen Benutzer.
+      // As with login: nothing from an earlier state of the cache belongs to the new user.
       queryClient.clear();
       queryClient.setQueryData(meQuery.queryKey, me);
       await navigate({ to: "/" });

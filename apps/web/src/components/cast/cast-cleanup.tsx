@@ -9,8 +9,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 
 /**
- * Aufräumen (ADR 0027): legt alles, was die Besetzung in „Nicht mehr im Spiel“ bzw. „Nie im Spiel“ zeigt, mit seinen Läufen
- * in den Papierkorb. Der Aufrufer zeigt das nur mit Abgleich und Schreibrecht.
+ * Clean up (ADR 0027): moves everything the cast shows under "No longer in game" or "Never in game", with its runs, to
+ * the trash. The caller only shows this with a game sync and write permission.
  */
 export function CastCleanup({
   project,

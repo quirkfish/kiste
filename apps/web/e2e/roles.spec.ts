@@ -5,20 +5,20 @@ import { apiAs, inviteMember, OUTSIDER, type Person, ROLE_USERS } from "./data-t
 import { expect, test } from "./fixtures.ts";
 import { assetTab, projectNav } from "./helpers.ts";
 
-// Die Rollenmatrix gegen den echten Server (#198, F-72, ADR 0016): Je Rolle sperrt die Oberfläche genau, was der Server
-// sperrt. Die Erwartung je Rolle steht als Tabelle von Hand hier (nach F-72), nicht aus `can.ts` oder `roleAllows`
-// berechnet, sonst prüfte der Test die Tabelle gegen sich selbst. Je Test ein eingeladener Mensch in einem Kontext aus
-// `openAs`, daneben `page` als Admin; jeder Kontext läuft unter der CSP-Wache der Fixtures.
+// The role matrix against the real server (F-72, ADR 0016): per role the UI blocks exactly what the server blocks. The
+// expectation per role is written here by hand as a table (following F-72), not computed from `can.ts` or
+// `roleAllows`, otherwise the test would check the table against itself. Per test one invited human in a context from
+// `openAs`, plus `page` as the admin; every context runs under the fixtures' CSP guard.
 
-const A = { name: "Space Boys", slug: "space-boys" };
+const A = { name: "Space Crew", slug: "space-crew" };
 const B = { name: "Moon Base", slug: "moon-base" };
-const THREAD = "Rumpf zu kurz";
+const THREAD = "Hull too short";
 
 /**
- * Projekt A mit dem Bild „Hull“ (zwei Versionen, die zweite in Prüfung), einem offenen Thread des Admins, der `person`
- * erwähnt (die Frage „Erwähnt dich“ auf dem Start), und einem Kandidaten-Set von ComfyUI mit drei Kandidaten, #1 ist sein
- * Favorit und damit die Wahl (ADR 0020); Projekt B mit einer Notiz, ohne Mitgliedschaft. `person` wird vor der Erwähnung eingeladen (erwähnt werden
- * nur Mitglieder), mit `role` in A oder ohne Mitgliedschaft.
+ * Project A with the image "Hull" (two versions, the second in review), an open thread by the admin that mentions
+ * `person` (the "mentions you" question on the start page), and a ComfyUI candidate set with three candidates, #1 is
+ * its favorite and therefore the pick (ADR 0020); project B with a note, without membership. `person` is invited before
+ * the mention (only members can be mentioned), with `role` in A or without membership.
  */
 async function seedMatrix(page: Page, baseURL: string, person: Person, role?: ProjectRole) {
   await setupAdmin(page);
@@ -26,7 +26,7 @@ async function seedMatrix(page: Page, baseURL: string, person: Person, role?: Pr
   await data.createProject(A.name);
   await data.createProject(B.name);
   const hull = await data.createImage(A.slug, "Hull");
-  await data.addImageVersion(hull.id, "hull-v2.png", "länger");
+  await data.addImageVersion(hull.id, "hull-v2.png", "longer");
   await data.setStatus(hull.id, 2, "review");
   const note = await data.createNote(B.slug, "Briefing");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
@@ -36,7 +36,7 @@ async function seedMatrix(page: Page, baseURL: string, person: Person, role?: Pr
     ...person,
     memberships: role ? [{ project: A.slug, role }] : [],
   });
-  // Der Thread hat den Admin als Autor (Session, nicht Admin-Token).
+  // The thread has the admin as its author (session, not admin token).
   const res = await apiAs(page.context(), "POST", `/api/v1/assets/${hull.id}/comments`, {
     body: `@${person.handle} ${THREAD}`,
   });
@@ -45,7 +45,7 @@ async function seedMatrix(page: Page, baseURL: string, person: Person, role?: Pr
   return { hull, note, set, thread, user };
 }
 
-/** Die Knöpfe der Tabelle im Issue, je mit dem Ort, an dem sie stehen. */
+/** The controls of the role table, each with the place where it is. */
 type Control =
   | "upload"
   | "move"
@@ -67,8 +67,8 @@ type Control =
   | "none";
 
 /**
- * Was an der Asset-Seite (aktuelle Version 2, in Prüfung) zu finden ist, nach ADR 0029 in vier Teilen: Kopf, Leiste
- * und Reiter „Details“; das Menü „…“; die Reiter „Versionen“ und „Kommentare“.
+ * What the asset page (current version 2, in review) has, in four parts following ADR 0029: header, bar and the
+ * "Details" tab; the "…" menu; the "Versions" and "Comments" tabs.
  */
 const ASSET_PAGE: Partial<Record<Control, (page: Page) => Locator>> = {
   upload: (page) => page.getByRole("button", { name: "Upload new version" }),
@@ -91,11 +91,11 @@ const ASSET_COMMENTS: Partial<Record<Control, (page: Page) => Locator>> = {
   reply: (page) => comments(page).getByRole("button", { name: "Reply", exact: true }),
   resolve: (page) => comments(page).getByRole("button", { name: "Resolve" }),
 };
-/** Version 1 ist ein Entwurf: Nur dort gibt es „To review“ (Version 2 ist schon in Prüfung). */
+/** Version 1 is a draft: only there is "To review" (version 2 is already in review). */
 const OLD_VERSION_PAGE: Partial<Record<Control, (page: Page) => Locator>> = {
   review: (page) => status(page, 1).getByRole("button", { name: "To review" }),
 };
-/** Die Seite des Sets (ADR 0020): #1 ist die Wahl, Nehmen und Behalten stehen also an #2. */
+/** The set's page (ADR 0020): #1 is the pick, so Take and Keep are on #2. */
 const takeButton = (page: Page) => page.getByRole("button", { name: "Take candidate 2" });
 const SHEET: Partial<Record<Control, (page: Page) => Locator>> = {
   take: takeButton,
@@ -104,7 +104,7 @@ const SHEET: Partial<Record<Control, (page: Page) => Locator>> = {
   none: (page) => sheetBar(page).getByRole("button", { name: /^None fits/ }),
 };
 
-/** Das Menü „…“ im Kopf des Sets (#422): dieselben Rechte wie vorher die Knöpfe; Papierkorb wie Archivieren ab Bearbeiter. */
+/** The "…" menu in the set's header: trash, like archive, from editor up. */
 const SET_MENU: Partial<Record<Control, (page: Page) => Locator>> = {
   move: (page) => page.getByRole("menuitem", { name: "Move", exact: true }),
   archive: (page) => page.getByRole("menuitem", { name: "Archive", exact: true }),
@@ -115,7 +115,7 @@ const status = (page: Page, version: number) =>
 const comments = (page: Page) => page.getByRole("region", { name: "Comments", exact: true });
 const sheetBar = (page: Page) => page.getByRole("region", { name: "Decision" });
 
-/** Was jede Rolle sieht (von Hand nach F-72): Bearbeiter ändert und entscheidet, nur der Projekt-Admin verschiebt. */
+/** What each role sees (by hand following F-72): the editor changes and decides, only the project admin moves. */
 const VISIBLE: Record<ProjectRole, readonly Control[]> = {
   viewer: [],
   commenter: ["write", "reply", "resolve"],
@@ -159,7 +159,7 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
     "none",
   ],
 };
-/** Der Rollenhinweis: nur für Betrachter und Kommentatoren. */
+/** The role notice: only for viewers and commenters. */
 const NOTICE: Record<ProjectRole, string | null> = {
   viewer: "In this project you can only view.",
   commenter: "In this project you can view and comment.",
@@ -171,9 +171,9 @@ type Ids = Awaited<ReturnType<typeof seedMatrix>>;
 type Probe = { method: "GET" | "POST" | "PUT" | "PATCH"; path: string; body?: unknown };
 
 /**
- * Die Probe am Server je Knopf: dieselbe Aktion mit der Session des Menschen. Wo es geht, mit einem Körper, den der
- * Server ablehnt (`{}`, 400), damit nichts geschieht; die Rolle prüft er vorher. Das Panel der Gast-Links prüft das Lesen der
- * Liste (`GET`, ab Bearbeiter). `archive` steht zuletzt: Danach ist das Asset archiviert.
+ * The server probe per control: the same action with the human's session. Where possible with a body the server
+ * rejects (`{}`, 400) so that nothing happens; it checks the role first. The guest links panel probes reading the
+ * list (`GET`, from editor up). `archive` comes last: afterwards the asset is archived.
  */
 const PROBES: Record<Control, (ids: Ids) => Probe> = {
   upload: ({ hull }) => ({ method: "POST", path: `/assets/${hull.id}/versions`, body: {} }),
@@ -206,8 +206,8 @@ const PROBES: Record<Control, (ids: Ids) => Probe> = {
     body: { parentId: thread.id },
   }),
   resolve: ({ thread }) => ({ method: "POST", path: `/comments/${thread.id}/resolve`, body: {} }),
-  // Eine Nummer, die es nicht gibt, und ein Grund, den es nicht gibt: Die Rolle prüft der Server vorher, mit Rolle
-  // antwortet er 422, und das Set bleibt unentschieden. Nehmen und Passt schicken, was die Ansicht schickt (ADR 0021).
+  // A number that does not exist and a reason that does not exist: the server checks the role first, with the role it
+  // answers 422, and the set stays undecided. Take and Looks good send what the view sends (ADR 0021).
   take: ({ set }) => ({
     method: "PUT",
     path: `/candidate-sets/${set.id}/decision`,
@@ -224,7 +224,7 @@ const PROBES: Record<Control, (ids: Ids) => Probe> = {
     path: `/candidate-sets/${set.id}/decision`,
     body: { kind: "none", reasons: ["bogus"] },
   }),
-  // Version 99 gibt es nicht: Die Rolle prüft der Server vorher, mit Rolle antwortet er 404, und es entsteht kein Link.
+  // Version 99 does not exist: the server checks the role first, with the role it answers 404, and no link is created.
   guestLink: ({ hull }) => ({
     method: "POST",
     path: "/share-links",
@@ -234,7 +234,7 @@ const PROBES: Record<Control, (ids: Ids) => Probe> = {
   archive: ({ hull }) => ({ method: "POST", path: `/assets/${hull.id}/archive` }),
 };
 
-/** Prüft je Knopf aus `where`, ob er da ist (vorher mit `roleLoaded` warten, bis die Seite die Rolle kennt). */
+/** Checks for each control from `where` whether it is there (first wait with `roleLoaded` until the page knows the role). */
 async function expectControls(
   page: Page,
   where: Partial<Record<Control, (page: Page) => Locator>>,
@@ -247,14 +247,14 @@ async function expectControls(
   }
 }
 
-/** Wartet, bis die Seite die Rolle kennt: Rollenhinweis oder ein Knopf, den nur Bearbeiter haben. */
+/** Waits until the page knows the role: the role notice or a control only editors have. */
 async function roleLoaded(page: Page, role: ProjectRole, writeControl: Locator) {
   const notice = NOTICE[role];
   if (notice) await expect(page.getByText(notice).first()).toBeVisible();
   else await expect(writeControl).toBeVisible();
 }
 
-/** Ändernde Requests an die API, die `page` von jetzt an stellt. */
+/** Mutating API requests that `page` makes from now on. */
 function watchWrites(page: Page) {
   const writes: string[] = [];
   page.on("request", (request) => {
@@ -281,12 +281,12 @@ for (const role of ROLES) {
     const notice = NOTICE[role];
     const writes = role === "viewer" ? watchWrites(member) : [];
 
-    // Asset-Seite.
+    // Asset page.
     await member.goto(`/p/${A.slug}/a/${ids.hull.slug}`);
     await expect(member.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
     await roleLoaded(member, role, member.getByRole("button", { name: "Upload new version" }));
     await expectControls(member, ASSET_PAGE, visible);
-    // Das Menü „…“ gibt es nur, wenn darin etwas steht.
+    // The "…" menu only exists when there is something in it.
     const more = member.getByRole("button", { name: "More actions" });
     if (Object.keys(ASSET_MENU).some((control) => visible.includes(control as Control))) {
       await more.click();
@@ -303,14 +303,14 @@ for (const role of ROLES) {
     if (role === "viewer") await member.keyboard.press("a");
 
     await member.goto(`/p/${A.slug}/a/${ids.hull.slug}?v=1`);
-    // Der Kopf zeigt den Status der angezeigten Version: Version 1 ist ein Entwurf.
+    // The header shows the status of the shown version: version 1 is a draft.
     await expect(
       member.locator("main header").first().getByText("Draft", { exact: true }),
     ).toBeVisible();
     await roleLoaded(member, role, member.getByRole("button", { name: "Upload new version" }));
     await expectControls(member, OLD_VERSION_PAGE, visible);
 
-    // Seite des Sets: Ohne `write` nur die Marken, keine Aktionen und keine Kürzel.
+    // The set's page: without `write` only the marks, no actions and no shortcuts.
     await member.goto(`/p/${A.slug}/sets/anchor-run`);
     await expect(
       member.getByRole("list", { name: "Candidates" }).getByRole("listitem"),
@@ -318,7 +318,7 @@ for (const role of ROLES) {
     await expect(member.locator('li[data-number="1"]').getByText("Agent's favorite")).toBeVisible();
     await roleLoaded(member, role, takeButton(member));
     await expectControls(member, SHEET, visible);
-    // Kopf des Sets: das Menü „…“ wie auf der Asset-Seite; ohne einen Eintrag fehlt es.
+    // The set's header: the "…" menu as on the asset page; without an entry it is missing.
     const setMore = member.getByRole("button", { name: "More actions" });
     if (Object.keys(SET_MENU).some((control) => visible.includes(control as Control))) {
       await setMore.click();
@@ -333,14 +333,14 @@ for (const role of ROLES) {
       await expect(member.getByRole("dialog")).toHaveCount(0);
     }
 
-    // Start: die Frage „Erwähnt dich“ (der Server zeigt sie jeder Rolle) führt auf die Seite des Assets, wo die Knöpfe
-    // der Rolle stehen (oben geprüft).
+    // Start page: the "mentions you" question (the server shows it to every role) leads to the asset's page, where the
+    // role's controls are (checked above).
     await member.goto("/");
     await member
       .getByRole("region", { name: /^Questions for you/ })
       .getByRole("link", { name: /^Hull/ })
       .click();
-    // Eine Erwähnung öffnet den Reiter „Kommentare“ (ADR 0029).
+    // A mention opens the "Comments" tab (ADR 0029).
     await expect(member).toHaveURL(new RegExp(`/p/${A.slug}/a/hull\\?tab=comments$`));
     await expect(member.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
     await expect(member.getByText(THREAD)).toBeVisible();
@@ -348,13 +348,13 @@ for (const role of ROLES) {
       await member.keyboard.press("c");
       await member.keyboard.press("a");
       await expect(member.getByRole("combobox", { name: "New comment" })).toHaveCount(0);
-      // Kürzel ohne Recht lösen nichts aus: kein Request an die API, auch nicht verspätet.
+      // Shortcuts without the right trigger nothing: no API request, not even a late one.
       await member.goto("/bibliothek");
       await expect(member.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
       expect(writes).toEqual([]);
     }
 
-    // Server: Jede versteckte Aktion antwortet 403 `insufficient_role`, keine sichtbare 403.
+    // Server: every hidden action answers 403 `insufficient_role`, no visible one 403.
     const results: string[] = [];
     const expected: string[] = [];
     for (const [control, probe] of Object.entries(PROBES) as [Control, (ids: Ids) => Probe][]) {
@@ -368,7 +368,7 @@ for (const role of ROLES) {
     }
     expect(results).toEqual(expected);
 
-    // Projekt B: wie ein unbekanntes Projekt (404, gleicher Fehler), auch über sein Asset.
+    // Project B: like an unknown project (404, same error), also through its asset.
     const unknownProject = await apiAs(member.context(), "GET", "/api/v1/projects/no-such-project");
     const otherProject = await apiAs(member.context(), "GET", `/api/v1/projects/${B.slug}`);
     expect(otherProject.status()).toBe(404);
@@ -381,8 +381,8 @@ for (const role of ROLES) {
     const otherAsset = await apiAs(member.context(), "GET", `/api/v1/assets/${ids.note.id}`);
     expect(otherAsset.status()).toBe(404);
     expect((await otherAsset.json()).error.code).toBe((await unknownAsset.json()).error.code);
-    // Projekte anlegen nur globale Admins.
-    const created = await apiAs(member.context(), "POST", "/api/v1/projects", { name: "Eigenes" });
+    // Only global admins create projects.
+    const created = await apiAs(member.context(), "POST", "/api/v1/projects", { name: "My own" });
     expect(created.status()).toBe(403);
     expect((await created.json()).error.code).toBe("admin_required");
   });
@@ -428,7 +428,7 @@ test("a role change applies at once: the demoted editor's next action fails and 
   await expect(upload).toBeVisible();
   await expect(member.getByRole("button", { name: "Edit name" })).toBeVisible();
 
-  // Der Admin stuft per API (#186) auf Betrachter herab.
+  // The admin demotes to viewer through the API.
   const demoted = await apiAs(
     page.context(),
     "PATCH",
@@ -437,9 +437,9 @@ test("a role change applies at once: the demoted editor's next action fails and 
   );
   expect(demoted.status()).toBe(200);
 
-  // Die nächste Aktion scheitert am Server, die Seite ist noch die alte.
+  // The next action fails at the server, the page is still the old one.
   const edit = await apiAs(member.context(), "PATCH", `/api/v1/assets/${ids.hull.id}`, {
-    name: "Hull (neu)",
+    name: "Hull (new)",
   });
   expect(edit.status()).toBe(403);
   expect((await edit.json()).error.code).toBe("insufficient_role");

@@ -1,5 +1,5 @@
-// Die Asset-Seite nach ADR 0029 (#400): Reiter in der Adresse, Versionsleiste, Menü „…“, Kürzel aus jedem Reiter und der
-// Sprung zu einem Thread. Was die Panels zeigen, prüft `asset-detail.test.tsx`.
+// The asset page after ADR 0029: tabs in the address, version strip, “…” menu, shortcuts from every tab and the jump
+// to a thread. What the panels show is tested by `asset-detail.test.tsx`.
 import type { Version } from "@kiste/api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -15,16 +15,16 @@ import {
   version,
 } from "./test-utils";
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const MOON = project("moon-base", { name: "Moon Base" });
-const HULL = hit("space-boys", "Hull", { status: "approved", currentVersion: 2 });
-const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
-const V1 = version(HULL.id, 1, { creator: RAINER, createdBy: RAINER.id });
+const SPACE = project("moonbase", { name: "Moonbase" });
+const MOON = project("mars-base", { name: "Mars Base" });
+const HULL = hit("moonbase", "Hull", { status: "approved", currentVersion: 2 });
+const ALEX = { id: "u1", handle: "alex", name: "Alex", kind: "human" } as const;
+const V1 = version(HULL.id, 1, { creator: ALEX, createdBy: ALEX.id });
 const V2 = version(HULL.id, 2, { status: "approved" });
 
 afterEach(cleanup);
 
-async function open(path = "/p/space-boys/a/hull", extra: Partial<FakeState> = {}) {
+async function open(path = "/p/moonbase/a/hull", extra: Partial<FakeState> = {}) {
   const versions: Version[] = [V1, V2];
   const calls = fakeServer({
     loggedIn: true,
@@ -40,24 +40,24 @@ async function open(path = "/p/space-boys/a/hull", extra: Partial<FakeState> = {
   return { calls, router, page };
 }
 
-/** Der gewählte Reiter rechts neben der Bühne (ADR 0029). */
+/** The selected tab to the right of the stage (ADR 0029). */
 const selectedTab = () =>
   screen.getAllByRole("tab").find((tab) => tab.getAttribute("aria-selected") === "true")
     ?.textContent;
-/** Der sichtbare Inhalt der Reiter: das Panel mit `data-state="active"` (die übrigen sind nur verborgen). */
+/** The visible content of the tabs: the panel with `data-state="active"` (the others are only hidden). */
 const activePanel = () =>
   within(
     screen
       .getAllByRole("tabpanel")
       .find((panel) => panel.dataset.state === "active") as HTMLElement,
   );
-/** Radix wählt einen Reiter auf `mousedown` (linke Taste). */
+/** Radix selects a tab on `mousedown` (left button). */
 const pickTab = (name: string | RegExp) =>
   fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 const press = (key: string, target: Element = document.body) =>
   fireEvent.keyDown(target, { key, bubbles: true, cancelable: true });
 
-test("Reiter: Details zuerst, der Wechsel steht in der Adresse (ohne neuen Verlaufseintrag), alte Adressen bleiben gültig", async () => {
+test("tabs: details first, the switch is kept in the address (without a new history entry), old addresses stay valid", async () => {
   const { router } = await open();
   expect(selectedTab()).toBe("Details");
   await waitFor(() =>
@@ -67,10 +67,10 @@ test("Reiter: Details zuerst, der Wechsel steht in der Adresse (ohne neuen Verla
       "Comments0",
     ]),
   );
-  // Die Zahl steht im Namen getrennt vom Wort.
+  // The count is separated from the word in the name.
   expect(screen.getByRole("tab", { name: "Versions, 2" })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "Comments, 0" })).toBeTruthy();
-  // Alle Inhalte stehen im Baum (ihre Kürzel gelten aus jedem Reiter), sichtbar ist einer.
+  // All contents are in the tree (their shortcuts work from every tab), one is visible.
   expect(screen.getAllByRole("tabpanel")).toHaveLength(3);
   expect(activePanel().getByRole("region", { name: "Files" })).toBeTruthy();
 
@@ -81,29 +81,29 @@ test("Reiter: Details zuerst, der Wechsel steht in der Adresse (ohne neuen Verla
   expect(activePanel().getByRole("region", { name: "Versions" })).toBeTruthy();
   expect(router.history.length).toBe(before);
 
-  // Ein Link der Liste wechselt die Version und bleibt im Reiter.
+  // A link in the list switches the version and stays in the tab.
   fireEvent.click(activePanel().getByRole("link", { name: "Version 1" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ v: 1, tab: "versions" }));
   expect(selectedTab()).toBe("Versions2");
 
-  // Zurück zu Details: Der Standard steht nicht in der Adresse.
+  // Back to details: the default is not in the address.
   pickTab("Details");
   await waitFor(() => expect(router.state.location.search).toEqual({ v: 1 }));
 
-  // Ungültiges fällt auf Details; ein Reiter in der Adresse gilt auch beim Öffnen.
-  router.history.push("/p/space-boys/a/hull?v=2&tab=nonsense");
+  // Invalid values fall back to details; a tab in the address also applies on opening.
+  router.history.push("/p/moonbase/a/hull?v=2&tab=nonsense");
   await waitFor(() => expect(selectedTab()).toBe("Details"));
-  router.history.push("/p/space-boys/a/hull?tab=comments");
+  router.history.push("/p/moonbase/a/hull?tab=comments");
   await waitFor(() => expect(selectedTab()).toMatch(/^Comments/));
 });
 
-test("Versionsleiste: neueste zuerst, die angezeigte markiert; ein Klick wechselt die Version und behält den Reiter", async () => {
-  const { router } = await open("/p/space-boys/a/hull?tab=comments");
+test("version strip: newest first, the shown one marked; a click switches the version and keeps the tab", async () => {
+  const { router } = await open("/p/moonbase/a/hull?tab=comments");
   const strip = () => within(screen.getByRole("navigation", { name: "Version strip" }));
   const links = strip().getAllByRole("link");
   expect(links.map((link) => link.textContent)).toEqual([
     expect.stringMatching(/^v2Current/),
-    expect.stringMatching(/^v1Rainer · /),
+    expect.stringMatching(/^v1Alex · /),
   ]);
   expect(links[0]?.getAttribute("aria-current")).toBeTruthy();
   expect(links[1]?.getAttribute("aria-current")).toBeNull();
@@ -117,7 +117,7 @@ test("Versionsleiste: neueste zuerst, die angezeigte markiert; ein Klick wechsel
   );
 });
 
-test("Menü „…“: die seltenen Aktionen; „Upload new version“ wählt eine Datei und fragt nach der Notiz", async () => {
+test("“…” menu: the rare actions; “Upload new version” picks a file and asks for the note", async () => {
   await open();
   const input = screen
     .getByRole("button", { name: "More actions" })
@@ -131,7 +131,7 @@ test("Menü „…“: die seltenen Aktionen; „Upload new version“ wählt ei
     "Archive",
     "Move to trash",
   ]);
-  // Der Eintrag klickt das Dateifeld neben dem Menü; die gewählte Datei geht wie beim Ziehen an den Dialog mit der Notiz.
+  // The item clicks the file input next to the menu; the chosen file goes to the dialog with the note, as when dragging.
   const click = vi.spyOn(input, "click");
   fireEvent.click(menu.getByRole("menuitem", { name: "Upload new version" }));
   expect(click).toHaveBeenCalled();
@@ -142,7 +142,7 @@ test("Menü „…“: die seltenen Aktionen; „Upload new version“ wählt ei
   expect(dialog.getByRole("button", { name: "Upload" })).toBeTruthy();
 });
 
-test("Menü „…“: Der Dialog öffnet nach dem Menü, Esc gibt den Fokus an den Knopf „…“ zurück", async () => {
+test("“…” menu: the dialog opens after the menu, Esc returns the focus to the “…” button", async () => {
   await open();
   await chooseAssetAction("Move");
   const dialog = await screen.findByRole("dialog", { name: "Move asset" });
@@ -154,18 +154,18 @@ test("Menü „…“: Der Dialog öffnet nach dem Menü, Esc gibt den Fokus an 
   );
 });
 
-test("Menü „…“: ohne Schreibrecht kein Menü; ohne Admin-Recht kein Verschieben; gebraucht: kein Papierkorb", async () => {
-  await open("/p/space-boys/a/hull", {
+test("“…” menu: no menu without write access; no move without admin rights; needed: no trash", async () => {
+  await open("/p/moonbase/a/hull", {
     me: { isAdmin: false },
-    projects: [project("space-boys", { name: "Space Boys", role: "viewer" })],
+    projects: [project("moonbase", { name: "Moonbase", role: "viewer" })],
   });
   await screen.findByText("In this project you can only view.");
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   cleanup();
 
-  await open("/p/space-boys/a/hull", {
+  await open("/p/moonbase/a/hull", {
     me: { isAdmin: false },
-    projects: [project("space-boys", { name: "Space Boys", role: "editor" }), MOON],
+    projects: [project("moonbase", { name: "Moonbase", role: "editor" }), MOON],
     assets: [{ ...HULL, needed: { purpose: "itch", at: "2026-01-01T00:00:00.000Z", by: null } }],
   });
   await waitFor(async () =>
@@ -176,44 +176,46 @@ test("Menü „…“: ohne Schreibrecht kein Menü; ohne Admin-Recht kein Versc
       "Archive",
     ]),
   );
-  // Der Zweck steht als Anhänger im Kopf.
+  // The purpose is shown as a hang tag in the header.
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   expect(await screen.findByText("Needed for itch")).toBeTruthy();
 });
 
-test("Kürzel aus jedem Reiter: c öffnet „Kommentare“ mit dem Editor; r (im Kopf) den Dialog zum Verwerfen", async () => {
-  const { router } = await open("/p/space-boys/a/hull?tab=versions");
+test("shortcuts from every tab: c opens “Comments” with the editor; r (in the header) the reject dialog", async () => {
+  const { router } = await open("/p/moonbase/a/hull?tab=versions");
   press("c");
   expect(await screen.findByRole("combobox", { name: "New comment" })).toBeTruthy();
   expect(selectedTab()).toMatch(/^Comments/);
   await waitFor(() => expect(router.state.location.search).toEqual({ tab: "comments" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-  // Freigeben und Verwerfen stehen im Kopf, nicht in einem Reiter: Ihre Kürzel gelten überall.
+  // Approve and reject are in the header, not in a tab: their shortcuts work everywhere.
   pickTab(/Versions/);
   await waitFor(() => expect(selectedTab()).toBe("Versions2"));
   press("r");
   expect(await screen.findByRole("dialog", { name: /Reject version 2/ })).toBeTruthy();
 });
 
-test("Sprung zu einem Thread (?thread=): „Kommentare“ offen, auch für eine andere Version und erledigt; der Thread hat den Fokus", async () => {
-  const { router } = await open("/p/space-boys/a/hull?thread=c-old", {
+test("jump to a thread (?thread=): “Comments” open, even for another version and resolved; the thread has the focus", async () => {
+  const { router } = await open("/p/moonbase/a/hull?thread=c-old", {
     comments: [
-      comment(HULL.id, "c-now", { version: 2, body: "Zur aktuellen" }),
-      comment(HULL.id, "c-old", { version: 1, body: "Zur ersten", state: "resolved" }),
+      comment(HULL.id, "c-now", { version: 2, body: "On the current one" }),
+      comment(HULL.id, "c-old", { version: 1, body: "On the first one", state: "resolved" }),
     ],
   });
   expect(selectedTab()).toMatch(/^Comments/);
-  const item = (await screen.findByText("Zur ersten")).closest("li[id^=thread-]") as HTMLElement;
+  const item = (await screen.findByText("On the first one")).closest(
+    "li[id^=thread-]",
+  ) as HTMLElement;
   await waitFor(() => expect(document.activeElement).toBe(item));
   expect(item.dataset.targeted).toBe("true");
-  // Der Thread gehört zu Version 1: Das Panel zeigt alle Versionen, die erledigten aufgeklappt.
+  // The thread belongs to version 1: the panel shows all versions, resolved ones expanded.
   expect((screen.getByRole("checkbox", { name: "All versions" }) as HTMLInputElement).checked).toBe(
     true,
   );
-  expect(screen.getByText("Zur aktuellen")).toBeTruthy();
+  expect(screen.getByText("On the current one")).toBeTruthy();
 
-  // Ein Wechsel der Version (Leiste oder `j`) verlässt den Sprung, „Kommentare“ bleibt und steht in der Adresse.
+  // Switching the version (strip or `j`) leaves the jump; “Comments” stays and is kept in the address.
   fireEvent.click(
     within(screen.getByRole("navigation", { name: "Version strip" })).getAllByRole(
       "link",
@@ -225,7 +227,7 @@ test("Sprung zu einem Thread (?thread=): „Kommentare“ offen, auch für eine 
   await waitFor(() => expect(router.state.location.search).toEqual({ v: 2, tab: "comments" }));
   expect(selectedTab()).toMatch(/^Comments/);
 
-  // Wer den Reiter wechselt, verlässt den Sprung.
+  // Switching the tab leaves the jump.
   pickTab("Details");
   await waitFor(() => expect(router.state.location.search).toEqual({ v: 2 }));
   expect(selectedTab()).toBe("Details");

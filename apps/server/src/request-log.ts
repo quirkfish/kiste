@@ -1,4 +1,4 @@
-// Request-Log (stdout, pino): eine Zeile je Request; abgewiesene Anfragen mit Fehlercode und Akteur (ADR 0018).
+// Request log (stdout, pino): one line per request; rejected requests with error code and actor (ADR 0018).
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
@@ -8,8 +8,8 @@ import { type AuthVariables, SESSION_COOKIE } from "./auth.ts";
 import type { Env } from "./openapi.ts";
 
 /**
- * Fehlercodes, die auch ohne 401, 403 oder 429 auf `warn` gehören (ADR 0018, „Fehlversuche“): ungültige Einladungs-
- * und Reset-Links (404 `link_invalid`), ein falsches Passwort bei der Anmeldung und beim Passwortwechsel.
+ * Error codes that belong on `warn` even without 401, 403 or 429 (ADR 0018, "failed attempts"): invalid invitation
+ * and reset links (404 `link_invalid`), a wrong password at sign-in and when changing the password.
  */
 export const SUSPICIOUS_CODES: ReadonlySet<string> = new Set([
   "link_invalid",
@@ -18,18 +18,17 @@ export const SUSPICIOUS_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Schwärzung von Pfaden, die ein Geheimnis tragen, angewandt auf `path` vor dem Schreiben (`redactedPath`). Jede Regel
- * ersetzt per `String.replace`; ein Muster, das mehrfach treffen kann, braucht das Flag `g`. Gast-Links (ADR 0019):
- * Das Token ist das Segment nach `/api/v1/shared/` und nach `/s/` (Gast-Seite der Web-App); der Rest des Pfads
- * (Dateipfad, Art) bleibt lesbar. Groß- und Kleinschreibung und doppelte Schrägstriche am Anfang zählen nicht: Auch
- * `//S/<token>` liefert der SPA-Fallback aus.
+ * Redaction of paths that carry a secret, applied to `path` before writing (`redactedPath`). Each rule replaces via
+ * `String.replace`; a pattern that can match more than once needs the `g` flag. Guest links (ADR 0019): the token is
+ * the segment after `/api/v1/shared/` and after `/s/` (guest page of the web app); the rest of the path (file path,
+ * kind) stays readable. Case and doubled leading slashes do not matter: the SPA fallback serves `//S/<token>` too.
  */
 export const PATH_REDACTIONS: { pattern: RegExp; replacement: string }[] = [
   { pattern: /^(\/+api\/+v1\/+shared\/+)[^/]+/i, replacement: "$1[redacted]" },
   { pattern: /^(\/+s\/+)[^/]+/i, replacement: "$1[redacted]" },
 ];
 
-/** Der Pfad, wie er ins Log kommt: mit allen Regeln aus `PATH_REDACTIONS` geschwärzt. */
+/** The path as it goes into the log: redacted with all rules from `PATH_REDACTIONS`. */
 export function redactedPath(path: string) {
   let redacted = path;
   for (const { pattern, replacement } of PATH_REDACTIONS) {
@@ -39,19 +38,19 @@ export function redactedPath(path: string) {
 }
 
 /**
- * Markiert den Request als verdächtig: Das Log schreibt ihn auf `warn` mit `reason`, auch bei einer Antwort, die das
- * sonst nicht wäre (etwa ein ungültiger Gast-Link, der mit dem allgemeinen `not_found` antwortet, ADR 0019).
+ * Marks the request as suspicious: the log writes it on `warn` with `reason`, even for a response that would not be
+ * otherwise (such as an invalid guest link answered with the general `not_found`, ADR 0019).
  */
 export function markSuspicious(c: Context<Env>, reason: string) {
   c.set("suspicious", reason);
 }
 
-// Healthchecks (Docker alle 30 s) nur auf debug, sonst fluten sie das Log.
+// Healthchecks (Docker every 30 s) only on debug, otherwise they flood the log.
 const HEALTH_PATH = "/api/v1/health";
-/** Nur Codes dieser Form kommen ins Log; was anders aussieht, ist kein Fehlercode von Kiste. */
+/** Only codes of this form go into the log; anything else is not a Kiste error code. */
 const CODE_FORMAT = /^[a-z0-9_]{1,64}$/;
 
-/** `error.code` einer JSON-Fehlerantwort, aus einer Kopie; nie `message` oder `details`. Unlesbar: `undefined`. */
+/** `error.code` of a JSON error response, read from a copy; never `message` or `details`. Unreadable: `undefined`. */
 async function errorCodeOf(res: Response) {
   if (!res.headers.get("content-type")?.includes("json")) return undefined;
   try {
@@ -63,7 +62,7 @@ async function errorCodeOf(res: Response) {
   }
 }
 
-/** Art, Benutzer-ID und Token-ID des Akteurs, wo es sie gibt; nie der Handle. */
+/** Kind, user ID and token ID of the actor where available; never the handle. */
 function actorOf(actor: AuthVariables["actor"] | undefined) {
   if (!actor) return undefined;
   return {
@@ -74,11 +73,11 @@ function actorOf(actor: AuthVariables["actor"] | undefined) {
 }
 
 /**
- * Schreibt je Request `reqId`, `method`, `path` (ohne Query, geschwärzt), `status` und `ms`; Erfolge auf `info`, der
- * Healthcheck auf `debug`. Bei 400 bis 499 kommen `code` und, soweit angemeldet, `actor` dazu. Auf `warn` stehen 403,
- * 429, ein 401 mit mitgeschickten (und abgelehnten) Anmeldedaten, die Codes aus `SUSPICIOUS_CODES` und mit
- * `markSuspicious` markierte Requests (samt `reason`). Ein 401 ganz ohne Anmeldedaten bleibt auf `info`: Die Web-UI
- * fragt für Abgemeldete bei jedem Aufruf `GET /auth/me`.
+ * Writes `reqId`, `method`, `path` (without query, redacted), `status` and `ms` per request; successes on `info`, the
+ * healthcheck on `debug`. For 400 to 499, `code` and, if signed in, `actor` are added. On `warn` are 403, 429, a 401
+ * with credentials sent (and rejected), the codes from `SUSPICIOUS_CODES` and requests marked with `markSuspicious`
+ * (including `reason`). A 401 without any credentials stays on `info`: the web UI asks `GET /auth/me` on every call
+ * for signed-out users.
  */
 export function requestLog(logger: Logger) {
   return createMiddleware<{ Variables: RequestIdVariables & Env["Variables"] }>(async (c, next) => {
@@ -98,7 +97,7 @@ export function requestLog(logger: Logger) {
     if (status >= 400 && status < 500) {
       const code = await errorCodeOf(c.res);
       if (code) line.code = code;
-      // Ohne Anmeldung (401, öffentliche Routen) ist `actor` nicht gesetzt, trotz des Typs.
+      // Without sign-in (401, public routes) `actor` is not set, despite the type.
       const actor = actorOf(c.get("actor") as AuthVariables["actor"] | undefined);
       if (actor) line.actor = actor;
       const sentCredentials =

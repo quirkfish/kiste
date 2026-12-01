@@ -1,5 +1,5 @@
-// Dateitypen einheitlich (#71): MIME-Typen mit Parametern, `.markdown` als Text und Metadaten aus der 3D-Vorschau,
-// jeweils über die API wie bei einem Uploader, mit den Hintergrund-Jobs.
+// File types uniformly: MIME types with parameters, `.markdown` as text and metadata from the 3D preview, each via
+// the API as with an uploader, with the background jobs.
 import { readFileSync } from "node:fs";
 import { schema } from "@kiste/core/db";
 import { JOB_TYPES } from "@kiste/core/jobs";
@@ -19,10 +19,10 @@ const png = async () =>
       .toBuffer(),
   );
 
-// Eigenes Test-Timeout für die Tests mit sharp und Worker: Auf dem langsamen NAS-Runner brauchen Bild, Thumbnails und Jobs
-// womöglich mehr als die 5 s des Standards.
-describe("Dateitypen", () => {
-  test("PNG mit `image/png; charset=binary`: Typ `image/png`, Asset-Typ Bild, Thumbnails und Metadaten", {
+// Own test timeout for the tests with sharp and workers: on slow runners image, thumbnails and jobs may need more than
+// the default 5 s.
+describe("file types", () => {
+  test("PNG with `image/png; charset=binary`: type `image/png`, asset type image, thumbnails and metadata", {
     timeout: 20_000,
   }, async () => {
     const { api, upload, drain } = testApp();
@@ -30,8 +30,8 @@ describe("Dateitypen", () => {
     const sha = await upload(await png(), "image/png; charset=binary");
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
-      name: "Bild",
-      version: { files: [{ path: "bild.png", sha256: sha, role: "main" }] },
+      name: "Image",
+      version: { files: [{ path: "image.png", sha256: sha, role: "main" }] },
     });
     await drain();
 
@@ -47,7 +47,7 @@ describe("Dateitypen", () => {
     ]);
   });
 
-  test("ein Blob aus der Zeit vor der Normalisierung bekommt seine Thumbnails mit „Renditions neu erzeugen“", {
+  test('a blob from before the normalization gets its thumbnails with "Regenerate renditions"', {
     timeout: 20_000,
   }, async () => {
     const { api, upload, drain, db } = testApp();
@@ -55,11 +55,11 @@ describe("Dateitypen", () => {
     const sha = await upload(await png(), "image/png");
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
-      name: "Bild",
-      version: { files: [{ path: "bild.png", sha256: sha, role: "main" }] },
+      name: "Image",
+      version: { files: [{ path: "image.png", sha256: sha, role: "main" }] },
     });
     await drain();
-    // So stand der Typ vor der Migration in der Datenbank, und die Thumbnails fehlten.
+    // This is how the type was in the database before the migration, and the thumbnails were missing.
     db.update(schema.blobs).set({ mime: "image/png; charset=binary" }).run();
     db.delete(schema.renditions).run();
 
@@ -73,10 +73,10 @@ describe("Dateitypen", () => {
     ]);
   });
 
-  test("`README.markdown` als `application/octet-stream` ist ein Text", async () => {
+  test("`README.markdown` as `application/octet-stream` is text", async () => {
     const { api, upload } = testApp();
     await api("POST", "/projects", { name: "P" });
-    const sha = await upload("# Hallo\n", "application/octet-stream");
+    const sha = await upload("# Hello\n", "application/octet-stream");
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
       name: "Readme",
@@ -86,7 +86,7 @@ describe("Dateitypen", () => {
   });
 });
 
-describe("Metadaten aus der 3D-Vorschau", () => {
+describe("metadata from the 3D preview", () => {
   async function blendWithPreview() {
     const ctx = testApp();
     await ctx.api("POST", "/projects", { name: "P" });
@@ -94,16 +94,16 @@ describe("Metadaten aus der 3D-Vorschau", () => {
     const preview = await ctx.upload(fixture("box.glb"), "model/gltf-binary");
     const { body: asset } = await ctx.api("POST", "/assets", {
       project: "p",
-      name: "Schiff",
+      name: "Ship",
       version: {
-        files: [{ path: "schiff.blend", sha256: blend, role: "main" }],
+        files: [{ path: "ship.blend", sha256: blend, role: "main" }],
         renditions: [{ kind: "preview-glb", sha256: preview }],
       },
     });
     return { ...ctx, asset };
   }
 
-  test("`.blend` mit `preview-glb`: Polycount und Bounding Box, `source` nennt die Vorschau", async () => {
+  test("`.blend` with `preview-glb`: polycount and bounding box, `source` names the preview", async () => {
     const { api, drain, asset } = await blendWithPreview();
     await drain();
     const version = (await api("GET", `/assets/${asset.id}/versions/1`)).body;
@@ -115,10 +115,10 @@ describe("Metadaten aus der 3D-Vorschau", () => {
     expect(version.metadata.auto.warnings).toBeUndefined();
   });
 
-  test("„Renditions neu erzeugen“ reiht Thumbnail- und Metadaten-Job ein und holt fehlende Maße nach", async () => {
+  test('"Regenerate renditions" queues thumbnail and metadata jobs and catches up on missing dimensions', async () => {
     const { api, drain, asset, db } = await blendWithPreview();
     await drain();
-    // Eine Version von vor der Vorschau-Auswertung: Der Job fand nichts.
+    // A version from before the preview evaluation: the job found nothing.
     db.update(schema.versions).set({ metadata: {} }).run();
     expect((await api("GET", `/assets/${asset.id}/versions/1`)).body.metadata).toEqual({});
 

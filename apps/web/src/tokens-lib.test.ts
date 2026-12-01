@@ -16,27 +16,25 @@ import { project } from "./test-utils";
 const NOW = Date.parse("2026-06-15T12:00:00.000Z");
 const DAY = 24 * 60 * 60 * 1000;
 
-test("Ablauf: 30, 90 und 365 Tage ab jetzt, „nie“ ist kein Ablauf", () => {
+test('expiry: 30, 90 and 365 days from now, "never" is no expiry', () => {
   expect(expiryDate("30", NOW)).toBe("2026-07-15T12:00:00.000Z");
   expect(expiryDate("90", NOW)).toBe("2026-09-13T12:00:00.000Z");
   expect(expiryDate("365", NOW)).toBe("2027-06-15T12:00:00.000Z");
   expect(expiryDate("never", NOW)).toBeNull();
 });
 
-test("Vorbelegung: alle drei Scopes; Name mit lokalem Datum, gekürzt auf die Höchstlänge", () => {
+test("defaults: all three scopes; name with the local date, cut to the maximum length", () => {
   expect(DEFAULT_SCOPES).toEqual(["read", "write", "comment"]);
   const day = new Date(2026, 9, 20, 23, 59);
   expect(defaultTokenName("ComfyUI", day)).toBe("ComfyUI 2026-10-20");
-  expect(defaultTokenName("  Kommandozeile ", new Date(2026, 0, 5))).toBe(
-    "Kommandozeile 2026-01-05",
-  );
+  expect(defaultTokenName("  Command line ", new Date(2026, 0, 5))).toBe("Command line 2026-01-05");
   const long = defaultTokenName(`${"a".repeat(88)} ${"b".repeat(100)}`, day);
   expect(long.length).toBeLessThanOrEqual(TOKEN_NAME_MAX_LENGTH);
   expect(long).toBe(`${"a".repeat(88)} 2026-10-20`);
   expect(defaultTokenName("", day)).toBe("2026-10-20");
 });
 
-test("Zustand: widerrufen geht vor abgelaufen, die Grenze des Ablaufs gilt schon als abgelaufen", () => {
+test("state: revoked wins over expired, the expiry instant itself already counts as expired", () => {
   const at = (offset: number) => new Date(NOW + offset).toISOString();
   expect(tokenState({ revokedAt: null, expiresAt: null }, NOW)).toBe("active");
   expect(tokenState({ revokedAt: null, expiresAt: at(DAY) }, NOW)).toBe("active");
@@ -46,7 +44,7 @@ test("Zustand: widerrufen geht vor abgelaufen, die Grenze des Ablaufs gilt schon
   expect(tokenState({ revokedAt: at(-1), expiresAt: null }, NOW)).toBe("revoked");
 });
 
-test("Schnipsel: Anmeldung, Umgebungsvariablen und MCP mit Adresse und Token", () => {
+test("snippets: login, environment variables and MCP with address and token", () => {
   const token = `kiste_${"Ab-_9".repeat(8)}xyz`;
   expect(tokenSnippets("https://kiste.example", token)).toEqual({
     login: "kiste login https://kiste.example",
@@ -55,19 +53,20 @@ test("Schnipsel: Anmeldung, Umgebungsvariablen und MCP mit Adresse und Token", (
   });
 });
 
-test("Projektnamen: bekannte mit Namen, unbekannte (Liste noch nicht da) mit ID", () => {
+test("project names: known ones by name, unknown ones (list not loaded yet) by ID", () => {
   const projects = [project("moon", { name: "Moon Base" })];
   expect(projectNames(["id-moon", "id-other"], projects)).toEqual(["Moon Base", "id-other"]);
   expect(projectNames(["id-moon"], undefined)).toEqual(["id-moon"]);
   expect(projectNames([], projects)).toEqual([]);
 });
 
-test("Handle-Vorschlag folgt dem Namen und erfüllt immer das Muster und die Höchstlänge", () => {
+test("handle suggestion follows the name and always matches the pattern and the maximum length", () => {
   expect(suggestHandle("Comfy Bot")).toBe("comfy-bot");
+  // German umlauts as input: they are transliterated.
   expect(suggestHandle("  Müller & Söhne  ")).toBe("mueller-soehne");
   expect(suggestHandle("")).toBe("");
   expect(suggestHandle("   ")).toBe("");
-  // Ohne Buchstaben bleibt „item“ (wie bei Projekten); zu langer Name wird gekürzt, ohne Bindestrich am Ende.
+  // Without letters, "item" remains (as for projects); a name that is too long is cut, without a trailing hyphen.
   expect(suggestHandle("!!!")).toBe("item");
   expect(suggestHandle(`${"a".repeat(HANDLE_MAX_LENGTH - 1)} bcdef`)).toBe(
     "a".repeat(HANDLE_MAX_LENGTH - 1),
@@ -84,13 +83,13 @@ test("Handle-Vorschlag folgt dem Namen und erfüllt immer das Muster und die Hö
   }
 });
 
-test("allowedScopes: was die Rolle in der Auswahl zulässt (von Hand je Rolle); globale Admins alle; leer nichts", () => {
+test("allowedScopes: what the roles in the selection allow (by hand per role); global admins all; empty nothing", () => {
   const as = (role: ProjectRole) => project(`p-${role}`, { role });
   expect(allowedScopes([as("viewer")], false)).toEqual(["read"]);
   expect(allowedScopes([as("commenter")], false)).toEqual(["read", "comment"]);
   expect(allowedScopes([as("editor")], false)).toEqual(["read", "write", "comment"]);
   expect(allowedScopes([as("project_admin")], false)).toEqual(["read", "write", "comment"]);
-  // Gemischt: Ein Scope gilt, sobald ihn ein Projekt der Auswahl zulässt.
+  // Mixed: a scope applies as soon as one project in the selection allows it.
   expect(allowedScopes([as("viewer"), as("commenter")], false)).toEqual(["read", "comment"]);
   expect(allowedScopes([as("viewer"), as("editor")], false)).toEqual(["read", "write", "comment"]);
   expect(allowedScopes([as("viewer")], true)).toEqual(["read", "write", "comment"]);

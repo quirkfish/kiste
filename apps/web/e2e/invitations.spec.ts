@@ -3,12 +3,12 @@ import { seed, setupAdmin } from "./data.ts";
 import { inviteMember, type Person } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 
-// Einladen und Reset-Links aus der Verwaltung (#204, F-71, ADR 0017): Der Admin arbeitet in der Seite des Tests über die
-// Oberfläche, die eingeladene Person im anonymen Browser (`visitor`). Der Link kommt aus der einmaligen Anzeige des Dialogs.
+// Invitations and reset links from the admin area (F-71, ADR 0017): the admin works in the test's page through the UI,
+// the invited person in the anonymous browser (`visitor`). The link comes from the dialog's one-time display.
 
 const ANNA: Person = { handle: "anna", name: "Anna Berg", password: "anna-password-1234" };
 
-/** Der Link aus der einmaligen Anzeige; danach schließt „Done“ den Dialog. */
+/** The link from the one-time display; afterwards "Done" closes the dialog. */
 async function takeLink(page: Page, title: string) {
   const dialog = page.getByRole("dialog", { name: title });
   await expect(dialog).toBeVisible();
@@ -19,7 +19,7 @@ async function takeLink(page: Page, title: string) {
   return url;
 }
 
-/** Nimmt die Einladung im anonymen Browser an; danach steht der Start da. */
+/** Accepts the invitation in the anonymous browser; afterwards the start page is shown. */
 async function accept(visitor: Page, url: string, person: Person) {
   await visitor.goto(url);
   await expect(visitor.getByRole("heading", { name: "Accept invitation" })).toBeVisible();
@@ -39,7 +39,7 @@ test("invite with project A as viewer: the link works, the person sees A and not
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Moon Base");
-  await data.createProject("Space Boys");
+  await data.createProject("Space Crew");
 
   await page.goto("/admin/users");
   await expect(page.getByText("No invitations yet")).toBeVisible();
@@ -52,7 +52,7 @@ test("invite with project A as viewer: the link works, the person sees A and not
     .selectOption({ label: "Moon Base" });
   await expect(dialog.getByRole("combobox", { name: "Role in Moon Base" })).toHaveValue("viewer");
   await dialog.getByRole("button", { name: "Create link" }).click();
-  // Der Test-Server läuft auf localhost: Die Anzeige warnt, dass andere den Link nicht erreichen.
+  // The test server runs on localhost: the display warns that others cannot reach the link.
   await expect(page.getByRole("note")).toContainText("points to localhost");
   const url = await takeLink(page, "Invitation created");
   expect(url.startsWith(`${baseURL}/einladung#t=inv_`)).toBe(true);
@@ -65,7 +65,7 @@ test("invite with project A as viewer: the link works, the person sees A and not
   await visitor.goto("/");
   const main = visitor.getByRole("main");
   await expect(main.getByRole("link", { name: "Moon Base" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Space Boys" })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Space Crew" })).toHaveCount(0);
 
   await page.reload();
   await expect(list.getByText("Used", { exact: true })).toBeVisible();
@@ -80,13 +80,13 @@ test("a revoked invitation shows the error state of the invitation page", async 
   await page.goto("/admin/users");
   await page.getByRole("button", { name: "Invite person" }).click();
   const dialog = page.getByRole("dialog", { name: "Invite person" });
-  await dialog.getByLabel("Note").fill("Zweiter Versuch");
+  await dialog.getByLabel("Note").fill("Second try");
   await dialog.getByRole("button", { name: "Create link" }).click();
   const url = await takeLink(page, "Invitation created");
 
-  await page.getByRole("button", { name: "Revoke invitation Zweiter Versuch" }).click();
+  await page.getByRole("button", { name: "Revoke invitation Second try" }).click();
   await page
-    .getByRole("dialog", { name: "Revoke invitation “Zweiter Versuch”?" })
+    .getByRole("dialog", { name: "Revoke invitation “Second try”?" })
     .getByRole("button", { name: "Revoke invitation" })
     .click();
   await expect(page.getByRole("dialog")).toBeHidden();

@@ -20,8 +20,8 @@ const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
 
 /**
- * Ein Server, der Blobs nach ihrem Hash annimmt (`PUT /blobs`), `GET /assets/by-ref` für `asset` beantwortet und Versionen
- * bzw. Assets anlegt. `onCreate` greift in das Anlegen ein (etwa mit einem verlorenen Antwort).
+ * A server that accepts blobs by their hash (`PUT /blobs`), answers `GET /assets/by-ref` for `asset` and creates
+ * versions or assets. `onCreate` intervenes in the creation (e.g. with a lost answer).
  */
 function pushServer(
   options: {
@@ -39,7 +39,7 @@ function pushServer(
     [`GET ${API}/assets/by-ref`]: (r) =>
       r.query.get("ref") === asset.ref
         ? json(asset)
-        : json({ error: { code: "not_found", message: "Asset nicht gefunden" } }, 404),
+        : json({ error: { code: "not_found", message: "Asset not found" } }, 404),
     [`PUT ${API}/blobs`]: (r) =>
       json(
         { sha256: sha256Of(r.body), size: r.body.length, mime: r.headers.get("content-type") },
@@ -52,9 +52,9 @@ function pushServer(
         json(
           {
             ...ASSET,
-            ref: "space/neu",
-            slug: "neu",
-            url: `${SERVER}/p/space/a/neu`,
+            ref: "space/new",
+            slug: "new",
+            url: `${SERVER}/p/space/a/new`,
             currentVersion: 1,
             name: body.name,
             description: body.description ?? "",
@@ -66,7 +66,7 @@ function pushServer(
   });
 }
 
-/** Dateien in einem Temp-Verzeichnis, das nach dem Test verschwindet; liefert die Pfade. */
+/** Files in a temp directory that disappears after the test; returns the paths. */
 function files(contents: Record<string, string | Uint8Array>) {
   const dir = tempDir();
   const paths: Record<string, string> = {};
@@ -83,20 +83,20 @@ const only = (requests: Recorded[], method: string, path: string) =>
   requests.filter((r) => r.method === method && r.path === path);
 
 describe("push --asset", () => {
-  test("lädt die Datei hoch und legt eine Version an: Hash, Rolle, Notiz, Metadaten, Herkunft", async () => {
+  test("uploads the file and creates a version: hash, role, note, metadata, provenance", async () => {
     const { paths, dir } = files({
-      "anker.png": "PNG-Bytes",
+      "anchor.png": "PNG-Bytes",
       "meta.json": '{"tool": "blender"}',
     });
     const { fetch, requests } = pushServer();
     const result = await kiste(
       [
         "push",
-        paths["anker.png"] ?? "",
+        paths["anchor.png"] ?? "",
         "--asset",
-        "space/anker",
+        "space/anchor",
         "--note",
-        "größer",
+        "bigger",
         "--meta",
         '{"seed": 7}',
         "--provenance",
@@ -106,22 +106,22 @@ describe("push --asset", () => {
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Pushed anker.png to space/anker as version 3 (9 B)\nWeb UI: http://kiste.test:3000/p/space/a/anker\n",
+      "Pushed anchor.png to space/anchor as version 3 (9 B)\nWeb UI: http://kiste.test:3000/p/space/a/anchor\n",
     );
-    expect(result.stderr).toBe("Uploading anker.png (9 B)…\n");
+    expect(result.stderr).toBe("Uploading anchor.png (9 B)…\n");
 
-    // Erst das Asset über die Referenz, dann der Blob mit dem MIME-Typ aus der Endung, dann die Version.
+    // First the asset via the reference, then the blob with the MIME type from the extension, then the version.
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `GET ${API}/assets/by-ref`,
       `PUT ${API}/blobs`,
       `POST ${API}/assets/a1/versions`,
     ]);
-    expect(requests[0]?.query.get("ref")).toBe("space/anker");
+    expect(requests[0]?.query.get("ref")).toBe("space/anchor");
     expect(requests[1]?.headers.get("content-type")).toBe("image/png");
     expect(requests[1]?.body.toString()).toBe("PNG-Bytes");
     expect(jsonBody(requests[2])).toEqual({
-      files: [{ path: "anker.png", sha256: sha256Of("PNG-Bytes"), role: "main" }],
-      note: "größer",
+      files: [{ path: "anchor.png", sha256: sha256Of("PNG-Bytes"), role: "main" }],
+      note: "bigger",
       metadata: { seed: 7 },
       provenance: { tool: "blender" },
     });
@@ -130,11 +130,11 @@ describe("push --asset", () => {
     }
   });
 
-  test("--json: die angelegte Version, wie die API sie liefert; stderr bleibt leer", async () => {
-    const { paths } = files({ "anker.glb": "GLB" });
+  test("--json: the created version as the API returns it; stderr stays empty", async () => {
+    const { paths } = files({ "anchor.glb": "GLB" });
     const { fetch } = pushServer();
     const result = await kiste(
-      ["push", paths["anker.glb"] ?? "", "--asset", "space/anker", "--json"],
+      ["push", paths["anchor.glb"] ?? "", "--asset", "space/anchor", "--json"],
       {
         env,
         fetch,
@@ -144,15 +144,15 @@ describe("push --asset", () => {
     expect(JSON.parse(result.stdout)).toMatchObject({
       ...VERSION,
       number: 3,
-      files: [{ path: "anker.glb", sha256: sha256Of("GLB"), role: "main" }],
+      files: [{ path: "anchor.glb", sha256: sha256Of("GLB"), role: "main" }],
     });
     expect(result.stderr).toBe("");
   });
 
-  test("--quiet: keine Ausgabe, nur der Exit-Code", async () => {
+  test("--quiet: no output, only the exit code", async () => {
     const { paths } = files({ "a.txt": "x" });
     const result = await kiste(
-      ["push", paths["a.txt"] ?? "", "--asset", "space/anker", "--quiet"],
+      ["push", paths["a.txt"] ?? "", "--asset", "space/anchor", "--quiet"],
       {
         env,
         fetch: pushServer().fetch,
@@ -161,17 +161,17 @@ describe("push --asset", () => {
     expect(result).toMatchObject({ code: 0, stdout: "", stderr: "" });
   });
 
-  test("eine .blend mit --rendition preview-glb=…: beide Dateien hoch, die Rendition mit ihrem Hash an der Version", async () => {
-    const { paths } = files({ "modell.blend": "BLENDER-v400", "vorschau.glb": "glTF-Bytes" });
+  test("a .blend with --rendition preview-glb=…: both files uploaded, the rendition with its hash on the version", async () => {
+    const { paths } = files({ "model.blend": "BLENDER-v400", "preview.glb": "glTF-Bytes" });
     const { fetch, requests } = pushServer();
     const result = await kiste(
       [
         "push",
-        paths["modell.blend"] ?? "",
+        paths["model.blend"] ?? "",
         "--asset",
-        "space/anker",
+        "space/anchor",
         "--rendition",
-        `preview-glb=${paths["vorschau.glb"]}`,
+        `preview-glb=${paths["preview.glb"]}`,
       ],
       { env, fetch },
     );
@@ -185,29 +185,29 @@ describe("push --asset", () => {
     ]);
     const created = jsonBody(requests.at(-1));
     expect(created.files).toEqual([
-      { path: "modell.blend", sha256: sha256Of("BLENDER-v400"), role: "main" },
+      { path: "model.blend", sha256: sha256Of("BLENDER-v400"), role: "main" },
     ]);
     expect(created.renditions).toEqual([{ kind: "preview-glb", sha256: sha256Of("glTF-Bytes") }]);
   });
 
-  test("ein Kandidaten-Set bricht mit Hinweis auf `kiste set add` ab: Exit 1, nichts hochgeladen", async () => {
-    const set = { ...ASSET, kind: "candidate_set", ref: "space/entwuerfe", currentVersion: null };
+  test("a candidate set aborts with a hint to `kiste set add`: exit 1, nothing uploaded", async () => {
+    const set = { ...ASSET, kind: "candidate_set", ref: "space/drafts", currentVersion: null };
     const { fetch, requests } = pushServer({ asset: set as Asset });
     const { paths } = files({ "a.png": "x" });
-    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/entwuerfe"], {
+    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/drafts"], {
       env,
       fetch,
     });
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("space/entwuerfe is a candidate set");
+    expect(result.stderr).toContain("space/drafts is a candidate set");
     expect(result.stderr).toContain('"kiste set add"');
     expect(result.stderr).toContain("Nothing was uploaded");
-    // Nur das Auflösen der Referenz: kein PUT, kein POST.
+    // Only resolving the reference: no PUT, no POST.
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([`GET ${API}/assets/by-ref`]);
 
     const machine = await kiste(
-      ["push", paths["a.png"] ?? "", "--asset", "space/entwuerfe", "--json"],
+      ["push", paths["a.png"] ?? "", "--asset", "space/drafts", "--json"],
       { env, fetch },
     );
     expect(machine.code).toBe(1);
@@ -215,28 +215,28 @@ describe("push --asset", () => {
     expect(machine.stderr).toBe("");
   });
 
-  test("ein unbekanntes Asset: Exit 1 mit klarer Meldung, nichts hochgeladen", async () => {
+  test("an unknown asset: exit 1 with a clear message, nothing uploaded", async () => {
     const { fetch, requests } = pushServer();
     const { paths } = files({ "a.png": "x" });
-    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/gibtsnicht"], {
+    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/does-not-exist"], {
       env,
       fetch,
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("Asset space/gibtsnicht not found");
+    expect(result.stderr).toContain("Asset space/does-not-exist not found");
     expect(requests).toHaveLength(1);
   });
 
-  test("Antwort auf das Anlegen geht verloren: dieselbe Anfrage mit demselben Idempotency-Key, der Blob nur einmal hoch", async () => {
+  test("the answer to the creation gets lost: the same request with the same Idempotency-Key, the blob uploaded only once", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch, requests } = pushServer({
-      // Der Server hat angelegt, die Antwort kommt nie an.
+      // The server created it, the answer never arrives.
       onCreate: (_, n) => {
         if (n === 1) throw new TypeError("fetch failed");
       },
     });
     const result = await withFakeTime(() =>
-      kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], { env, fetch }),
+      kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor"], { env, fetch }),
     );
     expect(result.code).toBe(0);
     const posts = only(requests, "POST", `${API}/assets/a1/versions`);
@@ -248,16 +248,16 @@ describe("push --asset", () => {
     expect(only(requests, "PUT", `${API}/blobs`)).toHaveLength(1);
   });
 
-  test("--idempotency-key: ein neuer Lauf nach einem Fehler schickt denselben Schlüssel", async () => {
+  test("--idempotency-key: a new run after an error sends the same key", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch, requests } = pushServer();
     const argv = [
       "push",
       paths["a.png"] ?? "",
       "--asset",
-      "space/anker",
+      "space/anchor",
       "--idempotency-key",
-      "lauf-1",
+      "run-1",
     ];
     await kiste(argv, { env, fetch });
     await kiste(argv, { env, fetch });
@@ -265,17 +265,17 @@ describe("push --asset", () => {
       only(requests, "POST", `${API}/assets/a1/versions`).map((r) =>
         r.headers.get("idempotency-key"),
       ),
-    ).toEqual(["lauf-1", "lauf-1"]);
-    // Ohne Angabe bekommt jeder Lauf einen eigenen Schlüssel.
-    await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], { env, fetch });
-    await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], { env, fetch });
+    ).toEqual(["run-1", "run-1"]);
+    // Without one, every run gets its own key.
+    await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor"], { env, fetch });
+    await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor"], { env, fetch });
     const keys = only(requests, "POST", `${API}/assets/a1/versions`).map((r) =>
       r.headers.get("idempotency-key"),
     );
     expect(new Set(keys).size).toBe(3);
   });
 
-  test("derselbe Schlüssel mit anderem Inhalt: verständliche Meldung statt des deutschen Satzes", async () => {
+  test("the same key with different content: an understandable message instead of the server's sentence", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch } = pushServer({
       onCreate: () =>
@@ -283,35 +283,35 @@ describe("push --asset", () => {
           {
             error: {
               code: "idempotency_key_reused",
-              message: "Schlüssel gehört zu anderer Anfrage",
+              message: "Key belongs to a different request",
             },
           },
           422,
         ),
     });
     const result = await kiste(
-      ["push", paths["a.png"] ?? "", "--asset", "space/anker", "--idempotency-key", "k"],
+      ["push", paths["a.png"] ?? "", "--asset", "space/anchor", "--idempotency-key", "k"],
       { env, fetch },
     );
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(
       "kiste: This idempotency key was already used for a different request. Use a new key for a new upload. (HTTP 422)\n",
     );
-    expect(result.stderr).not.toContain("Schlüssel gehört");
+    expect(result.stderr).not.toContain("Key belongs");
   });
 
-  test("Strg+C: der Upload endet mit „Cancelled“, Exit 1, es wird nichts angelegt", async () => {
+  test("Ctrl+C: the upload ends with “Cancelled”, exit 1, nothing is created", async () => {
     const { paths } = files({ "a.png": "x" });
     const controller = new AbortController();
     const { fetch, requests } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () => json(ASSET),
-      // Der Server antwortet nie auf den Blob; erst der Abbruch beendet die Anfrage.
+      // The server never answers the blob; only the cancellation ends the request.
       [`PUT ${API}/blobs`]: () => {
         controller.abort();
         return new Promise<Response>(() => {});
       },
     });
-    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], {
+    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor"], {
       env,
       fetch,
       signal: controller.signal,
@@ -323,15 +323,15 @@ describe("push --asset", () => {
     expect(requests.map((r) => r.method)).toEqual(["GET", "PUT"]);
   });
 
-  test("Strg+C oder Zeitüberschreitung beim Anlegen: Die Meldung nennt den Schlüssel, die Anfrage kann angekommen sein", async () => {
+  test("Ctrl+C or timeout during creation: the message names the key, the request may have arrived", async () => {
     const { paths } = files({ "a.png": "x" });
     for (const [target, created] of [
-      [["--asset", "space/anker"], `${API}/assets/a1/versions`],
+      [["--asset", "space/anchor"], `${API}/assets/a1/versions`],
       [["--new", "space"], `${API}/assets`],
     ] as const) {
       const controller = new AbortController();
       const { fetch, requests } = pushServer({
-        // Der Server hat die Anfrage, antwortet aber nicht, bevor Strg+C kommt.
+        // The server has the request but does not answer before Ctrl+C comes.
         onCreate: () => {
           controller.abort();
           return new Promise<Response>(() => {});
@@ -352,13 +352,13 @@ describe("push --asset", () => {
       });
     }
 
-    // Die Frist eines Aufrufs lässt sich im Test nicht abwarten; der Fehler, den `fetch` bei ihr wirft, genügt.
+    // A call's deadline cannot be waited for in the test; the error `fetch` throws for it is enough.
     const { fetch } = pushServer({
       onCreate: () => {
         throw new DOMException("The operation timed out", "TimeoutError");
       },
     });
-    const late = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], {
+    const late = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor"], {
       env,
       fetch,
     });
@@ -367,7 +367,7 @@ describe("push --asset", () => {
       /^kiste: .* did not answer in time\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure nothing is created twice\.$/m,
     );
 
-    // Mit eigenem Schlüssel kennt der Aufrufer ihn schon: kein Hinweis.
+    // With a key of their own the caller already knows it: no hint.
     const controller = new AbortController();
     const given = pushServer({
       onCreate: () => {
@@ -376,67 +376,69 @@ describe("push --asset", () => {
       },
     });
     const own = await kiste(
-      ["push", paths["a.png"] ?? "", "--asset", "space/anker", "--idempotency-key", "mein-lauf"],
+      ["push", paths["a.png"] ?? "", "--asset", "space/anchor", "--idempotency-key", "my-run"],
       { env, fetch: given.fetch, signal: controller.signal },
     );
     expect(own.stderr).toContain("kiste: Cancelled\n");
     expect(own.stderr).not.toContain("--idempotency-key");
   });
 
-  test("--json nennt den Code des Servers als serverCode, auch nach den eigenen Meldungen der CLI", async () => {
+  test("--json names the server's code as serverCode, also after the CLI's own messages", async () => {
     const { paths } = files({ "a.png": "x" });
     const scope = pushServer({
       onCreate: () =>
         json(
-          { error: { code: "insufficient_scope", message: "Dem Token fehlt der Scope „write“" } },
+          { error: { code: "insufficient_scope", message: "The token lacks the scope 'write'" } },
           403,
         ),
     });
     const forbidden = await kiste(
-      ["push", paths["a.png"] ?? "", "--asset", "space/anker", "--json"],
+      ["push", paths["a.png"] ?? "", "--asset", "space/anchor", "--json"],
       { env, fetch: scope.fetch },
     );
     expect(JSON.parse(forbidden.stdout).error).toEqual({
       code: "forbidden",
-      message: "Not allowed (HTTP 403): Dem Token fehlt der Scope „write“",
+      message: "Not allowed (HTTP 403): The token lacks the scope 'write'",
       serverCode: "insufficient_scope",
     });
-    // 404 beim Anlegen eines Assets bekommt eine eigene Meldung; der Code des Servers bleibt.
+    // 404 when creating an asset gets a message of its own; the server's code stays.
     const missing = pushServer({
-      onCreate: () =>
-        json({ error: { code: "not_found", message: "Projekt nicht gefunden" } }, 404),
+      onCreate: () => json({ error: { code: "not_found", message: "Project not found" } }, 404),
     });
-    const unknown = await kiste(["push", paths["a.png"] ?? "", "--new", "gibts", "--json"], {
+    const unknown = await kiste(["push", paths["a.png"] ?? "", "--new", "nope", "--json"], {
       env,
       fetch: missing.fetch,
     });
     expect(JSON.parse(unknown.stdout).error).toEqual({
       code: "not_found",
-      message: "Project gibts not found. Check the project slug and that your token may use it.",
+      message: "Project nope not found. Check the project slug and that your token may use it.",
       serverCode: "not_found",
     });
-    // Ohne Code vom Server (Seite eines Proxys) gibt es keinen serverCode.
+    // Without a code from the server (a proxy's page) there is no serverCode.
     const proxy = pushServer({
       onCreate: () => new Response("<html>Proxy</html>", { status: 500 }),
     });
-    const failed = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker", "--json"], {
-      env,
-      fetch: proxy.fetch,
-    });
+    const failed = await kiste(
+      ["push", paths["a.png"] ?? "", "--asset", "space/anchor", "--json"],
+      {
+        env,
+        fetch: proxy.fetch,
+      },
+    );
     expect(JSON.parse(failed.stdout).error).toEqual({
       code: "server",
       message: `${SERVER} answered HTTP 500`,
     });
   });
 
-  test("das Token steht in keiner Ausgabe, auch wenn der Server es zitiert", async () => {
+  test("the token appears in no output, even if the server quotes it", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch } = pushServer({
-      onCreate: () => json({ error: { code: "boom", message: `kaputt: Bearer ${TOKEN}` } }, 500),
+      onCreate: () => json({ error: { code: "boom", message: `broken: Bearer ${TOKEN}` } }, 500),
     });
     for (const extra of [[], ["--json"]]) {
       const result = await kiste(
-        ["push", paths["a.png"] ?? "", "--asset", "space/anker", ...extra],
+        ["push", paths["a.png"] ?? "", "--asset", "space/anchor", ...extra],
         {
           env,
           fetch,
@@ -448,16 +450,16 @@ describe("push --asset", () => {
     }
   });
 
-  test("der Server ist dauerhaft weg: nach dem Budget (7 Versuche) Exit 1 mit dem Grund und dem Schlüssel für einen neuen Lauf", async () => {
+  test("the server is gone for good: after the budget (7 attempts) exit 1 with the reason and the key for a new run", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch, requests } = pushServer({
-      // Jede Antwort auf das Anlegen geht verloren; ob der Server angelegt hat, weiß niemand.
+      // Every answer to the creation gets lost; nobody knows whether the server created it.
       onCreate: () => {
         throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
       },
     });
     const result = await withFakeTime(() =>
-      kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker", "--json"], { env, fetch }),
+      kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor", "--json"], { env, fetch }),
     );
     expect(result.code).toBe(1);
     const posts = only(requests, "POST", `${API}/assets/a1/versions`);
@@ -470,10 +472,10 @@ describe("push --asset", () => {
     });
     expect(result.stderr).toBe("");
 
-    // Mit eigenem Schlüssel kennt der Aufrufer ihn schon: kein Hinweis.
+    // With a key of their own the caller already knows it: no hint.
     const given = await withFakeTime(() =>
       kiste(
-        ["push", paths["a.png"] ?? "", "--asset", "space/anker", "--idempotency-key", "mein-lauf"],
+        ["push", paths["a.png"] ?? "", "--asset", "space/anchor", "--idempotency-key", "my-run"],
         { env, fetch },
       ),
     );
@@ -481,14 +483,14 @@ describe("push --asset", () => {
     expect(given.stderr).not.toContain("--idempotency-key");
   });
 
-  test("endet die Meldung schon mit einem Punkt, folgt der Hinweis ohne zweiten", async () => {
+  test("if the message already ends with a full stop, the hint follows without a second one", async () => {
     const { paths } = files({ "a.png": "x" });
-    // Kein JSON, sondern die Seite eines Proxys: ein Protokollfehler, der wiederholt wird.
+    // No JSON but a proxy's page: a protocol error that is retried.
     const { fetch } = pushServer({
       onCreate: () => new Response("<html>Proxy</html>", { status: 200 }),
     });
     const result = await withFakeTime(() =>
-      kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], { env, fetch }),
+      kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor"], { env, fetch }),
     );
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(
@@ -497,34 +499,34 @@ describe("push --asset", () => {
     expect(result.stderr).not.toContain("..");
   });
 
-  test("ein endgültiger Fehler (hier 422) bekommt keinen Hinweis auf einen neuen Lauf", async () => {
+  test("a final error (here 422) gets no hint about a new run", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch } = pushServer({
-      onCreate: () => json({ error: { code: "invalid", message: "Ungültig" } }, 422),
+      onCreate: () => json({ error: { code: "invalid", message: "Invalid" } }, 422),
     });
-    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anker"], {
+    const result = await kiste(["push", paths["a.png"] ?? "", "--asset", "space/anchor"], {
       env,
       fetch,
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("HTTP 422: Ungültig");
+    expect(result.stderr).toContain("HTTP 422: Invalid");
     expect(result.stderr).not.toContain("--idempotency-key");
   });
 });
 
 describe("push --new", () => {
-  test("legt Asset und erste Version mit einem Aufruf an; der Name kommt aus dem Dateinamen", async () => {
-    const { paths } = files({ "rumpf.v2.glb": "GLB" });
+  test("creates asset and first version in one call; the name comes from the file name", async () => {
+    const { paths } = files({ "hull.v2.glb": "GLB" });
     const { fetch, requests } = pushServer();
-    const result = await kiste(["push", paths["rumpf.v2.glb"] ?? "", "--new", "space"], {
+    const result = await kiste(["push", paths["hull.v2.glb"] ?? "", "--new", "space"], {
       env,
       fetch,
     });
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Created space/neu from rumpf.v2.glb (3 B), version 1\nWeb UI: http://kiste.test:3000/p/space/a/neu\n",
+      "Created space/new from hull.v2.glb (3 B), version 1\nWeb UI: http://kiste.test:3000/p/space/a/new\n",
     );
-    // Kein Auflösen einer Referenz: ein Aufruf nach dem Blob.
+    // No resolving of a reference: one call after the blob.
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `PUT ${API}/blobs`,
       `POST ${API}/assets`,
@@ -532,12 +534,12 @@ describe("push --new", () => {
     expect(requests[1]?.headers.get("idempotency-key")).toMatch(/^[0-9a-f]{32}$/);
     expect(jsonBody(requests[1])).toEqual({
       project: "space",
-      name: "rumpf.v2",
-      version: { files: [{ path: "rumpf.v2.glb", sha256: sha256Of("GLB"), role: "main" }] },
+      name: "hull.v2",
+      version: { files: [{ path: "hull.v2.glb", sha256: sha256Of("GLB"), role: "main" }] },
     });
   });
 
-  test("--name, --note, --rendition und --json", async () => {
+  test("--name, --note, --rendition and --json", async () => {
     const { paths } = files({ "m.blend": "B", "p.glb": "G" });
     const { fetch, requests } = pushServer();
     const result = await kiste(
@@ -547,7 +549,7 @@ describe("push --new", () => {
         "--new",
         "space",
         "--name",
-        "Mein Modell",
+        "My model",
         "--note",
         "erste",
         "--rendition",
@@ -557,9 +559,9 @@ describe("push --new", () => {
       { env, fetch },
     );
     expect(result.code).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({ ref: "space/neu", name: "Mein Modell" });
+    expect(JSON.parse(result.stdout)).toMatchObject({ ref: "space/new", name: "My model" });
     expect(jsonBody(requests.at(-1))).toMatchObject({
-      name: "Mein Modell",
+      name: "My model",
       version: {
         note: "erste",
         renditions: [{ kind: "preview-glb", sha256: sha256Of("G") }],
@@ -567,77 +569,77 @@ describe("push --new", () => {
     });
   });
 
-  test("--description und --tag (mehrfach): Beschreibung und Tags gehen mit dem Asset in einem Aufruf an den Server, die Tags normalisiert und ohne Doppelte", async () => {
-    const { paths } = files({ "wolke.png": "PNG" });
+  test("--description and --tag (repeatable): description and tags go to the server with the asset in one call, the tags normalised and without duplicates", async () => {
+    const { paths } = files({ "cloud.png": "PNG" });
     const { fetch, requests } = pushServer();
     const result = await kiste(
       [
         "push",
-        paths["wolke.png"] ?? "",
+        paths["cloud.png"] ?? "",
         "--new",
         "space",
         "--description",
-        "Ruhig und weit",
+        "Calm and wide",
         "--tag",
-        "Stil/Rost",
+        "Style/Rust",
         "--tag",
-        "schiff",
+        "ship",
         "--tag",
-        "stil/rost",
+        "style/rust",
       ],
       { env, fetch },
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Created space/neu from wolke.png (3 B), version 1\nWeb UI: http://kiste.test:3000/p/space/a/neu\nTags: stil/rost, schiff\n",
+      "Created space/new from cloud.png (3 B), version 1\nWeb UI: http://kiste.test:3000/p/space/a/new\nTags: style/rust, ship\n",
     );
-    // Ein Aufruf legt alles an: kein zweiter Aufruf für die Tags.
+    // One call creates everything: no second call for the tags.
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `PUT ${API}/blobs`,
       `POST ${API}/assets`,
     ]);
     expect(jsonBody(requests[1])).toEqual({
       project: "space",
-      name: "wolke",
-      description: "Ruhig und weit",
-      tags: ["stil/rost", "schiff"],
-      version: { files: [{ path: "wolke.png", sha256: sha256Of("PNG"), role: "main" }] },
+      name: "cloud",
+      description: "Calm and wide",
+      tags: ["style/rust", "ship"],
+      version: { files: [{ path: "cloud.png", sha256: sha256Of("PNG"), role: "main" }] },
     });
   });
 
-  test("--description @datei liest den Text aus der Datei; --json zeigt Beschreibung und Tags des angelegten Assets", async () => {
-    const { paths } = files({ "wolke.png": "PNG", "text.md": "Ruhig und weit\n" });
+  test("--description @file reads the text from the file; --json shows description and tags of the created asset", async () => {
+    const { paths } = files({ "cloud.png": "PNG", "text.md": "Calm and wide\n" });
     const { fetch, requests } = pushServer();
     const result = await kiste(
       [
         "push",
-        paths["wolke.png"] ?? "",
+        paths["cloud.png"] ?? "",
         "--new",
         "space",
         "--description",
         `@${paths["text.md"]}`,
         "--tag",
-        "schiff",
+        "ship",
         "--json",
       ],
       { env, fetch },
     );
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({
-      ref: "space/neu",
-      description: "Ruhig und weit",
-      tags: ["schiff"],
+      ref: "space/new",
+      description: "Calm and wide",
+      tags: ["ship"],
     });
     expect(jsonBody(requests.at(-1))).toMatchObject({
-      description: "Ruhig und weit",
-      tags: ["schiff"],
+      description: "Calm and wide",
+      tags: ["ship"],
     });
   });
 
-  test("ohne --description und --tag fehlen beide im Aufruf, und es gibt keine Zeile Tags", async () => {
-    const { paths } = files({ "wolke.png": "PNG" });
+  test("without --description and --tag both are missing from the call, and there is no Tags line", async () => {
+    const { paths } = files({ "cloud.png": "PNG" });
     const { fetch, requests } = pushServer();
-    const result = await kiste(["push", paths["wolke.png"] ?? "", "--new", "space"], {
+    const result = await kiste(["push", paths["cloud.png"] ?? "", "--new", "space"], {
       env,
       fetch,
     });
@@ -645,20 +647,19 @@ describe("push --new", () => {
     expect(Object.keys(jsonBody(requests.at(-1)))).toEqual(["project", "name", "version"]);
   });
 
-  test("ein unbekanntes Projekt: Exit 1 mit klarer Meldung", async () => {
+  test("an unknown project: exit 1 with a clear message", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch } = pushServer({
-      onCreate: () =>
-        json({ error: { code: "not_found", message: "Projekt nicht gefunden" } }, 404),
+      onCreate: () => json({ error: { code: "not_found", message: "Project not found" } }, 404),
     });
-    const result = await kiste(["push", paths["a.png"] ?? "", "--new", "nirgends"], { env, fetch });
+    const result = await kiste(["push", paths["a.png"] ?? "", "--new", "nowhere"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
-      "Uploading a.png (1 B)…\nkiste: Project nirgends not found. Check the project slug and that your token may use it.\n",
+      "Uploading a.png (1 B)…\nkiste: Project nowhere not found. Check the project slug and that your token may use it.\n",
     );
   });
 
-  test("das Asset wird nie angelegt, weil der Server weg ist: der Hinweis nennt den Schlüssel des Aufrufs", async () => {
+  test("the asset is never created because the server is gone: the hint names the call's key", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch, requests } = pushServer({
       onCreate: () => {
@@ -677,7 +678,7 @@ describe("push --new", () => {
     );
   });
 
-  test("Antwort auf das Anlegen geht verloren: derselbe Schlüssel, ein Asset", async () => {
+  test("the answer to the creation gets lost: the same key, one asset", async () => {
     const { paths } = files({ "a.png": "x" });
     const { fetch, requests } = pushServer({
       onCreate: (_, n) => {
@@ -695,102 +696,109 @@ describe("push --new", () => {
   });
 });
 
-describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
+describe("push: usage errors (exit 2, without a request)", () => {
   const dirs = () => {
     const { dir, paths } = files({
       "a.png": "x",
-      "leer.png": "",
-      "kaputt.json": "{nope",
-      "liste.json": "[1]",
+      "empty.png": "",
+      "broken.json": "{nope",
+      "list.json": "[1]",
     });
-    mkdirSync(join(dir, "ordner"));
+    mkdirSync(join(dir, "folder"));
     return { dir, a: paths["a.png"] ?? "", paths };
   };
 
   test.each([
-    ["ohne Ziel", (a: string) => ["push", a], /Say where the file goes/],
-    ["mit beiden Zielen", (a: string) => ["push", a, "--asset", "p/a", "--new", "p"], /Say where/],
+    ["without a target", (a: string) => ["push", a], /Say where the file goes/],
+    ["with both targets", (a: string) => ["push", a, "--asset", "p/a", "--new", "p"], /Say where/],
     [
-      "--name ohne --new",
+      "--name without --new",
       (a: string) => ["push", a, "--asset", "p/a", "--name", "x"],
       /--name only goes with --new/,
     ],
     [
-      "--description ohne --new",
+      "--description without --new",
       (a: string) => ["push", a, "--asset", "p/a", "--description", "x"],
       /--description only goes with --new/,
     ],
     [
-      "--tag ohne --new",
+      "--tag without --new",
       (a: string) => ["push", a, "--asset", "p/a", "--tag", "x"],
       /--tag only goes with --new/,
     ],
     [
-      "--tag ungültig",
-      (a: string) => ["push", a, "--new", "p", "--tag", "gut", "--tag", "kaputt?"],
-      /--tag: "kaputt\?" is not a valid tag/,
+      "--tag invalid",
+      (a: string) => ["push", a, "--new", "p", "--tag", "good", "--tag", "broken?"],
+      /--tag: "broken\?" is not a valid tag/,
     ],
     [
-      "--tag leer",
+      "--tag empty",
       (a: string) => ["push", a, "--new", "p", "--tag", ""],
       /--tag: "" is not a valid tag/,
     ],
     [
-      "--description aus unlesbarer Datei",
-      (a: string) => ["push", a, "--new", "p", "--description", "@/gibt/es/nicht.txt"],
+      "--description from an unreadable file",
+      (a: string) => ["push", a, "--new", "p", "--description", "@/does/not/exist.txt"],
       /--description: cannot read the file/,
     ],
-    ["--new leer", (a: string) => ["push", a, "--new", ""], /--new needs the project/],
-    ["--new nur Leerzeichen", (a: string) => ["push", a, "--new", "  "], /--new needs the project/],
+    ["--new empty", (a: string) => ["push", a, "--new", ""], /--new needs the project/],
+    ["--new only spaces", (a: string) => ["push", a, "--new", "  "], /--new needs the project/],
     [
-      "--name leer",
+      "--name empty",
       (a: string) => ["push", a, "--new", "p", "--name", ""],
       /--name must not be empty/,
     ],
     [
-      "--name nur Leerzeichen",
+      "--name only whitespace",
       (a: string) => ["push", a, "--new", "p", "--name", " \t"],
       /--name must not be empty/,
     ],
-    ["ohne Datei", () => ["push", "--asset", "p/a"], /exactly one argument/],
-    ["zwei Dateien", (a: string) => ["push", a, a, "--asset", "p/a"], /exactly one argument/],
+    ["without a file", () => ["push", "--asset", "p/a"], /exactly one argument/],
+    ["two files", (a: string) => ["push", a, a, "--asset", "p/a"], /exactly one argument/],
     [
-      "Referenz ohne Schrägstrich",
-      (a: string) => ["push", a, "--asset", "anker"],
+      "reference without a slash",
+      (a: string) => ["push", a, "--asset", "anchor"],
       /project\/asset/,
     ],
     [
-      "Referenz mit zu vielen Teilen",
+      "reference with too many parts",
       (a: string) => ["push", a, "--asset", "a/b/c"],
       /project\/asset/,
     ],
     [
-      "Schlüssel mit Leerzeichen",
+      "key with spaces",
       (a: string) => ["push", a, "--asset", "p/a", "--idempotency-key", "a b"],
       /idempotency-key must be/,
     ],
     [
-      "Rendition ohne Datei",
+      "rendition without a file",
       (a: string) => ["push", a, "--asset", "p/a", "--rendition", "preview-glb"],
       /<kind>=<file>/,
     ],
     [
-      "Rendition ohne Art",
+      "rendition without a kind",
       (a: string) => ["push", a, "--asset", "p/a", "--rendition", "=x.glb"],
       /<kind>=<file>/,
     ],
     [
-      "Rendition mit ungültiger Art",
+      "rendition with an invalid kind",
       (a: string) => ["push", a, "--asset", "p/a", "--rendition", "Preview_GLB=x.glb"],
       /not a valid kind/,
     ],
     [
-      "Rendition ohne vorhandene Datei",
-      (a: string) => ["push", a, "--asset", "p/a", "--rendition", "preview-glb=/gibt/es/nicht.glb"],
+      "rendition without an existing file",
+      (a: string) => [
+        "push",
+        a,
+        "--asset",
+        "p/a",
+        "--rendition",
+        "preview-glb=/does/not/exist.glb",
+      ],
       /is not a file/,
     ],
     [
-      "dieselbe Rendition-Art zweimal",
+      "the same rendition kind twice",
       (a: string) => [
         "push",
         a,
@@ -804,17 +812,17 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
       /given twice/,
     ],
     [
-      "--meta kein JSON",
+      "--meta not JSON",
       (a: string) => ["push", a, "--asset", "p/a", "--meta", "{nope"],
       /--meta is not valid JSON/,
     ],
     [
-      "--meta kein Objekt",
+      "--meta not an object",
       (a: string) => ["push", a, "--asset", "p/a", "--meta", "[1]"],
       /must be a JSON object/,
     ],
     [
-      "--provenance mit einer ganzen Zahl über 2^53 (ein Seed): als Zeichenkette schreiben",
+      "--provenance with an integer above 2^53 (a seed): write it as a string",
       (a: string) => [
         "push",
         a,
@@ -826,7 +834,7 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
       /--provenance has the integer 18446744073709551615.*Write such numbers, e\.g\. a seed, as strings/,
     ],
     [
-      "--meta mit einer ganzen Zahl über 2^53, auch verschachtelt und negativ",
+      "--meta with an integer above 2^53, also nested and negative",
       (a: string) => [
         "push",
         a,
@@ -838,8 +846,8 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
       /--meta has the integer -9007199254740993/,
     ],
     [
-      "--provenance aus unlesbarer Datei",
-      (a: string) => ["push", a, "--asset", "p/a", "--provenance", "@/gibt/es/nicht.json"],
+      "--provenance from an unreadable file",
+      (a: string) => ["push", a, "--asset", "p/a", "--provenance", "@/does/not/exist.json"],
       /cannot read the file/,
     ],
   ])("%s", async (_, argv, message) => {
@@ -852,38 +860,38 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
     expect(requests).toEqual([]);
   });
 
-  test("Datei fehlt, ist ein Verzeichnis oder leer", async () => {
+  test("file missing, a directory or empty", async () => {
     const { dir } = dirs();
     const { fetch, requests } = pushServer();
     for (const [path, message] of [
-      [join(dir, "fehlt.png"), /is not a file/],
-      [join(dir, "ordner"), /is not a file/],
-      [join(dir, "leer.png"), /is empty/],
+      [join(dir, "missing.png"), /is not a file/],
+      [join(dir, "folder"), /is not a file/],
+      [join(dir, "empty.png"), /is empty/],
     ] as const) {
-      const result = await kiste(["push", path, "--asset", "space/anker"], { env, fetch });
+      const result = await kiste(["push", path, "--asset", "space/anchor"], { env, fetch });
       expect(result.code).toBe(2);
       expect(result.stderr).toMatch(message);
     }
     expect(requests).toEqual([]);
   });
 
-  test("--meta @datei mit kaputtem JSON nennt die Datei, nie den Inhalt", async () => {
+  test("--meta @file with broken JSON names the file, never the content", async () => {
     const { dir, a } = dirs();
     const result = await kiste(
-      ["push", a, "--asset", "p/a", "--meta", `@${join(dir, "kaputt.json")}`],
+      ["push", a, "--asset", "p/a", "--meta", `@${join(dir, "broken.json")}`],
       { env },
     );
     expect(result.code).toBe(2);
-    expect(result.stderr).toContain("kaputt.json");
+    expect(result.stderr).toContain("broken.json");
     expect(result.stderr).not.toContain("nope");
   });
 
-  test("große Zahlen als Zeichenkette, Gleitkommazahlen und die größte sichere ganze Zahl gehen durch, unverändert", async () => {
+  test("large numbers as strings, floating-point numbers and the largest safe integer go through unchanged", async () => {
     const { a } = dirs();
     const { fetch, requests } = pushServer();
     const provenance =
       '{"seed": "18446744073709551615", "cfg": 7.5, "big": 1e30, "max": 9007199254740991}';
-    const result = await kiste(["push", a, "--asset", "space/anker", "--provenance", provenance], {
+    const result = await kiste(["push", a, "--asset", "space/anchor", "--provenance", provenance], {
       env,
       fetch,
     });
@@ -896,10 +904,10 @@ describe("push: Aufruffehler (Exit 2, ohne Anfrage)", () => {
     });
   });
 
-  test("ohne Anmeldung: Exit 1, nichts gesendet", async () => {
+  test("without a login: exit 1, nothing sent", async () => {
     const { a } = dirs();
     const { fetch, requests } = pushServer();
-    const result = await kiste(["push", a, "--asset", "space/anker"], { fetch });
+    const result = await kiste(["push", a, "--asset", "space/anchor"], { fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("No server configured");
     expect(requests).toEqual([]);

@@ -6,9 +6,9 @@ import { ErrorState, LoadingState, NotFound } from "@/components/states";
 import { hardError, isNotFound } from "@/lib/errors";
 
 /**
- * Lädt das Asset unter `projekt-slug/asset-slug` und zeigt währenddessen den Ladezustand, bei einer unbekannten
- * Adresse die 404-Seite, sonst den Fehler (`hardError`: Schlägt nur das Auffrischen fehl, bleibt die Seite mit
- * dem letzten Stand stehen); mit dem Asset ruft es `children` auf.
+ * Loads the asset at `project-slug/asset-slug`, showing the loading state meanwhile, the 404 page for an unknown URL,
+ * otherwise the error (`hardError`: if only the refresh fails, the page keeps showing the last state); with the asset it
+ * calls `children`.
  */
 export function AssetLoader({
   project,

@@ -13,10 +13,10 @@ import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { useFocusReturn } from "@/lib/hooks";
 
-/** Ref-Funktion: Das Element bekommt den Fokus, sobald es erscheint. */
+/** Ref callback: the element receives focus as soon as it appears. */
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
-/** Die Version, zu der ein Kommentar gehört; die angezeigte steht als Text, jede andere führt dorthin. */
+/** The version a comment belongs to; the displayed one is plain text, any other links there. */
 export function VersionRef({
   asset,
   number,
@@ -42,10 +42,10 @@ export function VersionRef({
 }
 
 /**
- * Ein Kommentar oder eine Antwort: Autor, Zeit, Text und, wer ihn ändern darf (`canChange`), Bearbeiten und
- * Löschen. Löschen fragt nach; scheitert es (z. B. mit 409, weil Antworten anderer darunter stehen), bleibt der
- * Kommentar, und die Meldung des Servers steht darunter. `replies` ist die Zahl der Antworten, die das Löschen
- * mitnähme; `onRemoved` meldet, dass der Kommentar gelöscht ist.
+ * A comment or reply: author, time, text and, for whoever may change it (`canChange`), edit and delete. Delete asks for
+ * confirmation; if it fails (e.g. with 409 because replies by others are below it), the comment stays and the error
+ * shows below it. `replies` is the number of replies deleting would take along; `onRemoved` reports that the comment
+ * was deleted.
  */
 export function CommentItem({
   asset,
@@ -61,14 +61,14 @@ export function CommentItem({
   canChange: boolean;
   replies?: number;
   shown: number;
-  /** Den Versionsbezug zeigen (bei Wurzelkommentaren; Antworten gehören zur Version ihres Threads). */
+  /** Show the version reference (for root comments; replies belong to their thread's version). */
   showVersion?: boolean;
   onRemoved: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const drafts = useCommentDrafts();
   const editKey = editDraft(comment.id);
-  // Neu aufgebaut (der Thread wechselte die Liste) ist eine angefangene Änderung noch offen.
+  // When rebuilt (the thread switched lists), an edit in progress is still open.
   const [editing, setEditing] = useState(() => drafts.has(editKey));
   const closeEditor = () => {
     drafts.delete(editKey);
@@ -82,7 +82,7 @@ export function CommentItem({
   useFocusReturn(editing, editButton);
   useFocusReturn(confirming, deleteButton);
   const when = (iso: string) => formatDateTime(iso, i18n.resolvedLanguage);
-  // Hat jemand anderes als der Autor den Text geändert (Moderation durch einen Admin), steht der Name dabei.
+  // If someone other than the author changed the text (moderation by an admin), their name is shown.
   const editedByOther = comment.editedBy != null && comment.editedBy.id !== comment.author?.id;
 
   return (
@@ -109,7 +109,7 @@ export function CommentItem({
           pending={update.isPending}
           error={update.error}
           onSubmit={(body) =>
-            // Unverändert (der Editor reicht den Text getrimmt weiter): nichts zu speichern.
+            // Unchanged (the editor passes the text on trimmed): nothing to save.
             body === comment.body.trim()
               ? closeEditor()
               : update.mutate(body, { onSuccess: closeEditor })
@@ -141,7 +141,7 @@ export function CommentItem({
               type="button"
               variant="outline"
               size="sm"
-              // Beim Öffnen steht der Fokus auf der ungefährlichen Wahl.
+              // On open, focus is on the harmless choice.
               ref={focusOnMount}
               onClick={() => setConfirming(false)}
             >
@@ -149,7 +149,7 @@ export function CommentItem({
             </Button>
           </div>
         ) : (
-          // Die Schaltflächen ohne Rahmen rücken nach links, damit ihr Text mit dem Kommentar fluchtet.
+          // The borderless buttons shift left so their text aligns with the comment.
           <div className="-ml-2.5 flex flex-wrap gap-1">
             <Button
               ref={editButton}

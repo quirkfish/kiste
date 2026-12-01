@@ -1,15 +1,14 @@
-// Neue Assets je Projekt (ADR 0025, Abschnitt 2) für Seitenleiste, „Alles gesehen“ und „Durchgang starten · n“.
+// New assets per project (ADR 0025, section 2) for the sidebar, "Mark all as seen" and "Start pass · n".
 import { useQuery } from "@tanstack/react-query";
 import { castSidebarQuery } from "@/api";
 import { useHeldActions } from "@/components/sets/held";
 import { seenProjectSlugs } from "@/lib/held-actions";
 
 /**
- * Die Zahl neuer Assets je Projekt (`counts.new` aus `GET /cast/counts`). Solange „Alles gesehen“ für ein Projekt
- * zurückgehalten wird oder unterwegs ist, steht dort 0: Die Ansicht zeigt schon, wie es danach aussieht, und „Rückgängig“
- * stellt die Zahl wieder her. Die übrigen Zahlen der Abfrage (die anderen Zustände, `syncedAt`) gibt der Hook nicht weiter:
- * Sie kennen die zurückgehaltenen Aktionen nicht. `byProject` findet ein Projekt auch über seine ID; `undefined`, solange
- * die Zahlen fehlen.
+ * The number of new assets per project (`counts.new` from `GET /cast/counts`). While "Mark all as seen" is held back or
+ * in flight for a project, it is 0 there: the view already shows how it will look afterwards, and "Undo" restores the
+ * number. The hook does not pass on the query's other numbers (the other states, `syncedAt`): they don't know about
+ * held-back actions. `byProject` also finds a project by its ID; `undefined` while the numbers are missing.
  */
 export function useProjectNew() {
   const counts = useQuery(castSidebarQuery);

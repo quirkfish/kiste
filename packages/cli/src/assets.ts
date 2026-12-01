@@ -1,10 +1,10 @@
-// Gemeinsame Hilfen der Befehle, die mit einem Asset oder Kandidaten-Set arbeiten (`push`, `pull`, `show`, `status`,
-// `comment`, `set`): die Referenz `projekt/asset` auflösen und aus 404 eine verständliche Meldung machen.
+// Shared helpers for the commands that work with an asset or a candidate set (`push`, `pull`, `show`, `status`,
+// `comment`, `set`): resolve the reference `project/asset` and turn a 404 into an understandable message.
 import type { Asset, KisteClient } from "@kiste/api";
 import { call } from "./connection.ts";
 import { CliError, usageError } from "./errors.ts";
 
-/** Eine Referenz `projekt/asset`: zwei nicht leere Teile, ein Schrägstrich. */
+/** A reference `project/asset`: two non-empty parts, one slash. */
 export function parseRef(ref: string | undefined): string {
   if (ref === undefined || !/^[^/\s]+\/[^/\s]+$/.test(ref)) {
     throw usageError(
@@ -15,16 +15,16 @@ export function parseRef(ref: string | undefined): string {
 }
 
 /**
- * Ein 404 mit eigener Meldung: Der Satz des Servers ist Deutsch und sagt oft nur „nicht gefunden“. Alles andere geht
- * unverändert weiter.
+ * A 404 with a message of its own: the server's sentence often only says "not found". Everything else passes through
+ * unchanged.
  */
 export function explainNotFound<E>(err: E, message: string): E | CliError {
   return err instanceof CliError && err.code === "not_found" ? err.with("not_found", message) : err;
 }
 
 /**
- * Das Asset zu `projekt/asset` (`GET /assets/by-ref`). Das ist auch der Weg zu Kandidaten-Sets (`kind`), und ein
- * Token, das das Projekt nicht sehen darf, bekommt dasselbe 404 wie bei einem Asset, das es nicht gibt.
+ * The asset for `project/asset` (`GET /assets/by-ref`). This is also the way to candidate sets (`kind`), and a token
+ * that may not see the project gets the same 404 as for an asset that does not exist.
  */
 export async function resolveAsset(
   server: string,
@@ -42,8 +42,8 @@ export async function resolveAsset(
 }
 
 /**
- * Das Kandidaten-Set zu `projekt/set`: das Gegenstück zu `push`, das ein Set ablehnt. `set …` arbeitet nur an Sets; ein
- * normales Asset teilt sich den Namensraum mit ihnen, und an ihm legte `set add` keine Kandidaten an.
+ * The candidate set for `project/set`: the counterpart of `push`, which rejects a set. `set …` works only on sets; a
+ * normal asset shares the namespace with them, and `set add` would not create candidates on it.
  */
 export async function resolveCandidateSet(
   server: string,
@@ -60,7 +60,7 @@ export async function resolveCandidateSet(
   return asset;
 }
 
-/** Die gewünschte Versionsnummer, sonst die aktuelle des Assets; ein Asset ohne aktuelle Version braucht eine Angabe. */
+/** The requested version number, otherwise the asset's current one; an asset without a current version needs one given. */
 export function versionNumber(asset: Asset, requested: number | undefined): number {
   if (requested !== undefined) return requested;
   if (asset.currentVersion === null) {

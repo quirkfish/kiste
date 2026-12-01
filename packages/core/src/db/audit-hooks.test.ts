@@ -1,5 +1,5 @@
-// Hooks des Audit-Logs für Projekte, Assets, Tags und `createVersions` (#181, ADR 0018): No-ops schreiben nichts, eine
-// echte Änderung genau die Zeilen ihres Vorgangs. Die Szenarien je Route stehen in apps/server/src/audit-content.test.ts.
+// Audit log hooks for projects, assets, tags and `createVersions` (ADR 0018): no-ops write nothing, a real change exactly
+// the rows of its operation. The scenarios per route are in apps/server/src/audit-content.test.ts.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,13 +49,13 @@ const version = (path = "a.png") => ({
   files: [{ path, sha256: blob("ab"), role: "main" as const }],
 });
 
-describe("ohne Kontext", () => {
-  test("schreibt keine Funktion etwas (Skripte, Tests)", () => {
-    const project = createProject(db, { name: "Space Boys" });
-    const asset = createAsset(db, { project: project.id, name: "Anker", tags: ["a"] });
-    updateProject(db, project.id, { name: "Neu" });
+describe("without a context", () => {
+  test("no function writes anything (scripts, tests)", () => {
+    const project = createProject(db, { name: "Moonbase" });
+    const asset = createAsset(db, { project: project.id, name: "Anchor", tags: ["a"] });
+    updateProject(db, project.id, { name: "New" });
     setProjectArchived(db, project.id, true);
-    updateAsset(db, asset.id, { name: "Neu" });
+    updateAsset(db, asset.id, { name: "New" });
     setAssetArchived(db, asset.id, true);
     setAssetTags(db, asset.id, ["b"]);
     createVersions(db, { kind: "version", assetId: asset.id, version: version() });
@@ -63,16 +63,16 @@ describe("ohne Kontext", () => {
   });
 });
 
-describe("No-ops schreiben nichts", () => {
-  test("Projekt: Archivieren eines archivierten, PATCH mit unveränderten Werten, leerer PATCH", () => {
-    const project = createProject(db, { name: "Space Boys", description: "x" });
+describe("No-ops write nothing", () => {
+  test("project: archiving an archived one, PATCH with unchanged values, empty PATCH", () => {
+    const project = createProject(db, { name: "Moonbase", description: "x" });
     setProjectArchived(db, project.id, true, audit);
     const before = rows().length;
     setProjectArchived(db, project.id, true, audit);
     updateProject(
       db,
       project.id,
-      { name: "Space Boys", slug: project.slug, description: "x" },
+      { name: "Moonbase", slug: project.slug, description: "x" },
       audit,
     );
     updateProject(db, project.id, {}, audit);
@@ -81,11 +81,11 @@ describe("No-ops schreiben nichts", () => {
     expect(actions().slice(before)).toEqual(["project.unarchived"]);
   });
 
-  test("Asset: Archivieren eines archivierten, PATCH mit unveränderten Werten, gleiche Tags, eigenes Projekt", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("asset: archiving an archived one, PATCH with unchanged values, same tags, own project", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const asset = createAsset(db, {
       project: project.id,
-      name: "Anker",
+      name: "Anchor",
       type: "image",
       description: "d",
       tags: ["b", "a"],
@@ -97,7 +97,7 @@ describe("No-ops schreiben nichts", () => {
     updateAsset(
       db,
       asset.id,
-      { name: "Anker", slug: asset.slug, type: "image", description: "d" },
+      { name: "Anchor", slug: asset.slug, type: "image", description: "d" },
       audit,
     );
     setAssetTags(db, asset.id, ["A", "b", "a"], audit);
@@ -106,24 +106,24 @@ describe("No-ops schreiben nichts", () => {
   });
 });
 
-describe("Änderungen", () => {
-  test("PATCH nennt nur geänderte Felder, die Beschreibung nur als `true`", () => {
-    const project = createProject(db, { name: "Space Boys", description: "alt" });
-    updateProject(db, project.id, { name: "Space Boys", description: "GEHEIM" }, audit);
-    const asset = createAsset(db, { project: project.id, name: "Anker" });
-    updateAsset(db, asset.id, { name: "Boje", type: "image" }, audit);
+describe("Changes", () => {
+  test("PATCH names only changed fields, the description only as `true`", () => {
+    const project = createProject(db, { name: "Moonbase", description: "alt" });
+    updateProject(db, project.id, { name: "Moonbase", description: "SECRET" }, audit);
+    const asset = createAsset(db, { project: project.id, name: "Anchor" });
+    updateAsset(db, asset.id, { name: "Buoy", type: "image" }, audit);
     const [p, a] = rows();
     expect(p?.details).toEqual({ description: true });
     expect(a?.details).toEqual({
-      name: { from: "Anker", to: "Boje" },
+      name: { from: "Anchor", to: "Buoy" },
       type: { from: "other", to: "image" },
     });
-    expect(JSON.stringify(rows())).not.toContain("GEHEIM");
+    expect(JSON.stringify(rows())).not.toContain("SECRET");
   });
 
-  test("Tags beim Anlegen schreiben nur `asset.created`; geänderte Tags gekürzt mit Zählern", () => {
-    const project = createProject(db, { name: "Space Boys" });
-    const asset = createAsset(db, { project: project.id, name: "Anker", tags: ["alt"] }, audit);
+  test("tags on creation write only `asset.created`; changed tags cut with counters", () => {
+    const project = createProject(db, { name: "Moonbase" });
+    const asset = createAsset(db, { project: project.id, name: "Anchor", tags: ["alt"] }, audit);
     expect(actions()).toEqual(["asset.created"]);
     const many = Array.from({ length: 12 }, (_, i) => `t${String(i).padStart(2, "0")}`);
     setAssetTags(db, asset.id, many, audit);
@@ -135,27 +135,27 @@ describe("Änderungen", () => {
     });
   });
 
-  test("Verschieben: zwei Zeilen, `out` im Quell-, `in` im Zielprojekt", () => {
-    const from = createProject(db, { name: "Quelle" });
-    const to = createProject(db, { name: "Ziel" });
-    createAsset(db, { project: to.id, name: "Anker" });
-    const asset = createAsset(db, { project: from.id, name: "Anker" });
+  test("moving: two rows, `out` in the source, `in` in the target project", () => {
+    const from = createProject(db, { name: "Source" });
+    const to = createProject(db, { name: "Target" });
+    createAsset(db, { project: to.id, name: "Anchor" });
+    const asset = createAsset(db, { project: from.id, name: "Anchor" });
     moveAsset(db, asset.id, to.id, audit);
     const [out, into] = rows();
     expect([out?.projectId, out?.targetRef, out?.details]).toEqual([
       from.id,
-      "quelle/anker",
-      expect.objectContaining({ direction: "out", slugBefore: "anker", slugAfter: "anker-2" }),
+      "source/anchor",
+      expect.objectContaining({ direction: "out", slugBefore: "anchor", slugAfter: "anchor-2" }),
     ]);
-    expect([into?.projectId, into?.targetRef]).toEqual([to.id, "ziel/anker-2"]);
+    expect([into?.projectId, into?.targetRef]).toEqual([to.id, "target/anchor-2"]);
     expect(into?.details).toMatchObject({ direction: "in" });
   });
 
-  test("createVersions: je Ziel genau die Zeilen des Vorgangs", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("createVersions: per target exactly the rows of the operation", () => {
+    const project = createProject(db, { name: "Moonbase" });
     createVersions(
       db,
-      { kind: "asset", asset: { project: project.id, name: "Anker" }, version: version() },
+      { kind: "asset", asset: { project: project.id, name: "Anchor" }, version: version() },
       undefined,
       audit,
     );
@@ -167,7 +167,7 @@ describe("Änderungen", () => {
       size: 2,
     });
 
-    const set = createCandidateSet(db, { project: project.id, name: "Lauf" });
+    const set = createCandidateSet(db, { project: project.id, name: "Run" });
     const start = rows().length;
     createVersions(db, { kind: "version", assetId: set.id, version: version() }, undefined, audit);
     createVersions(
@@ -187,12 +187,12 @@ describe("Änderungen", () => {
     ]);
   });
 
-  test("scheitert das Schreiben der Zeile, scheitert die Änderung", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("if writing the row fails, the change fails", () => {
+    const project = createProject(db, { name: "Moonbase" });
     db.$client.exec("ALTER TABLE audit_events RENAME TO audit_events_weg");
-    expect(() => updateProject(db, project.id, { name: "Neu" }, audit)).toThrow();
-    expect(() => createProject(db, { name: "Zwei" }, audit)).toThrow();
+    expect(() => updateProject(db, project.id, { name: "New" }, audit)).toThrow();
+    expect(() => createProject(db, { name: "Two" }, audit)).toThrow();
     const names = db.select({ name: schema.projects.name }).from(schema.projects).all();
-    expect(names).toEqual([{ name: "Space Boys" }]);
+    expect(names).toEqual([{ name: "Moonbase" }]);
   });
 });

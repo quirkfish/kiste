@@ -1,20 +1,20 @@
-// Besetzung eines Projekts (ADR 0025, Abschnitte 1 und 2): jedes Asset der Art `asset` genau einmal, mit genau einem
-// Zustand für den Betrachter, in dieser Rangfolge:
-// - `waiting`: Das Asset oder ein Set mit diesem Ziel hat einen Grund der Sicht `me` (dieselben Abfragen wie der Eingang,
-//   `pointsOf` in `inbox.ts`; Sichtbarkeit und Handlungsrecht wie `InboxFilter`). Ein Set ohne Ziel mit dem Grund
-//   `candidates` ist ein eigener Eintrag (`kind = candidate_set`); andere Sets haben nie einen Eintrag.
-// - `new`: nicht beurteilt und seit dem letzten Durchgang (`project_seen.seen_at`) geändert; ohne Zeile alles nicht
-//   Beurteilte. Beurteilt ist die aktuelle Version, wenn ihr Status `approved` oder `rejected` ist oder ein Mensch (kein
-//   Agent) an ihr einen offenen Wurzelthread hat, oder wenn die Entscheidung `picked` eines Menschen nach ihr auf einen
-//   ungebauten Kandidaten eines Laufs fiel (ADR 0025, Nachtrag). Ein Asset ohne Version ist nie `new`.
-// - sonst der Zustand „im Spiel“ (`usage`, ADR 0023), über alle Verbraucher (ADR 0026).
+// A project's cast (ADR 0025, sections 1 and 2): every asset of kind `asset` exactly once, with exactly one state for
+// the viewer, in this order of precedence:
+// - `waiting`: the asset or a set with this target has a reason of view `me` (the same queries as the inbox, `pointsOf`
+//   in `inbox.ts`; visibility and right to act as in `InboxFilter`). A set without a target with the reason
+//   `candidates` is an entry of its own (`kind = candidate_set`); other sets never have an entry.
+// - `new`: not judged and changed since the last pass (`project_seen.seen_at`); without a row, everything not judged.
+//   The current version is judged if its status is `approved` or `rejected`, or a human (not an agent) has an open root
+//   thread on it, or if a human's `picked` decision after it fell on an unbuilt candidate of a run (ADR 0025,
+//   addendum). An asset without a version is never `new`.
+// - otherwise the "in game" state (`usage`, ADR 0023), across all consumers (ADR 0026).
 //
-// `changedAt` ist das spätere von (a) dem Anlegen der aktuellen Version und (b) dem frühesten `since` aller `usage`-Zeilen
-// (offen oder geschlossen) einer Version im Spiel, bei mehreren Versionen im Spiel der späteste dieser Werte. So macht
-// ein umbenannter Pfad derselben Version (`syncUsage` schließt die alte Zeile und beginnt eine neue) nichts neu.
+// `changedAt` is the later of (a) the creation of the current version and (b) the earliest `since` of all `usage` rows
+// (open or closed) of a version in game; with several versions in game, the latest of these values. So a renamed path
+// of the same version (`syncUsage` closes the old row and starts a new one) makes nothing new.
 //
-// Aufbau wie `inbox`: Erst werden die Zustände aller Assets ohne Inhalt bestimmt (eine Abfrage je Baustein, unabhängig
-// von ihrer Zahl), dann nur für die Einträge der Seite Inhalte, Läufe und „Bisher“ nachgeladen.
+// Built like `inbox`: first the states of all assets are determined without content (one query per building block,
+// independent of their number), then content, runs and "Previously" are loaded only for the entries of the page.
 import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
@@ -42,12 +42,12 @@ import { trashAsset } from "./trash.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
- * „Im Spiel“ eines Eintrags über alle Verbraucher (ADR 0026): `consumer`, `version` und `path` der gezeigten Zeile, bei
- * `in_game` der ersten offenen, deren Version nicht die aktuelle ist, dann nach Verbraucher und Pfad (so zeigt die Zeile,
- * dass irgendein Verbraucher zurückliegt, #379), bei `left_game` der zuletzt geschlossenen (bei gleicher Zeit die
- * alphabetisch erste nach Verbraucher und Pfad; für die Gruppen nach Ordner, ADR 0025), bei `never` `null`. `morePaths`
- * die übrigen offenen Zeilen aller Verbraucher (sonst 0), `until` nur bei `left_game` (wann das Asset zuletzt aus dem
- * Spiel fiel), `consumers` die Zahl der Verbraucher mit offener Zeile (bei `left_game` und `never` 0).
+ * "In game" of an entry across all consumers (ADR 0026): `consumer`, `version` and `path` of the row shown; for
+ * `in_game` the first open one whose version is not the current one, then by consumer and path (so the row shows that
+ * some consumer is behind); for `left_game` the most recently closed one (at the same time the alphabetically first by
+ * consumer and path; for the groups by folder, ADR 0025); for `never` `null`. `morePaths` the other open rows of all
+ * consumers (otherwise 0), `until` only for `left_game` (when the asset last left the game), `consumers` the number of
+ * consumers with an open row (0 for `left_game` and `never`).
  */
 export type CastUsage = {
   state: UsageState;
@@ -60,12 +60,12 @@ export type CastUsage = {
 };
 
 /**
- * Der Lauf der aktuellen Version (`AssetRun.current`, ADR 0021): das Set, aus dessen Wahl sie stammt. `note` ist die
- * Beschreibung des Sets.
+ * The run of the current version (`AssetRun.current`, ADR 0021): the set whose pick it comes from. `note` is the set's
+ * description.
  */
 export type CastRun = {
   id: string;
-  /** `projekt/set`. */
+  /** `project/set`. */
   ref: string;
   name: string;
   candidates: number;
@@ -79,110 +79,110 @@ export type CastRun = {
 export type CastEntry = {
   kind: AssetKind;
   assetId: string;
-  /** `projekt/asset` bzw. `projekt/set`. */
+  /** `project/asset` or `project/set`. */
   ref: string;
   slug: string;
   name: string;
   type: AssetType;
-  /** Aktuelle Version und ihr Status; bei Kandidaten-Sets `null` (wie `InboxEntry`). */
+  /** Current version and its status; `null` for candidate sets (like `InboxEntry`). */
   currentVersion: number | null;
   status: VersionStatus | null;
-  /** Listen-Thumbnail der aktuellen Version; bei Sets das des ersten Kandidaten, der eins hat. */
+  /** List thumbnail of the current version; for sets that of the first candidate that has one. */
   thumbnailSha256: string | null;
-  /** Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null` ohne Benutzer. */
+  /** Who created the current version, for sets the creator of the first candidate; `null` without a user. */
   creator: UserRef | null;
   state: CastState;
-  /** Nur bei `waiting`, in der Reihenfolge von `INBOX_REASONS`; sonst leer. */
+  /** Only for `waiting`, in the order of `INBOX_REASONS`; otherwise empty. */
   reasons: InboxReason[];
   /**
-   * Nur bei `waiting`: `projekt/slug` des Eintrags der Sicht `me` im Eingang, der den Zustand verursacht (das Asset selbst
-   * oder ein Set mit diesem Ziel; bei mehreren der mit der jüngsten Änderung); sonst `null`.
+   * Only for `waiting`: `project/slug` of the inbox entry of view `me` that causes the state (the asset itself or a set
+   * with this target; with several, the one with the latest change); otherwise `null`.
    */
   waitingRef: string | null;
-  /** Siehe Kopf der Datei; bei Sets ohne Ziel die jüngste Anlage eines Kandidaten. */
+  /** See the head of the file; for sets without a target the latest creation of a candidate. */
   changedAt: Date;
   usage: CastUsage;
   /**
-   * „Bisher“: die Version im Spiel, wenn sie eine andere ist als die aktuelle; sonst die Version der zuletzt geschlossenen
-   * `usage`-Zeile mit einer anderen Version; sonst die größte vorhandene Versionsnummer unter der aktuellen; sonst `null`.
+   * "Previously": the version in game if it is not the current one; otherwise the version of the most recently closed
+   * `usage` row with another version; otherwise the highest existing version number below the current one; otherwise `null`.
    */
   compareVersion: number | null;
-  /** Läufe des Assets wie `listAssetRuns` (nicht archiviert, mit Kandidaten, im selben Projekt). */
+  /** Runs of the asset like `listAssetRuns` (not archived, with candidates, in the same project). */
   runs: number;
   currentRun: CastRun | null;
-  /** Beschreibung von `currentRun`, sonst die Notiz der aktuellen Version (bei Sets die Beschreibung des Sets). */
+  /** Description of `currentRun`, otherwise the note of the current version (for sets the set's description). */
   note: string;
   deletionSuggested: boolean;
-  /** „Gebraucht für“ (ADR 0028): der Zweck, sonst `null`; auch in anderen Zuständen als `needed` gesetzt. */
+  /** "Needed for" (ADR 0028): the purpose, otherwise `null`; also set in states other than `needed`. */
   neededFor: string | null;
 };
 
 export type Cast = {
   items: CastEntry[];
   nextCursor: string | null;
-  /** Einträge je Zustand, mit `type` gefiltert, ohne `state`. */
+  /** Entries per state, filtered by `type`, without `state`. */
   counts: Record<CastState, number>;
-  /** 1 ms vor dem Beginn der Abfrage: der Wert, den „Alles gesehen“ als `until` an `setProjectSeen` gibt. */
+  /** 1 ms before the query began: the value "Seen everything" passes to `setProjectSeen` as `until`. */
   asOf: Date;
-  /** Letzter Durchgang des Betrachters, `null` ohne. */
+  /** The viewer's last pass, `null` without. */
   seenAt: Date | null;
-  /** `projects.usage_synced_at`: letzter `kiste sync`, `null`, solange nie gemeldet wurde. */
+  /** `projects.usage_synced_at`: last `kiste sync`, `null` as long as nothing was ever reported. */
   syncedAt: Date | null;
 };
 
 export type CastFilter = {
-  /** Der Betrachter. */
+  /** The viewer. */
   userId: string;
-  /** Projekt (ID oder Slug); fremd oder unbekannt: `not_found`. */
+  /** Project (ID or slug); foreign or unknown: `not_found`. */
   project: string;
-  /** Erlaubte Projekte eines Tokens bzw. die Reichweite (wie `InboxFilter`); nicht Teil der API. */
+  /** Allowed projects of a token or the reach (like `InboxFilter`); not part of the API. */
   projectIds?: readonly string[];
-  /** Projekte, in denen der Benutzer handeln darf (wie `InboxFilter`): nur dort wartet `candidates`. */
+  /** Projects in which the user may act (like `InboxFilter`): only there does `candidates` wait. */
   actionableProjectIds?: readonly string[];
-  /** Nur dieser Zustand; die Zähler bleiben die aller Zustände. */
+  /** Only this state; the counters stay those of all states. */
   state?: CastState;
-  /** Nur dieser Typ; gilt auch für die Zähler. */
+  /** Only this type; applies to the counters too. */
   type?: AssetType;
-  /** Aus `nextCursor` der vorigen Seite; die übrigen Angaben wiederholen die erste Seite. */
+  /** From `nextCursor` of the previous page; the other values repeat the first page. */
   cursor?: string;
-  /** Einträge je Seite, Standard `CAST_PAGE_SIZE`, höchstens `CAST_MAX_PAGE_SIZE`. */
+  /** Entries per page, default `CAST_PAGE_SIZE`, at most `CAST_MAX_PAGE_SIZE`. */
   limit?: number;
 };
 
-/** Die Besetzungszahlen eines sichtbaren aktiven Projekts, für den Start und die Seitenleiste (`castCounts`). */
+/** The cast counts of a visible active project, for the start page and the sidebar (`castCounts`). */
 export type CastCount = {
   projectId: string;
   projectSlug: string;
-  /** Einträge je Zustand, alle sechs: dieselben wie `Cast.counts` des Projekts ohne `type` und `state`. */
+  /** Entries per state, all six: the same as the project's `Cast.counts` without `type` and `state`. */
   counts: Record<CastState, number>;
-  /** `projects.usage_synced_at`: letzter `kiste sync`, `null`, solange nie gemeldet wurde (wie `Cast.syncedAt`). */
+  /** `projects.usage_synced_at`: last `kiste sync`, `null` as long as nothing was ever reported (like `Cast.syncedAt`). */
   syncedAt: Date | null;
 };
 
-// ---------------------------------------------------------------- Zustände ohne Inhalt
+// ---------------------------------------------------------------- States without content
 
-/** Was die Seite über „im Spiel“ eines Assets braucht; Zeiten in Millisekunden. */
+/** What the page needs to know about an asset's "in game"; times in milliseconds. */
 type UsageFacts = {
   state: UsageState;
-  /** Offene Zeilen aller Verbraucher: erst die, deren Version nicht die aktuelle ist, dann nach Verbraucher und Pfad. */
+  /** Open rows of all consumers: first those whose version is not the current one, then by consumer and path. */
   open: { versionId: string; number: number; path: string; consumer: string }[];
-  /** Die gezeigte Zeile: bei `in_game` die erste von `open`, bei `left_game` die zuletzt geschlossene. */
+  /** The row shown: for `in_game` the first of `open`, for `left_game` the most recently closed one. */
   shown: { number: number; path: string; consumer: string } | null;
   until: number | null;
-  /** Spätester erster Einsatz einer Version im Spiel; `null` ohne Version im Spiel. */
+  /** Latest first use of a version in game; `null` without a version in game. */
   firstUsed: number | null;
-  /** „Bisher“ aus `usage`, `null` ohne. */
+  /** "Previously" from `usage`, `null` without. */
   compare: number | null;
 };
 
-/** Ein Eintrag ohne Inhalt; Zeiten in Millisekunden. */
+/** An entry without content; times in milliseconds. */
 type Row = {
   assetId: string;
   projectId: string;
   kind: AssetKind;
   state: CastState;
   reasons: Set<InboxReason>;
-  /** Asset bzw. Set des Eingangs, das den Zustand `waiting` verursacht; sonst `null`. */
+  /** Asset or set of the inbox that causes the `waiting` state; otherwise `null`. */
   waitingSource: string | null;
   changedAt: number;
   usage: UsageFacts | null;
@@ -198,7 +198,7 @@ const NEVER: UsageFacts = {
   compare: null,
 };
 
-/** Die Zeilen in `usage` der Assets in `assetFilter` zu `UsageFacts` je Asset; `currentOf` nennt die aktuelle Version. */
+/** The `usage` rows of the assets in `assetFilter` as `UsageFacts` per asset; `currentOf` names the current version. */
 function usageFacts(
   db: Conn,
   assetFilter: SQL,
@@ -223,7 +223,7 @@ function usageFacts(
   const byAsset = new Map<string, typeof rows>();
   for (const r of rows) byAsset.set(r.assetId, [...(byAsset.get(r.assetId) ?? []), r]);
 
-  // Nach Verbraucher, dann Pfad (ADR 0026).
+  // By consumer, then path (ADR 0026).
   const byName = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
     a.consumer < b.consumer
       ? -1
@@ -237,7 +237,7 @@ function usageFacts(
   const result = new Map<string, UsageFacts>();
   for (const [assetId, list] of byAsset) {
     const current = currentOf(assetId);
-    // Wer zurückliegt, steht vorn (#379); sonst nach Verbraucher und Pfad.
+    // Whoever is behind comes first; otherwise by consumer and path.
     const behind = (r: (typeof rows)[number]) => (r.versionId === current ? 1 : 0);
     const open = list
       .filter((r) => r.until === null)
@@ -271,8 +271,8 @@ function usageFacts(
 }
 
 /**
- * Die Einträge der Projekte `projectIds` für `userId` ohne Inhalt, ungeordnet. `seenOf` nennt den letzten Durchgang je
- * Projekt (`null` ohne). `type` beschränkt auf diesen Typ.
+ * The entries of projects `projectIds` for `userId` without content, unordered. `seenOf` names the last pass per
+ * project (`null` without). `type` limits to this type.
  */
 function castRows(
   db: Conn,
@@ -304,7 +304,7 @@ function castRows(
     WHERE a.kind = 'asset' AND a.deleted_at IS NULL AND ${assetFilter} ${typeFilter}`);
   const baseById = new Map(base.map((b) => [b.assetId, b]));
 
-  // Beurteilt durch einen offenen Wurzelthread eines Menschen an der aktuellen Version (über `comments_open`).
+  // Judged by a human's open root thread on the current version (via `comments_open`).
   const threaded = new Set(
     db
       .all<{ assetId: string }>(sql`
@@ -318,9 +318,9 @@ function castRows(
       .map((r) => r.assetId),
   );
 
-  // Beurteilt durch eine ungebaute Wahl (ADR 0025, Nachtrag): Die Entscheidung `picked` eines Menschen zeigt auf einen
-  // Kandidaten ohne Version im Ziel und fiel nach dem Anlegen der aktuellen Version; der Agent ist dran (er baut ihn).
-  // Nur entschiedene Sets (Index `assets_set_outcome`), im Projekt ihres Ziels wie bei den Läufen.
+  // Judged by an unbuilt pick (ADR 0025, addendum): a human's `picked` decision points to a candidate without a version
+  // in the target and came after the current version was created; it is the agent's turn (it builds it). Only decided
+  // sets (index `assets_set_outcome`), in their target's project as with the runs.
   const pickedUnbuilt = new Set(
     db
       .all<{ assetId: string }>(sql`
@@ -340,14 +340,14 @@ function castRows(
 
   const usage = usageFacts(db, assetFilter, (id) => baseById.get(id)?.currentVersionId ?? null);
 
-  // „Wartet auf dich“: die Gründe der Sicht `me`; die eines Sets mit Ziel gehören dem Ziel.
+  // "Waiting for you": the reasons of view `me`; those of a set with a target belong to the target.
   const {
     assetFilter: meFilter,
     actionableFilter,
     inactionable,
   } = scopeOf(projectIds, actionableProjectIds);
   const groups = groupPoints(pointsOf(db, "me", userId, meFilter, actionableFilter, inactionable));
-  // Je wartendem Asset die Gründe und der Eintrag des Eingangs, der sie bringt (bei mehreren der jüngste).
+  // Per waiting asset the reasons and the inbox entry that brings them (with several, the latest).
   const waiting = new Map<
     string,
     { reasons: Set<InboxReason>; source: string; sourceChangedAt: number }
@@ -396,9 +396,9 @@ function castRows(
       continue;
     }
     const info = otherInfo.get(group.assetId);
-    if (info?.kind !== "candidate_set") continue; // ein Asset eines anderen Typs
+    if (info?.kind !== "candidate_set") continue; // an asset of another type
     if (info.targetId !== null) {
-      // Ein Ziel in einem anderen Projekt bleibt verborgen (wie `listAssetRuns`).
+      // A target in another project stays hidden (like `listAssetRuns`).
       if (baseById.get(info.targetId)?.projectId === info.projectId) {
         addWaiting(info.targetId, group.reasons, group.assetId, group.changedAt);
       }
@@ -427,7 +427,7 @@ function castRows(
       threaded.has(b.assetId) ||
       pickedUnbuilt.has(b.assetId);
     const seen = seenOf(b.projectId);
-    // Ohne Version gibt es nichts zu beurteilen: nie `new` (ADR 0025, Nachtrag).
+    // Without a version there is nothing to judge: never `new` (ADR 0025, addendum).
     const state: CastState = waits
       ? "waiting"
       : b.currentVersionId !== null && !judged && (seen === null || changedAt > seen)
@@ -450,9 +450,9 @@ function castRows(
   return [...rows, ...setRows];
 }
 
-// ---------------------------------------------------------------- Sortierung und Cursor
+// ---------------------------------------------------------------- Sorting and cursor
 
-/** Sortierschlüssel: Rang des Zustands, in `new` im Spiel zuerst (0), jüngste Änderung, größere ID zuerst. */
+/** Sort key: rank of the state, in `new` in-game first (0), latest change, larger ID first. */
 type Key = { rank: number; group: number; changedAt: number; assetId: string };
 
 const keyOf = (row: Row): Key => ({
@@ -486,16 +486,16 @@ function decodeCursor(cursor: string): Key {
       }
     }
   } catch {
-    // unten: ungültig
+    // below: invalid
   }
-  throw new DomainError("invalid", "Ungültiger Cursor");
+  throw new DomainError("invalid", "Invalid cursor");
 }
 
-// ---------------------------------------------------------------- Inhalte einer Seite
+// ---------------------------------------------------------------- Content of a page
 
 const pickCandidate = alias(candidates, "pick_candidate");
 
-/** Läufe je Asset der Seite: ihre Zahl und der Lauf der aktuellen Version; je eine Abfrage für alle. */
+/** Runs per asset of the page: their number and the run of the current version; one query each for all. */
 function runsOf(
   db: Conn,
   page: { assetId: string; projectId: string; currentVersionId: string | null }[],
@@ -556,7 +556,7 @@ function runsOf(
   return result;
 }
 
-/** Die größte vorhandene Versionsnummer unter der aktuellen, je Asset; eine Abfrage. */
+/** The highest existing version number below the current one, per asset; one query. */
 function previousVersions(db: Conn, assetIds: string[]): Map<string, number> {
   if (assetIds.length === 0) return new Map();
   const rows = db.all<{ assetId: string; number: number }>(sql`
@@ -585,7 +585,7 @@ const toUsage = (facts: UsageFacts | null): CastUsage => {
   };
 };
 
-/** Assets, Vorschauen, Benutzer, Läufe und „Bisher“ einer Seite: je eine Abfrage. */
+/** Assets, previews, users, runs and "Previously" of a page: one query each. */
 function withContent(db: Conn, page: Row[]): CastEntry[] {
   if (page.length === 0) return [];
   const info = new Map(
@@ -617,7 +617,7 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
       .all()
       .map((a) => [a.id, a]),
   );
-  // Die Einträge des Eingangs, die ein Warten verursachen, sind oft Sets außerhalb der Seite.
+  // The inbox entries that cause a wait are often sets outside the page.
   const sourceIds = [
     ...new Set(page.map((r) => r.waitingSource).filter((id): id is string => id !== null)),
   ];
@@ -654,7 +654,7 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
 
   return page.map((row): CastEntry => {
     const asset = info.get(row.assetId);
-    if (!asset) throw new Error(`Asset ${row.assetId} verschwand während des Abrufs`);
+    if (!asset) throw new Error(`Asset ${row.assetId} disappeared during the query`);
     const isSet = row.kind === "candidate_set";
     const run = runs.get(row.assetId);
     return {
@@ -679,7 +679,7 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
       compareVersion: isSet ? null : (row.usage?.compare ?? previous.get(row.assetId) ?? null),
       runs: run?.runs ?? 0,
       currentRun: run?.current ?? null,
-      // Eine leere Beschreibung des Laufs verdeckt die Notiz der Version nicht.
+      // An empty run description does not hide the version's note.
       note: isSet ? asset.description : run?.current?.note || asset.note || "",
       deletionSuggested: asset.deletionSuggestedAt !== null,
       neededFor: asset.neededFor,
@@ -687,9 +687,9 @@ function withContent(db: Conn, page: Row[]): CastEntry[] {
   });
 }
 
-// ---------------------------------------------------------------- Öffentlich
+// ---------------------------------------------------------------- Public
 
-/** Letzter Durchgang von `userId` je Projekt, in Millisekunden. */
+/** Last pass of `userId` per project, in milliseconds. */
 function seenMap(db: Conn, userId: string): Map<string, number> {
   return new Map(
     db
@@ -705,13 +705,13 @@ const emptyCounts = (): Record<CastState, number> =>
   Object.fromEntries(CAST_STATES.map((s) => [s, 0])) as Record<CastState, number>;
 
 /**
- * Die Besetzung des Projekts `filter.project` für `filter.userId` (ADR 0025): ohne `state` nach dem Rang des Zustands,
- * innerhalb eines Zustands jüngste Änderung zuerst (in `new` Assets im Spiel vor den übrigen; bei gleicher Zeit die
- * größere ID), geblättert über Einträge. Archivierte Assets, Assets im Papierkorb und Assets archivierter Projekte fehlen.
+ * The cast of project `filter.project` for `filter.userId` (ADR 0025): without `state` by the rank of the state, within
+ * a state latest change first (in `new` assets in game before the others; at the same time the larger ID), paged by
+ * entries. Archived assets, assets in the trash and assets of archived projects are missing.
  */
 export function cast(db: Conn, filter: CastFilter): Cast {
-  // 1 ms vor der Abfrage: Gesehen ist, was sich bis `asOf` geändert hat (`changedAt > seen` ist neu); eine Version aus
-  // derselben Millisekunde, die nach der Abfrage entstand, bleibt so neu.
+  // 1 ms before the query: seen is what changed up to `asOf` (`changedAt > seen` is new); a version from the same
+  // millisecond that was created after the query thus stays new.
   const asOf = new Date(Date.now() - 1);
   const limit = Math.min(Math.max(filter.limit ?? CAST_PAGE_SIZE, 1), CAST_MAX_PAGE_SIZE);
   const cursor = filter.cursor === undefined ? undefined : decodeCursor(filter.cursor);
@@ -754,12 +754,12 @@ export function cast(db: Conn, filter: CastFilter): Cast {
   };
 }
 
-/** Zustände, die sich auf der Projektseite auf einmal aufräumen lassen (ADR 0027). */
+/** States that can be cleaned up at once on the project page (ADR 0027). */
 export const CAST_TRASH_STATES = ["left_game", "never"] as const;
 
 /**
- * Legt alles in den Papierkorb, was die Besetzung von `userId` im Zustand `state` (und Typ `type`) gerade zeigt, in einer
- * Transaktion, mit den Läufen jedes Assets (`trashAsset`, ADR 0027). Ohne Abgleich ist alles „Bestand“: `not_synced`.
+ * Moves everything the cast of `userId` currently shows in state `state` (and type `type`) to the trash, in one
+ * transaction, with the runs of each asset (`trashAsset`, ADR 0027). Without a sync everything is "Inventory": `not_synced`.
  */
 export function trashCast(
   db: Conn,
@@ -774,11 +774,11 @@ export function trashCast(
     if (!project.usageSyncedAt) {
       throw new DomainError(
         "conflict",
-        "Das Projekt hat nie mit dem Spiel abgeglichen (`kiste sync`); ohne Abgleich ist nichts „nie im Spiel“",
+        'The project has never synced with the game (`kiste sync`); without a sync nothing is "never in the game"',
         "not_synced",
       );
     }
-    // `waiting` und `new` hängen am Betrachter; die Zustände hier nicht, aber ein Asset bekommt nur einen.
+    // `waiting` and `new` depend on the viewer; the states here do not, but an asset gets only one.
     const seenAt =
       tx
         .select({ seenAt: projectSeen.seenAt })
@@ -801,10 +801,10 @@ export function trashCast(
 }
 
 /**
- * Die Zahl der Assets je Zustand der Besetzung für `userId` in jedem sichtbaren aktiven Projekt (`counts`: dieselbe
- * Rechnung wie `cast(…).counts` ohne `type`) und der letzte Abgleich mit dem Spiel (`syncedAt`), nach Projektname. Alle
- * Projekte in einer Rechnung (`castRows` mit allen Projekt-IDs), nicht eine je Projekt: Der Start fragt alle auf einmal.
- * `projectIds` ist die Reichweite (undefiniert: alle), `actionableProjectIds` wie bei `cast`.
+ * The number of assets per cast state for `userId` in every visible active project (`counts`: the same computation as
+ * `cast(…).counts` without `type`) and the last sync with the game (`syncedAt`), by project name. All projects in one
+ * computation (`castRows` with all project IDs), not one per project: the start page asks for all at once.
+ * `projectIds` is the reach (undefined: all), `actionableProjectIds` as with `cast`.
  */
 export function castCounts(
   db: Conn,
@@ -838,9 +838,9 @@ export function castCounts(
 }
 
 /**
- * Setzt den letzten Durchgang von `userId` im Projekt `project` (ID oder Slug) auf `max(bisher, min(until, jetzt))`:
- * nie rückwärts, nie in die Zukunft. Liefert den gespeicherten Wert. Rechte prüft die Route (ADR 0025: nur Session, Rolle
- * ab Betrachter).
+ * Sets the last pass of `userId` in project `project` (ID or slug) to `max(previous, min(until, now))`: never backwards,
+ * never into the future. Returns the stored value. The route checks rights (ADR 0025: session only, role viewer and
+ * up).
  */
 export function setProjectSeen(db: Conn, userId: string, project: string, until: Date): Date {
   return db.transaction((tx) => {
@@ -858,7 +858,7 @@ export function setProjectSeen(db: Conn, userId: string, project: string, until:
       .from(projectSeen)
       .where(and(eq(projectSeen.userId, userId), eq(projectSeen.projectId, projectId)))
       .get();
-    if (!stored) throw new Error("project_seen verschwand während des Schreibens");
+    if (!stored) throw new Error("project_seen disappeared while writing");
     return stored.seenAt;
   });
 }

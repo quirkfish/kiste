@@ -1,4 +1,4 @@
-// Bausteine, die sich die Viewer teilen. Eigene Datei, damit kein Viewer-Chunk einen anderen nachzieht.
+// Building blocks shared by the viewers. A separate file so that no viewer chunk pulls in another.
 
 import { type ComponentProps, type RefObject, useLayoutEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,58 +8,57 @@ import { WIDE } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 /**
- * Kennzeichen des Elements, das die Höhe der Bühne trägt (in `STAGE_SIZE`, `MODEL_STAGE_SIZE`, `STAGE_MAX_SIZE`); ohne
- * eigene Regel. `useStageFit` findet daran, was von der gemessenen Fläche auf die Bühne entfällt.
+ * Marker for the element that carries the stage height (in `STAGE_SIZE`, `MODEL_STAGE_SIZE`, `STAGE_MAX_SIZE`); has no
+ * rule of its own. `useStageFit` uses it to find what part of the measured area goes to the stage.
  */
 export const STAGE_FIT = "stage-fit";
 /**
- * Größe des Rahmens: hoch genug zum Betrachten, aber nie höher als der Bildschirm. Eine Seite, die am Rechner neben der
- * Bühne mehr in ein Fenster bringen muss (Durchgang, Asset-Seite, Set-Seite), speist `--stage-height` aus dem Layout
+ * Size of the frame: tall enough to view, but never taller than the screen. A page that has to fit more next to the
+ * stage into one window on desktop (pass, asset page, set page) feeds `--stage-height` from the layout
  * (`useStageFit`).
  */
 export const STAGE_SIZE = `${STAGE_FIT} h-[var(--stage-height,min(70dvh,48rem))] min-h-72 lg:min-h-40`;
 /**
- * Größe der 3D-Bühne. Ab `md` wie `STAGE_SIZE`; darunter niedriger: Auf dem Handy füllt die Bühne die ganze Breite, und ein
- * Finger auf ihr dreht das Modell (in alle Richtungen) statt die Seite zu scrollen. Damit sich die Seite noch scrollen lässt,
- * muss neben der Bühne Platz bleiben, also oberhalb und unterhalb. 40 % der Höhe (bei 375 × 812: 325 px; die Kopfzeile
- * nimmt 56 px, der Rest von rund 430 px bleibt für Werkzeugleiste und die Panels darunter) lässt mehr als die Hälfte des
- * Bildschirms zum Wischen frei und ist hoch genug, um das Modell zu beurteilen; bei 70 % blieben knapp 190 px. Die
- * Untergrenze (16 rem) hält die Bühne in einem niedrigen Fenster bedienbar, die Obergrenze (24 rem) begrenzt sie in einem
- * hohen, aber noch schmalen.
+ * Size of the 3D stage. From `md` like `STAGE_SIZE`; below that lower: on phones the stage fills the full width, and a
+ * finger on it rotates the model (in every direction) instead of scrolling the page. For the page to remain scrollable,
+ * there must be room next to the stage, i.e. above and below. 40 % of the height (at 375 × 812: 325 px; the header takes
+ * 56 px, the remaining ~430 px are for the toolbar and the panels below) leaves more than half the screen free for
+ * swiping and is tall enough to judge the model; at 70 % barely 190 px would remain. The lower bound (16 rem) keeps the
+ * stage usable in a low window, the upper bound (24 rem) limits it in a tall but still narrow one.
  */
 export const MODEL_STAGE_SIZE = `${STAGE_FIT} h-[min(40dvh,24rem)] min-h-64 md:h-[var(--stage-height,min(70dvh,48rem))] md:min-h-72 lg:min-h-40`;
 /**
- * Am Handy (unter `lg`) hat die Bühne die Form des Inhalts statt der festen Höhe von `STAGE_SIZE`: Ein Bild im Verhältnis
- * 4:3 oder ein Hochkant-Video steht nicht in einer viel höheren bzw. flacheren Bühne zwischen leeren Streifen. Das
- * Verhältnis kommt als `--stage-ratio` (`"<Breite> / <Höhe>"`, CSSOM) vom Aufrufer; die Höhe bleibt begrenzt.
+ * On phones (below `lg`) the stage takes the shape of the content instead of the fixed height of `STAGE_SIZE`: a 4:3
+ * image or a portrait video does not sit in a much taller or flatter stage between empty bands. The ratio comes from
+ * the caller as `--stage-ratio` (`"<width> / <height>"`, CSSOM); the height stays bounded.
  */
 export const STAGE_HUG =
   "max-lg:aspect-(--stage-ratio) max-lg:h-auto max-lg:max-h-[min(70dvh,48rem)] max-lg:min-h-40";
-/** Wie `STAGE_SIZE`, aber nur als Obergrenze: für Inhalt, der so hoch ist, wie er ist (Text), und dann scrollt. */
+/** Like `STAGE_SIZE`, but only as an upper bound: for content that is as tall as it is (text) and then scrolls. */
 export const STAGE_MAX_SIZE = `${STAGE_FIT} max-h-[var(--stage-height,min(70dvh,48rem))]`;
 
 /**
- * Klassen der Fläche für `useStageFit` am Rechner: Braucht der Viewer mehr als die Fläche (die Bühne steht auf ihrer
- * Mindesthöhe, oder er zeigt ein Formular wie das Raster eines Sprite-Sheets), scrollt die Fläche, statt unter Leisten und
- * Tasten zu laufen. Der Rand von 4 px (mit gleichem negativem Außenrand) hält Fokusringe am Rand sichtbar.
+ * Classes of the area for `useStageFit` on desktop: if the viewer needs more than the area (the stage is at its minimum
+ * height, or it shows a form such as the sprite sheet grid), the area scrolls instead of running under bars and
+ * buttons. The 4 px padding (with an equal negative margin) keeps focus rings at the edge visible.
  */
 export const STAGE_SLOT = "lg:-m-1 lg:overflow-y-auto lg:p-1";
 
 /**
- * Die Höhe, die die Bühne bei einer gemessenen Fläche bekommt: die Fläche abzüglich dessen, was der Inhalt außer der Bühne
- * braucht (Werkzeugleiste, Knöpfe des Videos, Versionsleiste). `content` ist die Höhe des Inhalts, `stage` die der Bühne
- * darin; ihre Differenz hängt nicht von der Höhe der Bühne ab, deshalb schwingt die Rechnung nicht.
+ * The height the stage gets for a measured area: the area minus what the content needs besides the stage (toolbar,
+ * video controls, version strip). `content` is the height of the content, `stage` that of the stage within it; their
+ * difference does not depend on the stage height, so the calculation does not oscillate.
  */
 export const fitStageHeight = (slot: number, content: number, stage: number) =>
   Math.max(0, Math.floor(slot - (content - stage)));
 
 /**
- * Speist `--stage-height` am Rechner (ab `lg`) aus dem Layout statt aus festen Abzügen (#419): `slot` ist eine Fläche,
- * deren Höhe allein das Layout bestimmt (in einer Spalte in Fensterhöhe der Rest neben Kopf, Leisten und Tasten, mit
- * `h-0 basis-0 grow` und einer Mindesthöhe, nie aus dem Inhalt; `STAGE_SLOT`), `content` der Inhalt darin in seiner
- * natürlichen Höhe. Die Bühne (das Element mit `STAGE_FIT`) bekommt, was neben dem Übrigen im Inhalt bleibt. Gemessen,
- * wenn sich die Fläche ändert und wenn der Viewer seine Bühne tauscht (er lädt nach); ohne Bühne und am Handy bleibt die
- * Vorgabe von `STAGE_SIZE`.
+ * Feeds `--stage-height` on desktop (from `lg`) from the layout instead of fixed offsets: `slot` is an area whose height
+ * is determined by the layout alone (in a window-height column, what remains next to header, bars and buttons, with
+ * `h-0 basis-0 grow` and a minimum height, never from the content; `STAGE_SLOT`), `content` is the content inside it
+ * at its natural height. The stage (the element with `STAGE_FIT`) gets what remains next to the rest of the content.
+ * Measured when the area changes and when the viewer swaps its stage (it loads lazily); without a stage and on phones
+ * the default of `STAGE_SIZE` applies.
  */
 export function useStageFit(
   slot: RefObject<HTMLElement | null>,
@@ -70,11 +69,11 @@ export function useStageFit(
     const outer = slot.current;
     const inner = content.current;
     if (!outer || !inner || !active) return;
-    // Was zuletzt gemessen wurde: Bühne, Höhe der Fläche und Höhe von allem außer der Bühne.
+    // What was measured last: stage, height of the area and height of everything except the stage.
     let last: { stage: Element; slot: number; chrome: number } | undefined;
     const fit = () => {
       const stage = inner.querySelector(`.${STAGE_FIT}`);
-      // Unter `lg` wechselt die Fläche ihre Klassen und damit ihre Größe: Das meldet der `ResizeObserver`.
+      // Below `lg` the area switches its classes and with them its size: the `ResizeObserver` reports that.
       if (!stage || !(window.matchMedia?.(WIDE).matches ?? true)) {
         outer.style.removeProperty("--stage-height");
         last = undefined;
@@ -86,10 +85,9 @@ export function useStageFit(
       const contentHeight = inner.getBoundingClientRect().height;
       const stageHeight = stage.getBoundingClientRect().height;
       const chrome = contentHeight - stageHeight;
-      // Wächst nur das Übrige an einer Bühne, die schon steht (ein Hinweis beim Punktsetzen, das Formular des
-      // Sprite-Rasters), bleibt die Bühne, wie sie ist, und die Fläche scrollt: Das Bild springt nicht unter der Hand.
-      // Neu gerechnet wird bei einer neuen Bühne (der Viewer hat geladen), einer anderen Höhe der Fläche und wenn das
-      // Übrige schrumpft.
+      // If only the rest grows around a stage that is already in place (a hint while placing a pin, the sprite grid
+      // form), the stage stays as it is and the area scrolls: the image does not jump under the pointer.
+      // Recalculate for a new stage (the viewer has loaded), a different area height and when the rest shrinks.
       if (
         last &&
         last.stage === stage &&
@@ -120,12 +118,11 @@ export function useStageFit(
 }
 
 /**
- * Knopf der Werkzeugleiste; `label` ist Name und Tooltip, `hint` die Taste dazu. Mit `pressed` ist er ein
- * Schalter: Der Zustand steht in `aria-pressed` und zeigt sich als ausgefüllter Knopf. Mit `atLimit` hat er
- * nichts mehr zu tun (der Zoom ist am Anschlag), bleibt aber im Fokus: `aria-disabled` statt `disabled`, das
- * den Fokus verlöre, sobald der Knopf selbst die Grenze erreicht. Er sieht gesperrt aus und tut bei Klick,
- * Enter und Leertaste nichts; Screenreader sagen „nicht verfügbar“. Beim Drücken rückt er nicht um ein Pixel
- * nach unten wie ein wirksamer Knopf (`!`, denn der Basis-Knopf setzt es mit höherer Spezifität).
+ * Toolbar button; `label` is name and tooltip, `hint` the matching key. With `pressed` it is a toggle: the state is in
+ * `aria-pressed` and shows as a filled button. With `atLimit` it has nothing left to do (zoom is at its limit) but keeps
+ * focus: `aria-disabled` instead of `disabled`, which would lose focus as soon as the button itself reaches the limit.
+ * It looks disabled and does nothing on click, Enter and Space; screen readers say "unavailable". When pressed it does
+ * not shift down by a pixel like an active button (`!`, because the base button sets it with higher specificity).
  */
 export function ToolButton({
   label,
@@ -156,9 +153,9 @@ export function ToolButton({
 }
 
 /**
- * Platzhalter einer Bühne, solange ihr Viewer oder dessen Daten laden: schon die dunkle Bühne in der Größe, die sie
- * danach hat (`size`, etwa `STAGE_SIZE`), mit einem gedämpften Puls darin. So blitzt im hellen Theme keine helle Fläche
- * auf, und die Seite springt nicht.
+ * Placeholder for a stage while its viewer or its data load: already the dark stage at the size it will have
+ * (`size`, e.g. `STAGE_SIZE`), with a muted pulse inside. That way no light area flashes in the light theme, and the
+ * page does not jump.
  */
 export function StageSkeleton({ size }: { size: string }) {
   return (

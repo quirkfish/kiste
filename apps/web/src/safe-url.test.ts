@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { pageAnchor, safeUrl } from "@/lib/safe-url";
 
-test("erlaubt absolute http-, https- und mailto-Adressen", () => {
+test("allows absolute http, https and mailto addresses", () => {
   for (const url of [
     "http://example.com",
     "https://example.com/a?b=1#c",
@@ -12,7 +12,7 @@ test("erlaubt absolute http-, https- und mailto-Adressen", () => {
   }
 });
 
-test("lehnt Skript-Schemata ab, auch getarnt mit Groß-/Kleinschreibung, Leerraum und Tabs", () => {
+test("rejects script schemes, also disguised with mixed case, whitespace and tabs", () => {
   for (const url of [
     "javascript:alert(1)",
     "JaVaScRiPt:alert(1)",
@@ -32,7 +32,7 @@ test("lehnt Skript-Schemata ab, auch getarnt mit Groß-/Kleinschreibung, Leerrau
   }
 });
 
-test("lehnt relative, protokollrelative und leere Adressen ab: Sie führen in der App nirgends hin", () => {
+test("rejects relative, protocol-relative and empty addresses: they lead nowhere in the app", () => {
   for (const url of [
     "",
     "/etc/passwd",
@@ -46,10 +46,10 @@ test("lehnt relative, protokollrelative und leere Adressen ab: Sie führen in de
   }
 });
 
-test("pageAnchor: In-Page-Links (#…) führen nur in dasselbe Dokument; alles andere ist keiner", () => {
+test("pageAnchor: in-page links (#…) only lead within the same document; anything else is none", () => {
   expect(pageAnchor("#setup")).toBe("setup");
   expect(pageAnchor("#user-content-fn-1")).toBe("user-content-fn-1");
-  // URL-kodierte Kennungen (Umlaute) kommen dekodiert an; Unsinn bleibt, wie er ist.
+  // URL-encoded ids (here with German umlauts, as Unicode test data) arrive decoded; nonsense stays as it is.
   expect(pageAnchor("#gr%C3%B6%C3%9Fe")).toBe("größe");
   expect(pageAnchor("#50%")).toBe("50%");
   for (const url of [
@@ -63,6 +63,6 @@ test("pageAnchor: In-Page-Links (#…) führen nur in dasselbe Dokument; alles a
   ]) {
     expect(pageAnchor(url), JSON.stringify(url)).toBeUndefined();
   }
-  // `safeUrl` bleibt streng: Ein Anker ist kein erlaubter Link, nur ein Sprung im Dokument.
+  // `safeUrl` stays strict: an anchor is not an allowed link, only a jump within the document.
   expect(safeUrl("#setup")).toBeUndefined();
 });

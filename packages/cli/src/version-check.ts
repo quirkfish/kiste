@@ -6,10 +6,10 @@ import { CLI_VERSION } from "./version.ts";
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /**
- * `kiste --version`: die Version der CLI und, wenn ein Server bekannt ist, der Vergleich mit seiner (`GET /health`,
- * ohne Anmeldung). Der Vergleich lässt den Befehl nie scheitern: Ist der Server nicht erreichbar oder die
- * gespeicherte Anmeldung kaputt, gibt es nur eine Warnung (außer bei einem ungültigen `--server`, einem Aufruffehler).
- * Die Warnungen stehen mit `--json` im Ergebnis (`warnings`), sonst auf stderr.
+ * `kiste --version`: the CLI version and, if a server is known, the comparison with the server's (`GET /health`,
+ * without login). The comparison never makes the command fail: if the server is unreachable or the saved login is
+ * broken, there is only a warning (except for an invalid `--server`, which is a usage error). With `--json` the
+ * warnings are in the result (`warnings`), otherwise on stderr.
  */
 export async function showVersion(ctx: Context): Promise<void> {
   const warnings: string[] = [];

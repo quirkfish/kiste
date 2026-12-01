@@ -1,7 +1,7 @@
-// Ausrichtung und Einheit eines OBJ/STL (`metadata.model`, #286) im 3D-Viewer: Hinweis, wenn sie fehlen, und Nachtragen.
-// Wie `SpriteEditProvider` ein Kontext: Die Detailseite und die Einzelansicht eines Kandidaten stellen ihn, der lazy
-// geladene 3D-Viewer liest ihn. Ohne Provider (Gastseite, Vergleich, Vorschau) gibt es kein Nachtragen; die
-// gespeicherte Angabe gilt trotzdem.
+// Orientation and unit of an OBJ/STL (`metadata.model`) in the 3D viewer: a hint when they are missing, and setting
+// them. A context, like `SpriteEditProvider`: the detail page and a candidate's single view provide it, the lazily
+// loaded 3D viewer reads it. Without a provider (guest page, comparison, preview) they cannot be set; a stored value
+// still applies.
 import type { Asset, Version } from "@kiste/api";
 import { unwrap } from "@kiste/api";
 import { MODEL_UNITS, MODEL_UP_AXES, type ModelOrientation } from "@kiste/core/model-orientation";
@@ -16,20 +16,20 @@ import { Button } from "@/components/ui/button";
 import { useCan } from "@/lib/can";
 
 export type OrientationEditing = {
-  /** Darf speichern (Rolle Bearbeiter); ohne lässt sich eine Angabe nur ausprobieren. */
+  /** May save (editor role); without it a value can only be tried out. */
   canSave: boolean;
-  /** Setzt Ausrichtung und Einheit der gezeigten Version bzw. des gezeigten Kandidaten. */
+  /** Sets orientation and unit of the shown version or candidate. */
   save: (orientation: Required<ModelOrientation>) => Promise<Version>;
 };
 
 const Editing = createContext<OrientationEditing | null>(null);
 
-/** Was der Viewer nachtragen darf; `null` ohne Provider. */
+/** What the viewer may set; `null` without a provider. */
 export const useOrientationEdit = () => use(Editing);
 
 /**
- * Stellt das Nachtragen für die gezeigte Version (`shown`) bereit. Gespeichert wird über `PATCH /assets/{id}/versions/{n}`
- * mit `model` (die übrigen Metadaten bleiben); die Antwort landet sofort in den Caches.
+ * Provides setting orientation and unit for the shown version (`shown`). Saved via `PATCH /assets/{id}/versions/{n}`
+ * with `model` (the other metadata stays); the response goes into the caches immediately.
  */
 export function OrientationEditProvider({
   asset,
@@ -61,8 +61,8 @@ export function OrientationEditProvider({
 }
 
 /**
- * „Ausrichtung und Einheit“: Oben-Achse und Einheit wählen; das Modell darüber dreht und skaliert sich sofort mit
- * (`onDraft`). Speichern schreibt `metadata.model` (Rolle Bearbeiter); ohne Recht lässt es sich nur ausprobieren.
+ * "Orientation and unit": choose up axis and unit; the model above rotates and scales along immediately (`onDraft`).
+ * Saving writes `metadata.model` (editor role); without the right it can only be tried out.
  */
 export function OrientationForm({
   draft,
@@ -72,7 +72,7 @@ export function OrientationForm({
 }: {
   draft: Required<ModelOrientation>;
   onDraft: (draft: Required<ModelOrientation>) => void;
-  /** Nach dem Speichern: die gespeicherte Angabe. */
+  /** After saving: the stored value. */
   onDone: (saved: Required<ModelOrientation>) => void;
   onCancel: () => void;
 }) {

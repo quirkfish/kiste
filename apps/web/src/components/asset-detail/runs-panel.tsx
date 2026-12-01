@@ -8,8 +8,8 @@ import { RawBadge } from "@/components/sets/raw-badge";
 import { SetPick } from "@/components/sets/set-pick";
 
 /**
- * Wahl und Favorit eines Laufs wie in Listen (`SetPick`, nach einer Entscheidung mit einem abweichenden Favoriten). Ohne
- * Wahl „Noch keine Wahl“, nach „Keiner passt“ ohne Wahl „Entschieden: keiner passt“.
+ * Pick and favourite of a run as in lists (`SetPick`, after a decision with a different favourite). Without a pick "No
+ * pick yet", after "None fits" without a pick "Decided: none fits".
  */
 function RunChoice({ run }: { run: AssetRun }) {
   const { t } = useTranslation();
@@ -24,9 +24,9 @@ function RunChoice({ run }: { run: AssetRun }) {
 }
 
 /**
- * Ein Lauf: der Name als Link auf die Seite des Sets (dort „Nehmen“, also zwei Klicks zum Umentscheiden), die Zahl der
- * Kandidaten, Wahl und Favorit und bei einem Rohmaterial-Set die Marke. Der Lauf der aktuellen Version liest sich
- * „Aus Set _Name_ · 3 weitere Kandidaten“; ohne weitere Kandidaten entfällt die Zahl.
+ * A run: the name as a link to the set's page (with "Take" there, so two clicks to change the decision), the number of
+ * candidates, pick and favourite, and for a raw set the badge. The run of the current version reads "From set _name_ ·
+ * 3 more candidates"; without further candidates the number is omitted.
  */
 export function RunItem({ run }: { run: AssetRun }) {
   const { t } = useTranslation();
@@ -62,10 +62,10 @@ export function RunItem({ run }: { run: AssetRun }) {
 }
 
 /**
- * Die Läufe des Assets (ADR 0021, „Das Asset zeigt seine Läufe“): die aktiven Sets im selben Projekt mit Kandidaten, deren
- * Ziel es ist. Der Lauf, aus dessen Wahl die aktuelle Version stammt, steht zuerst, die übrigen neueste zuerst (so liefert
- * sie der Server). Während des Ladens, bei einem Fehler und ohne Läufe entfällt der Bereich: Er ist ein Weg zurück zum
- * Set, keine Auskunft, auf die man wartet.
+ * The asset's runs (ADR 0021, "The asset shows its runs"): the active sets in the same project with candidates that
+ * target it. The run whose pick produced the current version comes first, the others newest first (as the server
+ * returns them). While loading, on an error and without runs the section is omitted: it is a way back to the set, not
+ * information anyone waits for.
  */
 export function RunsPanel({ asset }: { asset: Asset }) {
   const { t } = useTranslation();

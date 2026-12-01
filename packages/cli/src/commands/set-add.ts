@@ -23,13 +23,13 @@ import {
 } from "../uploads.ts";
 import type { Subcommand } from "./command.ts";
 
-/** Zeichen, die für den Zusatz `-<Stapel>` am Schlüssel des Laufs frei bleiben (Stapel 1 bis 99999). */
+/** Characters that stay free for the suffix `-<batch>` on the run's key (batches 1 to 99999). */
 const BATCH_SUFFIX = 6;
 
-/** Eine Rendition aus dem Feld `renditions` einer Zeile: Art und Pfad wie in der Zeile (relativ zum aktuellen Verzeichnis). */
+/** A rendition from a line's `renditions` field: kind and path as in the line (relative to the current directory). */
 type RenditionSpec = { kind: string; path: string };
 
-/** Herkunft, Metadaten und Renditions einer Datei aus einer Zeile der JSONL-Datei; `line` für Meldungen. */
+/** Provenance, metadata and renditions of a file from a line of the JSONL file; `line` for messages. */
 type ProvenanceLine = {
   line: number;
   file: string;
@@ -39,8 +39,8 @@ type ProvenanceLine = {
 };
 
 /**
- * Das Feld `metadata` einer Zeile: die freien Metadaten des Kandidaten (wie `push --meta`), ein JSON-Objekt, etwa das
- * Raster eines Sprite-Sheets (`{"spritesheet": {"columns": 8, "rows": 8}}`). Ob das Raster stimmt, prüft der Server.
+ * The `metadata` field of a line: the candidate's free metadata (like `push --meta`), a JSON object, e.g. the grid of a
+ * sprite sheet (`{"spritesheet": {"columns": 8, "rows": 8}}`). The server checks whether the grid is right.
  */
 function parseMetadataField(value: unknown, line: number): Record<string, unknown> | undefined {
   if (value === undefined) return undefined;
@@ -53,8 +53,8 @@ function parseMetadataField(value: unknown, line: number): Record<string, unknow
 }
 
 /**
- * Das Feld `renditions` einer Zeile: ein Objekt von Art zu Pfad (`{"preview-glb": "a.glb"}`), jede Art wie bei
- * `push --rendition`. Doppelte Arten gibt es nicht: In einem JSON-Objekt gilt jeder Schlüssel nur einmal.
+ * The `renditions` field of a line: an object from kind to path (`{"preview-glb": "a.glb"}`), each kind as in
+ * `push --rendition`. There are no duplicate kinds: in a JSON object every key counts only once.
  */
 function parseRenditionField(value: unknown, line: number): RenditionSpec[] {
   if (value === undefined) return [];
@@ -80,11 +80,11 @@ function parseRenditionField(value: unknown, line: number): RenditionSpec[] {
 }
 
 /**
- * Liest die Datei von `--provenance-from`: je Zeile ein JSON-Objekt, `file` ist der Pfad der Datei, `renditions` ihre
- * Renditions (`parseRenditionField`), `metadata` ihre freien Metadaten (`parseMetadataField`) und alles andere ihre
- * Herkunft (`{"file": "a.png", "seed": 7, "prompt": "…"}`).
- * Leere Zeilen zählen nicht. Die Meldungen von `JSON.parse` und des Dateisystems stehen nie in der Ausgabe, denn sie
- * zitieren Stücke der Eingabe.
+ * Reads the file of `--provenance-from`: one JSON object per line, `file` is the path of the file, `renditions` its
+ * renditions (`parseRenditionField`), `metadata` its free metadata (`parseMetadataField`) and everything else its
+ * provenance (`{"file": "a.png", "seed": 7, "prompt": "…"}`).
+ * Empty lines do not count. The messages of `JSON.parse` and of the file system never appear in the output, because
+ * they quote pieces of the input.
  */
 async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
   let text: string;
@@ -94,7 +94,7 @@ async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
     throw usageError(`--provenance-from: cannot read the file "${path}".`);
   }
   const entries: ProvenanceLine[] = [];
-  // Ein BOM am Anfang (Editoren unter Windows) gehört nicht zum JSON der ersten Zeile.
+  // A BOM at the start (editors on Windows) does not belong to the JSON of the first line.
   for (const [index, raw] of text
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
@@ -112,7 +112,7 @@ async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
         `--provenance-from: line ${line} must be a JSON object like {"file": "a.png", "seed": 7}.`,
       );
     }
-    // `renditions` und `metadata` gehören nicht zur Herkunft (früher landete ein so genannter Schlüssel dort).
+    // `renditions` and `metadata` do not belong to the provenance (a key named like that used to end up there).
     const { file, renditions, metadata, ...provenance } = parsed as Record<string, unknown>;
     if (typeof file !== "string" || file === "") {
       throw usageError(
@@ -131,9 +131,9 @@ async function readProvenanceFile(path: string): Promise<ProvenanceLine[]> {
 }
 
 /**
- * Ordnet die Zeilen den Dateien zu: Die Datei einer Zeile muss auf der Kommandozeile stehen (derselbe Pfad, relativ zum
- * aktuellen Verzeichnis, nicht zur JSONL-Datei), und jede höchstens einmal. Eine Datei ohne Zeile hat keine Herkunft;
- * die PNG-Metadaten liest der Server.
+ * Assigns the lines to the files: a line's file must be on the command line (the same path, relative to the current
+ * directory, not to the JSONL file), and each at most once. A file without a line has no provenance; the server reads
+ * the PNG metadata.
  */
 function lineByFile(
   entries: ProvenanceLine[],
@@ -160,12 +160,12 @@ function lineByFile(
   return result;
 }
 
-/** Eine Rendition, bereit zum Hochladen. */
+/** A rendition, ready for upload. */
 type RenditionFile = { kind: string; file: LocalFile };
 
 /**
- * Prüft die Dateien der Renditions, bevor etwas hochgeht: Jede muss eine nicht leere Datei sein (Pfad relativ zum
- * aktuellen Verzeichnis, wie `file`). Die Meldung nennt die Zeile.
+ * Checks the renditions' files before anything is uploaded: each must be a non-empty file (path relative to the current
+ * directory, like `file`). The message names the line.
  */
 async function renditionFiles(lines: Map<LocalFile, ProvenanceLine>) {
   const result = new Map<LocalFile, RenditionFile[]>();
@@ -217,7 +217,7 @@ export const setAdd: Subcommand = {
     "idempotency-key": { type: "string" },
   },
   async run(ctx, { values, positionals }) {
-    // Erst alles prüfen, was lokal geht: Ein Tippfehler soll nichts hochladen und keine Anmeldung brauchen.
+    // First check everything that can be checked locally: a typo should upload nothing and need no login.
     const [refArg, ...paths] = positionals;
     if (refArg === undefined || paths.length === 0) {
       throw usageError("set add takes the candidate set (project/set) and at least one file.");
@@ -239,7 +239,7 @@ export const setAdd: Subcommand = {
     const connection = await resolveConnection(ctx);
     const { server } = connection;
     const lookup = createApiClient(ctx, connection);
-    // Ohne Frist je Anfrage (Standard 30 s): Ein Upload darf dauern, nur Strg+C bricht ihn ab.
+    // No per-request deadline (default 30 s): an upload may take time, only Ctrl+C cancels it.
     const uploader = createApiClient(ctx, connection, { timeoutMs: 0 });
     const set = await resolveCandidateSet(server, lookup, ref);
 
@@ -249,7 +249,7 @@ export const setAdd: Subcommand = {
     );
     const batches = chunks(files, CANDIDATES_PER_REQUEST);
     const added: Candidate[] = [];
-    /** Die Hashes der schon gesendeten Renditions nach absolutem Pfad: Jede Datei geht je Lauf nur einmal hoch. */
+    /** The hashes of the renditions already sent, by absolute path: each file is uploaded only once per run. */
     const sentRenditions = new Map<string, string>();
     try {
       for (const [index, batch] of batches.entries()) {
@@ -260,7 +260,7 @@ export const setAdd: Subcommand = {
         );
         const candidates = [];
         for (const file of batch) {
-          // Die Renditions vor dem Anlegen: Erst ihre Hashes stehen in den Kandidaten. Zeilen wie bei den Dateien.
+          // Renditions before creating: only their hashes go into the candidates. Lines as for the files.
           const shipped = [];
           for (const { kind, file: rendition } of renditions.get(file) ?? []) {
             let sha256 = sentRenditions.get(rendition.absolute);
@@ -276,8 +276,8 @@ export const setAdd: Subcommand = {
             }
             shipped.push({ kind, sha256 });
           }
-          // Große Dateien bekommen eine Zeile, wenn ihre Übertragung beginnt (die Dateien gehen nacheinander hoch),
-          // kleine keine: Ein Stapel hat bis zu 100.
+          // Large files get a line when their transfer begins (the files are uploaded one after another), small ones
+          // none: a batch has up to 100.
           const upload: UploadFile = {
             path: basename(file.path),
             data: file.data,
@@ -295,8 +295,8 @@ export const setAdd: Subcommand = {
             },
           });
         }
-        // Ein Schlüssel je Stapel: Wiederholt der Client einen Stapel, nimmt er denselben, und ein neuer Lauf mit dem
-        // Schlüssel des Laufs legt die schon angelegten Stapel nicht noch einmal an.
+        // One key per batch: if the client retries a batch, it uses the same one, and a new run with the run's key does
+        // not create the batches already created again.
         added.push(
           ...(await uploader.uploadCandidates(set.id, candidates, {
             ...shared,
@@ -310,13 +310,13 @@ export const setAdd: Subcommand = {
       const failure = describeFailure(server, err);
       let explained = failure;
       if (added.length > 0) {
-        // Ein neuer Lauf ohne den Schlüssel legte diese Kandidaten noch einmal an.
+        // A new run without the key would create these candidates again.
         explained = withHint(
           failure,
           `${added.length} of ${files.length} files were already added to ${set.ref}. Run the same command again${givenKey === undefined ? ` with --idempotency-key ${runKey}` : ""}: the files already added are not added twice.`,
         );
       } else if (givenKey === undefined && outcomeUnknown(err, failure)) {
-        // Ohne Antwort (oder nach Strg+C) weiß niemand, ob der Server den Stapel angelegt hat.
+        // Without an answer (or after Ctrl+C) nobody knows whether the server created the batch.
         explained = withHint(
           failure,
           `Run the same command again with --idempotency-key ${runKey} to be sure nothing is added twice.`,

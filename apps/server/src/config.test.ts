@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { loadConfig } from "./config.ts";
 
 describe("loadConfig", () => {
-  test("Defaults ohne Umgebungsvariablen", () => {
+  test("defaults without environment variables", () => {
     const config = loadConfig({});
     expect(config.port).toBe(3000);
     expect(config.logLevel).toBe("info");
@@ -16,7 +16,7 @@ describe("loadConfig", () => {
     ["0", "0", { eventsDays: 0, accessDays: 0 }],
     ["30", "7", { eventsDays: 30, accessDays: 7 }],
     ["36500", "36500", { eventsDays: 36500, accessDays: 36500 }],
-  ])("Aufbewahrung %s/%s Tage", (events, access, expected) => {
+  ])("retention %s/%s days", (events, access, expected) => {
     const config = loadConfig({
       KISTE_AUDIT_RETENTION_DAYS: events,
       KISTE_AUDIT_ACCESS_RETENTION_DAYS: access,
@@ -24,7 +24,7 @@ describe("loadConfig", () => {
     expect(config.auditRetention).toEqual(expected);
   });
 
-  test("übernimmt gültige Werte", () => {
+  test("accepts valid values", () => {
     const config = loadConfig({
       KISTE_PORT: "8080",
       KISTE_PUBLIC_URL: "https://kiste.example",
@@ -38,20 +38,20 @@ describe("loadConfig", () => {
   test.each([
     ["KISTE_PORT", "abc"],
     ["KISTE_PORT", "70000"],
-    ["KISTE_LOG_LEVEL", "laut"],
+    ["KISTE_LOG_LEVEL", "loud"],
     ["KISTE_PUBLIC_URL", "ftp://x"],
-    ["KISTE_ADMIN_TOKEN", "zu-kurz"],
+    ["KISTE_ADMIN_TOKEN", "too-short"],
     ["KISTE_MAX_UPLOAD_BYTES", "0"],
     ["KISTE_MAX_UPLOAD_BYTES", "4GB"],
     ...["KISTE_AUDIT_RETENTION_DAYS", "KISTE_AUDIT_ACCESS_RETENTION_DAYS"].flatMap((key) => [
       [key, "-1"],
       [key, "1.5"],
       [key, "36501"],
-      [key, "neunzig"],
+      [key, "ninety"],
     ]),
-  ])("%s=%s bricht mit Meldung ab", (key, value) => {
+  ])("%s=%s aborts with a message", (key, value) => {
     expect(() => loadConfig({ [key]: value })).toThrow(
-      new RegExp(`Ungültige Konfiguration[\\s\\S]*${key}`),
+      new RegExp(`Invalid configuration[\\s\\S]*${key}`),
     );
   });
 });

@@ -8,18 +8,18 @@ import {
 
 const NONE = { v: undefined, tab: undefined, thread: undefined };
 
-test("Versionsnummer aus der Adresse; Ungültiges fällt weg, der Schlüssel bleibt", () => {
+test("version number from the address; invalid values are dropped, the key stays", () => {
   expect(parseVersionSearch({ v: 3 })).toEqual({ v: 3 });
   expect(parseVersionSearch({ v: "3" })).toEqual({ v: 3 });
   expect(parseVersionSearch({ v: "03" })).toEqual({ v: 3 });
   for (const v of [0, -1, 1.5, "abc", "", true, null, [1], {}, undefined]) {
-    // `toStrictEqual`: Jeder Schlüssel muss mit dem Wert `undefined` im Ergebnis stehen (Router-Merge).
+    // `toStrictEqual`: every key must be in the result with the value `undefined` (router merge).
     expect(parseVersionSearch({ v })).toStrictEqual(NONE);
   }
   expect(parseVersionSearch({})).toStrictEqual(NONE);
 });
 
-test("Reiter aus der Adresse: Versionen und Kommentare; Details ist der Standard, Unbekanntes fällt weg", () => {
+test("tab from the address: versions and comments; details is the default, unknown values are dropped", () => {
   expect(parseVersionSearch({ tab: "versions" }).tab).toBe("versions");
   expect(parseVersionSearch({ tab: "comments", v: 2 })).toEqual({ ...NONE, v: 2, tab: "comments" });
   for (const tab of ["details", "Details", "files", "", 1, null, ["comments"]]) {
@@ -27,7 +27,7 @@ test("Reiter aus der Adresse: Versionen und Kommentare; Details ist der Standard
   }
 });
 
-test("Thread aus der Adresse: eine ID, sonst nichts; er öffnet „Kommentare“, auch gegen einen anderen Reiter", () => {
+test("thread from the address: an ID, nothing else; it opens “Comments”, even over another tab", () => {
   expect(parseVersionSearch({ thread: "0193a7c2-1f00-7000-8000-000000000001" }).thread).toBe(
     "0193a7c2-1f00-7000-8000-000000000001",
   );
@@ -40,7 +40,7 @@ test("Thread aus der Adresse: eine ID, sonst nichts; er öffnet „Kommentare“
   expect(shownTab({ tab: "versions" })).toBe("versions");
 });
 
-test("Versionswechsel: der gezeigte Reiter bleibt und steht danach in der Adresse, der Thread fällt weg", () => {
+test("version switch: the shown tab stays and is then in the address, the thread is dropped", () => {
   expect(versionSearch({ v: 2, thread: "c1" }, 1)).toEqual({
     v: 1,
     tab: "comments",
@@ -54,10 +54,10 @@ test("Versionswechsel: der gezeigte Reiter bleibt und steht danach in der Adress
   expect(versionSearch({}, 3)).toEqual({ v: 3, tab: undefined, thread: undefined });
 });
 
-test("Versionsnummer: ganze Zahlen ab 1 als Zahl oder Ziffernfolge, sonst nichts", () => {
+test("version number: integers from 1 as a number or digit string, nothing else", () => {
   expect(parseVersionNumber(7)).toBe(7);
   expect(parseVersionNumber("007")).toBe(7);
-  // Schreibweisen, die `Number()` als Zahl läse, sind keine Versionsnummern.
+  // Notations that `Number()` would read as a number are not version numbers.
   for (const raw of ["0x10", "1e1", "+3", " 3", "3 ", "3.0", "-2", "Infinity", "9".repeat(20)]) {
     expect(parseVersionNumber(raw), String(raw)).toBeUndefined();
   }

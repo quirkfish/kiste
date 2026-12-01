@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
 
-// Eigene Konfiguration, damit die Tests nicht die von `vite.config.ts` erben (Build-`define` der Version,
-// `ssr.noExternal`): Im Test gilt der Rückgriff auf die `package.json` in `src/version.ts`.
+// A separate config, so that the tests do not inherit the one from `vite.config.ts` (the build `define` of the version,
+// `ssr.noExternal`): in tests the fallback to `package.json` in `src/version.ts` applies.
 export default defineConfig({});

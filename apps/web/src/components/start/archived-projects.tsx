@@ -8,7 +8,7 @@ import { FormError } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { useCan } from "@/lib/can";
 
-/** Eine Zeile: Kiste, Name, Slug und, für Projekt-Admins und globale Admins (ADR 0016), „Wiederherstellen“. */
+/** One row: crate, name, slug and, for project admins and global admins (ADR 0016), "Restore". */
 function ArchivedRow({
   project,
   busy,
@@ -44,8 +44,8 @@ function ArchivedRow({
 }
 
 /**
- * „Archiviert (n)“ unter der Wand (ADR 0029, Abschnitt 2), zugeklappt und nur mit archivierten Projekten; ersetzt den
- * Schalter von `/projekte`. Wiederherstellen bringt das Projekt zurück in Seitenleiste und Wand.
+ * "Archived (n)" below the wall (ADR 0029, section 2), collapsed and only with archived projects; replaces the toggle on
+ * `/projekte`. Restore brings the project back into the sidebar and the wall.
  */
 export function ArchivedProjects({ projects }: { projects: readonly Project[] }) {
   const { t } = useTranslation();
@@ -57,7 +57,7 @@ export function ArchivedProjects({ projects }: { projects: readonly Project[] })
           params: { path: { project: project.id } },
         }),
       ),
-    // Das Projekt steht wieder in der Liste und hat wieder Zahlen in der Besetzung.
+    // The project is back in the list and has counts in the cast again.
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),

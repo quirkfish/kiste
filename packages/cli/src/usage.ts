@@ -1,5 +1,5 @@
-// Die Liste „im Spiel“ eines Repos (ADR 0023, 0026): die Dateien aus `kiste.json` prüfen und je Projekt mit
-// `PUT /projects/{project}/usage` melden, für `kiste sync` und `kiste init --name`.
+// The "in game" list of a repository (ADR 0023, 0026): check the files from `kiste.json` and report them per project
+// with `PUT /projects/{project}/usage`, for `kiste sync` and `kiste init --name`.
 
 import { resolve } from "node:path";
 import type { KisteClient } from "@kiste/api";
@@ -15,21 +15,21 @@ export type UsageResult = {
   syncedAt: string;
 };
 
-/** Was die Prüfung an einer Datei aus `kiste.json` findet. */
+/** What the check finds for a file from `kiste.json`. */
 export type CheckedEntry = ManifestEntry & { state: "ok" | "modified" | "missing" };
 
 export type CheckedManifest = {
-  /** Die Einträge, deren Datei es gibt (`ok` oder `modified`). */
+  /** The entries whose file exists (`ok` or `modified`). */
   kept: CheckedEntry[];
-  /** Pfade fehlender Dateien: Sie fallen aus `kiste.json` und gelten nicht mehr als im Spiel. */
+  /** Paths of missing files: they drop out of `kiste.json` and no longer count as in game. */
   missing: string[];
-  /** Pfade von Dateien, deren SHA-256 nicht zu ihrer Version passt: Sie bleiben im Spiel, als geändert gemeldet. */
+  /** Paths of files whose SHA-256 does not match their version: they stay in game, reported as modified. */
   modified: string[];
-  /** Je Projekt die vollständige Liste; Projekte, an die schon gemeldet wurde (`projects`), auch leer. */
+  /** The complete list per project; projects already reported to (`projects`) even when empty. */
   byProject: Map<string, UsageEntry[]>;
 };
 
-/** Prüft jede Datei aus `kiste.json` (`file`) und stellt die Listen je Projekt zusammen, wie `kiste sync` sie meldet. */
+/** Checks every file from `kiste.json` (`file`) and builds the lists per project, as `kiste sync` reports them. */
 export async function checkManifest(file: string, manifest: Manifest): Promise<CheckedManifest> {
   const base = resolve(file, "..");
   const checked = await Promise.all(
@@ -57,22 +57,22 @@ export async function checkManifest(file: string, manifest: Manifest): Promise<C
   };
 }
 
-/** Ein Projekt, das das Token nicht erreicht: Status und Code des Servers. */
+/** A project the token cannot reach: the server's status and code. */
 export type UsageSkip = { status: number; code: string | undefined };
 
 export type UsageReport = { ok: true; result: UsageResult } | ({ ok: false } & UsageSkip);
 
-/** Was bei einem übersprungenen Projekt zu tun ist. */
+/** What to do about a skipped project. */
 export const SKIP_REMEDY =
   "Give the token access to the project (scope write, role editor or above), or take the project and its entries out of kiste.json.";
 
-/** „HTTP 403 insufficient_scope“: Status und Code des Servers für die Meldung. */
+/** "HTTP 403 insufficient_scope": the server's status and code for the message. */
 export const describeSkip = (skip: UsageSkip) =>
   `HTTP ${skip.status}${skip.code ? ` ${skip.code}` : ""}`;
 
 /**
- * Meldet die Liste des Verbrauchers an ein Projekt. Antwortet der Server mit 404 oder 403, erreicht das Token das
- * Projekt nicht: übersprungen, mit Status und Code. Jeder andere Fehler wird geworfen.
+ * Reports the consumer's list to a project. If the server answers 404 or 403, the token cannot reach the project:
+ * skipped, with status and code. Any other error is thrown.
  */
 export async function reportUsage(
   connection: Connection,

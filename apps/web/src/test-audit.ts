@@ -1,6 +1,6 @@
-// `GET /audit` für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers (#208): nur für Admins
-// (sonst 403 `admin_required`), Filter nach Projekt (ID oder Slug, unbekannt 404), Akteur (ID oder Handle), Aktion oder
-// Präfix `objekt.`, Ziel `typ:id` und Zeitraum, Cursor-Seiten; ungültige Werte ergeben 400 `validation_failed`.
+// `GET /audit` for the fake server (see `test-utils.tsx`), modelled on the real server: admins only (otherwise 403
+// `admin_required`), filters by project (ID or slug, unknown is 404), actor (ID or handle), action or prefix `object.`,
+// target `type:id` and time range, cursor pages; invalid values give 400 `validation_failed`.
 import type { AuditEvent, Project } from "@kiste/api";
 import { AUDIT_ACTIONS, AUDIT_TARGET_TYPES, actionsWithPrefix } from "@kiste/core";
 
@@ -10,8 +10,8 @@ const error = (status: number, code: string) =>
 let sequence = 0;
 
 /**
- * Eintrag mit Standardwerten: von `@rainer` per Session, direkt, ohne Projekt und Ziel, einmal. `at` ist ohne Angabe
- * „jetzt“; die ID ist eindeutig.
+ * An entry with defaults: by the current user `ME` (`u1`) via session, direct, without project and target, once. `at`
+ * defaults to "now"; the ID is unique.
  */
 export function auditEvent(action: string, fields: Partial<AuditEvent> = {}): AuditEvent {
   sequence++;
@@ -19,7 +19,7 @@ export function auditEvent(action: string, fields: Partial<AuditEvent> = {}): Au
     id: `ev-${sequence}`,
     at: new Date().toISOString(),
     action: action as AuditEvent["action"],
-    actor: { auth: "session", id: "u1", handle: "rainer", kind: "human", disabled: false },
+    actor: { auth: "session", id: "u1", handle: "robin", kind: "human", disabled: false },
     via: "direct",
     project: null,
     target: null,
@@ -32,7 +32,7 @@ export function auditEvent(action: string, fields: Partial<AuditEvent> = {}): Au
 }
 
 export type AuditData = {
-  /** Neueste zuerst, wie der Server sie liefert. */
+  /** Newest first, as the server returns them. */
   events: AuditEvent[];
   projects: Project[];
   me: { isAdmin: boolean };
@@ -41,7 +41,7 @@ export type AuditData = {
 const isInstant = (value: string) =>
   /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(value) && !Number.isNaN(Date.parse(value));
 
-/** `GET /audit`; `undefined` für alle anderen Routen. */
+/** `GET /audit`; `undefined` for all other routes. */
 export function auditApi(data: AuditData, route: string, query: URLSearchParams) {
   if (route !== "GET /audit") return undefined;
   if (!data.me.isAdmin) return error(403, "admin_required");
@@ -90,7 +90,7 @@ export function auditApi(data: AuditData, route: string, query: URLSearchParams)
       (!from || Date.parse(e.at) >= Date.parse(from)) &&
       (!to || Date.parse(e.at) < Date.parse(to)),
   );
-  // Der Cursor ist hier die Anzahl der schon gelieferten Einträge.
+  // Here the cursor is the number of entries already returned.
   const start = Number(param("cursor") ?? 0);
   return Response.json({
     items: matching.slice(start, start + limit),

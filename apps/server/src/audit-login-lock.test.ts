@@ -1,5 +1,5 @@
-// `login.locked` über mehrere Sperren und Tage (#206, ADR 0018): verdichtet je Benutzer und Tag. Eigene Datei, weil die
-// Uhr hier vorgestellt wird und `newId` nie zurückläuft; die übrigen Fälle stehen in `audit-accounts.test.ts`.
+// `login.locked` over several locks and days (ADR 0018): condensed per user and day. A file of its own because the
+// clock is moved forward here and `newId` never runs backwards; the other cases are in `audit-accounts.test.ts`.
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -30,7 +30,7 @@ type Row = {
   expires_at: number | null;
 };
 
-test("eine Zeile je Benutzer und Tag: weitere Sperren am selben Tag zählen hoch, abgewiesene Versuche nicht", async () => {
+test("one row per user and day: further locks on the same day count up, rejected attempts do not", async () => {
   const t = testApp();
   try {
     const lena = t.user("lena");
@@ -44,14 +44,14 @@ test("eine Zeile je Benutzer und Tag: weitere Sperren am selben Tag zählen hoch
         const res = await t.app.request("/api/v1/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ handle: "lena", password: "falsch" }),
+          body: JSON.stringify({ handle: "lena", password: "wrong" }),
         });
         statuses.push(res.status);
       }
       return statuses;
     };
 
-    // Tag 1, 08:00: zehn Fehlversuche sperren, der elfte und zwölfte werden abgewiesen.
+    // Day 1, 08:00: ten failed attempts lock, the eleventh and twelfth are rejected.
     const day1 = new Date("2030-03-01T08:00:00.000Z").getTime();
     vi.setSystemTime(day1);
     expect(await attempts(12)).toEqual([...Array(10).fill(401), 429, 429]);
@@ -66,25 +66,25 @@ test("eine Zeile je Benutzer und Tag: weitere Sperren am selben Tag zählen hoch
       count: 1,
       last_at: null,
       created_at: day1,
-      // Klasse Zugriff: Aufbewahrung 90 Tage.
+      // Class access: retention 90 days.
       expires_at: day1 + 90 * DAY,
     });
     expect(JSON.parse(first?.details ?? "")).toEqual({
       lockedUntil: new Date(day1 + 15 * MINUTE).toISOString(),
     });
 
-    // Noch gesperrt: kein neuer Eintrag, kein Zähler.
+    // Still locked: no new entry, no counter.
     vi.setSystemTime(day1 + 14 * MINUTE);
     expect(await attempts(1)).toEqual([429]);
     expect(rows().map((r) => r.count)).toEqual([1]);
 
-    // Nach 15 Minuten neue Sperre am selben Tag: dieselbe Zeile, `count` 2, `last_at` gesetzt.
+    // After 15 minutes a new lock on the same day: the same row, `count` 2, `last_at` set.
     const again = day1 + 15 * MINUTE + 1000;
     vi.setSystemTime(again);
     expect(await attempts(11)).toEqual([...Array(10).fill(401), 429]);
     expect(rows().map((r) => [r.count, r.last_at, r.created_at])).toEqual([[2, again, day1]]);
 
-    // Am nächsten Tag eine neue Zeile.
+    // On the next day a new row.
     const day2 = day1 + DAY;
     vi.setSystemTime(day2);
     expect(await attempts(10)).toEqual(Array(10).fill(401));

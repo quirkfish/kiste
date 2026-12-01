@@ -1,5 +1,5 @@
-// Die Listen von `GET /inbox` (F-115, ADR 0029): „Fragen an dich“ (`me`) und „Bei Claude“ (`agents`) auf dem Start. Die
-// Darstellung steht unter `components/start/`.
+// The lists from `GET /inbox` (F-115, ADR 0029): "Questions for you" (`me`) and "With Claude" (`agents`) on the start
+// page. The rendering lives in `components/start/`.
 import type { components } from "@kiste/api";
 import { formatRelative } from "@/lib/format";
 
@@ -9,8 +9,8 @@ export type InboxCounts = components["schemas"]["InboxCounts"];
 export type DayGroup = "today" | "yesterday" | "earlier";
 
 /**
- * Heute, gestern oder früher, nach Kalendertagen in der Zeitzone der Person. Was in der Zukunft liegt (eine Uhr, die
- * vorgeht), zählt als heute: Der Eintrag soll nicht verschwinden.
+ * Today, yesterday or earlier, by calendar days in the person's time zone. Anything in the future (a clock running fast)
+ * counts as today: the entry should not disappear.
  */
 export function dayGroup(iso: string, now: Date): DayGroup {
   const at = Date.parse(iso);
@@ -19,7 +19,7 @@ export function dayGroup(iso: string, now: Date): DayGroup {
   return at >= new Date(year, month, day - 1).getTime() ? "yesterday" : "earlier";
 }
 
-/** Wann sich ein Eintrag geändert hat: heute relativ („vor 12 Minuten“), gestern die Uhrzeit, früher der Tag. */
+/** When an entry changed: today relative ("12 minutes ago"), yesterday the time of day, earlier the date. */
 export function entryTime(iso: string, locale?: string, now = new Date()): string {
   const group = dayGroup(iso, now);
   if (group === "today") return formatRelative(iso, locale, now.getTime());

@@ -18,9 +18,9 @@ import {
   sharedAsset,
 } from "./test-utils";
 
-// Die Gastseite `/s/$token` (F-76, ADR 0019, #215): ohne Anmeldung, ohne App-Rahmen, nur die Gast-Routen.
+// The guest page `/s/$token` (F-76, ADR 0019): no sign-in, no app shell, only the guest routes.
 
-// Ohne WebGL: Das Laden des Modells ist ein Spion, die Szene ein Stellvertreter (wie in model-viewer.test.tsx).
+// No WebGL: loading the model is a spy, the scene a stand-in (as in model-viewer.test.tsx).
 const fake = vi.hoisted(() => ({ loadModel: vi.fn(), disposeModel: vi.fn() }));
 vi.mock("@/lib/load-model", () => ({ loadModel: fake.loadModel, disposeModel: fake.disposeModel }));
 vi.mock("@/components/asset-detail/model-scene", () => ({
@@ -30,7 +30,7 @@ vi.mock("@/components/asset-detail/model-scene", () => ({
   },
 }));
 
-const TOKEN = "shr_GastToken0123456789abcdefghijklmnop";
+const TOKEN = "shr_GuestToken0123456789abcdefghijklmno";
 const BASE = `/api/v1/shared/${TOKEN}`;
 
 afterEach(() => {
@@ -42,7 +42,7 @@ afterEach(() => {
   document.title = "Kiste";
 });
 
-/** Der Fake mit einem Gast-Link unter `TOKEN` (oder keinem); niemand ist angemeldet, `/auth/me` antwortet 401. */
+/** The fake with a guest link under `TOKEN` (or none); nobody is signed in, `/auth/me` answers 401. */
 function serve(link?: FakeShared, state: Partial<FakeState> = {}) {
   const full: FakeState = {
     loggedIn: false,
@@ -56,14 +56,14 @@ function serve(link?: FakeShared, state: Partial<FakeState> = {}) {
   return { state: full, calls: fakeServer(full) };
 }
 
-/** Rendert die Gastseite und wartet auf die Überschrift mit dem Namen. */
+/** Renders the guest page and waits for the heading with the name. */
 async function open(name = "Hull", token = TOKEN) {
   const router = renderApp(`/s/${token}`);
   await screen.findByRole("heading", { name, level: 1 });
   return router;
 }
 
-/** Alle Abrufe gingen an die Gast-Routen dieses Links, und alle Adressen der Seite zeigen dorthin. */
+/** All requests went to this link's guest routes, and all addresses on the page point there. */
 function expectOnlyGuestRoutes(calls: Call[]) {
   expect(calls.length).toBeGreaterThan(0);
   expect(calls.map((c) => c.route).filter((r) => !r.startsWith(`GET /shared/${TOKEN}`))).toEqual(
@@ -77,7 +77,7 @@ function expectOnlyGuestRoutes(calls: Call[]) {
   expect(urls.filter((url) => !url.startsWith(`${BASE}/`))).toEqual([]);
 }
 
-/** Der Download der Hauptdatei unter dem Viewer: ein Link mit `download` auf die Datei-Route. */
+/** The main file download below the viewer: a link with `download` to the file route. */
 function downloads() {
   return screen
     .getAllByRole("link", { name: "Download" })
@@ -88,15 +88,15 @@ const image = (): FakeShared => ({
   asset: sharedAsset({
     version: {
       number: 2,
-      file: { path: "rumpf v2.png", size: 4096, mime: "image/png" },
+      file: { path: "hull v2.png", size: 4096, mime: "image/png" },
       renditions: [{ kind: "thumb-1024", size: 900, mime: "image/webp" }],
       image: { width: 400, height: 300 },
     },
   }),
 });
 
-describe("Rahmen und Sicherheit", () => {
-  test("ohne Anmeldung: keine Umleitung, kein App-Rahmen, nur die Gast-Routen", async () => {
+describe("shell and security", () => {
+  test("without sign-in: no redirect, no app shell, only the guest routes", async () => {
     const { calls } = serve(image());
     const router = await open();
     expect(router.state.location.pathname).toBe(`/s/${TOKEN}`);
@@ -104,14 +104,14 @@ describe("Rahmen und Sicherheit", () => {
     expect(document.querySelector("#sidebar")).toBeNull();
     expect(screen.queryByRole("button", { name: /sign in|menu/i })).toBeNull();
     expect(screen.getByText("Kiste")).toBeTruthy();
-    // Kein Link in die App: Jeder Link der Seite ist ein Download des Gast-Links.
+    // No link into the app: every link on the page is a download of the guest link.
     await waitFor(() => expect(document.querySelector("img")).not.toBeNull());
     fireEvent.load(document.querySelector("img") as HTMLImageElement);
     expectOnlyGuestRoutes(calls);
     expect(calls.map((c) => c.route)).not.toContain("GET /auth/me");
   });
 
-  test("das Token steht nicht im Text der Seite, nicht im Browser-Speicher und nicht im Titel", async () => {
+  test("the token is not in the page text, not in browser storage and not in the title", async () => {
     serve(image());
     await open();
     expect(document.body.textContent).not.toContain(TOKEN);
@@ -124,7 +124,7 @@ describe("Rahmen und Sicherheit", () => {
     expect(document.cookie).not.toContain(TOKEN);
   });
 
-  test("der Titel des Dokuments wird beim Verlassen zurückgesetzt", async () => {
+  test("the document title is reset when leaving", async () => {
     serve(image());
     const router = await open();
     expect(document.title).toBe("Hull – Kiste");
@@ -134,8 +134,8 @@ describe("Rahmen und Sicherheit", () => {
   });
 });
 
-describe("die Viewer über die Gast-Quelle", () => {
-  test("Bild: Name, Stand, gültig bis, Vorschau thumb-1024, dann das Original, Download der Hauptdatei", async () => {
+describe("the viewers via the guest source", () => {
+  test("image: name, as of, valid until, preview thumb-1024, then the original, download of the main file", async () => {
     const { calls } = serve(image());
     await open();
     expect(screen.getByText("As of v2")).toBeTruthy();
@@ -145,13 +145,13 @@ describe("die Viewer über die Gast-Quelle", () => {
       [...document.querySelectorAll("img")].map((img) => img.getAttribute("src"));
     await waitFor(() => expect(sources()).toEqual([`${BASE}/renditions/thumb-1024`]));
     fireEvent.load(document.querySelector("img") as HTMLImageElement);
-    expect(sources()).toEqual([`${BASE}/renditions/thumb-1024`, `${BASE}/files/rumpf%20v2.png`]);
-    expect(downloads()).toEqual([{ href: `${BASE}/files/rumpf%20v2.png`, download: true }]);
+    expect(sources()).toEqual([`${BASE}/renditions/thumb-1024`, `${BASE}/files/hull%20v2.png`]);
+    expect(downloads()).toEqual([{ href: `${BASE}/files/hull%20v2.png`, download: true }]);
     expectOnlyGuestRoutes(calls);
   });
 
-  test("ein langer Name bricht um", async () => {
-    const name = "Ein-sehr-langer-Name-ohne-Leerzeichen-".repeat(5);
+  test("a long name wraps", async () => {
+    const name = "A-very-long-name-without-spaces-".repeat(5);
     serve({ asset: sharedAsset({ name }) });
     await open(name);
     expect(screen.getByRole("heading", { level: 1 }).className).toContain(
@@ -159,7 +159,7 @@ describe("die Viewer über die Gast-Quelle", () => {
     );
   });
 
-  test("3D: ein .glb lädt über die Datei-Route", async () => {
+  test("3D: a .glb loads via the file route", async () => {
     const { calls } = serve({
       asset: sharedAsset({
         name: "Box",
@@ -184,7 +184,7 @@ describe("die Viewer über die Gast-Quelle", () => {
     expectOnlyGuestRoutes(calls);
   });
 
-  test("3D: ein .blend lädt seine Vorschau über /renditions/preview-glb", async () => {
+  test("3D: a .blend loads its preview via /renditions/preview-glb", async () => {
     const { calls } = serve({
       asset: sharedAsset({
         name: "Ship",
@@ -209,7 +209,7 @@ describe("die Viewer über die Gast-Quelle", () => {
     expectOnlyGuestRoutes(calls);
   });
 
-  test("3D: ein .gltf lädt externe Dateien nur unter /api/v1/shared/<token>/files/", async () => {
+  test("3D: a .gltf loads external files only under /api/v1/shared/<token>/files/", async () => {
     const { calls } = serve({
       asset: sharedAsset({
         name: "Hull",
@@ -236,59 +236,60 @@ describe("die Viewer über die Gast-Quelle", () => {
     expectOnlyGuestRoutes(calls);
   });
 
-  test("Text: der Anfang einer großen Datei per Range", async () => {
+  test("text: the beginning of a large file via Range", async () => {
     const { calls } = serve({
       asset: sharedAsset({
         name: "Notes",
         type: "text",
         version: { file: { path: "notes.txt", size: TEXT_LIMIT + 10, mime: "text/plain" } },
       }),
-      content: "Erste Zeile\nZweite Zeile\n",
+      content: "First line\nSecond line\n",
     });
     await open("Notes");
-    expect(await screen.findByText("Erste Zeile")).toBeTruthy();
+    expect(await screen.findByText("First line")).toBeTruthy();
     const file = calls.find((c) => c.route === `GET /shared/${TOKEN}/files/notes.txt`);
     expect(file?.headers.get("range")).toBe(`bytes=0-${TEXT_LIMIT - 1}`);
     expectOnlyGuestRoutes(calls);
   });
 
-  test("Text: Markdown erscheint gerendert", async () => {
+  test("text: Markdown appears rendered", async () => {
     const { calls } = serve({
       asset: sharedAsset({
         name: "Readme",
         type: "text",
         version: { file: { path: "README.md", size: 40, mime: "text/markdown" } },
       }),
-      content: "# Überschrift\n\nText mit **Betonung**.\n",
+      content: "# Heading\n\nText with **emphasis**.\n",
     });
     await open("Readme");
-    expect(await screen.findByRole("heading", { name: "Überschrift", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Heading", level: 1 })).toBeTruthy();
     expectOnlyGuestRoutes(calls);
   });
 
-  test("Text: eine Binärdatei fällt auf die Dateiinfo zurück", async () => {
+  test("text: a binary file falls back to the file info", async () => {
     serve({
       asset: sharedAsset({
-        name: "Daten",
+        name: "Data",
         type: "text",
-        version: { file: { path: "daten.txt", size: 8, mime: "text/plain" } },
+        version: { file: { path: "data.txt", size: 8, mime: "text/plain" } },
       }),
       content: "ab\u0000cd",
     });
-    await open("Daten");
-    expect(await screen.findByText("daten.txt")).toBeTruthy();
-    expect(new Set(downloads().map((d) => d.href))).toEqual(new Set([`${BASE}/files/daten.txt`]));
+    await open("Data");
+    expect(await screen.findByText("data.txt")).toBeTruthy();
+    expect(new Set(downloads().map((d) => d.href))).toEqual(new Set([`${BASE}/files/data.txt`]));
   });
 
-  test("alles andere: Dateiinfo mit Download, ohne Kommentare oder Status", async () => {
+  test("everything else: file info with download, without comments or status", async () => {
     const { calls } = serve({
       asset: sharedAsset({
-        name: "Paket",
+        name: "Package",
         type: "other",
+        // Umlaut, `#` and `?` are deliberate: the address must encode them.
         version: { file: { path: "Höhe#1?.zip", size: 2048, mime: "application/zip" } },
       }),
     });
-    await open("Paket");
+    await open("Package");
     expect(screen.getByText("Höhe#1?.zip")).toBeTruthy();
     const href = `${BASE}/files/H%C3%B6he%231%3F.zip`;
     expect(downloads()).toEqual([
@@ -304,7 +305,7 @@ describe("die Viewer über die Gast-Quelle", () => {
 describe("toViewerVersion", () => {
   const dto = (version: Partial<SharedAsset["version"]>) => sharedAsset({ version });
 
-  test("Bild: imageSize liest die Größe der DTO", () => {
+  test("image: imageSize reads the size from the DTO", () => {
     const version = toViewerVersion(dto({ image: { width: 400, height: 300 } }));
     expect(imageSize(version)).toEqual({ width: 400, height: 300 });
     expect(version.files).toEqual([
@@ -313,7 +314,7 @@ describe("toViewerVersion", () => {
     expect(version.number).toBe(2);
   });
 
-  test("Modell: modelStats liest Dreiecke und Größe, mit und ohne fromPreview", () => {
+  test("model: modelStats reads triangles and size, with and without fromPreview", () => {
     const direct = toViewerVersion(
       dto({ model: { triangles: 12, size: [2, 1, 0.5], fromPreview: false } }),
     );
@@ -322,7 +323,7 @@ describe("toViewerVersion", () => {
     expect(modelStats(preview)).toEqual({ triangles: 8, size: undefined, fromPreview: true });
   });
 
-  test("OBJ: Ausrichtung und Einheit der DTO landen in metadata.model; die Maße (schon in Metern) bleiben", () => {
+  test("OBJ: orientation and unit of the DTO end up in metadata.model; the dimensions (already in meters) stay", () => {
     const mini = toViewerVersion(
       dto({
         file: { path: "mini.obj", size: 900, mime: "application/octet-stream" },
@@ -339,7 +340,7 @@ describe("toViewerVersion", () => {
     expect(modelStats(mini).size).toEqual([0.02, 0.0413, 0.016]);
   });
 
-  test("Text und fehlende Werte: undefined bzw. leere Kennzahlen", () => {
+  test("text and missing values: undefined or empty stats", () => {
     const text = toViewerVersion(
       dto({ file: { path: "notes.txt", size: 10, mime: "text/plain" } }),
     );
@@ -352,7 +353,7 @@ describe("toViewerVersion", () => {
     expect(text.metadata).toEqual({});
   });
 
-  test("guestSource: Adressen je Segment kodiert, Verzeichnis mit /, Renditions aus der DTO", async () => {
+  test("guestSource: addresses encoded per segment, directory with /, renditions from the DTO", async () => {
     const shared = dto({ renditions: [{ kind: "thumb-1024", size: 1, mime: "image/webp" }] });
     const source = guestSource("tok", shared);
     expect(source.fileUrl("a b/c#d.png")).toBe("/api/v1/shared/tok/files/a%20b/c%23d.png");
@@ -372,34 +373,34 @@ describe("toViewerVersion", () => {
   });
 });
 
-describe("ungültige Links und Fehler", () => {
+describe("invalid links and errors", () => {
   const INVALID = "This link is not valid (anymore)";
 
-  test("unbekanntes Token: die Fehlerseite ohne Grund und ohne Wiederholen", async () => {
+  test("unknown token: the error page without a reason and without retry", async () => {
     const { calls } = serve(image());
-    renderApp("/s/unsinn");
+    renderApp("/s/bogus");
     expect(await screen.findByRole("heading", { name: INVALID, level: 1 })).toBeTruthy();
     expect(
       screen.getByText("It has expired or was revoked. Ask the person who sent it for a new one."),
     ).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
-    expect(calls.map((c) => c.route)).toEqual(["GET /shared/unsinn"]);
+    expect(calls.map((c) => c.route)).toEqual(["GET /shared/bogus"]);
   });
 
-  test("widerrufen und abgelaufen sehen gleich aus (beides eine 404 not_found)", async () => {
+  test("revoked and expired look the same (both a 404 not_found)", async () => {
     serve();
     renderApp(`/s/${TOKEN}`);
     await screen.findByRole("heading", { name: INVALID });
     const revoked = document.body.innerHTML;
     cleanup();
     serve();
-    renderApp("/s/anderes-token");
+    renderApp("/s/other-token");
     await screen.findByRole("heading", { name: INVALID });
     expect(document.body.innerHTML).toBe(revoked);
   });
 
-  test("ein 5xx zeigt die Fehlermeldung mit „Erneut versuchen“, das dann lädt", async () => {
+  test('a 5xx shows the error message with "Try again", which then loads', async () => {
     const { state } = serve(image(), { failing: [`GET /shared/${TOKEN}`] });
     renderApp(`/s/${TOKEN}`);
     const retry = await screen.findByRole("button", { name: "Try again" });
@@ -409,14 +410,14 @@ describe("ungültige Links und Fehler", () => {
     expect(await screen.findByRole("heading", { name: "Hull", level: 1 })).toBeTruthy();
   });
 
-  test("ein Netzfehler zeigt die Fehlermeldung mit „Erneut versuchen“", async () => {
+  test('a network error shows the error message with "Try again"', async () => {
     serve(image(), { offline: [`GET /shared/${TOKEN}`] });
     renderApp(`/s/${TOKEN}`);
     expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: INVALID })).toBeNull();
   });
 
-  test("nach einem Widerruf zeigt das Nachladen die Fehlerseite, obwohl schon Daten da waren", async () => {
+  test("after a revocation, refetching shows the error page even though data was already there", async () => {
     const { state } = serve(image());
     const router = await open();
     await waitFor(() => expect(document.querySelector("img")).not.toBeNull());
@@ -427,7 +428,7 @@ describe("ungültige Links und Fehler", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  test("ein Netzfehler beim Nachladen lässt die Seite stehen", async () => {
+  test("a network error while refetching keeps the page", async () => {
     const { state } = serve(image());
     const router = await open();
     state.offline = [`GET /shared/${TOKEN}`];
@@ -438,7 +439,8 @@ describe("ungültige Links und Fehler", () => {
   });
 });
 
-test("deutsch: Stand, Gültig bis, Herunterladen und die Fehlerseite", async () => {
+// German UI strings from de.json.
+test("German: as of, valid until, download and the error page", async () => {
   await i18n.changeLanguage("de");
   try {
     serve(image());
@@ -449,7 +451,7 @@ test("deutsch: Stand, Gültig bis, Herunterladen und die Fehlerseite", async () 
     expect(within(document.body).getByRole("link", { name: "Herunterladen" })).toBeTruthy();
     cleanup();
     serve();
-    renderApp("/s/weg");
+    renderApp("/s/gone");
     expect(
       await screen.findByRole("heading", { name: "Dieser Link ist nicht (mehr) gültig" }),
     ).toBeTruthy();

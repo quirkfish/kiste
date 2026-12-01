@@ -1,4 +1,4 @@
-// Reine Regeln der Mitgliederverwaltung (#193, `lib/members.ts`) und die Texte zu den Fehlercodes der Mitglieder-API (#186).
+// Pure rules of member management (`lib/members.ts`) and the texts for the error codes of the members API.
 import { KisteApiError } from "@kiste/api";
 import i18n from "i18next";
 import { expect, test } from "vitest";
@@ -12,7 +12,7 @@ const BEN = human("ben");
 const CARL = human("carl");
 const DORA = human("dora");
 
-test("sortMembers: nach Rolle absteigend, dann nach Name", () => {
+test("sortMembers: by role descending, then by name", () => {
   const sorted = sortMembers([
     member(BEN, "viewer"),
     member(DORA, "project_admin"),
@@ -31,7 +31,7 @@ test("sortMembers: nach Rolle absteigend, dann nach Name", () => {
   ]);
 });
 
-test("isLastAdmin: nur der einzige aktive Projekt-Admin; Deaktivierte zählen nicht", () => {
+test("isLastAdmin: only the sole active project admin; deactivated ones do not count", () => {
   const one = [member(ANNA, "project_admin"), member(BEN, "editor")];
   expect(isLastAdmin(one, ANNA.id)).toBe(true);
   expect(isLastAdmin(one, BEN.id)).toBe(false);
@@ -39,7 +39,7 @@ test("isLastAdmin: nur der einzige aktive Projekt-Admin; Deaktivierte zählen ni
   const two = [member(ANNA, "project_admin"), member(BEN, "project_admin")];
   expect(isLastAdmin(two, ANNA.id)).toBe(false);
 
-  // Der zweite Admin ist deaktiviert: Anna bleibt die letzte, der Deaktivierte nie.
+  // The second admin is deactivated: Anna stays the last one, the deactivated one never is.
   const disabled = [
     member(ANNA, "project_admin"),
     member(BEN, "project_admin", { disabledAt: "2026-01-02T00:00:00.000Z" }),
@@ -47,11 +47,11 @@ test("isLastAdmin: nur der einzige aktive Projekt-Admin; Deaktivierte zählen ni
   expect(isLastAdmin(disabled, ANNA.id)).toBe(true);
   expect(isLastAdmin(disabled, BEN.id)).toBe(false);
 
-  // Ohne aktiven Projekt-Admin ist niemand „der letzte“.
+  // Without an active project admin nobody is "the last one".
   expect(isLastAdmin([member(ANNA, "editor")], ANNA.id)).toBe(false);
 });
 
-test("memberCandidates: nur Menschen, die noch nicht Mitglied sind", () => {
+test("memberCandidates: only humans who are not members yet", () => {
   const bot = { id: "agent-comfy", handle: "comfy", name: "Comfy", kind: "agent" };
   const users = [ANNA, BEN, bot, CARL];
   expect(memberCandidates(users, [member(BEN, "viewer")]).map((u) => u.handle)).toEqual([
@@ -61,22 +61,22 @@ test("memberCandidates: nur Menschen, die noch nicht Mitglied sind", () => {
   expect(memberCandidates([bot], [])).toEqual([]);
 });
 
-test("leavesPage: die eigene Herabstufung unter Projekt-Admin und das eigene Entfernen, außer für globale Admins", () => {
+test("leavesPage: demoting yourself below project admin and removing yourself, except for global admins", () => {
   const me = { id: ANNA.id, isAdmin: false };
   const own = member(ANNA, "project_admin");
   expect(leavesPage(me, own, "editor")).toBe(true);
   expect(leavesPage(me, own, "viewer")).toBe(true);
   expect(leavesPage(me, own, null)).toBe(true);
   expect(leavesPage(me, own, "project_admin")).toBe(false);
-  // Fremde Zeilen nie.
+  // Never for other people's rows.
   expect(leavesPage(me, member(BEN, "project_admin"), "viewer")).toBe(false);
   expect(leavesPage(me, member(BEN, "editor"), null)).toBe(false);
-  // Globale Admins behalten die Seite.
+  // Global admins keep the page.
   expect(leavesPage({ ...me, isAdmin: true }, own, "viewer")).toBe(false);
   expect(leavesPage({ ...me, isAdmin: true }, own, null)).toBe(false);
 });
 
-test("Fehlercodes der Mitglieder-API haben deutsche und englische Texte, nicht „Unbekannter Fehler“", () => {
+test("error codes of the members API have German and English texts, not “Unknown error”", () => {
   const [en, de] = [i18n.getFixedT("en"), i18n.getFixedT("de")];
   const api = (status: number, code: string) =>
     new KisteApiError(status, { error: { code, message: code } });
@@ -84,6 +84,7 @@ test("Fehlercodes der Mitglieder-API haben deutsche und englische Texte, nicht �
   expect(errorText(en, api(409, "last_project_admin"), "members")).toBe(
     "A project needs at least one project admin. Make someone else one first.",
   );
+  // German text from de.json.
   expect(errorText(de, api(409, "last_project_admin"), "members")).toBe(
     "Ein Projekt braucht mindestens einen Projekt-Admin. Mache zuerst jemand anderen dazu.",
   );
@@ -99,6 +100,6 @@ test("Fehlercodes der Mitglieder-API haben deutsche und englische Texte, nicht �
       expect(text, code).not.toBe(code);
     }
   }
-  // Ein unbekannter Code fällt auf „Unbekannter Fehler“.
+  // An unknown code falls back to "Unknown error".
   expect(errorText(en, api(500, "something_new"), "members")).toBe("Unknown error");
 });

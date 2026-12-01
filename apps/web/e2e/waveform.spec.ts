@@ -3,12 +3,12 @@ import { seed, setupAdmin, TONE_WAV } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit, hitRow } from "./helpers.ts";
 
-// Wellenform von Audio (F-35, #276): im Browser aus der Datei berechnet, in den Kacheln des Kontaktabzugs (WAV und FLAC
-// aus #274), auf der Karte der Bibliothek und im Player der Einzelansicht, wo ein Klick an die Stelle springt.
+// Audio waveform (F-35): computed in the browser from the file, in the contact sheet tiles (WAV and FLAC), on the
+// library card and in the player of the single view, where a click jumps to that position.
 
 const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
 
-/** Wie viele Pixel des Canvas gezeichnet sind (Alpha > 0). */
+/** How many pixels of the canvas are drawn (alpha > 0). */
 const paintedPixels = (canvas: Locator) =>
   canvas.evaluate((element: HTMLCanvasElement) => {
     const context = element.getContext("2d");
@@ -38,11 +38,11 @@ test("contact sheet: WAV and FLAC tiles show a drawn waveform; the player seeks 
   await expect(page.getByRole("heading", { name: "Engine Run", level: 1 })).toBeVisible();
   for (const n of [1, 2]) {
     await expectWaveform(tile(page, n).locator("canvas"));
-    // Der Abspielknopf liegt über der Wellenform und bleibt bedienbar.
+    // The play button lies over the waveform and stays usable.
     await expect(tile(page, n).getByRole("button", { name: `Play candidate ${n}` })).toBeVisible();
   }
 
-  // Einzelansicht: Wellenform über die volle Breite; ein Klick in die Mitte springt etwa zur Hälfte.
+  // Single view: waveform across the full width; a click in the middle jumps to about half.
   await tile(page, 1).getByRole("link").focus();
   await page.keyboard.press("Enter");
   const viewer = page.getByRole("region", { name: "Audio player" });
@@ -66,8 +66,8 @@ test("contact sheet: WAV and FLAC tiles show a drawn waveform; the player seeks 
 test("library: the card of an audio asset shows its waveform", async ({ page, baseURL }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
-  await data.createFile("space-boys", "Hangar Hum", {
+  await data.createProject("Space Crew");
+  await data.createFile("space-crew", "Hangar Hum", {
     path: "hangar hum.wav",
     data: new Blob([TONE_WAV], { type: "audio/wav" }),
   });

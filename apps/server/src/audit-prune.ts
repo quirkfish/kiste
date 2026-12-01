@@ -1,6 +1,6 @@
-// Aufräumen des Audit-Logs (F-75, ADR 0018, #209): höchstens einmal je Stunde je Prozess, angestoßen nach einer
-// API-Antwort, ohne eigenen Timer und ohne Job (ADR 0011). Ein Lauf löscht in kleinen Blöcken und lässt dazwischen den
-// Event-Loop frei, denn `better-sqlite3` arbeitet synchron. Fehler werden gelogt und verschluckt (fail-open).
+// Cleanup of the audit log (F-75, ADR 0018): at most once an hour per process, triggered after an API response,
+// without its own timer and without a job (ADR 0011). A run deletes in small chunks and frees the event loop in
+// between, because `better-sqlite3` works synchronously. Errors are logged and swallowed (fail-open).
 import { AUDIT_PRUNE_CHUNK, type Db, pruneAudit, recordAudit, trashedBefore } from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 import type { MiddlewareHandler } from "hono";
@@ -8,44 +8,44 @@ import type { Logger } from "pino";
 import { systemContext } from "./audit.ts";
 import { purgeWithBlobs } from "./trash.ts";
 
-/** Abstand zweier Läufe. */
+/** Interval between two runs. */
 export const AUDIT_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
-/** Höchstens so viele Blöcke je Lauf (ADR 0018); der Rest folgt im nächsten Lauf. */
+/** At most this many chunks per run (ADR 0018); the rest follows in the next run. */
 export const AUDIT_PRUNE_MAX_CHUNKS = 5;
 
 export type AuditPruner = ReturnType<typeof createAuditPruner>;
 
-/** Gibt den Event-Loop frei: Anfragen, die inzwischen warten, kommen vor dem nächsten Block dran. */
+/** Frees the event loop: requests that are waiting by now get their turn before the next chunk. */
 const yieldLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export function createAuditPruner(options: {
   db: Db;
   logger: Logger;
-  /** Uhr (Tests); Standard ist die Systemzeit. */
+  /** Clock (tests); the default is the system time. */
   now?: () => Date;
   chunk?: number;
   maxChunks?: number;
-  /** Papierkorb (ADR 0024): Assets, die länger als `days` Tage darin liegen, löscht derselbe Lauf; 0 heißt nie. */
+  /** Trash (ADR 0024): the same run deletes assets that have been in it longer than `days` days; 0 means never. */
   trash?: { blobs: BlobStore; days: number };
 }) {
   const { db, logger } = options;
   const now = options.now ?? (() => new Date());
   const chunk = options.chunk ?? AUDIT_PRUNE_CHUNK;
   const maxChunks = options.maxChunks ?? AUDIT_PRUNE_MAX_CHUNKS;
-  /** Beginn des letzten Laufs; anfangs keiner, also läuft der erste nach der ersten Antwort. */
+  /** Start of the last run; initially none, so the first one runs after the first response. */
   let lastStart: number | undefined;
   let running: Promise<PruneResult> | undefined;
 
   type PruneResult = { deleted: number; chunks: number };
 
-  /** Ein Lauf: bis zu `maxChunks` Blöcke, früher Schluss bei einem unvollen Block, `audit.pruned` nur bei Löschungen. */
+  /** One run: up to `maxChunks` chunks, early end on a chunk that is not full, `audit.pruned` only with deletions. */
   async function run(): Promise<PruneResult> {
     const olderThan = now();
     let deleted = 0;
     let chunks = 0;
     try {
       while (chunks < maxChunks) {
-        // Auch vor dem ersten Block: Die Antwort, nach der der Lauf startet, geht zuerst hinaus.
+        // Before the first chunk too: the response after which the run starts goes out first.
         await yieldLoop();
         const block = pruneAudit(db, olderThan, chunk);
         chunks++;
@@ -61,7 +61,7 @@ export function createAuditPruner(options: {
         }));
       }
     } catch (err) {
-      logger.warn({ err, deleted, chunks }, "Aufräumen des Audit-Logs fehlgeschlagen");
+      logger.warn({ err, deleted, chunks }, "cleaning up the audit log failed");
     }
     if (options.trash && options.trash.days > 0) {
       const { blobs, days } = options.trash;
@@ -70,21 +70,21 @@ export function createAuditPruner(options: {
         for (let i = 0; i < maxChunks; i++) {
           await yieldLoop();
           const ids = trashedBefore(db, before, chunk);
-          // Ein Asset je Transaktion: eines mit vielen Versionen hält die Datenbank sonst lange.
+          // One asset per transaction: one with many versions would otherwise hold the database for a long time.
           for (const id of ids) await purgeWithBlobs(db, blobs, id, "deadline", systemContext());
           if (ids.length < chunk) break;
         }
       } catch (err) {
-        logger.warn({ err }, "Leeren des Papierkorbs fehlgeschlagen");
+        logger.warn({ err }, "emptying the trash failed");
       }
     }
     return { deleted, chunks };
   }
 
   /**
-   * Startet einen Lauf, wenn seit dem letzten eine Stunde vergangen ist und keiner läuft, ohne auf ihn zu warten. Der
-   * Zeitstempel wird vor dem Lauf gesetzt, damit ein Fehler nicht jede Anfrage erneut anstößt. Liefert den gestarteten
-   * Lauf (Tests), sonst `undefined`.
+   * Starts a run if an hour has passed since the last one and none is running, without waiting for it. The timestamp
+   * is set before the run so an error does not trigger it again on every request. Returns the started run (tests),
+   * otherwise `undefined`.
    */
   function maybeRun(): Promise<PruneResult> | undefined {
     if (running) return undefined;
@@ -101,14 +101,14 @@ export function createAuditPruner(options: {
   return {
     run,
     maybeRun,
-    /** Der laufende Lauf, sonst `undefined` (Tests warten darauf). */
+    /** The running run, otherwise `undefined` (tests wait for it). */
     get running() {
       return running;
     },
   };
 }
 
-/** Die Middleware an der API: nach jeder Antwort, auch nach einem Fehler, `maybeRun`. */
+/** The middleware on the API: after every response, also after an error, `maybeRun`. */
 export function auditPruneMiddleware(pruner: AuditPruner): MiddlewareHandler {
   return async (_c, next) => {
     try {

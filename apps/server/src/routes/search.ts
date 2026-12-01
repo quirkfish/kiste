@@ -27,7 +27,7 @@ const SearchHit = AssetSchema.extend({
     .partial()
     .optional()
     .openapi({
-      description: "Fundstellen als HTML: Treffer in `<mark>`, alles andere bereits escaped",
+      description: "Matches as HTML: hits in `<mark>`, everything else already escaped",
     }),
   matchedTerms: z
     .object({
@@ -41,31 +41,31 @@ const SearchHit = AssetSchema.extend({
     .optional()
     .openapi({
       description:
-        "Suchwörter, die im jeweiligen Feld getroffen haben, so geschrieben wie in `q` und in deren Reihenfolge (für „Treffer in Beschreibung und Tags“); nur mit `q`, bei mehr als 32 verschiedenen Wörtern nur die ersten 32 geprüft",
+        'Search words that matched in the respective field, written as in `q` and in its order (for "matches in description and tags"); only with `q`, with more than 32 different words only the first 32 are checked',
     }),
   thumbnailSha256: z.string().nullable().openapi({
     description:
-      "SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt",
+      "SHA-256 of the rendition `thumb-256` of the current version (download via /blobs/{sha256}); `null` as long as there is none",
   }),
   spritesheet: SpriteSheetSchema.optional().openapi({
     description:
-      "Das Raster der aktuellen Version (`metadata.spritesheet`), so wie es gespeichert ist; fehlt, wenn sie keins hat",
+      "The grid of the current version (`metadata.spritesheet`), as stored; missing if it has none",
   }),
   creator: orNull(
     UserRef,
-    "Wer die aktuelle Version angelegt hat, bei Kandidaten-Sets der Ersteller des ersten Kandidaten (wie `CandidateSet.creator`, danach filtert auch `creator` der Suche); `null` ohne Version bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token)",
+    "Who created the current version, for candidate sets the creator of the first candidate (like `CandidateSet.creator`, the search filter `creator` uses it too); `null` without a version or candidates or if it was created without a user (admin token)",
   ),
   counts: orNull(
     CandidateCountsSchema,
-    "Nur bei Kandidaten-Sets: Anzahl der Kandidaten und der behaltenen, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null`",
+    "Candidate sets only: number of candidates and of kept ones, the same counters as `GET /candidate-sets/{id}`; otherwise `null`",
   ),
   pick: z.number().int().nullable().openapi({
     description:
-      "Nur bei Kandidaten-Sets: Nummer der Wahl (ADR 0020, wie `CandidateSet.pick`), `null` ohne Wahl und bei Assets",
+      "Candidate sets only: number of the pick (ADR 0020, like `CandidateSet.pick`), `null` without a pick and for assets",
   }),
   decision: SetDecisionKind.nullable().openapi({
     description:
-      "Nur bei Kandidaten-Sets: Art der Entscheidung (wie `CandidateSet.decision.kind`); `null` ohne Entscheidung und bei Assets. Bei `none` ist die Version der Wahl verworfen",
+      "Candidate sets only: kind of decision (like `CandidateSet.decision.kind`); `null` without a decision and for assets. With `none` the version of the pick is rejected",
   }),
 }).openapi("SearchHit");
 
@@ -77,12 +77,12 @@ export function searchRoutes(db: Db, publicUrl: string) {
       method: "put",
       path: "/assets/{id}/tags",
       tags: ["Tags"],
-      summary: "Tags eines Assets ersetzen; hierarchisch per `/`, werden kleingeschrieben",
+      summary: "Replace the tags of an asset; hierarchical with `/`, lowercased",
       request: {
         params: z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) }),
         ...jsonBody(z.object({ tags: TagNames }).openapi("TagsUpdate")),
       },
-      responses: { 200: json(AssetSchema, "Asset mit neuen Tags"), ...errorResponses(404, 422) },
+      responses: { 200: json(AssetSchema, "Asset with new tags"), ...errorResponses(404, 422) },
     }),
     (c) =>
       c.json(
@@ -99,17 +99,17 @@ export function searchRoutes(db: Db, publicUrl: string) {
       method: "get",
       path: "/tags",
       tags: ["Tags"],
-      summary: "Vorschläge beim Tippen, häufigste zuerst",
+      summary: "Suggestions while typing, most frequent first",
       request: {
         query: z.object({
-          prefix: z.string().max(100).optional().openapi({ example: "stil/" }),
+          prefix: z.string().max(100).optional().openapi({ example: "style/" }),
           limit: z.coerce.number().int().min(1).max(100).default(20),
         }),
       },
       responses: {
         200: json(
           z.object({ items: z.array(z.object({ name: z.string(), count: z.number().int() })) }),
-          "Tags mit Anzahl aktiver Assets",
+          "Tags with the number of active assets",
         ),
         ...errorResponses(),
       },
@@ -127,9 +127,9 @@ export function searchRoutes(db: Db, publicUrl: string) {
     createRoute({
       method: "get",
       path: "/search",
-      tags: ["Suche"],
+      tags: ["Search"],
       summary:
-        "Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern; `match=any` sucht nach Bedarf",
+        "Full text over name, description, tags, prompt of the current version (for candidate sets: of all candidates) and comments, with filters; `match=any` searches by need",
       request: {
         query: SearchQuery,
       },
@@ -138,14 +138,14 @@ export function searchRoutes(db: Db, publicUrl: string) {
           z
             .object({ items: z.array(SearchHit), nextCursor: z.string().optional() })
             .openapi("SearchResult"),
-          "Treffer",
+          "Hits",
         ),
         ...errorResponses(404, 422),
       },
     }),
     (c) => {
       const { from, to, openComments, deletionSuggested, ...query } = c.req.valid("query");
-      // Ein reines Datum bei `to` gilt für den ganzen Tag.
+      // A plain date for `to` applies to the whole day.
       const toDate = to ? new Date(to.length === 10 ? `${to}T23:59:59.999Z` : to) : undefined;
       const result = searchAssets(db, {
         ...query,

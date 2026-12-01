@@ -2,37 +2,37 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
 import type { ImageView } from "@/components/asset-detail/use-image-view";
 import { PAN_STEP, type Point, spanOf, wheelFactor, ZOOM_STEP } from "@/lib/image-view";
 
-/** Weiter als so viele Pixel darf sich der Zeiger zwischen Aufsetzen und Loslassen bewegen, und es bleibt ein Antippen. */
+/** The pointer may move up to this many pixels between touching down and releasing and still count as a tap. */
 const TAP_SLOP = 5;
 
 /**
- * Ein Werkzeug auf der Bühne (Punkt setzen, F-53): Ein Antippen gehört ihm statt dem Verschieben, und es nimmt Tasten
- * vor den Zoom- und Pfeiltasten an. Ziehen, Rad und Pinch bleiben beim Bild.
+ * A tool on the stage (place pin, F-53): a tap belongs to it instead of panning, and it gets keys before the zoom and
+ * arrow keys. Dragging, wheel and pinch stay with the image.
  */
 export type StageTool = {
-  /** Antippen: Aufsetzen und Loslassen ohne nennenswerte Bewegung, an der Stelle `at` im Rahmen (Pixel). */
+  /** Tap: touch down and release without notable movement, at position `at` in the frame (pixels). */
   onTap: (at: Point) => void;
-  /** Eine Taste (ohne Strg, Meta, Alt); `true`, wenn das Werkzeug sie behandelt hat, dann tut das Bild nichts. */
+  /** A key (without Ctrl, Meta, Alt); `true` if the tool handled it, then the image does nothing. */
   onKey: (event: KeyboardEvent<HTMLElement>) => boolean;
 };
 
 /**
- * Bedienung des Bild-Rahmens (`view.stage`): Mausrad zoomt um den Zeiger, Ziehen verschiebt, zwei Finger
- * zoomen und verschieben (Pinch), Tasten `+` `-` `0` `1` und Pfeile. Die Rückgabe gehört an den Rahmen. Rad und Tasten
- * halten die Seite nur dann vom Scrollen ab, wenn sie die Ansicht ändern: Eingepasst bleiben Pfeiltasten und das Rad
- * nach außen bei der Seite. Mit einem `tool` gehören ihm Antippen und Tasten zuerst.
+ * Gestures on the image frame (`view.stage`): the mouse wheel zooms around the pointer, dragging pans, two fingers zoom
+ * and pan (pinch), keys `+` `-` `0` `1` and arrows. The return value belongs on the frame. Wheel and keys keep the page
+ * from scrolling only when they change the view: when fitted, arrow keys and zooming out with the wheel stay with the
+ * page. With a `tool`, taps and keys belong to it first.
  */
 export function useImageGestures(
   { stage, zoomBy, panBy, pinch, fit, actual }: ImageView,
   tool?: StageTool,
 ) {
-  // Die Berührpunkte in Rahmen-Koordinaten, in der Reihenfolge des Aufsetzens; die ersten zwei bilden den Pinch.
+  // The touch points in frame coordinates, in touch-down order; the first two form the pinch.
   const pointers = useRef(new Map<number, Point>());
-  // Der Zeiger, der noch ein Antippen sein kann: wo er aufsetzte und ob er sich seither zu weit bewegt hat.
+  // The pointer that can still be a tap: where it touched down and whether it has moved too far since.
   const tap = useRef<{ id: number; from: Point; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  // Rahmen-Koordinaten wie die der Kinder des Rahmens: vom Inneren des Rahmens aus, ohne seinen Rand.
+  // Frame coordinates like those of the frame's children: from the frame's inside, without its border.
   const local = ({ clientX, clientY }: { clientX: number; clientY: number }): Point => {
     const element = stage.current;
     const rect = element?.getBoundingClientRect();
@@ -42,16 +42,16 @@ export function useImageGestures(
     };
   };
 
-  // Nativ statt per React-Prop: Nur ein nicht-passiver Listener darf das Scrollen der Seite verhindern.
+  // Native instead of a React prop: only a non-passive listener may prevent page scrolling.
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
       const rect = element.getBoundingClientRect();
       const at = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-      // Nur wenn sich die Ansicht ändert, gehört das Rad dem Viewer; sonst (eingepasst, weiter hinaus) scrollt die Seite.
-      // Strg + Rad (Trackpad-Pinch, Strg + Mausrad) gehört immer dem Viewer: Sonst zoomte am Anschlag die ganze Seite des
-      // Browsers (unter Windows ändert Strg + Mausrad sogar den gemerkten Zoom der Website).
+      // The wheel belongs to the viewer only when the view changes; otherwise (fitted, zooming further out) the page scrolls.
+      // Ctrl + wheel (trackpad pinch, Ctrl + mouse wheel) always belongs to the viewer: otherwise at the limit the
+      // browser would zoom the whole page (on Windows Ctrl + mouse wheel even changes the site's remembered zoom).
       const changed = zoomBy(wheelFactor(event), at);
       if (changed || event.ctrlKey) event.preventDefault();
     };
@@ -74,11 +74,11 @@ export function useImageGestures(
     dragging,
     props: {
       onPointerDown(event: PointerEvent<HTMLElement>) {
-        // Maus: nur die linke Taste; Touch und Stift haben keine „falsche“ Taste.
+        // Mouse: left button only; touch and pen have no "wrong" button.
         if (event.pointerType === "mouse" && event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         pointers.current.set(event.pointerId, local(event));
-        // Ein zweiter Finger macht aus dem Antippen einen Pinch.
+        // A second finger turns the tap into a pinch.
         tap.current =
           pointers.current.size === 1
             ? { id: event.pointerId, from: local(event), moved: false }
@@ -107,7 +107,7 @@ export function useImageGestures(
         release(event);
       },
       onKeyDown(event: KeyboardEvent<HTMLElement>) {
-        // Browser-Kürzel (Strg +/− zoomt die Seite) bleiben dem Browser.
+        // Browser shortcuts (Ctrl +/− zooms the page) stay with the browser.
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (tool?.onKey(event)) {
           event.preventDefault();
@@ -120,7 +120,7 @@ export function useImageGestures(
           _: () => zoomBy(1 / ZOOM_STEP),
           "0": fit,
           "1": actual,
-          // Die Pfeiltaste bewegt den Ausschnitt, das Bild also in die Gegenrichtung.
+          // The arrow key moves the viewport, so the image moves the opposite way.
           ArrowLeft: () => panBy(PAN_STEP, 0),
           ArrowRight: () => panBy(-PAN_STEP, 0),
           ArrowUp: () => panBy(0, PAN_STEP),

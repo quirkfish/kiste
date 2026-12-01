@@ -12,7 +12,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import { cn } from "@/lib/utils";
 
-/** Farbe der Status-Marke: offen hervorgehoben, widerrufen rot, benutzt und abgelaufen gedämpft. */
+/** Colour of the status badge: open highlighted, revoked red, used and expired muted. */
 const STATUS_CLASS: Record<Invitation["status"], string | undefined> = {
   pending: "bg-primary/10 text-primary",
   used: undefined,
@@ -20,7 +20,7 @@ const STATUS_CLASS: Record<Invitation["status"], string | undefined> = {
   expired: undefined,
 };
 
-/** Zeitpunkt mit Datum, das volle Datum mit Uhrzeit als Tooltip. */
+/** Timestamp as a date, with the full date and time as tooltip. */
 function When({ iso }: { iso: string }) {
   const { i18n } = useTranslation();
   return (
@@ -30,7 +30,7 @@ function When({ iso }: { iso: string }) {
   );
 }
 
-/** Was aus der Einladung wurde: gültig bis, benutzt von, widerrufen am, abgelaufen am. */
+/** What became of the invitation: valid until, used by, revoked on, expired on. */
 function Outcome({ invitation }: { invitation: Invitation }) {
   const { t } = useTranslation();
   switch (invitation.status) {
@@ -61,8 +61,8 @@ function Outcome({ invitation }: { invitation: Invitation }) {
 }
 
 /**
- * Eine Einladung: Notiz oder Namensvorschlag, Status-Marke, Frist bzw. Konto, Projekte mit Rolle; eine offene lässt sich
- * nach Rückfrage widerrufen. Danach geht der Fokus auf die Karte (die Schaltfläche ist dann weg).
+ * An invitation: note or suggested name, status badge, deadline or account, projects with role; an open one can be
+ * revoked after confirmation. Afterwards focus moves to the card (the button is gone then).
  */
 function InvitationItem({ invitation }: { invitation: Invitation }) {
   const { t, i18n } = useTranslation();
@@ -164,7 +164,7 @@ function InvitationItem({ invitation }: { invitation: Invitation }) {
   );
 }
 
-/** Einladungen, neueste zuerst, auch benutzte, widerrufene und abgelaufene; mit Leerzustand. */
+/** Invitations, newest first, including used, revoked and expired ones; with an empty state. */
 export function InvitationList() {
   const { t } = useTranslation();
   const invitations = useQuery(invitationsQuery);

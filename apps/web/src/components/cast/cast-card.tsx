@@ -4,11 +4,10 @@ import { CastName, CastStand, ReasonChip, StateTag } from "@/components/cast/cas
 import type { CastEntry } from "@/lib/cast";
 
 /**
- * Eine Karte im Raster der Besetzung (ADR 0029, Abschnitt 6): Vorschau mit Nummer (die Stelle in der Liste), Name und
- * Anhänger des Zustands mit dem Satz zum Stand; wartet es auf dich, darunter der erste Grund. Ein Klick auf die Karte
- * öffnet die Seite des Assets bzw. Sets (der Name
- * ist der Link und deckt die Karte ab); die Handlung (`actions`, `RowActions`) und „Abspielen“ bei Ton liegen darüber.
- * Ab `lg` steht die Handlung oben rechts auf der Vorschau (bei Zeiger oder Fokus), am Handy unter dem Namen.
+ * A card in the cast grid (ADR 0029, section 6): preview with number (position in the list), name and state tag with
+ * the status sentence; if it is waiting for you, the first reason below. A click on the card opens the asset or set
+ * page (the name is the link and covers the card); the action (`actions`, `RowActions`) and "Play" for sound sit on
+ * top. From `lg` the action is at the top right of the preview (on hover or focus), on phones below the name.
  */
 export function CastCard({
   entry,
@@ -19,7 +18,7 @@ export function CastCard({
   actions,
 }: {
   entry: CastEntry;
-  /** Die Stelle in der Liste, ab 1. */
+  /** Position in the list, starting at 1. */
   number: number;
   synced: boolean;
   project: string;
@@ -33,7 +32,7 @@ export function CastCard({
       className="group/row relative flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-card shadow-edge ring-1 ring-border transition-shadow duration-120 hover:ring-[var(--crate,var(--ring))] focus-within:ring-[var(--crate,var(--ring))] motion-reduce:transition-none data-open:ring-[var(--crate,var(--ring))]"
     >
       <div className="relative">
-        {/* `[&_button]:z-10`: „Abspielen“ liegt über dem Link, der die Karte abdeckt. */}
+        {/* `[&_button]:z-10`: "Play" sits above the link that covers the card. */}
         <CastPreview
           entry={entry}
           className="aspect-[16/10] h-auto w-full rounded-none ring-0 [&_button]:z-10"
@@ -46,7 +45,7 @@ export function CastCard({
         </span>
       </div>
       <div className="grid min-w-0 gap-1.5 px-3 pt-2.5 pb-3">
-        {/* Der Link deckt die ganze Karte ab (`after:`); sein Fokusring liegt auf der Karte. */}
+        {/* The link covers the whole card (`after:`); its focus ring is on the card. */}
         <CastName
           entry={entry}
           project={project}
@@ -58,7 +57,7 @@ export function CastCard({
         </div>
         {entry.reasons[0] && (
           <div className="flex min-w-0">
-            {/* Auf der schmalen Karte darf der Grund umbrechen, statt aus ihr herauszuragen. */}
+            {/* On the narrow card the reason may wrap instead of overflowing. */}
             <ReasonChip reason={entry.reasons[0]} className="min-w-0 shrink" />
           </div>
         )}

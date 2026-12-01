@@ -11,15 +11,14 @@ import { createUploadQueue } from "@/lib/upload-queue";
 import { createJobWatcher } from "@/lib/watch-jobs";
 
 /**
- * Die Upload-Warteschlange der ganzen App samt Upload-Leiste. Sie liegt über den Seiten, damit Uploads beim
- * Wechsel zwischen Projekt und Detailseite weiterlaufen; wer die App verlässt (Abmelden), bricht sie ab.
- * Nach jedem Upload laden Liste und Detailseiten neu (`ASSETS_KEY`), danach, wenn die Jobs des Servers
- * (Thumbnails, Metadaten) durch sind, noch einmal. Ist der Browser nach einem Verbindungsabbruch wieder online, setzt
- * sie die daran gescheiterten Uploads von selbst fort.
+ * The app-wide upload queue together with the upload bar. It sits above the pages so uploads continue while switching
+ * between project and detail page; leaving the app (sign-out) cancels them. After each upload the list and detail
+ * pages reload (`ASSETS_KEY`), and once more when the server's jobs (thumbnails, metadata) are done. When the browser
+ * is back online after a connection loss, it resumes the uploads that failed because of it on its own.
  */
 export function UploadProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  // Der Stand angefangener Uploads gehört dem Benutzer; `_app` baut den Provider für jeden Benutzer neu auf.
+  // The state of started uploads belongs to the user; `_app` rebuilds the provider for each user.
   const { me } = useRouteContext({ from: "/_app" });
   const [queue] = useState(() => {
     const watcher = createJobWatcher(queryClient);
@@ -33,7 +32,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       },
     });
   });
-  // Das Netz: Wer die App ohne Abmelden verlässt, bricht die Uploads ab und verwirft ihren Stand.
+  // Safety net: leaving the app without signing out cancels the uploads and discards their state.
   useEffect(() => () => void queue.cancelAll(), [queue]);
   useEffect(() => {
     const resume = () => queue.retryFailed(isResumable);

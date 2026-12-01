@@ -1,7 +1,6 @@
-// Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294, ADR 0021) gegen den echten Server: Nehmen, + Behalten, Passt
-// und Keiner passt, jede Aktion 5 s zurückgehalten; Rückgängig, Neuladen und ein später Fehler; Passt und Nehmen an einer
-// verdrängten Wahl; Nehmen in einem Rohmaterial-Set; überholte Sets; die Läufe auf der Seite eines Assets; die Seite des
-// Sets.
+// The single view of a candidate set (ADR 0020, ADR 0021) against the real server: Take, + Keep, Looks good and None
+// fits, each action held back for 5 s; Undo, reload and a late failure; Looks good and Take on a pushed-aside pick;
+// Take in a raw set; superseded sets; the runs on an asset page; the set page.
 import type { Page } from "@playwright/test";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
@@ -9,15 +8,15 @@ import { heldNotice, hitRow } from "./helpers.ts";
 
 const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
 const label = (page: Page, n: number) => tile(page, n).getByRole("link").first();
-/** Die Kachel, auf die die Tasten wirken. */
+/** The tile the keys act on. */
 const highlighted = (page: Page) => page.locator('li[aria-current="true"]');
 const grid = (page: Page) => page.getByRole("list", { name: "Candidates" });
-/** Die Leiste unten mit Passt und Keiner passt. */
+/** The bar at the bottom with Looks good and None fits. */
 const bar = (page: Page) => page.getByRole("region", { name: "Decision" });
-/** Länger als die 5 s Rückhalt, auch auf dem langsamen Runner. */
+/** Longer than the 5 s hold, also on the slow runner. */
 const SENT = { timeout: 20_000 };
 
-/** Drückt `key` `times` Mal nacheinander. */
+/** Presses `key` `times` times in a row. */
 async function keys(page: Page, key: string, times = 1) {
   for (let i = 0; i < times; i++) await page.keyboard.press(key);
 }
@@ -35,14 +34,14 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   await page.goto("/p/moon-base/sets/anchor-run");
   await expect(page.getByRole("heading", { name: "Anchor Run", level: 1 })).toBeVisible();
   await expect(grid(page).getByRole("listitem")).toHaveCount(12);
-  // Ab 7 Kacheln gibt es die Kachelgröße; ohne Favorit gibt es noch keine Wahl und kein Passt.
+  // From 7 tiles on there is a tile size switch; without a favorite there is no pick and no Looks good yet.
   await expect(page.getByRole("radiogroup", { name: "Tile size" })).toBeVisible();
   await expect(bar(page).getByText("No pick yet")).toBeVisible();
   await expect(bar(page).getByRole("button", { name: /^Looks good/ })).toHaveCount(0);
   await expect(tile(page, 2).getByText("anchor-run_2.png")).toBeVisible();
   await expect(highlighted(page)).toHaveAttribute("data-number", "1");
 
-  // + Behalten mit `b` auf #2: Man bleibt im Set, die Kachel wartet, nach 5 s ist #2 ein eigenes Asset.
+  // + Keep with `b` on #2: you stay in the set, the tile waits, after 5 s #2 is an asset of its own.
   await keys(page, "ArrowRight");
   await keys(page, "b");
   await expect(heldNotice(page)).toContainText("Kept: #2 · Anchor Run");
@@ -57,7 +56,7 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   const kept = (await data.candidateSet(set.id)).candidates[1]?.promoted;
   expect(kept?.ref).toBe("moon-base/anchor-run-2");
 
-  // Nehmen mit `n` auf #3: Man bleibt auf der Seite des Sets (ADR 0021); der Server sieht 5 s nichts.
+  // Take with `n` on #3: you stay on the set page (ADR 0021); the server sees nothing for 5 s.
   await keys(page, "ArrowRight");
   await keys(page, "n");
   const taken = heldNotice(page).filter({ hasText: "Taken: #3" });
@@ -66,7 +65,7 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   await expect(taken).toHaveAttribute("data-state", "done", SENT);
   const decided = await data.candidateSet(set.id);
   expect(decided).toMatchObject({ pick: 3, decision: { kind: "picked", pick: { number: 3 } } });
-  // Das Ziel entstand mit der Wahl (Name des Sets); #3 ist seine aktuelle Version und freigegeben (ADR 0025).
+  // The target was created with the pick (named after the set); #3 is its current version and approved (ADR 0025).
   const target = decided.target;
   expect(target).toMatchObject({ name: "Anchor Run", version: 1 });
   await expect(taken.getByRole("link", { name: "Open asset" })).toHaveAttribute(
@@ -76,7 +75,7 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   const [version] = await data.versions(target?.id ?? "");
   expect(version).toMatchObject({ status: "approved", provenance: { candidate: { number: 3 } } });
 
-  // Noch auf der Seite: das schlanke Band, „Picked“ führt zur Version im Ziel; die Aktionen bleiben.
+  // Still on the page: the slim band; “Picked” leads to the version in the target; the actions remain.
   await expect(page).toHaveURL(/\/sets\/anchor-run$/);
   await expect(page.getByRole("region", { name: "Decided" })).toContainText(
     "Decided: #3 picked · E2E Admin",
@@ -89,8 +88,8 @@ test("set page: keep #2 and take #3 with the keyboard; both wait 5 s with Undo, 
   await expect(tile(page, 1).getByRole("button", { name: "Take candidate 1" })).toBeVisible();
   await expect(bar(page).getByRole("button", { name: /^Looks good/ })).toBeVisible();
 
-  // `?` zeigt die Kürzel der Ansicht; sie gelten der hervorgehobenen Kachel. Nach Nehmen steht sie noch auf der Wahl #3,
-  // an der es weder Nehmen noch Behalten gibt: zurück auf #1.
+  // `?` shows the view's shortcuts; they act on the highlighted tile. After Take it is still on the pick #3, which has
+  // neither Take nor Keep: back to #1.
   await keys(page, "ArrowLeft", 2);
   await expect(highlighted(page)).toHaveAttribute("data-number", "1");
   await page.keyboard.press("Shift+?");
@@ -117,14 +116,14 @@ test("set page: Undo within 5 s leaves nothing on the server; a reload within 5 
     .getByRole("button", { name: /^Looks good/ })
     .click();
   await expect(heldNotice(page)).toContainText("Looks good: #2 · Wing");
-  // Rückgängig führt zurück zum Set; auch nach den 5 s ist am Server nichts entschieden.
+  // Undo leads back to the set; even after the 5 s nothing is decided on the server.
   await heldNotice(page).getByRole("button", { name: "Undo" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
   await expect(heldNotice(page)).toHaveCount(0);
   await page.waitForTimeout(6000);
   expect((await data.candidateSet(set.id)).decision).toBeNull();
 
-  // Nehmen und gleich neu laden: Die Anfrage geht beim Verlassen der Seite raus.
+  // Take and reload right away: the request goes out when the page is left.
   await tile(page, 3).getByRole("button", { name: "Take candidate 3" }).click();
   await expect(heldNotice(page)).toHaveAttribute("data-state", "held");
   await page.reload();
@@ -133,10 +132,10 @@ test("set page: Undo within 5 s leaves nothing on the server; a reload within 5 
     .toBe("picked");
   const after = await data.candidateSet(set.id);
   expect(after.pick).toBe(3);
-  // Abweichend vom Favoriten: Der Agent findet einen offenen Thread an Kandidat 3 des Sets (ADR 0021), nicht am Ziel.
+  // Differs from the favorite: the agent finds an open thread on candidate 3 of the set (ADR 0021), not on the target.
   const threads = await data.commentsOf(set.id);
   expect(threads.map((c) => [c.body, c.state, c.version])).toEqual([
-    ["Gewählt: #3 statt deines Favoriten #2.", "open", 3],
+    ["Picked: #3 instead of your favorite #2.", "open", 3],
   ]);
   expect(await data.commentsOf(after.target?.id ?? "")).toEqual([]);
 });
@@ -152,16 +151,16 @@ test("set page: after a newer upload to the target, Looks good keeps it current;
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const { set } = await comfy.createCandidateSet("moon-base", "Wing", 3);
   await comfy.setFavorite(set.id, 2);
-  // Der Favorit #2 ist v1 des Ziels; danach lädt der Agent v2 hoch, die damit die aktuelle ist.
+  // The favorite #2 is v1 of the target; then the agent uploads v2, which becomes the current one.
   const target = (await data.candidateSet(set.id)).target;
   expect(target).toMatchObject({ version: 1, currentVersion: 1 });
-  await comfy.addImageVersion(target?.id ?? "", "wing-cut.png", "Zugeschnitten");
+  await comfy.addImageVersion(target?.id ?? "", "wing-cut.png", "Cropped");
   expect((await data.candidateSet(set.id)).target).toMatchObject({
     version: 1,
     currentVersion: 2,
   });
 
-  // Die verdrängte Wahl trägt Nehmen, vor einer Entscheidung aber nicht „Picked“ (ADR 0021); Passt bestätigt sie nur.
+  // The pushed-aside pick has Take, but no “Picked” before a decision (ADR 0021); Looks good only confirms it.
   await page.goto("/p/moon-base/sets/wing");
   await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Agent's favorite");
   await expect(tile(page, 2).getByRole("button", { name: "Take candidate 2" })).toBeVisible();
@@ -181,8 +180,7 @@ test("set page: after a newer upload to the target, Looks good keeps it current;
     target: { version: 1, currentVersion: 2 },
   });
 
-  // Man bleibt auf der Seite, das Band zeigt die Entscheidung. Nehmen an der Wahl holt v1 zurück, ohne eine Kopie
-  // anzulegen.
+  // You stay on the page, the band shows the decision. Take on the pick brings v1 back without creating a copy.
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing$/);
   await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");
   await expect(label(page, 2)).toHaveAttribute(
@@ -200,10 +198,10 @@ test("set page: after a newer upload to the target, Looks good keeps it current;
     currentVersion: 1,
   });
   expect((await data.versions(target?.id ?? "")).map((v) => v.number)).toEqual([1, 2]);
-  // Der Favorit ist die Wahl: kein Thread für den Agenten.
+  // The favorite is the pick: no thread for the agent.
   expect(await data.commentsOf(set.id)).toEqual([]);
 
-  // Jetzt ist die Wahl wieder aktuell: An ihr gibt es kein Nehmen mehr.
+  // Now the pick is current again: it no longer has Take.
   await page.goto("/p/moon-base/sets/wing");
   await expect(label(page, 2)).toHaveAttribute(
     "aria-label",
@@ -224,7 +222,7 @@ test("set page: a late failure (409 set_decided) stays with To the set and Try a
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const { set } = await comfy.createCandidateSet("moon-base", "Wing", 3);
 
-  // Die erste Anfrage beantwortet der Test mit 409, als hätte jemand anderes inzwischen entschieden.
+  // The test answers the first request with 409, as if someone else had decided in the meantime.
   const sent: string[] = [];
   await page.route(`**/api/v1/candidate-sets/${set.id}/decision`, async (route) => {
     sent.push(route.request().headers()["idempotency-key"] ?? "");
@@ -232,7 +230,7 @@ test("set page: a late failure (409 set_decided) stays with To the set and Try a
     return route.fulfill({
       status: 409,
       contentType: "application/json",
-      body: JSON.stringify({ error: { code: "set_decided", message: "Schon entschieden" } }),
+      body: JSON.stringify({ error: { code: "set_decided", message: "Already decided" } }),
     });
   });
   await page.goto("/p/moon-base/sets/wing");
@@ -245,7 +243,7 @@ test("set page: a late failure (409 set_decided) stays with To the set and Try a
     "href",
     "/p/moon-base/sets/wing",
   );
-  // Der Hinweis bleibt stehen.
+  // The notice stays.
   await page.waitForTimeout(7000);
   await expect(notice).toHaveAttribute("data-state", "failed");
 
@@ -264,14 +262,14 @@ test("set page: few candidates share the window with file names; Looks good on t
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Moon Base");
-  // Von einem Agenten: Nur dann ist ein Set ohne Favorit eine Frage. Auf der Seite eines Sets führt eine Entscheidung
-  // trotzdem nicht dorthin (ADR 0021).
+  // From an agent: only then is a set without a favorite a question. On a set page a decision still does not lead
+  // there (ADR 0021).
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const { set } = await comfy.createWideCandidateSet("moon-base", "Wing", 3);
   await comfy.setFavorite(set.id, 2);
   await comfy.createCandidateSet("moon-base", "Hull", 7);
 
-  // Bis 6 Kacheln füllen sie die Breite; die Wahl der Größe entfällt.
+  // Up to 6 tiles fill the width; there is no size switch.
   await page.goto("/p/moon-base/sets/wing");
   await expect(grid(page).getByRole("listitem")).toHaveCount(3);
   await expect(page.getByRole("radiogroup", { name: "Tile size" })).toBeHidden();
@@ -282,7 +280,7 @@ test("set page: few candidates share the window with file names; Looks good on t
   expect(third?.y).toBe(first?.y);
   expect(first?.width).toBeGreaterThan(256);
 
-  // Das breite Bild ist ganz zu sehen: Es liegt im Rahmen der Kachel und wird eingepasst, nicht beschnitten.
+  // The wide image is fully visible: it sits inside the tile's frame and is fitted, not cropped.
   const image = tile(page, 1).locator("img");
   await expect
     .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
@@ -298,8 +296,8 @@ test("set page: few candidates share the window with file names; Looks good on t
     }),
   ).toEqual({ fit: "contain", inside: true });
 
-  // Der Favorit des Agenten ist die Wahl, „Picked“ heißt er erst nach einer Entscheidung; sein Abzeichen führt zu seiner
-  // Version im Ziel. Passt ist ein Klick, und man bleibt auf der Seite.
+  // The agent's favorite is the pick, but it is only called “Picked” after a decision; its badge leads to its version
+  // in the target. Looks good is one click, and you stay on the page.
   await expect(label(page, 2)).toHaveAttribute("aria-label", "Candidate 2, Agent's favorite");
   await expect(
     tile(page, 2).getByRole("link", { name: /^Agent's favorite: version 1 of/ }),
@@ -334,7 +332,7 @@ test("raw-material set: the header says so; Take on an unbuilt candidate leaves 
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  // Der Agent hat aus Aufnahme #1 das Asset „Thirst“ gebaut (v1), meldet es mit set_built und macht #1 zum Favoriten.
+  // The agent built the asset “Thirst” (v1) from recording #1, reports it with set_built and makes #1 the favorite.
   const target = await comfy.createImage("moon-base", "Thirst");
   const { set } = await comfy.createRawCandidateSet(
     "moon-base",
@@ -359,7 +357,7 @@ test("raw-material set: the header says so; Take on an unbuilt candidate leaves 
       "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.",
     ),
   ).toBeVisible();
-  // Der gebaute Favorit ist die aktuelle Version: An ihm gibt es kein Nehmen, an #2 schon.
+  // The built favorite is the current version: it has no Take, #2 does.
   await expect(tile(page, 1).getByRole("button", { name: "Take candidate 1" })).toHaveCount(0);
   await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
   const taken = heldNotice(page).filter({ hasText: "Taken: #2" });
@@ -369,7 +367,7 @@ test("raw-material set: the header says so; Take on an unbuilt candidate leaves 
   );
   await expect(taken.getByRole("link", { name: "Open asset" })).toHaveCount(0);
 
-  // Am Server: #2 ist die Wahl, aber nicht gebaut; das Ziel hat weiter nur v1, und die ist die aktuelle.
+  // On the server: #2 is the pick but not built; the target still has only v1, and it is the current one.
   const decided = await data.candidateSet(set.id);
   expect(decided).toMatchObject({
     pick: 2,
@@ -380,14 +378,14 @@ test("raw-material set: the header says so; Take on an unbuilt candidate leaves 
     },
   });
   expect((await data.versions(target.id)).map((v) => v.number)).toEqual([1]);
-  // Der Agent findet an #2 einen offenen Thread, der ihn bittet, daraus zu bauen.
+  // The agent finds an open thread on #2 asking it to build from it.
   const threads = await data.commentsOf(set.id);
   expect(threads.map((c) => [c.body, c.state, c.version])).toEqual([
-    ["Gewählt: #2 statt deines Favoriten #1. Bau daraus eine neue Version.", "open", 2],
+    ["Picked: #2 instead of your favorite #1. Build a new version from it.", "open", 2],
   ]);
 
-  // Noch auf der Seite: Das Band sagt dasselbe. An der nicht gebauten Wahl gibt es kein Nehmen, am gebauten Favoriten
-  // wieder (seine Version würde wieder die aktuelle).
+  // Still on the page: the band says the same. The unbuilt pick has no Take, the built favorite has it again (its
+  // version would become the current one again).
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/thirst-recordings$/);
   const band = page.getByRole("region", { name: "Decided" });
   await expect(band).toContainText("Decided: #2 picked");
@@ -408,8 +406,8 @@ test("superseded: a newer run with the same target replaces the older one in “
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  // Lauf 1 nennt ein Ziel, hat aber keinen Favoriten: So ist er eine Frage an dich. Mit Favorit stünde er dort gar nicht
-  // (ADR 0021), und der Test zeigte nicht, dass Lauf 2 ihn überholt.
+  // Run 1 names a target but has no favorite, which makes it a question for you. With a favorite it would not be
+  // listed there at all (ADR 0021), and the test would not show that run 2 supersedes it.
   const target = await data.createImage("moon-base", "Wing");
   const { set: first } = await comfy.createCandidateSet("moon-base", "Wing, run 1", 2, {
     target: target.id,
@@ -418,13 +416,13 @@ test("superseded: a newer run with the same target replaces the older one in “
   await page.goto("/");
   await expect(entries.getByRole("link", { name: /^Wing, run 1/ })).toBeVisible();
 
-  // Lauf 2 mit demselben Ziel, auch ohne Favorit: Er ist die Frage, Lauf 1 nicht mehr.
+  // Run 2 with the same target, also without a favorite: it is the question, run 1 no longer is.
   await comfy.createCandidateSet("moon-base", "Wing, run 2", 1, { target: target.id });
   await page.reload();
   await expect(entries.getByRole("link", { name: /^Wing, run 2/ })).toBeVisible();
   await expect(entries.getByRole("link", { name: /^Wing, run 1/ })).toHaveCount(0);
 
-  // Über seine Seite bleibt der ältere Lauf erreichbar; eine Entscheidung dort macht seine Wahl zur aktuellen Version.
+  // The older run stays reachable through its page; a decision there makes its pick the current version.
   await page.goto("/p/moon-base/sets/wing-run-1");
   await expect(label(page, 1)).toHaveAttribute("aria-label", "Candidate 1");
   await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
@@ -432,8 +430,8 @@ test("superseded: a newer run with the same target replaces the older one in “
   const decided = await data.candidateSet(first.id);
   expect(decided).toMatchObject({ pick: 2, target: { ref: "moon-base/wing", version: 2 } });
 
-  // Man bleibt auf der Seite von Lauf 1, obwohl Lauf 2 als Frage wartet (ADR 0021). Ein anderer Kandidat lässt sich
-  // trotzdem behalten, als eigenes Asset neben dem Ziel.
+  // You stay on the page of run 1 although run 2 waits as a question (ADR 0021). Another candidate can still be kept,
+  // as an asset of its own next to the target.
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing-run-1$/);
   await expect(page.getByRole("region", { name: "Decided" })).toContainText("Decided: #2 picked");
   await tile(page, 1).getByRole("button", { name: "Keep candidate 1" }).click();
@@ -457,7 +455,7 @@ test("asset page: lists its runs, the run of its current version first; re-decid
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  // Zwei Läufe mit demselben Ziel, beide mit Favorit: Der Favorit von Lauf 2 kam zuletzt und ist die aktuelle Version.
+  // Two runs with the same target, both with a favorite: the favorite of run 2 came last and is the current version.
   const target = await comfy.createImage("moon-base", "Wing");
   const { set: first } = await comfy.createCandidateSet("moon-base", "Wing, run 1", 2, {
     target: target.id,
@@ -472,7 +470,7 @@ test("asset page: lists its runs, the run of its current version first; re-decid
     currentVersion: 3,
   });
 
-  // Die Seite des Assets: Lauf 2 steht als „From set“ vorn, Lauf 1 darunter; vor einer Entscheidung nirgends „Picked“.
+  // The asset page: run 2 comes first as “From set”, run 1 below it; before a decision there is no “Picked” anywhere.
   await page.goto("/p/moon-base/a/wing");
   const runs = page.getByRole("region", { name: "Runs" });
   const rows = runs.getByRole("listitem");
@@ -485,7 +483,7 @@ test("asset page: lists its runs, the run of its current version first; re-decid
   await expect(rows.nth(1)).not.toContainText("From set");
   await expect(runs.getByText(/Picked/)).toHaveCount(0);
 
-  // Umentscheiden in zwei Klicks: der Link auf Lauf 1, dann Nehmen an #2. Man bleibt auf Lauf 1 (ADR 0021).
+  // Re-deciding in two clicks: the link to run 1, then Take on #2. You stay on run 1 (ADR 0021).
   await runs.getByRole("link", { name: "Wing, run 1" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing-run-1$/);
   await tile(page, 2).getByRole("button", { name: "Take candidate 2" }).click();
@@ -501,7 +499,7 @@ test("asset page: lists its runs, the run of its current version first; re-decid
     target: { ref: "moon-base/wing", version: 4, currentVersion: 4 },
   });
 
-  // Zurück auf der Seite des Assets: Lauf 1 steht vorn, seine Wahl #2 ist die aktuelle Version.
+  // Back on the asset page: run 1 comes first, its pick #2 is the current version.
   await page.goBack();
   await expect(page).toHaveURL(/\/p\/moon-base\/a\/wing$/);
   await expect(page.getByText("Showing version 4 (current)")).toBeVisible();
@@ -522,14 +520,14 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
   await data.createImage("moon-base", "Hull");
   await data.createCandidateSet("moon-base", "Wing", 5);
 
-  // In der Besetzung (ADR 0025) hat ein Set ohne Ziel nur eine Zeile, solange es auf eine Entscheidung wartet; sie führt zu
-  // seiner Seite.
+  // In the cast (ADR 0025) a set without a target only has a row while it waits for a decision; the row leads to its
+  // page.
   await page.goto("/p/moon-base?state=all");
   await expect(page.locator('main [data-cast-row="Hull"]')).toBeVisible();
   await expect(
     page.locator('main [data-cast-row="Wing"]').getByRole("link", { name: "Wing", exact: true }),
   ).toHaveAttribute("href", "/p/moon-base/sets/wing");
-  // Die alte Liste der Sets gibt es nicht mehr; ihre Adresse führt zur Projektseite (ADR 0025).
+  // The old list of sets is gone; its address leads to the project page (ADR 0025).
   await page.goto("/p/moon-base/sets");
   await expect(page).toHaveURL(/\/p\/moon-base$/);
   await expect(page.getByRole("link", { name: "Candidate sets" })).toHaveCount(0);
@@ -539,7 +537,7 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
     .click();
   await expect(page.getByRole("heading", { name: "Wing", level: 1 })).toBeVisible();
 
-  // Einzelansicht per Klick, dort + Behalten: Man bleibt beim Kandidaten.
+  // Single view by click, + Keep there: you stay on the candidate.
   await label(page, 3).click();
   await expect(page.getByRole("heading", { name: "Candidate 3 of 5" })).toBeVisible();
   await page.getByRole("button", { name: "Keep candidate 3" }).click();
@@ -549,7 +547,7 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
   await heldNotice(page).getByRole("link", { name: "Open asset" }).click();
   await expect(page.getByRole("heading", { name: "wing_3", level: 1 })).toBeVisible();
 
-  // In der Besetzung steht das neue Asset (das Set nur, weil es noch auf eine Wahl wartet); die Bibliothek zeigt beide.
+  // The cast lists the new asset (the set only because it still waits for a pick); the library shows both.
   await page.goto("/p/moon-base?state=all");
   await expect(page.locator('main [data-cast-row="wing_3"]')).toBeVisible();
   await page.goto("/bibliothek?q=wing");
@@ -557,7 +555,7 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
   await expect(hitRow(page, "Wing").getByText("Candidate set")).toBeVisible();
   await expect(hitRow(page, "Wing").getByText(/favorited|open ·/)).toHaveCount(0);
 
-  // Die Detailseite des Sets leitet zur Seite des Sets, das Finale auch.
+  // The set's detail page redirects to the set page, and so does the finale.
   await page.goto("/p/moon-base/a/wing?v=2");
   await expect(page.getByRole("heading", { name: "Candidate 2 of 5" })).toBeVisible();
   await expect(page).toHaveURL(/\/p\/moon-base\/sets\/wing\?c=2$/);
@@ -566,7 +564,7 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
   await expect(grid(page).getByRole("listitem")).toHaveCount(5);
 });
 
-test("set page on the stage (#401): contact sheet and large view on the stage; the filmstrip picks the candidate, Before compares with a slider, the decision works as before", async ({
+test("set page on the stage: contact sheet and large view on the stage; the filmstrip picks the candidate, Before compares with a slider, the decision works as before", async ({
   page,
   baseURL,
 }) => {
@@ -576,15 +574,15 @@ test("set page on the stage (#401): contact sheet and large view on the stage; t
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const { set } = await comfy.createCandidateSet("moon-base", "Wing", 4);
-  // Mit dem ersten Favoriten entsteht das Ziel: Seine Version 1 ist #2, die „Bisher“ zeigt.
+  // The first favorite creates the target: its version 1 is #2, which “Before” shows.
   await comfy.setFavorite(set.id, 2);
 
-  // Der Kontaktabzug steht auf der Bühne.
+  // The contact sheet is on the stage.
   await page.goto("/p/moon-base/sets/wing");
   await expect(grid(page).getByRole("listitem")).toHaveCount(4);
   await expect(page.locator("[data-slot=stage]").filter({ has: grid(page) })).toHaveCount(1);
 
-  // Die große Ansicht: der Viewer auf der Bühne, darunter in der Leiste der Filmstreifen und die Urteilstasten.
+  // The large view: the viewer on the stage, below it in the bar the filmstrip and the verdict keys.
   await label(page, 3).click();
   await expect(page.getByRole("heading", { name: "Candidate 3 of 4" })).toBeVisible();
   const film = bar(page).getByRole("group", { name: "Filmstrip of the candidates" });
@@ -593,14 +591,14 @@ test("set page on the stage (#401): contact sheet and large view on the stage; t
   await expect(favorite.locator("[data-slot=filmstrip-favorite]")).toBeVisible();
   await expect(page.getByRole("application", { name: "Image view: Wing" })).toBeVisible();
 
-  // Der Filmstreifen wählt den Kandidaten, ohne neuen Schritt im Verlauf; die Ziffer ebenso.
+  // The filmstrip selects the candidate without a new history entry; so does the digit key.
   await film.getByRole("button", { name: "Candidate 4" }).click();
   await expect(page.getByRole("heading", { name: "Candidate 4 of 4" })).toBeVisible();
   await expect(page).toHaveURL(/\?c=4$/);
   await page.keyboard.press("3");
   await expect(page.getByRole("heading", { name: "Candidate 3 of 4" })).toBeVisible();
 
-  // Bisher: die aktuelle Version des Ziels gegen den Kandidaten, als Schieberegler auf der Bühne.
+  // Before: the target's current version against the candidate, as a slider on the stage.
   const before = film.getByRole("button", { name: "Before · v1, the current version of Wing" });
   await before.click();
   await expect(before).toHaveAttribute("aria-pressed", "true");
@@ -613,7 +611,7 @@ test("set page on the stage (#401): contact sheet and large view on the stage; t
   await expect(slider).toBeHidden();
   await expect(film.getByRole("button", { name: "Candidate 3", pressed: true })).toBeVisible();
 
-  // Die Entscheidung unter der Bühne: Nehmen (n) wie zuvor, 5 s zurückgehalten, dann ist #3 die Wahl.
+  // The decision below the stage: Take (n) as before, held back for 5 s, then #3 is the pick.
   await expect(bar(page).getByRole("button", { name: /^Looks good/ })).toBeVisible();
   await page.keyboard.press("n");
   await expect(heldNotice(page)).toContainText("Taken: #3 · Wing");
@@ -626,7 +624,7 @@ test("set page on the stage (#401): contact sheet and large view on the stage; t
   ).toBeVisible();
 });
 
-test("set page on the stage (#401, #419, #427): in the large view the stage takes the window height beside a compact header; the bar is in the window and does not cover it, also with the band Decided and the raw-material hint, a long name, file name and description", async ({
+test("set page on the stage: in the large view the stage takes the window height beside a compact header; the bar is in the window and does not cover it, also with the band Decided and the raw-material hint, a long name, file name and description", async ({
   page,
   baseURL,
 }) => {
@@ -635,8 +633,8 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  // Ein offenes Set mit Wahl (alle vier Tasten) und der längste Kopf: Rohmaterial-Marke und -Hinweis, dazu nach „Passt“
-  // das Band „Entschieden“.
+  // An open set with a pick (all four keys) and the longest header: raw badge and hint, plus the “Decided” band after
+  // “Looks good”.
   const { set } = await comfy.createCandidateSet("moon-base", "Wing", 4);
   await comfy.setFavorite(set.id, 2);
   const target = await comfy.createImage("moon-base", "Thirst");
@@ -645,8 +643,8 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
   await expect(grid(page).getByRole("listitem")).toHaveCount(3);
   await page.keyboard.press("p");
   await expect(page.getByRole("region", { name: "Decided" })).toBeVisible(SENT);
-  // Ein langer Name (daraus lange Dateinamen) und eine lange Beschreibung, entschieden: Der Kopf bleibt einzeilig, das
-  // Band steht über der Beschreibung.
+  // A long name (hence long file names) and a long description, decided: the header stays on one line, the band sits
+  // above the description.
   const long = await comfy.createCandidateSet(
     "moon-base",
     "Hangar door final candidates for the north wall including weathering passes and decal layout options v3",
@@ -664,7 +662,7 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
   await page.keyboard.press("p");
   await expect(page.getByRole("region", { name: "Decided" })).toBeVisible(SENT);
 
-  // Mindesthöhe der Bühne beim offenen Set (#427); mit Band und Hinweis höchstens 40 px weniger.
+  // Minimum stage height for the open set; with band and hint at most 40 px less.
   const sizes = [
     { width: 1440, height: 900, stage: 400 },
     { width: 1440, height: 800, stage: 320 },
@@ -689,7 +687,7 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
       url: `/p/moon-base/sets/${long.set.slug}?c=2`,
       heading: "Candidate 2 of 3",
       take: 2,
-      // Langer Name und Dateiname kosten keine Höhe (einzeilig gekürzt): die vollen Ziele.
+      // A long name and file name cost no height (truncated to one line): the full targets.
       less: 0,
       decided: true,
     },
@@ -703,7 +701,7 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
       const stage = page.getByRole("application", { name: /^Image view/ });
       await expect(stage).toBeVisible();
       if (shown.decided) {
-        // Das Band steht weiter auf der Seite, nur nicht mehr über der Bühne: beim Laden im sichtbaren Teil der Spalte.
+        // The band is still on the page, just no longer above the stage: on load in the visible part of the column.
         const band = page.getByRole("region", { name: "About this set" }).getByRole("region", {
           name: "Decided",
         });
@@ -722,7 +720,7 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
           page.getByRole("region", { name: "About this set" }).getByText(/^The agent builds/),
         ).toBeVisible();
       }
-      // Weder das Fenster noch die Fläche scrollt (auch kein unsichtbarer Text, der aus der Spalte ragt).
+      // Neither the window nor the main area scrolls (also no invisible text sticking out of the column).
       expect(
         await page.evaluate(() => {
           const main = document.querySelector("main");
@@ -748,7 +746,7 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
         expect(box.y, at).toBeGreaterThanOrEqual(0);
         expect(box.y + box.height, at).toBeLessThanOrEqual(size.height);
       }
-      // Gemessen wird der Teil der Bühne, den die Leiste frei lässt (#427), nicht nur ihre Höhe.
+      // Measures the part of the stage the bar leaves free, not just its height.
       const stageBox = await stage.boundingBox();
       const barBox = await bar(page).boundingBox();
       expect(stageBox, at).not.toBeNull();
@@ -762,7 +760,7 @@ test("set page on the stage (#401, #419, #427): in the large view the stage take
   }
 });
 
-test("set page with a model set (#419): at 1440 × 900 and 1280 × 720 the bar of the large view is in the window and the 3D stage keeps its minimum height", async ({
+test("set page with a model set: at 1440 × 900 and 1280 × 720 the bar of the large view is in the window and the 3D stage keeps its minimum height", async ({
   page,
   baseURL,
 }) => {
@@ -799,7 +797,7 @@ test("set page with a model set (#419): at 1440 × 900 and 1280 × 720 the bar o
   }
 });
 
-test("set page on the stage (#401): Before on a model set shows the target without the candidate's points and without Place a point", async ({
+test("set page on the stage: Before on a model set shows the target without the candidate's points and without Place a point", async ({
   page,
   baseURL,
 }) => {
@@ -809,9 +807,9 @@ test("set page on the stage (#401): Before on a model set shows the target witho
   await data.createProject("Moon Base");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
   const { set } = await comfy.createModelCandidateSet("moon-base", "Hull Run", 3);
-  // Mit dem Favoriten entsteht das Ziel; seine Version 1 ist „Bisher“.
+  // The favorite creates the target; its version 1 is “Before”.
   await comfy.setFavorite(set.id, 1);
-  await data.createComment(set.id, "Kante zu hart", {
+  await data.createComment(set.id, "Edge too sharp", {
     version: 2,
     anchor: {
       kind: "surface",

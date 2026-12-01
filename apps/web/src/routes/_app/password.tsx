@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-/** Die frühere Seite „Passwort ändern“: Name und Passwort stehen jetzt auf der Konto-Seite. Alte Lesezeichen führen dorthin. */
+/** The former "Change password" page: name and password now live on the account page. Old bookmarks lead there. */
 export const Route = createFileRoute("/_app/password")({
   beforeLoad: () => {
     throw redirect({ to: "/account", replace: true });

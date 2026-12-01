@@ -15,27 +15,27 @@ writeFileSync(join(webDir, "theme.js"), "document.documentElement.className = 'd
 
 const { app, upload } = testApp({ webDir });
 
-test.each(["/", "/projekte/space-boys"])("%s liefert index.html", async (path) => {
+test.each(["/", "/projekte/moonbase"])("%s serves index.html", async (path) => {
   const res = await app.request(path);
   expect(res.status).toBe(200);
   expect(await res.text()).toContain("<title>Kiste</title>");
   expect(res.headers.get("cache-control")).toBe("no-cache");
 });
 
-test("Assets werden lange gecacht", async () => {
+test("assets are cached for a long time", async () => {
   const res = await app.request("/assets/app-abc123.js");
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toContain("immutable");
 });
 
-test("Ein fehlender Teil des Bundles ist 404, nicht die App-Shell, und wird nicht gecacht", async () => {
+test("a missing part of the bundle is 404, not the app shell, and is not cached", async () => {
   const res = await app.request("/assets/viewer-alt999.js");
   expect(res.status).toBe(404);
   expect(res.headers.get("content-type")).not.toContain("text/html");
   expect(res.headers.get("cache-control")).toBe("no-cache");
 });
 
-test("Strikte CSP: nur eigene Quellen, keine Inline-Skripte oder -Stile", () => {
+test("strict CSP: own sources only, no inline scripts or styles", () => {
   const directives = new Map(
     APP_SHELL_CSP.split("; ").map((d) => {
       const [name = "", ...sources] = d.split(" ");
@@ -45,18 +45,18 @@ test("Strikte CSP: nur eigene Quellen, keine Inline-Skripte oder -Stile", () => 
   expect(directives.get("default-src")).toBe("'self'");
   expect(directives.get("script-src")).toBe("'self'");
   expect(directives.get("style-src")).toBe("'self'");
-  // Die einzige Lockerung (ADR 0007): <style>-Elemente, die Radix-Dialoge zur Laufzeit anhängen.
+  // The only relaxation (ADR 0007): <style> elements that Radix dialogs append at runtime.
   expect(directives.get("style-src-elem")).toBe("'self' 'unsafe-inline'");
   expect(directives.has("style-src-attr")).toBe(false);
-  // Zweite Lockerung (ADR 0007): eingebettete glTF-Daten (.gltf mit `data:`-Buffer, Texturen als `blob:`).
+  // Second relaxation (ADR 0007): embedded glTF data (.gltf with `data:` buffers, textures as `blob:`).
   expect(directives.get("connect-src")).toBe("'self' data: blob:");
   expect(directives.get("object-src")).toBe("'none'");
   expect(directives.get("frame-ancestors")).toBe("'none'");
   expect(directives.get("base-uri")).toBe("'none'");
   expect(APP_SHELL_CSP.replace("'unsafe-inline'", "")).not.toMatch(/unsafe-|\*|https?:/);
   expect(APP_SHELL_CSP.match(/unsafe-inline/g)).toHaveLength(1);
-  // Die ganze Policy wie in ADR 0007, Wort für Wort: Jede Änderung (auch eine neue Direktive oder eine andere
-  // Reihenfolge) fällt hier auf und braucht einen Nachtrag zum ADR.
+  // The whole policy as in ADR 0007, word for word: any change (even a new directive or a different order) shows up
+  // here and needs an addendum to the ADR.
   expect(APP_SHELL_CSP).toBe(
     [
       "default-src 'self'",
@@ -74,9 +74,9 @@ test("Strikte CSP: nur eigene Quellen, keine Inline-Skripte oder -Stile", () => 
   );
 });
 
-// index.html, eine Datei unter /assets/, eine Datei im Wurzelverzeichnis und der SPA-Fallback.
-test.each(["/", "/index.html", "/assets/app-abc123.js", "/theme.js", "/projekte/space-boys"])(
-  "%s trägt die Sicherheits-Header der App-Shell",
+// index.html, a file under /assets/, a file in the root directory and the SPA fallback.
+test.each(["/", "/index.html", "/assets/app-abc123.js", "/theme.js", "/projekte/moonbase"])(
+  "%s carries the security headers of the app shell",
   async (path) => {
     const res = await app.request(path);
     expect(res.status).toBe(200);
@@ -86,8 +86,8 @@ test.each(["/", "/index.html", "/assets/app-abc123.js", "/theme.js", "/projekte/
   },
 );
 
-test.each(["/api/v1/health", "/api/v1/openapi.json", "/api/v1/gibt-es-nicht"])(
-  "%s (API) trägt keine Header der App-Shell",
+test.each(["/api/v1/health", "/api/v1/openapi.json", "/api/v1/does-not-exist"])(
+  "%s (API) carries no app shell headers",
   async (path) => {
     const res = await app.request(path, {
       headers: { Authorization: `Bearer ${TEST_TOKEN}` },
@@ -98,7 +98,7 @@ test.each(["/api/v1/health", "/api/v1/openapi.json", "/api/v1/gibt-es-nicht"])(
   },
 );
 
-test("Dateiantworten behalten ihre eigene, strengere CSP", async () => {
+test("file responses keep their own, stricter CSP", async () => {
   const svg = await upload(
     '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
     "image/svg+xml",
@@ -113,24 +113,24 @@ test("Dateiantworten behalten ihre eigene, strengere CSP", async () => {
   expect(res.headers.get("referrer-policy")).toBeNull();
 });
 
-test("unbekannte API-Pfade bleiben JSON-404", async () => {
-  const res = await app.request("/api/v1/gibt-es-nicht", {
+test("unknown API paths stay JSON 404", async () => {
+  const res = await app.request("/api/v1/does-not-exist", {
     headers: { Authorization: `Bearer ${TEST_TOKEN}` },
   });
   expect(res.status).toBe(404);
   expect(await res.json()).toMatchObject({ error: { code: "not_found" } });
 });
 
-test("API geht vor Web", async () => {
+test("API comes before web", async () => {
   const res = await app.request("/api/v1/health");
   expect(await res.json()).toMatchObject({ status: "ok" });
 });
 
-// Gast-Seite (ADR 0019): eine Shell-Adresse wie jede, dazu kein Suchindex; das Token steht nie im Log.
-const GUEST_TOKEN = "Gast-Token-Shell-0123456789abcdefghijklmnopq";
+// Guest page (ADR 0019): a shell address like any other, plus no search index; the token never appears in the log.
+const GUEST_TOKEN = "Guest-Token-Shell-0123456789abcdefghijklmnopq";
 
-test.each(["/s", `/s/${GUEST_TOKEN}`, `/s/${GUEST_TOKEN}/weiter`])(
-  "%s trägt X-Robots-Tag bei unveränderten Shell-Headern",
+test.each(["/s", `/s/${GUEST_TOKEN}`, `/s/${GUEST_TOKEN}/next`])(
+  "%s carries X-Robots-Tag with unchanged shell headers",
   async (path) => {
     const res = await app.request(path);
     expect(res.status).toBe(200);
@@ -151,13 +151,13 @@ test.each([
   "/sx",
   "/projekte/s",
   "/login",
-])("%s trägt kein X-Robots-Tag", async (path) => {
+])("%s carries no X-Robots-Tag", async (path) => {
   const res = await app.request(path);
   expect(res.status).toBe(200);
   expect(res.headers.get("x-robots-tag")).toBeNull();
 });
 
-test("das Token der Gast-Seite steht nicht im Request-Log", async () => {
+test("the token of the guest page does not appear in the request log", async () => {
   let log = "";
   const sink = new Writable({
     write(chunk, _encoding, done) {
@@ -166,7 +166,7 @@ test("das Token der Gast-Seite steht nicht im Request-Log", async () => {
     },
   });
   const logged = testApp({ webDir, logger: pino({ level: "trace" }, sink) });
-  for (const path of [`/s/${GUEST_TOKEN}`, `/s/${GUEST_TOKEN}/weiter`, `//s/${GUEST_TOKEN}`]) {
+  for (const path of [`/s/${GUEST_TOKEN}`, `/s/${GUEST_TOKEN}/next`, `//s/${GUEST_TOKEN}`]) {
     await logged.app.request(path);
   }
   await logged.app.request(`/s/${GUEST_TOKEN}`, { method: "HEAD" });
@@ -175,10 +175,5 @@ test("das Token der Gast-Seite steht nicht im Request-Log", async () => {
     .trim()
     .split("\n")
     .map((line) => (JSON.parse(line) as { path: string }).path);
-  expect(paths).toEqual([
-    "/s/[redacted]",
-    "/s/[redacted]/weiter",
-    "//s/[redacted]",
-    "/s/[redacted]",
-  ]);
+  expect(paths).toEqual(["/s/[redacted]", "/s/[redacted]/next", "//s/[redacted]", "/s/[redacted]"]);
 });

@@ -3,11 +3,11 @@ import { useWide } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 /**
- * Ein Blatt von unten, solange die Seite die Handy-Fassung hat (unter `lg`, auch quer gehalten): Der Inhalt klebt am
- * unteren Rand, gepolstert um Kerbe und Home-Balken (`env(safe-area-inset-*)`), und ein Tuch dunkelt die Seite dahinter ab.
- * Ab `lg` ist es nur ein Block an der Stelle, an der es steht; der Inhalt zieht nie um, sein Zustand bleibt beim Drehen des
- * Geräts. Es fängt den Fokus nicht ein, und ein Tipp aufs Tuch schließt es nicht: Der Inhalt ist ein Formular, das den
- * Fokus selbst nimmt und mit „Abbrechen“ schließt (ein Tipp daneben ließe einen angefangenen Text verschwinden).
+ * A bottom sheet while the page has its phone layout (below `lg`, also in landscape): the content sticks to the bottom
+ * edge, padded around notch and home indicator (`env(safe-area-inset-*)`), and a scrim darkens the page behind it.
+ * From `lg` it is just a block where it stands; the content never moves elsewhere, so its state survives rotating the
+ * device. It does not trap focus, and a tap on the scrim does not close it: the content is a form that takes focus
+ * itself and closes with "Cancel" (a tap outside would make a half-written text disappear).
  */
 export function PhoneSheet({
   id,
@@ -16,9 +16,9 @@ export function PhoneSheet({
   ref,
   children,
 }: {
-  /** Für `aria-controls` des Knopfes, der das Blatt öffnet. */
+  /** For `aria-controls` of the button that opens the sheet. */
   id?: string;
-  /** Name des Blattes für Screenreader; am Rechner, wo es kein Blatt ist, bleibt er weg (das Formular darin hat seinen eigenen). */
+  /** The sheet's name for screen readers; omitted on desktop, where it is not a sheet (the form inside has its own). */
   label: string;
   className?: string;
   ref?: Ref<HTMLFieldSetElement>;
@@ -27,8 +27,8 @@ export function PhoneSheet({
   const wide = useWide();
   return (
     <>
-      {/* Ein Tipp aufs Tuch nimmt dem Formular auch den Fokus nicht: Der Browser schickt nach einer Berührung ein `mousedown`
-          an die Stelle, und das Tuch liegt dort schon, wenn das Blatt aus derselben Berührung entstand (ein Punkt im Bild). */}
+      {/* A tap on the scrim does not take focus from the form either: after a touch the browser sends a `mousedown` to
+          that spot, and the scrim is already there if the sheet was opened by the same touch (one point in the image). */}
       <div
         aria-hidden
         className="fixed inset-0 z-40 bg-black/40 lg:hidden"

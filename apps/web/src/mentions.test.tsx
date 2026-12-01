@@ -12,9 +12,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Welche Stellen Erwähnungen sind, prüft `@kiste/core/mentions` (`mentions.test.ts`); hier, dass die Web-UI dieselben
-// nimmt.
-test.each(MENTION_CASES)("hebt dieselben Erwähnungen hervor wie der Server: %j", (body) => {
+// Which spots are mentions is tested by `@kiste/core/mentions` (`mentions.test.ts`); here, that the web UI picks the same
+// ones.
+test.each(MENTION_CASES)("highlights the same mentions as the server: %j", (body) => {
   const { container } = render(<MarkdownView compact text={body} />);
   const marked = [...container.querySelectorAll(".mention")].map((el) =>
     (el.textContent ?? "").slice(1).toLowerCase(),
@@ -22,88 +22,88 @@ test.each(MENTION_CASES)("hebt dieselben Erwähnungen hervor wie der Server: %j"
   expect([...new Set(marked)]).toEqual(mentionedHandles(body));
 });
 
-test("die Vervollständigung kommt aus demselben Parser: nicht in Code und Adressen", () => {
-  expect(mentionTrigger("Hallo @ra", 9)).toEqual({ start: 6, prefix: "ra" });
-  expect(mentionTrigger("`@ra`", 4)).toBeNull();
-  expect(mentionTrigger("https://example.com/@ra", 23)).toBeNull();
+test("autocomplete comes from the same parser: not in code or addresses", () => {
+  expect(mentionTrigger("Hello @al", 9)).toEqual({ start: 6, prefix: "al" });
+  expect(mentionTrigger("`@al`", 4)).toBeNull();
+  expect(mentionTrigger("https://example.com/@al", 23)).toBeNull();
 });
 
-test("Einfügen ersetzt @präfix durch @handle und ein Leerzeichen; der Cursor steht dahinter", () => {
-  const text = "Hallo @ra";
+test("inserting replaces @prefix with @handle and a space; the caret sits after it", () => {
+  const text = "Hello @al";
   const trigger = mentionTrigger(text, 9);
-  if (!trigger) throw new Error("keine Erwähnung");
-  expect(insertMention(text, trigger, 9, "rainer")).toEqual({
-    text: "Hallo @rainer ",
-    caret: 14,
+  if (!trigger) throw new Error("no mention");
+  expect(insertMention(text, trigger, 9, "alex")).toEqual({
+    text: "Hello @alex ",
+    caret: 12,
   });
-  // Mitten im Text: Was dahinter steht, bleibt; steht schon ein Leerzeichen da, kommt kein zweites.
-  const middle = "Hallo @ra und mehr";
+  // In the middle of the text: what follows stays; if a space is already there, no second one is added.
+  const middle = "Hello @al and more";
   const inMiddle = mentionTrigger(middle, 9);
-  if (!inMiddle) throw new Error("keine Erwähnung");
-  expect(insertMention(middle, inMiddle, 9, "rainer")).toEqual({
-    text: "Hallo @rainer und mehr",
-    caret: 14,
+  if (!inMiddle) throw new Error("no mention");
+  expect(insertMention(middle, inMiddle, 9, "alex")).toEqual({
+    text: "Hello @alex and more",
+    caret: 12,
   });
-  // Ohne Leerzeichen dahinter bekommt es eins.
-  const glued = "Hallo @ra!";
+  // Without a space after it, one is added.
+  const glued = "Hello @al!";
   const gluedTrigger = mentionTrigger(glued, 9);
-  if (!gluedTrigger) throw new Error("keine Erwähnung");
-  expect(insertMention(glued, gluedTrigger, 9, "rainer").text).toBe("Hallo @rainer !");
+  if (!gluedTrigger) throw new Error("no mention");
+  expect(insertMention(glued, gluedTrigger, 9, "alex").text).toBe("Hello @alex !");
 });
 
-// Die @-Vorschläge fragen `GET /users` mit dem Projekt des Assets (ADR 0016, #184): Sonst schlügen sie Menschen aus
-// anderen gemeinsamen Projekten vor, die das Asset nicht sehen, und die Erwähnung ginge ins Leere.
+// The @ suggestions query `GET /users` with the asset's project (ADR 0016): otherwise they would suggest people from
+// other shared projects who cannot see the asset, and the mention would go nowhere.
 
-test("userSuggestionsQuery: das Projekt steht im Schlüssel, ein anderes Projekt ist ein anderer Eintrag", () => {
-  expect(userSuggestionsQuery("an", "space-boys").queryKey).toEqual(["users", "space-boys", "an"]);
-  expect(userSuggestionsQuery("an", "moon-base").queryKey).not.toEqual(
-    userSuggestionsQuery("an", "space-boys").queryKey,
+test("userSuggestionsQuery: the project is part of the key, another project is another entry", () => {
+  expect(userSuggestionsQuery("an", "moonbase").queryKey).toEqual(["users", "moonbase", "an"]);
+  expect(userSuggestionsQuery("an", "mars-base").queryKey).not.toEqual(
+    userSuggestionsQuery("an", "moonbase").queryKey,
   );
   expect(userSuggestionsQuery("an").queryKey).toEqual(["users", "", "an"]);
 });
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const ANNA = { id: "u3", handle: "anna", name: "Anna Schmidt", kind: "human" } as const;
-const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
+const SPACE = project("moonbase", { name: "Moonbase" });
+const ANNA = { id: "u3", handle: "anna", name: "Anna Smith", kind: "human" } as const;
+const ALEX = { id: "u1", handle: "alex", name: "Alex", kind: "human" } as const;
 
 /**
- * Tippt `@<prefix>` in das Feld `name` und wartet auf die Anfrage der Vorschläge zu diesem Präfix; gibt die
- * `project`-Parameter aller Anfragen der Vorschläge seitdem zurück. Jeder Editor bekommt ein eigenes Präfix: Ein schon
- * geladenes läge im Cache und fragte nicht neu.
+ * Types `@<prefix>` into the field `name` and waits for the suggestion request for that prefix; returns the
+ * `project` parameters of all suggestion requests since then. Each editor gets its own prefix: one already
+ * loaded would be cached and not requested again.
  */
 async function suggest(calls: Call[], name: string | RegExp, prefix: string) {
   calls.length = 0;
   const field = await screen.findByRole("combobox", { name });
   fireEvent.focus(field);
   fireEvent.change(field, { target: { value: `@${prefix}` } });
-  // Nur die Anfragen der Vorschläge; die Agenten der Seitenleiste fragen ohne Projekt nach den ersten 100.
+  // Only the suggestion requests; the sidebar's agents ask for the first 100 without a project.
   const requests = () =>
     calls.filter((c) => c.route === "GET /users" && c.query.get("limit") !== "100");
   await waitFor(() => expect(requests().some((c) => c.query.get("prefix") === prefix)).toBe(true));
-  await screen.findByRole("option", { name: /Anna Schmidt/ });
+  await screen.findByRole("option", { name: /Anna Smith/ });
   return [...new Set(requests().map((c) => c.query.get("project")))];
 }
 
-test("Kommentar, Antwort und Ändern am Asset fragen die Vorschläge mit dem Projekt des Assets", async () => {
-  const hull = hit("space-boys", "Hull", { currentVersion: 1, openComments: 1 });
+test("comment, reply and edit on the asset query suggestions with the asset's project", async () => {
+  const hull = hit("moonbase", "Hull", { currentVersion: 1, openComments: 1 });
   const calls = fakeServer({
     loggedIn: true,
     projects: [SPACE],
     assets: [hull],
     versions: { [hull.id]: [version(hull.id, 1)] },
-    comments: [comment(hull.id, "c1", { version: 1, author: RAINER, body: "Mein Kommentar" })],
-    users: [ANNA, RAINER],
+    comments: [comment(hull.id, "c1", { version: 1, author: ALEX, body: "My comment" })],
+    users: [ANNA, ALEX],
   });
-  renderApp("/p/space-boys/a/hull");
+  renderApp("/p/moonbase/a/hull");
   const panel = within(await screen.findByRole("region", { name: "Comments" }));
-  await panel.findByText("Mein Kommentar");
-  // Jedes Mal neu gesucht: Der Thread baut sich beim Öffnen eines Editors neu auf.
-  const item = () => within(panel.getByText("Mein Kommentar").closest("li") as HTMLElement);
+  await panel.findByText("My comment");
+  // Looked up fresh each time: the thread re-renders when an editor opens.
+  const item = () => within(panel.getByText("My comment").closest("li") as HTMLElement);
 
   fireEvent.click(panel.getByRole("button", { name: /Write a comment/ }));
-  expect(await suggest(calls, "New comment", "a")).toEqual(["space-boys"]);
+  expect(await suggest(calls, "New comment", "a")).toEqual(["moonbase"]);
   fireEvent.click(item().getByRole("button", { name: "Reply" }));
-  expect(await suggest(calls, "Reply", "an")).toEqual(["space-boys"]);
+  expect(await suggest(calls, "Reply", "an")).toEqual(["moonbase"]);
   fireEvent.click(item().getByRole("button", { name: "Edit" }));
-  expect(await suggest(calls, "Edit comment", "ann")).toEqual(["space-boys"]);
+  expect(await suggest(calls, "Edit comment", "ann")).toEqual(["moonbase"]);
 });

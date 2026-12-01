@@ -9,13 +9,13 @@ import { Button } from "@/components/ui/button";
 import { useCan } from "@/lib/can";
 import { mainFile } from "@/lib/version-info";
 
-/** So viele Namen nennt die Leiste, bevor sie „und n weitere“ sagt. */
+/** How many names the bar lists before it says "and n more". */
 const NAMES_SHOWN = 3;
 
 /**
- * Die Auswahlleiste am unteren Rand: „n ausgewählt“, die Namen, **Referenz kopieren** (eine Zeile `projekt/asset` je Eintrag)
- * und **Herunterladen** (die Hauptdatei, nur bei einem Asset; ein Set hat keine). „Vergleichen“ gehört nicht dazu. Am Handy
- * (unter `lg`) ist es die Fußleiste: über die ganze Breite, am Rand der Fläche und um den Home-Balken gepolstert
+ * The selection bar at the bottom: "n selected", the names, **Copy reference** (one `project/asset` line per entry) and
+ * **Download** (the main file, only for a single asset; a set has none). "Compare" is not part of it. On phones (below
+ * `lg`) it is the footer bar: full width, at the edge of the surface and padded around the home indicator
  * (`env(safe-area-inset-bottom)`).
  */
 export function SelectionBar({
@@ -28,13 +28,13 @@ export function SelectionBar({
   const { t } = useTranslation();
   const single = selection.length === 1 ? selection[0] : undefined;
   const downloadable = single?.kind === "asset" && single.currentVersion !== null;
-  // Die Version kennt die Datei; die Abfrage teilt der Cache mit der Vorschau.
+  // The version knows the file; the query shares its cache with the preview.
   const version = useQuery({
     ...versionQuery(single?.id ?? "", single?.currentVersion ?? 0),
     enabled: downloadable,
   });
   const file = version.data && mainFile(version.data);
-  // In den Papierkorb (ADR 0024): nur, wenn alles aus einem Projekt stammt, in dem die Person Bearbeiter ist.
+  // Move to trash (ADR 0024): only when everything comes from one project in which the person is an editor.
   const project = selection[0]?.projectSlug ?? "";
   const mayTrash =
     useCan(project, "write") &&
@@ -91,7 +91,7 @@ export function SelectionBar({
             type="button"
             variant="outline"
             size="sm"
-            // `aria-disabled` statt `disabled`: Der Fokus bleibt, und der Hinweis ist für alle lesbar.
+            // `aria-disabled` instead of `disabled`: focus stays, and the hint is readable for everyone.
             aria-disabled
             title={t("library.selection.downloadHint")}
           >

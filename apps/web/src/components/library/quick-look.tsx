@@ -22,18 +22,18 @@ import { isModel } from "@/lib/model-source";
 import { isText } from "@/lib/text-source";
 import { autoFacts, mainFile, promptOf, viewableImage } from "@/lib/version-info";
 
-// three.js steckt erst hinter diesem Import: Er lädt nur, wenn jemand die Vorschau eines Modells öffnet.
+// three.js sits behind this import: it only loads when someone opens a model's preview.
 const ModelViewer = lazy(() => import("@/components/asset-detail/viewers/model-viewer"));
-// Der Player der Detailseite, als eigener Chunk wie dort.
+// The detail page's player, as its own chunk like there.
 const AudioViewer = lazy(() => import("@/components/asset-detail/viewers/audio-viewer"));
 
-/** So viele Zeilen eines Textes zeigt die Vorschau. */
+/** How many lines of a text the preview shows. */
 const TEXT_LINES = 12;
 
-/** Die Werte der Angaben in der Reihenfolge, in der die Vorschau sie zeigt (Schlüssel der ausgelesenen Werte). */
+/** The detail values in the order the preview shows them (keys of the extracted values). */
 const FACTS = ["format", "dimensions", "boundingBox", "triangles", "size"] as const;
 
-/** Der Anfang einer Textdatei; was sich als Binärdatei zeigt, fällt auf die Dateiinfo zurück. */
+/** The start of a text file; anything that turns out to be binary falls back to the file info. */
 function TextPreview({ hit, version }: { hit: SearchHit; version: Version }) {
   const { t } = useTranslation();
   const file = mainFile(version);
@@ -59,14 +59,14 @@ function TextPreview({ hit, version }: { hit: SearchHit; version: Version }) {
   );
 }
 
-/** Die Arten, deren Vorschau auf der Bühne steht. */
+/** The kinds whose preview sits on the stage. */
 const ON_STAGE: ReadonlySet<SearchHit["type"]> = new Set(["image", "model", "audio"]);
 
 /**
- * Die Vorschau je Art: Bild, 3D und Audio auf der Bühne (ADR 0029, Abschnitt 5; 3D und Audio bringen sie als Viewer mit),
- * Text (erste Zeilen) und die Dateiinfo als Lesefläche in der Hülle. Bis die Version da ist, steht das Thumbnail dort, wo
- * die Vorschau gleich steht: bei Bild, 3D und Ton auf der Bühne, sonst gerahmt in der Hülle (kein dunkler Blitz vor einer
- * hellen Lesefläche).
+ * The preview per kind: image, 3D and audio on the stage (ADR 0029, section 5; 3D and audio bring it along as viewers),
+ * text (first lines) and file info as a reading surface in the shell. Until the version has loaded, the thumbnail sits
+ * where the preview will be: on the stage for image, 3D and audio, otherwise framed in the shell (no dark flash before
+ * a light reading surface).
  */
 function Preview({ hit, version }: { hit: SearchHit; version: Version | undefined }) {
   if (!version) {
@@ -107,7 +107,7 @@ function Preview({ hit, version }: { hit: SearchHit; version: Version | undefine
   return <FileInfoViewer asset={hit} version={version} />;
 }
 
-/** Eine Zeile der Angaben. */
+/** One row of the details. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
@@ -118,10 +118,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * Die Vorschau („Quick Look“, Leertaste) des Treffers am Cursor: Bild, 3D, Text oder Dateiinfo, darunter Angaben (Format,
- * Maße, Herkunft, Prompt), die Referenz `projekt/asset` zum Kopieren, „Öffnen“ und „Herunterladen“. Am Rechner steht sie
- * rechts neben der Liste und folgt dem Cursor; auf dem Handy ist sie ein Blatt von unten. Kommt der Fokus beim Öffnen hierher
- * (`focusOnOpen`, per Knopf), liegt er auf der Überschrift; `onClose(true)` sagt, dass er zurück zum Knopf soll.
+ * The preview ("Quick Look", Space) of the hit at the cursor: image, 3D, text or file info, with details below (format,
+ * dimensions, provenance, prompt), the reference `project/asset` to copy, "Open" and "Download". On desktop it sits to
+ * the right of the list and follows the cursor; on phones it is a bottom sheet. If focus comes here on open
+ * (`focusOnOpen`, via the button), it lands on the heading; `onClose(true)` says it should return to the button.
  */
 export function QuickLook({
   hit,
@@ -141,8 +141,8 @@ export function QuickLook({
     ...versionQuery(hit.id, hit.currentVersion ?? 0),
     enabled: !isSet && hit.currentVersion !== null,
   });
-  // Nur beim Öffnen: Wechselt der Cursor, bleibt der Fokus, wo er ist.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: einmal beim Erscheinen
+  // Only on open: when the cursor moves, focus stays where it is.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once on mount
   useEffect(() => {
     if (focusOnOpen) heading.current?.focus();
   }, []);
@@ -161,7 +161,7 @@ export function QuickLook({
 
   return (
     <>
-      {/* Das Blatt auf dem Handy: ein Tipp daneben schließt es. Am Rechner steht die Vorschau neben der Liste. */}
+      {/* The sheet on phones: a tap outside closes it. On desktop the preview sits next to the list. */}
       <button
         type="button"
         tabIndex={-1}
@@ -180,7 +180,7 @@ export function QuickLook({
             <span className="font-semibold text-muted-foreground text-xs uppercase tracking-wide">
               {t("library.quickLook.label")}
             </span>
-            {/* Die Taste, die die Vorschau öffnet und schließt (siehe die Übersicht mit `?`). */}
+            {/* The key that opens and closes the preview (see the overview with `?`). */}
             <kbd aria-hidden className="mono rounded border bg-secondary px-1.5 py-0.5 text-xs">
               ␣
             </kbd>
@@ -228,7 +228,7 @@ export function QuickLook({
           {!isSet && hit.currentVersion === null ? (
             <p className="text-muted-foreground text-sm">{t("library.quickLook.noVersion")}</p>
           ) : (
-            // Mit `key`: Beim Wechsel des Cursors beginnt die Vorschau neu (Viewer, Textabschnitt); die Tafel bleibt stehen.
+            // With `key`: when the cursor moves the preview starts fresh (viewer, text excerpt); the panel stays.
             <Preview key={hit.id} hit={hit} version={data} />
           )}
           {version.isError && (
@@ -262,7 +262,7 @@ export function QuickLook({
                 </Row>
               )}
             </dl>
-            {/* Die Zahl der Kandidaten steht schon oben als Marke; hier die Wahl (ADR 0020). */}
+            {/* The number of candidates is already shown as a badge above; here the pick (ADR 0020). */}
             {isSet && <SetPick pick={hit.pick} decision={hit.decision} />}
           </section>
 

@@ -2,10 +2,10 @@ import { useState } from "react";
 import { isPixelated, previewSize, type Size, type View } from "@/lib/image-view";
 import { cn } from "@/lib/utils";
 
-/** Ladestand eines `<img>`. */
+/** Load state of an `<img>`. */
 type Load = "loading" | "loaded" | "failed";
 
-/** Ein Bild, dessen Abmessungen unbekannt bleiben (z. B. SVG ohne Größe), bekommt diese Fläche; angezeigt wird sie nie. */
+/** An image whose dimensions stay unknown (e.g. SVG without a size) gets this area; it is never displayed. */
 const FALLBACK_SIZE: Size = { width: 512, height: 512 };
 
 const naturalSize = (img: HTMLImageElement): Size | undefined =>
@@ -13,24 +13,24 @@ const naturalSize = (img: HTMLImageElement): Size | undefined =>
     ? { width: img.naturalWidth, height: img.naturalHeight }
     : undefined;
 
-/** Ein Bild für `ImageDisplay`: die Adressen, die Abmessungen laut Metadaten und der Alternativtext. */
+/** An image for `ImageDisplay`: the URLs, the dimensions from the metadata and the alt text. */
 export type ImageSource = {
-  /** Das Bild in voller Auflösung. */
+  /** The image at full resolution. */
   src: string;
-  /** Kleinere Fassung: Sie wird zuerst geladen und gezeigt, das Original erst danach (große PNGs). */
+  /** Smaller version: loaded and shown first, the original only afterwards (large PNGs). */
   previewSrc?: string;
-  /** Abmessungen des Originals, wenn bekannt (z. B. aus den Metadaten); sonst gelten die des geladenen Bildes. */
+  /** Dimensions of the original if known (e.g. from the metadata); otherwise those of the loaded image. */
   width?: number;
   height?: number;
   alt: string;
-  /** Vektorbild (SVG): bleibt auch stark vergrößert geglättet. */
+  /** Vector image (SVG): stays smooth even when magnified a lot. */
   vector?: boolean;
 };
 
 /**
- * Ladestand und Maße eines Bildes (erst Vorschau, dann Original). Ohne `source` ruht der Hook, damit eine
- * Komponente ihn für ein Bild aufrufen kann, das es nur manchmal gibt. Beginnt bei einer neuen `src` neu, wenn
- * die Komponente mit `key` neu gemountet wird.
+ * Load state and dimensions of an image (preview first, then the original). Without `source` the hook idles, so a
+ * component can call it for an image that exists only sometimes. Restarts for a new `src` when the component is
+ * remounted with `key`.
  */
 export function useImageLayer(source: ImageSource | undefined) {
   const [preview, setPreview] = useState<Load>("loading");
@@ -39,16 +39,16 @@ export function useImageLayer(source: ImageSource | undefined) {
   const [fullNatural, setFullNatural] = useState<Size>();
   const [sizeGuessed, setSizeGuessed] = useState(false);
 
-  // Maßgeblich ist, was der Browser darstellt (mit EXIF-Drehung); davor die Vorschau auf der Fläche des Originals.
+  // What the browser renders counts (with EXIF rotation); before that the preview on the original's area.
   const declared =
     source?.width && source.height ? { width: source.width, height: source.height } : undefined;
   return {
     preview,
     full,
     size: fullNatural ?? (previewNatural ? previewSize(previewNatural, declared) : declared),
-    /** Die Maße sind nur eine Annahme für die Fläche (SVG ohne Größe): Sie gehören nicht in die Anzeige. */
+    /** The dimensions are only an assumption for the area (SVG without a size): they do not belong in the display. */
     sizeGuessed,
-    /** Ist schon etwas zu sehen (Vorschau oder Original)? */
+    /** Is anything visible yet (preview or original)? */
     visible: preview === "loaded" || full === "loaded",
     onPreviewLoad(img: HTMLImageElement) {
       setPreviewNatural(naturalSize(img));
@@ -67,9 +67,9 @@ export function useImageLayer(source: ImageSource | undefined) {
 export type ImageLayerState = ReturnType<typeof useImageLayer>;
 
 /**
- * Das Bild auf der Fläche `canvas`, in der Lage `view` im Rahmen. Mit `contain` behält es sein Seitenverhältnis
- * und liegt mittig auf der Fläche (zwei Bilder verschiedener Form teilen sich eine); `clip` schneidet es zu
- * (CSS `clip-path` in Rahmen-Koordinaten). Ohne `placement` ist es unsichtbar, lädt aber schon.
+ * The image on the area `canvas`, at position `view` in the frame. With `contain` it keeps its aspect ratio and is
+ * centred on the area (two images of different shape share one); `clip` crops it (CSS `clip-path` in frame
+ * coordinates). Without `placement` it is invisible but already loading.
  */
 export function ImageLayer({
   source,
@@ -86,7 +86,7 @@ export function ImageLayer({
 }) {
   const { preview, full } = layer;
   const { canvas, view } = placement ?? {};
-  // Pixel je Bildpixel auf dem Bildschirm: Ein kleineres Bild auf einer größeren Fläche ist stärker vergrößert.
+  // Screen pixels per image pixel: a smaller image on a larger area is magnified more.
   const ratio =
     canvas && layer.size
       ? Math.min(canvas.width / layer.size.width, canvas.height / layer.size.height)
@@ -117,7 +117,7 @@ export function ImageLayer({
           onError={layer.onPreviewError}
         />
       )}
-      {/* Das Original lädt erst, wenn die Vorschau da ist (oder fehlt): Sie soll nicht mit ihm um die Leitung konkurrieren. */}
+      {/* The original loads only once the preview is there (or missing), so they do not compete for bandwidth. */}
       {(!source.previewSrc || preview !== "loading") && full !== "failed" && (
         <img
           src={source.src}

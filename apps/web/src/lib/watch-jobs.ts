@@ -5,17 +5,16 @@ import { refreshAfterJobs, renditionsQuery } from "@/api";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Wartet nach Uploads auf die Hintergrund-Jobs (Metadaten, Thumbnails) der neuen Versionen und frischt
- * danach Liste und Detailseiten auf, damit Thumbnails ohne Neuladen erscheinen. Gefragt wird nach den
- * Renditions der ältesten wartenden Version: Der Server arbeitet die Jobs in der Reihenfolge der Uploads
- * ab, also genügt eine Abfrage alle `intervalMs` für beliebig viele Uploads. Nach `timeoutMs` gibt der
- * Wächter eine Version auf (hängender oder fehlgeschlagener Job).
+ * After uploads, waits for the background jobs (metadata, thumbnails) of the new versions and then refreshes the list and
+ * detail pages so thumbnails appear without a reload. It polls the renditions of the oldest waiting version: the server
+ * processes jobs in upload order, so one query every `intervalMs` is enough for any number of uploads. After
+ * `timeoutMs` the watcher gives up on a version (stuck or failed job).
  */
 export function createJobWatcher(
   queryClient: QueryClient,
   { intervalMs = 2000, timeoutMs = 5 * 60_000 } = {},
 ) {
-  /** `since`: seit wann die Version an der Reihe ist; fehlt, bis sie zum ersten Mal abgefragt wird. */
+  /** `since`: since when the version has been up; missing until it is polled for the first time. */
   const waiting: { assetId: string; version: number; since?: number }[] = [];
   let running = false;
 

@@ -1,5 +1,5 @@
-// Mitgliedschaft in Projekten (F-72, ADR 0016). Alles synchron und mit `Conn`, damit die Funktionen in einer Transaktion
-// laufen (die Einladung trägt Mitgliedschaften atomar mit dem Konto ein, ADR 0017). Die Richtlinie dazu steht in `roles.ts`.
+// Project membership (F-72, ADR 0016). All synchronous and with `Conn`, so the functions run in a transaction (the
+// invitation adds memberships atomically with the account, ADR 0017). The policy for it is in `roles.ts`.
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { type AuditContext, DomainError, PROJECT_ROLES, type ProjectRole } from "../index.ts";
 import { recordAudit, userTarget } from "./audit.ts";
@@ -9,7 +9,7 @@ import { isUserVisible, type UserRef, type UserView } from "./users.ts";
 
 export type Member = { user: UserRef; disabledAt: Date | null; role: ProjectRole; createdAt: Date };
 
-/** Die Rollen eines Menschen je Projekt-ID, mit einer Abfrage über den Index `project_members_user`. */
+/** A human's roles per project ID, with one query via the index `project_members_user`. */
 export function projectRolesOf(db: Conn, userId: string): Map<string, ProjectRole> {
   const rows = db
     .select({ projectId: projectMembers.projectId, role: projectMembers.role })
@@ -19,7 +19,7 @@ export function projectRolesOf(db: Conn, userId: string): Map<string, ProjectRol
   return new Map(rows.map((r) => [r.projectId, r.role]));
 }
 
-/** Die Mitglieder eines Projekts nach Handle, auch deaktivierte Menschen. */
+/** The members of a project by handle, disabled humans too. */
 export function listMembers(db: Conn, projectId: string): Member[] {
   return db
     .select({
@@ -35,7 +35,7 @@ export function listMembers(db: Conn, projectId: string): Member[] {
     .all();
 }
 
-/** Ein Mitglied des Projekts, auch deaktiviert; `undefined`, wenn die Person dort kein Mitglied ist. */
+/** A member of the project, also disabled; `undefined` if the person is not a member there. */
 export function getMember(db: Conn, projectId: string, userId: string): Member | undefined {
   return db
     .select({
@@ -51,9 +51,9 @@ export function getMember(db: Conn, projectId: string, userId: string): Member |
 }
 
 /**
- * Wer der einzige aktive `project_admin` eines Projekts ist, lässt sich weder herabstufen noch entfernen. Gezählt wird in der
- * Transaktion des Aufrufers und nur, wer nicht deaktiviert ist: Ein Deaktivierter zählt nicht mit und darf immer weg, und ein
- * Projekt ohne aktiven Projekt-Admin lässt jede Änderung zu.
+ * Whoever is the only active `project_admin` of a project can be neither demoted nor removed. The count happens in the
+ * caller's transaction and only for those not disabled: a disabled one does not count and may always go, and a project
+ * without an active project admin allows any change.
  */
 function assertNotLastAdmin(tx: Conn, projectId: string, userId: string) {
   const admins = tx
@@ -71,17 +71,17 @@ function assertNotLastAdmin(tx: Conn, projectId: string, userId: string) {
   if (admins.length === 1 && admins[0]?.userId === userId) {
     throw new DomainError(
       "conflict",
-      "Das Projekt braucht mindestens einen Projekt-Admin; erst jemand anderen dazu machen",
+      "The project needs at least one project admin; make someone else one first",
       "last_project_admin",
     );
   }
 }
 
 /**
- * Legt die Mitgliedschaft an oder ändert die Rolle (Upsert, wiederholbar) und liefert die vorherige Rolle, `null` für ein
- * neues Mitglied. Dieselbe Rolle noch einmal ändert nichts. Nur Menschen; globale Admins und Deaktivierte dürfen Zeilen haben.
- * Mit Kontext `member.added` (neue Zeile, bei einer Einladung mit `invitationId`) bzw. `member.role_changed`; dieselbe
- * Rolle schreibt nichts.
+ * Creates the membership or changes the role (upsert, repeatable) and returns the previous role, `null` for a new
+ * member. The same role again changes nothing. Humans only; global admins and disabled users may have rows. With context
+ * `member.added` (new row, for an invitation with `invitationId`) or `member.role_changed`; the same role writes
+ * nothing.
  */
 export function setMember(
   db: Conn,
@@ -90,16 +90,16 @@ export function setMember(
 ): { previous: ProjectRole | null } {
   const { projectId, userId, role, invitationId } = input;
   if (!PROJECT_ROLES.includes(role)) {
-    throw new DomainError("invalid", `Ungültige Rolle „${role}“`);
+    throw new DomainError("invalid", `Invalid role "${role}"`);
   }
   return db.transaction((tx) => {
     if (!tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).get()) {
-      throw new DomainError("not_found", "Projekt nicht gefunden");
+      throw new DomainError("not_found", "Project not found");
     }
     const user = tx.select({ kind: users.kind }).from(users).where(eq(users.id, userId)).get();
-    if (!user) throw new DomainError("not_found", "Benutzer nicht gefunden");
+    if (!user) throw new DomainError("not_found", "User not found");
     if (user.kind === "agent") {
-      throw new DomainError("invalid", "Agenten sind keine Projektmitglieder");
+      throw new DomainError("invalid", "Agents are not project members");
     }
     const previous = tx
       .select({ role: projectMembers.role })
@@ -135,8 +135,8 @@ export function setMember(
 }
 
 /**
- * Entfernt die Mitgliedschaft und liefert die entfernte Rolle; war die Person kein Mitglied, `undefined` ohne Fehler.
- * Mit Kontext `member.removed`.
+ * Removes the membership and returns the removed role; if the person was not a member, `undefined` without an error.
+ * With context `member.removed`.
  */
 export function removeMember(
   db: Conn,
@@ -161,9 +161,9 @@ export function removeMember(
 }
 
 /**
- * Fügt einen Menschen hinzu (`POST …/members`, ADR 0016). Wen `view` nicht zeigt, ebenso ein unbekannter oder
- * deaktivierter Benutzer, ergibt `not_found` „Benutzer nicht gefunden“, damit niemand Handles oder IDs durchprobiert;
- * ein Agent `invalid` (`setMember`), wer schon Mitglied ist, `conflict` `already_member`.
+ * Adds a human (`POST …/members`, ADR 0016). Whoever `view` does not show, as well as an unknown or disabled user, gives
+ * `not_found` "User not found", so nobody can probe handles or IDs; an agent gives `invalid` (`setMember`), an existing
+ * member `conflict` `already_member`.
  */
 export function addMember(
   db: Conn,
@@ -174,12 +174,12 @@ export function addMember(
   const { projectId, userId } = input;
   return db.transaction((tx) => {
     if (!isUserVisible(tx, view, userId)) {
-      throw new DomainError("not_found", "Benutzer nicht gefunden");
+      throw new DomainError("not_found", "User not found");
     }
     if (getMember(tx, projectId, userId)) {
       throw new DomainError(
         "conflict",
-        "Die Person ist schon Mitglied dieses Projekts; ihre Rolle lässt sich ändern",
+        "The person is already a member of this project; their role can be changed",
         "already_member",
       );
     }
@@ -189,9 +189,8 @@ export function addMember(
 }
 
 /**
- * Ändert die Rolle eines Mitglieds, auch eines deaktivierten (`PATCH …/members/{userId}`); kein Mitglied: `not_found`
- * „Mitglied nicht gefunden“. Dieselbe Rolle ändert nichts (`previous` gleich `role`); den letzten aktiven Projekt-Admin
- * schützt `setMember`.
+ * Changes a member's role, also a disabled one's (`PATCH …/members/{userId}`); not a member: `not_found` "Member not
+ * found". The same role changes nothing (`previous` equals `role`); `setMember` protects the last active project admin.
  */
 export function changeMemberRole(
   db: Conn,
@@ -201,7 +200,7 @@ export function changeMemberRole(
   const { projectId, userId } = input;
   return db.transaction((tx) => {
     const current = getMember(tx, projectId, userId);
-    if (!current) throw new DomainError("not_found", "Mitglied nicht gefunden");
+    if (!current) throw new DomainError("not_found", "Member not found");
     setMember(tx, input, audit);
     return { previous: current.role, member: getMember(tx, projectId, userId) as Member };
   });

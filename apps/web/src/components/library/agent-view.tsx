@@ -4,8 +4,8 @@ import { CopyButton } from "@/components/copy-button";
 import { type AssetSearch, agentCommand } from "@/lib/asset-search";
 
 /**
- * Die Agent-Sicht: der gleichwertige Befehl der CLI zur Suche (`kiste search …`), kopierbar. Er folgt dem Zustand der Suche
- * und fragt dasselbe wie die Oberfläche. Filter, die die CLI nicht kennt, stehen als Hinweis darunter, nicht im Befehl.
+ * The agent view: the equivalent CLI search command (`kiste search …`), copyable. It follows the search state and asks
+ * the same as the UI. Filters the CLI does not know are listed as a hint below, not in the command.
  */
 export function AgentView({ search }: { search: AssetSearch }) {
   const { t } = useTranslation();

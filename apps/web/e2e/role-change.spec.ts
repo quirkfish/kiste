@@ -3,9 +3,9 @@ import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { assetAction } from "./helpers.ts";
 
-// Die Rolle im Web folgt dem Server live (#189): Wer herabgestuft wird, während die Seite offen ist, bekommt bei der
-// nächsten Aktion 403 `insufficient_role`, und die Oberfläche lädt die Projektliste mit der neuen Rolle nach. Geprüft
-// wird das Netz, nicht der Text in der Seite: Seit die Knöpfe nach der Rolle verschwinden (#190), geht die Meldung mit.
+// The role in the web UI follows the server live: whoever is demoted while the page is open gets 403
+// `insufficient_role` on the next action, and the UI reloads the project list with the new role. The network is
+// checked, not the text in the page: since the buttons disappear by role, the message goes with them.
 
 test("a demoted editor gets 403 insufficient_role on the next action and the project list reloads with the new role", async ({
   page: admin,
@@ -14,23 +14,23 @@ test("a demoted editor gets 403 insufficient_role on the next action and the pro
 }) => {
   await setupAdmin(admin);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
-  const note = await data.createNote("space-boys", "Briefing");
+  await data.createProject("Space Crew");
+  const note = await data.createNote("space-crew", "Briefing");
   const editor = ROLE_USERS.editor;
   const member = await inviteMember(baseURL, {
     ...editor,
-    memberships: [{ project: "space-boys", role: "editor" }],
+    memberships: [{ project: "space-crew", role: "editor" }],
   });
-  // Der Bearbeiter in einem eigenen Kontext; `admin` behält die Session des Admins für die Herabstufung.
+  // The editor in a context of their own; `admin` keeps the admin's session for the demotion.
   const page = await openAs(editor);
 
-  await page.goto(`/p/space-boys/a/${note.slug}`);
+  await page.goto(`/p/space-crew/a/${note.slug}`);
   await expect(page.getByRole("heading", { name: "Briefing", level: 1 })).toBeVisible();
   const before = await page.request.get("/api/v1/projects");
   expect((await before.json()).items).toEqual([expect.objectContaining({ role: "editor" })]);
 
-  // Lädt die Projektliste vor dem Klick nach (etwa beim Fokus), kennt die Seite die neue Rolle schon, und der Knopf
-  // verschwindet (#190). Darum warten solche Anfragen, bis das 403 da ist: So bleibt der Knopf veraltet stehen.
+  // If the project list reloads before the click (e.g. on focus), the page already knows the new role and the button
+  // disappears. So such requests wait until the 403 is there: that way the stale button stays.
   let denied = () => {};
   const afterDenial = new Promise<void>((resolve) => {
     denied = resolve;
@@ -40,17 +40,17 @@ test("a demoted editor gets 403 insufficient_role on the next action and the pro
     await route.continue();
   });
 
-  // Der Admin macht die Person über die Mitglieder-API (#186) zur Betrachterin; der Knopf ist veraltet noch da.
+  // The admin makes the person a viewer through the members API; the stale button is still there.
   const demoted = await apiAs(
     admin.context(),
     "PATCH",
-    `/api/v1/projects/space-boys/members/${member.id}`,
+    `/api/v1/projects/space-crew/members/${member.id}`,
     { role: "viewer" },
   );
   expect(demoted.status()).toBe(200);
 
-  // Antworten in der Reihenfolge ihres Eintreffens: Die Projektliste muss *nach* dem 403 neu kommen.
-  // Der Platz in der Liste entsteht beim Eintreffen der Antwort, der Text, sobald der Body gelesen ist.
+  // Responses in the order they arrive: the project list must come again *after* the 403.
+  // The slot in the list is taken when the response arrives, the text once the body has been read.
   const events: string[] = [];
   page.on("response", async (r) => {
     const path = new URL(r.url()).pathname;

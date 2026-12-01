@@ -12,9 +12,9 @@ import {
   version,
 } from "./test-utils";
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const HULL = hit("space-boys", "Hull", { currentVersion: 3 });
-const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
+const SPACE = project("moonbase", { name: "Moonbase" });
+const HULL = hit("moonbase", "Hull", { currentVersion: 3 });
+const ALEX = { id: "u1", handle: "alex", name: "Alex", kind: "human" } as const;
 const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
 
 const png = (path: string, size = 2048) => [
@@ -22,8 +22,8 @@ const png = (path: string, size = 2048) => [
 ];
 const V1 = version(HULL.id, 1, {
   note: "first sketch",
-  creator: RAINER,
-  createdBy: RAINER.id,
+  creator: ALEX,
+  createdBy: ALEX.id,
   createdAt: "2026-01-01T10:00:00.000Z",
   files: png("hull.png"),
   metadata: {
@@ -52,11 +52,11 @@ const V2 = version(HULL.id, 2, {
     },
   },
 });
-/** Eine Version, die kein Bild ist: Der Schieberegler ist dann nicht möglich. */
+/** A version that is not an image: the slider is not possible then. */
 const V3 = version(HULL.id, 3, {
   note: "as archive",
-  creator: RAINER,
-  createdBy: RAINER.id,
+  creator: ALEX,
+  createdBy: ALEX.id,
   createdAt: "2026-01-03T10:00:00.000Z",
   files: [
     { path: "hull.zip", sha256: "d".repeat(64), role: "main", size: 5000, mime: "application/zip" },
@@ -72,7 +72,7 @@ const server = (versions: Version[] = [V1, V2, V3], extra: Partial<FakeState> = 
     ...extra,
   });
 
-/** Der Rahmen des Viewers hat in jsdom keine Größe; hier misst er 800 × 600. */
+/** The viewer's frame has no size in jsdom; here it measures 800 × 600. */
 function mockFrame(width = 800, height = 600) {
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(height);
@@ -91,7 +91,7 @@ function mockFrame(width = 800, height = 600) {
 
 beforeEach(() => {
   mockFrame();
-  Element.prototype.setPointerCapture = vi.fn(); // jsdom kennt es nicht
+  Element.prototype.setPointerCapture = vi.fn(); // jsdom does not have it
 });
 afterEach(() => {
   cleanup();
@@ -100,11 +100,11 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, "setPointerCapture");
 });
 
-const COMPARE = "/p/space-boys/a/hull/compare";
+const COMPARE = "/p/moonbase/a/hull/compare";
 const main = async () => within(await screen.findByRole("main"));
 /**
- * Öffnet die Vergleichsseite. Mit `compared` (Standard) wartet es, bis beide Versionen geladen sind; ohne, bis der Kopf da
- * ist (Fehler- und Auswahlzustände).
+ * Opens the compare page. With `compared` (default) it waits until both versions are loaded; without, until the header
+ * is there (error and selection states).
  */
 async function open(path: string, { compared = true } = {}) {
   const router = renderApp(path);
@@ -122,29 +122,29 @@ const slider = (page: ReturnType<typeof within>, a = 1, b = 2) =>
   });
 const now = (el: HTMLElement) => el.getAttribute("aria-valuenow");
 
-test("Versionsliste: zwei Versionen ankreuzen, der Link führt zum Vergleich (ältere links)", async () => {
+test("version list: tick two versions, the link leads to the comparison (older on the left)", async () => {
   server();
-  const router = renderApp("/p/space-boys/a/hull");
+  const router = renderApp("/p/moonbase/a/hull");
   const page = await main();
   const versions = within(await page.findByRole("region", { name: "Versions" }));
   const box = (number: number) =>
     versions.getByRole("checkbox", { name: `Select version ${number} for comparison` });
 
-  // Ohne Auswahl nur der Hinweis, kein Link.
+  // Without a selection only the hint, no link.
   expect(versions.getByText("Select two versions to compare them.")).toBeTruthy();
   expect(versions.queryByRole("link", { name: /^Compare versions/ })).toBeNull();
 
-  // Eine Auswahl reicht nicht.
+  // One selection is not enough.
   fireEvent.click(box(3));
   expect(versions.queryByRole("link", { name: /^Compare versions/ })).toBeNull();
 
-  // Zwei: Der Link nennt sie aufsteigend, egal in welcher Reihenfolge sie gewählt wurden.
+  // Two: the link names them in ascending order, whatever order they were picked in.
   fireEvent.click(box(1));
   const link = versions.getByRole("link", { name: "Compare versions 1 and 3" });
   expect(link.getAttribute("href")).toBe(`${COMPARE}?a=1&b=3`);
   expect(versions.queryByText("Select two versions to compare them.")).toBeNull();
 
-  // Mehr als zwei gehen nicht: Die übrigen sind gesperrt, bis eine Auswahl zurückgenommen wird.
+  // More than two is not possible: the others are disabled until a selection is taken back.
   expect((box(2) as HTMLInputElement).disabled).toBe(true);
   expect((box(1) as HTMLInputElement).disabled).toBe(false);
   fireEvent.click(box(3));
@@ -153,30 +153,30 @@ test("Versionsliste: zwei Versionen ankreuzen, der Link führt zum Vergleich (ä
   fireEvent.click(box(2));
   fireEvent.click(versions.getByRole("link", { name: "Compare versions 1 and 2" }));
 
-  // Der Vergleich öffnet unter der Adresse mit beiden Nummern.
+  // The comparison opens at the address with both numbers.
   await screen.findByRole("heading", { name: "Compare versions of Hull", level: 1 });
   expect(router.state.location.pathname).toBe(COMPARE);
   expect(router.state.location.search).toEqual({ a: 1, b: 2 });
 });
 
-test("mit nur einer Version gibt es nichts zu vergleichen: keine Auswahl", async () => {
+test("with only one version there is nothing to compare: no selection", async () => {
   server([V1]);
-  renderApp("/p/space-boys/a/hull");
+  renderApp("/p/moonbase/a/hull");
   const page = await main();
   const versions = within(await page.findByRole("region", { name: "Versions" }));
   expect(versions.queryByRole("checkbox")).toBeNull();
   expect(versions.queryByText("Select two versions to compare them.")).toBeNull();
 });
 
-test("Vergleich: beide Seiten mit Nummer, Datum, Ersteller und Notiz, je mit dem Viewer ihrer Version", async () => {
+test("comparison: both sides with number, date, creator and note, each with its version's viewer", async () => {
   const calls = server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
 
   expect(page.getByRole("link", { name: "Back to Hull" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/hull",
+    "/p/moonbase/a/hull",
   );
   const first = side(page, "Version 1");
-  expect(first.getByText("Rainer")).toBeTruthy();
+  expect(first.getByText("Alex")).toBeTruthy();
   expect(first.getByText("(person)")).toBeTruthy();
   expect(first.getByText("first sketch")).toBeTruthy();
   expect(first.getByText("Draft")).toBeTruthy();
@@ -188,10 +188,10 @@ test("Vergleich: beide Seiten mit Nummer, Datum, Ersteller und Notiz, je mit dem
   expect(second.getByText("(agent)")).toBeTruthy();
   expect(second.getByText("with texture")).toBeTruthy();
   expect(second.getByText("Approved")).toBeTruthy();
-  // Die aktuelle Version des Assets ist die 3: weder 1 noch 2 trägt die Marke.
+  // The asset's current version is 3: neither 1 nor 2 carries the mark.
   expect(page.queryByText("Current")).toBeNull();
 
-  // Jede Seite hat den Bild-Viewer, wie auf der Detailseite, für ihre Datei und mit eindeutigem Namen.
+  // Each side has the image viewer, as on the detail page, for its file and with a unique name.
   const left = await first.findByRole("application", { name: "Image view: Hull (version 1)" });
   expect(within(left).getByRole("img", { name: "Hull (version 1)" }).getAttribute("src")).toBe(
     `/api/v1/assets/${HULL.id}/versions/1/files/hull.png`,
@@ -203,16 +203,16 @@ test("Vergleich: beide Seiten mit Nummer, Datum, Ersteller und Notiz, je mit dem
   expect(first.getByText("512 × 512 px")).toBeTruthy();
   expect(second.getByText("1,024 × 768 px")).toBeTruthy();
 
-  // Nur die zwei Versionen werden geladen, nicht die Liste aller mit ihren Metadaten.
+  // Only the two versions are loaded, not the list of all with their metadata.
   expect(routes(calls)).toContain(`GET /assets/${HULL.id}/versions/1`);
   expect(routes(calls)).toContain(`GET /assets/${HULL.id}/versions/2`);
   expect(routes(calls)).not.toContain(`GET /assets/${HULL.id}/versions`);
   expect(routes(calls)).not.toContain(`GET /assets/${HULL.id}/versions/3`);
 });
 
-test("Vergleich von der Detailseite aus: Die Versionen kommen aus der frischen Liste, ohne weitere Abrufe", async () => {
+test("comparison from the detail page: the versions come from the fresh list, without further requests", async () => {
   const calls = server();
-  const router = renderApp("/p/space-boys/a/hull");
+  const router = renderApp("/p/moonbase/a/hull");
   const page = await main();
   const versions = within(await page.findByRole("region", { name: "Versions" }));
   fireEvent.click(versions.getByRole("checkbox", { name: "Select version 1 for comparison" }));
@@ -223,17 +223,17 @@ test("Vergleich von der Detailseite aus: Die Versionen kommen aus der frischen L
   expect(within(first).getByText("first sketch")).toBeTruthy();
   expect(await screen.findByRole("region", { name: "Differences in metadata" })).toBeTruthy();
   expect(router.state.location.search).toEqual({ a: 1, b: 2 });
-  // Die Liste kam einmal, von der Detailseite; für den Vergleich fragt niemand nach den Versionen.
+  // The list came once, from the detail page; nobody asks for the versions for the comparison.
   expect(routes(calls).filter((r) => /\/versions(\/\d+)?$/.test(r))).toEqual([
     `GET /assets/${HULL.id}/versions`,
   ]);
 });
 
-test("Liste nicht mehr frisch: Der Vergleich zeigt die Version aus dem Cache und holt sie im Hintergrund neu", async () => {
+test("list no longer fresh: the comparison shows the cached version and refetches it in the background", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     const calls = server();
-    renderApp("/p/space-boys/a/hull");
+    renderApp("/p/moonbase/a/hull");
     const page = await main();
     const versions = within(await page.findByRole("region", { name: "Versions" }));
     fireEvent.click(versions.getByRole("checkbox", { name: "Select version 1 for comparison" }));
@@ -249,7 +249,7 @@ test("Liste nicht mehr frisch: Der Vergleich zeigt die Version aus dem Cache und
   }
 });
 
-test("Unterschiede in den Metadaten: nur Zeilen mit Unterschied, Prompt zuerst", async () => {
+test("differences in the metadata: only rows with a difference, prompt first", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   const diff = within(page.getByRole("region", { name: "Differences in metadata" }));
@@ -258,7 +258,7 @@ test("Unterschiede in den Metadaten: nur Zeilen mit Unterschied, Prompt zuerst",
   expect(diff.getByRole("columnheader", { name: "Version 2" })).toBeTruthy();
   const rows = diff
     .getAllByRole("row")
-    .slice(1) // Kopfzeile
+    .slice(1) // header row
     .map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent));
   expect(rows).toEqual([
     ["Prompt", "lowpoly spaceship hull", "lowpoly spaceship hull, orange paint"],
@@ -266,11 +266,11 @@ test("Unterschiede in den Metadaten: nur Zeilen mit Unterschied, Prompt zuerst",
     ["Dimensions", "512 × 512 px", "1,024 × 768 px"],
     ["Seed", "1", "42"],
   ]);
-  // Gleiche Werte (Format, Werkzeug, Schritte) fehlen.
+  // Equal values (format, tool, steps) are missing.
   for (const same of ["Format", "Tool", "Steps"]) expect(diff.queryByText(same)).toBeNull();
 });
 
-test("gleiche Metadaten: Hinweis statt leerer Tabelle; ein Wert nur auf einer Seite zeigt einen Strich", async () => {
+test("same metadata: a hint instead of an empty table; a value on one side only shows a dash", async () => {
   const twin = version(HULL.id, 2, { ...V1, id: "twin", number: 2 });
   server([V1, twin, V3]);
   const { page, router } = await open(`${COMPARE}?a=1&b=2`);
@@ -278,13 +278,13 @@ test("gleiche Metadaten: Hinweis statt leerer Tabelle; ein Wert nur auf einer Se
   expect(page.queryByRole("table")).toBeNull();
 
   router.history.push(`${COMPARE}?a=1&b=3`);
-  // Mit anderen Versionen entsteht die Tabelle neu: Das Element von eben ist weg, also jedes Mal neu suchen.
+  // With other versions the table is rebuilt: the element from before is gone, so look it up anew every time.
   const seed = await waitFor(() =>
     within(page.getByRole("region", { name: "Differences in metadata" })).getByRole("row", {
       name: /^Seed/,
     }),
   );
-  // Version 3 hat keinen Seed: Strich für die Augen, „nicht vorhanden“ für Screenreader.
+  // Version 3 has no seed: a dash for the eyes, "not available" for screen readers.
   expect(
     within(seed)
       .getAllByRole("cell")
@@ -292,7 +292,7 @@ test("gleiche Metadaten: Hinweis statt leerer Tabelle; ein Wert nur auf einer Se
   ).toEqual(["1", "–not available"]);
 });
 
-test("lange Werte sind gekürzt und lassen sich aufklappen; alles erscheint nur als Text", async () => {
+test("long values are truncated and can be expanded; everything appears only as text", async () => {
   const long = `${"orange paint, ".repeat(30)}<img src=x onerror="alert(1)"> end of prompt`;
   const wordy = version(HULL.id, 2, {
     ...V2,
@@ -316,16 +316,16 @@ test("lange Werte sind gekürzt und lassen sich aufklappen; alles erscheint nur 
       .getByRole("button", { name: "Show less (Prompt)" })
       .getAttribute("aria-expanded"),
   ).toBe("true");
-  // Der Prompt mit Markup steht als Text da; es entsteht kein Element.
+  // The prompt with markup is shown as text; no element is created.
   expect(cell().querySelector("img")).toBeNull();
 
   fireEvent.click(within(prompt).getByRole("button", { name: "Show less (Prompt)" }));
   expect(cell().textContent?.endsWith("…")).toBe(true);
-  // Kurze Werte brauchen keinen Schalter.
+  // Short values need no toggle.
   expect(within(diff.getByRole("row", { name: /^Size/ })).queryByRole("button")).toBeNull();
 });
 
-test("ungültige Adresse: Bitte um die Auswahl, ohne etwas zu laden", async () => {
+test("invalid address: asks for a selection without loading anything", async () => {
   const calls = server();
   const { page, router } = await open(COMPARE, { compared: false });
   const asksForChoice = () => page.getByText("Choose two versions to compare");
@@ -334,7 +334,7 @@ test("ungültige Adresse: Bitte um die Auswahl, ohne etwas zu laden", async () =
     page.getByText("Select two different versions in the version list of the asset."),
   ).toBeTruthy();
 
-  // Nur eine Version, dieselbe Version zweimal, Unsinn: überall dasselbe, kein Absturz.
+  // Only one version, the same version twice, nonsense: the same everywhere, no crash.
   for (const search of ["?a=1", "?b=2", "?a=2&b=2", "?a=abc&b=2", "?a=0&b=-1", "?a=1&b=1.5"]) {
     router.history.push(`${COMPARE}${search}`);
     await waitFor(() => expect(router.state.location.href).toBe(`${COMPARE}${search}`));
@@ -342,22 +342,22 @@ test("ungültige Adresse: Bitte um die Auswahl, ohne etwas zu laden", async () =
     expect(page.queryByRole("region", { name: "Version 1" })).toBeNull();
   }
   expect(routes(calls).filter((r) => /\/versions/.test(r))).toEqual([]);
-  // Der Rückweg zur Detailseite bleibt.
+  // The way back to the detail page remains.
   expect(page.getByRole("link", { name: "Back to Hull" })).toBeTruthy();
 });
 
-test("fehlt die Auswahl, führt „Choose versions“ zur Versionsliste der Detailseite", async () => {
+test("without a selection, Choose versions leads to the detail page's version list", async () => {
   server();
   const { page, router } = await open(`${COMPARE}?a=1`, { compared: false });
 
   const link = page.getByRole("link", { name: "Choose versions" });
-  expect(link.getAttribute("href")).toBe("/p/space-boys/a/hull");
+  expect(link.getAttribute("href")).toBe("/p/moonbase/a/hull");
   fireEvent.click(link);
   expect(await page.findByRole("region", { name: "Versions" })).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+  expect(router.state.location.pathname).toBe("/p/moonbase/a/hull");
 });
 
-test("unbekannte Version: Hinweis mit der Nummer; sonstiger Fehler: Meldung mit „Erneut versuchen“", async () => {
+test("unknown version: a hint with the number; other errors: a message with Try again", async () => {
   const calls = server();
   const { page, router } = await open(`${COMPARE}?a=1&b=9`, { compared: false });
   await page.findByText("Version 9 does not exist");
@@ -376,7 +376,7 @@ test("unbekannte Version: Hinweis mit der Nummer; sonstiger Fehler: Meldung mit 
   expect(again.page.getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
-test("schlägt nur das Auffrischen der Versionen fehl, bleibt der Vergleich mit dem letzten Stand stehen", async () => {
+test("if only refreshing the versions fails, the comparison stays with the last state", async () => {
   const failing: string[] = [];
   server([V1, V2, V3], { failing });
   const { router, page } = await open(`${COMPARE}?a=1&b=2`);
@@ -388,37 +388,37 @@ test("schlägt nur das Auffrischen der Versionen fehl, bleibt der Vergleich mit 
   const failed = queryClient.getQueryCache().findAll({
     predicate: (query) => query.state.status === "error",
   });
-  expect(failed).toHaveLength(2); // beide Versionen gescheitert, ihre Daten noch da
+  expect(failed).toHaveLength(2); // both versions failed, their data still there
   expect(page.queryByRole("alert")).toBeNull();
   expect(side(page, "Version 1").getByText("first sketch")).toBeTruthy();
   expect(side(page, "Version 2").getByText("with texture")).toBeTruthy();
   expect(page.getByRole("region", { name: "Differences in metadata" })).toBeTruthy();
 });
 
-test("unbekanntes Asset: 404-Seite", async () => {
+test("unknown asset: 404 page", async () => {
   server();
-  renderApp("/p/space-boys/a/nope/compare?a=1&b=2");
+  renderApp("/p/moonbase/a/nope/compare?a=1&b=2");
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
 });
 
-test("ohne Bild auf einer Seite: kein Schieberegler, die andere Seite zeigt weiter ihren Viewer", async () => {
+test("no image on one side: no slider, the other side keeps showing its viewer", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=3`);
 
   expect(page.queryByRole("radio", { name: "Slider" })).toBeNull();
   expect(await side(page, "Version 1").findByRole("application")).toBeTruthy();
-  // Version 3 ist ein Archiv: Dateiinfo mit Download, wie auf der Detailseite.
+  // Version 3 is an archive: file info with download, as on the detail page.
   const archive = side(page, "Version 3");
   expect(archive.getByText("No preview for this file type yet.")).toBeTruthy();
   expect(archive.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
     `/api/v1/assets/${HULL.id}/versions/3/files/hull.zip`,
   );
-  // Die Unterschiede gibt es trotzdem: Größe und Format.
+  // The differences are still there: size and format.
   const diff = within(page.getByRole("region", { name: "Differences in metadata" }));
   expect(diff.getByText("application/zip")).toBeTruthy();
 });
 
-test("Schieberegler: Ansicht umschalten; beide Bilder übereinander, die Seiten behalten ihre Angaben", async () => {
+test("slider: switch the view; both images on top of each other, the sides keep their details", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   const sideBySide = page.getByRole("radio", { name: "Side by side" });
@@ -430,7 +430,7 @@ test("Schieberegler: Ansicht umschalten; beide Bilder übereinander, die Seiten 
   fireEvent.click(sliderMode);
   expect(sliderMode.getAttribute("aria-checked")).toBe("true");
   expect(sideBySide.getAttribute("aria-checked")).toBe("false");
-  // Ein gemeinsamer Rahmen statt zweier Viewer; die Angaben zu den Versionen bleiben.
+  // One shared frame instead of two viewers; the version details stay.
   const stage = await page.findByRole("application", {
     name: "Image comparison: Hull (version 1) and Hull (version 2)",
   });
@@ -440,7 +440,7 @@ test("Schieberegler: Ansicht umschalten; beide Bilder übereinander, die Seiten 
   expect(side(page, "Version 2").getByText("with texture")).toBeTruthy();
   expect(within(stage).getByRole("img", { name: "Hull (version 1)" })).toBeTruthy();
   expect(within(stage).getByRole("img", { name: "Hull (version 2)" })).toBeTruthy();
-  // Die Metadaten-Tabelle gibt es in beiden Ansichten.
+  // The metadata table exists in both views.
   expect(page.getByRole("region", { name: "Differences in metadata" })).toBeTruthy();
 
   fireEvent.click(sideBySide);
@@ -450,7 +450,7 @@ test("Schieberegler: Ansicht umschalten; beide Bilder übereinander, die Seiten 
   expect(page.queryByRole("slider")).toBeNull();
 });
 
-/** Die Bildflächen im Rahmen des Vergleichs: je Bild die Fläche, auf der es liegt (Größe und Lage). */
+/** The image layers in the comparison frame: for each image the layer it lies on (size and position). */
 const layers = (page: ReturnType<typeof within>) =>
   ["Hull (version 1)", "Hull (version 2)"].map((name) => {
     const img = page.getByRole("img", { name });
@@ -460,33 +460,33 @@ const layers = (page: ReturnType<typeof within>) =>
     return { img, width, height, transform, clip };
   });
 
-test("Schieberegler: gleiche Anzeigegröße für unterschiedlich große Bilder, jedes zeigt nur seine Seite", async () => {
+test("slider: same display size for images of different sizes, each shows only its side", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   await page.findByRole("slider");
 
-  // 512 × 512 und 1024 × 768: beide liegen auf der Fläche, in die beide passen (1024 × 768), eingepasst in den Rahmen 800 × 600.
+  // 512 × 512 and 1024 × 768: both lie on the layer both fit into (1024 × 768), fitted into the 800 × 600 frame.
   const [first, second] = layers(page);
   expect(first).toMatchObject({ width: "1024px", height: "768px" });
   expect(second).toMatchObject({ width: "1024px", height: "768px" });
   expect(first?.transform).toBe(second?.transform);
   expect(first?.transform).toContain("scale(0.78125)");
-  // Beide behalten ihr Seitenverhältnis (das quadratische bekommt Ränder), statt sich zu verzerren.
+  // Both keep their aspect ratio (the square one gets margins) instead of being distorted.
   expect(first?.img.className).toContain("object-contain");
   expect(second?.img.className).toContain("object-contain");
-  // In der Mitte des Bildes (es füllt den Rahmen von 800 px): links die erste Version, rechts die zweite.
+  // In the middle of the image (it fills the 800 px frame): the first version on the left, the second on the right.
   expect(first?.clip).toBe("inset(0 400px 0 0)");
   expect(second?.clip).toBe("inset(0 0 0 400px)");
 
-  // Zoom und Lage gelten für beide gemeinsam.
+  // Zoom and position apply to both together.
   fireEvent.click(page.getByRole("button", { name: "Actual size (1:1)" }));
   const [zoomedFirst, zoomedSecond] = layers(page);
   expect(zoomedFirst?.transform).toBe(zoomedSecond?.transform);
   expect(zoomedFirst?.transform).toContain("scale(1)");
 });
 
-test("Schieberegler per Tastatur: Pfeile, Bild auf/ab, Pos1 und Ende; Werte stehen in ARIA", async () => {
+test("slider by keyboard: arrows, Page Up/Down, Home and End; values are in ARIA", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
@@ -512,30 +512,30 @@ test("Schieberegler per Tastatur: Pfeile, Bild auf/ab, Pos1 und Ende; Werte steh
   expect(now(handle)).toBe("39");
   press("End");
   expect(now(handle)).toBe("100");
-  press("ArrowRight"); // am Rand bleibt es
+  press("ArrowRight"); // stays at the edge
   expect(now(handle)).toBe("100");
   expect(handle.getAttribute("aria-valuetext")).toBe("100% version 1, 0% version 2");
   press("Home");
   expect(now(handle)).toBe("0");
 
-  // Die Bilder folgen: Ganz links ist nur noch die zweite Version zu sehen.
+  // The images follow: at the far left only the second version is visible.
   const [first, second] = layers(page);
   expect(first?.clip).toBe("inset(0 800px 0 0)");
   expect(second?.clip).toBe("inset(0 0 0 0px)");
 
-  // Andere Tasten bewegen nichts und werden nicht verschluckt; Strg/Befehl gehören dem Browser.
+  // Other keys move nothing and are not swallowed; Ctrl/Cmd belong to the browser.
   expect(fireEvent.keyDown(handle, { key: "Tab" })).toBe(true);
   expect(fireEvent.keyDown(handle, { key: "ArrowRight", ctrlKey: true })).toBe(true);
   expect(now(handle)).toBe("0");
-  expect(fireEvent.keyDown(handle, { key: "ArrowRight" })).toBe(false); // behandelt: kein Scrollen der Seite
+  expect(fireEvent.keyDown(handle, { key: "ArrowRight" })).toBe(false); // handled: no page scrolling
 });
 
-test("Schieberegler per Maus und Finger: Ziehen verschiebt die Linie, nicht das Bild", async () => {
+test("slider by mouse and finger: dragging moves the line, not the image", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = slider(page);
-  // Zoomen, damit das Bild ragt und sich verschieben ließe.
+  // Zoom in so the image overflows and could be moved.
   fireEvent.click(page.getByRole("button", { name: "Actual size (1:1)" }));
   const before = layers(page)[0]?.transform;
 
@@ -545,52 +545,52 @@ test("Schieberegler per Maus und Finger: Ziehen verschiebt die Linie, nicht das 
     pointerType = "mouse",
   ) => fireEvent[type](handle, { pointerId: 1, pointerType, button: 0, clientX, clientY: 300 });
 
-  // Maus: Fassen etwas neben der Linie (410 statt 400); sie springt nicht, sondern wandert um den Weg mit.
+  // Mouse: grab a little next to the line (410 instead of 400); it does not jump but moves along with the pointer.
   pointer("pointerDown", 410);
   expect(now(handle)).toBe("50");
   pointer("pointerMove", 610);
   expect(now(handle)).toBe("75");
-  pointer("pointerMove", 100000); // weit über den Rand hinaus
+  pointer("pointerMove", 100000); // far beyond the edge
   expect(now(handle)).toBe("100");
   pointer("pointerUp", 0);
-  pointer("pointerMove", 200); // nach dem Loslassen passiert nichts mehr
+  pointer("pointerMove", 200); // after releasing nothing happens
   expect(now(handle)).toBe("100");
 
-  // Finger: ebenso.
+  // Finger: the same.
   pointer("pointerDown", 800, "touch");
   pointer("pointerMove", 200, "touch");
   expect(now(handle)).toBe("25");
   pointer("pointerUp", 0, "touch");
 
-  // Rechte Maustaste fasst nicht an.
+  // The right mouse button does not grab.
   fireEvent.pointerDown(handle, { pointerId: 2, pointerType: "mouse", button: 2, clientX: 200 });
   fireEvent.pointerMove(handle, { pointerId: 2, pointerType: "mouse", clientX: 700 });
   expect(now(handle)).toBe("25");
 
-  // Das Bild blieb, wo es war.
+  // The image stayed where it was.
   expect(layers(page)[0]?.transform).toBe(before);
-  // Der Griff hat eine große Trefferfläche; waagerechtes Wischen gehört ihm, senkrechtes scrollt die Seite.
+  // The handle has a large hit area; horizontal swipes belong to it, vertical ones scroll the page.
   expect(handle.className).toContain("touch-pan-y");
   expect(handle.className).not.toContain("touch-none");
 });
 
-/** Zwei Hochformat-Bilder: Auf der Fläche 300 × 600 liegen sie im Rahmen 800 × 600 bei Pixel 250 bis 550. */
+/** Two portrait images: on the 300 × 600 layer they lie in the 800 × 600 frame at pixels 250 to 550. */
 const portraitPair = () => {
   const portrait = (v: Version, width: number, height: number) =>
     version(HULL.id, v.number, { ...v, metadata: { auto: { image: { width, height } } } });
   return [portrait(V1, 300, 600), portrait(V2, 150, 300), V3];
 };
-/** Wo die Linie im Rahmen steht (Pixel von links). */
+/** Where the line is in the frame (pixels from the left). */
 const lineAt = (handle: HTMLElement) => Number.parseFloat(handle.style.left);
 
-test("Schieberegler: Die Linie wandert nur über das Bild, nicht über den leeren Rand des Rahmens", async () => {
+test("slider: the line only travels over the image, not over the frame's empty margin", async () => {
   server(portraitPair());
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = await page.findByRole("slider");
   const clips = () => layers(page).map((layer) => layer.clip);
 
-  // Mitte: Pixel 400 (Mitte des Bildes). Pos1 und Ende sind die Ränder des Bildes, nicht die des Rahmens.
+  // Middle: pixel 400 (middle of the image). Home and End are the image's edges, not the frame's.
   expect(lineAt(handle)).toBe(400);
   fireEvent.keyDown(handle, { key: "Home" });
   expect(lineAt(handle)).toBe(250);
@@ -599,7 +599,7 @@ test("Schieberegler: Die Linie wandert nur über das Bild, nicht über den leere
   expect(lineAt(handle)).toBe(550);
   expect(clips()).toEqual(["inset(0 250px 0 0)", "inset(0 0 0 550px)"]);
 
-  // Jeder Tastendruck bewegt die Linie und ändert, was zu sehen ist: keine tote Strecke von Rand zu Rand.
+  // Every key press moves the line and changes what is visible: no dead stretch from edge to edge.
   fireEvent.keyDown(handle, { key: "Home" });
   const lines = [lineAt(handle)];
   const seen = [clips()[0]];
@@ -612,19 +612,19 @@ test("Schieberegler: Die Linie wandert nur über das Bild, nicht über den leere
   expect(new Set(seen).size).toBe(11);
   fireEvent.keyDown(handle, { key: "Home" });
   fireEvent.keyDown(handle, { key: "ArrowRight" });
-  expect(lineAt(handle)).toBe(253); // 1 % von 300 Pixeln
+  expect(lineAt(handle)).toBe(253); // 1 % of 300 pixels
 
-  // Die Beschriftungen sitzen an den oberen Ecken des Bildes, nicht des Rahmens.
+  // The labels sit at the image's top corners, not the frame's.
   const [first, second] = [
     page.getByText("Version 1", { selector: "span[aria-hidden]" }),
     page.getByText("Version 2", { selector: "span[aria-hidden]" }),
   ];
   expect(first.style.left).toBe("258px"); // 250 + 8
-  expect(second.style.left).toBe("542px"); // 550 - 8, mit der Breite nach links verschoben
+  expect(second.style.left).toBe("542px"); // 550 - 8, shifted left by its width
   expect(second.className).toContain("-translate-x-full");
 });
 
-test("Schieberegler per Maus: Der Zeiger im Rand neben dem Bild setzt die Linie an dessen Kante", async () => {
+test("slider by mouse: the pointer in the margin next to the image puts the line at its edge", async () => {
   server(portraitPair());
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
@@ -638,19 +638,19 @@ test("Schieberegler per Maus: Der Zeiger im Rand neben dem Bild setzt die Linie 
       clientY: 300,
     });
 
-  pointer("pointerDown", 400); // genau auf der Linie
-  pointer("pointerMove", 475); // Dreiviertel des Bildes: 250 + 0,75 × 300 = 475
+  pointer("pointerDown", 400); // right on the line
+  pointer("pointerMove", 475); // three quarters of the image: 250 + 0.75 × 300 = 475
   expect(now(handle)).toBe("75");
   expect(lineAt(handle)).toBe(475);
-  pointer("pointerMove", 100); // im Rand links vom Bild
+  pointer("pointerMove", 100); // in the margin left of the image
   expect(now(handle)).toBe("0");
   expect(lineAt(handle)).toBe(250);
-  pointer("pointerMove", 790); // im Rand rechts
+  pointer("pointerMove", 790); // in the margin on the right
   expect(now(handle)).toBe("100");
   expect(lineAt(handle)).toBe(550);
   pointer("pointerUp", 790);
 
-  // Gefasst neben der Linie (10 px rechts davon): Sie springt nicht, sondern folgt dem Weg des Zeigers.
+  // Grabbed next to the line (10 px to its right): it does not jump but follows the pointer's path.
   pointer("pointerDown", 560);
   pointer("pointerMove", 500);
   expect(lineAt(handle)).toBe(490);
@@ -658,22 +658,22 @@ test("Schieberegler per Maus: Der Zeiger im Rand neben dem Bild setzt die Linie 
   pointer("pointerUp", 500);
 });
 
-test("Schieberegler: Zoomt man über den Rahmen hinaus, bleibt die Linie im Rahmen und folgt dem Rahmen", async () => {
+test("slider: when zoomed beyond the frame, the line stays in the frame and follows it", async () => {
   server(portraitPair());
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
   const handle = await page.findByRole("slider");
-  for (let i = 0; i < 5; i++) fireEvent.click(page.getByRole("button", { name: "Zoom in" })); // 300 px -> 916 px Breite
+  for (let i = 0; i < 5; i++) fireEvent.click(page.getByRole("button", { name: "Zoom in" })); // 300 px -> 916 px wide
   fireEvent.keyDown(handle, { key: "Home" });
   expect(lineAt(handle)).toBe(0);
   fireEvent.keyDown(handle, { key: "End" });
-  expect(Math.abs(lineAt(handle) - 800)).toBeLessThan(1); // halber Pixel Rundung, siehe `visibleRect`
+  expect(Math.abs(lineAt(handle) - 800)).toBeLessThan(1); // half a pixel of rounding, see `visibleRect`
   fireEvent.keyDown(handle, { key: "Home" });
   fireEvent.keyDown(handle, { key: "PageUp" });
   expect(lineAt(handle)).toBeCloseTo(80, 0);
 });
 
-test("Pfeiltasten am Regler verschieben nicht das Bild; am Rahmen schon", async () => {
+test("arrow keys on the slider do not move the image; on the frame they do", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
@@ -686,16 +686,16 @@ test("Pfeiltasten am Regler verschieben nicht das Bild; am Rahmen schon", async 
   expect(now(handle)).toBe("51");
   expect(layers(page)[0]?.transform).toBe(before);
 
-  // Am Rahmen verschieben die Pfeile das Bild wie im Viewer, der Regler bleibt.
+  // On the frame the arrows move the image as in the viewer; the slider stays.
   fireEvent.keyDown(stage, { key: "ArrowRight" });
   expect(layers(page)[0]?.transform).not.toBe(before);
   expect(now(handle)).toBe("51");
-  // Zoomtasten gelten auch bei Fokus auf dem Regler (sie bubblen zum Rahmen).
+  // Zoom keys also work with focus on the slider (they bubble up to the frame).
   fireEvent.keyDown(handle, { key: "0" });
   expect(layers(page)[0]?.transform).toContain("scale(0.78125)");
 });
 
-test("Schieberegler: zuerst die Thumbnails beider Versionen, die Originale erst danach", async () => {
+test("slider: first the thumbnails of both versions, the originals only afterwards", async () => {
   const thumb = (sha: string): RenditionList => ({
     status: "done",
     items: [
@@ -712,12 +712,12 @@ test("Schieberegler: zuerst die Thumbnails beider Versionen, die Originale erst 
   await page.findByRole("slider");
   const sources = () =>
     [...document.querySelectorAll("main img")].map((i) => i.getAttribute("src"));
-  // Zuerst nur die Vorschauen beider Versionen; die Originale laden noch nicht.
+  // First only the previews of both versions; the originals are not loading yet.
   await waitFor(() => expect(sources()).toContain(`/api/v1/blobs/${T1}`));
   expect(sources()).toContain(`/api/v1/blobs/${T2}`);
   expect(sources().filter((s) => s?.includes("/files/"))).toEqual([]);
 
-  // Sind die Vorschauen da, folgen die Originale.
+  // Once the previews are there, the originals follow.
   for (const preview of document.querySelectorAll<HTMLImageElement>("main img")) {
     fireEvent.load(preview);
   }
@@ -729,7 +729,7 @@ test("Schieberegler: zuerst die Thumbnails beider Versionen, die Originale erst 
   );
 });
 
-test("Ladefehler eines Bildes im Vergleich nennt, welche Version es ist", async () => {
+test("an image load error in the comparison names which version it is", async () => {
   server();
   const { page } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));
@@ -739,13 +739,13 @@ test("Ladefehler eines Bildes im Vergleich nennt, welche Version es ist", async 
   expect((await page.findByRole("alert")).textContent).toBe(
     "Hull (version 2): The image could not be displayed.",
   );
-  // Das andere Bild und der Regler bleiben bedienbar.
+  // The other image and the slider stay usable.
   expect(page.getByRole("img", { name: "Hull (version 1)" })).toBeTruthy();
   fireEvent.keyDown(slider(page), { key: "ArrowLeft" });
   expect(now(slider(page))).toBe("49");
 });
 
-test("Wechsel der Versionen in der Adresse beginnt neu: neue Daten, Ansicht zurück auf nebeneinander", async () => {
+test("changing the versions in the address starts over: new data, view back to side by side", async () => {
   server([V1, V2, version(HULL.id, 3, { ...V2, id: "v3png", number: 3, note: "third" })]);
   const { page, router } = await open(`${COMPARE}?a=1&b=2`);
   fireEvent.click(page.getByRole("radio", { name: "Slider" }));

@@ -3,9 +3,9 @@ import { inviteMember, type Person, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, expectPhoneFit } from "./helpers.ts";
 
-// Die Projekteinstellungen am Handy (F-110, ADR 0015, #193): die Seite mit drei Mitgliedern, der Dialog „Mitglied
-// hinzufügen“ und die Rückfrage zum Entfernen passen ohne seitliches Scrollen; Tippflächen mindestens 44 px, Felder
-// mindestens 16 px, die Rollen sind native Auswahlen (Systemdialog).
+// The project settings on the phone (F-110, ADR 0015): the page with three members, the "Add member" dialog and the
+// remove confirmation fit without horizontal scrolling; touch targets at least 44 px, fields at least 16 px, the roles
+// are native selects (system picker).
 
 const ANNA: Person = { handle: "e2e-anna", name: "Anna", password: "e2e-anna-pass-1234" };
 const DORA: Person = { handle: "e2e-dora", name: "Dora", password: "e2e-dora-pass-1234" };
@@ -19,28 +19,28 @@ test.describe("phone, 390 × 844", () => {
     baseURL,
   }) => {
     await setupAdmin(page);
-    await seed(baseURL).createProject("Space Boys");
+    await seed(baseURL).createProject("Space Crew");
     await inviteMember(baseURL, {
       ...VIEWER,
-      memberships: [{ project: "space-boys", role: "viewer" }],
+      memberships: [{ project: "space-crew", role: "viewer" }],
     });
     await inviteMember(baseURL, {
       ...ANNA,
-      memberships: [{ project: "space-boys", role: "editor" }],
+      memberships: [{ project: "space-crew", role: "editor" }],
     });
-    // Dora ist noch kein Mitglied: Der Dialog hat jemanden zur Auswahl.
+    // Dora is not a member yet, so the dialog has someone to pick.
     await inviteMember(baseURL, DORA);
-    // Der Admin wird selbst Mitglied, als dritte Zeile (Projekt-Admin).
+    // The admin becomes a member too, as the third row (project admin).
     const me = (await (await page.request.get("/api/v1/auth/me")).json()) as {
       user: { id: string };
     };
-    const added = await page.request.post("/api/v1/projects/space-boys/members", {
+    const added = await page.request.post("/api/v1/projects/space-crew/members", {
       headers: { Origin: new URL(baseURL).origin },
       data: { userId: me.user.id, role: "project_admin" },
     });
     expect(added.status()).toBe(201);
 
-    await page.goto("/p/space-boys/settings");
+    await page.goto("/p/space-crew/settings");
     const list = page.getByRole("list", { name: "Members" });
     await expect(list.getByRole("heading", { level: 3 })).toHaveText([
       ADMIN.name,
@@ -51,7 +51,7 @@ test.describe("phone, 390 × 844", () => {
       "aria-current",
       "page",
     );
-    // Die Rollen sind native Auswahlen: Am Handy öffnet der Systemdialog.
+    // The roles are native selects: on the phone they open the system picker.
     const roles = list.getByRole("combobox");
     await expect(roles).toHaveCount(3);
     for (const select of await roles.all()) {

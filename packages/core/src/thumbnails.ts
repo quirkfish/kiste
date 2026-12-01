@@ -1,4 +1,4 @@
-// Bild-Thumbnails als WebP (F-81). Mitgelieferte Renditions haben Vorrang (F-82).
+// Image thumbnails as WebP (F-81). Supplied renditions take precedence (F-82).
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import sharp from "sharp";
@@ -14,27 +14,27 @@ import { normalizeMime } from "./index.ts";
 import { MAX_METADATA_BYTES } from "./metadata.ts";
 import { type BlobStore, isBlobMissing } from "./storage.ts";
 
-/** Längste Kante in Pixeln; die Art heißt `thumb-<größe>`. */
+/** Longest edge in pixels; the kind is called `thumb-<size>`. */
 export const THUMBNAIL_SIZES = [256, 1024] as const;
 export const thumbnailKinds = THUMBNAIL_SIZES.map((size) => `thumb-${size}`);
 
 /**
- * Zeitlimit eines Thumbnail-Jobs (ADR 0011): großzügig für ein 100-MB-Bild auf einem schwachen NAS, aber endlich, damit
- * ein Bild, an dem sharp hängt, die Warteschlange nicht aufhält. Dasselbe Limit bekommt jeder sharp-Durchlauf, damit
- * er nach dem Aufgeben des Workers nicht ewig einen Thread belegt.
+ * Time limit of a thumbnail job (ADR 0011): generous for a 100 MB image on a weak NAS, but finite, so an image that
+ * hangs sharp does not hold up the queue. Every sharp run gets the same limit, so it does not occupy a thread forever
+ * after the worker has given up.
  */
 export const THUMBNAIL_TIME_LIMIT_MS = 2 * 60 * 1000;
 
 /**
- * Formate, die sharp lesen kann. SVG wird von librsvg gerastert, ohne Skripte oder Netzzugriff. Parameter und
- * Schreibweise des MIME-Typs zählen nicht (`Image/PNG; charset=binary`).
+ * Formats sharp can read. SVG is rasterized by librsvg, without scripts or network access. Parameters and the case of
+ * the MIME type do not matter (`Image/PNG; charset=binary`).
  */
 export const canThumbnail = (mime: string) =>
   /^image\/(png|jpeg|webp|gif|avif|tiff|svg\+xml)$/.test(normalizeMime(mime));
 
 /**
- * Erzeugt fehlende Thumbnails der Hauptdatei; vorhandene (auch mitgelieferte) bleiben. Nach `signal` (Zeitlimit des
- * Workers) schreibt sie nichts mehr.
+ * Creates missing thumbnails of the main file; existing ones (including supplied ones) stay. After `signal` (the
+ * worker's time limit) it writes nothing more.
  */
 export async function createThumbnails(
   db: Conn,
@@ -48,8 +48,8 @@ export async function createThumbnails(
   const missing = THUMBNAIL_SIZES.filter((size) => !existing.has(`thumb-${size}`));
   if (missing.length === 0) return;
   if (main.size > MAX_METADATA_BYTES) {
-    // Wird beim nächsten Versuch nicht kleiner.
-    throw new JobError("image_too_large", "Bild zu groß für Thumbnails", {
+    // Will not get smaller on the next attempt.
+    throw new JobError("image_too_large", "Image too large for thumbnails", {
       params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 },
       final: true,
     });
@@ -59,8 +59,8 @@ export async function createThumbnails(
   try {
     stream = await blobs.get(main.sha256);
   } catch (err) {
-    // Wiederholt: Liegt der Speicher auf einem Laufwerk, das noch nicht eingebunden ist, ist die Datei später da.
-    if (isBlobMissing(err)) throw new JobError("blob_missing", "Datei fehlt im Speicher");
+    // Retried: if the storage is on a drive that is not mounted yet, the file will be there later.
+    if (isBlobMissing(err)) throw new JobError("blob_missing", "File missing from storage");
     throw err;
   }
   const source = await buffer(stream);

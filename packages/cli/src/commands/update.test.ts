@@ -16,29 +16,29 @@ import {
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
 
-const ANKER: Asset = { ...ASSET, description: "Alt", tags: ["schiff", "stil/rost"] };
+const ANCHOR: Asset = { ...ASSET, description: "Old", tags: ["ship", "style/rust"] };
 
 const bodyOf = (request: Recorded | undefined) => JSON.parse(request?.body.toString() ?? "null");
 const calls = (requests: Recorded[]) => requests.map((r) => `${r.method} ${r.path}`);
 
 /**
- * Ein Server mit einem Asset, das `PUT …/tags` und `PATCH …` wirklich ändern; wie der echte liefert er die Tags
- * alphabetisch. `patchStatus` lässt das `PATCH` mit diesem Status scheitern.
+ * A server with one asset that `PUT …/tags` and `PATCH …` really change; like the real one it returns the tags in
+ * alphabetical order. `patchStatus` makes the `PATCH` fail with this status.
  */
 function updateServer(options: { asset?: Asset; patchStatus?: number } = {}) {
-  let current: Asset = options.asset ?? ANKER;
+  let current: Asset = options.asset ?? ANCHOR;
   return recordingFetch({
     [`GET ${API}/assets/by-ref`]: (r) =>
       r.query.get("ref") === current.ref
         ? json(current)
-        : json({ error: { code: "not_found", message: "Asset nicht gefunden" } }, 404),
+        : json({ error: { code: "not_found", message: "Asset not found" } }, 404),
     [`PUT ${API}/assets/${current.id}/tags`]: (r) => {
       current = { ...current, tags: [...bodyOf(r).tags].sort() };
       return json(current);
     },
     [`PATCH ${API}/assets/${current.id}`]: (r) => {
       if (options.patchStatus) {
-        return json({ error: { code: "x", message: "Ungültig" } }, options.patchStatus);
+        return json({ error: { code: "x", message: "Invalid" } }, options.patchStatus);
       }
       current = { ...current, ...bodyOf(r) };
       return json(current);
@@ -47,92 +47,95 @@ function updateServer(options: { asset?: Asset; patchStatus?: number } = {}) {
 }
 
 describe("update", () => {
-  test("--untag entfernt genau diesen Tag, die anderen bleiben; es werden nur die Tags geschrieben", async () => {
+  test("--untag removes exactly this tag, the others stay; only the tags are written", async () => {
     const { fetch, requests } = updateServer();
-    const result = await kiste(["update", "space/anker", "--untag", "schiff"], { env, fetch });
+    const result = await kiste(["update", "space/anchor", "--untag", "ship"], { env, fetch });
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Updated space/anker\nTags: stil/rost\nWeb UI: http://kiste.test:3000/p/space/a/anker\n",
+      "Updated space/anchor\nTags: style/rust\nWeb UI: http://kiste.test:3000/p/space/a/anchor\n",
     );
     expect(result.stderr).toBe("");
     expect(calls(requests)).toEqual([`GET ${API}/assets/by-ref`, `PUT ${API}/assets/a1/tags`]);
-    expect(requests[0]?.query.get("ref")).toBe("space/anker");
-    expect(bodyOf(requests[1])).toEqual({ tags: ["stil/rost"] });
+    expect(requests[0]?.query.get("ref")).toBe("space/anchor");
+    expect(bodyOf(requests[1])).toEqual({ tags: ["style/rust"] });
     for (const request of requests) {
       expect(request.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
     }
   });
 
-  test("--tag fügt hinzu, --untag entfernt, beide mehrfach; Namen werden normalisiert und ein fehlender Tag ist kein Fehler", async () => {
+  test("--tag adds, --untag removes, both repeatable; names are normalised and a missing tag is no error", async () => {
     const { fetch, requests } = updateServer();
     const result = await kiste(
       [
         "update",
-        "space/anker",
+        "space/anchor",
         "--tag",
-        "Stil/Eisen",
+        "Style/Iron",
         "--tag",
-        "Neu",
+        "New",
         "--tag",
-        "schiff",
+        "ship",
         "--untag",
-        "STIL/ROST",
+        "STYLE/RUST",
         "--untag",
-        "gibtsnicht",
+        "does-not-exist",
       ],
       { env, fetch },
     );
     expect(result.code).toBe(0);
-    // Was schon da ist, bleibt einmal; die Liste geht komplett an den Server (PUT ersetzt sie).
-    expect(bodyOf(requests[1])).toEqual({ tags: ["schiff", "stil/eisen", "neu"] });
-    expect(result.stdout).toContain("Tags: neu, schiff, stil/eisen\n");
+    // What is already there stays once; the complete list goes to the server (PUT replaces it).
+    expect(bodyOf(requests[1])).toEqual({ tags: ["ship", "style/iron", "new"] });
+    expect(result.stdout).toContain("Tags: new, ship, style/iron\n");
   });
 
-  test("ein Tag, den es nicht gibt, zu entfernen ändert nichts und ist kein Fehler", async () => {
+  test("removing a tag that does not exist changes nothing and is no error", async () => {
     const { fetch } = updateServer();
-    const result = await kiste(["update", "space/anker", "--untag", "gibtsnicht"], { env, fetch });
+    const result = await kiste(["update", "space/anchor", "--untag", "does-not-exist"], {
+      env,
+      fetch,
+    });
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("Tags: schiff, stil/rost\n");
+    expect(result.stdout).toContain("Tags: ship, style/rust\n");
   });
 
-  test("--name und --description: ein PATCH ohne Tags; die Ausgabe nennt, was jetzt gilt", async () => {
+  test("--name and --description: one PATCH without tags; the output names what applies now", async () => {
     const { fetch, requests } = updateServer();
     const result = await kiste(
-      ["update", "space/anker", "--name", "Großer Anker", "--description", "Rostig\nund schwer"],
+      ["update", "space/anchor", "--name", "Big anchor", "--description", "Rusty\nand heavy"],
       { env, fetch },
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Updated space/anker\nName: Großer Anker\nDescription: Rostig und schwer\nWeb UI: http://kiste.test:3000/p/space/a/anker\n",
+      "Updated space/anchor\nName: Big anchor\nDescription: Rusty and heavy\nWeb UI: http://kiste.test:3000/p/space/a/anchor\n",
     );
     expect(calls(requests)).toEqual([`GET ${API}/assets/by-ref`, `PATCH ${API}/assets/a1`]);
     expect(bodyOf(requests[1])).toEqual({
-      name: "Großer Anker",
-      description: "Rostig\nund schwer",
+      name: "Big anchor",
+      description: "Rusty\nand heavy",
     });
   });
 
-  test("--description @datei liest die Datei; ein leerer Text leert die Beschreibung", async () => {
+  test("--description @file reads the file; an empty text clears the description", async () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "text.md"), "Aus der Datei\n");
+    writeFileSync(join(dir, "text.md"), "From the file\n");
     const { fetch, requests } = updateServer();
     const fromFile = await kiste(
-      ["update", "space/anker", "--description", `@${join(dir, "text.md")}`],
+      ["update", "space/anchor", "--description", `@${join(dir, "text.md")}`],
       { env, fetch },
     );
-    expect(fromFile.stdout).toContain("Description: Aus der Datei\n");
-    expect(bodyOf(requests.at(-1))).toEqual({ description: "Aus der Datei" });
+    expect(fromFile.stdout).toContain("Description: From the file\n");
+    expect(bodyOf(requests.at(-1))).toEqual({ description: "From the file" });
 
-    const cleared = await kiste(["update", "space/anker", "--description", ""], { env, fetch });
+    const cleared = await kiste(["update", "space/anchor", "--description", ""], { env, fetch });
     expect(cleared.code).toBe(0);
     expect(cleared.stdout).toContain("Description: (none)\n");
     expect(bodyOf(requests.at(-1))).toEqual({ description: "" });
   });
 
-  test("eine lange Beschreibung steht in der Ausgabe gekürzt", async () => {
+  test("a long description is shortened in the output", async () => {
     const { fetch } = updateServer();
     const result = await kiste(
-      ["update", "space/anker", "--description", "Ruhig und weit. ".repeat(40)],
+      ["update", "space/anchor", "--description", "Calm and wide. ".repeat(40)],
       {
         env,
         fetch,
@@ -143,18 +146,18 @@ describe("update", () => {
     expect(line.endsWith("…")).toBe(true);
   });
 
-  test("alles zusammen: erst die Tags, dann Name und Beschreibung; --json ist genau ein Dokument, das Asset danach", async () => {
+  test("everything together: first the tags, then name and description; --json is exactly one document, the asset afterwards", async () => {
     const { fetch, requests } = updateServer();
     const result = await kiste(
-      ["update", "space/anker", "--name", "Neu", "--tag", "eisen", "--untag", "schiff", "--json"],
+      ["update", "space/anchor", "--name", "New", "--tag", "iron", "--untag", "ship", "--json"],
       { env, fetch },
     );
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
     expect(JSON.parse(result.stdout)).toMatchObject({
-      ref: "space/anker",
-      name: "Neu",
-      tags: ["eisen", "stil/rost"],
+      ref: "space/anchor",
+      name: "New",
+      tags: ["iron", "style/rust"],
     });
     expect(calls(requests)).toEqual([
       `GET ${API}/assets/by-ref`,
@@ -163,9 +166,9 @@ describe("update", () => {
     ]);
   });
 
-  test("--quiet: keine Ausgabe, nur der Exit-Code", async () => {
+  test("--quiet: no output, only the exit code", async () => {
     const { fetch } = updateServer();
-    const result = await kiste(["update", "space/anker", "--untag", "schiff", "--quiet"], {
+    const result = await kiste(["update", "space/anchor", "--untag", "ship", "--quiet"], {
       env,
       fetch,
     });
@@ -173,27 +176,27 @@ describe("update", () => {
     expect(result.stdout + result.stderr).toBe("");
   });
 
-  test("ein Kandidaten-Set: Name, Beschreibung und Tags ändern sich wie bei einem Asset", async () => {
+  test("a candidate set: name, description and tags change as for an asset", async () => {
     const set: Asset = {
       ...ASSET,
       id: "s1",
       kind: "candidate_set",
-      ref: "space/lauf-1",
-      slug: "lauf-1",
-      name: "Lauf 1",
+      ref: "space/run-1",
+      slug: "run-1",
+      name: "Run 1",
       description: "",
       tags: ["sound"],
-      url: `${SERVER}/p/space/sets/lauf-1`,
+      url: `${SERVER}/p/space/sets/run-1`,
     };
     const { fetch, requests } = updateServer({ asset: set });
     const result = await kiste(
       [
         "update",
-        "space/lauf-1",
+        "space/run-1",
         "--name",
         "UI Ready Arcade",
         "--description",
-        "Bestätigungston im Arcade-Menü",
+        "Confirmation sound in the arcade menu",
         "--tag",
         "ui",
       ],
@@ -203,11 +206,11 @@ describe("update", () => {
     expect(result.stderr).toBe("");
     expect(result.stdout).toBe(
       [
-        "Updated space/lauf-1",
+        "Updated space/run-1",
         "Name: UI Ready Arcade",
-        "Description: Bestätigungston im Arcade-Menü",
+        "Description: Confirmation sound in the arcade menu",
         "Tags: sound, ui",
-        `Web UI: ${SERVER}/p/space/sets/lauf-1`,
+        `Web UI: ${SERVER}/p/space/sets/run-1`,
         "",
       ].join("\n"),
     );
@@ -219,41 +222,41 @@ describe("update", () => {
     expect(bodyOf(requests[1])).toEqual({ tags: ["sound", "ui"] });
     expect(bodyOf(requests[2])).toEqual({
       name: "UI Ready Arcade",
-      description: "Bestätigungston im Arcade-Menü",
+      description: "Confirmation sound in the arcade menu",
     });
   });
 
-  test("ein Kandidaten-Set mit --json: das Set danach als ein Dokument, in derselben Form wie bei einem Asset", async () => {
-    const set: Asset = { ...ASSET, id: "s1", kind: "candidate_set", ref: "space/lauf-1" };
+  test("a candidate set with --json: the set afterwards as one document, in the same shape as for an asset", async () => {
+    const set: Asset = { ...ASSET, id: "s1", kind: "candidate_set", ref: "space/run-1" };
     const { fetch } = updateServer({ asset: set });
     const result = await kiste(
-      ["update", "space/lauf-1", "--description", "Für das Menü", "--json"],
+      ["update", "space/run-1", "--description", "For the menu", "--json"],
       { env, fetch },
     );
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toEqual({ ...set, description: "Für das Menü" });
+    expect(JSON.parse(result.stdout)).toEqual({ ...set, description: "For the menu" });
   });
 
-  test("ein unbekanntes Asset: Exit 1 mit klarer Meldung", async () => {
+  test("an unknown asset: exit 1 with a clear message", async () => {
     const { fetch, requests } = updateServer();
-    const result = await kiste(["update", "space/nix", "--name", "X"], { env, fetch });
+    const result = await kiste(["update", "space/nothing", "--name", "X"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
-      "kiste: Asset space/nix not found. Check the reference (project/asset) and that your token may use the project.\n",
+      "kiste: Asset space/nothing not found. Check the reference (project/asset) and that your token may use the project.\n",
     );
     expect(calls(requests)).toEqual([`GET ${API}/assets/by-ref`]);
   });
 
-  test("scheitert das Ändern von Name und Beschreibung nach den Tags, sagt die Meldung, dass die Tags schon gelten", async () => {
+  test("if changing name and description fails after the tags, the message says that the tags already apply", async () => {
     const { fetch, requests } = updateServer({ patchStatus: 400 });
-    const result = await kiste(["update", "space/anker", "--name", "Neu", "--untag", "schiff"], {
+    const result = await kiste(["update", "space/anchor", "--name", "New", "--untag", "ship"], {
       env,
       fetch,
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
-      `kiste: ${SERVER} answered HTTP 400: Ungültig. The tags were already changed; name and description were not.\n`,
+      `kiste: ${SERVER} answered HTTP 400: Invalid. The tags were already changed; name and description were not.\n`,
     );
     expect(calls(requests).slice(1)).toEqual([
       `PUT ${API}/assets/a1/tags`,
@@ -261,22 +264,22 @@ describe("update", () => {
     ]);
   });
 
-  test("scheitert schon das Schreiben der Tags, ändert sich nichts und die Meldung bleibt die des Servers", async () => {
+  test("if writing the tags already fails, nothing changes and the message stays the server's", async () => {
     const { fetch, requests } = recordingFetch({
-      [`GET ${API}/assets/by-ref`]: () => json(ANKER),
+      [`GET ${API}/assets/by-ref`]: () => json(ANCHOR),
       [`PUT ${API}/assets/a1/tags`]: () =>
-        json({ error: { code: "insufficient_scope", message: "Scope fehlt" } }, 403),
+        json({ error: { code: "insufficient_scope", message: "Scope missing" } }, 403),
     });
-    const result = await kiste(["update", "space/anker", "--name", "Neu", "--tag", "x"], {
+    const result = await kiste(["update", "space/anchor", "--name", "New", "--tag", "x"], {
       env,
       fetch,
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toBe("kiste: Not allowed (HTTP 403): Scope fehlt\n");
+    expect(result.stderr).toBe("kiste: Not allowed (HTTP 403): Scope missing\n");
     expect(calls(requests)).toEqual([`GET ${API}/assets/by-ref`, `PUT ${API}/assets/a1/tags`]);
   });
 
-  test("--help nennt die Optionen und die Scopes", async () => {
+  test("--help names the options and the scopes", async () => {
     const help = (await kiste(["update", "--help"])).stdout;
     for (const text of [
       "Usage: kiste [options] update <project/asset|project/set>",
@@ -291,34 +294,34 @@ describe("update", () => {
   });
 });
 
-describe("update: Aufruffehler (Exit 2, ohne Anfrage)", () => {
+describe("update: usage errors (exit 2, without a request)", () => {
   test.each([
-    ["ohne Argument", ["update", "--name", "x"], /update takes one argument/],
-    ["zwei Referenzen", ["update", "a/b", "c/d", "--name", "x"], /update takes one argument/],
-    ["Referenz ohne Schrägstrich", ["update", "anker", "--name", "x"], /project\/asset/],
-    ["ohne Änderung", ["update", "space/anker"], /Say what to change/],
-    ["--name leer", ["update", "space/anker", "--name", " "], /--name must not be empty/],
+    ["without an argument", ["update", "--name", "x"], /update takes one argument/],
+    ["two references", ["update", "a/b", "c/d", "--name", "x"], /update takes one argument/],
+    ["reference without a slash", ["update", "anchor", "--name", "x"], /project\/asset/],
+    ["without a change", ["update", "space/anchor"], /Say what to change/],
+    ["--name empty", ["update", "space/anchor", "--name", " "], /--name must not be empty/],
     [
-      "--tag ungültig",
-      ["update", "space/anker", "--tag", "kaputt?"],
-      /--tag: "kaputt\?" is not a valid tag/,
+      "--tag invalid",
+      ["update", "space/anchor", "--tag", "broken?"],
+      /--tag: "broken\?" is not a valid tag/,
     ],
     [
-      "--untag ungültig",
-      ["update", "space/anker", "--untag", ""],
+      "--untag invalid",
+      ["update", "space/anchor", "--untag", ""],
       /--untag: "" is not a valid tag/,
     ],
     [
-      "derselbe Tag in --tag und --untag (auch in anderer Schreibweise)",
-      ["update", "space/anker", "--tag", "Schiff", "--untag", "schiff"],
-      /"schiff" is given to both --tag and --untag/,
+      "the same tag in --tag and --untag (also written differently)",
+      ["update", "space/anchor", "--tag", "Ship", "--untag", "ship"],
+      /"ship" is given to both --tag and --untag/,
     ],
     [
-      "--description aus unlesbarer Datei",
-      ["update", "space/anker", "--description", "@/gibt/es/nicht.txt"],
+      "--description from an unreadable file",
+      ["update", "space/anchor", "--description", "@/does/not/exist.txt"],
       /--description: cannot read the file/,
     ],
-    ["unbekannte Option", ["update", "space/anker", "--tags", "x"], /Unknown option/],
+    ["unknown option", ["update", "space/anchor", "--tags", "x"], /Unknown option/],
   ])("%s", async (_, argv, message) => {
     const { fetch, requests } = updateServer();
     const result = await kiste(argv, { env, fetch });
@@ -328,9 +331,9 @@ describe("update: Aufruffehler (Exit 2, ohne Anfrage)", () => {
     expect(requests).toEqual([]);
   });
 
-  test("ohne Anmeldung: Exit 1, nichts gesendet", async () => {
+  test("without a login: exit 1, nothing sent", async () => {
     const { fetch, requests } = updateServer();
-    const result = await kiste(["update", "space/anker", "--name", "x"], { fetch });
+    const result = await kiste(["update", "space/anchor", "--name", "x"], { fetch });
     expect(result.code).toBe(1);
     expect(requests).toEqual([]);
   });

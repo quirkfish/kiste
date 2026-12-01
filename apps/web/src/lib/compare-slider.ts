@@ -1,20 +1,20 @@
-// Rechnen für die Trennlinie des Bildvergleichs, ohne DOM. Die Lage ist ein Anteil von 0 bis 1 der sichtbaren
-// Bildfläche (`visibleRect`), nicht des Rahmens: Links davon ist die erste Version zu sehen, rechts die zweite.
-// So bewegt jeder Schritt der Linie das Bild, auch wenn es schmaler ist als der Rahmen.
+// Math for the divider of the image comparison, without DOM. The position is a fraction from 0 to 1 of the visible image
+// area (`visibleRect`), not of the frame: to its left the first version is visible, to its right the second. This way
+// every step of the divider moves across the image, even when it is narrower than the frame.
 import type { Size, View } from "@/lib/image-view";
 
-/** Ein Pfeiltastendruck verschiebt die Trennlinie um 1 % der Bildbreite. */
+/** One arrow key press moves the divider by 1 % of the image width. */
 export const SLIDER_STEP = 0.01;
-/** Bild auf/ab verschiebt um 10 %. */
+/** Page up/down moves by 10 %. */
 export const SLIDER_PAGE = 0.1;
 
-/** Ein Rechteck in Pixeln des Rahmens (von dessen oberer linker Ecke aus). */
+/** A rectangle in frame pixels (from its top left corner). */
 export type Rect = { left: number; top: number; width: number; height: number };
 
 /**
- * Der Teil der Bildfläche (`canvas` in Bildpixeln, in der Lage `view`), der im Rahmen `frame` zu sehen ist: Ein
- * Bild, das kleiner ist als der Rahmen, belegt nur seine eigene Fläche; ragt es darüber hinaus, füllt es den
- * Rahmen. Die Ecke ist wie beim Bild auf ganze Pixel gerundet, damit Linie und Zuschnitt auf dessen Kante liegen.
+ * The part of the image area (`canvas` in image pixels, at position `view`) visible in the frame `frame`: an image
+ * smaller than the frame only covers its own area; if it extends beyond, it fills the frame. The corner is rounded to
+ * whole pixels as for the image, so divider and clipping sit on its edge.
  */
 export function visibleRect(view: View, canvas: Size, frame: Size): Rect {
   const [x, y] = [Math.round(view.x), Math.round(view.y)];
@@ -27,18 +27,18 @@ export function visibleRect(view: View, canvas: Size, frame: Size): Rect {
 
 export const clampPosition = (position: number) => Math.min(1, Math.max(0, position));
 
-/** Die Stelle im Rahmen (Pixel von links), an der die Trennlinie bei `position` über `rect` liegt. */
+/** The point in the frame (pixels from the left) where the divider lies at `position` over `rect`. */
 export const splitX = (position: number, rect: Pick<Rect, "left" | "width">) =>
   rect.left + position * rect.width;
 
-/** Die Lage für die Stelle `x` im Rahmen (Pixel von links); `undefined`, solange nichts von `rect` zu sehen ist. */
+/** The position for point `x` in the frame (pixels from the left); `undefined` while nothing of `rect` is visible. */
 export function positionAt(x: number, rect: Pick<Rect, "left" | "width">) {
   return rect.width > 0 ? clampPosition((x - rect.left) / rect.width) : undefined;
 }
 
 /**
- * Die Zuschnitte (CSS `clip-path` in Rahmen-Koordinaten) der beiden Bilder: `before` zeigt, was links der Linie
- * liegt, `after` was rechts davon. Solange der Rahmen unbekannt ist, gilt die Lage als Anteil seiner Breite.
+ * The clippings (CSS `clip-path` in frame coordinates) of the two images: `before` shows what lies left of the divider,
+ * `after` what lies right of it. While the frame is unknown, the position counts as a fraction of its width.
  */
 export function splitClips(position: number, rect?: Rect, frameWidth?: number) {
   if (!rect || frameWidth === undefined) {
@@ -52,8 +52,8 @@ export function splitClips(position: number, rect?: Rect, frameWidth?: number) {
 }
 
 /**
- * Die Lage nach einer Taste, auf ganze Prozent gerundet (sonst summieren sich Rundungsfehler auf);
- * `undefined` für Tasten, die die Trennlinie nicht bewegen. Pfeile ±1 %, Bild auf/ab ±10 %, Pos1/Ende an die Ränder.
+ * The position after a key press, rounded to whole percent (otherwise rounding errors add up); `undefined` for keys that
+ * do not move the divider. Arrows ±1 %, page up/down ±10 %, Home/End to the edges.
  */
 export function stepPosition(position: number, key: string): number | undefined {
   const deltas: Record<string, number> = {

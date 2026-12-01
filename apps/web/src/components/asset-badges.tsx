@@ -23,7 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { HangTag } from "@/components/ui/hang-tag";
 import { cn } from "@/lib/utils";
 
-/** Symbol je Asset-Typ: Platzhalter für fehlende Vorschauen und Viewer. */
+/** Icon per asset type: placeholder for missing previews and viewers. */
 export const TYPE_ICONS: Record<AssetType, LucideIcon> = {
   image: ImageIcon,
   model: BoxIcon,
@@ -40,7 +40,7 @@ export const STATUS_STYLES: Record<NonNullable<SearchHit["status"]>, string> = {
   rejected: "bg-status-rejected text-status-rejected-fg",
 };
 
-/** Die Form des Status: Farbe allein trägt ihn nicht (neben dem Text steht ein Zeichen, das auch ohne Farbe unterscheidet). */
+/** The shape of a status: colour alone does not carry it (next to the text is a mark that differs without colour too). */
 export const STATUS_ICONS: Record<NonNullable<SearchHit["status"]>, LucideIcon> = {
   draft: CircleDashedIcon,
   review: ClockIcon,
@@ -48,7 +48,7 @@ export const STATUS_ICONS: Record<NonNullable<SearchHit["status"]>, LucideIcon> 
   rejected: XIcon,
 };
 
-/** Status einer Version als Marke mit Form und Farbe. */
+/** Status of a version as a badge with shape and colour. */
 export function StatusBadge({ status }: { status: NonNullable<SearchHit["status"]> }) {
   const { t } = useTranslation();
   const Icon = STATUS_ICONS[status];
@@ -60,7 +60,7 @@ export function StatusBadge({ status }: { status: NonNullable<SearchHit["status"
   );
 }
 
-/** Die Zahl offener Kommentare als Marke (Signalfarbe, ADR 0012). */
+/** The number of open comments as a badge (signal colour, ADR 0012). */
 export function OpenCommentsBadge({ count }: { count: number }) {
   const { t } = useTranslation();
   return (
@@ -71,7 +71,7 @@ export function OpenCommentsBadge({ count }: { count: number }) {
   );
 }
 
-/** Die Marke eines Kandidaten-Sets; Status und Typ gibt es dort nicht. */
+/** The badge of a candidate set; sets have no status or type. */
 export function SetBadge() {
   const { t } = useTranslation();
   return (
@@ -83,8 +83,8 @@ export function SetBadge() {
 }
 
 /**
- * Wer etwas angelegt hat: die Marke von `Actor` (Agent ein abgerundetes Quadrat mit Roboter-Symbol, Mensch ein Kreis; die
- * Form trägt die Unterscheidung, ADR 0012) und der Name, am Handle als Hinweis. `sm` in Zeilen, `md` auf Karten.
+ * Who created something: the `Actor` badge (agent a rounded square with a robot icon, human a circle; the shape carries
+ * the distinction, ADR 0012) and the name, with the handle as a tooltip. `sm` in rows, `md` on cards.
  */
 export function CreatorMark({
   user,
@@ -102,9 +102,9 @@ export function CreatorMark({
 }
 
 /**
- * „Im Spiel“ (ADR 0023) als Marke: die Versionen, die die Spiele laut letztem `kiste sync` benutzen. Ist darunter eine
- * andere als die aktuelle (irgendein Verbraucher liegt zurück, #379), sagt sie „Spiel nutzt v2, v3“; weicht eine Datei im Spiel ab, steht „lokal geändert“ dabei. Bei
- * „nicht mehr im Spiel“ eine leise Marke, bei „nie“ nichts.
+ * "In game" (ADR 0023) as a badge: the versions the games use according to the last `kiste sync`. If one of them is not
+ * the current one (some consumer is behind), it says "Game uses v2, v3"; if a file in the game differs, "changed
+ * locally" is added. "No longer in game" gets a quiet badge, "never" nothing.
  */
 export function InGameBadge({
   usage,
@@ -126,7 +126,7 @@ export function InGameBadge({
   );
 }
 
-/** Der Satz zu „Im Spiel“: „Im Spiel“ oder „Spiel nutzt v2, v3“, dazu „lokal geändert“. */
+/** The sentence for "in game": "In game" or "Game uses v2, v3", plus "changed locally". */
 function inGameText(
   t: TFunction,
   usage: SearchHit["usage"],
@@ -140,8 +140,8 @@ function inGameText(
 }
 
 /**
- * „Im Spiel“ als Anhänger (ADR 0029) an Karten und Zeilen der Bibliothek: derselbe Satz wie `InGameBadge`, im Ton des
- * Zustands (`game`, nicht mehr im Spiel `left`); bei „nie“ nichts.
+ * "In game" as a hang tag (ADR 0029) on library cards and rows: the same sentence as `InGameBadge`, in the tone of the
+ * state (`game`, no longer in game `left`); "never" shows nothing.
  */
 export function InGameTag({
   usage,

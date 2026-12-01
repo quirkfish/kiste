@@ -13,10 +13,10 @@ import { Button } from "@/components/ui/button";
 import { isLastAdmin, leavesPage } from "@/lib/members";
 
 /**
- * Ein Mitglied mit seiner Rolle (native Auswahl, speichert sofort beim Wählen) und „Entfernen“ (nach Rückfrage). Der
- * letzte aktive Projekt-Admin lässt sich weder herabstufen noch entfernen; die Karte sperrt beides und sagt warum. Eine
- * eigene Änderung, nach der die Seite für die Person verschwindet (`leavesPage`), fragt zuerst und führt danach weg.
- * Standard-`networkMode`: keine Antwort ist ein Geheimnis, keine Änderung eine Entscheidung im Kreislauf (#173).
+ * A member with their role (native select, saves immediately on selection) and "Remove" (after confirmation). The last
+ * active project admin can be neither demoted nor removed; the card disables both and says why. A change to one's own
+ * membership after which the page disappears for the person (`leavesPage`) asks first and then navigates away.
+ * Default `networkMode`: no response is a secret, no change a decision in the loop.
  */
 export function MemberCard({
   project,
@@ -26,7 +26,7 @@ export function MemberCard({
 }: {
   project: Project;
   member: Member;
-  /** Alle Mitglieder, für die Regel „letzter Projekt-Admin“. */
+  /** All members, for the "last project admin" rule. */
   members: readonly Member[];
   me: { id: string; isAdmin: boolean };
 }) {
@@ -35,15 +35,15 @@ export function MemberCard({
   const navigate = useNavigate();
   const roleSelect = useRef<HTMLSelectElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
-  // Was die Rückfrage gerade fragt: eine eigene Herabstufung (die neue Rolle) oder das Entfernen; `null` ohne Rückfrage.
+  // What the confirmation is asking: demoting oneself (the new role) or removal; `null` without a confirmation.
   const [asking, setAsking] = useState<{ role: ProjectRole } | "remove" | null>(null);
-  // Bleibt nach dem Schließen stehen, damit der Dialog in seiner Ausblendzeit nicht den Text wechselt.
+  // Kept after closing so the dialog does not change its text while fading out.
   const [question, setQuestion] = useState<{ role: ProjectRole } | "remove">("remove");
   const name = member.user.name;
   const own = member.user.id === me.id;
   const locked = isLastAdmin(members, member.user.id);
 
-  /** Nach einer eigenen Änderung, die die Seite nimmt: erst weg, dann die Projektliste mit der neuen Rolle laden. */
+  /** After a change to oneself that removes access to the page: leave first, then reload the project list with the new role. */
   async function leave(to: "/p/$project" | "/") {
     await navigate(to === "/" ? { to } : { to, params: { project: project.slug } });
     await queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
@@ -61,7 +61,7 @@ export function MemberCard({
       if (leavesPage(me, member, role)) return leave("/p/$project");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: MEMBERS_KEY }),
-        // Die eigene Rolle steht auch in der Projektliste (`useCan`).
+        // One's own role is also in the project list (`useCan`).
         own && queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
       ]);
       setAsking(null);
@@ -93,7 +93,7 @@ export function MemberCard({
   }
 
   const pending = change.isPending || remove.isPending;
-  // Während des Speicherns die gewählte Rolle, sonst (auch nach einem Fehler) die des Servers.
+  // While saving the chosen role, otherwise (also after an error) the server's.
   const shown = change.isPending ? change.variables : member.role;
   const demoting = typeof question === "object" ? question.role : undefined;
 
@@ -178,7 +178,7 @@ export function MemberCard({
         errorScope="members"
         onConfirm={() => (demoting ? change.mutate(demoting) : remove.mutate())}
         onCloseAutoFocus={(event) => {
-          // Zurück zum Auslöser (der Dialog hat keinen, den Radix kennt); nach dem Weggehen gibt es ihn nicht mehr.
+          // Back to the trigger (the dialog has none Radix knows about); after navigating away it no longer exists.
           event.preventDefault();
           (demoting ? roleSelect : removeButton).current?.focus();
         }}

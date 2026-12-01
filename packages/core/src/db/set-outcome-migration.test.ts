@@ -1,6 +1,5 @@
-// Migration 0020: Spalten `set_outcome*` an `assets` für den Ausgang eines Laufs (ADR 0014). Getestet wird der Weg eines
-// Updates: Eine Datenbank im Stand davor bekommt ein Set mit Kandidaten und ein Asset, dann öffnet `openDb` sie mit allen
-// Migrationen.
+// Migration 0020: columns `set_outcome*` on `assets` for the outcome of a run (ADR 0014). The test follows an update: a
+// database in the state before gets a set with candidates and an asset, then `openDb` opens it with all migrations.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +11,7 @@ import { migrationsBefore } from "../../test/migrations.ts";
 import { getCandidateSet, listCandidateSets, openDb, schema } from "./index.ts";
 
 const MIGRATION = "0020_set_outcome";
-/** Die Spalten der Migration, die heute noch da sind; `set_outcome_basis` entfiel mit Migration 0028 (#295). */
+/** The migration's columns that still exist today; `set_outcome_basis` went away with migration 0028. */
 const COLUMNS = [
   "set_outcome",
   "set_outcome_reasons",
@@ -21,8 +20,8 @@ const COLUMNS = [
   "set_outcome_at",
 ];
 
-test("bestehende Sets und Assets haben danach keinen Ausgang und behalten alles andere", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("existing sets and assets afterwards have no outcome and keep everything else", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-outcome-migration-"));
@@ -36,16 +35,16 @@ test("bestehende Sets und Assets haben danach keinen Ausgang und behalten alles 
   );
   for (const column of [...COLUMNS, "set_outcome_basis"]) expect(before).not.toContain(column);
 
-  // Der Stand vor der Migration, per SQL (die Funktionen von heute setzen das Schema von heute voraus): ein Set mit
-  // drei Kandidaten (einer Favorit, einer verworfen) und ein normales Asset.
+  // The state before the migration, via SQL (today's functions assume today's schema): a set with three candidates (one
+  // favorite, one rejected) and a normal asset.
   const now = Date.now();
   sqlite.exec(`
     INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
     INSERT INTO blobs (sha256, size, mime, created_at) VALUES ('${"a".repeat(64)}', 1, 'image/png', ${now});
     INSERT INTO assets (id, project_id, slug, name, type, kind, shared_provenance, created_at, updated_at)
-      VALUES ('s1', 'p1', 'lauf', 'Lauf', 'image', 'candidate_set', '{"tool":"comfyui"}', ${now}, ${now});
+      VALUES ('s1', 'p1', 'run', 'Run', 'image', 'candidate_set', '{"tool":"comfyui"}', ${now}, ${now});
     INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
-      VALUES ('a1', 'p1', 'anker', 'Anker', 'image', ${now}, ${now});
+      VALUES ('a1', 'p1', 'anchor', 'Anchor', 'image', ${now}, ${now});
   `);
   for (const [n, mark] of [
     [1, "favorite"],
@@ -85,7 +84,7 @@ test("bestehende Sets und Assets haben danach keinen Ausgang und behalten alles 
       { id: "s1", ...Object.fromEntries(COLUMNS.map((c) => [c, null])) },
     ]);
 
-    // Die Abfragen des Ausgangs finden die Sets mit Ausgang über einen Index, der nur diese Zeilen enthält.
+    // The outcome queries find the sets with an outcome via an index that contains only these rows.
     expect(
       db.$client
         .prepare(
@@ -94,8 +93,8 @@ test("bestehende Sets und Assets haben danach keinen Ausgang und behalten alles 
         .all(),
     ).toHaveLength(1);
 
-    // Das Set verhält sich wie vorher: gleiche Zahl an Kandidaten, gleiche Herkunft, keine Entscheidung und keine Kette
-    // (die Markierungen entfielen mit Migration 0028).
+    // The set behaves as before: same number of candidates, same provenance, no decision and no chain (the marks went
+    // away with migration 0028).
     const set = getCandidateSet(db, "s1");
     expect(set).toMatchObject({
       sharedProvenance: { tool: "comfyui" },

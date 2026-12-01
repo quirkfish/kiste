@@ -13,9 +13,9 @@ import {
 } from "@/components/ui/dialog";
 
 /**
- * Rückfrage vor einer Aktion, die sich schwer oder gar nicht zurücknehmen lässt (Token widerrufen, Agent deaktivieren).
- * Der Aufrufer steuert `open`; `onConfirm` stößt die Aktion an und schließt den Dialog, wenn sie gelungen ist. Ein Fehler
- * (`error`) bleibt im Dialog stehen, damit man es erneut versuchen oder abbrechen kann.
+ * Confirmation before an action that is hard or impossible to undo (revoke a token, deactivate an agent).
+ * The caller controls `open`; `onConfirm` triggers the action and closes the dialog once it succeeded. An error
+ * (`error`) stays in the dialog so the person can retry or cancel.
  */
 export function ConfirmDialog({
   open,
@@ -35,13 +35,13 @@ export function ConfirmDialog({
   title: string;
   description: string;
   confirmLabel: string;
-  /** Rote Bestätigung; für harmlose Rückfragen `false`. */
+  /** Red confirm button; `false` for harmless confirmations. */
   destructive?: boolean;
   pending: boolean;
   error: Error | null;
   errorScope?: string;
   onConfirm: () => void;
-  /** Wohin der Fokus nach dem Schließen geht (der Dialog hat keinen Auslöser, den Radix kennt). */
+  /** Where focus goes after closing (the dialog has no trigger Radix knows about). */
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
 }) {
   const { t } = useTranslation();

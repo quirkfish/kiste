@@ -1,4 +1,4 @@
-// Die gespeicherte Anmeldung (`kiste login`): Server und Token in einer JSON-Datei im Konfigurationsverzeichnis des Benutzers.
+// The saved login (`kiste login`): server and token in a JSON file in the user's config directory.
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, posix, win32 } from "node:path";
@@ -7,8 +7,8 @@ import { CliError } from "./errors.ts";
 export type StoredConfig = { server?: string; token?: string };
 
 /**
- * Pfad der Konfigurationsdatei: `$XDG_CONFIG_HOME/kiste/config.json`, sonst `~/.config/kiste/config.json`, unter
- * Windows `%APPDATA%\kiste\config.json`. `undefined`, wenn sich kein Verzeichnis bestimmen lässt (kein Home).
+ * Path of the config file: `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json`, on Windows
+ * `%APPDATA%\kiste\config.json`. `undefined` if no directory can be determined (no home).
  */
 export function configFilePath(
   env: Record<string, string | undefined>,
@@ -19,8 +19,8 @@ export function configFilePath(
     const base = env.APPDATA || (homedir ? win32.join(homedir, "AppData", "Roaming") : undefined);
     return base ? win32.join(base, "kiste", "config.json") : undefined;
   }
-  // Laut XDG-Spezifikation gilt nur ein absoluter Pfad. POSIX-Pfade wie `win32` oben: Das Ergebnis hängt nur von
-  // `platform` ab, nicht vom Rechner, auf dem der Code läuft (Tests unter Windows).
+  // According to the XDG specification only an absolute path counts. POSIX paths like `win32` above: the result depends
+  // only on `platform`, not on the machine the code runs on (tests on Windows).
   const xdg = env.XDG_CONFIG_HOME;
   if (xdg && posix.isAbsolute(xdg)) return posix.join(xdg, "kiste", "config.json");
   return homedir ? posix.join(homedir, ".config", "kiste", "config.json") : undefined;
@@ -29,8 +29,8 @@ export function configFilePath(
 const errnoCode = (err: unknown) => (err as NodeJS.ErrnoException).code ?? "unknown error";
 
 /**
- * Liest die gespeicherte Anmeldung; ohne Datei `undefined`. Fehlermeldungen nennen nie den Inhalt der Datei: Die
- * Meldung von `JSON.parse` enthält ein Stück davon, und darin könnte das Token stehen.
+ * Reads the saved login; `undefined` without a file. Error messages never quote the file's content: the message of
+ * `JSON.parse` contains a piece of it, and the token could be in there.
  */
 export async function loadConfig(path: string | undefined): Promise<StoredConfig | undefined> {
   if (!path) return undefined;
@@ -64,10 +64,10 @@ export async function loadConfig(path: string | undefined): Promise<StoredConfig
 }
 
 /**
- * Schreibt `text` atomar und nur für den Benutzer lesbar: in eine neue Temp-Datei neben dem Ziel (mit 0600 von der ersten
- * Sekunde an, `wx` folgt keinem Symlink), dann umbenennen. So ist die Datei nie lesbar für andere und nie halb
- * geschrieben, und eine ältere Datei mit weiteren Rechten wird ersetzt statt weiterverwendet. Das Verzeichnis bekommt
- * 0700. Fehler des Dateisystems gehen unverändert weiter.
+ * Writes `text` atomically and readable only by the user: into a new temp file next to the target (0600 from the first
+ * second, `wx` follows no symlink), then renames it. So the file is never readable by others and never half written,
+ * and an older file with wider permissions is replaced instead of reused. The directory gets 0700. File system errors
+ * pass through unchanged.
  */
 export async function writePrivateFile(path: string, text: string) {
   const dir = dirname(path);
@@ -89,7 +89,7 @@ export async function writePrivateFile(path: string, text: string) {
   }
 }
 
-/** Schreibt die Anmeldung (siehe `writePrivateFile`); ohne Pfad und bei Fehlern ein `CliError`, der nur den Code nennt. */
+/** Writes the login (see `writePrivateFile`); without a path and on errors a `CliError` that names only the code. */
 export async function saveConfig(path: string | undefined, config: Required<StoredConfig>) {
   if (!path) {
     throw new CliError(

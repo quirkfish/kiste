@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 /**
- * Die frühere Projektliste (ADR 0029, Abschnitt 1): Die Projekte stehen jetzt auf dem Start, Bearbeiten und Archivieren in
- * den Einstellungen des Projekts, Wiederherstellen unter „Archiviert“ auf dem Start. Alte Links und Lesezeichen führen dorthin.
+ * The former project list (ADR 0029, section 1): projects now live on the start page, editing and archiving in the
+ * project's settings, restoring under "Archived" on the start page. Old links and bookmarks lead there.
  */
 export const Route = createFileRoute("/_app/projekte")({
   beforeLoad: () => {

@@ -1,6 +1,6 @@
-// Hochladen je Rolle (#190, F-72, ADR 0016): Den Auswahl-Knopf gibt es ab Bearbeiter. Die Drop-Zone bleibt für alle
-// eingehängt (sonst öffnete der Browser eine fallengelassene Datei und würfe die App weg); ohne Recht bricht sie den Drop
-// nur ab und zeigt einen Hinweis. Dazu der Rollenhinweis an beiden Projektansichten.
+// Uploading per role (F-72, ADR 0016): the file picker button exists from editor up. The drop zone stays mounted for
+// everyone (otherwise the browser would open a dropped file and discard the app); without the right it only cancels the
+// drop and shows a notice. Plus the role notice on both project views.
 import type { ProjectRole } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
@@ -13,7 +13,7 @@ const READ_ONLY = "Uploading needs at least the Editor role in this project.";
 afterEach(cleanup);
 
 const file = (name: string) => new File(["bytes"], name, { type: "image/png", lastModified: 1 });
-/** Was der Browser bei einem Drop liefert (jsdom hat kein DataTransfer). */
+/** What the browser delivers on a drop (jsdom has no DataTransfer). */
 const transfer = (...files: File[]) => ({
   types: ["Files"],
   items: files.map((entry) => ({
@@ -22,10 +22,10 @@ const transfer = (...files: File[]) => ({
     webkitGetAsEntry: () => null,
   })),
 });
-/** Zieht die Dateien auf die Seite und lässt sie fallen; `true`, wenn die Seite den Drop abgebrochen hat. */
+/** Drags the files onto the page and drops them; `true` if the page cancelled the drop. */
 function drop(...files: File[]) {
   fireEvent.dragEnter(document.body, { dataTransfer: transfer(...files) });
-  // `fireEvent` gibt `false` zurück, wenn ein Handler `preventDefault()` rief.
+  // `fireEvent` returns `false` when a handler called `preventDefault()`.
   return !fireEvent.drop(document.body, { dataTransfer: transfer(...files) });
 }
 const uploads = (calls: Call[]) =>
@@ -48,14 +48,14 @@ const server = (role: ProjectRole | "admin") =>
     versions: { [HULL.id]: [version(HULL.id, 1)] },
   });
 
-/** Ob je Rolle hochgeladen werden darf (von Hand). */
+/** Whether each role may upload (written by hand). */
 const MAY_UPLOAD: Record<ProjectRole, boolean> = {
   viewer: false,
   commenter: false,
   editor: true,
   project_admin: true,
 };
-/** Der Rollenhinweis je Rolle (von Hand). */
+/** The role notice per role (written by hand). */
 const NOTICE: Record<ProjectRole, string | null> = {
   viewer: "In this project you can only view.",
   commenter: "In this project you can view and comment.",
@@ -73,7 +73,7 @@ async function projectPage(role: ProjectRole | "admin") {
 }
 
 test.each(Object.keys(MAY_UPLOAD) as ProjectRole[])(
-  "Projektseite als %s: Upload-Knopf und Rollenhinweis",
+  "project page as %s: upload button and role notice",
   async (role) => {
     const { page } = await projectPage(role);
     expect(page.queryByRole("button", { name: "Upload files" }) !== null).toBe(MAY_UPLOAD[role]);
@@ -84,7 +84,7 @@ test.each(Object.keys(MAY_UPLOAD) as ProjectRole[])(
 );
 
 test.each(Object.keys(NOTICE) as ProjectRole[])(
-  "Set-Liste als %s: Rollenhinweis nur für Betrachter und Kommentatoren",
+  "set list as %s: role notice only for viewers and commenters",
   async (role) => {
     server(role);
     renderApp("/p/moon-base/sets");
@@ -97,20 +97,20 @@ test.each(Object.keys(NOTICE) as ProjectRole[])(
   },
 );
 
-test("globale Admins: Upload-Knopf, kein Hinweis, auch mit der Rolle Betrachter im Projekt", async () => {
+test("global admins: upload button, no notice, even with the viewer role in the project", async () => {
   const { page } = await projectPage("admin");
   expect(page.getByRole("button", { name: "Upload files" })).toBeTruthy();
   expect(page.queryByText(/In this project you can/)).toBeNull();
 });
 
 test.each(["viewer", "commenter"] as const)(
-  "Projektseite als %s: Ein Drop wird abgebrochen, zeigt den Hinweis und lädt nichts hoch",
+  "project page as %s: a drop is cancelled, shows the notice and uploads nothing",
   async (role) => {
     const { calls } = await projectPage(role);
-    // Beim Ziehen keine Überlagerung „hier ablegen“: Es ginge ja nicht.
+    // No “drop here” overlay while dragging: it would not work anyway.
     fireEvent.dragEnter(document.body, { dataTransfer: transfer(file("a.png")) });
     expect(screen.queryByText("Drop files to add them to “Moon Base”")).toBeNull();
-    // `dragover` bleibt abgebrochen: Nur so kommt der Drop bei der Seite an statt beim Browser.
+    // `dragover` stays cancelled: only then does the drop reach the page instead of the browser.
     expect(fireEvent.dragOver(document.body, { dataTransfer: transfer(file("a.png")) })).toBe(
       false,
     );
@@ -123,14 +123,14 @@ test.each(["viewer", "commenter"] as const)(
   },
 );
 
-test("Projektseite als Bearbeiter, Gegenprobe: Der Drop legt ein Asset an", async () => {
+test("project page as editor, counter-check: the drop creates an asset", async () => {
   const { calls } = await projectPage("editor");
-  expect(drop(file("Anker.png"))).toBe(true);
+  expect(drop(file("Anchor.png"))).toBe(true);
   await within(await screen.findByRole("region", { name: "Uploads" })).findByText(
     "1 file uploaded",
   );
   expect(calls.filter((c) => c.route === "POST /assets").map((c) => c.body?.name)).toEqual([
-    "Anker",
+    "Anchor",
   ]);
   expect(screen.queryByText(READ_ONLY)).toBeNull();
 });
@@ -145,7 +145,7 @@ async function assetPage(role: ProjectRole) {
 }
 
 test.each(["viewer", "commenter"] as const)(
-  "Asset-Seite als %s: kein Upload-Knopf; ein Drop wird abgebrochen und öffnet keinen Dialog",
+  "asset page as %s: no upload button; a drop is cancelled and opens no dialog",
   async (role) => {
     const { calls, page } = await assetPage(role);
     expect(page.queryByRole("button", { name: "Upload new version" })).toBeNull();
@@ -159,7 +159,7 @@ test.each(["viewer", "commenter"] as const)(
   },
 );
 
-test("Asset-Seite als Bearbeiter, Gegenprobe: Upload-Knopf da, ein Drop fragt nach der Notiz der neuen Version", async () => {
+test("asset page as editor, counter-check: upload button present, a drop asks for the new version's note", async () => {
   const { page } = await assetPage("editor");
   expect(page.getByRole("button", { name: "Upload new version" })).toBeTruthy();
   expect(drop(file("hull-v2.png"))).toBe(true);

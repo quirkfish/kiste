@@ -11,7 +11,7 @@ import { Sidebar } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { UploadProvider } from "@/components/uploads/upload-provider";
 
-/** Alles unter `_app` braucht eine Anmeldung; sonst Einrichtung bzw. Login mit Rücksprung. */
+/** Everything under `_app` requires sign-in; otherwise setup or login with a redirect back. */
 export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ context, location }) => {
     const me = await context.queryClient.query(meQuery);
@@ -25,13 +25,13 @@ export const Route = createFileRoute("/_app")({
 });
 
 /**
- * Die Upload-Warteschlange umschließt den ganzen Rahmen, damit Uploads beim Seitenwechsel weiterlaufen; die Tastenkürzel
- * (`useShortcuts`) gelten für die Seite, die gerade da ist.
+ * The upload queue wraps the whole frame so uploads keep running across page changes; the shortcuts (`useShortcuts`)
+ * apply to the page currently shown.
  */
 function AppLayout() {
   const { me } = Route.useRouteContext();
   return (
-    // Je Benutzer eine eigene Warteschlange: Nichts aus der Sitzung des Vorgängers läuft weiter.
+    // A separate queue per user: nothing from the previous user's session keeps running.
     <UploadProvider key={me.id}>
       <ShortcutsProvider>
         <AppShell />
@@ -40,11 +40,11 @@ function AppLayout() {
   );
 }
 
-/** Die Schublade schließt mit Esc, wie man es von ihr erwartet. */
+/** The drawer closes with Esc, as one expects. */
 function useCloseOnEscape(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
-    // Ein Esc, das schon ein Menü oder ein Dialog behandelt hat (`defaultPrevented`), gehört diesem.
+    // An Esc a menu or dialog has already handled (`defaultPrevented`) belongs to it.
     const onKeyDown = (event: KeyboardEvent) =>
       event.key === "Escape" && !event.defaultPrevented && close();
     document.addEventListener("keydown", onKeyDown);
@@ -53,10 +53,10 @@ function useCloseOnEscape(open: boolean, close: () => void) {
 }
 
 /**
- * Am Rechner (ab `lg`) die Seitenleiste auf dem Grund und daneben die Seite als helle Fläche; darunter, auf dem Handy auch
- * quer gehalten, eine schmale Leiste mit dem Menü, das die Seitenleiste als Schublade öffnet. Eine Kopfleiste gibt es nicht
- * mehr. Mit `viewport-fit=cover` reicht die Seite unter Kerbe und Home-Balken: Die Ränder (`env(safe-area-inset-*)`)
- * halten Inhalt und Leisten davon frei.
+ * On desktop (from `lg`) the sidebar on the background with the page as a light surface beside it; below that, also on a
+ * phone held in landscape, a narrow bar with the menu that opens the sidebar as a drawer. There is no header bar. With
+ * `viewport-fit=cover` the page extends under the notch and home indicator: the insets (`env(safe-area-inset-*)`) keep
+ * content and bars clear of them.
  */
 function AppShell() {
   const { t } = useTranslation();

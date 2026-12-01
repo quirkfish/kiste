@@ -16,7 +16,7 @@ import { mayRevoke, STATE_BADGE } from "@/lib/guest-links";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import { cn } from "@/lib/utils";
 
-/** Beschriftung über einem Wert; schmale Spalten brechen lange Werte um statt die Seite zu verbreitern. */
+/** Label above a value; narrow columns wrap long values instead of widening the page. */
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
@@ -26,7 +26,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Zeitpunkt, relativ oder als Datum, das volle Datum mit Uhrzeit als Tooltip. */
+/** Timestamp, relative or as a date, with the full date and time as tooltip. */
 function When({ iso, relative = false }: { iso: string; relative?: boolean }) {
   const { i18n } = useTranslation();
   const locale = i18n.resolvedLanguage;
@@ -38,9 +38,9 @@ function When({ iso, relative = false }: { iso: string; relative?: boolean }) {
 }
 
 /**
- * Ein Gast-Link: Etikett (oder „Ohne Etikett“), Version, Zustand als Abzeichen, Ersteller, Anlage, Ablauf, letzter Abruf,
- * bei `revoked` wer widerrufen hat, bei `suspended` der Grund. Ein aktiver oder ruhender lässt sich nach Rückfrage
- * widerrufen, wenn `mayRevoke` es erlaubt; danach geht der Fokus auf die Karte (die Schaltfläche ist dann weg).
+ * A guest link: label (or "No label"), version, state as badge, creator, created, expiry, last access, for `revoked`
+ * who revoked it, for `suspended` the reason. An active or suspended one can be revoked after confirmation if
+ * `mayRevoke` allows it; afterwards focus moves to the card (the button is gone then).
  */
 function GuestLinkItem({ link, revocable }: { link: ShareLink; revocable: boolean }) {
   const { t, i18n } = useTranslation();
@@ -165,7 +165,7 @@ function GuestLinkItem({ link, revocable }: { link: ShareLink; revocable: boolea
         errorScope="guestLinks"
         onConfirm={() => revoke.mutate()}
         onCloseAutoFocus={(event) => {
-          // Widerrufen nimmt die Schaltfläche weg; dann bekommt die Karte den Fokus, sonst fiele er auf die Seite.
+          // Revoking removes the button; the card takes focus, otherwise it would fall back to the page.
           event.preventDefault();
           (button.current?.isConnected ? button.current : item.current)?.focus();
         }}
@@ -175,9 +175,9 @@ function GuestLinkItem({ link, revocable }: { link: ShareLink; revocable: boolea
 }
 
 /**
- * Die Gast-Links eines Assets in der rechten Spalte (F-76, ADR 0019), in der Reihenfolge des Servers (neueste zuerst), auch
- * abgelaufene und widerrufene. Nur ab Bearbeiter (der Aufrufer prüft `useCan`); widerrufen dürfen der Ersteller und wer das
- * Projekt verwaltet. Auch bei archivierten Assets: ansehen und widerrufen.
+ * An asset's guest links in the right column (F-76, ADR 0019), in the server's order (newest first), including expired
+ * and revoked ones. Editor and up only (the caller checks `useCan`); the creator and project managers may revoke. Also
+ * for archived assets: view and revoke.
  */
 export function GuestLinksPanel({ asset }: { asset: Pick<Asset, "id" | "projectSlug"> }) {
   const { t } = useTranslation();

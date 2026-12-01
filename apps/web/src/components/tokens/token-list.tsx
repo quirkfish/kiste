@@ -14,7 +14,7 @@ import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import { projectNames, tokenState } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 
-/** Beschriftung über einem Wert; schmale Spalten brechen lange Werte um statt die Seite zu verbreitern. */
+/** Label above a value; narrow columns wrap long values instead of widening the page. */
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
@@ -24,14 +24,14 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Ein Token: Name, Präfix, Scopes, Projekte, Ablauf, letzte Nutzung; ein aktives lässt sich nach Rückfrage widerrufen. */
+/** A token: name, prefix, scopes, projects, expiry, last use; an active one can be revoked after confirmation. */
 function TokenItem({
   token,
   agentId,
   projects,
 }: {
   token: ApiToken;
-  /** Der Agent, dem das Token gehört; ohne Angabe ist es ein eigenes. */
+  /** The agent that owns the token; without it, the token is the person's own. */
   agentId?: string;
   projects: Project[] | undefined;
 }) {
@@ -66,7 +66,7 @@ function TokenItem({
   return (
     <li
       ref={item}
-      // Nach dem Widerrufen ist die Schaltfläche weg; der Fokus geht auf das Token, das jetzt als widerrufen dasteht.
+      // After revoking, the button is gone; focus moves to the token, which now shows as revoked.
       tabIndex={-1}
       className="grid gap-3 rounded-xl border bg-card p-4 text-card-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring"
     >
@@ -144,8 +144,8 @@ function TokenItem({
         error={revoke.error}
         onConfirm={() => revoke.mutate()}
         onCloseAutoFocus={(event) => {
-          // Der Fokus kehrt zur Schaltfläche zurück (nicht jeder Browser fokussiert sie beim Klick, dann wüsste der Dialog
-          // sie nicht). Widerrufen nimmt sie weg; dann bekommt das Token den Fokus, sonst fiele er auf die Seite.
+          // Focus returns to the button (not every browser focuses it on click, so the dialog would not know it).
+          // Revoking removes it; then the token gets focus, otherwise it would fall to the page.
           event.preventDefault();
           (button.current?.isConnected ? button.current : item.current)?.focus();
         }}
@@ -155,8 +155,8 @@ function TokenItem({
 }
 
 /**
- * Tokens der angemeldeten Person oder (mit `agentId`) eines Agenten, neueste zuerst; auch widerrufene und abgelaufene,
- * damit die Liste zeigt, was es gab. Projekte erscheinen mit ihrem Namen. `label` benennt die Liste für Screenreader.
+ * Tokens of the signed-in person or (with `agentId`) of an agent, newest first; revoked and expired ones too, so the
+ * list shows what existed. Projects appear by name. `label` names the list for screen readers.
  */
 export function TokenList({ agentId, label }: { agentId?: string; label: string }) {
   const { t } = useTranslation();

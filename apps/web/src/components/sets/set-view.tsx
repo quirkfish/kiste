@@ -60,7 +60,7 @@ import { useWide } from "@/lib/hooks";
 import { versionSheet } from "@/lib/sprite-sheet";
 import { cn } from "@/lib/utils";
 
-/** Die Marken des Sets: „Kandidaten-Set“, bei einem Rohmaterial-Set (`raw`, ADR 0021) „Rohmaterial“, dazu „Archiviert“ oder „Papierkorb“. */
+/** The set's badges: "Candidate set", for a raw set (`raw`, ADR 0021) "Raw material", plus "Archived" or "Trash". */
 function SetBadges({ set, raw, className }: { set: Asset; raw: boolean; className?: string }) {
   const { t } = useTranslation();
   return (
@@ -80,13 +80,12 @@ function SetBadges({ set, raw, className }: { set: Asset; raw: boolean; classNam
 }
 
 /**
- * Kopf der Seite eines Sets wie bei einem Asset: Zurück zum Projekt, Name und Beschreibung lassen sich an Ort und Stelle
- * ändern (`AssetTitle`), Verschieben, Archivieren und Papierkorb stehen im Menü „…“ der Asset-Seite (`AssetMenu`, sperrt
- * nach Rolle); darunter die Marken (`SetBadges`), bei einem Rohmaterial-Set ein kurzer Hinweis, und für Betrachter und
- * Kommentatoren der Rollenhinweis.
+ * Header of a set's page, like an asset's: back to the project; name and description can be edited in place
+ * (`AssetTitle`); move, archive and trash are in the asset page's "…" menu (`AssetMenu`, which gates by role); below
+ * that the badges (`SetBadges`), a short notice for a raw set, and the role notice for viewers and commenters.
  *
- * `compact` (die große Ansicht am Rechner, #427): eine Zeile wie der Kopf der Asset-Seite (Zurück, Name höchstens einzeilig,
- * Marken, Menü); Beschreibung und Hinweis stehen dann in der rechten Spalte (`SetFacts`), damit die Bühne Platz hat.
+ * `compact` (the large view on desktop): one row like the asset page's header (back, name at most one line, badges,
+ * menu); description and notice then go in the right column (`SetFacts`) so the stage has room.
  */
 function SetHeader({ set, raw, compact }: { set: Asset; raw: boolean; compact: boolean }) {
   const { t } = useTranslation();
@@ -95,7 +94,7 @@ function SetHeader({ set, raw, compact }: { set: Asset; raw: boolean; compact: b
       {compact ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <ProjectBackLink project={set.projectSlug} />
-          {/* Ein langer Name wird gekürzt (ganz im `title`), die Marken bleiben in derselben Zeile (#427). */}
+          {/* A long name is truncated (in full in `title`); the badges stay on the same row. */}
           <div className="flex min-w-0 flex-1 basis-72 items-center gap-x-3">
             <AssetName asset={set} className="truncate text-xl" />
             <SetBadges set={set} raw={raw} className="shrink-0 flex-nowrap" />
@@ -122,15 +121,15 @@ function SetHeader({ set, raw, compact }: { set: Asset; raw: boolean; compact: b
 }
 
 /**
- * Die Angaben zum Set in der großen Ansicht am Rechner (#427), oben in der rechten Spalte statt über der Bühne: das
- * Band „Entschieden“ zuerst (beim Laden sichtbar, auch über einer langen Beschreibung), dann die Beschreibung
- * (bearbeitbar), der Hinweis zum Rohmaterial und die Herkunft.
+ * The set's details in the large view on desktop, at the top of the right column instead of above the stage: the
+ * "Decided" band first (visible on load, even above a long description), then the description (editable), the raw
+ * material notice and the provenance.
  */
 function SetFacts({ set, raw, data }: { set: Asset; raw: boolean; data: CandidateSet }) {
   const { t } = useTranslation();
   return (
     <section aria-label={t("sets.facts")} className="grid min-w-0 gap-2">
-      {/* Das Band zuerst: Die Entscheidung ist beim Laden zu sehen, auch über einer langen Beschreibung. */}
+      {/* The band first: the decision is visible on load, even above a long description. */}
       {data.decision && <DecidedBand decision={data.decision} pick={data.pick} raw={raw} />}
       <AssetDescription asset={set} />
       {raw && <p className="text-muted-foreground text-sm">{t("sets.raw.hint")}</p>}
@@ -139,23 +138,23 @@ function SetFacts({ set, raw, data }: { set: Asset; raw: boolean; data: Candidat
   );
 }
 
-/** Die Urteilstasten: am Rechner in einer Zeile, am Handy wie im Durchgang (`PHONE_VERDICT_KEY`). */
+/** The verdict keys: on one row on desktop, on phones as in the pass (`PHONE_VERDICT_KEY`). */
 const VERDICT_KEY = PHONE_VERDICT_KEY;
 
 /**
- * Die Leiste der Entscheidung (ADR 0020, ADR 0021; ADR 0029, Abschnitt 5): oben `film` (in der großen Ansicht der
- * Filmstreifen), darunter links die Wahl („Wahl: #3 · Favorit des Agenten“, ohne Wahl ein Satz dazu), rechts die
- * Urteilstasten der Hülle in der Reihenfolge des Durchgangs: **Passt** (`p`), wenn es eine Wahl gibt, am gezeigten
- * Kandidaten **Nehmen** (`n`) und **+ Behalten** (`b`), zuletzt **Keiner passt …** (`x`, ein kleiner Dialog). Passt bestätigt nur die angezeigte Wahl
- * (`makeCurrent: false`), die aktuelle Version des Ziels bleibt, wie sie ist, auch wenn der Agent inzwischen neuere
- * hochgeladen hat; es schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten
- * gesetzt hat. Der zweite Klick eines Doppelklicks auf Passt und Nehmen zählt nicht (`firstClickOnly`).
+ * The decision bar (ADR 0020, ADR 0021; ADR 0029, section 5): `film` at the top (the filmstrip in the large view),
+ * below it on the left the pick ("Pick: #3 · Agent's favorite", without a pick a sentence saying so), on the right the
+ * shell's verdict keys in the order of the pass: **Looks good** (`p`) if there is a pick, on the shown candidate
+ * **Take** (`n`) and **+ Keep** (`b`), finally **None fits …** (`x`, a small dialog). Looks good only confirms the shown
+ * pick (`makeCurrent: false`); the target's current version stays as it is, even if the agent has uploaded newer ones
+ * meanwhile, and it sends the shown pick's number even if the agent has set a different favorite meanwhile. The second
+ * click of a double click on Looks good or Take does not count (`firstClickOnly`).
  *
- * Sie klebt in beiden Ansichten am unteren Rand: am Rechner als Karte (in der großen Ansicht über die ganze Breite unter
- * Bühne und rechter Spalte, damit Wahl und Tasten in eine Zeile passen, #427; reichen Kopf, Bühne und Leiste in einem
- * sehr niedrigen Fenster unter den Rand, hält sie die Tasten im Bild), am Handy über die ganze
- * Breite, gepolstert um den Home-Balken. Quer bei geringer Höhe klebt mit Filmstreifen nur die Zeile der Tasten
- * (`SHORT_PHONE_BAR`), der Streifen steht im Fluss gleich unter der Bühne (`order`, siehe `CandidateView`).
+ * It sticks to the bottom edge in both views: on desktop as a card (in the large view across the full width below the
+ * stage and right column so pick and keys fit on one row; if header, stage and bar overflow a very short window, it
+ * keeps the keys in view), on phones across the full width, padded around the home indicator. In landscape with little
+ * height and a filmstrip, only the row of keys sticks (`SHORT_PHONE_BAR`); the strip flows right below the stage
+ * (`order`, see `CandidateView`).
  */
 function SetBar({
   pick,
@@ -169,7 +168,7 @@ function SetBar({
   pick: number | null;
   favorite: number | null;
   film?: ReactNode;
-  /** Der gezeigte Kandidat mit Nehmen und Behalten, wo sie gehen (in der großen Ansicht, nur mit `write`). */
+  /** The shown candidate with Take and Keep where they apply (in the large view, only with `write`). */
   shown?: { candidate: Candidate; state: CandidateState; onTake: () => void; onKeep: () => void };
   className?: string;
   onPass?: () => void;
@@ -256,7 +255,7 @@ function SetBar({
   );
 }
 
-/** Das Thumbnail von „Bisher“ (die aktuelle Version des Ziels) für den Filmstreifen. */
+/** The thumbnail of "Before" (the target's current version) for the filmstrip. */
 function useBeforeThumbnail(target: { id: string } | null, number: number | undefined) {
   const renditions = useQuery({
     ...renditionsQuery(target?.id ?? "", number ?? 0),
@@ -266,29 +265,28 @@ function useBeforeThumbnail(target: { id: string } | null, number: number | unde
 }
 
 /**
- * Die Ansicht eines Kandidaten-Sets (ADR 0020, ADR 0021) auf der Seite des Sets, auf der Bühne (ADR 0029, Abschnitt 5).
- * Ohne `search.c` der **Kontaktabzug**: die Kandidaten als Kacheln auf der Bühne (bis sechs füllen die Breite, darüber
- * wählbare Kachelgrößen) mit Dateiname und Marken (Favorit des Agenten, Gewählt, Behalten), je Kachel **Nehmen** (macht
- * die Version des Kandidaten zur aktuellen des Ziels, `makeCurrent: true`; an der Wahl nur, wenn ihre Version nicht mehr
- * die aktuelle ist) und **+ Behalten**, darunter die Leiste mit **Passt** (bestätigt die Wahl, ohne die aktuelle Version zu
- * ändern) und **Keiner passt …**. Mit `search.c` die **große Ansicht** eines Kandidaten (`CandidateView`) mit dem
- * Filmstreifen, der den Kandidaten wählt (Favorit des Agenten mit gelber Marke, der gezeigte mit weißem Rahmen), vorn
- * „Bisher“, wenn das Ziel eine Version hat: Das legt die aktuelle Version des Ziels neben den Kandidaten (bei Bildern der
- * Schieberegler, sonst „Bisher“ allein auf der Bühne). Darunter dieselben Urteilstasten, dazu Nehmen und Behalten für den
- * gezeigten Kandidaten. Ein entschiedenes Set zeigt oben ein schlankes Band (in der großen Ansicht am Rechner rechts
- * neben der Bühne, `SetFacts`); alle Aktionen bleiben. In einem
- * Rohmaterial-Set (`raw`, ADR 0021) macht Nehmen einen nicht gebauten Kandidaten nur zur Wahl, ohne das Ziel zu ändern:
- * Kopf, Band und Hinweis sagen das, und an einer nicht gebauten Wahl gibt es kein Nehmen. Der Zustand `search` gehört der
- * Adresse; ob „Bisher“ gezeigt wird, nicht (es gilt nur für den Kandidaten, an dem man es gewählt hat).
+ * The view of a candidate set (ADR 0020, ADR 0021) on the set's page, on the stage (ADR 0029, section 5).
+ * Without `search.c` the **contact sheet**: the candidates as tiles on the stage (up to six fill the width, beyond that
+ * selectable tile sizes) with file name and badges (agent's favorite, picked, kept), per tile **Take** (makes the
+ * candidate's version the target's current one, `makeCurrent: true`; on the pick only if its version is no longer
+ * current) and **+ Keep**, below that the bar with **Looks good** (confirms the pick without changing the current
+ * version) and **None fits …**. With `search.c` the **large view** of a candidate (`CandidateView`) with the filmstrip
+ * that selects the candidate (agent's favorite with a yellow badge, the shown one with a white outline), led by
+ * "Before" when the target has a version: that puts the target's current version next to the candidate (the slider for
+ * images, otherwise "Before" alone on the stage). Below, the same verdict keys, plus Take and Keep for the shown
+ * candidate. A decided set shows a slim band at the top (in the large view on desktop to the right of the stage,
+ * `SetFacts`); all actions remain. In a raw set (`raw`, ADR 0021) Take only makes an unbuilt candidate the pick without
+ * changing the target: header, band and notice say so, and an unbuilt pick has no Take. The `search` state belongs to
+ * the URL; whether "Before" is shown does not (it only applies to the candidate it was chosen on).
  *
- * Jede Aktion wird 5 s zurückgehalten (`held`), mit einem Hinweis „… · Rückgängig“; `returnTo` ist die Adresse, zu der
- * „Rückgängig“ zurückführt. Nach jeder Aktion bleibt man im Set; sobald eine Entscheidung angekommen ist, zeigt das Band sie
- * (ADR 0021). Der Start blendet Sets mit zurückgehaltener Entscheidung aus „Fragen an dich“ aus.
+ * Every action is held for 5 s (`held`) with a notice "… · Undo"; `returnTo` is the URL "Undo" leads back to. After
+ * every action you stay in the set; once a decision has arrived, the band shows it (ADR 0021). The start page hides
+ * sets with a held decision from "Questions for you".
  *
- * Tastatur (`useShortcuts`): ←/→ vorheriger und nächster Kandidat, Enter öffnet die große Ansicht, Esc führt zurück, `n`
- * nimmt den hervorgehobenen (bzw. gezeigten) Kandidaten, `b` behält ihn, `p` heißt Passt, `x` öffnet Keiner passt, auf der
- * Seite `k` bei Audio abspielen; in der großen Ansicht `1`–`9` ein Kandidat und `v` „Bisher“ (an und aus). Ohne `write`
- * im Projekt gibt es keine Aktionen, nur die Marken und den Filmstreifen.
+ * Keyboard (`useShortcuts`): ←/→ previous and next candidate, Enter opens the large view, Esc goes back, `n` takes the
+ * highlighted (or shown) candidate, `b` keeps it, `p` is Looks good, `x` opens None fits, on the page `k` plays audio;
+ * in the large view `1`–`9` pick a candidate and `v` toggles "Before". Without `write` in the project there are no
+ * actions, only the badges and the filmstrip.
  */
 export function SetView({
   set,
@@ -299,7 +297,7 @@ export function SetView({
   set: Asset;
   search: CandidateSearch;
   onSearchChange: (search: CandidateSearch, options?: { replace?: boolean }) => void;
-  /** Die Adresse, zu der „Rückgängig“ führt (dieses Set). */
+  /** The URL "Undo" leads to (this set). */
   returnTo: () => string;
 }) {
   const { t } = useTranslation();
@@ -307,25 +305,25 @@ export function SetView({
   const wide = useWide();
   const detail = useQuery(candidateSetQuery(set.id));
   const keeping = keepingNumbers(useHeldActions(), set.id);
-  // Nummer der hervorgehobenen Kachel im Raster; ohne Wert die erste.
+  // Number of the highlighted tile in the grid; without a value, the first.
   const [cursor, setCursor] = useState(search.c);
   const [noneOpen, setNoneOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  // „Alle abspielen“: Startzeit des gemeinsamen Takts der Sprite-Kacheln, sonst `null`.
+  // "Play all": start time of the shared clock of the sprite tiles, otherwise `null`.
   const [playAll, setPlayAll] = useState<number | null>(null);
-  // „Bisher“ gilt für den Kandidaten, an dem man es gewählt hat: Wer weiterblättert, sieht wieder den Kandidaten.
+  // "Before" applies to the candidate it was chosen on: paging on shows the candidate again.
   const [beforeFor, setBeforeFor] = useState<number>();
   const router = useRouter();
-  // Hat diese Ansicht die große Ansicht aus dem Raster geöffnet, liegt das Raster im Verlauf direkt darunter.
+  // If this view opened the large view from the grid, the grid is directly below it in the history.
   const openedFromGrid = useRef(false);
   const previousC = useRef(search.c);
-  // Wechselt die Ansicht, verschwindet das Element, auf dem der Fokus lag: Die neue Ansicht nimmt ihn. Das gilt nur für den
-  // Wechsel selbst; `previousC` wird erst nach dem Rendern nachgeführt. Wer die Adresse öffnet, bekommt keinen Fokus gesetzt.
+  // When the view switches, the element that had focus disappears: the new view takes it. This applies only to the
+  // switch itself; `previousC` is updated after rendering. Opening the URL directly sets no focus.
   const enteringSingle = search.c !== undefined && previousC.current === undefined;
   const returningToGrid = search.c === undefined && previousC.current !== undefined;
 
   useEffect(() => {
-    // Wer einen Kandidaten öffnet oder in ihm blättert, findet ihn beim Zurück im Raster wieder.
+    // Whoever opens a candidate or pages through them finds it again in the grid on returning.
     if (search.c !== undefined) setCursor(search.c);
     if (search.c === undefined) openedFromGrid.current = false;
     else if (previousC.current === undefined) openedFromGrid.current = true;
@@ -353,15 +351,15 @@ export function SetView({
   const byNumber = new Map(all.map((candidate) => [candidate.number, candidate]));
   const inSingle = search.c !== undefined;
   const single = search.c === undefined ? undefined : byNumber.get(search.c);
-  // Die große Ansicht am Rechner hat einen schlanken Kopf; die Angaben zum Set stehen dann neben der Bühne (#427).
-  // Ohne gezeigten Kandidaten (Nummer unbekannt, Fehler) gibt es keine rechte Spalte: dann der volle Kopf.
+  // The large view on desktop has a slim header; the set's details then sit next to the stage.
+  // Without a shown candidate (unknown number, error) there is no right column: then the full header.
   const compact = inSingle && wide && (single !== undefined || detail.isPending);
   const highlighted = all[cursorIndex(all, cursor)];
-  // Auf diesen Kandidaten wirken die Tasten.
+  // The keys act on this candidate.
   const active = inSingle ? single : highlighted;
   const activeState = active && stateOf(active);
 
-  // „Bisher“: die aktuelle Version des Ziels, geladen erst in der großen Ansicht.
+  // "Before": the target's current version, loaded only in the large view.
   const beforeNumber = target?.currentVersion ?? undefined;
   const targetVersions = useQuery({
     ...versionsQuery(target?.id ?? ""),
@@ -389,7 +387,7 @@ export function SetView({
     );
   }
 
-  /** In der großen Ansicht zu einem anderen Kandidaten (ersetzt den Eintrag im Verlauf). */
+  /** In the large view, to another candidate (replaces the history entry). */
   function show(candidate: Candidate) {
     setBeforeFor(undefined);
     change({ c: candidate.number }, true);
@@ -407,8 +405,8 @@ export function SetView({
     }
   }
 
-  // Zurück ins Raster. Wurde die große Ansicht aus dem Raster geöffnet, ist es ein Schritt im Verlauf zurück: So häufen
-  // sich bei Enter und Esc nicht Einträge an. Eine Adresse mit `?c=` ohne Raster darunter (Link, Neuladen) wird ersetzt.
+  // Back to the grid. If the large view was opened from the grid, this is one step back in the history, so Enter and
+  // Esc do not pile up entries. A URL with `?c=` and no grid below it (link, reload) is replaced.
   function back() {
     setCursor(search.c);
     if (openedFromGrid.current) router.history.back();
@@ -416,8 +414,8 @@ export function SetView({
   }
 
   /**
-   * Hält eine Aktion zurück (5 s, mit „Rückgängig“). Eine zweite Entscheidung, solange die erste wartet (Doppelklick,
-   * umentschieden), ersetzt sie (`holdAction`).
+   * Holds an action back (5 s, with "Undo"). A second decision while the first is pending (double click, change of
+   * mind) replaces it (`holdAction`).
    */
   function hold(kind: HeldKind, body: SetDecisionInput | CandidatesPromote, number?: number) {
     holdAction({
@@ -434,7 +432,7 @@ export function SetView({
       from: returnTo(),
     });
   }
-  // Nehmen macht die Version des Kandidaten zur aktuellen des Ziels; Passt bestätigt die Wahl nur (ADR 0021).
+  // Take makes the candidate's version the target's current one; Looks good only confirms the pick (ADR 0021).
   const take = (candidate: Candidate) =>
     hold("take", { kind: "picked", number: candidate.number, makeCurrent: true }, candidate.number);
   const keep = (candidate: Candidate) =>
@@ -450,7 +448,7 @@ export function SetView({
     hold("none", { kind: "none", ...input });
   }
 
-  // In der großen Ansicht wählen `1`–`9` den Kandidaten mit dieser Nummer, wie im Filmstreifen.
+  // In the large view `1`–`9` pick the candidate with that number, as in the filmstrip.
   const numbered = single ? all.filter((c) => c.number >= 1 && c.number <= 9) : [];
 
   useShortcuts([
@@ -472,7 +470,7 @@ export function SetView({
                 {
                   key: "k",
                   description: "sets.shortcuts.play",
-                  // Der Abspielknopf der Kachel bzw. der Player der großen Ansicht: Es läuft nur eine Wiedergabe.
+                  // The tile's play button or the large view's player: only one playback runs at a time.
                   handler: () =>
                     toggleAudioIn(
                       document.querySelector(
@@ -492,7 +490,7 @@ export function SetView({
                   description: "sets.shortcuts.open",
                   handler: () => {
                     change({ c: active.number });
-                    // Der Fokus geht auf die Überschrift der großen Ansicht (`CandidateView`); angesagt wird der Wechsel.
+                    // Focus moves to the large view's heading (`CandidateView`); the change is announced.
                     setAnnouncement(
                       t("sets.single.title", { number: active.number, total: all.length }),
                     );
@@ -531,8 +529,8 @@ export function SetView({
   const fill = all.length <= FILL_TILES;
   const decide = mayWrite && all.length > 0;
 
-  // Der Filmstreifen der großen Ansicht: „Bisher“ (wenn das Ziel eine Version hat), dann die Kandidaten. „Bisher“ trägt
-  // sichtbar seine Taste `V`; `B` ist auf dieser Seite „+ Behalten“ (im Durchgang ist `B` Bisher).
+  // The large view's filmstrip: "Before" (if the target has a version), then the candidates. "Before" shows its key
+  // `V`; on this page `B` is "+ Keep" (in the pass `B` is Before).
   const film: FilmstripItem[] = single
     ? [
         ...(beforeVersion && beforeName && target
@@ -582,7 +580,7 @@ export function SetView({
   }
 
   return (
-    // Spalte, die die Fläche füllt: Die Leiste sitzt unten, auch wenn wenig zu sehen ist.
+    // A column that fills the area: the bar sits at the bottom even when there is little to see.
     <div className="flex min-h-full flex-1 flex-col gap-4">
       <header className="grid min-w-0 gap-2">
         <SetHeader set={set} raw={raw} compact={compact} />
@@ -667,7 +665,7 @@ export function SetView({
               )}
             </div>
           )}
-          {/* Der Kontaktabzug auf der Bühne (ADR 0029, Abschnitt 5): Kacheln, Marken und Knöpfe in ihren dunklen Tokens. */}
+          {/* The contact sheet on the stage (ADR 0029, section 5): tiles, badges and buttons in their dark tokens. */}
           <Stage className="p-3 max-lg:rounded-panel max-lg:p-2">
             <PlayAllProvider value={playAll}>
               <CandidateGrid

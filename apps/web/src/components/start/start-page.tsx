@@ -17,7 +17,7 @@ import { LIBRARY } from "@/lib/nav";
 import { useNoProjects } from "@/lib/projects";
 import { type WallProject, wallOrder } from "@/lib/start";
 
-/** Kopf: „Start“, Datum, „n neu in m Projekten“ und rechts ein Suchfeld, das mit ↵ zur Bibliothek springt (wie ⌘K). */
+/** Header: "Start", date, "n new in m projects" and on the right a search field that jumps to the library on ↵ (like ⌘K). */
 function StartHeader({ fresh, projects }: { fresh: number; projects: number }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -46,7 +46,7 @@ function StartHeader({ fresh, projects }: { fresh: number; projects: number }) {
             : t("start.nothingNew")}
         </p>
       </div>
-      {/* `<search>`: ein Landmark „Suche“ für Screenreader. */}
+      {/* `<search>`: a "search" landmark for screen readers. */}
       <search className="w-full lg:w-[min(26rem,45%)]">
         <form onSubmit={search} className="relative">
           <SearchIcon
@@ -68,12 +68,13 @@ function StartHeader({ fresh, projects }: { fresh: number; projects: number }) {
 }
 
 /**
- * Der Start (ADR 0029, Abschnitt 2): links die Projektwand mit „Leer“ und „Archiviert (n)“, rechts „Fragen an dich“ und
- * „Bei Claude“; am Handy eine Spalte, die Randspalte unter der Wand. Ersetzt den Eingang und `/projekte`.
+ * The start page (ADR 0029, section 2): on the left the project wall with "Empty" and "Archived (n)", on the right
+ * "Questions for you" and "With Claude"; on phones one column, the side column below the wall. Replaces the former
+ * entry page and `/projekte`.
  *
- * Die Zahlen der Wand kommen aus der Abfrage der Seitenleiste (`castSidebarQuery`, keine zweite), Name, Farbe und
- * Beschreibung aus `GET /projects`. Fällt eine der beiden aus, zeigt die Wand den Fehler mit „Erneut versuchen“, die
- * Randspalte bleibt; fällt `GET /inbox` aus, gilt dasselbe umgekehrt (`ListCard`).
+ * The wall's counts come from the sidebar's query (`castSidebarQuery`, not a second one), name, colour and description
+ * from `GET /projects`. If either fails, the wall shows the error with "Try again" and the side column stays; if
+ * `GET /inbox` fails, the same applies the other way round (`ListCard`).
  */
 export function StartPage() {
   const { t } = useTranslation();
@@ -107,7 +108,7 @@ export function StartPage() {
   const failed = hardError(projects) ? projects : hardError(cast) ? cast : undefined;
 
   return (
-    // `minmax(0, 1fr)`: Ein langer Name darf eine Spalte nicht über die Breite der Seite treiben (Handy).
+    // `minmax(0, 1fr)`: a long name must not push a column beyond the page width (phone).
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <StartHeader fresh={fresh} projects={freshProjects} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18.75rem]">
@@ -130,7 +131,7 @@ export function StartPage() {
             <EmptyState title={t("start.noAccess.title")} hint={t("start.noAccess.hint")} />
           ) : active.length === 0 ? (
             <EmptyState
-              // Nur Archiviertes: Das steht darunter, mit „Wiederherstellen“.
+              // Only archived projects: those are listed below, with "Restore".
               title={t(archived.length > 0 ? "projects.emptyActive" : "start.noProjects.title")}
               hint={isAdmin ? t("start.noProjects.hint", { action: t("projects.new") }) : undefined}
             >

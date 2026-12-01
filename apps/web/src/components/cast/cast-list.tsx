@@ -43,10 +43,10 @@ import { useLoadMore } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 /**
- * „Alles gesehen“ (ADR 0025, Abschnitt 2): setzt die Marke des ganzen Projekts auf `asOf` der geladenen Liste, auch wenn
- * nach Typ gefiltert ist; die Schaltfläche nennt deshalb die Zahl aller neuen Assets des Projekts (`GET /cast/counts`). Der
- * Server kann die Marke nicht zurücknehmen, darum geht der Aufruf wie die Urteile erst nach 5 s raus, mit „Rückgängig“. Solange
- * er wartet, zeigt die Seite nichts mehr als neu (was neu war, steht in seinem Zustand im Spiel), und die Schaltfläche fehlt.
+ * "Mark all as seen" (ADR 0025, section 2): sets the mark of the whole project to `asOf` of the loaded list, even when
+ * filtered by type; the button therefore names the number of all new assets in the project (`GET /cast/counts`). The
+ * server cannot undo the mark, so like verdicts the call goes out only after 5 s, with "Undo". While it waits, the
+ * page shows nothing as new anymore (what was new is shown in its in-game state), and the button is gone.
  */
 export function MarkSeen({
   project,
@@ -59,19 +59,19 @@ export function MarkSeen({
   project: string;
   name: string;
   asOf: string;
-  /** Hält den gezeigten Zustand in der Adresse fest und gibt die neue Adresse zurück („Rückgängig“ führt dorthin). */
+  /** Pins the shown state in the URL and returns the new URL ("Undo" leads there). */
   pin: () => string;
   /**
-   * Die genannte Zahl; ohne die der neuen Assets des Projekts (Seitenleiste). Am Ende des Durchgangs die Einträge seines
-   * Abzugs ohne Urteil: genau die markiert `until = asOf` (ADR 0025, Nachtrag).
+   * The number shown; without it, the project's new assets (sidebar). At the end of the pass, the entries of its
+   * snapshot without a verdict: exactly those are marked by `until = asOf` (ADR 0025, addendum).
    */
   count?: number;
-  /** Der Text der Schaltfläche (mit `count`); am Ende des Durchgangs „Rest als gesehen markieren“. */
+  /** The button text (with `count`); at the end of the pass "Mark the rest as seen". */
   label?: string;
 }) {
   const { t } = useTranslation();
   const projectNew = useProjectNew().byProject(project)?.new;
-  // Wartet die Marke schon, gibt es nichts mehr zu markieren (`useProjectNew` zählt dann 0).
+  // Once the mark is pending, there is nothing left to mark (`useProjectNew` then counts 0).
   const seenHeld = seenProjectSlugs(useHeldActions()).has(project);
   const news = seenHeld ? 0 : (count ?? projectNew);
   if (!news) return null;
@@ -94,11 +94,11 @@ export function MarkSeen({
 }
 
 /**
- * Die Gruppen eines Zustands: Überschrift (Ordner im Spiel bzw. Typ) mit Zahl und darunter Zeilen (`layout` `list`) oder
- * Karten (`grid`), je mit ihrer einen Handlung (`RowActions`). Die Urteile (ADR 0025, Abschnitt 3) stehen an der Zeile
- * oder im Aufgeklappten (`verdictPlace`), „Nehmen“ an den Kandidaten. Urteile ab Bearbeiter, Kommentieren ab Kommentator.
- * `pin` hält vor einem Urteil den gezeigten Zustand in der Adresse fest und gibt sie zurück („Rückgängig“ führt dorthin);
- * ohne `pin` gilt die aktuelle Adresse. Die Karten tragen ihre Stelle in der Liste, ab `offset + 1`.
+ * The groups of a state: heading (folder in game or type) with count and below it rows (`layout` `list`) or cards
+ * (`grid`), each with its one action (`RowActions`). Verdicts (ADR 0025, section 3) are on the row or in the expanded
+ * part (`verdictPlace`), "Take" on the candidates. Verdicts from editor, commenting from commenter.
+ * `pin` pins the shown state in the URL before a verdict and returns it ("Undo" leads there); without `pin` the current
+ * URL applies. Cards carry their position in the list, starting at `offset + 1`.
  */
 function CastGroups({
   entries,
@@ -193,7 +193,7 @@ function CastGroups({
               />
             );
           }
-          // Im Raster steht der aufgeklappte Teil unter der Karte, über die ganze Breite.
+          // In the grid the expanded part sits below the card, across the full width.
           return (
             <Fragment key={entry.assetId}>
               <CastCard
@@ -222,7 +222,7 @@ function CastGroups({
   ));
 }
 
-/** Liste oder Raster, als Umschalter im Kopf der Liste (Radiogruppe). */
+/** List or grid, as a toggle in the list header (radio group). */
 function LayoutSwitch({
   layout,
   onChange,
@@ -264,8 +264,8 @@ function LayoutSwitch({
 }
 
 /**
- * „Durchgang starten · n“ unter der Liste im Zustand „Neu“ (ADR 0029, Abschnitt 6): haftet am unteren Rand des
- * scrollenden `main` (dessen Polster `p-4`/`lg:p-6` bzw. der sichere Bereich unten gleicht der negative Abstand aus).
+ * "Start pass · n" below the list in the "New" state (ADR 0029, section 6): sticks to the bottom edge of the scrolling
+ * `main` (the negative margin compensates for its padding `p-4`/`lg:p-6` and the bottom safe area).
  */
 function PassDock({
   project,
@@ -292,15 +292,15 @@ function PassDock({
   );
 }
 
-/** Was „Durchgang starten · n“ im Kopf braucht: die Zahl der neuen Assets und den Typfilter der Liste, den er mitnimmt. */
+/** What "Start pass · n" in the header needs: the number of new assets and the list's type filter, which it carries along. */
 export type StartPass = { count: number; type?: AssetType };
 
 /**
- * Die Besetzung eines Projekts (ADR 0025, Abschnitt 1; Aussehen ADR 0029, Abschnitt 6): der Kopf (`head`, mit
- * „Durchgang starten · n“), die Schalter mit dem Bestandsstreifen, der Abgleich mit dem Spiel (ohne ihn der Hinweis), der
- * Typ als Umschalter, das Suchfeld, „… als gesehen markieren“ und darunter die Liste mit Gruppen, endlos geblättert wie
- * die Bibliothek. Ohne `?state=` gilt der erste nicht leere Zustand; dafür fragt die Seite erst die Zahlen
- * (`castCountsQuery`), dann die Einträge. Der Zustand der Ansicht gehört der Adresse; `onSearchChange` bekommt den neuen.
+ * A project's cast (ADR 0025, section 1; look ADR 0029, section 6): the header (`head`, with "Start pass · n"), the
+ * switches with the inventory strip, the game sync (the hint without it), the type toggle, the search field, "… mark as
+ * seen" and below it the list with groups, paged endlessly like the library. Without `?state=` the first non-empty state
+ * applies; for that the page first asks for the counts (`castCountsQuery`), then the entries. The view state belongs to
+ * the URL; `onSearchChange` receives the new one.
  */
 export function CastList({
   project,
@@ -310,22 +310,23 @@ export function CastList({
   head,
 }: {
   project: string;
-  /** Der Name für den Hinweis von „Alles gesehen“. */
+  /** The name for the "Mark all as seen" notice. */
   projectName?: string;
   search: CastSearch;
   onSearchChange: (search: CastSearch) => void;
   /**
-   * Der Kopf über allem; er bekommt „Durchgang starten“, sobald es Neues gibt: mit Typfilter die Zahl der Liste (sie
-   * kennt die wartenden Urteile), ohne ihn vorab die des Projekts (`useProjectNew`), bis die Liste da ist.
+   * The header above everything; it gets "Start pass" as soon as there is something new: with a type filter the list's
+   * number (it knows the pending verdicts), without one the project's number in advance (`useProjectNew`) until the
+   * list is there.
    */
   head?: (pass: StartPass | undefined) => ReactNode;
 }) {
   const mayWrite = useCan(project, "write");
   const held = useHeldActions();
-  // Wartet „Alles gesehen“ oder ist es unterwegs, zeigt die Seite schon nichts mehr als neu (`useProjectNew`).
+  // While "Mark all as seen" is pending or in flight, the page already shows nothing as new (`useProjectNew`).
   const seenHeld = seenProjectSlugs(held).has(project);
-  // Ein Urteil, das wartet oder unterwegs ist, nimmt sein Asset schon aus „Neu“: Es steht in seinem Zustand im Spiel, wie
-  // bei „Alles gesehen“, und „Rückgängig“ bringt es zurück.
+  // A verdict that is pending or in flight already takes its asset out of "New": it appears in its in-game state, as
+  // with "Mark all as seen", and "Undo" brings it back.
   const judged = judgedAssetIds(held);
   const unNew = (entry: CastEntry): CastEntry =>
     entry.state === "new" && judged.has(entry.assetId)
@@ -333,9 +334,9 @@ export function CastList({
       : entry;
   const router = useRouter();
   const [layout, setLayout] = useCastLayout(search.type);
-  // Ob „… als gesehen markieren“ etwas zu markieren hat (die Zahl des ganzen Projekts, `MarkSeen`).
+  // Whether "… mark as seen" has anything to mark (the number of the whole project, `MarkSeen`).
   const projectNew = useProjectNew().byProject(project)?.new ?? 0;
-  // Was neu war, zeigt die Seite in seinem Zustand im Spiel (`usage.state`); dafür braucht sie alle neuen Einträge.
+  // The page shows what was new in its in-game state (`usage.state`); for that it needs all new entries.
   const wasNew = useInfiniteQuery({
     ...castQuery(project, { state: "new", type: search.type }),
     enabled: seenHeld,
@@ -350,8 +351,8 @@ export function CastList({
         state: entry.usage.state,
       }))
     : [];
-  // Die Zahlen nach „Alles gesehen“ bzw. nach den wartenden Urteilen an geladenen neuen Einträgen (`judgedNew`). Die Zahlen
-  // vorab (für den vorgewählten Zustand) kennen die Urteile nicht: Die Ansicht bleibt bei „Neu“, bis die Urteile angekommen sind.
+  // The counts after "Mark all as seen" or after pending verdicts on loaded new entries (`judgedNew`). The counts fetched
+  // in advance (for the preselected state) don't know the verdicts: the view stays on "New" until the verdicts have arrived.
   const hideNew = (counts: CastCounts, judgedNew: readonly CastEntry[] = []): CastCounts => {
     if (!seenHeld) {
       const moved = { ...counts };
@@ -365,8 +366,8 @@ export function CastList({
     for (const entry of movedNew) moved[entry.state as CastState] += 1;
     return moved;
   };
-  // Die Zahlen vorab braucht es ohne `?state=` (für den ersten nicht leeren Zustand) und bei einem Spiel-Zustand: Ohne Abgleich
-  // hat der keinen Schalter und gilt wie keiner.
+  // The advance counts are needed without `?state=` (for the first non-empty state) and for an in-game state: without
+  // a game sync it has no switch and counts as none.
   const needsProbe =
     search.state === undefined || search.state === "in_game" || search.state === "left_game";
   const probe = useQuery({ ...castCountsQuery(project, search.type), enabled: needsProbe });
@@ -392,8 +393,8 @@ export function CastList({
     hasNextPage && !isFetchingNextPage && !isFetchNextPageError,
   );
 
-  // Die Zahlen der zuletzt gezeigten Liste: Solange nach einem Wechsel von Typ oder Zustand die neue lädt, bleiben
-  // Schalter, Streifen und Umschalter stehen (und der Fokus darin), statt mit der Liste zu verschwinden.
+  // The counts of the last shown list: while the new one loads after a type or state change, switches, strip and
+  // toggle stay (and focus inside them) instead of disappearing with the list.
   const lastShown = useRef<Shown | undefined>(undefined);
 
   const ready = view !== undefined && results.isSuccess ? results.data : undefined;
@@ -413,15 +414,15 @@ export function CastList({
     if (fresh) lastShown.current = fresh;
   });
   const shown = fresh ?? lastShown.current;
-  // Ohne `?state=` richtet sich die Ansicht nach den Zahlen und spränge nach jedem Neuladen (etwa von „Neu“ zu „Wartet auf
-  // dich“). „Alles gesehen“ und das erste Urteil halten deshalb den gezeigten Zustand in der Adresse fest (ADR 0025,
-  // Nachtrag); danach auch „Rückgängig“.
+  // Without `?state=` the view follows the counts and would jump after every reload (e.g. from "New" to "Waiting for
+  // you"). "Mark all as seen" and the first verdict therefore pin the shown state in the URL (ADR 0025, addendum);
+  // afterwards "Undo" does too.
   const pin = () => {
     const pinned = { ...search, state: view };
     onSearchChange(pinned);
     return router.buildLocation({ to: "/p/$project", params: { project }, search: pinned }).href;
   };
-  // Bis die Liste da ist, nennt der Kopf die Zahl des Projekts; mit Typfilter wartet er auf die Liste.
+  // Until the list is there, the header names the project's number; with a type filter it waits for the list.
   const pass: StartPass | undefined = counts
     ? counts.new > 0
       ? { count: counts.new, type: search.type }
@@ -501,7 +502,7 @@ export function CastList({
         )}
       {body}
       {fresh && hasNextPage && !isFetchNextPageError && (
-        // Liegt 24 rem höher, als er steht: So beginnt das Nachladen vor dem Ende der Liste.
+        // Sits 24 rem higher than it appears: loading more starts before the end of the list.
         <div ref={sentinel} aria-hidden className="relative -top-96 h-px" />
       )}
       {isFetchingNextPage && <LoadingState rows={1} />}
@@ -515,13 +516,12 @@ export function CastList({
   );
 }
 
-/** Was Schalter und Streifen zeigen: die Ansicht, ihre Zahlen und der Abgleich. */
+/** What switches and strip show: the view, its counts and the game sync. */
 type Shown = { view: CastView; counts: CastCounts; synced: boolean; syncedAt: string | null };
 
 /**
- * Die Liste unter dem Kopf: der Leerzustand, in „Alle“ je Zustand eine Überschrift mit seinen Gruppen, sonst die Gruppen
- * des gewählten Zustands, als Zeilen oder Karten (`layout`). `pin` hält vor dem ersten Urteil den gezeigten Zustand in der
- * Adresse fest.
+ * The list below the header: the empty state, in "All" a heading per state with its groups, otherwise the groups of the
+ * selected state, as rows or cards (`layout`). `pin` pins the shown state in the URL before the first verdict.
  */
 function CastBody({
   project,
@@ -540,7 +540,7 @@ function CastBody({
   view: CastView;
   entries: CastEntry[];
   synced: boolean;
-  /** Das Projekt hat gar keine Assets (mit Typfilter: keine dieses Typs). */
+  /** The project has no assets at all (with a type filter: none of this type). */
   empty: boolean;
   pin?: () => string;
   layout: CastLayout;
@@ -572,7 +572,7 @@ function CastBody({
             onToggle={toggle}
             pin={pin}
             layout={layout}
-            // Die Karten zählen über die Zustände hinweg weiter.
+            // Cards keep counting across states.
             offset={sections.slice(0, index).reduce((sum, s) => sum + s.own.length, 0)}
           />
         </section>

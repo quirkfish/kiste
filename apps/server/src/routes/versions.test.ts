@@ -3,53 +3,56 @@ import { testApp } from "../testing.ts";
 
 async function setup() {
   const t = testApp();
-  await t.api("POST", "/projects", { name: "Space Boys" });
-  const { body: asset } = await t.api("POST", "/assets", { project: "space-boys", name: "Anker" });
+  await t.api("POST", "/projects", { name: "Moonbase" });
+  const { body: asset } = await t.api("POST", "/assets", { project: "moonbase", name: "Anchor" });
   return { ...t, asset };
 }
 
-describe("Versionen", () => {
-  test("anlegen, auflisten, lesen; jede neue Version wird aktuell", async () => {
+describe("versions", () => {
+  test("create, list, read; every new version becomes current", async () => {
     const { api, upload, asset } = await setup();
     const png = await upload("v1", "image/png");
     const png2 = await upload("v2", "image/png");
     const tex = await upload("textur", "image/webp");
 
     const v1 = await api("POST", `/assets/${asset.id}/versions`, {
-      files: [{ path: "anker.png", sha256: png, role: "main" }],
-      note: "erster Wurf",
+      files: [{ path: "anchor.png", sha256: png, role: "main" }],
+      note: "first draft",
       provenance: { tool: "comfyui", seed: 42 },
     });
     expect(v1.status).toBe(201);
     expect(v1.body).toMatchObject({
       number: 1,
       status: "draft",
-      note: "erster Wurf",
+      note: "first draft",
       provenance: { seed: 42 },
     });
     expect(v1.body.files).toEqual([
-      { path: "anker.png", sha256: png, role: "main", size: 2, mime: "image/png" },
+      { path: "anchor.png", sha256: png, role: "main", size: 2, mime: "image/png" },
     ]);
 
     const v2 = await api("POST", `/assets/${asset.id}/versions`, {
       files: [
         { path: "tex/a.webp", sha256: tex, role: "extra" },
-        { path: "anker.png", sha256: png2, role: "main" },
+        { path: "anchor.png", sha256: png2, role: "main" },
       ],
     });
     expect(v2.body.number).toBe(2);
-    expect(v2.body.files.map((f: { path: string }) => f.path)).toEqual(["anker.png", "tex/a.webp"]);
+    expect(v2.body.files.map((f: { path: string }) => f.path)).toEqual([
+      "anchor.png",
+      "tex/a.webp",
+    ]);
 
     const asset2 = await api("GET", `/assets/${asset.id}`);
     expect(asset2.body).toMatchObject({ currentVersion: 2, type: "image", status: "draft" });
 
     const list = await api("GET", `/assets/${asset.id}/versions`);
     expect(list.body.items.map((v: { number: number }) => v.number)).toEqual([1, 2]);
-    expect((await api("GET", `/assets/${asset.id}/versions/1`)).body.note).toBe("erster Wurf");
+    expect((await api("GET", `/assets/${asset.id}/versions/1`)).body.note).toBe("first draft");
     expect((await api("GET", `/assets/${asset.id}/versions/9`)).status).toBe(404);
   });
 
-  test("ältere Version wieder aktuell machen, Notiz und Metadaten ändern", async () => {
+  test("make an older version current again, change note and metadata", async () => {
     const { api, upload, asset } = await setup();
     const sha = await upload("x", "image/png");
     for (let i = 0; i < 2; i++) {
@@ -62,17 +65,17 @@ describe("Versionen", () => {
     expect(current.body.currentVersion).toBe(1);
 
     const patched = await api("PATCH", `/assets/${asset.id}/versions/1`, {
-      note: "passt",
+      note: "fits",
       metadata: { stil: "lowpoly" },
     });
     expect(patched.body).toMatchObject({
       status: "draft",
-      note: "passt",
+      note: "fits",
       metadata: { stil: "lowpoly" },
     });
   });
 
-  test("PATCH ist strikt: `status` und andere unbekannte Felder ergeben 400, nichts ändert sich", async () => {
+  test("PATCH is strict: `status` and other unknown fields give 400, nothing changes", async () => {
     const { api, upload, asset } = await setup();
     const sha = await upload("x", "image/png");
     await api("POST", `/assets/${asset.id}/versions`, {
@@ -82,7 +85,7 @@ describe("Versionen", () => {
 
     for (const body of [
       { status: "approved" },
-      { status: "approved", note: "passt" },
+      { status: "approved", note: "fits" },
       { files: [] },
       { note: "x", unbekannt: 1 },
     ]) {
@@ -96,12 +99,12 @@ describe("Versionen", () => {
     expect((await api("GET", `/assets/${asset.id}/versions/1/status-history`)).body.items).toEqual(
       [],
     );
-    // Ein leerer Body und die erlaubten Felder gehen weiter durch.
+    // An empty body and the allowed fields still go through.
     expect((await patch({})).status).toBe(200);
     expect((await patch({ note: "ok" })).body.note).toBe("ok");
   });
 
-  test("Version mit unbekanntem Blob → 422, ungültige Eingaben → 400/422", async () => {
+  test("version with an unknown blob → 422, invalid inputs → 400/422", async () => {
     const { api, upload, asset } = await setup();
     const unknown = await api("POST", `/assets/${asset.id}/versions`, {
       files: [{ path: "a.png", sha256: "f".repeat(64), role: "main" }],
@@ -118,7 +121,7 @@ describe("Versionen", () => {
     });
     expect(twoMain.status).toBe(422);
     expect((await api("POST", `/assets/${asset.id}/versions`, { files: [] })).status).toBe(400);
-    // Strikt (VersionCreate): ein Tippfehler wie `provenace` geht nicht still verloren.
+    // Strict (VersionCreate): a typo like `provenace` does not get lost silently.
     const typo = await api("POST", `/assets/${asset.id}/versions`, {
       files: [{ path: "a", sha256: sha, role: "main" }],
       provenace: { tool: "comfyui" },
@@ -136,22 +139,22 @@ describe("Versionen", () => {
   });
 });
 
-describe("Kurzweg: Asset mit erster Version", () => {
-  test("legt beides an; scheitert die Version, entsteht auch kein Asset", async () => {
+describe("shortcut: asset with a first version", () => {
+  test("creates both; if the version fails, no asset is created either", async () => {
     const { api, upload } = testApp();
     await api("POST", "/projects", { name: "P" });
     const sha = await upload("glb", "model/gltf-binary");
 
     const created = await api("POST", "/assets", {
       project: "p",
-      name: "Rumpf",
+      name: "Hull",
       version: {
-        files: [{ path: "rumpf.glb", sha256: sha, role: "main" }],
+        files: [{ path: "hull.glb", sha256: sha, role: "main" }],
         provenance: { tool: "blender" },
       },
     });
     expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({ ref: "p/rumpf", type: "model", currentVersion: 1 });
+    expect(created.body).toMatchObject({ ref: "p/hull", type: "model", currentVersion: 1 });
 
     const failed = await api("POST", "/assets", {
       project: "p",
@@ -159,9 +162,9 @@ describe("Kurzweg: Asset mit erster Version", () => {
       version: { files: [{ path: "x", sha256: "e".repeat(64), role: "main" }] },
     });
     expect(failed.status).toBe(422);
-    expect((await api("GET", "/assets/by-ref?ref=p/kaputt")).status).toBe(404);
+    expect((await api("GET", "/assets/by-ref?ref=p/broken")).status).toBe(404);
 
-    // Strikt auch in der mitgelieferten Version (VersionCreate): kein Asset ohne seine Version.
+    // Strict in the supplied version too (VersionCreate): no asset without its version.
     const unknown = await api("POST", "/assets", {
       project: "p",
       name: "Getippt",

@@ -29,9 +29,9 @@ import { errorText } from "@/lib/errors";
 import { createResumeStore } from "@/lib/resume-store";
 
 /**
- * Menü der angemeldeten Person am Fuß der Seitenleiste (ADR 0029, Abschnitt 1): die Verwaltung (nur für globale Admins;
- * ein Eintrag, Benutzer, Agenten und Audit-Log sind dort Reiter), Tokens, Konto (mit Passwort) und Abmelden, mit
- * Rückfrage, solange Uploads laufen. Auf dem Handy steht es am Fuß der Schublade.
+ * Menu of the signed-in person at the foot of the sidebar (ADR 0029, section 1): administration (global admins only;
+ * one entry, with users, agents and audit log as tabs there), tokens, account (with password) and sign-out, with a
+ * confirmation while uploads are running. On phones it sits at the foot of the drawer.
  */
 export function UserMenu() {
   const { t } = useTranslation();
@@ -42,8 +42,8 @@ export function UserMenu() {
   const uploading = useUploadsActive();
   const [confirming, setConfirming] = useState(false);
   /**
-   * Das Abmelden ist gescheitert: warum, ob dabei schon Uploads abgebrochen wurden und ob es eine zurückgehaltene Aktion an
-   * einem Set war, die nicht ankam (dann ist man noch angemeldet).
+   * Sign-out failed: why, whether uploads had already been cancelled, and whether it was a held action on a set that
+   * did not arrive (then you are still signed in).
    */
   const [failure, setFailure] = useState<{
     error: Error;
@@ -55,14 +55,14 @@ export function UserMenu() {
   async function logout() {
     setConfirming(false);
     setFailure(null);
-    // Erst alle Uploads abbrechen und ihren Stand auf dem Server verwerfen, solange die Sitzung noch gilt (danach antwortete
-    // der Server mit 401, und der Upload bliebe liegen); höchstens 5 Sekunden, ein Fehler dabei hält das Abmelden nicht auf.
+    // First cancel all uploads and discard their state on the server while the session is still valid (afterwards the
+    // server would answer 401 and the upload would be left behind); at most 5 seconds, an error here does not stop sign-out.
     const cancelled =
       Boolean(failure?.cancelled) || queue.getSnapshot().some((upload) => upload.status !== "done");
     await settleWithin(queue.cancelAll(), DISCARD_TIMEOUT_MS);
-    // Zurückgehaltene Aktionen an Kandidaten-Sets gehen vorher raus, solange die Sitzung noch gilt (ADR 0020), und was
-    // schon unterwegs ist, kommt erst an; höchstens 5 Sekunden. Scheitert dabei eine, bleibt man angemeldet: Nach dem
-    // Abmelden könnte sie niemand mehr wiederholen. Ihr Hinweis steht oben; ein zweites Abmelden vergisst sie.
+    // Held actions on candidate sets go out first while the session is still valid (ADR 0020), and whatever is already
+    // in flight arrives first; at most 5 seconds. If one fails, you stay signed in: after sign-out nobody could retry
+    // it. Its notice is shown at the top; a second sign-out forgets it.
     const pending = new Set(
       heldActions
         .getSnapshot()
@@ -77,12 +77,12 @@ export function UserMenu() {
       setFailure({ error: lost.error, cancelled, held: true });
       return;
     }
-    // 401: Die Sitzung war schon beendet, auch das ist abgemeldet.
+    // 401: the session had already ended; that also counts as signed out.
     try {
       const result = await client.api.POST("/auth/logout");
       if (result.response.status !== 401) unwrap(result);
     } catch (error) {
-      // Man bleibt angemeldet; die Uploads sind dann schon abgebrochen, und die Meldung sagt es.
+      // You stay signed in; the uploads are already cancelled by then, and the message says so.
       setFailure({ error: error instanceof Error ? error : new Error(String(error)), cancelled });
       return;
     }
@@ -93,7 +93,7 @@ export function UserMenu() {
     await navigate({ to: "/login", search: {} });
   }
 
-  /** Nach einem Dialog kehrt der Fokus zum Menü zurück: Dessen Eintrag gibt es beim Schließen nicht mehr. */
+  /** After a dialog, focus returns to the menu: its item no longer exists on close. */
   const focusTrigger = (event: Event) => {
     event.preventDefault();
     trigger.current?.focus();
@@ -109,7 +109,7 @@ export function UserMenu() {
             aria-label={t("userMenu.label")}
             className="h-auto min-h-11 min-w-0 shrink flex-1 justify-start gap-2.5 px-1.5 py-1 lg:min-h-10"
           >
-            {/* Menschen sind Kreise, Agenten abgerundete Quadrate: Die Form trägt die Unterscheidung. */}
+            {/* Humans are circles, agents rounded squares: the shape carries the distinction. */}
             <span
               aria-hidden
               className="grid size-[30px] shrink-0 place-items-center rounded-full bg-primary font-semibold text-primary-foreground"
@@ -130,7 +130,7 @@ export function UserMenu() {
             <span className="truncate font-normal text-muted-foreground text-xs">@{me.handle}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {/* Die Verwaltung nur für globale Admins; die Route und der Server sperren sie auch (ADR 0008). */}
+          {/* Administration only for global admins; the route and the server block it too (ADR 0008). */}
           {me.isAdmin && (
             <>
               <DropdownMenuItem asChild>
@@ -155,7 +155,7 @@ export function UserMenu() {
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          {/* Mit laufenden Uploads erst nach Rückfrage: Abmelden würde sie abbrechen. */}
+          {/* With uploads running only after confirmation: signing out would cancel them. */}
           <DropdownMenuItem onSelect={() => (uploading ? setConfirming(true) : void logout())}>
             <LogOutIcon aria-hidden />
             {t("userMenu.logout")}
@@ -164,7 +164,7 @@ export function UserMenu() {
       </DropdownMenu>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent
-          // Das Menü ist beim Öffnen schon zu, seinen Eintrag gibt es nicht mehr: Der Fokus kehrt sonst nicht zurück.
+          // The menu is already closed when this opens and its item is gone: focus would not return otherwise.
           onCloseAutoFocus={focusTrigger}
         >
           <DialogHeader>
@@ -211,10 +211,10 @@ export function UserMenu() {
   );
 }
 
-/** So lange darf das Verwerfen der Uploads vor dem Abmelden höchstens dauern. */
+/** The longest that discarding uploads before sign-out may take. */
 const DISCARD_TIMEOUT_MS = 5000;
 
-/** Wartet auf `promise`, aber höchstens `ms`; wie es ausgeht, zählt nicht. */
+/** Waits for `promise`, but at most `ms`; the outcome does not matter. */
 async function settleWithin(promise: Promise<unknown>, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<void>((resolve) => {

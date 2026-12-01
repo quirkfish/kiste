@@ -11,15 +11,15 @@ import {
 } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 
-// Die Gastseite `/s/<token>` (F-76, ADR 0019, #215): Ein Gast ohne Konto (der anonyme Kontext `visitor` mit CSP-Wache aus
-// #197) sieht die geteilte Version, und die Seite fragt nur die Gast-Routen an. Der Link entsteht mit der Session des
-// Admins (`page`), so wie ein Mensch ihn am Asset anlegt.
+// The guest page `/s/<token>` (F-76, ADR 0019): a guest without an account (the anonymous context `visitor` with the
+// CSP guard) sees the shared version, and the page only requests the guest routes. The link is created with the admin's
+// session (`page`), the way a human creates it on the asset.
 
 const INVALID = "This link is not valid (anymore)";
-/** Bis hierher lädt der Text-Viewer eine Datei (`TEXT_LIMIT` in `src/lib/text-source.ts`), den Rest nicht. */
+/** The text viewer loads a file up to here (`TEXT_LIMIT` in `src/lib/text-source.ts`), not the rest. */
 const TEXT_LIMIT = 1024 * 1024;
 
-/** Alle Anfragen und Antworten des Kontexts von `page`, um am Ende zu prüfen, wohin die Seite fragte. */
+/** All requests and responses of `page`'s context, to check at the end where the page asked. */
 function recordTraffic(page: Page) {
   const urls: string[] = [];
   const responses: Response[] = [];
@@ -29,13 +29,13 @@ function recordTraffic(page: Page) {
 }
 
 /**
- * Jede Anfrage blieb beim eigenen Server, und jede an die API ging an die Gast-Routen dieses Links: nie `/auth/me`,
- * `/setup`, `/projects`, `/assets/…` oder `/blobs/…`.
+ * Every request stayed with the own server, and every API request went to this link's guest routes: never `/auth/me`,
+ * `/setup`, `/projects`, `/assets/…` or `/blobs/…`.
  */
 function expectOnlyGuestApi(urls: string[], baseURL: string, token: string) {
   const own = new URL(baseURL).origin;
   const foreign = urls.filter((url) => !/^(data|blob):/.test(url) && new URL(url).origin !== own);
-  expect(foreign, "Anfragen an fremde Ursprünge").toEqual([]);
+  expect(foreign, "requests to foreign origins").toEqual([]);
   const api = urls
     .filter((url) => !/^(data|blob):/.test(url))
     .map((url) => new URL(url).pathname)
@@ -44,7 +44,7 @@ function expectOnlyGuestApi(urls: string[], baseURL: string, token: string) {
   expect(api.filter((path) => !path.startsWith(`/api/v1/shared/${token}`))).toEqual([]);
 }
 
-/** Das Token steht weder im Text der Seite noch im Browser-Speicher, und der Gast hat keine Cookies. */
+/** The token is neither in the page's text nor in browser storage, and the guest has no cookies. */
 async function expectTokenHidden(visitor: Page, token: string) {
   const { text, stored } = await visitor.evaluate(() => ({
     text: document.body.innerText,
@@ -57,7 +57,7 @@ async function expectTokenHidden(visitor: Page, token: string) {
   expect(await visitor.context().cookies()).toEqual([]);
 }
 
-/** Wartet, bis die Thumbnails eines Bilds erzeugt sind (Hintergrund-Job). */
+/** Waits until an image's thumbnails have been generated (background job). */
 async function thumbnailReady(data: ReturnType<typeof seed>, assetId: string) {
   await expect
     .poll(async () =>
@@ -80,7 +80,7 @@ test("guest: an image shows without an account, from the guest routes only, and 
   await data.createProject("Ships");
   const asset = await data.createImage("ships", "Hull");
   await thumbnailReady(data, asset.id);
-  const link = await createGuestLink(page.context(), asset.id, { label: "Kunde" });
+  const link = await createGuestLink(page.context(), asset.id, { label: "Acme" });
   const traffic = recordTraffic(visitor);
 
   await visitor.goto(link.url);
@@ -89,10 +89,10 @@ test("guest: an image shows without an account, from the guest routes only, and 
   await expect(visitor.getByText(/^Valid until /)).toBeVisible();
   await expect(visitor).toHaveTitle("Hull – Kiste");
   await expect(visitor).toHaveURL(link.url);
-  // Kein App-Rahmen, keine Anmeldung, kein Etikett des Links.
+  // No app shell, no sign-in, no label of the link.
   await expect(visitor.locator("#sidebar")).toHaveCount(0);
   await expect(visitor.getByRole("navigation")).toHaveCount(0);
-  await expect(visitor.getByText("Kunde")).toHaveCount(0);
+  await expect(visitor.getByText("Acme")).toHaveCount(0);
 
   const original = visitor.locator(`img[src="/api/v1/shared/${link.token}/files/hull.png"]`);
   await expect(original).toBeVisible();
@@ -110,7 +110,7 @@ test("guest: an image shows without an account, from the guest routes only, and 
   const path = await file.path();
   expect(readFileSync(path).equals(COMFY_PNG)).toBe(true);
 
-  // Die Header aus #213, wie der Browser sie sieht.
+  // The guest response headers as the browser sees them.
   const documentResponse = traffic.responses.find(
     (r) => new URL(r.url()).pathname === `/s/${link.token}`,
   );
@@ -157,18 +157,18 @@ test("guest: text loads its beginning by range, Markdown renders, a binary file 
   await data.createProject("Docs");
   const big = await data.createFile("docs", "Log", {
     path: "log.txt",
-    data: new Blob([`erste Zeile\n${"x".repeat(TEXT_LIMIT)}\n`], { type: "text/plain" }),
+    data: new Blob([`first line\n${"x".repeat(TEXT_LIMIT)}\n`], { type: "text/plain" }),
   });
   const readme = await data.createFile("docs", "Readme", {
     path: "README.md",
-    data: new Blob(["# Willkommen\n\nText mit **Betonung**.\n"], { type: "text/markdown" }),
+    data: new Blob(["# Welcome\n\nText with **emphasis**.\n"], { type: "text/markdown" }),
   });
-  const binary = await data.createFile("docs", "Daten", {
-    path: "daten.txt",
+  const binary = await data.createFile("docs", "Data", {
+    path: "data.txt",
     data: new Blob([new Uint8Array([0x61, 0x00, 0x62, 0x0a])], { type: "text/plain" }),
   });
-  const zip = await data.createFile("docs", "Paket", {
-    path: "paket.zip",
+  const zip = await data.createFile("docs", "Package", {
+    path: "package.zip",
     data: new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3])], {
       type: "application/zip",
     }),
@@ -177,7 +177,7 @@ test("guest: text loads its beginning by range, Markdown renders, a binary file 
 
   const log = await createGuestLink(page.context(), big.id);
   await visitor.goto(log.url);
-  await expect(visitor.getByText("erste Zeile")).toBeVisible();
+  await expect(visitor.getByText("first line")).toBeVisible();
   await expect(visitor.getByText(/Only the first 1 MB of this/)).toBeVisible();
   const ranged = traffic.responses.find(
     (r) => new URL(r.url()).pathname === `/api/v1/shared/${log.token}/files/log.txt`,
@@ -189,12 +189,12 @@ test("guest: text loads its beginning by range, Markdown renders, a binary file 
   const md = await createGuestLink(page.context(), readme.id);
   traffic.urls.length = 0;
   await visitor.goto(md.url);
-  await expect(visitor.getByRole("heading", { name: "Willkommen", level: 1 })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Welcome", level: 1 })).toBeVisible();
   expectOnlyGuestApi(traffic.urls, baseURL, md.token);
 
   for (const [asset, path] of [
-    [binary, "daten.txt"],
-    [zip, "paket.zip"],
+    [binary, "data.txt"],
+    [zip, "package.zip"],
   ] as const) {
     const link = await createGuestLink(page.context(), asset.id);
     traffic.urls.length = 0;
@@ -227,7 +227,7 @@ test("guest: a revoked, an expired and a made-up link show the same error page",
   const revoked = await createGuestLink(page.context(), asset.id);
   const expired = await createGuestLink(page.context(), asset.id);
 
-  /** Die Fehlerseite: ein Titel, ein Hinweis, kein Knopf, kein Link, kein Grund. */
+  /** The error page: a title, a hint, no button, no link, no reason. */
   const errorPage = async () => {
     await expect(visitor.getByRole("heading", { name: INVALID, level: 1 })).toBeVisible();
     await expect(visitor.getByRole("button")).toHaveCount(0);
@@ -235,7 +235,7 @@ test("guest: a revoked, an expired and a made-up link show the same error page",
     return visitor.locator("main").innerText();
   };
 
-  // Die offene Seite zeigt nach dem Widerruf beim Neuladen die Fehlerseite.
+  // After revoking, the open page shows the error page on reload.
   await visitor.goto(revoked.url);
   await expect(visitor.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
   await revokeGuestLink(page.context(), revoked.id);
@@ -248,7 +248,7 @@ test("guest: a revoked, an expired and a made-up link show the same error page",
   await visitor.reload();
   expect(await errorPage()).toBe(afterRevoke);
 
-  await visitor.goto("/s/kein-gueltiges-token");
+  await visitor.goto("/s/not-a-valid-token");
   expect(await errorPage()).toBe(afterRevoke);
   expect(afterRevoke).not.toMatch(/revoked by|expired on|unknown/i);
   expect(await visitor.context().cookies()).toEqual([]);

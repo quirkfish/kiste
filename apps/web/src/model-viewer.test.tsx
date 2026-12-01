@@ -11,8 +11,8 @@ import type { LoadedModel } from "@/lib/load-model";
 import type { KeyControls } from "@/lib/model-view";
 import { type FakeState, fakeServer, hit, version } from "./test-utils";
 
-// Ohne WebGL: Die Szene ist ein Stellvertreter, der zeigt, was die Werkzeugleiste ihr übergibt, und der
-// Werkzeugleiste eine Kamerasteuerung zum Nachzählen gibt. Das Laden ist steuerbar.
+// Without WebGL: the scene is a stand-in that shows what the toolbar passes to it and gives the toolbar
+// camera controls whose calls can be counted. Loading is controllable.
 const fake = vi.hoisted(() => ({
   controls: {
     getAzimuthalAngle: () => 1,
@@ -25,7 +25,7 @@ const fake = vi.hoisted(() => ({
   },
   loadModel: vi.fn(),
   disposeModel: vi.fn(),
-  /** Das `onContext` der Szene: So meldet der Test, dass der Browser den WebGL-Kontext entzieht oder zurückgibt. */
+  /** The scene's `onContext`: how the test reports that the browser takes away or restores the WebGL context. */
   onContext: undefined as ModelSceneProps["onContext"] | undefined,
 }));
 vi.mock("@/components/asset-detail/model-scene", () => ({
@@ -41,7 +41,7 @@ vi.mock("@/components/asset-detail/model-scene", () => ({
   }: ModelSceneProps) => {
     (controls as { current: KeyControls | null }).current = fake.controls;
     fake.onContext = onContext;
-    useEffect(() => onDrawn(), [onDrawn]); // „das erste Bild steht“
+    useEffect(() => onDrawn(), [onDrawn]); // "the first frame is drawn"
     return (
       <div
         data-testid="scene"
@@ -60,12 +60,12 @@ vi.mock("@/lib/load-model", () => ({
 }));
 
 /**
- * Ein geladenes Modell als Stellvertreter; die Szene oben liest nur seine Kennung, die Werkzeugleiste, ob es Knoten gibt,
- * die eine Game-Engine nicht zeichnet (`hidden`, Kollision u. a.).
+ * A loaded model as a stand-in; the scene above reads only its id, the toolbar whether there are nodes a game engine
+ * does not draw (`hidden`, collision etc.).
  */
 const loaded = (id: string, hidden = 0) =>
   ({ id, hidden: { roots: Array.from({ length: hidden }, () => ({})) } }) as unknown as LoadedModel;
-/** Ein Laden, das erst auf Zuruf fertig wird. */
+/** A load that only finishes when told to. */
 function deferred() {
   let resolve: (model: LoadedModel) => void = () => {};
   let reject: (error: Error) => void = () => {};
@@ -88,7 +88,7 @@ afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-const ASSET = hit("space-boys", "Hull", { type: "model" });
+const ASSET = hit("moonbase", "Hull", { type: "model" });
 const BOX_META = {
   auto: {
     model: {
@@ -166,8 +166,8 @@ const button = (name: string) => screen.getByRole("button", { name });
 const pressed = (name: string) => button(name).getAttribute("aria-pressed");
 const stage = () => screen.getByRole("application", { name: "3D view: Hull" });
 
-describe("welches Modell der Viewer lädt", () => {
-  test("ein .glb als Hauptdatei direkt, ohne auf die Renditions zu warten", async () => {
+describe("which model the viewer loads", () => {
+  test("a .glb as the main file directly, without waiting for the renditions", async () => {
     const { calls } = show(glb);
     expect(await screen.findByTestId("scene")).toBeTruthy();
     expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
@@ -182,7 +182,7 @@ describe("welches Modell der Viewer lädt", () => {
     expect(screen.queryByText(/uploaded .glb preview/)).toBeNull();
   });
 
-  test(".blend mit Rendition preview-glb: die Vorschau, mit Hinweis auf die Hauptdatei", async () => {
+  test(".blend with a preview-glb rendition: the preview, with a notice about the main file", async () => {
     show(blend, withPreview);
     expect(await screen.findByTestId("scene")).toBeTruthy();
     expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
@@ -195,12 +195,12 @@ describe("welches Modell der Viewer lädt", () => {
     expect(
       screen.getByText("Showing the uploaded .glb preview; the main file is ship.blend."),
     ).toBeTruthy();
-    // Ältere Versionen haben noch keine Kennzahlen aus der Vorschau (die kommen mit „Renditions neu erzeugen“).
+    // Older versions have no metrics from the preview yet (they come with “Regenerate renditions”).
     expect(screen.queryByText(/triangles/)).toBeNull();
     expect(screen.queryByText("from the preview")).toBeNull();
   });
 
-  test(".blend: Polycount und Maße aus der Vorschau tragen einen Hinweis auf die Quelle, auch auf Deutsch", async () => {
+  test(".blend: polycount and size from the preview carry a note on their source, in German too", async () => {
     const measured = version(ASSET.id, 2, {
       files: blend.files,
       metadata: {
@@ -224,7 +224,7 @@ describe("welches Modell der Viewer lädt", () => {
     );
   });
 
-  test(".blend ohne Vorschau: Dateiinfo mit Download, three.js wird gar nicht erst geladen", async () => {
+  test(".blend without a preview: file info with download, three.js is not even loaded", async () => {
     show(blend, { status: "none", items: [] });
     expect(await screen.findByRole("link", { name: "Download" })).toBeTruthy();
     expect(screen.getByText("No preview for this file type yet.")).toBeTruthy();
@@ -232,18 +232,18 @@ describe("welches Modell der Viewer lädt", () => {
     expect(fake.loadModel).not.toHaveBeenCalled();
   });
 
-  test(".blend: scheitert die Abfrage der Renditions, steht die Fehlermeldung da statt „keine Vorschau“; Erneut versuchen holt sie", async () => {
+  test(".blend: if fetching the renditions fails, the error shows instead of “no preview”; Try again fetches them", async () => {
     const state = { failing: [`GET /assets/${ASSET.id}/versions/2/renditions`] };
     show(blend, withPreview, ModelViewer, state);
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Internal server error");
-    // Ein Fehler ist keine fehlende Vorschau: weder der Hinweis dazu noch ein Download-Rückfall.
+    // An error is not a missing preview: neither its notice nor a download fallback.
     expect(screen.queryByText("No preview for this file type yet.")).toBeNull();
     expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
     expect(fake.loadModel).not.toHaveBeenCalled();
 
-    state.failing.length = 0; // der Server antwortet wieder
+    state.failing.length = 0; // the server answers again
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("scene")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -256,7 +256,7 @@ describe("welches Modell der Viewer lädt", () => {
     );
   });
 
-  test("scheitert das Laden, erscheint statt des Viewers die Dateiinfo", async () => {
+  test("if loading fails, the file info appears instead of the viewer", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     fake.loadModel.mockRejectedValueOnce(
       new Error("THREE.GLTFLoader: No DRACOLoader instance provided."),
@@ -272,8 +272,8 @@ describe("welches Modell der Viewer lädt", () => {
   });
 });
 
-describe("Werkzeugleiste", () => {
-  test("während des Ladens: Hinweis, noch keine Szene; danach die Szene mit den Startwerten", async () => {
+describe("toolbar", () => {
+  test("while loading: a notice, no scene yet; then the scene with the initial values", async () => {
     const load = deferred();
     show(glb);
     expect((await screen.findByRole("status")).textContent).toBe("Loading model …");
@@ -296,7 +296,7 @@ describe("Werkzeugleiste", () => {
     expect(pressed("Neutral")).toBe("false");
   });
 
-  test("Turntable und Drahtgitter schalten um; ein Licht-Preset ist immer gewählt", async () => {
+  test("turntable and wireframe toggle; one lighting preset is always selected", async () => {
     show(glb);
     await screen.findByTestId("scene");
 
@@ -314,7 +314,7 @@ describe("Werkzeugleiste", () => {
       "true",
       "false",
     ]);
-    fireEvent.click(button("Outdoor")); // nochmal: bleibt gewählt
+    fireEvent.click(button("Outdoor")); // again: stays selected
     expect(pressed("Outdoor")).toBe("true");
     fireEvent.click(button("Neutral"));
     expect(scene().dataset.lighting).toBe("neutral");
@@ -325,7 +325,7 @@ describe("Werkzeugleiste", () => {
     expect(screen.getByRole("group", { name: "Lighting" })).toBeTruthy();
   });
 
-  test("„Kollision und Hilfsformen zeigen“ gibt es nur mit solchen Knoten; der Schalter blendet sie ein und aus", async () => {
+  test("“Show collision and helper shapes” exists only with such nodes; the toggle shows and hides them", async () => {
     show(glb);
     await screen.findByTestId("scene");
     expect(screen.queryByRole("button", { name: "Show collision and helper shapes" })).toBeNull();
@@ -348,7 +348,7 @@ describe("Werkzeugleiste", () => {
     expect(button("Kollision und Hilfsformen zeigen")).toBeTruthy();
   });
 
-  test("Kamera zurücksetzen per Knopf und per Taste; Pfeile drehen, andere Tasten bleiben bei der Seite", async () => {
+  test("reset camera by button and by key; arrows rotate, other keys stay with the page", async () => {
     show(glb);
     await screen.findByTestId("scene");
     fireEvent.click(button("Reset camera"));
@@ -357,7 +357,7 @@ describe("Werkzeugleiste", () => {
     expect(stage().getAttribute("aria-keyshortcuts")).toBe(
       "ArrowLeft ArrowRight ArrowUp ArrowDown + - 0",
     );
-    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(false); // verarbeitet: kein Scrollen
+    expect(fireEvent.keyDown(stage(), { key: "ArrowLeft" })).toBe(false); // handled: no scrolling
     expect(fake.controls.setAzimuthalAngle).toHaveBeenCalledWith(1 - Math.PI / 12);
     fireEvent.keyDown(stage(), { key: "+" });
     expect(fake.controls.dollyIn).toHaveBeenCalledOnce();
@@ -368,7 +368,7 @@ describe("Werkzeugleiste", () => {
     expect(fake.controls.reset).toHaveBeenCalledTimes(2);
   });
 
-  test("Polycount und Bounding Box in Metern aus den Metadaten, je nach Sprache formatiert", async () => {
+  test("polycount and bounding box in metres from the metadata, formatted per language", async () => {
     const big = version(ASSET.id, 1, {
       files: glb.files,
       metadata: {
@@ -378,7 +378,7 @@ describe("Werkzeugleiste", () => {
     show(big);
     await screen.findByTestId("scene");
     expect(screen.getByText("12,345 triangles")).toBeTruthy();
-    // Aus dem glTF der Hauptdatei selbst: kein Hinweis auf eine Vorschau.
+    // From the main file's glTF itself: no note about a preview.
     expect(screen.queryByText("from the preview")).toBeNull();
     const size = screen.getByText("2 × 1 × 0.5 m");
     expect(size.getAttribute("title")).toBe("Bounding box");
@@ -388,7 +388,7 @@ describe("Werkzeugleiste", () => {
     expect(screen.getByText("2 × 1 × 0,5 m")).toBeTruthy();
   });
 
-  test("ein einzelnes Dreieck steht im Singular; ohne Metadaten keine Kennzahlen", async () => {
+  test("a single triangle is in the singular; no metrics without metadata", async () => {
     const one = version(ASSET.id, 1, {
       files: glb.files,
       metadata: { auto: { model: { triangles: 1 } } },
@@ -400,10 +400,10 @@ describe("Werkzeugleiste", () => {
   });
 });
 
-describe("WebGL-Kontext", () => {
+describe("WebGL context", () => {
   const notice = () => screen.queryByRole("alert");
 
-  test("entzieht der Browser den Kontext, steht ein Hinweis da; mit seiner Rückkehr verschwindet er", async () => {
+  test("when the browser takes away the context a notice appears; it disappears when the context returns", async () => {
     show(glb);
     const first = await screen.findByTestId("scene");
     expect(notice()).toBeNull();
@@ -414,12 +414,12 @@ describe("WebGL-Kontext", () => {
 
     act(() => fake.onContext?.("restored"));
     expect(notice()).toBeNull();
-    // Dieselbe Szene, dasselbe Modell: Der Browser hat den Kontext zurückgegeben, three.js baut seinen Zustand selbst neu.
+    // Same scene, same model: the browser restored the context, three.js rebuilds its state itself.
     expect(scene()).toBe(first);
     expect(fake.loadModel).toHaveBeenCalledOnce();
   });
 
-  test("kehrt er nicht zurück, baut „Rebuild view“ die Szene neu auf (neuer Kontext), ohne das Modell neu zu laden", async () => {
+  test("if it does not return, “Rebuild view” rebuilds the scene (new context) without reloading the model", async () => {
     show(glb);
     const first = await screen.findByTestId("scene");
     fireEvent.click(button("Wireframe"));
@@ -427,17 +427,17 @@ describe("WebGL-Kontext", () => {
     act(() => fake.onContext?.("lost"));
     fireEvent.click(button("Rebuild view"));
     expect(notice()).toBeNull();
-    // Eine neue Szene (neue Leinwand, neuer Kontext) mit den Einstellungen der Werkzeugleiste.
+    // A new scene (new canvas, new context) with the toolbar's settings.
     expect(scene()).not.toBe(first);
     expect(scene().dataset).toMatchObject({ model: "box", wireframe: "true" });
     expect(fake.loadModel).toHaveBeenCalledOnce();
     expect(fake.disposeModel).not.toHaveBeenCalled();
-    expect(stage().getAttribute("aria-busy")).toBe("false"); // das erste Bild der neuen Szene steht
+    expect(stage().getAttribute("aria-busy")).toBe("false"); // the new scene's first frame is drawn
   });
 });
 
-describe("Freigeben", () => {
-  test("beim Verlassen wird das Modell freigegeben", async () => {
+describe("disposing", () => {
+  test("leaving disposes the model", async () => {
     const model = loaded("box");
     fake.loadModel.mockResolvedValueOnce(model);
     const { unmount } = show(glb);
@@ -447,7 +447,7 @@ describe("Freigeben", () => {
     expect(fake.disposeModel).toHaveBeenCalledExactlyOnceWith(model);
   });
 
-  test("kommt das Modell erst nach dem Verlassen an, wird es sofort freigegeben", async () => {
+  test("a model that arrives only after leaving is disposed at once", async () => {
     const load = deferred();
     const { unmount } = show(glb);
     await screen.findByRole("status");

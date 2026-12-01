@@ -3,23 +3,23 @@ import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { assetTab, expectPhoneFit } from "./helpers.ts";
 
-// Selbstprüfung (#282): Ein Asset mit zwei Versionen, beide mit `metadata.checks`. Die aktuelle zeigt das Panel mit dem
-// Vergleich zur Vorversion, v1 (noch Entwurf) steht in der Versionsliste als „überholt durch v2“.
+// Self-check: an asset with two versions, both with `metadata.checks`. The current one shows the panel with the
+// comparison to the previous version; v1 (still a draft) is listed as “superseded by v2” in the version list.
 
 async function seedChecks(baseURL: string) {
   const data = seed(baseURL);
-  await data.createProject("Prototyp");
+  await data.createProject("Prototype");
   const { client } = data;
   const blob = await client.uploadBlob(new Blob([COMFY_PNG], { type: "image/png" }));
-  const files = [{ path: "geschuetz.png", sha256: blob.sha256, role: "main" as const }];
+  const files = [{ path: "turret.png", sha256: blob.sha256, role: "main" as const }];
   const asset = unwrap(
     await client.api.POST("/assets", {
       body: {
-        project: "prototyp",
-        name: "Geschütz",
+        project: "prototype",
+        name: "Turret",
         version: {
           files,
-          note: "erster Wurf",
+          note: "first draft",
           metadata: {
             checks: [
               { name: "triangles", pass: true, value: 2400 },
@@ -36,10 +36,10 @@ async function seedChecks(baseURL: string) {
       params: { path: { id: asset.id } },
       body: {
         files,
-        note: "Fix-Runde 1",
+        note: "Fix round 1",
         metadata: {
           checks: [
-            { name: "triangles", pass: false, value: 2600, detail: "Budget 2000 überschritten" },
+            { name: "triangles", pass: false, value: 2600, detail: "Over the budget of 2000" },
             { name: "scale", pass: true, value: "1.0 m", rendition: "thumb-256" },
             { name: "uv", pass: true },
           ],
@@ -56,16 +56,16 @@ test("self-check panel with the comparison to the previous version; v1 is supers
 }) => {
   await setupAdmin(page);
   const asset = await seedChecks(baseURL as string);
-  await page.goto(`/p/prototyp/a/${asset.slug}`);
-  await expect(page.getByRole("heading", { name: "Geschütz", level: 1 })).toBeVisible();
+  await page.goto(`/p/prototype/a/${asset.slug}`);
+  await expect(page.getByRole("heading", { name: "Turret", level: 1 })).toBeVisible();
 
   const panel = page.getByRole("region", { name: "Self-check" });
   await expect(panel.getByText("2 of 3 passed")).toBeVisible();
   await expect(
     panel.getByText("Compared with version 1: 1 newly passed · 1 newly failed · 1 new · 1 dropped"),
   ).toBeVisible();
-  await expect(panel.getByText("Budget 2000 überschritten")).toBeVisible();
-  // Der Beleg kommt mit dem Thumbnail, das der Server erzeugt.
+  await expect(panel.getByText("Over the budget of 2000")).toBeVisible();
+  // The evidence arrives with the thumbnail the server generates.
   await expect(panel.getByRole("link", { name: "Evidence: thumb-256" })).toBeVisible({
     timeout: 15_000,
   });
@@ -79,11 +79,11 @@ test("self-check panel with the comparison to the previous version; v1 is supers
   await expect(v1.getByText("Self-check: 2 of 3 passed")).toBeAttached();
   await expect(v2.getByText("Self-check: 2 of 3 passed")).toBeAttached();
 
-  // v1 angezeigt: Kopf mit „überholt“, das Panel ohne Vergleich (keine Vorversion).
+  // v1 shown: header with “superseded”, the panel without a comparison (no previous version).
   await v1.getByRole("link", { name: "Version 1" }).click();
-  // Der Kopf der Detailseite (ein `header` in `main`, darum keine Landmarke „banner“).
+  // The header of the detail page (a `header` inside `main`, hence no “banner” landmark).
   const header = page.locator("header").filter({
-    has: page.getByRole("heading", { name: "Geschütz", level: 1 }),
+    has: page.getByRole("heading", { name: "Turret", level: 1 }),
   });
   await expect(header.getByText("superseded by v2")).toBeVisible();
   await assetTab(page, "Details");
@@ -97,7 +97,7 @@ test.describe("phone", () => {
   test("asset page with self-checks fits the phone", async ({ page, baseURL }) => {
     await setupAdmin(page);
     const asset = await seedChecks(baseURL as string);
-    await page.goto(`/p/prototyp/a/${asset.slug}`);
+    await page.goto(`/p/prototype/a/${asset.slug}`);
     const panel = page.getByRole("region", { name: "Self-check" });
     await expect(panel.getByText("2 of 3 passed")).toBeVisible();
     await expect(panel.getByRole("link", { name: "Evidence: thumb-256" })).toBeVisible({

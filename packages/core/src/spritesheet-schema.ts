@@ -1,5 +1,5 @@
-// Das Zod-Schema eines Sprite-Sheet-Rasters (`metadata.spritesheet`) und die Prüfung beim Speichern; nur für Server und
-// Kern, nicht für die Weboberfläche (siehe `spritesheet.ts`).
+// The Zod schema of a sprite sheet grid (`metadata.spritesheet`) and the check on save; only for server and core, not
+// for the web UI (see `spritesheet.ts`).
 import { z } from "zod";
 import { DomainError } from "./index.ts";
 import {
@@ -10,7 +10,7 @@ import {
 } from "./spritesheet.ts";
 
 const cells = (what: string) => {
-  const message = `${what} muss eine ganze Zahl von 1 bis ${SPRITESHEET_MAX_CELLS} sein`;
+  const message = `${what} must be an integer from 1 to ${SPRITESHEET_MAX_CELLS}`;
   return z
     .number({ error: message })
     .int(message)
@@ -18,42 +18,42 @@ const cells = (what: string) => {
     .max(SPRITESHEET_MAX_CELLS, message);
 };
 
-/** Das Raster eines Sprite-Sheets, wie es in `metadata.spritesheet` steht (Form der API); `isSpriteSheet` prüft dasselbe ohne Zod. */
+/** The grid of a sprite sheet as stored in `metadata.spritesheet` (API shape); `isSpriteSheet` checks the same without Zod. */
 export const SpriteSheetSchema = z
   .object({
-    columns: cells("columns").describe("Spalten des Rasters"),
-    rows: cells("rows").describe("Zeilen des Rasters"),
+    columns: cells("columns").describe("Columns of the grid"),
+    rows: cells("rows").describe("Rows of the grid"),
     frames: z
-      .number({ error: "frames muss eine ganze Zahl ab 1 sein" })
-      .int("frames muss eine ganze Zahl ab 1 sein")
-      .min(1, "frames muss eine ganze Zahl ab 1 sein")
+      .number({ error: "frames must be an integer of at least 1" })
+      .int("frames must be an integer of at least 1")
+      .min(1, "frames must be an integer of at least 1")
       .optional()
       .describe(
-        "Zahl der Frames, höchstens columns·rows; ohne Angabe columns·rows (die letzten Zellen dürfen leer sein)",
+        "Number of frames, at most columns·rows; columns·rows if omitted (the last cells may be empty)",
       ),
     fps: z
-      .number({ error: `fps muss eine Zahl von 1 bis ${SPRITESHEET_MAX_FPS} sein` })
-      .min(1, `fps muss eine Zahl von 1 bis ${SPRITESHEET_MAX_FPS} sein`)
-      .max(SPRITESHEET_MAX_FPS, `fps muss eine Zahl von 1 bis ${SPRITESHEET_MAX_FPS} sein`)
+      .number({ error: `fps must be a number from 1 to ${SPRITESHEET_MAX_FPS}` })
+      .min(1, `fps must be a number from 1 to ${SPRITESHEET_MAX_FPS}`)
+      .max(SPRITESHEET_MAX_FPS, `fps must be a number from 1 to ${SPRITESHEET_MAX_FPS}`)
       .optional()
-      .describe(`Bildrate in Frames je Sekunde; ohne Angabe ${SPRITESHEET_DEFAULT_FPS}`),
+      .describe(`Frame rate in frames per second; ${SPRITESHEET_DEFAULT_FPS} if omitted`),
   })
   .strict()
   .refine((s) => s.frames === undefined || s.frames <= s.columns * s.rows, {
-    message: "frames darf höchstens columns·rows sein",
+    message: "frames may be at most columns·rows",
     path: ["frames"],
   });
 type Issue = { code: string; path: PropertyKey[]; message: string; keys?: string[] };
 
-/** Die Meldung zu den Fehlern von `SpriteSheetSchema`, für Menschen und Agenten. */
+/** The message for errors of `SpriteSheetSchema`, for humans and agents. */
 export function spriteSheetMessage(issues: readonly Issue[]): string {
   const parts = issues.map(({ code, message, keys }) =>
-    code === "unrecognized_keys" ? `kennt ${keys?.join(", ")} nicht` : message,
+    code === "unrecognized_keys" ? `does not know ${keys?.join(", ")}` : message,
   );
-  return `Ungültiges metadata.spritesheet: ${parts.join("; ")}`;
+  return `Invalid metadata.spritesheet: ${parts.join("; ")}`;
 }
 
-/** Prüft ein Raster (z. B. aus einer Anfrage); `invalid` mit einer Meldung, was nicht stimmt. */
+/** Checks a grid (e.g. from a request); `invalid` with a message saying what is wrong. */
 export function parseSpriteSheet(value: unknown): SpriteSheet {
   const result = SpriteSheetSchema.safeParse(value);
   if (result.success) return result.data;
@@ -61,8 +61,8 @@ export function parseSpriteSheet(value: unknown): SpriteSheet {
 }
 
 /**
- * Prüft die Nutzer-Metadaten einer Version beim Speichern: Steht `spritesheet` darin, muss es ein gültiges Raster sein
- * (sonst `invalid`). Alles andere bleibt frei.
+ * Checks a version's user metadata on save: if it contains `spritesheet`, it must be a valid grid (otherwise
+ * `invalid`). Everything else is free.
  */
 export function checkMetadata(metadata: Record<string, unknown> | undefined) {
   if (metadata && metadata.spritesheet !== undefined) parseSpriteSheet(metadata.spritesheet);

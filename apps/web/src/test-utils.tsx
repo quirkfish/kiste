@@ -1,4 +1,4 @@
-// Gemeinsame Helfer der Oberflächen-Tests: Fake-Server für fetch und Rendern der App ab einer Adresse.
+// Shared helpers for the UI tests: a fake server for fetch and rendering the app at a given address.
 import "./i18n";
 import { createHash, type Hash } from "node:crypto";
 import type {
@@ -61,139 +61,139 @@ export { statusChange } from "./test-status";
 export { agent, apiToken, secretOf } from "./test-tokens";
 export { consumer, usageRow } from "./test-usage";
 
-export const ME = { id: "u1", handle: "rainer", name: "Rainer", kind: "human", isAdmin: true };
-export const PASSWORD = "richtiges-passwort";
+export const ME = { id: "u1", handle: "robin", name: "Robin", kind: "human", isAdmin: true };
+export const PASSWORD = "correct-password";
 
 export type FakeState = {
   loggedIn: boolean;
   setupRequired?: boolean;
   /**
-   * Projekte; `role` ist die Rolle der Person darin (Vorgabe `editor`, globale Admins bekommen wie beim Server
-   * `project_admin`). Die Rolle liest der Fake bei jeder Anfrage neu: Ändert ein Test sie hier, ist das ein Rollenwechsel
-   * durch einen Admin, den der Server ab der nächsten Anfrage kennt.
+   * Projects; `role` is the person's role in each (default `editor`; global admins get `project_admin`, as on the
+   * server). The fake reads the role anew on every request: if a test changes it here, that is a role change by an
+   * admin, which the server knows from the next request on.
    */
   projects?: Project[];
-  /** Assets für `GET /search`, neueste zuerst; der Fake filtert und blättert wie der Server, nur einfacher. */
+  /** Assets for `GET /search`, newest first; the fake filters and pages like the server, only simpler. */
   assets?: SearchHit[];
   /**
-   * Versionen je Asset-ID, älteste zuerst (`GET /assets/{id}/versions`). Bei einem Kandidaten-Set (ein Asset mit
-   * `kind: "candidate_set"` in `assets`) sind es seine Kandidaten (`candidate()`); die Routen der Sets lesen sie hier.
+   * Versions per asset ID, oldest first (`GET /assets/{id}/versions`). For a candidate set (an asset with
+   * `kind: "candidate_set"` in `assets`) these are its candidates (`candidate()`); the set routes read them here.
    */
   versions?: Record<string, Version[]>;
-  /** Renditions je `<Asset-ID>/<Versionsnummer>`; ohne Eintrag antwortet der Fake mit `none` und keiner Rendition. */
+  /** Renditions per `<asset ID>/<version number>`; without an entry the fake answers `none` with no rendition. */
   renditions?: Record<string, RenditionList>;
   /**
-   * Läufe je Asset-ID (`GET /assets/{id}/runs`, ADR 0021), in der Reihenfolge des Servers; ohne Eintrag keine. Der Fake
-   * liest sie bei jeder Anfrage neu, ohne Kopie: Ändert ein Test sie, ist das ab der nächsten Anfrage der Stand.
+   * Runs per asset ID (`GET /assets/{id}/runs`, ADR 0021), in the server's order; none without an entry. The fake
+   * reads them on every request, without a copy: if a test changes them, that is the state from the next request on.
    */
   runs?: Record<string, AssetRun[]>;
-  /** Kommentare aller Assets, älteste zuerst (`GET /assets/{id}/comments` und die Änderungen daran, wie der Server). */
+  /** Comments of all assets, oldest first (`GET /assets/{id}/comments` and changes to them, like the server). */
   comments?: Comment[];
-  /** Statuswechsel aller Assets, älteste zuerst (`GET /assets/{id}/status-history`; der Fake führt sie bei Änderungen fort). */
+  /** Status changes of all assets, oldest first (`GET /assets/{id}/status-history`; the fake appends on changes). */
   statusChanges?: StatusChange[];
   /**
-   * Statuswechsel, die jemand anderes unmittelbar vor der nächsten Statusänderung an einer Version vornimmt (Schlüssel
-   * `<Asset-ID>/<Versionsnummer>`), je einmal: Die Ansicht des Tests ist dann veraltet wie ein zweiter offener Browser.
+   * Status changes someone else makes to a version right before the next status change (key
+   * `<asset ID>/<version number>`), once each: the test's view is then stale, like a second open browser.
    */
   decidedElsewhere?: Record<string, ElsewhereChange>;
   /**
-   * `GET /inbox` und `GET /inbox/counts` (die Listen des Starts): die Einträge je Liste, neueste Änderung zuerst. Der
-   * Fake liest sie bei
-   * jeder Anfrage neu, ein Test kann sie also ändern, als hätte ein Agent etwas geliefert (siehe `inboxApi`).
+   * `GET /inbox` and `GET /inbox/counts` (the lists of the start page): the entries per list, latest change first. The
+   * fake reads them on every request, so a test can change them as if an agent had delivered something (see
+   * `inboxApi`).
    */
   inbox?: InboxState;
   /**
-   * Die Besetzung je Projekt-Slug (`GET /projects/{project}/cast`, ADR 0025): die Einträge in der Reihenfolge des Servers und
-   * der letzte Abgleich. Ohne Eintrag ist sie leer und ohne Abgleich. Der Fake liest sie bei jeder Anfrage neu.
+   * The cast per project slug (`GET /projects/{project}/cast`, ADR 0025): the entries in the server's order and the
+   * last sync. Without an entry it is empty and never synced. The fake reads it on every request.
    */
   cast?: Record<string, FakeCast>;
-  /** Benutzer für `GET /users` (@-Vervollständigung, die Agenten der Seitenleiste mit `lastActiveAt`). */
+  /** Users for `GET /users` (@-completion, the sidebar's agents with `lastActiveAt`). */
   users?: (UserRef & { lastActiveAt?: string | null })[];
   /**
-   * Mitglieder je Projekt-Slug (`/projects/{project}/members…`, ab Projekt-Admin). Hinzufügen lassen sich nur Benutzer aus
-   * `users`. Der Fake liest sie bei jeder Anfrage neu und ersetzt sie bei Änderungen (ein Test kann sie also ändern, als
-   * hätte ein anderer Admin etwas getan). Ändert eine Anfrage die eigene Zeile, folgt die Rolle in `projects` (Entfernen
-   * nimmt das Projekt heraus).
+   * Members per project slug (`/projects/{project}/members…`, project admin and up). Only users from `users` can be
+   * added. The fake reads them on every request and replaces them on changes (so a test can change them as if another
+   * admin had done something). If a request changes the person's own row, the role in `projects` follows (removal
+   * takes the project out).
    */
   members?: Record<string, Member[]>;
   /**
-   * Zeilen „im Spiel“ je Asset-ID (`GET /assets/{id}/usage`, ADR 0026), offene zuerst. Der Fake liest und ändert sie direkt:
-   * Abmelden eines Verbrauchers schließt seine offenen Zeilen.
+   * "In game" rows per asset ID (`GET /assets/{id}/usage`, ADR 0026), open ones first. The fake reads and changes them
+   * directly: unregistering a consumer closes its open rows.
    */
   usage?: Record<string, UsageRow[]>;
-  /** Verbraucher je Projekt-Slug (`/projects/{project}/consumers…`, ADR 0026), nach Name; der Fake liest und ändert sie direkt. */
+  /** Consumers per project slug (`/projects/{project}/consumers…`, ADR 0026), by name; the fake reads and changes them directly. */
   consumers?: Record<string, Consumer[]>;
-  /** Einträge des Audit-Logs für `GET /audit` (nur für Admins, wie beim Server), neueste zuerst; der Fake liest sie je Anfrage neu. */
+  /** Audit log entries for `GET /audit` (admins only, like the server), newest first; the fake reads them per request. */
   audit?: AuditEvent[];
-  /** Agenten für `GET /agents` (nur für Admins, wie beim Server). */
+  /** Agents for `GET /agents` (admins only, like the server). */
   agents?: Agent[];
   /**
-   * Konto-Links (Einladung, Passwort-Reset) je Klartext-Token für `POST /account-links/lookup|redeem` (öffentlich). Der
-   * Fake liest und ändert sie direkt (das Einlösen setzt `state: "used"`), ein Test legt sie also je Test neu an. Das
-   * Einlösen meldet den Fake als das neue bzw. zurückgesetzte Konto an (`loggedIn`, `me`).
+   * Account links (invitation, password reset) per plaintext token for `POST /account-links/lookup|redeem` (public).
+   * The fake reads and changes them directly (redeeming sets `state: "used"`), so each test creates its own. Redeeming
+   * signs the fake in as the new or reset account (`loggedIn`, `me`).
    */
   links?: Record<string, FakeLink>;
   /**
-   * Konten der Menschen für `/accounts…` (nur für Admins, wie beim Server), ohne Angabe nur die angemeldete Person. Der
-   * Fake liest und ändert sie direkt (ein Test kann also prüfen, was geändert wurde, oder etwas ändern, als hätte es ein
-   * anderer Admin getan). Ändert eine Anfrage das eigene Konto (`PATCH /auth/me`, eigenes Admin-Recht), folgt `me`.
+   * Human accounts for `/accounts…` (admins only, like the server); if not given, only the signed-in person. The fake
+   * reads and changes them directly (so a test can check what was changed, or change something as if another admin had
+   * done it). If a request changes the person's own account (`PATCH /auth/me`, own admin right), `me` follows.
    */
   accounts?: FakeAccount[];
   /**
-   * Einladungen für `/invitations…` (nur für Admins), neueste zuerst. Der Fake liest und ändert sie direkt: Ausstellen
-   * stellt eine vorn an, Widerrufen und Einlösen ändern den Status.
+   * Invitations for `/invitations…` (admins only), newest first. The fake reads and changes them directly: issuing
+   * prepends one, revoking and redeeming change the status.
    */
   invitations?: Invitation[];
   /**
-   * Gast-Links je Asset-ID (`/share-links…`, `GET /assets/{id}/share-links`, ab Bearbeiter), neueste zuerst. Der Fake liest
-   * und ändert sie direkt: Anlegen stellt einen vorn an, Widerrufen setzt `state: "revoked"`.
+   * Guest links per asset ID (`/share-links…`, `GET /assets/{id}/share-links`, editor and up), newest first. The fake
+   * reads and changes them directly: creating prepends one, revoking sets `state: "revoked"`.
    */
   guestLinks?: Record<string, ShareLink[]>;
-  /** `KISTE_PUBLIC_URL` des Fakes, Anfang der ausgestellten Konto- und Gast-Links; Vorgabe `https://kiste.example`. */
+  /** The fake's `KISTE_PUBLIC_URL`, the start of issued account and guest links; default `https://kiste.example`. */
   publicUrl?: string;
   /**
-   * Gast-Links je Klartext-Token für die öffentlichen Routen `GET /shared/{token}…` (ohne Anmeldung). Der Fake liest sie
-   * bei jeder Anfrage neu, ohne Kopie: Entfernt ein Test einen Eintrag, ist der Link ab der nächsten Anfrage widerrufen.
+   * Guest links per plaintext token for the public routes `GET /shared/{token}…` (no sign-in). The fake reads them on
+   * every request, without a copy: if a test removes an entry, the link is revoked from the next request on.
    */
   shared?: Record<string, FakeShared>;
-  /** Eigene API-Tokens der angemeldeten Person (`GET /tokens`), neueste zuerst. */
+  /** The signed-in person's own API tokens (`GET /tokens`), newest first. */
   tokens?: ApiToken[];
-  /** API-Tokens je Agenten-ID (`GET /agents/{id}/tokens`), neueste zuerst. */
+  /** API tokens per agent ID (`GET /agents/{id}/tokens`), newest first. */
   agentTokens?: Record<string, ApiToken[]>;
   /**
-   * Abweichungen des angemeldeten Benutzers von `ME`, z. B. `{ isAdmin: false }`. Der Fake liest sie bei jeder Anfrage
-   * neu: Ändert ein Test `isAdmin`, ist die Person ab der nächsten Anfrage herabgestuft.
+   * Deviations of the signed-in user from `ME`, e.g. `{ isAdmin: false }`. The fake reads them on every request: if a
+   * test changes `isAdmin`, the person is demoted from the next request on.
    */
   me?: Partial<typeof ME>;
-  /** Routen (`POST /assets/a1/archive`), die mit 403 und diesem Code antworten; der Fake liest sie bei jeder Anfrage neu. */
+  /** Routes (`POST /assets/a1/archive`) that answer 403 with this code; the fake reads them on every request. */
   denied?: Record<string, string>;
-  /** Routen (`POST /accounts/u-anna/disable`), die mit 409 und diesem Code antworten; der Fake liest sie bei jeder Anfrage neu. */
+  /** Routes (`POST /accounts/u-anna/disable`) that answer 409 with this code; the fake reads them on every request. */
   conflicts?: Record<string, string>;
-  /** Routen (`GET /projects`), die mit 500 antworten, solange sie in der Liste stehen. */
+  /** Routes (`GET /projects`) that answer 500 while they are in the list. */
   failing?: string[];
-  /** Routen, bei denen der Server nicht erreichbar ist (`fetch` wirft einen `TypeError`), solange sie in der Liste stehen. */
+  /** Routes where the server is unreachable (`fetch` throws a `TypeError`) while they are in the list. */
   offline?: string[];
-  /** Admin-Token der Einrichtung: `POST /setup` mit einem anderen antwortet mit 401. Ohne Angabe gilt jedes. */
+  /** Admin token of the setup: `POST /setup` with a different one answers 401. If not given, any token works. */
   adminToken?: string;
-  /** `GET /projects` antwortet erst, wenn dieses Promise erfüllt ist (für den Ladezustand). */
+  /** `GET /projects` only answers once this promise is fulfilled (for the loading state). */
   projectsBlocked?: Promise<void>;
-  /** Routen (`GET /inbox`), die erst antworten, wenn ihr Promise erfüllt ist; der Fake liest sie bei jeder Anfrage neu. */
+  /** Routes (`GET /inbox`) that only answer once their promise is fulfilled; the fake reads them on every request. */
   blocked?: Record<string, Promise<void>>;
-  /** Das Anlegen von Tokens (`POST /tokens`, `POST /agents/{id}/tokens`) antwortet erst, wenn dieses Promise erfüllt ist (für die laufende Anfrage). */
+  /** Creating tokens (`POST /tokens`, `POST /agents/{id}/tokens`) only answers once this promise is fulfilled (for the pending request). */
   tokensBlocked?: Promise<void>;
-  /** Uploads (`PUT /blobs`, `PATCH /uploads/…`) warten auf dieses Promise; ein Abbruch beendet das Warten. */
+  /** Uploads (`PUT /blobs`, `PATCH /uploads/…`) wait for this promise; an abort ends the wait. */
   uploadsBlocked?: Promise<void>;
   /**
-   * Favorit, Wahl, Ziel (Asset-ID in `assets`) und Entscheidung je Set (ID), wie `GET /candidate-sets/{id}` sie liefert
-   * (ADR 0020); ohne Eintrag hat das Set nichts davon. `PUT /candidate-sets/{id}/decision` ändert sie.
+   * Favorite, pick, target (asset ID in `assets`) and decision per set (ID), as `GET /candidate-sets/{id}` returns them
+   * (ADR 0020); without an entry the set has none of these. `PUT /candidate-sets/{id}/decision` changes them.
    */
   choices?: Record<string, Partial<FakeChoices>>;
-  /** Die direkten Vorgänger je Set (ID), die `derivedFrom` des Sets nennt: die Herkunftskette zwischen Läufen. */
+  /** The direct predecessors per set (ID) that the set's `derivedFrom` names: the provenance chain between runs. */
   derivedFrom?: Record<string, Origin[]>;
   /**
-   * Greift in einzelne Anfragen ein (der Fake liest es bei jeder Anfrage neu): `fail` antwortet mit 500, ohne etwas zu tun,
-   * `offline` wirft einen Netzfehler, ohne etwas zu tun, `lost` führt die Anfrage aus und wirft dann: Die Antwort ging
-   * verloren. `nth` zählt die Anfragen dieser Route ab 1.
+   * Intercepts single requests (the fake reads it on every request): `fail` answers 500 without doing anything,
+   * `offline` throws a network error without doing anything, `lost` executes the request and then throws: the response
+   * was lost. `nth` counts the requests of this route from 1.
    */
   intercept?: (call: {
     route: string;
@@ -206,7 +206,7 @@ export type Call = {
   body?: Record<string, unknown>;
   headers: Headers;
   query: URLSearchParams;
-  /** Die Anfrage darf die Seite überleben (`fetch` mit `keepalive`, beim Verlassen der Seite). */
+  /** The request may outlive the page (`fetch` with `keepalive`, when leaving the page). */
   keepalive: boolean;
 };
 
@@ -222,13 +222,13 @@ export function project(slug: string, fields: Partial<Project> = {}): Project {
     archivedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
-    // Bearbeiter: volle Inhaltsrechte; Moderation und Verwaltung brauchen `project_admin` ausdrücklich.
+    // Editor: full content rights; moderation and administration need `project_admin` explicitly.
     role: "editor",
     ...fields,
   };
 }
 
-/** Asset-Treffer mit Standardwerten; `id` und `slug` folgen aus Projekt und Name. */
+/** Asset hit with defaults; `id` and `slug` follow from project and name. */
 export function hit(projectSlug: string, name: string, fields: Partial<SearchHit> = {}): SearchHit {
   const slug = name.toLowerCase().replace(/\W+/g, "-");
   return {
@@ -263,7 +263,7 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
   };
 }
 
-/** Version mit Standardwerten: eine Hauptdatei `hull.png`; `id` folgt aus Asset und Nummer. */
+/** Version with defaults: one main file `hull.png`; `id` follows from asset and number. */
 export function version(assetId: string, number: number, fields: Partial<Version> = {}): Version {
   return {
     id: `${assetId}-v${number}`,
@@ -286,13 +286,13 @@ export function version(assetId: string, number: number, fields: Partial<Version
 const error = (status: number, code: string) =>
   Response.json({ error: { code, message: code } }, { status });
 
-/** Die Rolle der Person im Projekt, wie der Server sie liefert: globale Admins sind überall Projekt-Admin. */
+/** The person's role in the project, as the server returns it: global admins are project admin everywhere. */
 const roleIn = (p: Project, me: { isAdmin: boolean }): ProjectRole =>
   me.isAdmin ? "project_admin" : p.role;
 
 /**
- * Projekt-Endpunkte wie der echte Server: nach Name sortiert, Slug eindeutig, 404/409 im API-Format, `role` aus Sicht
- * der angemeldeten Person.
+ * Project endpoints like the real server: sorted by name, unique slug, 404/409 in the API format, `role` from the
+ * signed-in person's point of view.
  */
 function projectsApi(
   projects: Project[],
@@ -339,8 +339,8 @@ function projectsApi(
 }
 
 /**
- * Asset-Endpunkte wie der echte Server: Asset per Adresse, Ändern, Archivieren, Verschieben, Tags, Versionen
- * (alle und einzeln) und „als aktuell markieren“ (mit dem Thumbnail der Version in der Liste).
+ * Asset endpoints like the real server: asset by address, update, archive, move, tags, versions (all and single) and
+ * "make current" (with the version's thumbnail in the list).
  */
 function assetsApi(
   state: Pick<FakeState, "versions" | "renditions" | "runs">,
@@ -371,7 +371,7 @@ function assetsApi(
     asset.archivedAt = rest === "archive" ? NOW : null;
     return Response.json(asset);
   }
-  // Papierkorb und Löschvorschlag (ADR 0024).
+  // Trash and deletion suggestion (ADR 0024).
   if (call === "POST trash" || call === "POST restore") {
     const trashed = rest === "trash";
     Object.assign(asset, {
@@ -388,7 +388,7 @@ function assetsApi(
   if (call === "POST move") {
     const target = projects.find((p) => p.slug === body?.project || p.id === body?.project);
     if (!target) return error(404, "not_found");
-    // Wie der Server: Ist der Slug im Zielprojekt vergeben, bekommt das Asset einen freien.
+    // Like the server: if the slug is taken in the target project, the asset gets a free one.
     let slug = asset.slug;
     for (
       let i = 2;
@@ -415,7 +415,7 @@ function assetsApi(
   if (!found) return error(404, "not_found");
   if (method === "GET" && !number[2]) return Response.json(found);
   if (method === "PATCH" && !number[2]) {
-    // Wie der Server: `spritesheet` und `model` setzen (bzw. entfernen mit `null`) nur `metadata.spritesheet` bzw.
+    // Like the server: `spritesheet` and `model` only set (or remove, with `null`) `metadata.spritesheet` and
     // `metadata.model`.
     const { spritesheet, model, ...patch } = body ?? {};
     Object.assign(found, patch);
@@ -439,13 +439,13 @@ function assetsApi(
   return undefined;
 }
 
-/** Rang des Status bei „Freigegebene zuerst“: Sets zählen wie Entwürfe, verworfene stehen am Ende (wie der Server). */
+/** Status rank for "approved first": sets count as drafts, rejected ones come last (like the server). */
 const STATUS_RANK: Record<string, number> = { approved: 0, review: 1, draft: 2, rejected: 3 };
 
 /**
- * `GET /search` und `GET /tags`: Filter wie beim Server, der Suchbegriff trifft Name, Beschreibung und Tags (jedes Wort,
- * mit `match=any` genügt eines; dann stehen Treffer mit mehr Wörtern zuerst); Sortierung nach Name, letzter Aktivität
- * und „Freigegebene zuerst“, sonst in der Reihenfolge von `assets`.
+ * `GET /search` and `GET /tags`: filters like the server; the search term matches name, description and tags (every
+ * word; with `match=any` one is enough, and hits with more words come first); sorting by name, latest activity and
+ * "approved first", otherwise in the order of `assets`.
  */
 function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   const param = (name: string) => query.get(name) ?? undefined;
@@ -471,10 +471,10 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   const matching = assets.filter(
     (a) =>
       (!project || a.projectSlug === project || a.projectId === project) &&
-      // Wie der Server: Ohne `kind` nur Assets, mit `candidate_set` nur Sets, mit `any` beide.
+      // Like the server: without `kind` only assets, with `candidate_set` only sets, with `any` both.
       (kind === "any" || a.kind === kind) &&
       (!param("type") || a.type === param("type")) &&
-      // Wie der Server: Bei Sets ohne Wirkung (ADR 0006), bei `kind=any` schließt der Status die Sets aus.
+      // Like the server: no effect on sets (ADR 0006); with `kind=any` the status excludes the sets.
       (!param("status") ||
         (a.kind === "candidate_set" ? kind === "candidate_set" : a.status === param("status"))) &&
       (!tag || a.tags.some((t) => t === tag || t.startsWith(`${tag}/`))) &&
@@ -487,12 +487,12 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
     STATUS_RANK[a.kind === "asset" ? (a.status ?? "draft") : "draft"] ?? 2;
   if (param("sort") === "name") matching.sort((a, b) => a.name.localeCompare(b.name));
   if (param("sort") === "updated") matching.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  // Mehr getroffene Wörter zuerst, bei „Freigegebene zuerst“ nach dem Rang des Status (stabil: sonst die Reihenfolge der Liste).
+  // More matched words first; with "approved first" by status rank (stable: otherwise the list's order).
   if (param("sort") === "relevance") matching.sort((a, b) => wordsOf(b) - wordsOf(a));
   if (param("sort") === "approved") {
     matching.sort((a, b) => rank(a) - rank(b) || wordsOf(b) - wordsOf(a));
   }
-  // Der Cursor ist hier die Anzahl der schon gelieferten Treffer.
+  // The cursor here is the number of hits already delivered.
   const start = Number(param("cursor") ?? 0);
   const limit = Number(param("limit") ?? 50);
   return Response.json({
@@ -501,13 +501,13 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
   });
 }
 
-/** Dateien des Fake-Servers: fertige Blobs und angefangene tus-Uploads. */
+/** The fake server's files: finished blobs and started tus uploads. */
 type FakeStorage = {
   blobs: Map<string, { size: number; mime: string }>;
   tus: Map<string, { length: number; offset: number; mime: string; hash: Hash }>;
 };
 
-/** Wartet auf `gate`; bricht der Aufrufer ab (`signal`), endet das Warten wie bei `fetch` mit einem Abbruchfehler. */
+/** Waits for `gate`; if the caller aborts (`signal`), the wait ends with an abort error, like `fetch`. */
 function waitFor(gate: Promise<void> | undefined, signal: AbortSignal) {
   if (!gate) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
@@ -519,8 +519,8 @@ function waitFor(gate: Promise<void> | undefined, signal: AbortSignal) {
 }
 
 /**
- * Upload-Endpunkte wie der echte Server: `PUT /blobs`, tus unter `/uploads` (Ids `u1`, `u2`, …) und das
- * Anlegen von Assets und Versionen aus hochgeladenen Blobs. Neue Assets erscheinen in Suche und Versionsliste.
+ * Upload endpoints like the real server: `PUT /blobs`, tus under `/uploads` (IDs `u1`, `u2`, …) and creating assets
+ * and versions from uploaded blobs. New assets show up in search and version list.
  */
 async function uploadsApi(
   storage: FakeStorage,
@@ -590,7 +590,7 @@ async function uploadsApi(
   }
 
   type FileInput = { path: string; sha256: string; role: "main" | "extra" };
-  /** Neue Version aus Blobs; wie der Server: unbekannter Blob heißt 422, die neue Version wird die aktuelle. */
+  /** New version from blobs; like the server: an unknown blob means 422, the new version becomes the current one. */
   function addVersion(asset: SearchHit, input: { files: FileInput[]; note?: string }) {
     if (input.files.some((f) => !storage.blobs.has(f.sha256))) return error(422, "invalid");
     const files = input.files.map((f) => ({
@@ -623,7 +623,7 @@ async function uploadsApi(
     const target = data.projects.find((p) => p.slug === body?.project || p.id === body?.project);
     if (!target) return error(404, "not_found");
     const name = String(body?.name);
-    // Wie der Server: Der Slug folgt dem Namen und bekommt bei Bedarf ein Zahlenende.
+    // Like the server: the slug follows the name and gets a number suffix if needed.
     const base = name.toLowerCase().replace(/\W+/g, "-");
     let slug = base;
     for (let i = 2; data.assets.some((a) => a.projectId === target.id && a.slug === slug); i++) {
@@ -657,10 +657,10 @@ async function uploadsApi(
   return undefined;
 }
 
-/** Fake-Server für fetch: antwortet je nach Route und protokolliert die Requests. */
+/** Fake server for fetch: answers by route and records the requests. */
 export function fakeServer(state: FakeState) {
   const calls: Call[] = [];
-  // Kopie, damit Änderungen des Fake-Servers die Fixtures der Tests nicht verändern.
+  // A copy, so that changes by the fake server do not alter the tests' fixtures.
   const projects = structuredClone(state.projects ?? []);
   const assets = structuredClone(state.assets ?? []);
   const detail = structuredClone({ versions: state.versions ?? {}, renditions: state.renditions });
@@ -679,7 +679,7 @@ export function fakeServer(state: FakeState) {
     me: { handle: me.handle, isAdmin: me.isAdmin },
     created: { count: 0 },
   };
-  /** Die eigene Rolle ändert sich durch eine Mitglieder-Anfrage; `null`: Das Projekt ist für die Person weg. */
+  /** A members request changes the person's own role; `null`: the project is gone for the person. */
   const setOwnRole = (projectId: string, role: ProjectRole | null) => {
     if (role === null) {
       const at = projects.findIndex((p) => p.id === projectId);
@@ -697,13 +697,13 @@ export function fakeServer(state: FakeState) {
   };
   const nths = new Map<string, number>();
   const guestLinkCount = { count: 0 };
-  // Ohne Kopie: Ein Test kann prüfen, was angelegt oder widerrufen wurde, oder einen Link verschwinden lassen.
+  // No copy: a test can check what was created or revoked, or make a link disappear.
   const guestLinksOf = () => {
     state.guestLinks ??= {};
     return state.guestLinks;
   };
   const accounts = {
-    // Ohne Kopie: Ein Test kann einen Link ungültig machen, als hätte ihn jemand anderes eingelöst.
+    // No copy: a test can invalidate a link as if someone else had redeemed it.
     get links() {
       state.links ??= {};
       return state.links;
@@ -740,16 +740,16 @@ export function fakeServer(state: FakeState) {
 
   vi.stubGlobal(
     "fetch",
-    // Der Client ruft `fetch(Adresse, Optionen)`, openapi-fetch `fetch(Request)`.
+    // The client calls `fetch(url, options)`, openapi-fetch calls `fetch(Request)`.
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      // Relative Adressen (der Text-Viewer lädt Dateien per `fetch("/api/v1/…")`) wie der Browser zum eigenen Ursprung.
+      // Relative addresses (the text viewer loads files via `fetch("/api/v1/…")`) resolve to the own origin, like the browser.
       const request = new Request(
         typeof input === "string" ? new URL(input, window.location.origin) : input,
         init,
       );
       const url = new URL(request.url);
       const route = `${request.method} ${url.pathname.replace("/api/v1", "")}`;
-      // Nur JSON lesen; Dateiinhalte (Uploads) gehören den Upload-Endpunkten.
+      // Only read JSON; file contents (uploads) belong to the upload endpoints.
       const json = request.headers.get("content-type")?.includes("json");
       const text = json ? await request.clone().text() : "";
       const body = text ? JSON.parse(text) : undefined;
@@ -762,7 +762,7 @@ export function fakeServer(state: FakeState) {
       });
       const nth = (nths.get(route) ?? 0) + 1;
       nths.set(route, nth);
-      // Wie der Server je Request: aktuelle Admin-Rechte und Rollen aus dem Zustand des Tests.
+      // Like the server per request: current admin rights and roles from the test's state.
       Object.assign(me, ME, state.me);
       tokenData.me.isAdmin = me.isAdmin;
       for (const p of projects) {
@@ -783,7 +783,7 @@ export function fakeServer(state: FakeState) {
       if (denied) return error(403, denied);
       const conflict = state.conflicts?.[route];
       if (conflict) return error(409, conflict);
-      // Öffentlich wie beim Server (Gast-Links): ohne Anmeldung.
+      // Public like on the server (guest links): no sign-in.
       const guest = guestApi(state.shared ?? {}, route, request);
       if (guest) return guest;
       switch (route) {
@@ -806,7 +806,7 @@ export function fakeServer(state: FakeState) {
                 user: { ...me, kind: "human" },
                 isAdmin: me.isAdmin,
                 scopes: ["read", "write", "comment"],
-                // Wie der Server: Ein Admin erreicht alle Projekte als Projekt-Admin, sonst gilt die Rolle je Projekt.
+                // Like the server: an admin reaches all projects as project admin, otherwise the per-project role applies.
                 allProjects: me.isAdmin,
                 projects: [...projects]
                   .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
@@ -823,13 +823,13 @@ export function fakeServer(state: FakeState) {
           return new Response(null, { status: 204 });
         case "POST /auth/password":
           return state.loggedIn ? new Response(null, { status: 204 }) : error(401, "unauthorized");
-        // Öffentlich wie beim Server: vor dem `default`, der eine Anmeldung verlangt.
+        // Public like on the server: before the `default`, which requires a sign-in.
         case "POST /account-links/lookup":
         case "POST /account-links/redeem":
           return accountsApi(accounts, route, body) ?? error(404, "not_found");
         default: {
           if (!state.loggedIn) return error(401, "unauthorized");
-          // Die Besetzungen bleiben stehen: „Alles gesehen“ ändert sie (`castApi`).
+          // The casts persist: "Seen all" changes them (`castApi`).
           state.cast ??= {};
           const castStore = state.cast;
           const response =
@@ -929,7 +929,7 @@ export function fakeServer(state: FakeState) {
             ) ??
             searchApi(assets, route, url.searchParams) ??
             error(404, "not_found");
-          // Die Anfrage ist ausgeführt, aber die Antwort kommt nie an.
+          // The request was executed, but the response never arrives.
           if (intercepted === "lost") throw new TypeError("Failed to fetch");
           return response;
         }
@@ -939,7 +939,7 @@ export function fakeServer(state: FakeState) {
   return calls;
 }
 
-/** Beobachter der Liste, die gerade ein Element beobachten (jsdom hat keinen IntersectionObserver). */
+/** Observers of the list currently observing an element (jsdom has no IntersectionObserver). */
 const observers = new Set<FakeIntersectionObserver>();
 class FakeIntersectionObserver {
   callback: IntersectionObserverCallback;
@@ -955,7 +955,7 @@ class FakeIntersectionObserver {
   }
 }
 
-/** Der Nutzer scrollt ans Ende der Liste: alle Beobachter melden ihr Element als sichtbar. */
+/** The user scrolls to the end of the list: all observers report their element as visible. */
 export function scrollToEnd() {
   for (const observer of [...observers]) {
     observer.callback(
@@ -966,8 +966,8 @@ export function scrollToEnd() {
 }
 
 export function renderApp(path: string) {
-  window.scrollTo = vi.fn(); // jsdom kennt kein scrollTo, der Router ruft es auf
-  // Zurückgehaltene Aktionen an Sets liegen außerhalb von React: Die eines früheren Tests gehören nicht hierher.
+  window.scrollTo = vi.fn(); // jsdom has no scrollTo, the router calls it
+  // Held actions on sets live outside React: those of an earlier test do not belong here.
   heldActions.clear();
   observers.clear();
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
@@ -981,8 +981,8 @@ export function renderApp(path: string) {
 }
 
 /**
- * Lässt alle geladenen Abfragen im Hintergrund nachladen und wartet, bis das durch ist und die Seite es gezeigt hat.
- * Ohne Wiederholen: Sonst wartet jedes gescheiterte Nachladen eine Sekunde (`retry` in `createAppRouter`).
+ * Makes all loaded queries refetch in the background and waits until that is done and the page has shown it.
+ * Without retries: otherwise every failed refetch waits a second (`retry` in `createAppRouter`).
  */
 export async function refetchOnce(queryClient: QueryClient) {
   for (const query of queryClient.getQueryCache().findAll()) {
@@ -990,7 +990,7 @@ export async function refetchOnce(queryClient: QueryClient) {
   }
   await act(async () => {
     await queryClient.invalidateQueries();
-    // React Query meldet den neuen Stand den Beobachtern erst im nächsten Takt.
+    // React Query reports the new state to the observers only on the next tick.
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
@@ -999,8 +999,8 @@ export const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 /**
- * Das Popover „Filter“ der Bibliothek (ADR 0029): öffnet es, wenn es zu ist, und gibt es zurück. Es hängt per Portal am
- * Ende von `body`, nicht in `main`; solange es offen ist, findet auch `type` seine Felder.
+ * The library's "Filters" popover (ADR 0029): opens it if it is closed and returns it. It hangs off the end of `body`
+ * via a portal, not in `main`; while it is open, `type` also finds its fields.
  */
 export async function libraryFilters() {
   const open = screen.queryByRole("dialog", { name: "Filters" });
@@ -1009,58 +1009,58 @@ export async function libraryFilters() {
   return within(await screen.findByRole("dialog", { name: "Filters" }));
 }
 
-/** Wählt im Popover „Filter“ den Wert eines Umschalters (Kind, Type, Status, In the game). */
+/** Chooses the value of a toggle in the "Filters" popover (Kind, Type, Status, In the game). */
 export async function chooseFilter(group: string, option: string) {
   const radios = within((await libraryFilters()).getByRole("radiogroup", { name: group }));
   fireEvent.click(radios.getByRole("radio", { name: option }));
 }
 
-/** Der gewählte Wert eines Umschalters im Popover „Filter“ (das Popover muss offen sein). */
+/** The chosen value of a toggle in the "Filters" popover (the popover must be open). */
 export const chosenFilter = (group: string) =>
   screen.getByRole("radiogroup", { name: group }).querySelector("[aria-checked=true]")?.textContent;
 
-/** Öffnet das Menü der Sortierung der Bibliothek und gibt seine Einträge zurück. */
+/** Opens the library's sort menu and returns its entries. */
 export async function sortMenu() {
   fireEvent.keyDown(screen.getByRole("button", { name: /^Sort by: / }), { key: "Enter" });
   return screen.findAllByRole("menuitemradio");
 }
 
-/** Wählt eine Sortierung im Menü der Bibliothek. */
+/** Chooses a sort order in the library's menu. */
 export async function sortBy(label: string) {
   await sortMenu();
   fireEvent.click(screen.getByRole("menuitemradio", { name: label }));
 }
 
-/** Die angezeigte Sortierung der Bibliothek (Name des Knopfes, etwa „Sort by: Newest first“). */
+/** The library's displayed sort order (the button's name, e.g. "Sort by: Newest first"). */
 export const shownSort = () =>
   screen.getByRole("button", { name: /^Sort by: / }).getAttribute("aria-label");
 
 /**
- * Namen der Treffer der Bibliothek in der Reihenfolge der Liste, in der Tabelle wie im Raster (direkte DOM-Abfrage:
- * Rollenabfragen sind bei 1.000 Treffern zu langsam).
+ * Names of the library's hits in list order, in the table as in the grid (direct DOM query: role queries are too slow
+ * with 1,000 hits).
  */
 export const hitNames = () =>
   [...document.querySelectorAll("main [data-hit-name]")].map((el) =>
     el.getAttribute("data-hit-name"),
   );
 
-/** Namen der Zeilen der Besetzung (Projektseite, ADR 0025) in der Reihenfolge der Liste. */
+/** Names of the cast rows (project page, ADR 0025) in list order. */
 export const castNames = () =>
   [...document.querySelectorAll("main [data-cast-row]")].map((el) =>
     el.getAttribute("data-cast-row"),
   );
 
-/** Die Zeile der Tabelle (oder Kachel des Rasters) mit diesem Namen. */
+/** The table row (or grid tile) with this name. */
 export const hitRow = (name: string) => {
   const link = [...document.querySelectorAll("main [data-hit-name]")].find(
     (el) => el.getAttribute("data-hit-name") === name,
   );
   const row = link?.closest('[role="row"], li');
-  if (!row) throw new Error(`Kein Treffer „${name}“ in der Liste`);
+  if (!row) throw new Error(`No hit "${name}" in the list`);
   return within(row as HTMLElement);
 };
 
-/** Die Einträge des Menüs „…“ der Asset-Seite (ADR 0029); öffnet es, falls es zu ist. */
+/** The entries of the asset page's "…" menu (ADR 0029); opens it if it is closed. */
 export async function assetMenu() {
   if (!screen.queryByRole("menu")) {
     fireEvent.keyDown(await screen.findByRole("button", { name: "More actions" }), {
@@ -1070,7 +1070,7 @@ export async function assetMenu() {
   return within(await screen.findByRole("menu"));
 }
 
-/** Wählt im Menü „…“ der Asset-Seite den Eintrag `name` (ADR 0029); früher war das ein Knopf im Kopf. */
+/** Chooses the entry `name` in the asset page's "…" menu (ADR 0029). */
 export async function chooseAssetAction(name: string) {
   fireEvent.click((await assetMenu()).getByRole("menuitem", { name }));
 }

@@ -3,8 +3,8 @@ import { BotIcon, KeyRoundIcon, UserIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 /**
- * Wer kommentiert oder erledigt hat: Mensch oder Agent mit Symbol und Namen (der Handle steht im Tooltip),
- * ohne Benutzer das Admin-Token. Screenreader hören die Art dazu, sie steht sonst nur im Symbol.
+ * Who commented or resolved: human or agent with icon and name (the handle is in the tooltip), without a user the
+ * admin token. Screen readers also hear the kind, which otherwise is only in the icon.
  */
 export function CommentAuthor({ author }: { author: UserRef | null }) {
   const { t } = useTranslation();

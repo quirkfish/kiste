@@ -7,12 +7,12 @@ import { pathObject } from "../access.ts";
 import { ROUTE_ACCESS } from "../scopes.ts";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
-const ADMIN = { handle: "rainer", name: "Rainer", password: "geheim-genug" };
-const FOREIGN = "https://boese.example";
+const ADMIN = { handle: "robin", name: "Robin", password: "secret-enough" };
+const FOREIGN = "https://evil.example";
 
 type Options = { cookie?: string; origin?: string | null; bearer?: string; body?: unknown };
 
-/** Fake-Browser: schickt Cookie und (standardmäßig) den eigenen Origin mit. */
+/** Fake browser: sends the cookie and (by default) the own origin along. */
 function client(app: ReturnType<typeof testApp>["app"]) {
   return async (method: string, path: string, options: Options = {}) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -27,7 +27,7 @@ function client(app: ReturnType<typeof testApp>["app"]) {
     const text = await res.text();
     return {
       status: res.status,
-      // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+      // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
       body: (text ? JSON.parse(text) : undefined) as any,
       setCookie: res.headers.get("set-cookie") ?? "",
       cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "",
@@ -49,20 +49,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Ersteinrichtung", () => {
-  test("geht genau einmal und nur mit gültigem Admin-Token", async () => {
+describe("initial setup", () => {
+  test("works exactly once and only with a valid admin token", async () => {
     const { http, setup } = setUp();
     expect((await http("GET", "/setup")).body).toEqual({ required: true });
 
     expect((await http("POST", "/setup", { body: ADMIN })).status).toBe(401);
-    expect((await http("POST", "/setup", { bearer: "falsch", body: ADMIN })).status).toBe(401);
+    expect((await http("POST", "/setup", { bearer: "wrong", body: ADMIN })).status).toBe(401);
 
     const first = await setup();
     expect(first.status).toBe(201);
-    expect(first.body).toMatchObject({ handle: "rainer", name: "Rainer", isAdmin: true });
-    // Gleich angemeldet
+    expect(first.body).toMatchObject({ handle: "robin", name: "Robin", isAdmin: true });
+    // Signed in right away
     expect((await http("GET", "/auth/me", { cookie: first.cookie })).body.user.handle).toBe(
-      "rainer",
+      "robin",
     );
 
     const second = await setup();
@@ -70,25 +70,25 @@ describe("Ersteinrichtung", () => {
     expect((await http("GET", "/setup")).body).toEqual({ required: false });
   });
 
-  test("normalisiert den Handle und lehnt ungültige ab", async () => {
+  test("normalizes the handle and rejects invalid ones", async () => {
     const { http } = setUp();
     const bad = await http("POST", "/setup", {
       bearer: TEST_TOKEN,
-      body: { ...ADMIN, handle: "rainer wiegand" },
+      body: { ...ADMIN, handle: "robin smith" },
     });
     expect(bad.status).toBe(400);
     const ok = await http("POST", "/setup", {
       bearer: TEST_TOKEN,
-      body: { ...ADMIN, handle: " Rainer " },
+      body: { ...ADMIN, handle: " Robin " },
     });
-    expect(ok.body.handle).toBe("rainer");
+    expect(ok.body.handle).toBe("robin");
   });
 });
 
-describe("Regeln für neue Konten (ADR 0017)", () => {
-  test("Setup mit dem Handle eines Agenten: 409 `handle_taken` statt 500; danach geht er mit anderem Handle", async () => {
+describe("rules for new accounts (ADR 0017)", () => {
+  test("setup with an agent's handle: 409 `handle_taken` instead of 500; afterwards it works with another handle", async () => {
     const { http, api, setup } = setUp();
-    expect((await api("POST", "/agents", { handle: "rainer", name: "Bot" })).status).toBe(201);
+    expect((await api("POST", "/agents", { handle: "robin", name: "Bot" })).status).toBe(201);
     const taken = await setup();
     expect(taken.status).toBe(409);
     expect(taken.body.error.code).toBe("handle_taken");
@@ -96,32 +96,32 @@ describe("Regeln für neue Konten (ADR 0017)", () => {
 
     const ok = await http("POST", "/setup", {
       bearer: TEST_TOKEN,
-      body: { ...ADMIN, handle: "rainer-w" },
+      body: { ...ADMIN, handle: "robin-w" },
     });
     expect(ok.status).toBe(201);
     const second = await http("POST", "/setup", {
       bearer: TEST_TOKEN,
-      body: { ...ADMIN, handle: "noch-einer" },
+      body: { ...ADMIN, handle: "one-more" },
     });
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe("conflict");
   });
 
-  test("POST /agents: gesperrter Handle 422 `handle_reserved`, vergebener 409 `handle_taken`", async () => {
+  test("POST /agents: reserved handle 422 `handle_reserved`, taken one 409 `handle_taken`", async () => {
     const { api, setup } = setUp();
     await setup();
     const reserved = await api("POST", "/agents", { handle: "team", name: "Team" });
     expect(reserved.status).toBe(422);
     expect(reserved.body.error.code).toBe("handle_reserved");
     expect((await api("POST", "/agents", { handle: "bot", name: "Bot" })).status).toBe(201);
-    for (const handle of ["bot", "rainer"]) {
+    for (const handle of ["bot", "robin"]) {
       const taken = await api("POST", "/agents", { handle, name: "X" });
       expect(taken.status).toBe(409);
       expect(taken.body.error.code).toBe("handle_taken");
     }
   });
 
-  test("Setup und Passwortwechsel: 11 Zeichen 400 `validation_failed`, 12 Zeichen gehen", async () => {
+  test("setup and password change: 11 characters 400 `validation_failed`, 12 characters work", async () => {
     const { http } = setUp();
     const short = await http("POST", "/setup", {
       bearer: TEST_TOKEN,
@@ -146,27 +146,27 @@ describe("Regeln für neue Konten (ADR 0017)", () => {
     expect((await change("b".repeat(12))).status).toBe(204);
   });
 
-  test("ein vorhandenes Konto mit 8-Zeichen-Passwort meldet sich weiter an", async () => {
+  test("an existing account with an 8-character password still signs in", async () => {
     const { db, setup, login } = setUp();
     await setup();
     db.insert(schema.users)
       .values({
         id: newId(),
-        handle: "alt",
-        name: "Alt",
+        handle: "old",
+        name: "Old",
         kind: "human",
         isAdmin: false,
-        // Argon2id von „acht-zei“, vorab erzeugt: Der Server hängt nicht selbst an @node-rs/argon2.
+        // Argon2id of "eight-ch", generated in advance: the server does not depend on @node-rs/argon2 itself.
         passwordHash:
-          "$argon2id$v=19$m=19456,t=2,p=1$q42s7EReP5lCjilLze+RCQ$oXo3m/cHqvTJMEftBR1t9Wt5HY1fXlsTYkc7VGlOvaM",
+          "$argon2id$v=19$m=19456,t=2,p=1$NZTCw2TznM/uZ1KGkAiIlw$5EHLynedmmmm+z08StsRQ04O5nJNcdQFDhx4hQaFq3s",
       })
       .run();
-    expect((await login("acht-zei", "alt")).status).toBe(200);
+    expect((await login("eight-ch", "old")).status).toBe(200);
   });
 });
 
 describe("Cookie", () => {
-  test("HttpOnly, SameSite=Lax, Path=/, 30 Tage; ohne HTTPS nicht Secure", async () => {
+  test("HttpOnly, SameSite=Lax, Path=/, 30 days; without HTTPS not Secure", async () => {
     const { setCookie } = await setUp().setup();
     expect(setCookie).toMatch(/^kiste_session=[\w-]{43};/);
     expect(setCookie).toContain("HttpOnly");
@@ -176,20 +176,20 @@ describe("Cookie", () => {
     expect(setCookie).not.toContain("Secure");
   });
 
-  test("Secure, wenn KISTE_PUBLIC_URL mit https beginnt", async () => {
+  test("Secure if KISTE_PUBLIC_URL starts with https", async () => {
     const { http } = setUp({ publicUrl: "https://kiste.example" });
     const res = await http("POST", "/setup", { bearer: TEST_TOKEN, body: ADMIN });
     expect(res.setCookie).toContain("Secure");
   });
 });
 
-describe("Anmelden und Abmelden", () => {
-  test("Login, me, Logout; in der Datenbank liegt nur der SHA-256 des Session-Tokens", async () => {
+describe("signing in and out", () => {
+  test("login, me, logout; only the SHA-256 of the session token is in the database", async () => {
     const { http, setup, login, db } = setUp();
     await setup();
-    const res = await login(ADMIN.password, "Rainer");
+    const res = await login(ADMIN.password, "Robin");
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ handle: "rainer", isAdmin: true });
+    expect(res.body).toMatchObject({ handle: "robin", isAdmin: true });
 
     const token = res.cookie.split("=")[1] ?? "";
     const stored = db.$client.prepare("select token_sha256 from sessions").all();
@@ -205,18 +205,18 @@ describe("Anmelden und Abmelden", () => {
     expect((await http("GET", "/auth/me", { cookie: res.cookie })).status).toBe(401);
   });
 
-  test("gleiche Antwort für unbekannten Handle und falsches Passwort", async () => {
+  test("the same response for an unknown handle and a wrong password", async () => {
     const { setup, login } = setUp();
     await setup();
-    const wrong = await login("falsches-passwort");
-    const unknown = await login(ADMIN.password, "niemand");
+    const wrong = await login("wrong-password");
+    const unknown = await login(ADMIN.password, "nobody");
     expect(wrong.status).toBe(401);
     expect(unknown.status).toBe(401);
     expect(unknown.body).toEqual(wrong.body);
     expect(wrong.body.error.code).toBe("invalid_credentials");
   });
 
-  test("ohne Anmeldung 401; /auth/me nennt Art, Rechte und Benutzer, beim Admin-Token keinen", async () => {
+  test("without sign-in 401; /auth/me names kind, rights and user, none with the admin token", async () => {
     const { http, setup } = setUp();
     expect((await http("GET", "/projects")).status).toBe(401);
     expect((await http("GET", "/auth/me")).status).toBe(401);
@@ -242,7 +242,7 @@ describe("Anmelden und Abmelden", () => {
     });
   });
 
-  test("Session verlängert sich gleitend und setzt das Cookie neu", async () => {
+  test("the session extends itself in a sliding way and sets the cookie anew", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { http, setup } = setUp();
     const { cookie } = await setup();
@@ -252,12 +252,12 @@ describe("Anmelden und Abmelden", () => {
   });
 });
 
-describe("Sperre gegen Durchprobieren", () => {
-  test("nach 10 Fehlversuchen 15 Minuten gesperrt, auch für das richtige Passwort", async () => {
+describe("lock against guessing", () => {
+  test("after 10 failed attempts locked for 15 minutes, even for the right password", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { setup, login } = setUp();
     await setup();
-    for (let i = 0; i < 10; i++) expect((await login(`falsch-${i}`)).status).toBe(401);
+    for (let i = 0; i < 10; i++) expect((await login(`wrong-${i}`)).status).toBe(401);
 
     const blocked = await login();
     expect(blocked.status).toBe(429);
@@ -270,59 +270,59 @@ describe("Sperre gegen Durchprobieren", () => {
     expect((await login()).status).toBe(200);
   });
 
-  test("gilt pro Handle, auch für unbekannte", async () => {
+  test("applies per handle, for unknown ones too", async () => {
     const { setup, login } = setUp();
     await setup();
-    for (let i = 0; i < 10; i++) await login("x", "niemand");
-    expect((await login("x", "niemand")).status).toBe(429);
+    for (let i = 0; i < 10; i++) await login("x", "nobody");
+    expect((await login("x", "nobody")).status).toBe(429);
     expect((await login()).status).toBe(200);
   });
 
-  test("`guard.reset(handle)` hebt die Sperre eines Handles auf, andere bleiben gesperrt", async () => {
+  test("`guard.reset(handle)` lifts the lock of a handle, others stay locked", async () => {
     const { setup, login, guard } = setUp();
     await setup();
-    for (let i = 0; i < 10; i++) await login("falsch");
-    for (let i = 0; i < 10; i++) await login("x", "niemand");
+    for (let i = 0; i < 10; i++) await login("wrong");
+    for (let i = 0; i < 10; i++) await login("x", "nobody");
     expect((await login()).status).toBe(429);
 
-    guard.reset("rainer");
+    guard.reset("robin");
     expect((await login()).status).toBe(200);
-    expect((await login("x", "niemand")).status).toBe(429);
+    expect((await login("x", "nobody")).status).toBe(429);
   });
 
-  test("Login und Passwortwechsel teilen einen Zähler", async () => {
+  test("sign-in and password change share a counter", async () => {
     const { http, setup, login } = setUp();
     const { cookie } = await setup();
     for (let i = 0; i < 10; i++) {
       const res = await http("POST", "/auth/password", {
         cookie,
-        body: { currentPassword: "falsch", newPassword: "ganz-neues-passwort" },
+        body: { currentPassword: "wrong", newPassword: "brand-new-password" },
       });
       expect(res.status).toBe(422);
     }
     expect((await login()).status).toBe(429);
     const change = await http("POST", "/auth/password", {
       cookie,
-      body: { currentPassword: ADMIN.password, newPassword: "ganz-neues-passwort" },
+      body: { currentPassword: ADMIN.password, newPassword: "brand-new-password" },
     });
     expect(change.status).toBe(429);
   });
 
-  test("erfolgreiches Login setzt den Zähler zurück", async () => {
+  test("a successful sign-in resets the counter", async () => {
     const { setup, login } = setUp();
     await setup();
-    for (let i = 0; i < 9; i++) await login("falsch");
+    for (let i = 0; i < 9; i++) await login("wrong");
     expect((await login()).status).toBe(200);
-    for (let i = 0; i < 9; i++) await login("falsch");
+    for (let i = 0; i < 9; i++) await login("wrong");
     expect((await login()).status).toBe(200);
   });
 });
 
 describe("CSRF", () => {
-  test("ändernder Request mit Cookie und fremdem Origin → 403", async () => {
+  test("a mutating request with a cookie and a foreign origin → 403", async () => {
     const { http, setup } = setUp();
     const { cookie } = await setup();
-    const body = { name: "Space Boys" };
+    const body = { name: "Moonbase" };
 
     const foreign = await http("POST", "/projects", { cookie, origin: FOREIGN, body });
     expect(foreign.status).toBe(403);
@@ -331,71 +331,71 @@ describe("CSRF", () => {
     expect((await http("POST", "/auth/logout", { cookie, origin: FOREIGN })).status).toBe(403);
     expect((await http("POST", "/auth/login", { origin: FOREIGN, body: ADMIN })).status).toBe(403);
 
-    // Lesen geht, gleicher Origin geht, Bearer ist nicht betroffen
+    // Reading works, the same origin works, bearer is not affected
     expect((await http("GET", "/projects", { cookie, origin: FOREIGN })).status).toBe(200);
     expect((await http("POST", "/projects", { cookie, body })).status).toBe(201);
     const bearer = await http("POST", "/projects", {
       bearer: TEST_TOKEN,
       origin: FOREIGN,
-      body: { name: "Andere" },
+      body: { name: "Other" },
     });
     expect(bearer.status).toBe(201);
   });
 
-  test("gilt auch für Uploads mit anderem Content-Type", async () => {
+  test("applies to uploads with another content type too", async () => {
     const { app, setup } = setUp();
     const { cookie } = await setup();
     const res = await app.request("/api/v1/blobs", {
       method: "PUT",
       headers: { Cookie: cookie, Origin: FOREIGN, "Content-Type": "text/plain" },
-      body: "hallo",
+      body: "hello",
     });
     expect(res.status).toBe(403);
   });
 });
 
-describe("Passwort ändern", () => {
-  test("braucht das alte Passwort und beendet alle anderen Sessions", async () => {
+describe("changing the password", () => {
+  test("needs the old password and ends all other sessions", async () => {
     const { http, setup, login } = setUp();
     const { cookie } = await setup();
     const other = (await login()).cookie;
-    const change = (currentPassword: string, newPassword = "ganz-neues-passwort") =>
+    const change = (currentPassword: string, newPassword = "brand-new-password") =>
       http("POST", "/auth/password", { cookie, body: { currentPassword, newPassword } });
 
-    const wrong = await change("falsch");
+    const wrong = await change("wrong");
     expect(wrong.status).toBe(422);
     expect(wrong.body.error.code).toBe("wrong_password");
-    expect((await change(ADMIN.password, "kurz")).status).toBe(400);
+    expect((await change(ADMIN.password, "short")).status).toBe(400);
 
     expect((await change(ADMIN.password)).status).toBe(204);
     expect((await http("GET", "/auth/me", { cookie })).status).toBe(200);
     expect((await http("GET", "/auth/me", { cookie: other })).status).toBe(401);
     expect((await login()).status).toBe(401);
-    expect((await login("ganz-neues-passwort")).status).toBe(200);
+    expect((await login("brand-new-password")).status).toBe(200);
   });
 
-  test("nicht mit dem Admin-Token", async () => {
+  test("not with the admin token", async () => {
     const { http, setup } = setUp();
     await setup();
     const res = await http("POST", "/auth/password", {
       bearer: TEST_TOKEN,
-      body: { currentPassword: ADMIN.password, newPassword: "ganz-neues-passwort" },
+      body: { currentPassword: ADMIN.password, newPassword: "brand-new-password" },
     });
     expect(res.status).toBe(403);
   });
 });
 
-test("Version, die ein angemeldeter Benutzer anlegt, hat ihn als createdBy", async () => {
+test("a version a signed-in user creates has them as createdBy", async () => {
   const { http, setup, api, upload } = setUp();
   const { cookie, body: user } = await setup();
-  const project = await api("POST", "/projects", { name: "Space Boys" });
-  const asset = await api("POST", "/assets", { project: project.body.slug, name: "Anker" });
-  const files = [{ path: "a.txt", sha256: await upload("hallo"), role: "main" }];
+  const project = await api("POST", "/projects", { name: "Moonbase" });
+  const asset = await api("POST", "/assets", { project: project.body.slug, name: "Anchor" });
+  const files = [{ path: "a.txt", sha256: await upload("hello"), role: "main" }];
 
   const mine = await http("POST", `/assets/${asset.body.id}/versions`, { cookie, body: { files } });
   expect(mine.status).toBe(201);
   expect(mine.body.createdBy).toBe(user.id);
-  // Die Antwort nennt Handle, Name und Art (Mensch/Agent), damit die Oberfläche sie anzeigen kann.
+  // The response names handle, name and kind (human/agent) so the UI can show them.
   const creator = { id: user.id, handle: ADMIN.handle, name: ADMIN.name, kind: "human" };
   expect(mine.body.creator).toEqual(creator);
 
@@ -407,12 +407,12 @@ test("Version, die ein angemeldeter Benutzer anlegt, hat ihn als createdBy", asy
   expect(list.body.items.map((v: { creator: unknown }) => v.creator)).toEqual([creator, null]);
 });
 
-test("auch die erste Version, die mit dem Asset entsteht, hat den angemeldeten Benutzer als createdBy", async () => {
+test("the first version, created with the asset, also has the signed-in user as createdBy", async () => {
   const { http, setup, api, upload } = setUp();
   const { cookie, body: user } = await setup();
-  const project = await api("POST", "/projects", { name: "Space Boys" });
-  const files = [{ path: "a.txt", sha256: await upload("hallo"), role: "main" }];
-  const body = { project: project.body.slug, name: "Anker", version: { files } };
+  const project = await api("POST", "/projects", { name: "Moonbase" });
+  const files = [{ path: "a.txt", sha256: await upload("hello"), role: "main" }];
+  const body = { project: project.body.slug, name: "Anchor", version: { files } };
 
   const mine = await http("POST", "/assets", { cookie, body });
   expect(mine.status).toBe(201);
@@ -420,33 +420,33 @@ test("auch die erste Version, die mit dem Asset entsteht, hat den angemeldeten B
   expect(versions.body.items[0].createdBy).toBe(user.id);
   expect(versions.body.items[0].creator).toMatchObject({ id: user.id, kind: "human" });
 
-  const viaToken = await api("POST", "/assets", { ...body, name: "Rumpf" });
+  const viaToken = await api("POST", "/assets", { ...body, name: "Hull" });
   const other = await api("GET", `/assets/${viaToken.body.id}/versions`);
   expect(other.body.items[0].createdBy).toBeNull();
 });
 
 /**
- * Sessions sind fail closed (ADR 0016, #175): Ein Mensch sieht nur die Projekte seiner Mitgliedschaften. Ein Projekt mit
- * Asset, Kommentar und Kandidaten-Set, angelegt mit dem Admin-Token.
+ * Sessions are fail closed (ADR 0016): a human only sees the projects of their memberships. A project with an asset,
+ * comment and candidate set, created with the admin token.
  */
-describe("Reichweite einer Session aus den Mitgliedschaften", () => {
+describe("reach of a session from the memberships", () => {
   async function seed() {
     const t = testApp();
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
-    const sha = await t.upload("hallo", "text/plain");
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
+    const sha = await t.upload("hello", "text/plain");
     const version = { files: [{ path: "a.txt", sha256: sha, role: "main" }] };
-    const anker = (
-      await t.api("POST", "/assets", { project: project.slug, name: "Anker", version })
+    const anchor = (
+      await t.api("POST", "/assets", { project: project.slug, name: "Anchor", version })
     ).body;
-    await t.api("PUT", `/assets/${anker.id}/tags`, { tags: ["schiff"] });
-    const comment = (await t.api("POST", `/assets/${anker.id}/comments`, { body: "@anna Hm" }))
+    await t.api("PUT", `/assets/${anchor.id}/tags`, { tags: ["ship"] });
+    const comment = (await t.api("POST", `/assets/${anchor.id}/comments`, { body: "@anna Hm" }))
       .body;
-    const set = (await t.api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Lauf" }))
+    const set = (await t.api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Run" }))
       .body;
-    return { ...t, project, anker, comment, set, version };
+    return { ...t, project, anchor, comment, set, version };
   }
 
-  /** Ein Request auf eine Route der Tabelle; `object` ersetzt den Parameter, der das Objekt nennt. */
+  /** A request to a route of the table; `object` replaces the parameter that names the object. */
   function requestFor(key: string, object: string) {
     const [registered = "", path = ""] = key.split(" ");
     const method = registered === "ALL" ? "POST" : registered;
@@ -462,19 +462,19 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
     return [method, filled, method === "GET" ? undefined : {}] as const;
   }
 
-  test("ohne Mitgliedschaft: leere Listen, jedes Objekt im Pfad wie unbekannt, POST /assets 403 (Boden-Regel), /auth/me 200", async () => {
+  test("without membership: empty lists, every object in the path as unknown, POST /assets 403 (floor rule), /auth/me 200", async () => {
     const s = await seed();
     const anna = s.user("anna");
     for (const path of ["/projects", "/assets", "/search", "/tags", "/inbox", "/feedback/open"]) {
       const res = await anna.request("GET", path);
       expect([res.status, res.body.items], path).toEqual([200, []]);
     }
-    // Gegenprobe: Es gibt etwas zu sehen, nur nicht für sie.
+    // Cross-check: there is something to see, just not for her.
     expect((await s.api("GET", "/assets")).body.items).toHaveLength(1);
 
     const objects: Record<string, string> = {
       project: s.project.slug,
-      asset: s.anker.id,
+      asset: s.anchor.id,
       candidate_set: s.set.id,
       comment: s.comment.id,
     };
@@ -483,7 +483,7 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
       if (typeof access !== "object" || access.project !== "path") continue;
       const { kind, notFound } = pathObject(key.split(" ")[1] ?? "");
       const existing = await anna.request(...requestFor(key, objects[kind] ?? ""));
-      const unknown = await anna.request(...requestFor(key, "gibts-nicht"));
+      const unknown = await anna.request(...requestFor(key, "does-not-exist"));
       expect([existing.status, existing.body], key).toEqual([
         404,
         { error: { code: "not_found", message: notFound } },
@@ -494,8 +494,8 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
     expect(checked).toBeGreaterThan(30);
 
     const created = await anna.request("POST", "/assets", { project: s.project.slug, name: "X" });
-    const unknown = await anna.request("POST", "/assets", { project: "gibts-nicht", name: "X" });
-    // Die Boden-Regel kommt vor dem Projekt: Wer nirgends Bearbeiter ist, erfährt nicht, ob es das Projekt gibt.
+    const unknown = await anna.request("POST", "/assets", { project: "does-not-exist", name: "X" });
+    // The floor rule comes before the project: whoever is editor nowhere does not learn whether the project exists.
     expect([created.status, created.body]).toEqual([403, unknown.body]);
     expect(unknown.body.error).toMatchObject({
       code: "insufficient_role",
@@ -504,22 +504,22 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
     expect((await anna.request("GET", "/auth/me")).status).toBe(200);
   });
 
-  test("600 Mitgliedschaften: Projekte, Assets, Suche, Eingang und offenes Feedback mit den richtigen Zeilen", async () => {
+  test("600 memberships: projects, assets, search, inbox and open feedback with the right rows", async () => {
     const s = await seed();
     const anna = s.user("anna");
-    // Direkt in der Datenbank, eine Transaktion: 600 Projekte über die API dauerten zu lange.
+    // Directly in the database, one transaction: 600 projects via the API took too long.
     const ids = s.db.transaction((tx) =>
       Array.from({ length: 600 }, (_, i) => {
-        const { id } = createProject(tx, { name: `Projekt ${String(i).padStart(3, "0")}` });
+        const { id } = createProject(tx, { name: `Project ${String(i).padStart(3, "0")}` });
         setMember(tx, { projectId: id, userId: anna.id, role: "editor" });
         return id;
       }),
     );
-    // Anna legt in einem ihrer Projekte ein Asset an, ein Admin kommentiert es und erwähnt sie dort: offenes Feedback
-    // und Eingang. Das Asset in Space Boys (ohne Mitgliedschaft) erwähnt sie auch, bleibt aber unsichtbar.
+    // Anna creates an asset in one of her projects, an admin comments on it and mentions her there: open feedback
+    // and inbox. The asset in Moonbase (without membership) mentions her too, but stays invisible.
     const own = await anna.request("POST", "/assets", {
       project: ids[599],
-      name: "Boje",
+      name: "Buoy",
       version: s.version,
     });
     expect(own.status).toBe(201);
@@ -530,7 +530,7 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
     expect(projects.status).toBe(200);
     expect(projects.body.items).toHaveLength(600);
     expect(projects.body.items.map((p: { id: string }) => p.id)).not.toContain(s.project.id);
-    for (const path of ["/assets", "/search", "/search?q=boje"]) {
+    for (const path of ["/assets", "/search", "/search?q=buoy"]) {
       const res = await anna.request("GET", path);
       expect([res.status, res.body.items.map((a: { id: string }) => a.id)], path).toEqual([
         200,
@@ -546,9 +546,9 @@ describe("Reichweite einer Session aus den Mitgliedschaften", () => {
   });
 });
 
-describe("GET /auth/me: erreichbare Projekte mit Rolle", () => {
+describe("GET /auth/me: reachable projects with role", () => {
   type Request = (method: string, path: string) => Promise<{ body: unknown }>;
-  // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+  // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
   const me = async (request: Request): Promise<any> => (await request("GET", "/auth/me")).body;
   const entry = (p: { id: string; slug: string }, role: string) => ({
     id: p.id,
@@ -556,19 +556,19 @@ describe("GET /auth/me: erreichbare Projekte mit Rolle", () => {
     role,
   });
 
-  /** Drei Projekte, deren Namen anders sortieren als ihre Slugs; `c` ist archiviert. */
+  /** Three projects whose names sort differently from their slugs; `c` is archived. */
   async function seed() {
     const t = testApp();
     const create = async (name: string, slug: string) =>
       (await t.api("POST", "/projects", { name, slug })).body as { id: string; slug: string };
     const a = await create("Zebra", "a");
-    const b = await create("Mond", "b");
-    const c = await create("Anker", "c");
+    const b = await create("Moon", "b");
+    const c = await create("Anchor", "c");
     expect((await t.api("POST", "/projects/c/archive")).status).toBe(200);
     return { ...t, a, b, c };
   }
 
-  test("Admin-Token und globaler Admin: alle Projekte als Projekt-Admin nach Slug, auch ein später angelegtes", async () => {
+  test("admin token and global admin: all projects as project admin by slug, also one created later", async () => {
     const s = await seed();
     const boss = s.user("boss", { isAdmin: true });
     for (const request of [s.api, boss.request]) {
@@ -577,20 +577,20 @@ describe("GET /auth/me: erreichbare Projekte mit Rolle", () => {
       expect(body.allProjects).toBe(true);
       expect(body.projects).toEqual([s.a, s.b, s.c].map((p) => entry(p, "project_admin")));
     }
-    const later = (await s.api("POST", "/projects", { name: "Später", slug: "aa" })).body;
+    const later = (await s.api("POST", "/projects", { name: "Later", slug: "aa" })).body;
     for (const request of [s.api, boss.request]) {
       expect((await me(request)).projects).toEqual(
         [s.a, later, s.b, s.c].map((p) => entry(p, "project_admin")),
       );
     }
-    // Das persönliche Token des globalen Admins: alle, aber höchstens Bearbeiter.
+    // The global admin's personal token: all, but at most editor.
     expect(await me(s.token(boss.id).request)).toMatchObject({
       allProjects: true,
       projects: [s.a, later, s.b, s.c].map((p) => entry(p, "editor")),
     });
   });
 
-  test("Mitglied per Session und per Token: seine Projekte mit Rolle, am Token höchstens Bearbeiter", async () => {
+  test("member via session and via token: their projects with role, on the token at most editor", async () => {
     const s = await seed();
     const anna = s.user("anna", { projects: { b: "commenter", a: "project_admin", c: "viewer" } });
     expect(await me(anna.request)).toMatchObject({
@@ -605,12 +605,12 @@ describe("GET /auth/me: erreichbare Projekte mit Rolle", () => {
       allProjects: false,
       projects: [entry(s.a, "editor"), entry(s.b, "commenter"), entry(s.c, "viewer")],
     });
-    // Mit Projektliste: nur die Schnittmenge.
+    // With a project list: only the intersection.
     const onlyB = s.token(anna.id, { projects: [s.b.id] });
     expect((await me(onlyB.request)).projects).toEqual([entry(s.b, "commenter")]);
   });
 
-  test("Agenten-Token: ohne Liste alle als Bearbeiter, mit Liste nur diese", async () => {
+  test("agent token: without a list all as editor, with a list only these", async () => {
     const s = await seed();
     const bot = s.agent("comfy-bot");
     expect(await me(s.token(bot.id).request)).toMatchObject({
@@ -623,9 +623,9 @@ describe("GET /auth/me: erreichbare Projekte mit Rolle", () => {
     });
   });
 
-  test("ohne Mitgliedschaft und Token auf [A] bei Mitgliedschaft nur in B: allProjects false, keine Projekte", async () => {
+  test("without membership and token on [A] with membership only in B: allProjects false, no projects", async () => {
     const s = await seed();
-    const nobody = s.user("niemand");
+    const nobody = s.user("nobody");
     expect(await me(nobody.request)).toMatchObject({ allProjects: false, projects: [] });
     expect(await me(s.token(nobody.id).request)).toMatchObject({
       allProjects: false,

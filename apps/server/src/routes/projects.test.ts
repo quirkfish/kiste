@@ -3,23 +3,23 @@ import { describe, expect, test } from "vitest";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
 describe("/projects", () => {
-  test("anlegen, lesen per ID und Slug, ändern, archivieren", async () => {
+  test("create, read by ID and slug, change, archive", async () => {
     const { api } = testApp();
 
-    const created = await api("POST", "/projects", { name: "Space Boys", description: "Spiel" });
+    const created = await api("POST", "/projects", { name: "Moonbase", description: "Game" });
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({
-      slug: "space-boys",
-      name: "Space Boys",
+      slug: "moonbase",
+      name: "Moonbase",
       archivedAt: null,
     });
     const id = created.body.id;
 
-    expect((await api("GET", `/projects/${id}`)).body.slug).toBe("space-boys");
-    expect((await api("GET", "/projects/space-boys")).body.id).toBe(id);
+    expect((await api("GET", `/projects/${id}`)).body.slug).toBe("moonbase");
+    expect((await api("GET", "/projects/moonbase")).body.id).toBe(id);
 
-    const renamed = await api("PATCH", "/projects/space-boys", { name: "Space Boys 2" });
-    expect(renamed.body).toMatchObject({ name: "Space Boys 2", slug: "space-boys" });
+    const renamed = await api("PATCH", "/projects/moonbase", { name: "Moonbase 2" });
+    expect(renamed.body).toMatchObject({ name: "Moonbase 2", slug: "moonbase" });
 
     const archived = await api("POST", `/projects/${id}/archive`);
     expect(archived.body.archivedAt).toEqual(expect.any(String));
@@ -31,7 +31,7 @@ describe("/projects", () => {
     expect((await api("GET", "/projects")).body.items).toHaveLength(1);
   });
 
-  test("Fehler: unbekannt 404, Slug vergeben 409, ungültig 400", async () => {
+  test("errors: unknown 404, slug taken 409, invalid 400", async () => {
     const { api } = testApp();
     await api("POST", "/projects", { name: "A", slug: "a" });
 
@@ -40,12 +40,12 @@ describe("/projects", () => {
     expect(conflict.status).toBe(409);
     expect(conflict.body.error.code).toBe("conflict");
     expect((await api("POST", "/projects", { name: "" })).status).toBe(400);
-    expect((await api("POST", "/projects", { name: "C", slug: "Nicht Gültig" })).status).toBe(400);
+    expect((await api("POST", "/projects", { name: "C", slug: "Not Valid" })).status).toBe(400);
     expect((await api("PATCH", "/projects/a", { slug: "b" })).body.slug).toBe("b");
   });
 
-  describe("role: die wirksame Rolle des Anfragenden (ADR 0016)", () => {
-    test("Mitglied: seine Rolle, in jeder der vier Rollen, in Liste und Einzelabruf", async () => {
+  describe("role: the requester's effective role (ADR 0016)", () => {
+    test("member: their role, in each of the four roles, in list and single fetch", async () => {
       const t = testApp();
       await t.api("POST", "/projects", { name: "A", slug: "a" });
       for (const role of PROJECT_ROLES) {
@@ -56,7 +56,7 @@ describe("/projects", () => {
       }
     });
 
-    test("globaler Admin (Session) und Admin-Token: Projekt-Admin, auch ohne Mitgliedschaft", async () => {
+    test("global admin (session) and admin token: project admin, even without membership", async () => {
       const t = testApp();
       const created = await t.api("POST", "/projects", { name: "A", slug: "a" });
       expect(created.body.role).toBe("project_admin");
@@ -66,12 +66,12 @@ describe("/projects", () => {
       expect((await t.api("POST", "/projects/a/archive")).body.role).toBe("project_admin");
       expect((await t.api("POST", "/projects/a/unarchive")).body.role).toBe("project_admin");
 
-      const admin = t.user("chefin", { isAdmin: true });
+      const admin = t.user("boss", { isAdmin: true });
       expect((await admin.request("GET", "/projects")).body.items[0].role).toBe("project_admin");
       expect((await admin.request("GET", "/projects/a")).body.role).toBe("project_admin");
     });
 
-    test("Projekt-Admin per Session: Ändern, Archivieren und Wiederherstellen tragen seine Rolle", async () => {
+    test("project admin via session: change, archive and restore carry their role", async () => {
       const t = testApp();
       await t.api("POST", "/projects", { name: "A", slug: "a" });
       const lead = t.user("lead", { projects: { a: "project_admin" } });
@@ -82,7 +82,7 @@ describe("/projects", () => {
       expect((await lead.request("POST", "/projects/a/unarchive")).body.role).toBe("project_admin");
     });
 
-    test("Agent-Token: Bearbeiter in jedem erreichbaren Projekt", async () => {
+    test("agent token: editor in every reachable project", async () => {
       const t = testApp();
       await t.api("POST", "/projects", { name: "A", slug: "a" });
       await t.api("POST", "/projects", { name: "B", slug: "b" });
@@ -92,7 +92,7 @@ describe("/projects", () => {
       expect((await bot.request("GET", "/projects/b")).body.role).toBe("editor");
     });
 
-    test("persönliches Token eines Projekt-Admins: höchstens Bearbeiter (Obergrenze), Scopes verengen nicht", async () => {
+    test("a project admin's personal token: at most editor (ceiling), scopes do not narrow", async () => {
       const t = testApp();
       await t.api("POST", "/projects", { name: "A", slug: "a" });
       const lead = t.user("lead", { projects: { a: "project_admin" } });
@@ -103,22 +103,22 @@ describe("/projects", () => {
       const readOnly = t.token(lead.id, { scopes: ["read"] });
       expect((await readOnly.request("GET", "/projects/a")).body.role).toBe("editor");
 
-      // Ein Betrachter bleibt mit seinem Token Betrachter; die Obergrenze hebt nichts an.
+      // A viewer stays viewer with their token; the ceiling raises nothing.
       const viewer = t.user("viewer", { projects: { a: "viewer" } });
       expect((await t.token(viewer.id).request("GET", "/projects/a")).body.role).toBe("viewer");
     });
 
-    test("ohne Mitgliedschaft: leere Liste und 404 am fremden Projekt, auch per Token", async () => {
+    test("without membership: empty list and 404 on another project, via token too", async () => {
       const t = testApp();
       await t.api("POST", "/projects", { name: "A", slug: "a" });
       await t.api("POST", "/projects", { name: "B", slug: "b" });
-      const outsider = t.user("draussen");
+      const outsider = t.user("outside");
       expect((await outsider.request("GET", "/projects")).body.items).toEqual([]);
       const foreign = await outsider.request("GET", "/projects/a");
       expect(foreign.status).toBe(404);
       expect(foreign.body).not.toHaveProperty("role");
 
-      const member = t.user("drinnen", { projects: { a: "viewer" } });
+      const member = t.user("inside", { projects: { a: "viewer" } });
       expect((await member.request("GET", "/projects")).body.items).toEqual([
         expect.objectContaining({ slug: "a", role: "viewer" }),
       ]);
@@ -127,51 +127,51 @@ describe("/projects", () => {
     });
   });
 
-  describe("color: die Farbe des Projekts (ADR 0029)", () => {
+  describe("color: the project's color (ADR 0029)", () => {
     const colorsOf = async (t: ReturnType<typeof testApp>) =>
       (await t.api("GET", "/projects?archive=all")).body.items.map(
         (p: { slug: string; color: string }) => [p.slug, p.color],
       );
 
-    test("ohne Angabe die nächste freie Farbe der Reihe nach, auch im zwölften Projekt; GET und Liste nennen sie", async () => {
+    test("without a value the next free color in order, even in the twelfth project; GET and list name it", async () => {
       const t = testApp();
       const colors: string[] = [];
       for (let i = 1; i <= 12; i++) {
-        // Der Body eines Clients ohne Wissen von Farben: Name, Slug, Beschreibung.
+        // The body of a client that knows nothing about colors: name, slug, description.
         const res = await t.api("POST", "/projects", {
           name: `P${i}`,
           slug: `p${i}`,
-          description: "Spiel",
+          description: "Game",
         });
         expect(res.status, JSON.stringify(res.body)).toBe(201);
         colors.push(res.body.color);
       }
       expect(colors).toEqual([...PROJECT_COLORS, "amber", "teal"]);
       expect((await t.api("GET", "/projects/p3")).body.color).toBe("violet");
-      // Die Liste kommt nach Name sortiert (`P1`, `P10`, …); verglichen wird je Slug.
+      // The list comes sorted by name (`P1`, `P10`, …); comparison is per slug.
       expect(Object.fromEntries(await colorsOf(t))).toEqual(
         Object.fromEntries(colors.map((color, i) => [`p${i + 1}`, color])),
       );
     });
 
-    test("mit Angabe genau diese Farbe; die nächste ohne Angabe nimmt die erste freie", async () => {
+    test("with a value exactly this color; the next one without a value takes the first free one", async () => {
       const t = testApp();
       const chosen = await t.api("POST", "/projects", { name: "A", color: "orchid" });
       expect([chosen.status, chosen.body.color]).toEqual([201, "orchid"]);
       expect((await t.api("GET", "/projects/a")).body.color).toBe("orchid");
-      // `orchid` ist vergeben, `amber` und `teal` sind es nicht.
+      // `orchid` is taken, `amber` and `teal` are not.
       const next = [];
       for (const name of ["B", "C", "D"]) {
         next.push((await t.api("POST", "/projects", { name })).body.color);
       }
       expect(next).toEqual(["amber", "teal", "violet"]);
-      // Dieselbe Farbe darf zweimal vergeben werden, wenn jemand sie ausdrücklich nennt.
+      // The same color may be assigned twice if someone names it explicitly.
       expect((await t.api("POST", "/projects", { name: "E", color: "orchid" })).body.color).toBe(
         "orchid",
       );
     });
 
-    test("archivierte Projekte zählen mit: Das nächste bekommt nicht die Farbe des archivierten", async () => {
+    test("archived projects count too: the next one does not get the archived one's color", async () => {
       const t = testApp();
       const a = (await t.api("POST", "/projects", { name: "A" })).body;
       await t.api("POST", "/projects", { name: "B" });
@@ -184,7 +184,7 @@ describe("/projects", () => {
       ]);
     });
 
-    test("eine ungültige Farbe ist eine ungültige Anfrage (400 validation_failed), nichts wird angelegt oder geändert", async () => {
+    test("an invalid color is an invalid request (400 validation_failed), nothing is created or changed", async () => {
       const t = testApp();
       await t.api("POST", "/projects", { name: "A", slug: "a" });
       for (const color of ["pink", "AMBER", "", null, 3, ["amber"]]) {
@@ -202,27 +202,27 @@ describe("/projects", () => {
       expect(await colorsOf(t)).toEqual([["a", "amber"]]);
     });
 
-    test("ändern: Projekt-Admin per Session und das Admin-Token; Name, Slug und Beschreibung bleiben", async () => {
+    test("change: project admin via session and the admin token; name, slug and description stay", async () => {
       const t = testApp();
-      await t.api("POST", "/projects", { name: "A", slug: "a", description: "Spiel" });
+      await t.api("POST", "/projects", { name: "A", slug: "a", description: "Game" });
       const lead = t.user("lead", { projects: { a: "project_admin" } });
       const byLead = await lead.request("PATCH", "/projects/a", { color: "rose" });
       expect(byLead.status, JSON.stringify(byLead.body)).toBe(200);
       expect(byLead.body).toMatchObject({
         slug: "a",
         name: "A",
-        description: "Spiel",
+        description: "Game",
         color: "rose",
         role: "project_admin",
       });
       const byAdmin = await t.api("PATCH", "/projects/a", { color: "sky", name: "A2" });
       expect(byAdmin.body).toMatchObject({ name: "A2", color: "sky" });
       expect((await t.api("GET", "/projects/a")).body.color).toBe("sky");
-      // Dieselbe Farbe noch einmal ist kein Fehler.
+      // The same color again is not an error.
       expect((await t.api("PATCH", "/projects/a", { color: "sky" })).status).toBe(200);
     });
 
-    test("Betrachter, Kommentator und Bearbeiter dürfen die Farbe nicht ändern (403 insufficient_role wie beim Namen)", async () => {
+    test("viewer, commenter and editor may not change the color (403 insufficient_role as for the name)", async () => {
       const t = testApp();
       await t.api("POST", "/projects", { name: "A", slug: "a" });
       for (const role of ["viewer", "commenter", "editor"] as const) {
@@ -230,7 +230,7 @@ describe("/projects", () => {
         const denied = await member.request("PATCH", "/projects/a", { color: "sky" });
         expect([denied.status, denied.body.error.code], role).toEqual([403, "insufficient_role"]);
       }
-      // Auch das Token eines Projekt-Admins wirkt höchstens als Bearbeiter.
+      // A project admin's token also acts at most as editor.
       const lead = t.user("lead", { projects: { a: "project_admin" } });
       const viaToken = await t.token(lead.id).request("PATCH", "/projects/a", { color: "sky" });
       expect([viaToken.status, viaToken.body.error.code]).toEqual([403, "insufficient_role"]);
@@ -238,8 +238,8 @@ describe("/projects", () => {
     });
   });
 
-  describe("anlegen mit einem Agenten-Token ohne Projektbeschränkung (ADR 0020)", () => {
-    /** `POST /projects` mit `auth` (Bearer oder Cookie) und optional einem `Idempotency-Key`. */
+  describe("creating with an agent token without project restriction (ADR 0020)", () => {
+    /** `POST /projects` with `auth` (bearer or cookie) and optionally an `Idempotency-Key`. */
     async function create(
       t: ReturnType<typeof testApp>,
       auth: { token: string } | { cookie: string },
@@ -257,43 +257,43 @@ describe("/projects", () => {
         },
         body: JSON.stringify(body),
       });
-      // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+      // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
       return { status: res.status, body: (await res.json()) as any, res };
     }
     const projectCount = (t: ReturnType<typeof testApp>) =>
       (t.db.$client.prepare("SELECT count(*) AS n FROM projects").get() as { n: number }).n;
 
-    test("legt an, wirkt darin als Bearbeiter und legt gleich ein Kandidaten-Set an; ohne Mitglieder, Admins sehen es", async () => {
+    test("creates, acts as editor in it and creates a candidate set right away; without members, admins see it", async () => {
       const t = testApp();
       const bot = t.agent("comfy-bot");
       const client = t.token(bot.id);
       const created = await create(t, client, {
         name: "Moon Base",
-        description: "Alles für den Mond",
+        description: "Everything for the moon",
       });
       expect(created.status, JSON.stringify(created.body)).toBe(201);
       expect(created.body).toMatchObject({
         slug: "moon-base",
         name: "Moon Base",
-        description: "Alles für den Mond",
+        description: "Everything for the moon",
         archivedAt: null,
         role: "editor",
       });
       const set = await client.request("POST", "/projects/moon-base/candidate-sets", {
-        name: "Lauf 1",
+        name: "Run 1",
       });
-      expect([set.status, set.body.ref]).toEqual([201, "moon-base/lauf-1"]);
+      expect([set.status, set.body.ref]).toEqual([201, "moon-base/run-1"]);
       expect((await client.request("GET", "/projects/moon-base")).body.role).toBe("editor");
 
-      // Keine Mitglieder; ein globaler Admin sieht es wie jedes Projekt, ein Mensch ohne Mitgliedschaft nicht.
+      // No members; a global admin sees it like every project, a human without membership does not.
       expect((await t.api("GET", "/projects/moon-base/members")).body.items).toEqual([]);
-      const rainer = t.user("rainer", { isAdmin: true });
-      expect((await rainer.request("GET", "/projects")).body.items).toEqual([
+      const robin = t.user("robin", { isAdmin: true });
+      expect((await robin.request("GET", "/projects")).body.items).toEqual([
         expect.objectContaining({ slug: "moon-base", role: "project_admin" }),
       ]);
       expect((await t.user("nora").request("GET", "/projects/moon-base")).status).toBe(404);
 
-      // Im Audit-Log mit dem Agenten als Akteur.
+      // In the audit log with the agent as the actor.
       const row = t.db.$client
         .prepare("SELECT * FROM audit_events WHERE action = 'project.created'")
         .get() as Record<string, unknown>;
@@ -307,61 +307,61 @@ describe("/projects", () => {
       });
     });
 
-    test("andere Tokens 403 token_not_allowed, Sessions ohne Admin-Recht 403 admin_required, ohne write insufficient_scope", async () => {
+    test("other tokens 403 token_not_allowed, sessions without admin rights 403 admin_required, without write insufficient_scope", async () => {
       const t = testApp();
       const a = (await t.api("POST", "/projects", { name: "A" })).body;
       const bot = t.agent("comfy-bot");
       const ed = t.user("ed", { projects: { [a.id]: "editor" } });
-      const rainer = t.user("rainer", { isAdmin: true });
+      const robin = t.user("robin", { isAdmin: true });
       const before = projectCount(t);
       for (const [label, client] of [
-        ["beschränktes Agenten-Token", t.token(bot.id, { projects: [a.id] })],
+        ["restricted agent token", t.token(bot.id, { projects: [a.id] })],
         [
-          "beschränktes Agenten-Token nur mit read",
+          "restricted agent token with read only",
           t.token(bot.id, { projects: [a.id], scopes: ["read"] }),
         ],
-        ["persönliches Token eines Bearbeiters", t.token(ed.id)],
-        ["persönliches Token eines globalen Admins", t.token(rainer.id)],
+        ["personal token of an editor", t.token(ed.id)],
+        ["personal token of a global admin", t.token(robin.id)],
       ] as const) {
-        const res = await create(t, client, { name: "Neu" });
+        const res = await create(t, client, { name: "New" });
         expect([res.status, res.body.error.code], label).toEqual([403, "token_not_allowed"]);
-        expect(res.body.error.message, label).toContain("Agenten-Token ohne Projektbeschränkung");
+        expect(res.body.error.message, label).toContain("agent token without project restriction");
       }
       for (const scopes of [["read"], ["comment"], ["read", "comment"]] as const) {
-        const res = await create(t, t.token(bot.id, { scopes: [...scopes] }), { name: "Neu" });
+        const res = await create(t, t.token(bot.id, { scopes: [...scopes] }), { name: "New" });
         expect([res.status, res.body.error.code], scopes.join("+")).toEqual([
           403,
           "insufficient_scope",
         ]);
       }
       for (const session of [ed, t.user("pia", { projects: { [a.id]: "project_admin" } })]) {
-        const res = await create(t, session, { name: "Neu" });
+        const res = await create(t, session, { name: "New" });
         expect([res.status, res.body.error.code]).toEqual([403, "admin_required"]);
       }
-      // Agenten haben kein Passwort; eine Session eines Agenten (nur in Tests) hat keine Admin-Rechte.
+      // Agents have no password; an agent's session (only in tests) has no admin rights.
       const agentSession = t.user("bot-session", { kind: "agent" });
-      expect((await create(t, agentSession, { name: "Neu" })).body.error.code).toBe(
+      expect((await create(t, agentSession, { name: "New" })).body.error.code).toBe(
         "admin_required",
       );
       expect(projectCount(t)).toBe(before);
 
-      // Globaler Admin per Session, Admin-Token und das unbeschränkte Agenten-Token mit write.
-      expect((await create(t, rainer, { name: "Neu" })).status).toBe(201);
-      expect((await create(t, { token: TEST_TOKEN }, { name: "Neu" })).status).toBe(201);
+      // Global admin via session, admin token and the unrestricted agent token with write.
+      expect((await create(t, robin, { name: "New" })).status).toBe(201);
+      expect((await create(t, { token: TEST_TOKEN }, { name: "New" })).status).toBe(201);
       expect(
-        (await create(t, t.token(bot.id, { scopes: ["write"] }), { name: "Neu 3" })).status,
+        (await create(t, t.token(bot.id, { scopes: ["write"] }), { name: "New 3" })).status,
       ).toBe(201);
       expect(projectCount(t)).toBe(before + 3);
     });
 
-    test("derselbe Idempotency-Key zweimal: dasselbe Projekt, kein zweites, eine Zeile im Audit-Log", async () => {
+    test("the same Idempotency-Key twice: the same project, no second one, one row in the audit log", async () => {
       const t = testApp();
       const client = t.token(t.agent("comfy-bot").id);
       const body = { name: "Moon Base", slug: "moon" };
-      const first = await create(t, client, body, "projekt-1");
+      const first = await create(t, client, body, "project-1");
       expect(first.status).toBe(201);
       expect(first.res.headers.get("idempotent-replayed")).toBeNull();
-      const again = await create(t, client, body, "projekt-1");
+      const again = await create(t, client, body, "project-1");
       expect([again.status, again.res.headers.get("idempotent-replayed")]).toEqual([201, "true"]);
       expect(again.body).toEqual(first.body);
       expect(projectCount(t)).toBe(1);
@@ -369,17 +369,17 @@ describe("/projects", () => {
         .prepare("SELECT count(*) AS n FROM audit_events WHERE action = 'project.created'")
         .get() as { n: number };
       expect(audit.n).toBe(1);
-      // Derselbe Schlüssel mit anderem Body: 422, nichts angelegt.
-      const reused = await create(t, client, { name: "Anders" }, "projekt-1");
+      // The same key with a different body: 422, nothing created.
+      const reused = await create(t, client, { name: "Different" }, "project-1");
       expect([reused.status, reused.body.error.code]).toEqual([422, "idempotency_key_reused"]);
-      // Ohne Schlüssel entsteht nichts doppelt, der Slug ist vergeben.
+      // Without a key nothing is created twice, the slug is taken.
       expect((await create(t, client, body)).body.error.code).toBe("slug_taken");
       expect(projectCount(t)).toBe(1);
 
-      // Auch für Sessions: Ein Admin wiederholt mit demselben Schlüssel und bekommt kein `moon-base-2`.
-      const rainer = t.user("rainer", { isAdmin: true });
-      const session = await create(t, rainer, { name: "Mars" }, "projekt-1");
-      const replay = await create(t, rainer, { name: "Mars" }, "projekt-1");
+      // For sessions too: an admin repeats with the same key and gets no `moon-base-2`.
+      const robin = t.user("robin", { isAdmin: true });
+      const session = await create(t, robin, { name: "Mars" }, "project-1");
+      const replay = await create(t, robin, { name: "Mars" }, "project-1");
       expect([
         session.status,
         replay.status,
@@ -389,14 +389,14 @@ describe("/projects", () => {
       expect(projectCount(t)).toBe(2);
     });
 
-    test("Slug vergeben: der Agent bekommt 409 slug_taken mit dem vorhandenen Projekt, eine Admin-Session einen freien Slug", async () => {
+    test("slug taken: the agent gets 409 slug_taken with the existing project, an admin session a free slug", async () => {
       const t = testApp();
-      const existing = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+      const existing = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
       const client = t.token(t.agent("comfy-bot").id);
       for (const body of [
-        { name: "Space Boys" },
-        { name: "Space Boys", description: "noch mal" },
-        { name: "Ganz anders", slug: "space-boys" },
+        { name: "Moonbase" },
+        { name: "Moonbase", description: "once more" },
+        { name: "Something else", slug: "moonbase" },
         { name: "Per ID", slug: existing.id },
       ]) {
         const res = await create(t, client, body);
@@ -405,18 +405,16 @@ describe("/projects", () => {
           "slug_taken",
         ]);
         expect(res.body.error.details).toEqual({
-          project: { id: existing.id, slug: "space-boys", name: "Space Boys" },
+          project: { id: existing.id, slug: "moonbase", name: "Moonbase" },
         });
       }
       expect(projectCount(t)).toBe(1);
 
-      const rainer = t.user("rainer", { isAdmin: true });
-      const free = await create(t, rainer, { name: "Space Boys" });
-      expect([free.status, free.body.slug]).toEqual([201, "space-boys-2"]);
-      expect((await t.api("POST", "/projects", { name: "Space Boys" })).body.slug).toBe(
-        "space-boys-3",
-      );
-      const given = await create(t, rainer, { name: "X", slug: "space-boys" });
+      const robin = t.user("robin", { isAdmin: true });
+      const free = await create(t, robin, { name: "Moonbase" });
+      expect([free.status, free.body.slug]).toEqual([201, "moonbase-2"]);
+      expect((await t.api("POST", "/projects", { name: "Moonbase" })).body.slug).toBe("moonbase-3");
+      const given = await create(t, robin, { name: "X", slug: "moonbase" });
       expect([given.status, given.body.error.code]).toEqual([409, "conflict"]);
     });
   });

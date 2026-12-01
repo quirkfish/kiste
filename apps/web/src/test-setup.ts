@@ -1,11 +1,11 @@
-// Der erste Test einer Datei lädt die Routen-Chunks kalt (autoCodeSplitting); auf dem CI-Runner
-// reicht das Standard-Timeout von 1 s für findBy… dann nicht.
+// The first test of a file loads the route chunks cold (autoCodeSplitting); on the CI runner the default timeout
+// of 1 s for findBy… is not enough then.
 import { configure } from "@testing-library/react";
 
 configure({ asyncUtilTimeout: 5000 });
 
-// jsdom kennt weder Layout noch ResizeObserver. Der Ersatz meldet nichts; Tests, die einen Rahmen mit
-// Größe brauchen, setzen `clientWidth` und `clientHeight` der Elemente selbst.
+// jsdom knows neither layout nor ResizeObserver. The stub reports nothing; tests that need a frame with a size set
+// the elements' `clientWidth` and `clientHeight` themselves.
 class ResizeObserverStub {
   observe() {}
   unobserve() {}

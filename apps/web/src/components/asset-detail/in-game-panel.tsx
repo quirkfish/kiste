@@ -6,10 +6,10 @@ import { Panel } from "@/components/asset-detail/panel";
 import { usageLabel } from "@/lib/cast";
 
 /**
- * Wo das Asset im Spiel steht (ADR 0026, Nr. 4): die Zeilen aus `GET /assets/{id}/usage` je Verbraucher (nach Name, darin
- * offene zuerst wie der Server), je Zeile Pfad, Version und seit bzw. bis wann. Der Verbraucher steht vor dem Pfad, wenn er
- * nicht `default` heißt oder die Zeilen mehrere Verbraucher nennen. Nie im Spiel, beim Laden und bei einem Fehler entfällt
- * der Bereich: Die Marke im Kopf sagt den Zustand schon.
+ * Where the asset is in the game (ADR 0026, item 4): the rows from `GET /assets/{id}/usage` per consumer (by name, open
+ * ones first within, like the server), each row with path, version and since/until when. The consumer precedes the path
+ * if it is not called `default` or the rows name several consumers. Never in game, while loading and on an error the
+ * section is omitted: the badge in the header already says the state.
  */
 export function InGamePanel({ asset }: { asset: Asset }) {
   const { t, i18n } = useTranslation();

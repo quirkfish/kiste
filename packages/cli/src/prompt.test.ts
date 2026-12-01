@@ -7,7 +7,7 @@ const writer = () => {
   return { write: (s: string) => chunks.push(s), text: () => chunks.join("") };
 };
 
-/** Ein Terminal: stdin mit `isTTY` und Rohmodus-Schalter, der aufgezeichnet wird. */
+/** A terminal: stdin with `isTTY` and a raw mode switch that is recorded. */
 function terminal() {
   const input = new PassThrough() as PassThrough & Input & { raw: boolean[] };
   input.isTTY = true;
@@ -16,15 +16,15 @@ function terminal() {
   return input;
 }
 
-describe("ohne Terminal (Pipe)", () => {
-  test("liest die erste Zeile, ohne Aufforderung", async () => {
+describe("without a terminal (pipe)", () => {
+  test("reads the first line, without a prompt", async () => {
     const prompt = writer();
     const secret = await readSecret(Readable.from(["kiste_abc\nrest\n"]), prompt, "Token: ");
     expect(secret).toBe("kiste_abc");
     expect(prompt.text()).toBe("");
   });
 
-  test("ohne Zeilenende, mit CRLF und über mehrere Abschnitte", async () => {
+  test("without a line ending, with CRLF and across several chunks", async () => {
     expect(await readSecret(Readable.from(["kiste_abc"]), writer(), "")).toBe("kiste_abc");
     expect(await readSecret(Readable.from(["  kiste_abc\r\n"]), writer(), "")).toBe("kiste_abc");
     expect(await readSecret(Readable.from(["kis", "te_", "abc\n"]), writer(), "")).toBe(
@@ -32,7 +32,7 @@ describe("ohne Terminal (Pipe)", () => {
     );
   });
 
-  test("leere Eingabe ist ein Aufruffehler", async () => {
+  test("empty input is a usage error", async () => {
     await expect(readSecret(Readable.from([]), writer(), "")).rejects.toMatchObject({
       code: "usage",
     });
@@ -42,8 +42,8 @@ describe("ohne Terminal (Pipe)", () => {
   });
 });
 
-describe("am Terminal", () => {
-  test("Rohmodus, Aufforderung auf dem Prompt-Kanal, Eingabe ohne Echo", async () => {
+describe("on a terminal", () => {
+  test("raw mode, prompt on the prompt channel, input without echo", async () => {
     const input = terminal();
     const prompt = writer();
     const result = readSecret(input, prompt, "Token: ");
@@ -51,11 +51,11 @@ describe("am Terminal", () => {
     input.write("c\r");
     expect(await result).toBe("kiste_abc");
     expect(input.raw).toEqual([true, false]);
-    // Das Token steht nie in dem, was auf den Bildschirm geschrieben wird: nur Aufforderung und Zeilenumbruch.
+    // The token never appears in what is written to the screen: only the prompt and a line break.
     expect(prompt.text()).toBe("Token: \n");
   });
 
-  test("Rücktaste, Pfeiltasten und Einfügen in Klammern", async () => {
+  test("backspace, arrow keys and bracketed paste", async () => {
     const input = terminal();
     const result = readSecret(input, writer(), "");
     input.write("kisX\u007fte\u001b[A\u001b[D_");
@@ -63,7 +63,7 @@ describe("am Terminal", () => {
     expect(await result).toBe("kiste_abc");
   });
 
-  test("Strg+C bricht ab und stellt den Terminalmodus wieder her", async () => {
+  test("Ctrl+C cancels and restores the terminal mode", async () => {
     const input = terminal();
     const result = readSecret(input, writer(), "");
     input.write("kis\u0003");
@@ -71,7 +71,7 @@ describe("am Terminal", () => {
     expect(input.raw).toEqual([true, false]);
   });
 
-  test("Strg+D bricht nur auf leerer Eingabe ab", async () => {
+  test("Ctrl+D cancels only on empty input", async () => {
     const empty = terminal();
     const first = readSecret(empty, writer(), "");
     empty.write("\u0004");
@@ -83,7 +83,7 @@ describe("am Terminal", () => {
     expect(await second).toBe("abc");
   });
 
-  test("ein geschlossenes Terminal bricht ab, statt ewig zu warten", async () => {
+  test("a closed terminal cancels instead of waiting forever", async () => {
     const input = terminal();
     const result = readSecret(input, writer(), "");
     input.end();
@@ -91,7 +91,7 @@ describe("am Terminal", () => {
     expect(input.raw).toEqual([true, false]);
   });
 
-  test("leere Eingabe ist ein Aufruffehler", async () => {
+  test("empty input is a usage error", async () => {
     const input = terminal();
     const result = readSecret(input, writer(), "");
     input.write("\r");

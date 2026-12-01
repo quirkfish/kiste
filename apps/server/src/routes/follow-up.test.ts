@@ -1,25 +1,25 @@
-// Folge-Sets über die API (ADR 0014, 0020): die Herkunftskette, „Keiner passt“ bis zum Folge-Set in Feedback und
-// Eingang, und dass die Routen des alten Ausgangs und der Markierungen weg sind (#295).
+// Follow-up sets via the API (ADR 0014, 0020): the provenance chain, "None fits" until the follow-up set in feedback
+// and inbox, and that the routes of the old outcome and the markings are gone.
 import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
 /**
- * Projekt Space Boys, der Agent `comfy-bot` und die Menschen Anna und Ben; Anna und der Agent mit Token (für Header und
- * Antwort), Anna auch mit Session. Ein Set „Anker-Lauf“ mit `n` Kandidaten des Agenten.
+ * Project Moonbase, the agent `comfy-bot` and the humans Anna and Ben; Anna and the agent with a token (for headers
+ * and response), Anna also with a session. A set "Anchor-Run" with `n` candidates of the agent.
  */
 async function setup(n = 3) {
   const t = testApp();
-  await t.api("POST", "/projects", { name: "Space Boys" });
+  await t.api("POST", "/projects", { name: "Moonbase" });
   const bot = t.user("comfy-bot", { kind: "agent" });
-  const anna = t.user("anna", { projects: { "space-boys": "editor" } });
-  const ben = t.user("ben", { projects: { "space-boys": "editor" } });
+  const anna = t.user("anna", { projects: { moonbase: "editor" } });
+  const ben = t.user("ben", { projects: { moonbase: "editor" } });
   const botToken = t.token(bot.id);
   const annaToken = t.token(anna.id);
-  const sha = await t.upload("hallo", "text/plain");
-  const files = [{ path: "anker.txt", sha256: sha, role: "main" }];
+  const sha = await t.upload("hello", "text/plain");
+  const files = [{ path: "anchor.txt", sha256: sha, role: "main" }];
 
-  /** Anfrage mit eigenen Headern; liefert Status, Body und die Antwort. */
+  /** Request with own headers; returns status, body and the response. */
   const call = async (
     client: ReturnType<typeof t.token>,
     method: string,
@@ -36,13 +36,13 @@ async function setup(n = 3) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+    // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
     return { status: res.status, body: (text ? JSON.parse(text) : undefined) as any, res };
   };
 
-  /** Neues Set des Agenten mit `count` Kandidaten und eventueller Herkunft. */
+  /** New set of the agent with `count` candidates and optional provenance. */
   async function run(name: string, count = n, provenance?: Record<string, unknown>) {
-    const created = await botToken.request("POST", "/projects/space-boys/candidate-sets", {
+    const created = await botToken.request("POST", "/projects/moonbase/candidate-sets", {
       name,
       provenance,
     });
@@ -61,9 +61,9 @@ async function setup(n = 3) {
     }
     return { set: created.body, candidates };
   }
-  const first = await run("Anker-Lauf");
+  const first = await run("Anchor-Run");
 
-  /** „Keiner passt“ als Anna, mit Gründen und Notiz. */
+  /** "None fits" as Anna, with reasons and a note. */
   const none = async (setId: string, body: { reasons?: string[]; note?: string } = {}) => {
     const res = await annaToken.request("PUT", `/candidate-sets/${setId}/decision`, {
       kind: "none",
@@ -76,8 +76,8 @@ async function setup(n = 3) {
   return { ...t, bot, anna, ben, botToken, annaToken, call, run, first, none };
 }
 
-describe("Entfernte Routen und Filter (#295)", () => {
-  test("Markieren und der Ausgang eines Laufs: Die Routen gibt es nicht mehr, auch nicht für das Admin-Token", async () => {
+describe("removed routes and filters", () => {
+  test("marking and the outcome of a run: the routes no longer exist, not even for the admin token", async () => {
     const { api, annaToken, call, first } = await setup(3);
     const id = first.set.id;
     const candidate = first.candidates[0]?.id;
@@ -95,17 +95,17 @@ describe("Entfernte Routen und Filter (#295)", () => {
       const viaAdmin = await api(method, path, body);
       expect(viaAdmin.status, `${method} ${path} (Admin)`).toBe(404);
     }
-    // Nichts hat sich geändert: Das Set ist offen, ohne Entscheidung.
+    // Nothing has changed: the set is open, without a decision.
     const detail = (await annaToken.request("GET", `/candidate-sets/${id}`)).body;
     expect(detail.decision).toBeNull();
     expect(detail).not.toHaveProperty("outcome");
-    // Die OpenAPI-Beschreibung kennt sie auch nicht mehr.
+    // The OpenAPI description no longer knows them either.
     const paths = (await api("GET", "/openapi.json")).body.paths;
     expect(Object.keys(paths["/candidate-sets/{id}/candidates"] ?? {})).toEqual(["post"]);
     expect(paths["/candidate-sets/{id}/outcome"]).toBeUndefined();
   });
 
-  test("`?mark=` filtert nicht mehr: alle Kandidaten, ohne Markierungen, und `counts` nur mit total und kept", async () => {
+  test("`?mark=` no longer filters: all candidates, without markings, and `counts` only with total and kept", async () => {
     const { annaToken, first } = await setup(3);
     const res = await annaToken.request("GET", `/candidate-sets/${first.set.id}?mark=favorite`);
     expect(res.status).toBe(200);
@@ -116,9 +116,9 @@ describe("Entfernte Routen und Filter (#295)", () => {
     expect(res.body.counts).toEqual({ total: 3, kept: 0 });
   });
 
-  test("Behalten nimmt nur `new-asset`: `new-version` scheitert an der Validierung und legt nichts an", async () => {
+  test("keeping only takes `new-asset`: `new-version` fails validation and creates nothing", async () => {
     const { api, annaToken, call, first } = await setup(3);
-    const anchor = (await api("POST", "/assets", { project: "space-boys", name: "Anker" })).body;
+    const anchor = (await api("POST", "/assets", { project: "moonbase", name: "Anchor" })).body;
     const ids = [first.candidates[0]?.id];
     const rejected = await call(
       annaToken,
@@ -137,23 +137,23 @@ describe("Entfernte Routen und Filter (#295)", () => {
       annaToken,
       "POST",
       `/candidate-sets/${first.set.id}/promote`,
-      { ids, target: { kind: "new-asset", name: "Anker 1" } },
+      { ids, target: { kind: "new-asset", name: "Anchor 1" } },
       "k-new-asset",
     );
     expect(kept.status).toBe(201);
-    expect(kept.body.asset).toMatchObject({ ref: "space-boys/anker-1", currentVersion: 1 });
+    expect(kept.body.asset).toMatchObject({ ref: "moonbase/anchor-1", currentVersion: 1 });
     expect((await annaToken.request("GET", `/candidate-sets/${first.set.id}`)).body.counts).toEqual(
       { total: 3, kept: 1 },
     );
   });
 });
 
-describe("Feedback an den Agenten", () => {
-  test("Keiner passt: Gründe und Notiz stehen in /feedback/open; ein Folge-Set mit derivedFrom beendet den Punkt", async () => {
+describe("feedback to the agent", () => {
+  test("None fits: reasons and note are in /feedback/open; a follow-up set with derivedFrom ends the item", async () => {
     const { botToken, first, run, none } = await setup(3);
     await none(first.set.id, {
       reasons: ["proportions", "detail"],
-      note: "Die Proportionen stimmen nicht",
+      note: "The proportions are off",
     });
     await sleep(2);
 
@@ -161,200 +161,200 @@ describe("Feedback an den Agenten", () => {
     expect(open.items).toHaveLength(1);
     expect(open.items[0]).toMatchObject({
       kind: "candidate_set",
-      ref: "space-boys/anker-lauf",
-      url: "http://localhost:3000/p/space-boys/sets/anker-lauf",
+      ref: "moonbase/anchor-run",
+      url: "http://localhost:3000/p/moonbase/sets/anchor-run",
       decision: {
         kind: "none",
         pick: null,
         favorite: null,
         reasons: ["proportions", "detail"],
-        note: "Die Proportionen stimmen nicht",
+        note: "The proportions are off",
         by: { handle: "anna" },
       },
     });
-    // Markierungen und den Ausgang eines Laufs gibt es nicht mehr.
+    // Markings and the outcome of a run no longer exist.
     expect(open.items[0]).not.toHaveProperty("marks");
     expect(open.items[0]).not.toHaveProperty("outcome");
 
-    // Ein Folge-Set ohne Verweis beendet nichts, eines mit Verweis schon.
-    await run("Irgendein Lauf", 1);
+    // A follow-up set without a reference ends nothing, one with a reference does.
+    await run("Some run", 1);
     expect((await botToken.request("GET", "/feedback/open")).body.items).toHaveLength(1);
-    await run("Anker-Lauf 2", 1, {
-      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }],
+    await run("Anchor-Run 2", 1, {
+      derivedFrom: [{ ref: "moonbase/anchor-run", number: 1 }],
     });
     expect((await botToken.request("GET", "/feedback/open")).body.items).toEqual([]);
   });
 
-  test("Kette über zwei Stufen: jede Entscheidung bleibt offen, bis ihr Folge-Set da ist", async () => {
+  test("chain over two stages: every decision stays open until its follow-up set exists", async () => {
     const { botToken, first, run, none } = await setup(3);
     const open = async () =>
       (await botToken.request("GET", "/feedback/open")).body.items
         .filter((g: { decision: unknown }) => g.decision)
         .map((g: { ref: string }) => g.ref);
 
-    await none(first.set.id, { note: "Lauf 1" });
+    await none(first.set.id, { note: "Run 1" });
     await sleep(2);
-    expect(await open()).toEqual(["space-boys/anker-lauf"]);
+    expect(await open()).toEqual(["moonbase/anchor-run"]);
 
-    const second = await run("Lauf 2", 2, {
-      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 3 }],
+    const second = await run("Run 2", 2, {
+      derivedFrom: [{ ref: "moonbase/anchor-run", number: 3 }],
     });
     expect(await open()).toEqual([]);
-    await none(second.set.id, { note: "Lauf 2" });
+    await none(second.set.id, { note: "Run 2" });
     await sleep(2);
-    expect(await open()).toEqual(["space-boys/lauf-2"]);
+    expect(await open()).toEqual(["moonbase/run-2"]);
 
-    await run("Lauf 3", 1, { derivedFrom: [{ ref: "space-boys/lauf-2", number: 1 }] });
+    await run("Run 3", 1, { derivedFrom: [{ ref: "moonbase/run-2", number: 1 }] });
     expect(await open()).toEqual([]);
   });
 });
 
-describe("Herkunftskette beim Anlegen eines Sets", () => {
-  test("die Antwort liefert die Kette mit Name und Web-Link; Detail und Liste auch", async () => {
+describe("provenance chain when creating a set", () => {
+  test("the response returns the chain with name and web link; detail and list too", async () => {
     const { annaToken, run, first } = await setup(3);
-    const second = await run("Anker-Lauf 2", 2, {
+    const second = await run("Anchor-Run 2", 2, {
       tool: "comfyui",
       derivedFrom: [
-        { ref: "space-boys/anker-lauf", number: 3 },
-        { ref: "space-boys/anker-lauf", number: 1 },
+        { ref: "moonbase/anchor-run", number: 3 },
+        { ref: "moonbase/anchor-run", number: 1 },
       ],
     });
     const chain = [
       {
         assetId: first.set.id,
-        ref: "space-boys/anker-lauf",
-        name: "Anker-Lauf",
+        ref: "moonbase/anchor-run",
+        name: "Anchor-Run",
         number: 3,
-        url: "http://localhost:3000/p/space-boys/sets/anker-lauf?c=3",
+        url: "http://localhost:3000/p/moonbase/sets/anchor-run?c=3",
       },
       {
         assetId: first.set.id,
-        ref: "space-boys/anker-lauf",
-        name: "Anker-Lauf",
+        ref: "moonbase/anchor-run",
+        name: "Anchor-Run",
         number: 1,
-        url: "http://localhost:3000/p/space-boys/sets/anker-lauf?c=1",
+        url: "http://localhost:3000/p/moonbase/sets/anchor-run?c=1",
       },
     ];
     expect(second.set.derivedFrom).toEqual(chain);
-    // Die Herkunft bleibt, wie sie ankam, dazu die ID des Sets in jedem Verweis.
+    // The provenance stays as it arrived, plus the ID of the set in every reference.
     expect(second.set.provenance).toEqual({
       tool: "comfyui",
       derivedFrom: chain.map((c) => ({ ref: c.ref, number: c.number, set: c.assetId })),
     });
     const detail = (await annaToken.request("GET", `/candidate-sets/${second.set.id}`)).body;
     expect(detail.derivedFrom).toEqual(chain);
-    // Jeder Kandidat des Folge-Sets trägt sie in seiner Herkunft.
+    // Every candidate of the follow-up set carries it in its provenance.
     expect(detail.candidates[0].provenance.derivedFrom).toEqual(second.set.provenance.derivedFrom);
-    const list = (await annaToken.request("GET", "/projects/space-boys/candidate-sets")).body;
-    expect(list.items.map((s: { name: string }) => s.name)).toEqual(["Anker-Lauf 2", "Anker-Lauf"]);
+    const list = (await annaToken.request("GET", "/projects/moonbase/candidate-sets")).body;
+    expect(list.items.map((s: { name: string }) => s.name)).toEqual(["Anchor-Run 2", "Anchor-Run"]);
     expect(list.items[0].derivedFrom).toEqual(chain);
     expect(list.items[1].derivedFrom).toEqual([]);
   });
 
-  test("Kette über zwei Stufen; ein umbenanntes Set bleibt in ihr, mit seinem heutigen Namen", async () => {
+  test("chain over two stages; a renamed set stays in it, with its current name", async () => {
     const { api, annaToken, run, first } = await setup(3);
-    const second = await run("Lauf 2", 2, {
-      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 2 }],
+    const second = await run("Run 2", 2, {
+      derivedFrom: [{ ref: "moonbase/anchor-run", number: 2 }],
     });
-    const third = await run("Lauf 3", 1, {
-      derivedFrom: [{ ref: "space-boys/lauf-2", number: 1 }],
+    const third = await run("Run 3", 1, {
+      derivedFrom: [{ ref: "moonbase/run-2", number: 1 }],
     });
     expect(third.set.derivedFrom).toMatchObject([
-      { ref: "space-boys/lauf-2", name: "Lauf 2", number: 1 },
+      { ref: "moonbase/run-2", name: "Run 2", number: 1 },
     ]);
-    await api("PATCH", `/assets/${first.set.id}`, { name: "Erster Lauf", slug: "erster-lauf" });
+    await api("PATCH", `/assets/${first.set.id}`, { name: "First run", slug: "first-run" });
     const detail = (await annaToken.request("GET", `/candidate-sets/${second.set.id}`)).body;
     expect(detail.derivedFrom).toMatchObject([
       {
-        ref: "space-boys/erster-lauf",
-        name: "Erster Lauf",
+        ref: "moonbase/first-run",
+        name: "First run",
         number: 2,
-        url: "http://localhost:3000/p/space-boys/sets/erster-lauf?c=2",
+        url: "http://localhost:3000/p/moonbase/sets/first-run?c=2",
       },
     ]);
   });
 
-  test("ein Vorgänger, der in ein anderes Projekt verschoben wurde, bleibt auch für ein beschränktes Token verborgen", async () => {
+  test("a predecessor moved to another project stays hidden even for a restricted token", async () => {
     const { api, anna, token, run, first } = await setup(3);
-    const second = await run("Lauf 2", 2, {
-      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }],
+    const second = await run("Run 2", 2, {
+      derivedFrom: [{ ref: "moonbase/anchor-run", number: 1 }],
     });
-    const home = (await api("GET", "/projects/space-boys")).body;
-    await api("POST", "/projects", { name: "Geheim" });
-    // Anna ohne Mitgliedschaft in Geheim: Das Projekt ist für sie fremd.
-    // Das Token darf nur das Projekt des Folge-Sets sehen.
+    const home = (await api("GET", "/projects/moonbase")).body;
+    await api("POST", "/projects", { name: "Secret" });
+    // Anna without membership in Secret: the project is foreign to her.
+    // The token may only see the project of the follow-up set.
     const restricted = token(anna.id, { projects: [home.id] });
     const read = async () =>
       (await restricted.request("GET", `/candidate-sets/${second.set.id}`)).body;
     expect((await read()).derivedFrom).toHaveLength(1);
 
-    const moved = await api("POST", `/assets/${first.set.id}/move`, { project: "geheim" });
+    const moved = await api("POST", `/assets/${first.set.id}/move`, { project: "secret" });
     expect(moved.status).toBe(200);
     const after = await read();
     expect(after.derivedFrom).toEqual([]);
-    const list = (await restricted.request("GET", "/projects/space-boys/candidate-sets")).body;
+    const list = (await restricted.request("GET", "/projects/moonbase/candidate-sets")).body;
     expect(list.items.flatMap((s: { derivedFrom: unknown[] }) => s.derivedFrom)).toEqual([]);
-    // Weder Ref noch Name noch Link des verschobenen Sets stehen irgendwo in den Antworten.
-    expect(JSON.stringify([after, list])).not.toContain("geheim");
+    // Neither ref nor name nor link of the moved set appear anywhere in the responses.
+    expect(JSON.stringify([after, list])).not.toContain("secret");
   });
 
-  test("ungültige Verweise ergeben 422 und legen nichts an; die Meldung nennt die gültigen Nummern", async () => {
+  test("invalid references give 422 and create nothing; the message names the valid numbers", async () => {
     const { api, annaToken, first } = await setup(3);
-    await api("POST", "/projects", { name: "Geheim" });
-    // Anna ohne Mitgliedschaft in Geheim: Das Projekt ist für sie fremd.
-    await api("POST", "/projects/geheim/candidate-sets", { name: "Tresor" });
+    await api("POST", "/projects", { name: "Secret" });
+    // Anna without membership in Secret: the project is foreign to her.
+    await api("POST", "/projects/secret/candidate-sets", { name: "Vault" });
     const create = (derivedFrom: unknown) =>
-      annaToken.request("POST", "/projects/space-boys/candidate-sets", {
+      annaToken.request("POST", "/projects/moonbase/candidate-sets", {
         name: "Folge",
         provenance: { derivedFrom },
       });
 
-    const tooHigh = await create([{ ref: "space-boys/anker-lauf", number: 99 }]);
+    const tooHigh = await create([{ ref: "moonbase/anchor-run", number: 99 }]);
     expect([tooHigh.status, tooHigh.body.error.code]).toEqual([422, "invalid"]);
-    expect(tooHigh.body.error.message).toContain("vorhanden sind 1 bis 3");
-    const unknown = await create([{ ref: "space-boys/gibt-es-nicht", number: 1 }]);
-    const foreign = await create([{ ref: "geheim/tresor", number: 1 }]);
+    expect(tooHigh.body.error.message).toContain("there are 1 to 3");
+    const unknown = await create([{ ref: "moonbase/does-not-exist", number: 1 }]);
+    const foreign = await create([{ ref: "secret/vault", number: 1 }]);
     expect([unknown.status, foreign.status]).toEqual([422, 422]);
-    // Ein Set eines anderen Projekts sieht aus wie ein unbekanntes: gleiche Meldung bis auf die Ref.
-    expect(foreign.body.error.message.replace("geheim/tresor", "x")).toBe(
-      unknown.body.error.message.replace("space-boys/gibt-es-nicht", "x"),
+    // A set of another project looks like an unknown one: the same message except for the ref.
+    expect(foreign.body.error.message.replace("secret/vault", "x")).toBe(
+      unknown.body.error.message.replace("moonbase/does-not-exist", "x"),
     );
     for (const bad of [
       "x",
-      [{ ref: "space-boys/anker-lauf" }],
-      [{ ref: "space-boys/anker-lauf", number: 0 }],
+      [{ ref: "moonbase/anchor-run" }],
+      [{ ref: "moonbase/anchor-run", number: 0 }],
     ]) {
       expect((await create(bad)).status, JSON.stringify(bad)).toBe(422);
     }
     expect(
-      (await annaToken.request("GET", "/projects/space-boys/candidate-sets")).body.items.map(
+      (await annaToken.request("GET", "/projects/moonbase/candidate-sets")).body.items.map(
         (s: { id: string }) => s.id,
       ),
     ).toEqual([first.set.id]);
   });
 });
 
-describe("Eingang", () => {
-  test("Wartet auf Agenten zeigt „Keiner passt“ des Aufrufers bis zum Folge-Set; Wartet auf dich nicht mehr", async () => {
+describe("inbox", () => {
+  test('Waiting for agents shows the caller\'s "None fits" until the follow-up set; Waiting for you no longer', async () => {
     const { annaToken, first, run, none } = await setup(3);
     const inbox = async (side: string) =>
       (await annaToken.request("GET", `/inbox?side=${side}`)).body.items.map(
         (e: { ref: string; reasons: string[] }) => [e.ref, ...e.reasons],
       );
-    expect(await inbox("me")).toEqual([["space-boys/anker-lauf", "candidates"]]);
+    expect(await inbox("me")).toEqual([["moonbase/anchor-run", "candidates"]]);
 
-    await none(first.set.id, { note: "mehr wie #2" });
+    await none(first.set.id, { note: "more like #2" });
     expect(await inbox("me")).toEqual([]);
-    expect(await inbox("agents")).toEqual([["space-boys/anker-lauf", "outcome"]]);
+    expect(await inbox("agents")).toEqual([["moonbase/anchor-run", "outcome"]]);
     expect((await annaToken.request("GET", "/inbox/counts")).body).toEqual({
       me: 0,
       agents: 1,
     });
 
     await sleep(2);
-    await run("Anker-Lauf 2", 2, { derivedFrom: [{ ref: "space-boys/anker-lauf", number: 2 }] });
+    await run("Anchor-Run 2", 2, { derivedFrom: [{ ref: "moonbase/anchor-run", number: 2 }] });
     expect(await inbox("agents")).toEqual([]);
-    // Das Folge-Set wartet nun auf Annas Urteil.
-    expect(await inbox("me")).toEqual([["space-boys/anker-lauf-2", "candidates"]]);
+    // The follow-up set now waits for Anna's verdict.
+    expect(await inbox("me")).toEqual([["moonbase/anchor-run-2", "candidates"]]);
   });
 });

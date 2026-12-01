@@ -1,9 +1,9 @@
--- Favorit, Wahl und Ziel eines Kandidaten-Sets (ADR 0020, #296), nur bei Sets: `set_favorite_id` (Favorit des Agenten) und
--- `set_pick_id` (die Wahl, die gilt) zeigen auf Kandidaten des Sets, `set_target_id` auf das normale Asset, in dem die
--- Wahl als Version liegt, `set_pick_thread_id` auf den zuletzt angelegten Thread „Gewählt: … statt …“. Je Kandidat
--- `target_version_id`: seine Version im Ziel, seit er zum ersten Mal Favorit oder Wahl war. NULL heißt jeweils: noch
--- nicht (kein Favorit, keine Wahl, kein Ziel, kein Thread, nie im Ziel); so verhalten sich alle bisherigen Sets wie
--- vorher. Ein Backfill gibt es hier nicht, die Altdaten übernimmt #294.
+-- Favorite, pick and target of a candidate set (ADR 0020), only for sets: `set_favorite_id` (the agent's favorite) and
+-- `set_pick_id` (the pick that counts) point to candidates of the set, `set_target_id` to the normal asset in which the
+-- pick lies as a version, `set_pick_thread_id` to the most recently created "Picked: … instead of …" thread. Per
+-- candidate `target_version_id`: its version in the target since it was favorite or pick for the first time. NULL
+-- means not yet in each case (no favorite, no pick, no target, no thread, never in the target); so all existing sets
+-- behave as before. There is no backfill here; migration 0027 handles the legacy data.
 ALTER TABLE `assets` ADD `set_favorite_id` text REFERENCES versions(id);--> statement-breakpoint
 ALTER TABLE `assets` ADD `set_pick_id` text REFERENCES versions(id);--> statement-breakpoint
 ALTER TABLE `assets` ADD `set_target_id` text REFERENCES assets(id);--> statement-breakpoint

@@ -1,4 +1,4 @@
-// Der Bestandsstreifen und seine Legende (ADR 0029, #393) als Bausteine: Start und Projektseite (#395) benutzen sie.
+// The inventory strip and its legend (ADR 0029) as building blocks: the start page and the project page use them.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import "./i18n";
@@ -13,7 +13,7 @@ const tones = (container: Element) =>
     cell.getAttribute("data-tone"),
   );
 
-test("Streifen: eine Zelle je Asset in der Rangfolge der Zustände, ausgeblendet für Screenreader, ohne `style`", () => {
+test("strip: one cell per asset in the ranking order of states, hidden from screen readers, without `style`", () => {
   const { container } = render(
     <div data-crate="teal">
       <InventoryStrip
@@ -25,12 +25,12 @@ test("Streifen: eine Zelle je Asset in der Rangfolge der Zustände, ausgeblendet
   const strip = container.querySelector("[data-slot=inventory-strip]");
   expect(strip?.getAttribute("aria-hidden")).toBe("true");
   expect(tones(container)).toEqual(["attn", "new", "new", "game", "need", "left", "never"]);
-  // Der Rand nimmt die Projektfarbe des Vorfahren (`--crate`).
+  // The border takes the project color of the ancestor (`--crate`).
   expect(strip?.className).toContain("border-[var(--crate,var(--border))]");
   expect(container.querySelectorAll("[style]")).toHaveLength(0);
 });
 
-test("Streifen: ohne Abgleich ist das Spiel Bestand; ab 400 Assets bleibt es bei 400 Zellen, auch bei 10 000", () => {
+test("strip: without sync the game part is inventory; from 400 assets on it stays at 400 cells, even at 10,000", () => {
   const { container, rerender } = render(
     <InventoryStrip counts={{ ...ZERO, new: 2, in_game: 1, never: 2 }} synced={false} />,
   );
@@ -46,7 +46,7 @@ test("Streifen: ohne Abgleich ist das Spiel Bestand; ab 400 Assets bleibt es bei
   );
 });
 
-test("Legende: nur Zustände mit Zahl; ohne Abgleich „Bestand“ und „no game sync“, mit Abgleich die Zustände des Spiels", () => {
+test("legend: only states with a count; without sync “Inventory” and “no game sync”, with sync the game states", () => {
   const counts = { ...ZERO, new: 280, never: 12 };
   const { rerender } = render(<InventoryLegend counts={counts} synced={false} />);
   expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([

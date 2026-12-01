@@ -6,8 +6,8 @@ import { CommentAuthor } from "@/components/comments/comment-author";
 import { formatDateTime } from "@/lib/format";
 
 /**
- * Verlauf der Statuswechsel einer Version (F-52) im Versions-Panel, eingeklappt: wer wann von welchem Status zu
- * welchem gewechselt hat, mit der Begründung, wenn es eine gibt. Ohne Wechsel steht nichts da.
+ * History of a version's status changes (F-52) in the versions panel, collapsed: who changed from which status to which
+ * and when, with the reason if there is one. Without changes nothing is shown.
  */
 export function StatusHistory({ changes }: { changes: readonly StatusChange[] }) {
   const { t, i18n } = useTranslation();

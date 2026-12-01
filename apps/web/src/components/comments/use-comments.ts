@@ -1,19 +1,19 @@
-// Änderungen an Kommentaren. Jede Stelle, die etwas ändert, hat ihre eigene Mutation, damit der Fehler dort
-// erscheint, wo die Person ihn erwartet; danach laden Kommentare, Asset, Liste und Suche neu.
+// Comment mutations. Every place that changes something has its own mutation so the error shows up where the person
+// expects it; afterwards comments, asset, list and search reload.
 import { unwrap } from "@kiste/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { client, refreshAfterComment } from "@/api";
 import type { Anchor } from "@/lib/pins";
 
-/** Auffrischen nach jedem Ausgang: Auch nach einem Fehler hat sich vielleicht etwas geändert (gelöscht, erledigt). */
+/** Refresh after every outcome: even after an error something may have changed (deleted, resolved). */
 function useRefresh() {
   const queryClient = useQueryClient();
   return () => refreshAfterComment(queryClient);
 }
 
 /**
- * Neuer Wurzelkommentar zu einer Version (`version`), auf Wunsch mit einem Ort in ihr (`anchor`, F-53), oder Antwort auf
- * einen Wurzelkommentar (`parentId`).
+ * New root comment on a version (`version`), optionally with a place in it (`anchor`, F-53), or a reply to a root
+ * comment (`parentId`).
  */
 export function useCreateComment(assetId: string) {
   return useMutation({
@@ -33,7 +33,7 @@ export function useCreateComment(assetId: string) {
   });
 }
 
-/** Text eines Kommentars ändern. */
+/** Edit a comment's text. */
 export function useUpdateComment(id: string) {
   return useMutation({
     mutationFn: async (body: string) =>
@@ -45,8 +45,8 @@ export function useUpdateComment(id: string) {
 }
 
 /**
- * Kommentar löschen. `onDone` läuft gleich nach dem Erfolg: Beim Auffrischen verschwindet die Komponente, und
- * Rückrufe von `mutate` kämen dann nicht mehr an.
+ * Delete a comment. `onDone` runs right after success: the refresh unmounts the component, and callbacks passed to
+ * `mutate` would no longer arrive.
  */
 export function useDeleteComment(id: string, onDone?: () => void) {
   return useMutation({
@@ -57,7 +57,7 @@ export function useDeleteComment(id: string, onDone?: () => void) {
   });
 }
 
-/** Wurzelkommentar erledigen, optional mit der Nummer der Version, die ihn behebt; `onDone` wie bei `useDeleteComment`. */
+/** Resolve a root comment, optionally with the number of the version that fixes it; `onDone` as in `useDeleteComment`. */
 export function useResolveComment(id: string, onDone?: () => void) {
   return useMutation({
     mutationFn: async (version?: number) =>
@@ -72,7 +72,7 @@ export function useResolveComment(id: string, onDone?: () => void) {
   });
 }
 
-/** Erledigten Wurzelkommentar wieder öffnen; `onDone` wie bei `useDeleteComment`. */
+/** Reopen a resolved root comment; `onDone` as in `useDeleteComment`. */
 export function useReopenComment(id: string, onDone?: () => void) {
   return useMutation({
     mutationFn: async () =>

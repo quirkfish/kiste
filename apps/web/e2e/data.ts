@@ -1,4 +1,4 @@
-// Testdaten über die API, wie ein Agent oder die CLI sie anlegen würde (Bearer-Token des Test-Servers).
+// Test data through the API, the way an agent or the CLI would create it (bearer token of the test server).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createKisteClient, type ShareLinkCreated, unwrap } from "@kiste/api";
@@ -9,60 +9,60 @@ import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { ADMIN_TOKEN, originOf } from "./fixtures.ts";
 import { png } from "./png.ts";
 
-/** Zugangsdaten des ersten Admins nur für den Wegwerf-Server eines Tests. */
+/** Credentials of the first admin, only for a test's throwaway server. */
 export const ADMIN = { name: "E2E Admin", handle: "e2e-admin", password: "e2e-password-1234" };
 
 /**
- * ComfyUI-Bild aus den Core-Tests. Der Prompt in seinen Metadaten („lowpoly spaceship hull, orange paint,
- * studio light“) landet per Job in der Suche; Thumbnails entstehen ebenfalls per Job.
+ * ComfyUI image from the core tests. A job puts the prompt from its metadata ("lowpoly spaceship hull, orange paint,
+ * studio light") into the search; thumbnails are made by a job as well.
  */
 export const COMFY_PNG = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/comfyui.png", import.meta.url)),
 );
 
-/** Quader 2 m × 1 m × 0,5 m aus 12 Dreiecken (glTF-Binary) aus den Core-Tests. */
+/** Box of 2 m × 1 m × 0.5 m made of 12 triangles (glTF binary) from the core tests. */
 export const BOX_GLB = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/box.glb", import.meta.url)),
 );
 
 /**
- * `box.glb` und darüber seine Kollisionsform `Rumpf-convcolonly` (Godot: konvexe Kollision, nicht gezeichnet), um 10 %
- * größer, aus den Core-Tests (#272).
+ * `box.glb` plus its collision shape `Rumpf-convcolonly` (Godot: convex collision, not drawn), 10 % larger, from the
+ * core tests.
  */
 export const COLLISION_GLB = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/collision.glb", import.meta.url)),
 );
 
-/** Eine halbe Sekunde Ton (440 Hz, Mono, 8 kHz) als WAV und als FLAC aus den Core-Tests (#274), je rund 8 KB. */
+/** Half a second of tone (440 Hz, mono, 8 kHz) as WAV and as FLAC from the core tests, about 8 KB each. */
 export const TONE_WAV = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/tone.wav", import.meta.url)),
 );
 export const TONE_FLAC = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/tone.flac", import.meta.url)),
 );
-/** Eine Sekunde Video (WebM, 64 × 64, 30 fps, Farbverlauf Rot → Blau), mit Blender gerendert, rund 3 KB. */
+/** One second of video (WebM, 64 × 64, 30 fps, gradient red → blue), rendered with Blender, about 3 KB. */
 export const CLIP_WEBM = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/clip.webm", import.meta.url)),
 );
-/** Hochkant-Video (72 × 128, also 9:16, sechs Bilder in einer Sekunde, VP9), gerendert mit Blender. */
+/** Portrait video (72 × 128, i.e. 9:16, six frames in one second, VP9), rendered with Blender. */
 export const PORTRAIT_WEBM = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/portrait.webm", import.meta.url)),
 );
-/** Querformat-Video (128 × 72, also 16:9, sonst wie `PORTRAIT_WEBM`). */
+/** Landscape video (128 × 72, i.e. 16:9, otherwise like `PORTRAIT_WEBM`). */
 export const LANDSCAPE_WEBM = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/landscape.webm", import.meta.url)),
 );
 /**
- * Sprite-Sheet aus den Core-Tests (#277): 64 × 64 Pixel, 4 × 4 Frames zu 16 × 16, Frame i in der Farbe
- * Rot (i mod 4)·80 + 15, Grün ⌊i / 4⌋·80 + 15, Blau 128 (`spriteColor`), mit 2 Pixeln durchsichtigem Rand je Frame.
+ * Sprite sheet from the core tests: 64 × 64 pixels, 4 × 4 frames of 16 × 16, frame i in the color
+ * red (i mod 4)·80 + 15, green ⌊i / 4⌋·80 + 15, blue 128 (`spriteColor`), with a 2-pixel transparent border per frame.
  */
 export const SPRITE_PNG = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/sprite-4x4.png", import.meta.url)),
 );
 export const spriteColor = (i: number) => [(i % 4) * 80 + 15, Math.floor(i / 4) * 80 + 15, 128];
 /**
- * Sprite-Sheet mit nicht-quadratischen Zellen aus den Core-Tests (#280): 64 × 32 Pixel, 2 × 2 Frames zu 32 × 16, jeder
- * bis an den Rand deckend in einer Farbe aus `SPRITE_WIDE_COLORS`.
+ * Sprite sheet with non-square cells from the core tests: 64 × 32 pixels, 2 × 2 frames of 32 × 16, each filled
+ * opaque to the edge with one color from `SPRITE_WIDE_COLORS`.
  */
 export const SPRITE_WIDE_PNG = readFileSync(
   fileURLToPath(new URL("../../../packages/core/test/fixtures/sprite-32x16.png", import.meta.url)),
@@ -75,13 +75,13 @@ export const SPRITE_WIDE_COLORS = [
 ];
 
 /**
- * `box.glb` als `.gltf` mit allem eingebettet, wie Blender es mit „glTF Embedded“ schreibt: der Buffer als
- * `data:`-URI und ein PNG als Textur aus einem Buffer-View (der Loader macht daraus eine `blob:`-Adresse).
+ * `box.glb` as a `.gltf` with everything embedded, the way Blender writes it with "glTF Embedded": the buffer as a
+ * `data:` URI and a PNG texture from a buffer view (the loader turns it into a `blob:` URL).
  */
 export function embeddedBoxGltf(texture: Uint8Array) {
   const jsonLength = BOX_GLB.readUInt32LE(12);
   const gltf = JSON.parse(BOX_GLB.subarray(20, 20 + jsonLength).toString("utf8"));
-  const binStart = 20 + jsonLength + 8; // hinter dem Chunk-Kopf des BIN-Chunks
+  const binStart = 20 + jsonLength + 8; // after the header of the BIN chunk
   const bin = BOX_GLB.subarray(binStart, binStart + gltf.buffers[0].byteLength);
   const imageOffset = Math.ceil(bin.length / 4) * 4;
   const buffer = Buffer.concat([bin, Buffer.alloc(imageOffset - bin.length), texture]);
@@ -97,10 +97,10 @@ export function embeddedBoxGltf(texture: Uint8Array) {
 }
 
 /**
- * Ein Quader von 2 m × 1 m × 0,5 m aus 12 Dreiecken als glTF-Binary mit dem Knoten `Hull_Aft`. Anders als `box.glb`, dessen
- * Dreiecke nach innen laufen (man sieht dort die Innenseiten der hinteren Wände), zeigen seine Flächen nach außen: Die
- * Vorderseite verdeckt die Rückseite, wie bei jedem geschlossenen Modell. `variant` steht nur im Feld `generator` der Datei:
- * Es ändert nichts am Bild, aber die Datei (und ihr Hash) ist eine andere, wie bei den Kandidaten eines Laufs.
+ * A box of 2 m × 1 m × 0.5 m made of 12 triangles as glTF binary with the node `Hull_Aft`. Unlike `box.glb`, whose
+ * triangles face inwards (you see the inside of the back walls there), its faces point outwards: the front hides the
+ * back, as with any closed model. `variant` only goes into the file's `generator` field: it does not change the
+ * picture, but the file (and its hash) is a different one, like the candidates of a run.
  */
 export function outwardBoxGlb(variant = 0) {
   const positions = [
@@ -113,7 +113,7 @@ export function outwardBoxGlb(variant = 0) {
     [1, 0.5, 0.25],
     [-1, 0.5, 0.25],
   ].flat();
-  // Je Seite zwei Dreiecke, von außen gesehen gegen den Uhrzeigersinn: +Z, −Z, +X, −X, +Y, −Y.
+  // Two triangles per side, counter-clockwise seen from outside: +Z, −Z, +X, −X, +Y, −Y.
   const indices = [
     [4, 5, 6, 4, 6, 7],
     [1, 0, 3, 1, 3, 2],
@@ -174,7 +174,7 @@ export function outwardBoxGlb(variant = 0) {
   return Buffer.concat([head, body]);
 }
 
-/** Richtet den ersten Admin per API ein; die Antwort setzt das Session-Cookie im Browser der Seite. */
+/** Sets up the first admin through the API; the response sets the session cookie in the page's browser. */
 export async function setupAdmin(page: Page) {
   const res = await page.request.post("/api/v1/setup", {
     headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
@@ -184,8 +184,8 @@ export async function setupAdmin(page: Page) {
 }
 
 /**
- * Die Werkzeuge des Seeds. Mit dem Admin-Token (Standard) entsteht alles ohne Benutzer; mit dem Token eines Agenten
- * (`seedAsAgent`) hat es ihn als Urheber, und nur so gibt es Fragen auf dem Start (`GET /inbox`).
+ * The seed tools. With the admin token (default) everything is created without a user; with an agent's token
+ * (`seedAsAgent`) the agent is the author, and only then are there questions on the start page (`GET /inbox`).
  */
 export function seed(baseUrl: string, token = ADMIN_TOKEN) {
   const client = createKisteClient({ baseUrl, token });
@@ -216,9 +216,8 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
   }
 
   /**
-   * Legt ein Set an und füllt es mit `n` Kandidaten, deren Hauptdatei `file(i, slug)` liefert (`i` zählt von 1). `target`
-   * ist das Ziel des Sets (Ref oder ID eines Assets), ohne Angabe hat es keins; `raw` macht es zum Rohmaterial-Set
-   * (ADR 0021).
+   * Creates a set and fills it with `n` candidates whose main file `file(i, slug)` returns (`i` counts from 1). `target`
+   * is the set's target (ref or ID of an asset), without it the set has none; `raw` makes it a raw set (ADR 0021).
    */
   async function fillCandidateSet(
     project: string,
@@ -245,7 +244,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         return {
           files: [{ path, sha256: blob.sha256, role: "main" as const }],
           metadata,
-          provenance: { seed: 1000 + i, prompt: `${name} variante ${i}` },
+          provenance: { seed: 1000 + i, prompt: `${name} variant ${i}` },
         };
       }),
     );
@@ -262,7 +261,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     return { set, candidates };
   }
 
-  /** `createCandidateSet` des Ergebnisses; auch `createRawCandidateSet` nutzt es. */
+  /** `createCandidateSet` of the result; `createRawCandidateSet` uses it too. */
   const createCandidateSet = (
     project: string,
     name: string,
@@ -275,7 +274,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       n,
       async (i, slug) => ({
         path: `${slug}_${i}.png`,
-        // Eigene Farbe je Kandidat; das erste Pixel trägt die Nummer, damit jeder Kandidat ein eigener Blob ist.
+        // A color per candidate; the first pixel carries the number so that every candidate is a blob of its own.
         data: new Blob(
           [
             png(64, 48, (x, y) =>
@@ -291,8 +290,8 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
     );
 
   /**
-   * Setzt den Favoriten des Agenten (ADR 0020, `PUT /candidate-sets/{id}/favorite`): Er wird die Wahl und die aktuelle
-   * Version des Ziels. Nur mit dem Token eines Agenten (`seedAsAgent`); sonst 403 `agent_only`.
+   * Sets the agent's favorite (ADR 0020, `PUT /candidate-sets/{id}/favorite`): it becomes the pick and the current
+   * version of the target. Only with an agent's token (`seedAsAgent`); otherwise 403 `agent_only`.
    */
   async function setFavorite(setId: string, number: number) {
     return unwrap(
@@ -304,9 +303,9 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
   }
 
   /**
-   * Meldet eine gebaute Version (ADR 0021, `PUT /candidate-sets/{id}/built`): Aus Kandidat `number` eines Rohmaterial-Sets
-   * ist Version `version` des Ziels entstanden (ohne Angabe die aktuelle); ohne Ziel nennt `asset` eines. Nur mit dem
-   * Token eines Agenten (`seedAsAgent`).
+   * Reports a built version (ADR 0021, `PUT /candidate-sets/{id}/built`): candidate `number` of a raw set became
+   * version `version` of the target (the current one if omitted); without a target, `asset` names one. Only with an
+   * agent's token (`seedAsAgent`).
    */
   const setBuilt = (
     setId: string,
@@ -316,16 +315,16 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
 
   return {
     client,
-    /** Asset mit einer beliebigen Hauptdatei; der Asset-Typ folgt aus ihrem MIME-Typ (`file.data.type`). */
+    /** Asset with any main file; the asset type follows from its MIME type (`file.data.type`). */
     createFile: createAsset,
     async createProject(name: string) {
       return unwrap(await client.api.POST("/projects", { body: { name } }));
     },
-    /** Agent (eigene Identität ohne Passwort); er steht danach in der Verwaltung. */
+    /** Agent (an identity of its own without a password); it then shows up in the admin area. */
     async createAgent(handle: string, name: string) {
       return unwrap(await client.api.POST("/agents", { body: { handle, name } }));
     },
-    /** Bild mit ComfyUI-Metadaten: nach den Jobs mit Thumbnail und durchsuchbarem Prompt. */
+    /** Image with ComfyUI metadata: after the jobs it has a thumbnail and a searchable prompt. */
     createImage: (project: string, name: string, tags?: string[]) =>
       createAsset(
         project,
@@ -333,7 +332,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         { path: `${name.toLowerCase()}.png`, data: new Blob([COMFY_PNG], { type: "image/png" }) },
         tags,
       ),
-    /** Weitere Version eines Assets (wird zur aktuellen): dasselbe ComfyUI-Bild unter anderem Dateinamen. */
+    /** Another version of an asset (becomes the current one): the same ComfyUI image under another file name. */
     addImageVersion: (assetId: string, path: string, note: string) =>
       client.uploadVersion(
         assetId,
@@ -344,28 +343,28 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       createAsset(
         project,
         name,
-        { path: `${name.toLowerCase()}.txt`, data: new Blob(["Notiz"], { type: "text/plain" }) },
+        { path: `${name.toLowerCase()}.txt`, data: new Blob(["Note"], { type: "text/plain" }) },
         tags,
       ),
-    /** box.glb als Hauptdatei; nach dem Job stehen Polycount und Bounding Box in den Metadaten. */
+    /** box.glb as the main file; after the job, polycount and bounding box are in the metadata. */
     createBox: (project: string, name: string) =>
       createAsset(project, name, {
         path: `${name.toLowerCase()}.glb`,
         data: new Blob([BOX_GLB], { type: "model/gltf-binary" }),
       }),
-    /** `COLLISION_GLB` als Hauptdatei: Viewer und Kennzahlen zeigen nur den Quader, die Kollisionsform ist ausgeblendet. */
+    /** `COLLISION_GLB` as the main file: viewer and stats show only the box, the collision shape is hidden. */
     createCollisionBox: (project: string, name: string) =>
       createAsset(project, name, {
         path: `${name.toLowerCase()}.glb`,
         data: new Blob([COLLISION_GLB], { type: "model/gltf-binary" }),
       }),
-    /** `outwardBoxGlb` als Hauptdatei (Knoten `Hull_Aft`, Flächen nach außen); Polycount und Bounding Box wie bei `createBox`. */
+    /** `outwardBoxGlb` as the main file (node `Hull_Aft`, faces outwards); polycount and bounding box as with `createBox`. */
     createHull: (project: string, name: string) =>
       createAsset(project, name, {
         path: `${name.toLowerCase()}.glb`,
         data: new Blob([outwardBoxGlb()], { type: "model/gltf-binary" }),
       }),
-    /** Wie `createBox`, aber als `.gltf` mit eingebettetem Buffer und eingebetteter Textur (`embeddedBoxGltf`). */
+    /** Like `createBox`, but as a `.gltf` with embedded buffer and embedded texture (`embeddedBoxGltf`). */
     createEmbeddedBox: (project: string, name: string) =>
       createAsset(project, name, {
         path: `${name.toLowerCase()}.gltf`,
@@ -379,8 +378,8 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         ),
       }),
     /**
-     * Wie aus Blender: `.blend` als Hauptdatei, dazu box.glb als mitgelieferte 3D-Vorschau (Rendition
-     * `preview-glb`). Der Inhalt der `.blend` ist nur ein Platzhalter; niemand liest ihn.
+     * As from Blender: a `.blend` as the main file plus box.glb as the supplied 3D preview (rendition
+     * `preview-glb`). The content of the `.blend` is only a placeholder; nobody reads it.
      */
     async createBlendWithPreview(project: string, name: string) {
       const blend = await client.uploadBlob(
@@ -402,8 +401,8 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       return { asset, previewSha256: preview.sha256 };
     },
     /**
-     * Kommentar zur aktuellen (oder per `version` gewählten) Version, oder Antwort auf einen Wurzelkommentar
-     * (`parentId`), auf Wunsch mit einem Ort (`anchor`). Er entsteht mit dem Admin-Token und hat daher keinen Autor.
+     * Comment on the current version (or the one chosen with `version`), or a reply to a root comment (`parentId`),
+     * optionally with a location (`anchor`). It is created with the seed's token; with the admin token it has no author.
      */
     async createComment(
       assetId: string,
@@ -417,23 +416,23 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         }),
       );
     },
-    /** Die Kommentare eines Assets, älteste zuerst (mit Ort und Zustand), z. B. um gesetzte Punkte zu prüfen. */
+    /** The comments of an asset, oldest first (with location and state), e.g. to check placed pins. */
     async comments(assetId: string) {
       return unwrap(
         await client.api.GET("/assets/{id}/comments", { params: { path: { id: assetId } } }),
       ).items;
     },
     /**
-     * Kandidaten-Set wie aus einem ComfyUI-Lauf mit `n` Bildern (64 × 48): je Kandidat ein eigenes PNG mit eigener
-     * Farbe, Seed `1000 + i` und Prompt `<name> variante <i>` in der Herkunft, der Workflow als gemeinsame Herkunft.
-     * Thumbnails entstehen per Job. Mehr als `CANDIDATES_PER_REQUEST` Kandidaten gehen in mehreren Requests. `target`
-     * gibt dem Set ein Ziel (Ref oder ID), ohne dass ein Favorit nötig ist; `raw` macht es zum Rohmaterial-Set.
+     * Candidate set as from a ComfyUI run with `n` images (64 × 48): per candidate a PNG of its own with its own color,
+     * seed `1000 + i` and prompt `<name> variant <i>` in the provenance, the workflow as shared provenance. Thumbnails
+     * are made by a job. More than `CANDIDATES_PER_REQUEST` candidates go in several requests. `target` gives the set
+     * a target (ref or ID) without needing a favorite; `raw` makes it a raw set.
      */
     createCandidateSet,
     /**
-     * Rohmaterial-Set eines Agenten (ADR 0021) wie `createCandidateSet` mit `raw` und dem Ziel `target` (Ref oder ID):
-     * Aus Kandidat 1 hat der Agent die aktuelle Version des Ziels gebaut, meldet sie mit `set_built` und macht #1 dann zum
-     * Favoriten (ohne Kopie). Die anderen Kandidaten sind nicht gebaut. Nur mit dem Token eines Agenten (`seedAsAgent`).
+     * An agent's raw set (ADR 0021) like `createCandidateSet` with `raw` and the target `target` (ref or ID): the agent
+     * built the target's current version from candidate 1, reports it with `set_built` and then makes #1 the favorite
+     * (without a copy). The other candidates are not built. Only with an agent's token (`seedAsAgent`).
      */
     async createRawCandidateSet(project: string, name: string, n: number, target: string) {
       const created = await createCandidateSet(project, name, n, { target, raw: true });
@@ -441,7 +440,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       await setFavorite(created.set.id, 1);
       return created;
     },
-    /** Wie `createCandidateSet`, aber die Bilder sind 4:1, also viel breiter als die Kachel (4:3). */
+    /** Like `createCandidateSet`, but the images are 4:1, i.e. much wider than the tile (4:3). */
     createWideCandidateSet: (project: string, name: string, n: number) =>
       fillCandidateSet(project, name, n, async (i, slug) => ({
         path: `${slug}_${i}.png`,
@@ -450,9 +449,9 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         }),
       })),
     /**
-     * Wie `createCandidateSet`, aber mit Modellen: je Kandidat `outwardBoxGlb` als Hauptdatei, alle gleich im Bild und
-     * jeder eine eigene Datei (`variant`). Gleiche Modelle bei gleicher Kamera zeigen gleiche Bilder; so fällt auf, wenn
-     * eine Karte ihrer Kamera nicht folgt.
+     * Like `createCandidateSet`, but with models: per candidate `outwardBoxGlb` as the main file, all identical in the
+     * picture and each a file of its own (`variant`). Identical models with the same camera show identical pictures;
+     * that way a card that does not follow its camera stands out.
      */
     createModelCandidateSet: (project: string, name: string, n: number) =>
       fillCandidateSet(project, name, n, async (i, slug) => ({
@@ -460,9 +459,9 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         data: new Blob([outwardBoxGlb(i)], { type: "model/gltf-binary" }),
       })),
     /**
-     * Kandidaten-Set eines Sound-Laufs: Kandidat 1 ist `TONE_WAV` (`audio/wav`), Kandidat 2 `TONE_FLAC` ohne Typ (wie ein
-     * Upload, für den Windows keinen nennt: `application/octet-stream`; Audio wird es an der Endung). Ohne Thumbnails.
-     * `target` gibt dem Set ein Ziel (Ref oder ID).
+     * Candidate set of a sound run: candidate 1 is `TONE_WAV` (`audio/wav`), candidate 2 `TONE_FLAC` without a type
+     * (like an upload for which Windows names none: `application/octet-stream`; the extension makes it audio). No
+     * thumbnails. `target` gives the set a target (ref or ID).
      */
     createAudioCandidateSet: (project: string, name: string, options?: { target?: string }) =>
       fillCandidateSet(
@@ -475,15 +474,15 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
             : { path: `${slug}_2.flac`, data: new Blob([TONE_FLAC]) },
         options,
       ),
-    /** Ton als Asset: `TONE_WAV` als Hauptdatei (`<name>.wav`, kleingeschrieben). */
+    /** Sound as an asset: `TONE_WAV` as the main file (`<name>.wav`, lower case). */
     createAudio: (project: string, name: string) =>
       createAsset(project, name, {
         path: `${name.toLowerCase()}.wav`,
         data: new Blob([TONE_WAV], { type: "audio/wav" }),
       }),
     /**
-     * Set mit drei Kandidaten aus dem Sprite-Sheet `SPRITE_PNG`: 1 und 2 mit `metadata.spritesheet` (4 × 4, 4 fps, damit
-     * ein Test jeden Frame sieht), 3 ohne Raster.
+     * Set with three candidates from the sprite sheet `SPRITE_PNG`: 1 and 2 with `metadata.spritesheet` (4 × 4, 4 fps,
+     * so that a test sees every frame), 3 without a grid.
      */
     createSpriteCandidateSet: (project: string, name: string) =>
       fillCandidateSet(project, name, 3, async (i, slug) => ({
@@ -491,7 +490,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         data: new Blob([SPRITE_PNG], { type: "image/png" }),
         metadata: i < 3 ? { spritesheet: { columns: 4, rows: 4, fps: 4 } } : undefined,
       })),
-    /** Set mit zwei Kandidaten aus `SPRITE_WIDE_PNG`, beide mit `metadata.spritesheet` (2 × 2, Zellen 32 × 16, 2 fps). */
+    /** Set with two candidates from `SPRITE_WIDE_PNG`, both with `metadata.spritesheet` (2 × 2, cells 32 × 16, 2 fps). */
     createWideSpriteCandidateSet: (project: string, name: string) =>
       fillCandidateSet(project, name, 2, async (i, slug) => ({
         path: `${slug}_${i}.png`,
@@ -500,7 +499,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       })),
     setFavorite,
     setBuilt,
-    /** Ein Kandidaten-Set mit seinen Kandidaten (Favorit, Wahl, Ziel, Entscheidung, Behalten, Thumbnails). */
+    /** A candidate set with its candidates (favorite, pick, target, decision, keep, thumbnails). */
     async candidateSet(id: string) {
       return unwrap(
         await client.api.GET("/candidate-sets/{id}", {
@@ -508,17 +507,17 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         }),
       );
     },
-    /** Die Versionen eines Assets mit ihren Metadaten, z. B. um auf das Auslesen zu warten. */
+    /** The versions of an asset with their metadata, e.g. to wait for metadata extraction. */
     async versions(assetId: string) {
       return unwrap(
         await client.api.GET("/assets/{id}/versions", { params: { path: { id: assetId } } }),
       ).items;
     },
-    /** Treffer der Suche (`GET /search`), z. B. um auf die Hintergrund-Jobs zu warten. */
+    /** Search hits (`GET /search`), e.g. to wait for the background jobs. */
     async search(query: Record<string, string>) {
       return unwrap(await client.api.GET("/search", { params: { query } })).items;
     },
-    /** Setzt den Status einer Version (Agenten nur `draft` und `review`). */
+    /** Sets the status of a version (agents only `draft` and `review`). */
     async setStatus(assetId: string, number: number, status: "draft" | "review") {
       return unwrap(
         await client.api.POST("/assets/{id}/versions/{n}/status", {
@@ -527,7 +526,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         }),
       );
     },
-    /** Erledigt einen Thread, optional mit der Version, die ihn behebt (so meldet ein Agent „behoben“). */
+    /** Resolves a thread, optionally with the version that fixes it (that is how an agent reports "fixed"). */
     async resolveComment(commentId: string, version?: number) {
       return unwrap(
         await client.api.POST("/comments/{id}/resolve", {
@@ -536,7 +535,7 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
         }),
       );
     },
-    /** Die Kommentare eines Assets, älteste zuerst (heißt `commentsOf`, damit es nicht mit anderen Helfern kollidiert). */
+    /** The comments of an asset, oldest first (named `commentsOf` so it does not clash with other helpers). */
     async commentsOf(assetId: string) {
       return unwrap(
         await client.api.GET("/assets/{id}/comments", { params: { path: { id: assetId } } }),
@@ -546,8 +545,8 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
 }
 
 /**
- * Legt einen Agenten mit einem Token an (Lesen, Schreiben, Kommentieren) und liefert die Werkzeuge des Seeds in seinem
- * Namen: Was er anlegt, hat ihn als Urheber, wie bei ComfyUI oder der CLI.
+ * Creates an agent with a token (read, write, comment) and returns the seed tools in its name: what it creates has it
+ * as the author, as with ComfyUI or the CLI.
  */
 export async function seedAsAgent(baseUrl: string, handle: string, name: string) {
   const admin = seed(baseUrl);
@@ -562,9 +561,9 @@ export async function seedAsAgent(baseUrl: string, handle: string, name: string)
 }
 
 /**
- * Die Werkzeuge des Seeds im Namen des angemeldeten Menschen (ein Token des Benutzers der Sitzung des Browsers): Was sie
- * anlegen, kommentieren oder markieren, hat ihn als Urheber, anders als mit dem Admin-Token. So entsteht etwa der Thread,
- * den ein Agent später als erledigt meldet (Frage auf dem Start, `fix_reported`).
+ * The seed tools in the name of the signed-in human (a token of the browser session's user): what they create,
+ * comment or mark has that human as the author, unlike with the admin token. This is how, for example, the thread is
+ * created that an agent later reports as resolved (question on the start page, `fix_reported`).
  */
 export async function seedAsHuman(page: Page, baseUrl: string) {
   const res = await page.request.post("/api/v1/tokens", {
@@ -576,9 +575,9 @@ export async function seedAsHuman(page: Page, baseUrl: string) {
 }
 
 /**
- * Eine Frage „Behebt dein Feedback“ (`fix_reported`): Der angemeldete Mensch (`human`, siehe `seedAsHuman`) kommentiert
- * Version `on` (ohne Angabe `fixed`), und der Agent meldet den Thread in Version `fixed` als erledigt. Eine Version, die
- * nur in Prüfung ist, ist keine Frage (ADR 0021).
+ * A "fixes your feedback" question (`fix_reported`): the signed-in human (`human`, see `seedAsHuman`) comments on
+ * version `on` (`fixed` if omitted), and the agent reports the thread as resolved in version `fixed`. A version that is
+ * only in review is not a question (ADR 0021).
  */
 export async function reportFix(
   human: ReturnType<typeof seed>,
@@ -593,8 +592,8 @@ export async function reportFix(
 }
 
 /**
- * Legt einen Gast-Link mit der Session von `context` an (nur Menschen mit Session dürfen das, ADR 0019); der Header
- * `Origin` ist nötig, sonst lehnt der CSRF-Schutz das `POST` mit Cookie ab. `token` ist der letzte Teil von `url`.
+ * Creates a guest link with the session of `context` (only humans with a session may do that, ADR 0019); the `Origin`
+ * header is needed, otherwise the CSRF protection rejects the `POST` with a cookie. `token` is the last part of `url`.
  */
 export async function createGuestLink(
   context: BrowserContext,
@@ -605,22 +604,22 @@ export async function createGuestLink(
     headers: { Origin: originOf(context) },
     data: { assetId, ...options },
   });
-  expect(res.status(), "Gast-Link anlegen").toBe(201);
+  expect(res.status(), "create guest link").toBe(201);
   const link = (await res.json()) as ShareLinkCreated;
   return { ...link, token: new URL(link.url).pathname.split("/").at(-1) ?? "" };
 }
 
-/** Widerruft einen Gast-Link mit der Session von `context` (wie in der Linkliste am Asset). */
+/** Revokes a guest link with the session of `context` (as in the link list on the asset). */
 export async function revokeGuestLink(context: BrowserContext, id: string) {
   const res = await context.request.post(`/api/v1/share-links/${id}/revoke`, {
     headers: { Origin: originOf(context) },
   });
-  expect(res.ok(), "Gast-Link widerrufen").toBe(true);
+  expect(res.ok(), "revoke guest link").toBe(true);
 }
 
 /**
- * Lässt einen Gast-Link ablaufen, ohne zu warten: `expires_at` direkt in der Datenbank des Test-Servers in die
- * Vergangenheit. SQLite im WAL-Modus verträgt den zweiten Schreiber neben dem Server; der löst den Link je Request auf.
+ * Lets a guest link expire without waiting: moves `expires_at` into the past directly in the test server's database.
+ * SQLite in WAL mode tolerates the second writer next to the server, which resolves the link on every request.
  */
 export function expireGuestLink(dataDir: string, id: string) {
   const db = openDb(dataDir);
@@ -628,7 +627,7 @@ export function expireGuestLink(dataDir: string, id: string) {
     const changed = db.$client
       .prepare("UPDATE share_links SET expires_at = ? WHERE id = ?")
       .run(Date.now() - 60_000, id).changes;
-    expect(changed, "abgelaufener Gast-Link").toBe(1);
+    expect(changed, "expired guest link").toBe(1);
   } finally {
     db.$client.close();
   }

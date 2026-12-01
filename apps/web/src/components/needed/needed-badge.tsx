@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 
-/** „Gebraucht für itch“ (ADR 0028); ohne Zweck nichts. */
+/** "Needed for itch" (ADR 0028); nothing without a purpose. */
 export function NeededBadge({ purpose }: { purpose: string | null }) {
   const { t } = useTranslation();
   if (!purpose) return null;

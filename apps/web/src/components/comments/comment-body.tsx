@@ -1,11 +1,11 @@
 import { lazy, Suspense } from "react";
 
-// react-markdown mit remark-gfm steckt im Chunk des Markdown-Viewers: Bis er da ist, steht der Text schlicht da.
+// react-markdown with remark-gfm lives in the Markdown viewer's chunk: until it has loaded, the text is shown plain.
 const MarkdownView = lazy(() => import("@/components/asset-detail/markdown-view"));
 
 /**
- * Text eines Kommentars als Markdown (schlicht, ohne rohes HTML, `@handle` hervorgehoben). `mentions` sind die
- * Handles, die der Server erkannt hat; ohne Angabe (Vorschau) gilt jede Erwähnung.
+ * A comment's text as Markdown (plain, no raw HTML, `@handle` highlighted). `mentions` are the handles the server
+ * recognized; when absent (preview) every mention counts.
  */
 export function CommentBody({ text, mentions }: { text: string; mentions?: readonly string[] }) {
   return (

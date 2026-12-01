@@ -11,27 +11,27 @@ export function userRoutes(db: Db) {
     createRoute({
       method: "get",
       path: "/users",
-      tags: ["Benutzer"],
-      summary: "Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert",
+      tags: ["Users"],
+      summary: "Humans and agents, e.g. for @ completion; sorted by handle",
       description:
-        "Nur aktive Benutzer, die der Akteur sehen darf: Agenten sieht jeder. Globale Admins (Admin-Session, Admin-Token) sehen alle Menschen, jeder andere Akteur (auch das API-Token eines globalen Admins) nur die Mitglieder der Projekte seiner Reichweite und sich selbst. Nur globale Admins bekommen bei Agenten `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); sonst und bei Menschen fehlt das Feld.",
+        "Only active users the actor may see: everyone sees agents. Global admins (admin session, admin token) see all humans, any other actor (even a global admin's API token) only the members of the projects in their reach and themselves. Only global admins get `lastActiveAt` for agents: the most recent use of one of their tokens (`null` if never used); otherwise and for humans the field is missing.",
       request: {
         query: z.object({
           prefix: z.string().max(100).optional().openapi({
             description:
-              "Handle oder Name beginnt damit (ohne Groß/klein, auch bei Umlauten); ein führendes `@` zählt nicht",
+              "Handle or name starts with it (case-insensitive, also with umlauts); a leading `@` does not count",
             example: "rai",
           }),
           project: z.string().optional().openapi({
             description:
-              "Nur Mitglieder dieses Projekts (ID oder Slug) und die Agenten, z. B. für die @-Vervollständigung an einem Asset; auch der Akteur selbst nur, wenn er dort Mitglied ist. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes",
-            example: "space-boys",
+              "Only members of this project (ID or slug) and the agents, e.g. for @ completion on an asset; the actor themselves only if they are a member there. A project the actor does not see yields 404 like an unknown one",
+            example: "moonbase",
           }),
           limit: z.coerce.number().int().min(1).max(100).default(20),
         }),
       },
       responses: {
-        200: json(z.object({ items: z.array(UserListItem) }), "Benutzer"),
+        200: json(z.object({ items: z.array(UserListItem) }), "Users"),
         ...errorResponses(404),
       },
     }),

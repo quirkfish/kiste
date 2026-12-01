@@ -1,4 +1,4 @@
-// Versionen anlegen und ihre Jobs einreihen: ein Weg für die REST-Routen, Upload-Absichten (ADR 0009) und MCP.
+// Creating versions and queueing their jobs: one path for the REST routes, upload intents (ADR 0009) and MCP.
 import { eq } from "drizzle-orm";
 import {
   type Asset,
@@ -32,7 +32,7 @@ import { enqueueVersionJobs } from "./jobs.ts";
 
 const { assets } = schema;
 
-/** Was entsteht: eine neue Version eines Assets, ein neues Asset mit erster Version oder Kandidaten eines Sets. */
+/** What is created: a new version of an asset, a new asset with its first version, or candidates of a set. */
 export type VersionTarget =
   | { kind: "version"; assetId: string; version: VersionInput }
   | { kind: "asset"; asset: AssetInput; version: VersionInput }
@@ -43,7 +43,7 @@ export type CreatedVersions =
   | { kind: "asset"; asset: Asset; version: Version }
   | { kind: "candidates"; candidates: Candidate[] };
 
-/** Das Ergebnis zum Ziel `T`; mit einem Ziel unbekannter Art die ganze Union. */
+/** The result for target `T`; for a target of unknown kind the whole union. */
 export type Created<T extends VersionTarget> = Extract<CreatedVersions, { kind: T["kind"] }>;
 
 function insert(db: Conn, target: VersionTarget, createdBy?: string): CreatedVersions {
@@ -68,7 +68,7 @@ function insert(db: Conn, target: VersionTarget, createdBy?: string): CreatedVer
   }
 }
 
-/** `candidates.added` für neue Kandidaten eines Sets: eine Zeile je Aufruf, gleich wie viele. */
+/** `candidates.added` for new candidates of a set: one row per call, however many. */
 function candidatesAdded(db: Conn, setId: string, numbers: number[]) {
   return {
     action: "candidates.added" as const,
@@ -81,10 +81,10 @@ function candidatesAdded(db: Conn, setId: string, numbers: number[]) {
   };
 }
 
-/** `version.created` für eine neue Version eines Assets; `intentId` beim Einlösen einer Upload-URL. */
+/** `version.created` for a new version of an asset; `intentId` when an upload URL is redeemed. */
 function versionCreated(db: Conn, version: Version, intentId?: string) {
   const main = version.files.find((f) => f.role === "main");
-  if (!main) throw new Error(`Version ${version.id} ohne Hauptdatei`);
+  if (!main) throw new Error(`Version ${version.id} without a main file`);
   return {
     action: "version.created" as const,
     ...versionTarget(db, version.assetId, version.number),
@@ -99,9 +99,9 @@ function versionCreated(db: Conn, version: Version, intentId?: string) {
 }
 
 /**
- * Die Zeilen im Audit-Log zu dem, was `insert` anlegte: Ziel `version` auf ein Asset `version.created`, auf ein
- * Kandidaten-Set `candidates.added`; Ziel `asset` `asset.created` und `version.created`; Ziel `candidates` eine Zeile
- * `candidates.added`. Die verschachtelten Funktionen bekommen keinen Kontext: ein Vorgang, eine Zeile je Aktion.
+ * The audit log rows for what `insert` created: target `version` on an asset `version.created`, on a candidate set
+ * `candidates.added`; target `asset` `asset.created` and `version.created`; target `candidates` one row
+ * `candidates.added`. The nested functions get no context: one operation, one row per action.
  */
 function recordCreated(
   db: Conn,
@@ -139,7 +139,7 @@ function recordCreated(
   }
 }
 
-/** `createVersions` mit der ID der eingelösten Upload-Absicht für `version.created`. */
+/** `createVersions` with the ID of the redeemed upload intent for `version.created`. */
 function createVersionsIn<T extends VersionTarget>(
   db: Conn,
   target: T,
@@ -152,16 +152,16 @@ function createVersionsIn<T extends VersionTarget>(
     const versions = created.kind === "candidates" ? created.candidates : [created.version];
     for (const version of versions) enqueueVersionJobs(tx, version.id);
     recordCreated(tx, created, audit, intentId);
-    // `insert` liefert die Art des Ziels; TypeScript verbindet `T["kind"]` und das Ergebnis nicht von selbst.
+    // `insert` returns the target's kind; TypeScript does not connect `T["kind"]` and the result on its own.
     return created as Created<T>;
   });
 }
 
 /**
- * Legt an, was `target` beschreibt, und reiht für jede neue Version die Jobs ein (Metadaten, fehlende Thumbnails), alles
- * in einer Transaktion: Scheitert etwas, gibt es weder Version noch Job. Bei einem Kandidaten-Set als `version`-Ziel
- * entsteht ein Kandidat (siehe `insertVersion`). `createdBy` ist der handelnde Benutzer, leer beim Admin-Token. `audit`:
- * die Zeilen im Audit-Log in derselben Transaktion (siehe `recordCreated`).
+ * Creates what `target` describes and queues the jobs for every new version (metadata, missing thumbnails), all in one
+ * transaction: if something fails, there is neither a version nor a job. With a candidate set as `version` target a
+ * candidate is created (see `insertVersion`). `createdBy` is the acting user, empty for the admin token. `audit`: the
+ * audit log rows in the same transaction (see `recordCreated`).
  */
 export function createVersions<T extends VersionTarget>(
   db: Conn,
@@ -173,9 +173,9 @@ export function createVersions<T extends VersionTarget>(
 }
 
 /**
- * Übernimmt Kandidaten (`promoteCandidates`) und reiht für jede neue Version die Jobs ein, in einer Transaktion wie
- * `createVersions`. Die Thumbnails sind meist schon da (kopiert); fehlen sie, weil der Job des Kandidaten noch nicht
- * fertig war, holt der Job sie für die neue Version nach.
+ * Promotes candidates (`promoteCandidates`) and queues the jobs for every new version, in one transaction like
+ * `createVersions`. The thumbnails are mostly there already (copied); if they are missing because the candidate's job
+ * had not finished, the job catches up for the new version.
  */
 export function promote(
   db: Conn,
@@ -191,8 +191,8 @@ export function promote(
 }
 
 /**
- * Der Agent setzt seinen Favoriten (`setFavorite`, ADR 0020) und, wenn der Kandidat dabei eine neue Version des Ziels
- * wird, reiht ihre Jobs ein, in einer Transaktion wie `promote`.
+ * The agent sets its favorite (`setFavorite`, ADR 0020) and, if the candidate becomes a new version of the target,
+ * queues its jobs, in one transaction like `promote`.
  */
 export function favorite(
   db: Conn,
@@ -207,7 +207,7 @@ export function favorite(
   });
 }
 
-/** Ein Mensch entscheidet über das Set (`decideSet`, ADR 0020); Jobs wie bei `favorite`. */
+/** A human decides on the set (`decideSet`, ADR 0020); jobs as with `favorite`. */
 export function decide(
   db: Conn,
   actor: CandidateActor,
@@ -221,12 +221,12 @@ export function decide(
   });
 }
 
-/** Was das Einlösen einer Upload-Absicht ergab: was `createVersions` anlegte oder, beim Ziel `blob`, nur der Blob. */
+/** What redeeming an upload intent produced: what `createVersions` created or, for target `blob`, only the blob. */
 export type FulfilledUpload =
   | CreatedVersions
   | { kind: "blob"; blob: { sha256: string; size: number; mime: string } };
 
-/** Das Ziel einer Upload-Absicht (außer `blob`) mit der hochgeladenen Datei als Hauptdatei. */
+/** The target of an upload intent (except `blob`) with the uploaded file as main file. */
 function uploadTarget(
   intent: UploadIntent,
   target: Exclude<UploadIntent["target"], { kind: "blob" }>,
@@ -252,17 +252,17 @@ function uploadTarget(
 }
 
 /**
- * Löst eine Upload-Absicht ein (ADR 0009), alles in einer Transaktion: Absicht atomar als benutzt markieren, prüfen, dass
- * sie bei `startedAt` (Beginn des Uploads) noch galt, `authorize` die Rechte des Ausstellers prüfen lassen (wirft, wenn
- * er es nicht mehr darf), den Blob registrieren, anlegen, was die Absicht beschreibt, mit Jobs, und zuletzt
- * `upload.commit` die Datei in den Speicher legen lassen (`StagedBlob`). Scheitert etwas davor, bleibt die Absicht
- * unbenutzt und die Datei kommt nie in den Speicher; scheitert `commit`, gibt es keine Version. Von zwei Einlösungen
- * gewinnt genau eine; die andere und jede spätere ergibt `forbidden` (`url_used`), eine abgelaufene `url_expired`. Die
- * Absicht merkt sich die angelegte Version (`uploadIntentResult`), damit ein späteres `url_used` sie nennen kann.
- * `audit`: Kontext des Ausstellers (`via = presigned`); die Zeilen stehen mit `intentId` vor `commit` im Audit-Log.
+ * Redeems an upload intent (ADR 0009), all in one transaction: atomically mark the intent as used, check that it was
+ * still valid at `startedAt` (start of the upload), let `authorize` check the issuer's rights (throws if they are no
+ * longer allowed), register the blob, create what the intent describes, with jobs, and finally let `upload.commit` put
+ * the file into storage (`StagedBlob`). If something fails before that, the intent stays unused and the file never
+ * reaches storage; if `commit` fails, there is no version. Of two redemptions exactly one wins; the other and every
+ * later one gives `forbidden` (`url_used`), an expired one `url_expired`. The intent remembers the created version
+ * (`uploadIntentResult`) so a later `url_used` can name it. `audit`: context of the issuer (`via = presigned`); the
+ * rows are in the audit log with `intentId` before `commit`.
  *
- * Beim Ziel `blob` (#182) entsteht nur der Blob: keine Version, keine Jobs, kein `setUploadIntentVersion` (also kein
- * `details` bei `url_used`) und keine Zeile im Audit-Log, wie bei `PUT /blobs` (ADR 0018).
+ * For target `blob` only the blob is created: no version, no jobs, no `setUploadIntentVersion` (so no `details` for
+ * `url_used`) and no audit log row, as with `PUT /blobs` (ADR 0018).
  */
 export function fulfilUploadIntent(
   db: Conn,
@@ -276,14 +276,14 @@ export function fulfilUploadIntent(
   const { commit, ...blob } = upload;
   return db.transaction((tx) => {
     const intent = claimUploadIntent(tx, id, now);
-    if (!intent) throw new DomainError("forbidden", "Die URL wurde schon benutzt", "url_used");
-    // Ein Upload, der vor dem Ablauf begann, darf danach fertig werden.
+    if (!intent) throw new DomainError("forbidden", "The URL has already been used", "url_used");
+    // An upload that began before the expiry may finish afterwards.
     if (intent.expiresAt <= startedAt) {
-      throw new DomainError("forbidden", "Die URL ist abgelaufen", "url_expired");
+      throw new DomainError("forbidden", "The URL has expired", "url_expired");
     }
     authorize(intent);
     const registered = registerBlob(tx, blob);
-    if (!registered) throw new Error(`Blob ${blob.sha256} nach dem Registrieren nicht gefunden`);
+    if (!registered) throw new Error(`Blob ${blob.sha256} not found after registering`);
     const { target } = intent;
     if (target.kind === "blob") {
       commit();
@@ -298,7 +298,7 @@ export function fulfilUploadIntent(
       id,
     );
     const [version] = created.kind === "candidates" ? created.candidates : [created.version];
-    if (!version) throw new Error("Upload-Absicht ohne angelegte Version eingelöst");
+    if (!version) throw new Error("Upload intent redeemed without a created version");
     setUploadIntentVersion(tx, id, version.id);
     commit();
     return created;

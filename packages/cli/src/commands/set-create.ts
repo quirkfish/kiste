@@ -14,24 +14,25 @@ import {
 import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from "../uploads.ts";
 import type { Subcommand } from "./command.ts";
 
-// `projekt/set#3,#11`: die Referenz des Sets, dann die Nummern seiner Kandidaten, jede mit `#`.
+// `project/set#3,#11`: the reference of the set, then the numbers of its candidates, each with `#`.
 const DERIVED_FROM = /^([^/\s#]+\/[^/\s#]+)#(\d+(?:,#\d+)*)$/;
 
 /**
- * Ob ein 422 `invalid` sagt, dass die Vorgänger teils Rohmaterial-Sets sind, teils nicht (ADR 0021): `details.field`
- * ist dann `"raw"`. Die Meldung taugt dafür nicht, die anderen `invalid` beim Anlegen zitieren Refs wie `raw-footage/a`.
+ * Whether a 422 `invalid` says that the predecessors are partly raw-material sets and partly not (ADR 0021):
+ * `details.field` is then `"raw"`. The message is no use for this; the other `invalid`s on creation quote refs like
+ * `raw-footage/a`.
  */
 const rawUndecided = (err: unknown) =>
   err instanceof KisteApiError &&
   (err.details as { field?: unknown } | null | undefined)?.field === "raw";
 
-/** Ein Wert von `--derived-from` als Verweise `{ ref, number }`, einer je Nummer; sonst ein Aufruffehler. */
+/** A value of `--derived-from` as references `{ ref, number }`, one per number; otherwise a usage error. */
 function parseDerivedFrom(value: string) {
   const [, ref, list] = DERIVED_FROM.exec(value) ?? [];
   const numbers = list?.split(",#").map(Number) ?? [];
   if (!ref || numbers.length === 0 || !numbers.every((n) => Number.isSafeInteger(n) && n >= 1)) {
     throw usageError(
-      `--derived-from must look like <project/set>#<n>[,#<m>…], e.g. space-boys/schiff-lauf-2#3,#11, not "${value}".`,
+      `--derived-from must look like <project/set>#<n>[,#<m>…], e.g. moonbase/ship-run-2#3,#11, not "${value}".`,
     );
   }
   return numbers.map((number) => ({ ref, number }));
@@ -86,8 +87,8 @@ export const setCreate: Subcommand = {
         "Make the call safe to repeat: after a failure without an answer, run the same command with the\nsame key and no second set appears (default: a random key per run, named in the error message\nwhen it matters)",
       ],
     ]),
-    '  Example: kiste set create space-boys "Schiff Lauf 3" --description "Seeds 1–40 for the hero ship" --derived-from space-boys/schiff-lauf-2#3,#11',
-    '  Example: kiste set create space-boys "Schiff Lauf 1" --description "Hero ship, side view" --target space-boys/schiff',
+    '  Example: kiste set create moonbase "Ship Run 3" --description "Seeds 1–40 for the hero ship" --derived-from moonbase/ship-run-2#3,#11',
+    '  Example: kiste set create moonbase "Ship Run 1" --description "Hero ship, side view" --target moonbase/ship',
     "  With --json the output is the candidate set as the API returns it.",
   ].join("\n"),
   options: {
@@ -119,7 +120,7 @@ export const setCreate: Subcommand = {
     if (values.raw === true && values["no-raw"] === true) {
       throw usageError("--raw and --no-raw contradict each other. Use one of them.");
     }
-    // Ohne beide fehlt `raw` in der Anfrage: Dann erbt das Set das Kennzeichen seiner Vorgänger (ADR 0021).
+    // Without either, `raw` is missing from the request: then the set inherits the flag of its predecessors (ADR 0021).
     const raw = values.raw === true ? true : values["no-raw"] === true ? false : undefined;
     if (derivedFrom.length > 0 && provenance && "derivedFrom" in provenance) {
       throw usageError(
@@ -155,7 +156,7 @@ export const setCreate: Subcommand = {
       }
       if (set.target) lines.push(`Target: ${plain(set.target.ref)}`);
       lines.push(`Add candidates with: kiste set add ${plain(set.ref)} <files…>`);
-      // ADR 0021: Kiste kopiert hier nie; der Agent baut, lädt hoch, meldet und setzt dann den Favoriten.
+      // ADR 0021: Kiste never copies here; the agent builds, uploads, reports and then sets the favorite.
       if (set.raw === true) {
         lines.push(
           `Raw material: push what you build from candidate n to the target, then kiste set built ${plain(set.ref)} <n> and kiste set favorite ${plain(set.ref)} <n>`,
@@ -167,16 +168,16 @@ export const setCreate: Subcommand = {
         describeFailure(server, err),
         `Project ${project} not found. Check the project slug and that your token may use it.`,
       );
-      // 422 `invalid` mit `--derived-from` oder `--target`: Ein Verweis oder das Ziel stimmt nicht; die Meldung des
-      // Servers sagt, was (die gültigen Nummern, verschiedene Ziele der Vorgänger, ein Ziel, das kein Asset ist).
+      // 422 `invalid` with `--derived-from` or `--target`: a reference or the target is wrong; the server's message
+      // says what (the valid numbers, different targets of the predecessors, a target that is not an asset).
       if ((derivedFrom.length > 0 || target !== undefined) && failure.serverCode === "invalid") {
         const usage = new CliError("usage", failure.message, EXIT_USAGE, failure.serverCode);
-        // Die Vorgänger sind teils Rohmaterial-Sets, teils nicht: Dann muss der Aufruf `raw` angeben.
+        // The predecessors are partly raw-material sets and partly not: then the call must state `raw`.
         throw raw === undefined && derivedFrom.length > 0 && rawUndecided(err)
           ? withHint(usage, "Say whether this set is raw material: pass --raw or --no-raw.")
           : usage;
       }
-      // Ohne Antwort weiß niemand, ob das Set entstand: Wer es noch einmal versucht, nimmt denselben Schlüssel.
+      // Without an answer nobody knows whether the set was created: whoever tries again uses the same key.
       if (givenKey === undefined && outcomeUnknown(err, failure)) {
         throw withHint(
           failure,

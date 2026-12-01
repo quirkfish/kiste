@@ -1,22 +1,22 @@
-// Die Seitenleiste (ADR 0029, Abschnitt 1): Start, Bibliothek und die Projekte. Die Darstellung steht in
-// `components/sidebar.tsx`; hier liegt, was sich ohne React prüfen lässt.
+// The sidebar (ADR 0029, section 1): start, library and the projects. The rendering lives in `components/sidebar.tsx`;
+// what can be tested without React lives here.
 import type { Project } from "@kiste/api";
 import { parseAssetSearch } from "@/lib/asset-search";
 import { inventoryTotal, type StateCounts } from "@/lib/inventory";
 
-/** Die Bibliothek: alle Assets, mit `?project=` nur die eines Projekts. */
+/** The library: all assets, with `?project=` only those of one project. */
 export const LIBRARY = "/bibliothek";
 
-/** `id` des Suchfelds der Bibliothek; ⌘K fokussiert es. */
+/** `id` of the library's search field; ⌘K focuses it. */
 export const SEARCH_FIELD_ID = "library-search";
 
-/** Das Kürzel für die Suche, wie die Plattform es schreibt (Seitenleiste und Suchfeld der Bibliothek). */
+/** The search shortcut as the platform writes it (sidebar and the library's search field). */
 export const SEARCH_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
 
 /**
- * Welches Projekt der Seitenleiste zur aktuellen Ansicht gehört: auf seinen Seiten und in der Bibliothek mit `?project=`.
- * In der Bibliothek ohne Projekt `{}` (dort ist „Bibliothek“ der aktuelle Eintrag, auch mit Suchbegriff oder Filtern),
- * anderswo `undefined`.
+ * Which sidebar project belongs to the current view: on its pages and in the library with `?project=`. In the library
+ * without a project `{}` (there "Library" is the current entry, also with a search term or filters), elsewhere
+ * `undefined`.
  */
 export function navScope(
   pathname: string,
@@ -30,10 +30,10 @@ export function navScope(
 }
 
 /**
- * Die Projekte der Seitenleiste: die aktiven mit Assets, nach Name, dazu das aktuelle (`current`, Slug), auch wenn es leer
- * ist, damit man sieht, wo man ist. Die übrigen leeren zählt `empty` für die Zeile „n leere Projekte“; leer heißt lauter
- * Nullen in `counts` (ein wartendes Set ohne Ziel zählt). Solange die Zahlen fehlen (`counts` undefiniert, lädt oder
- * gescheitert), stehen alle aktiven da und `empty` ist 0: Lieber eine Zeile zu viel als ein verschwundenes Projekt.
+ * The sidebar's projects: the active ones with assets, by name, plus the current one (`current`, slug) even if it is
+ * empty, so you can see where you are. `empty` counts the other empty ones for the "n empty projects" row; empty means
+ * all zeros in `counts` (a waiting set without a target counts). While the counts are missing (`counts` undefined,
+ * loading or failed), all active ones are listed and `empty` is 0: better one row too many than a vanished project.
  */
 export function sidebarProjects(
   projects: readonly Project[],
@@ -43,7 +43,7 @@ export function sidebarProjects(
   const filled =
     counts &&
     new Set(counts.filter((item) => inventoryTotal(item.counts) > 0).map((item) => item.projectId));
-  // Ein Projekt ohne Eintrag in `counts` ist leer, wie auf dem Start.
+  // A project without an entry in `counts` is empty, as on the start page.
   const hidden = (project: Project) =>
     filled !== undefined && !filled.has(project.id) && project.slug !== current;
   const active = projects.filter((project) => !project.archivedAt);
@@ -54,9 +54,9 @@ export function sidebarProjects(
 }
 
 /**
- * Fokussiert das Suchfeld der Bibliothek und markiert den Text, damit der nächste Anschlag ihn ersetzt. Nach einem
- * Seitenwechsel gibt es das Feld erst, wenn die Seite steht; darum versucht es das einige Bilder lang, auch weil nur
- * das Feld der Bibliothek diese `id` trägt (das der Projektseite wäre gleich wieder weg).
+ * Focuses the library's search field and selects the text so the next keystroke replaces it. After a page change the
+ * field only exists once the page has rendered; so it retries for a few frames, also because only the library's field
+ * carries this `id` (the project page's would be gone again right away).
  */
 export function focusSearchField(tries = 60) {
   const field = document.getElementById(SEARCH_FIELD_ID);

@@ -17,12 +17,12 @@ import {
 } from "@/lib/pass";
 import { castEntry } from "./test-cast";
 
-// Der Durchgang (ADR 0025, Abschnitt 4, #352): Reihenfolge, Stelle, nächstes Asset ohne Urteil, Urteile im Durchgang.
+// The pass (ADR 0025, section 4): order, position, next asset without a verdict, verdicts in the pass.
 
 const RUN = {
   id: "set-boom",
-  ref: "p/boom-lauf",
-  name: "Boom, Lauf",
+  ref: "p/boom-run",
+  name: "Boom, run",
   candidates: 3,
   favorite: 1,
   pick: 1,
@@ -31,29 +31,25 @@ const RUN = {
   note: "",
 };
 const BOOM = castEntry("p", "Boom", { state: "new", type: "audio", currentRun: RUN });
-const ZISCH = castEntry("p", "Zisch", { state: "new", type: "audio" });
-const HELD = castEntry("p", "Held", { state: "new", type: "image" });
-const KNALL = castEntry("p", "Knall", { state: "new", type: "audio" });
+const HISS = castEntry("p", "Hiss", { state: "new", type: "audio" });
+const HERO = castEntry("p", "Hero", { state: "new", type: "image" });
+const BANG = castEntry("p", "Bang", { state: "new", type: "audio" });
 
-test("Adresse: Typ und Stelle; Unbekanntes fällt weg", () => {
+test("address: type and position; unknown values are dropped", () => {
   expect(parsePassSearch({ type: "audio", at: "boom" })).toEqual({ type: "audio", at: "boom" });
-  expect(parsePassSearch({ type: "klang", at: "" })).toEqual({ type: undefined, at: undefined });
+  expect(parsePassSearch({ type: "noise", at: "" })).toEqual({ type: undefined, at: undefined });
   expect(parsePassSearch({ at: 2024 })).toEqual({ type: undefined, at: "2024" });
 });
 
-test("Reihenfolge wie in der Liste „Neu“: Gruppen nach Typ alphabetisch, darin die Reihenfolge des Servers", () => {
-  const label = (type: string) => ({ audio: "Ton", image: "Bild" })[type] ?? type;
-  expect(passOrder([BOOM, HELD, ZISCH], label).map((e) => e.name)).toEqual([
-    "Held",
-    "Boom",
-    "Zisch",
-  ]);
+test("order as in the „New“ list: groups by type alphabetically, within them the server's order", () => {
+  const label = (type: string) => ({ audio: "Sound", image: "Image" })[type] ?? type;
+  expect(passOrder([BOOM, HERO, HISS], label).map((e) => e.name)).toEqual(["Hero", "Boom", "Hiss"]);
 });
 
-test("Stelle: der Slug aus ?at=, sonst (unbekannt, nicht mehr neu) das erste", () => {
-  const list = [BOOM, ZISCH, KNALL];
-  expect(startIndex(list, "zisch")).toBe(1);
-  expect(startIndex(list, "weg")).toBe(0);
+test("position: the slug from ?at=, otherwise (unknown, no longer new) the first", () => {
+  const list = [BOOM, HISS, BANG];
+  expect(startIndex(list, "hiss")).toBe(1);
+  expect(startIndex(list, "gone")).toBe(0);
   expect(startIndex(list, undefined)).toBe(0);
 });
 
@@ -63,12 +59,12 @@ const mark = (fields: Partial<PassMark> = {}): PassMark => ({
   ...fields,
 });
 
-test("nächstes Asset ohne Urteil: danach, dann von vorn; ein gescheitertes Urteil zählt nicht; ohne offenes keins", () => {
-  const list = [BOOM, ZISCH, KNALL];
-  const marks = new Map([[ZISCH.assetId, mark()]]);
+test("next asset without a verdict: after the current one, then from the start; a failed verdict does not count; none when nothing is open", () => {
+  const list = [BOOM, HISS, BANG];
+  const marks = new Map([[HISS.assetId, mark()]]);
   expect(nextOpen(list, marks, 0)).toBe(2);
-  expect(nextOpen(list, new Map([[KNALL.assetId, mark()]]), 1)).toBe(0);
-  expect(nextOpen(list, new Map([[ZISCH.assetId, mark({ state: "failed" })]]), 0)).toBe(1);
+  expect(nextOpen(list, new Map([[BANG.assetId, mark()]]), 1)).toBe(0);
+  expect(nextOpen(list, new Map([[HISS.assetId, mark({ state: "failed" })]]), 0)).toBe(1);
   const all = new Map(list.map((e) => [e.assetId, mark({ state: "done" })]));
   expect(nextOpen(list, all, 2)).toBeUndefined();
 });
@@ -84,7 +80,7 @@ const action = (fields: Partial<HeldAction>): HeldAction => ({
   ...fields,
 });
 
-test("Urteil aus der zurückgehaltenen Aktion: Passt und Freigeben bestätigen, Nehmen wählt um, Keiner passt und Verwerfen", () => {
+test("verdict from the held action: Looks good and Approve confirm, Take repicks, None fits and Reject", () => {
   expect(markOf(action({ id: 4, kind: "pass", number: 1 }))).toEqual({
     verdict: "confirmed",
     actionId: 4,
@@ -99,60 +95,60 @@ test("Urteil aus der zurückgehaltenen Aktion: Passt und Freigeben bestätigen, 
   expect(markOf(action({ kind: "reject" })).verdict).toBe("none");
 });
 
-test("Abgleich mit dem Speicher: folgt dem Zustand; Rückgängig (wartend verschwunden) nimmt das Urteil zurück, ein angekommenes bleibt nach dem Hinweis", () => {
+test("reconciling with the store: follows the state; Undo (gone while waiting) withdraws the verdict, a delivered one stays after its notice", () => {
   const marks = new Map<string, PassMark>([
     [BOOM.assetId, mark({ actionId: 1 })],
-    [ZISCH.assetId, mark({ actionId: 2, state: "sending" })],
-    [KNALL.assetId, mark({ verdict: "commented", state: "done" })],
+    [HISS.assetId, mark({ actionId: 2, state: "sending" })],
+    [BANG.assetId, mark({ verdict: "commented", state: "done" })],
   ]);
   const same = reconcileMarks(marks, [action({ id: 1 }), action({ id: 2, state: "sending" })]);
   expect(same).toBe(marks);
 
   const undone = reconcileMarks(marks, [action({ id: 2, state: "done" })]);
-  expect([...undone.keys()]).toEqual([ZISCH.assetId, KNALL.assetId]);
-  expect(undone.get(ZISCH.assetId)?.state).toBe("done");
+  expect([...undone.keys()]).toEqual([HISS.assetId, BANG.assetId]);
+  expect(undone.get(HISS.assetId)?.state).toBe("done");
 
-  // Der Hinweis des angekommenen ist weg: Das Urteil bleibt.
-  expect(reconcileMarks(undone, []).get(ZISCH.assetId)?.state).toBe("done");
-  // Ein gescheitertes, dessen Hinweis man schließt, ist kein Urteil mehr.
+  // The notice of the delivered one is gone: the verdict stays.
+  expect(reconcileMarks(undone, []).get(HISS.assetId)?.state).toBe("done");
+  // A failed one whose notice is closed is no longer a verdict.
   const failed = reconcileMarks(marks, [action({ id: 1, state: "failed" })]);
   expect(failed.get(BOOM.assetId)?.state).toBe("failed");
   expect(reconcileMarks(failed, []).has(BOOM.assetId)).toBe(false);
 });
 
-test("Enter: ohne Wahl oder mit der Wahl des Laufs „Passt“, mit einem anderen Kandidaten „#n nehmen“, ohne Lauf immer „Passt“", () => {
+test("Enter: without a choice or with the run's pick „Looks good“, with another candidate „Take #n“, without a run always „Looks good“", () => {
   const all = () => true;
   expect(enterChoice(BOOM, undefined, all)).toEqual({ kind: "pass" });
   expect(enterChoice(BOOM, 1, all)).toEqual({ kind: "pass" });
   expect(enterChoice(BOOM, 2, all)).toEqual({ kind: "take", number: 2 });
   expect(enterChoice(BOOM, 2, () => false)).toEqual({ kind: "pass" });
-  expect(enterChoice(ZISCH, 2, all)).toEqual({ kind: "pass" });
+  expect(enterChoice(HISS, 2, all)).toEqual({ kind: "pass" });
 });
 
-test("Zusammenfassung: bestätigt, umgewählt, keiner passt, kommentiert; an den Agenten geht alles außer bestätigt", () => {
-  const list = [BOOM, ZISCH, KNALL, HELD];
+test("summary: confirmed, repicked, none fits, commented; everything except confirmed goes to the agent", () => {
+  const list = [BOOM, HISS, BANG, HERO];
   const marks = new Map<string, PassMark>([
     [BOOM.assetId, mark({ verdict: "repicked", number: 2, state: "done" })],
-    [ZISCH.assetId, mark({ state: "done" })],
-    [KNALL.assetId, mark({ verdict: "none", state: "sending" })],
-    [HELD.assetId, mark({ verdict: "commented", state: "done" })],
+    [HISS.assetId, mark({ state: "done" })],
+    [BANG.assetId, mark({ verdict: "none", state: "sending" })],
+    [HERO.assetId, mark({ verdict: "commented", state: "done" })],
   ]);
   const summary = passSummary(list, marks);
   expect(summary.counts).toEqual({ confirmed: 1, repicked: 1, none: 1, commented: 1 });
   expect(summary.toAgent.map(({ entry, mark }) => [entry.name, mark.verdict])).toEqual([
     ["Boom", "repicked"],
-    ["Knall", "none"],
-    ["Held", "commented"],
+    ["Bang", "none"],
+    ["Hero", "commented"],
   ]);
 });
 
-test("Fortschritt: der Ton je Asset und der Zähler, nur Teile über 0, „offen“ immer", () => {
-  const list = [BOOM, ZISCH, KNALL, HELD];
+test("progress: the tone per asset and the tally, only parts above 0, „open“ always", () => {
+  const list = [BOOM, HISS, BANG, HERO];
   expect(progressTally(list, new Map())).toEqual([{ tone: "open", count: 4 }]);
   const marks = new Map<string, PassMark>([
     [BOOM.assetId, mark({ verdict: "repicked", number: 2, state: "done" })],
-    [ZISCH.assetId, mark({ state: "sending" })],
-    [KNALL.assetId, mark({ verdict: "none", state: "failed" })],
+    [HISS.assetId, mark({ state: "sending" })],
+    [BANG.assetId, mark({ verdict: "none", state: "failed" })],
   ]);
   expect(list.map((entry) => progressTone(marks.get(entry.assetId)))).toEqual([
     "repicked",
@@ -167,8 +163,8 @@ test("Fortschritt: der Ton je Asset und der Zähler, nur Teile über 0, „offen
   ]);
   const all = new Map<string, PassMark>([
     ...marks,
-    [KNALL.assetId, mark({ verdict: "none", state: "held" })],
-    [HELD.assetId, mark({ verdict: "commented", state: "done" })],
+    [BANG.assetId, mark({ verdict: "none", state: "held" })],
+    [HERO.assetId, mark({ verdict: "commented", state: "done" })],
   ]);
   expect(progressTally(list, all).map((part) => [part.tone, part.count])).toEqual([
     ["confirmed", 1],
@@ -179,7 +175,7 @@ test("Fortschritt: der Ton je Asset und der Zähler, nur Teile über 0, „offen
   ]);
 });
 
-test("Zeichen: Ring für Passt und Nehmen, Kreuz für Keiner passt, keins für Kommentar, Gescheitertes und Offenes", () => {
+test("mark: ring for Looks good and Take, cross for None fits, none for comment, failed and open", () => {
   expect(verdictMarkKind(mark({ state: "held" }))).toBe("ring");
   expect(verdictMarkKind(mark({ verdict: "repicked", number: 2, state: "done" }))).toBe("ring");
   expect(verdictMarkKind(mark({ verdict: "none", state: "sending" }))).toBe("cross");
@@ -188,7 +184,7 @@ test("Zeichen: Ring für Passt und Nehmen, Kreuz für Keiner passt, keins für K
   expect(verdictMarkKind(undefined)).toBeUndefined();
 });
 
-test("Zeichen: die Striche werden auf die Größe der Bühne gestreckt, x und y getrennt", () => {
+test("mark: the strokes are stretched to the stage size, x and y separately", () => {
   expect(stretchPath("M20 14 184 106", 400, 240)).toBe("M40 28 368 212");
   expect(stretchPath("M100 10c4 34 50-4 2 2", 200, 60)).toBe("M100 5c4 17 50-2 2 1");
 });

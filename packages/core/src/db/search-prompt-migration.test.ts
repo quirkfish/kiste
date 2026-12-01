@@ -1,5 +1,5 @@
-// Migration 0018: Jede Version bekommt `search_prompt`, aus dem der Volltextindex den Prompt liest. Getestet wird der Weg
-// eines Updates: Eine Datenbank im Stand davor bekommt Versionen, dann öffnet `openDb` sie mit allen Migrationen.
+// Migration 0018: every version gets `search_prompt`, from which the full-text index reads the prompt. Tested is the
+// path of an update: a database in the state before gets versions, then `openDb` opens it with all migrations.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,8 +10,8 @@ import { expect, test } from "vitest";
 import { migrationsBefore } from "../../test/migrations.ts";
 import { openDb, schema, searchAssets, searchPromptOf } from "./index.ts";
 
-test("ältere Versionen bekommen ihren Prompt wie `searchPromptOf`, die Suche findet ihn weiter", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("older versions get their prompt like `searchPromptOf`, the search still finds it", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-prompt-migration-"));
@@ -21,19 +21,19 @@ test("ältere Versionen bekommen ihren Prompt wie `searchPromptOf`, die Suche fi
   const sqlite = new Database(join(dataDir, "kiste.db"));
   migrate(drizzle(sqlite, { schema }), { migrationsFolder: join(root, "before") });
 
-  /** Metadaten und Herkunft, wie ältere Versionen sie haben. */
+  /** Metadata and provenance as older versions have them. */
   const rows: [Record<string, unknown>, Record<string, unknown>][] = [
-    [{ auto: { generator: { prompt: "zeppelin" }, raw: { workflow: "{}" } } }, { prompt: "nebel" }],
-    [{ auto: { generator: { prompt: "  ballon " } } }, {}],
-    [{}, { prompt: "kompass" }],
-    [{ auto: { generator: { prompt: 42 } } }, { prompt: ["kein", "text"] }],
-    [{ auto: "kaputt" }, {}],
+    [{ auto: { generator: { prompt: "zeppelin" }, raw: { workflow: "{}" } } }, { prompt: "fog" }],
+    [{ auto: { generator: { prompt: "  balloon " } } }, {}],
+    [{}, { prompt: "compass" }],
+    [{ auto: { generator: { prompt: 42 } } }, { prompt: ["no", "text"] }],
+    [{ auto: "broken" }, {}],
   ];
   const now = Date.now();
   sqlite.exec(`
     INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
     INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
-      VALUES ('a1', 'p1', 'luft', 'Luft', 'image', ${now}, ${now});
+      VALUES ('a1', 'p1', 'air', 'Air', 'image', ${now}, ${now});
   `);
   const insert = sqlite.prepare(
     "INSERT INTO versions (id, asset_id, number, metadata, provenance, created_at) VALUES (?, 'a1', ?, ?, ?, ?)",
@@ -50,9 +50,9 @@ test("ältere Versionen bekommen ihren Prompt wie `searchPromptOf`, die Suche fi
       .prepare("SELECT search_prompt AS prompt FROM versions ORDER BY number")
       .all() as { prompt: string }[];
     expect(stored.map((r) => r.prompt)).toEqual(rows.map(([m, p]) => searchPromptOf(m, p)));
-    expect(stored.map((r) => r.prompt)).toEqual(["zeppelin nebel", "ballon", "kompass", "", ""]);
-    // Den Index baut `openDb` auf (ein Asset ohne Eintrag); er nimmt den Prompt der aktuellen Version.
-    expect(searchAssets(db, { q: "zeppelin" }).items.map((a) => a.slug)).toEqual(["luft"]);
+    expect(stored.map((r) => r.prompt)).toEqual(["zeppelin fog", "balloon", "compass", "", ""]);
+    // `openDb` builds the index (an asset without an entry); it takes the prompt of the current version.
+    expect(searchAssets(db, { q: "zeppelin" }).items.map((a) => a.slug)).toEqual(["air"]);
   } finally {
     db.$client.close();
   }

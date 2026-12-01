@@ -1,6 +1,6 @@
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-/** Dateigröße lesbar, zur Basis 1024: `1,5 MB`. */
+/** Human-readable file size, base 1024: `1.5 MB`. */
 export function formatBytes(bytes: number, locale?: string): string {
   let value = bytes;
   let unit = 0;
@@ -12,14 +12,14 @@ export function formatBytes(bytes: number, locale?: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${UNITS[unit]}`;
 }
 
-/** Zeitpunkt aus einem ISO-String in der Zeitzone und Sprache der Person. */
+/** A point in time from an ISO string in the person's time zone and language. */
 export function formatDateTime(iso: string, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
     new Date(iso),
   );
 }
 
-/** Datum ohne Uhrzeit in der Zeitzone und Sprache der Person. */
+/** Date without time in the person's time zone and language. */
 export function formatDate(iso: string, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso));
 }
@@ -33,9 +33,9 @@ const RELATIVE_UNITS = [
 ] as const;
 
 /**
- * Zeitpunkt relativ zu `now` in der Sprache der Person: „vor 3 Tagen“, „gestern“, „in dieser Minute“. Gerundet wird
- * zur kleineren Einheit hin; unter einer Minute gilt „diese Minute“, weil die Quellen (z. B. die letzte Nutzung eines
- * Tokens) nur auf die Minute genau sind.
+ * A point in time relative to `now` in the person's language: "3 days ago", "yesterday", "this minute". Rounds toward
+ * the smaller unit; under a minute counts as "this minute" because the sources (e.g. a token's last use) are only
+ * accurate to the minute.
  */
 export function formatRelative(iso: string, locale?: string, now = Date.now()): string {
   const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });

@@ -1,7 +1,7 @@
-// Die CLI als Ganzes, wie ein Benutzer sie bekommt: mit Vite bauen, von einem echten Server herunterladen
-// (`GET /cli/kiste.mjs`) und in einem leeren Verzeichnis mit `node kiste.mjs …` ausführen, ohne Repo und ohne npm.
-// Das Bundle entsteht hier selbst (in einem Temp-Verzeichnis, `packages/cli/dist` bleibt unberührt), damit `pnpm test`
-// ohne vorheriges `pnpm build` auskommt und der Test den Bau mitprüft.
+// The CLI as a whole, as a user gets it: build it with Vite, download it from a real server (`GET /cli/kiste.mjs`)
+// and run it with `node kiste.mjs …` in an empty directory, without a repo and without npm. The bundle is built here
+// (in a temp directory, `packages/cli/dist` stays untouched) so `pnpm test` works without a prior `pnpm build` and the
+// test checks the build too.
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -38,8 +38,8 @@ let baseUrl: string;
 let t: ReturnType<typeof testApp>;
 
 /**
- * Baut die CLI nach `outDir`. Der Bau und jeder Start von Node brauchen auf dem langsamen CI-Runner (NAS) mehrere
- * Sekunden; deshalb die großzügigen Zeitlimits weiter unten.
+ * Builds the CLI into `outDir`. The build and every start of Node take several seconds on slow CI runners; hence the
+ * generous time limits further down.
  */
 function buildCli(outDir: string) {
   const vite = join(
@@ -58,9 +58,9 @@ function buildCli(outDir: string) {
   });
 }
 
-/** Jede Anfrage an den Server, damit Tests sehen, was die CLI gesendet hat (`offset`: `Upload-Offset` bei tus). */
+/** Every request to the server, so tests see what the CLI sent (`offset`: `Upload-Offset` with tus). */
 const requestLog: { method: string; path: string; offset: string | null }[] = [];
-/** Greift in eine Anfrage ein: Eine Antwort ersetzt die des Servers, `undefined` lässt sie durch. */
+/** Intercepts a request: a response replaces the server's, `undefined` lets it through. */
 let interceptor: ((req: Request) => Promise<Response | undefined> | undefined) | undefined;
 
 beforeAll(async () => {
@@ -90,7 +90,7 @@ afterAll(async () => {
   if (t) rmSync(dirname(t.dataDir), { recursive: true, force: true });
 });
 
-/** Ein leeres Verzeichnis mit dem frisch vom Server geladenen `kiste.mjs`, dazu ein leeres Konfigurationsverzeichnis. */
+/** An empty directory with `kiste.mjs` freshly loaded from the server, plus an empty configuration directory. */
 async function download() {
   const dir = mkdtempSync(join(root, "download-"));
   const res = await fetch(`${baseUrl}/cli/kiste.mjs`);
@@ -102,8 +102,8 @@ async function download() {
 }
 
 /**
- * `node kiste.mjs <args>` in `dir`. Asynchron, denn der Server läuft in diesem Prozess. Die Umgebung ist leer bis auf
- * das Nötigste, damit weder KISTE_* noch das Home des Entwicklers hineinwirken.
+ * `node kiste.mjs <args>` in `dir`. Asynchronous, because the server runs in this process. The environment is empty
+ * except for the bare necessities, so neither KISTE_* nor the developer's home leak in.
  */
 function kiste(
   dir: string,
@@ -112,7 +112,7 @@ function kiste(
     env?: Record<string, string>;
     stdin?: string;
     config?: string;
-    /** Bekommt den Kindprozess gleich nach dem Start, etwa um ihm ein Signal zu schicken. */
+    /** Gets the child process right after the start, e.g. to send it a signal. */
     onStart?: (child: ChildProcess) => void;
   } = {},
 ) {
@@ -124,8 +124,8 @@ function kiste(
         PATH: process.env.PATH ?? "",
         HOME: dir,
         XDG_CONFIG_HOME: config,
-        // Unter Windows dieselben Orte: Home, Anmeldung und Upload-Stand. Ohne sie nähme `os.homedir()` das echte Profil
-        // des Entwicklers, und `login` schriebe in dessen `%APPDATA%`. Ohne `SystemRoot` scheitern dort Teile von Node.
+        // On Windows the same places: home, sign-in and upload state. Without them `os.homedir()` would take the real
+        // profile of the developer, and `login` would write into their `%APPDATA%`. Without `SystemRoot` parts of Node fail there.
         USERPROFILE: dir,
         APPDATA: config,
         LOCALAPPDATA: join(dir, ".local", "state"),
@@ -146,9 +146,9 @@ function kiste(
 
 const adminEnv = () => ({ KISTE_SERVER: baseUrl, KISTE_TOKEN: TEST_TOKEN });
 
-// Jeder Test startet mindestens einen Node-Prozess; 60 s statt der 5 s von Vitest, weil der CI-Runner langsam ist.
-describe("kiste.mjs, vom Server geladen", { timeout: 60_000 }, () => {
-  test("läuft mit `node kiste.mjs whoami` in einem leeren Verzeichnis", async () => {
+// Every test starts at least one Node process; 60 s instead of Vitest's 5 s because CI runners are slow.
+describe("kiste.mjs, loaded from the server", { timeout: 60_000 }, () => {
+  test("runs with `node kiste.mjs whoami` in an empty directory", async () => {
     const { dir, res } = await download();
     expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
@@ -174,12 +174,12 @@ describe("kiste.mjs, vom Server geladen", { timeout: 60_000 }, () => {
     for (const output of [human, machine]) {
       expect(output.stdout + output.stderr).not.toContain(TEST_TOKEN);
     }
-    // Die CLI schreibt nichts neben sich: weder Konfiguration noch Zwischendateien.
+    // The CLI writes nothing next to itself: neither configuration nor intermediate files.
     expect(readdirSync(dir).sort()).toEqual([".config", "kiste.mjs"]);
     expect(readdirSync(join(dir, ".config"))).toEqual([]);
   });
 
-  test("login mit einem Agenten-Token: Datei 0600, danach whoami ohne Umgebungsvariablen", async () => {
+  test("login with an agent token: file 0600, then whoami without environment variables", async () => {
     const bot = t.agent("cli-bot");
     const { token } = t.token(bot.id, { scopes: ["read"], name: "cli-test" });
     const { dir, config } = await download();
@@ -211,12 +211,12 @@ describe("kiste.mjs, vom Server geladen", { timeout: 60_000 }, () => {
     }
   });
 
-  test("Fehler: Exit-Codes und JSON, das Token steht nie in der Ausgabe", async () => {
+  test("errors: exit codes and JSON, the token never appears in the output", async () => {
     const { dir } = await download();
     const bot = t.agent("cli-bot-2");
     const { token } = t.token(bot.id);
 
-    // Server nicht erreichbar: ein Port, an dem niemand lauscht.
+    // Server not reachable: a port nobody listens on.
     const closed = await new Promise<number>((resolve) => {
       const probe = createServer().listen(0, "127.0.0.1", () => {
         const { port } = probe.address() as AddressInfo;
@@ -230,27 +230,27 @@ describe("kiste.mjs, vom Server geladen", { timeout: 60_000 }, () => {
     expect(JSON.parse(unreachable.stdout).error).toMatchObject({ code: "network" });
     expect(unreachable.stderr).toBe("");
 
-    // Der Server lehnt das Token ab.
+    // The server rejects the token.
     const rejected = await kiste(dir, ["whoami", "--json"], {
-      env: { KISTE_SERVER: baseUrl, KISTE_TOKEN: `${token}-falsch` },
+      env: { KISTE_SERVER: baseUrl, KISTE_TOKEN: `${token}-wrong` },
     });
     expect(rejected.code).toBe(1);
     expect(JSON.parse(rejected.stdout).error).toMatchObject({ code: "unauthorized" });
 
-    // Falsche Benutzung, mit und ohne --json, mit gesetztem Token.
-    const wrong = await kiste(dir, ["gibt-es-nicht"], {
+    // Wrong usage, with and without --json, with a token set.
+    const wrong = await kiste(dir, ["does-not-exist"], {
       env: { ...adminEnv(), KISTE_TOKEN: token },
     });
     expect(wrong.code).toBe(2);
     expect(wrong.stdout).toBe("");
-    expect(wrong.stderr).toContain('Unknown command "gibt-es-nicht"');
+    expect(wrong.stderr).toContain('Unknown command "does-not-exist"');
     const wrongJson = await kiste(dir, ["whoami", "--json", "--nope"], {
       env: { ...adminEnv(), KISTE_TOKEN: token },
     });
     expect(wrongJson.code).toBe(2);
     expect(JSON.parse(wrongJson.stdout).error.code).toBe("usage");
 
-    // Nicht angemeldet.
+    // Not signed in.
     const anonymous = await kiste(dir, ["whoami"], { env: { KISTE_SERVER: baseUrl } });
     expect(anonymous.code).toBe(1);
 
@@ -260,11 +260,11 @@ describe("kiste.mjs, vom Server geladen", { timeout: 60_000 }, () => {
     }
   });
 
-  test("--version: gleiche Version wie der Server, keine Warnung", async () => {
+  test("--version: the same version as the server, no warning", async () => {
     const { dir } = await download();
     const same = await kiste(dir, ["--version"], { env: { KISTE_SERVER: baseUrl } });
     expect(same.code).toBe(0);
-    // Die Version der CLI steht beim Bau fest im Bundle (`define`), die des Servers kommt aus `/health`.
+    // The CLI's version is fixed in the bundle at build time (`define`), the server's comes from `/health`.
     expect(same.stdout).toBe(`kiste ${cliPkg.version}\nserver ${pkg.version} (${baseUrl})\n`);
     expect(same.stderr).toBe("");
     expect(existsSync(join(dir, ".config", "kiste"))).toBe(false);
@@ -273,19 +273,19 @@ describe("kiste.mjs, vom Server geladen", { timeout: 60_000 }, () => {
 
 const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-/** Der Pfad der Datei im Blob-Speicher des Testservers (`<data>/blobs/ab/cd/<sha256>`). */
+/** The path of the file in the test server's blob store (`<data>/blobs/ab/cd/<sha256>`). */
 const blobPath = (sha256: string) =>
   join(t.dataDir, "blobs", sha256.slice(0, 2), sha256.slice(2, 4), sha256);
 
-// Die Asset-Befehle (F-62) gegen den echten Server, mit dem gebauten Bundle in einem leeren Verzeichnis. Jeder Test startet
-// mehrere Node-Prozesse und lädt echte Dateien hoch; 120 s statt der 5 s von Vitest, weil der CI-Runner (NAS) langsam ist.
-describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
+// The asset commands (F-62) against the real server, with the built bundle in an empty directory. Every test starts
+// several Node processes and uploads real files; 120 s instead of Vitest's 5 s because CI runners are slow.
+describe("kiste.mjs: asset commands", { timeout: 120_000 }, () => {
   let cli: Awaited<ReturnType<typeof download>>;
   beforeAll(async () => {
     cli = await download();
   }, 60_000);
 
-  /** Dateien neben `kiste.mjs` (das Arbeitsverzeichnis der Aufrufe). */
+  /** Files next to `kiste.mjs` (the working directory of the calls). */
   const write = (name: string, data: Uint8Array | string) => {
     writeFileSync(join(cli.dir, name), data);
     return typeof data === "string" ? sha256Of(Buffer.from(data)) : sha256Of(data);
@@ -293,80 +293,80 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
   const run = (args: string[], env: Record<string, string> = adminEnv()) =>
     kiste(cli.dir, args, { env });
 
-  test("push → search → show → pull: die geholte Datei hat denselben Hash wie die hochgeladene", async () => {
+  test("push → search → show → pull: the fetched file has the same hash as the uploaded one", async () => {
     await t.api("POST", "/projects", { name: "Flow" });
     const original = randomBytes(300_000);
-    const sha256 = write("anker.bin", original);
+    const sha256 = write("anchor.bin", original);
 
     const pushed = await run([
       "push",
-      "anker.bin",
+      "anchor.bin",
       "--new",
       "flow",
       "--note",
-      "erste Fassung",
+      "first draft",
       "--provenance",
-      '{"prompt": "ein blauer Anker"}',
+      '{"prompt": "a blue anchor"}',
       "--json",
     ]);
     expect(pushed.code).toBe(0);
     expect(pushed.stderr).toBe("");
     expect(JSON.parse(pushed.stdout)).toMatchObject({
-      ref: "flow/anker",
-      name: "anker",
+      ref: "flow/anchor",
+      name: "anchor",
       currentVersion: 1,
     });
 
-    // Gefunden über den Prompt der Version, in beiden Ausgabeformen.
-    const found = await run(["search", "blauer", "--project", "flow", "--json"]);
+    // Found via the version's prompt, in both output forms.
+    const found = await run(["search", "blue", "--project", "flow", "--json"]);
     expect(JSON.parse(found.stdout).items.map((hit: { ref: string }) => hit.ref)).toEqual([
-      "flow/anker",
+      "flow/anchor",
     ]);
-    const table = await run(["search", "blauer"]);
+    const table = await run(["search", "blue"]);
     expect(table.code).toBe(0);
     expect(table.stdout).toMatch(/^REF\s+TYPE\s+STATUS\s+VERSION\s+COMMENTS\s+TAGS\s+NAME\n/);
-    expect(table.stdout).toMatch(/flow\/anker\s+other\s+draft\s+v1\s+0\s+anker\n$/);
+    expect(table.stdout).toMatch(/flow\/anchor\s+other\s+draft\s+v1\s+0\s+anchor\n$/);
 
-    const shown = await run(["show", "flow/anker", "--json"]);
+    const shown = await run(["show", "flow/anchor", "--json"]);
     expect(shown.code).toBe(0);
     const { asset, versions, comments } = JSON.parse(shown.stdout);
-    expect(asset).toMatchObject({ ref: "flow/anker", status: "draft", currentVersion: 1 });
+    expect(asset).toMatchObject({ ref: "flow/anchor", status: "draft", currentVersion: 1 });
     expect(versions).toHaveLength(1);
     expect(versions[0]).toMatchObject({
       number: 1,
-      note: "erste Fassung",
-      provenance: { prompt: "ein blauer Anker" },
-      files: [{ path: "anker.bin", sha256, size: original.length, role: "main" }],
+      note: "first draft",
+      provenance: { prompt: "a blue anchor" },
+      files: [{ path: "anchor.bin", sha256, size: original.length, role: "main" }],
     });
     expect(comments).toEqual([]);
-    expect((await run(["show", "flow/anker"])).stdout).toContain("v1*      draft");
+    expect((await run(["show", "flow/anchor"])).stdout).toContain("v1*      draft");
 
-    // Holen in ein anderes, leeres Verzeichnis: der Name der Datei kommt von der Version.
+    // Fetch into another, empty directory: the file name comes from the version.
     const other = await download();
-    const pulled = await kiste(other.dir, ["pull", "flow/anker", "--json"], { env: adminEnv() });
+    const pulled = await kiste(other.dir, ["pull", "flow/anchor", "--json"], { env: adminEnv() });
     expect(pulled.code).toBe(0);
-    const out = join(other.dir, "anker.bin");
+    const out = join(other.dir, "anchor.bin");
     expect(JSON.parse(pulled.stdout)).toMatchObject({
-      ref: "flow/anker",
+      ref: "flow/anchor",
       version: 1,
-      file: "anker.bin",
+      file: "anchor.bin",
       size: original.length,
       sha256,
     });
     expect(sha256Of(readFileSync(out))).toBe(sha256);
-    // Keine Temp-Datei bleibt neben ihr liegen.
-    expect(readdirSync(other.dir).sort()).toEqual([".config", "anker.bin", "kiste.mjs"]);
+    // No temp file stays next to it.
+    expect(readdirSync(other.dir).sort()).toEqual([".config", "anchor.bin", "kiste.mjs"]);
 
-    // Eine zweite Version; die erste bleibt unter --version abrufbar, und ohne --force wird nichts überschrieben.
-    write("anker.bin", randomBytes(1000));
-    const second = await run(["push", "anker.bin", "--asset", "flow/anker", "--json"]);
+    // A second version; the first stays available with --version, and without --force nothing is overwritten.
+    write("anchor.bin", randomBytes(1000));
+    const second = await run(["push", "anchor.bin", "--asset", "flow/anchor", "--json"]);
     expect(second.code).toBe(0);
     expect(JSON.parse(second.stdout)).toMatchObject({ number: 2, status: "draft" });
-    const again = await kiste(other.dir, ["pull", "flow/anker"], { env: adminEnv() });
+    const again = await kiste(other.dir, ["pull", "flow/anchor"], { env: adminEnv() });
     expect(again.code).toBe(1);
     expect(again.stderr).toContain("already exists");
     expect(sha256Of(readFileSync(out))).toBe(sha256);
-    const first = await kiste(other.dir, ["pull", "flow/anker", "--version", "1", "--force"], {
+    const first = await kiste(other.dir, ["pull", "flow/anchor", "--version", "1", "--force"], {
       env: adminEnv(),
     });
     expect(first.code).toBe(0);
@@ -376,45 +376,45 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     }
   });
 
-  test("Auffindbarkeit: push --new mit Beschreibung und Tags → update --untag → search --any --sort approved nennt das freigegebene Asset zuerst", async () => {
-    await t.api("POST", "/projects", { name: "Klang" });
-    write("weite.mp3", "Weite");
-    write("nebel.mp3", "Nebel");
-    write("sturm.mp3", "Sturm");
+  test("findability: push --new with description and tags → update --untag → search --any --sort approved names the approved asset first", async () => {
+    await t.api("POST", "/projects", { name: "Chime" });
+    write("expanse.mp3", "Expanse");
+    write("nebula.mp3", "Nebula");
+    write("storm.mp3", "Storm");
 
     const pushed = await run([
       "push",
-      "weite.mp3",
+      "expanse.mp3",
       "--new",
-      "klang",
+      "chime",
       "--description",
-      "Ruhige Hintergrundmusik für das Weltraum-Level",
+      "Calm background music for the space level",
       "--tag",
-      "musik",
+      "music",
       "--tag",
-      "Stil/Ruhig",
+      "Style/Calm",
       "--tag",
-      "schiff",
+      "ship",
       "--json",
     ]);
     expect(pushed.code).toBe(0);
     expect(JSON.parse(pushed.stdout)).toMatchObject({
-      ref: "klang/weite",
+      ref: "chime/expanse",
       type: "audio",
-      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
-      tags: ["musik", "schiff", "stil/ruhig"],
+      description: "Calm background music for the space level",
+      tags: ["music", "ship", "style/calm"],
     });
     expect(
       (
         await run([
           "push",
-          "nebel.mp3",
+          "nebula.mp3",
           "--new",
-          "klang",
+          "chime",
           "--description",
-          "Ruhig und weit",
+          "Calm and wide",
           "--tag",
-          "musik",
+          "music",
         ])
       ).code,
     ).toBe(0);
@@ -422,29 +422,29 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
       (
         await run([
           "push",
-          "sturm.mp3",
+          "storm.mp3",
           "--new",
-          "klang",
+          "chime",
           "--description",
-          "Laut",
+          "Loud",
           "--tag",
-          "musik",
+          "music",
         ])
       ).code,
     ).toBe(0);
-    expect((await run(["status", "klang/nebel", "approved"])).code).toBe(0);
+    expect((await run(["status", "chime/nebula", "approved"])).code).toBe(0);
 
-    // `--untag` nimmt genau diesen Tag weg, auch in anderer Schreibweise; die anderen bleiben.
-    const untagged = await run(["update", "klang/weite", "--untag", "SCHIFF"]);
+    // `--untag` removes exactly this tag, also in other casing; the others stay.
+    const untagged = await run(["update", "chime/expanse", "--untag", "SHIP"]);
     expect(untagged.code).toBe(0);
-    expect(untagged.stdout).toContain("Tags: musik, stil/ruhig\n");
-    const shown = await run(["show", "klang/weite", "--json"]);
-    expect(JSON.parse(shown.stdout).asset.tags).toEqual(["musik", "stil/ruhig"]);
+    expect(untagged.stdout).toContain("Tags: music, style/calm\n");
+    const shown = await run(["show", "chime/expanse", "--json"]);
+    expect(JSON.parse(shown.stdout).asset.tags).toEqual(["music", "style/calm"]);
 
-    // Nach Bedarf: Weite trifft beide Wörter, Nebel eines; Nebel ist aber freigegeben und steht vorn.
+    // By need: Expanse matches both words, Nebula one; but Nebula is approved and comes first.
     const found = await run([
       "search",
-      "ruhig weltraum",
+      "calm space",
       "--type",
       "audio",
       "--any",
@@ -454,66 +454,68 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect(found.code).toBe(0);
     const rows = found.stdout.split("\n");
     expect(rows[0]).toMatch(/^REF\s+TYPE\s+STATUS\s+VERSION\s+COMMENTS\s+TAGS\s+NAME$/);
-    expect(rows[1]).toMatch(/^klang\/nebel\s+audio\s+approved\s+v1\s+0\s+musik\s+nebel$/);
-    expect(rows[2]).toBe("  Ruhig und weit");
-    expect(rows[3]).toMatch(/^klang\/weite\s+audio\s+draft\s+v1\s+0\s+musik,stil\/ruhig\s+weite$/);
-    expect(rows[4]).toBe("  Ruhige Hintergrundmusik für das Weltraum-Level");
-    // Sturm trifft kein Wort und fehlt; ohne --any müssten beide Wörter vorkommen.
+    expect(rows[1]).toMatch(/^chime\/nebula\s+audio\s+approved\s+v1\s+0\s+music\s+nebula$/);
+    expect(rows[2]).toBe("  Calm and wide");
+    expect(rows[3]).toMatch(
+      /^chime\/expanse\s+audio\s+draft\s+v1\s+0\s+music,style\/calm\s+expanse$/,
+    );
+    expect(rows[4]).toBe("  Calm background music for the space level");
+    // Storm matches no word and is missing; without --any both words would have to occur.
     expect(rows).toHaveLength(6);
-    const all = await run(["search", "ruhig weltraum", "--type", "audio", "--json"]);
+    const all = await run(["search", "calm space", "--type", "audio", "--json"]);
     expect(JSON.parse(all.stdout).items.map((hit: { ref: string }) => hit.ref)).toEqual([
-      "klang/weite",
+      "chime/expanse",
     ]);
 
-    // Tags und Beschreibung stehen in der --json-Ausgabe der Suche.
-    const json = await run(["search", "weltraum", "--any", "--sort", "approved", "--json"]);
+    // Tags and description are in the --json output of the search.
+    const json = await run(["search", "space", "--any", "--sort", "approved", "--json"]);
     expect(JSON.parse(json.stdout).items[0]).toMatchObject({
-      ref: "klang/weite",
-      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
-      tags: ["musik", "stil/ruhig"],
+      ref: "chime/expanse",
+      description: "Calm background music for the space level",
+      tags: ["music", "style/calm"],
     });
 
-    // Ungültig: Exit 2, und nichts wird angelegt.
+    // Invalid: exit 2, and nothing is created.
     const bad = await run([
       "push",
-      "sturm.mp3",
+      "storm.mp3",
       "--new",
-      "klang",
+      "chime",
       "--name",
-      "Kaputt",
+      "Broken",
       "--tag",
-      "kaputt?",
+      "broken?",
     ]);
     expect(bad.code).toBe(2);
-    expect(bad.stderr).toContain('--tag: "kaputt?" is not a valid tag');
-    expect((await t.api("GET", "/assets?project=klang")).body.items).toHaveLength(3);
+    expect(bad.stderr).toContain('--tag: "broken?" is not a valid tag');
+    expect((await t.api("GET", "/assets?project=chime")).body.items).toHaveLength(3);
     for (const output of [pushed, untagged, shown, found, all, json, bad]) {
       expect(output.stdout + output.stderr).not.toContain(TEST_TOKEN);
     }
   });
 
-  test(".blend mit --rendition preview-glb=…: die Version trägt die Rendition mit dem richtigen Hash", async () => {
-    await t.api("POST", "/projects", { name: "Modelle" });
-    // Der Inhalt ist nur ein Platzhalter; niemand liest ihn. Die Anzeige im 3D-Viewer prüft der E2E-Test der Web-App
-    // („a .blend main file shows its uploaded preview-glb“), hier geht es um den Weg bis zur Rendition.
+  test(".blend with --rendition preview-glb=…: the version carries the rendition with the right hash", async () => {
+    await t.api("POST", "/projects", { name: "Models" });
+    // The content is only a placeholder; nobody reads it. The web app's E2E test checks the display in the 3D viewer
+    // ("a .blend main file shows its uploaded preview-glb"), here it is about the way to the rendition.
     const blendSha = write(
-      "schiff.blend",
+      "ship.blend",
       Buffer.concat([Buffer.from("BLENDER-v400"), randomBytes(100)]),
     );
-    const glbSha = write("schiff-vorschau.glb", randomBytes(2000));
+    const glbSha = write("ship-preview.glb", randomBytes(2000));
 
     const pushed = await run([
       "push",
-      "schiff.blend",
+      "ship.blend",
       "--new",
-      "modelle",
+      "models",
       "--rendition",
-      "preview-glb=schiff-vorschau.glb",
+      "preview-glb=ship-preview.glb",
       "--json",
     ]);
     expect(pushed.code).toBe(0);
     const asset = JSON.parse(pushed.stdout);
-    expect(asset).toMatchObject({ ref: "modelle/schiff", type: "model", currentVersion: 1 });
+    expect(asset).toMatchObject({ ref: "models/ship", type: "model", currentVersion: 1 });
 
     const renditions = await t.api("GET", `/assets/${asset.id}/versions/1/renditions`);
     expect(renditions.body.items).toEqual([
@@ -527,17 +529,17 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     ]);
     const version = await t.api("GET", `/assets/${asset.id}/versions/1`);
     expect(version.body.files).toMatchObject([
-      { path: "schiff.blend", sha256: blendSha, role: "main", mime: "application/x-blender" },
+      { path: "ship.blend", sha256: blendSha, role: "main", mime: "application/x-blender" },
     ]);
 
-    // Dasselbe als neue Version eines bestehenden Assets.
+    // The same as a new version of an existing asset.
     const next = await run([
       "push",
-      "schiff.blend",
+      "ship.blend",
       "--asset",
-      "modelle/schiff",
+      "models/ship",
       "--rendition",
-      "preview-glb=schiff-vorschau.glb",
+      "preview-glb=ship-preview.glb",
       "--json",
     ]);
     expect(next.code).toBe(0);
@@ -545,20 +547,20 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect(second.body.items).toMatchObject([{ kind: "preview-glb", sha256: glbSha }]);
   });
 
-  test("push auf ein Kandidaten-Set bricht mit Hinweis ab und lädt nichts hoch", async () => {
-    await t.api("POST", "/projects", { name: "Entwürfe" });
-    const created = await t.api("POST", "/projects/entwuerfe/candidate-sets", { name: "Lauf 1" });
+  test("push to a candidate set aborts with a hint and uploads nothing", async () => {
+    await t.api("POST", "/projects", { name: "Drafts" });
+    const created = await t.api("POST", "/projects/drafts/candidate-sets", { name: "Run 1" });
     expect(created.status).toBe(201);
     const set = created.body;
-    const sha256 = write("kandidat.bin", randomBytes(500));
+    const sha256 = write("candidate.bin", randomBytes(500));
     const blobsBefore = t.db.select().from(schema.blobs).all().length;
 
-    const result = await run(["push", "kandidat.bin", "--asset", set.ref]);
+    const result = await run(["push", "candidate.bin", "--asset", set.ref]);
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(`${set.ref} is a candidate set`);
     expect(result.stderr).toContain('"kiste set add"');
-    // Nichts hochgeladen: kein neuer Blob, kein Kandidat.
+    // Nothing uploaded: no new blob, no candidate.
     expect(t.db.select().from(schema.blobs).all().length).toBe(blobsBefore);
     expect(
       t.db
@@ -570,33 +572,31 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect((await t.api("GET", `/assets/${set.id}/versions`)).body.items).toEqual([]);
   });
 
-  test("ein Agent setzt review, aber nicht approved: verständliche Meldung bei 403", async () => {
-    await t.api("POST", "/projects", { name: "Freigabe" });
+  test("an agent sets review, but not approved: understandable message on 403", async () => {
+    await t.api("POST", "/projects", { name: "Approval" });
     const bot = t.agent("status-bot");
     const { token } = t.token(bot.id, { scopes: ["read", "write"] });
     const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
-    write("fahne.bin", randomBytes(100));
-    expect((await run(["push", "fahne.bin", "--new", "freigabe"], agent)).code).toBe(0);
+    write("flag.bin", randomBytes(100));
+    expect((await run(["push", "flag.bin", "--new", "approval"], agent)).code).toBe(0);
 
     const review = await run(
-      ["status", "freigabe/fahne", "review", "--reason", "bitte prüfen"],
+      ["status", "approval/flag", "review", "--reason", "please check"],
       agent,
     );
     expect(review.code).toBe(0);
-    expect(review.stdout).toBe(
-      "Status of freigabe/fahne version 1 is now review (bitte prüfen).\n",
-    );
+    expect(review.stdout).toBe("Status of approval/flag version 1 is now review (please check).\n");
 
-    const approved = await run(["status", "freigabe/fahne", "approved"], agent);
+    const approved = await run(["status", "approval/flag", "approved"], agent);
     expect(approved.code).toBe(1);
     expect(approved.stderr).toBe(
       "kiste: Agents may only set the status draft or review, and not on a version a human approved or rejected. Approving or rejecting is up to a human; to change an approved or rejected version, upload a new one. (HTTP 403)\n",
     );
-    const machine = await run(["status", "freigabe/fahne", "rejected", "--json"], agent);
+    const machine = await run(["status", "approval/flag", "rejected", "--json"], agent);
     expect(JSON.parse(machine.stdout).error.code).toBe("agent_status_forbidden");
 
-    // Der Admin-Token (kein Agent) darf es.
-    const human = await run(["status", "freigabe/fahne", "approved", "--reason", "gut"]);
+    // The admin token (not an agent) may do it.
+    const human = await run(["status", "approval/flag", "approved", "--reason", "good"]);
     expect(human.code).toBe(0);
     expect(human.stdout).toContain("is now approved");
     for (const output of [review, approved, machine, human]) {
@@ -604,73 +604,65 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     }
   });
 
-  test("derselbe --idempotency-key in einem neuen Lauf legt kein zweites Asset an", async () => {
-    await t.api("POST", "/projects", { name: "Doppelt" });
-    write("einmal.bin", randomBytes(200));
-    const args = [
-      "push",
-      "einmal.bin",
-      "--new",
-      "doppelt",
-      "--idempotency-key",
-      "lauf-0815",
-      "--json",
-    ];
+  test("the same --idempotency-key in a new run creates no second asset", async () => {
+    await t.api("POST", "/projects", { name: "Twice" });
+    write("once.bin", randomBytes(200));
+    const args = ["push", "once.bin", "--new", "twice", "--idempotency-key", "run-0815", "--json"];
     const first = await run(args);
     const second = await run(args);
     expect(first.code).toBe(0);
     expect(second.code).toBe(0);
     expect(JSON.parse(second.stdout).id).toBe(JSON.parse(first.stdout).id);
-    const listed = await t.api("GET", "/assets?project=doppelt");
-    expect(listed.body.items.map((a: { ref: string }) => a.ref)).toEqual(["doppelt/einmal"]);
+    const listed = await t.api("GET", "/assets?project=twice");
+    expect(listed.body.items.map((a: { ref: string }) => a.ref)).toEqual(["twice/once"]);
 
-    // Ohne Schlüssel ist jeder Lauf ein neuer Vorgang (zwei Uploads derselben Datei sind erlaubt).
-    const plain = ["push", "einmal.bin", "--new", "doppelt", "--json"];
-    expect(JSON.parse((await run(plain)).stdout).ref).toBe("doppelt/einmal-2");
+    // Without a key every run is a new operation (two uploads of the same file are allowed).
+    const plain = ["push", "once.bin", "--new", "twice", "--json"];
+    expect(JSON.parse((await run(plain)).stdout).ref).toBe("twice/once-2");
   });
 
-  test("project create mit einem Agenten-Token für alle Projekte → set create und push darin; derselbe Schlüssel gibt dasselbe Projekt, ohne Schlüssel slug_taken; ein beschränktes Token darf nicht", async () => {
-    const bot = t.agent("projekt-bot");
+  test("project create with an agent token for all projects → set create and push in it; the same key gives the same project, without a key slug_taken; a restricted token may not", async () => {
+    const bot = t.agent("project-bot");
     const { token } = t.token(bot.id, { scopes: ["read", "write"] });
     const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
-    const args = ["project", "create", "Mondbasis", "--idempotency-key", "projekt-0815", "--json"];
+    const args = ["project", "create", "Outpost", "--idempotency-key", "project-0815", "--json"];
     const first = await run(args, agent);
     expect(first.code, first.stderr).toBe(0);
     const project = JSON.parse(first.stdout);
-    expect(project).toMatchObject({ slug: "mondbasis", name: "Mondbasis", role: "editor" });
+    expect(project).toMatchObject({ slug: "outpost", name: "Outpost", role: "editor" });
     const again = await run(args, agent);
     expect(again.code).toBe(0);
     expect(JSON.parse(again.stdout).id).toBe(project.id);
 
-    const set = await run(["set", "create", "mondbasis", "Krater Lauf 1", "--json"], agent);
+    const set = await run(["set", "create", "outpost", "Crater Run 1", "--json"], agent);
     expect(set.code, set.stderr).toBe(0);
-    expect(JSON.parse(set.stdout).ref).toBe("mondbasis/krater-lauf-1");
-    write("krater.bin", randomBytes(100));
-    expect((await run(["push", "krater.bin", "--new", "mondbasis"], agent)).code).toBe(0);
+    expect(JSON.parse(set.stdout).ref).toBe("outpost/crater-run-1");
+    write("crater.bin", randomBytes(100));
+    expect((await run(["push", "crater.bin", "--new", "outpost"], agent)).code).toBe(0);
 
-    const taken = await run(["project", "create", "Mondbasis"], agent);
+    const taken = await run(["project", "create", "Outpost"], agent);
     expect(taken.code).toBe(1);
     expect(taken.stderr).toBe(
-      "kiste: Project mondbasis (Mondbasis) already exists: the slug is taken, nothing was created. Work in it (e.g. kiste set create mondbasis <name>), or choose another name or --slug.\n",
+      "kiste: Project outpost (Outpost) already exists: the slug is taken, nothing was created. Work in it (e.g. kiste set create outpost <name>), or choose another name or --slug.\n",
     );
-    // Mit --json steht das vorhandene Projekt als Daten im Fehlerobjekt, wie bei REST und MCP.
-    const takenJson = await run(["project", "create", "Mondbasis", "--json"], agent);
+    // With --json the existing project is data in the error object, as with REST and MCP.
+    const takenJson = await run(["project", "create", "Outpost", "--json"], agent);
     expect(takenJson.code).toBe(1);
     expect(JSON.parse(takenJson.stdout).error).toMatchObject({
       code: "slug_taken",
       serverCode: "slug_taken",
-      details: { project: { id: project.id, slug: "mondbasis", name: "Mondbasis" } },
+      details: { project: { id: project.id, slug: "outpost", name: "Outpost" } },
     });
     const projects = await t.api("GET", "/projects");
-    expect(
-      projects.body.items.filter((p: { name: string }) => p.name === "Mondbasis"),
-    ).toHaveLength(1);
-    // Das Admin-Token bekommt, wie die Hilfe sagt, einen freien Slug mit Zahl statt slug_taken.
-    const admin = await run(["project", "create", "Mondbasis", "--json"]);
-    expect([admin.code, JSON.parse(admin.stdout).slug]).toEqual([0, "mondbasis-2"]);
+    expect(projects.body.items.filter((p: { name: string }) => p.name === "Outpost")).toHaveLength(
+      1,
+    );
+    // The admin token gets, as the help says, a free slug with a number instead of slug_taken.
+    const admin = await run(["project", "create", "Outpost", "--json"]);
+    expect([admin.code, JSON.parse(admin.stdout).slug]).toEqual([0, "outpost-2"]);
 
     const restricted = t.token(bot.id, { projects: [project.id] });
-    const denied = await run(["project", "create", "Andere", "--json"], {
+    const denied = await run(["project", "create", "Other", "--json"], {
       KISTE_SERVER: baseUrl,
       KISTE_TOKEN: restricted.token,
     });
@@ -685,27 +677,27 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     }
   });
 
-  test("project create --color (ADR 0029): die Farbe steht beim Projekt, ohne vergibt der Server eine, ein unbekannter Wert ist ein Aufruffehler", async () => {
-    const bot = t.agent("farb-bot");
+  test("project create --color (ADR 0029): the color is stored with the project, without one the server assigns one, an unknown value is a usage error", async () => {
+    const bot = t.agent("color-bot");
     const { token } = t.token(bot.id, { scopes: ["read", "write"] });
     const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
     const projectCount = async () => (await t.api("GET", "/projects")).body.items.length;
 
     const chosen = await run(
-      ["project", "create", "Farbtest", "--color", "orchid", "--json"],
+      ["project", "create", "Colortest", "--color", "orchid", "--json"],
       agent,
     );
     expect(chosen.code, chosen.stderr).toBe(0);
-    expect(JSON.parse(chosen.stdout)).toMatchObject({ slug: "farbtest", color: "orchid" });
-    expect((await t.api("GET", "/projects/farbtest")).body.color).toBe("orchid");
+    expect(JSON.parse(chosen.stdout)).toMatchObject({ slug: "colortest", color: "orchid" });
+    expect((await t.api("GET", "/projects/colortest")).body.color).toBe("orchid");
 
-    // Ohne `--color`, wie jede ältere CLI: Das Projekt entsteht, der Server wählt eine Farbe der Palette.
-    const plain = await run(["project", "create", "Farblos", "--json"], agent);
+    // Without `--color`, like every older CLI: the project is created, the server picks a color of the palette.
+    const plain = await run(["project", "create", "Colorless", "--json"], agent);
     expect(plain.code, plain.stderr).toBe(0);
     expect(PROJECT_COLORS).toContain(JSON.parse(plain.stdout).color);
 
     const before = await projectCount();
-    const unknown = await run(["project", "create", "Falsch", "--color", "pink"], agent);
+    const unknown = await run(["project", "create", "Wrong", "--color", "pink"], agent);
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain(
       `--color must be one of ${PROJECT_COLORS.join(", ")}, not "pink".`,
@@ -716,76 +708,73 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     }
   });
 
-  test("Rohmaterial-Set (ADR 0021): set create --raw → set add → push → set built → set favorite; kein Kandidat wird kopiert", async () => {
-    const bot = t.agent("roh-bot");
+  test("raw set (ADR 0021): set create --raw → set add → push → set built → set favorite; no candidate is copied", async () => {
+    const bot = t.agent("raw-bot");
     const { token } = t.token(bot.id, { scopes: ["read", "write"] });
     const agent = { KISTE_SERVER: baseUrl, KISTE_TOKEN: token };
-    await t.api("POST", "/projects", { name: "Zwerge" });
+    await t.api("POST", "/projects", { name: "Goblins" });
 
-    const created = await run(
-      ["set", "create", "zwerge", "Durst Lauf 1", "--raw", "--json"],
-      agent,
-    );
+    const created = await run(["set", "create", "goblins", "Roar Run 1", "--raw", "--json"], agent);
     expect(created.code, created.stderr).toBe(0);
-    expect(JSON.parse(created.stdout)).toMatchObject({ ref: "zwerge/durst-lauf-1", raw: true });
-    write("roh-1.bin", randomBytes(200));
-    write("roh-2.bin", randomBytes(200));
-    const added = await run(["set", "add", "zwerge/durst-lauf-1", "roh-1.bin", "roh-2.bin"], agent);
+    expect(JSON.parse(created.stdout)).toMatchObject({ ref: "goblins/roar-run-1", raw: true });
+    write("raw-1.bin", randomBytes(200));
+    write("raw-2.bin", randomBytes(200));
+    const added = await run(["set", "add", "goblins/roar-run-1", "raw-1.bin", "raw-2.bin"], agent);
     expect(added.code, added.stderr).toBe(0);
 
-    // Der Agent baut aus #1 das Asset und lädt es hoch; erst gemeldet kann #1 Favorit werden.
-    write("durst.bin", randomBytes(100));
-    const sources = '{"sources": ["zwerge/durst-lauf-1#1"]}';
+    // The agent builds the asset from #1 and uploads it; only once reported can #1 become the favorite.
+    write("roar.bin", randomBytes(100));
+    const sources = '{"sources": ["goblins/roar-run-1#1"]}';
     const pushed = await run(
-      ["push", "durst.bin", "--new", "zwerge", "--provenance", sources, "--json"],
+      ["push", "roar.bin", "--new", "goblins", "--provenance", sources, "--json"],
       agent,
     );
     expect(pushed.code, pushed.stderr).toBe(0);
     const asset = JSON.parse(pushed.stdout);
-    expect(asset).toMatchObject({ ref: "zwerge/durst", currentVersion: 1 });
-    const early = await run(["set", "favorite", "zwerge/durst-lauf-1", "1"], agent);
+    expect(asset).toMatchObject({ ref: "goblins/roar", currentVersion: 1 });
+    const early = await run(["set", "favorite", "goblins/roar-run-1", "1"], agent);
     expect(early.code).toBe(1);
     expect(early.stderr).toContain("kiste set built <project/set> <number>");
 
     const built = await run(
-      ["set", "built", "zwerge/durst-lauf-1", "1", "--asset", "zwerge/durst"],
+      ["set", "built", "goblins/roar-run-1", "1", "--asset", "goblins/roar"],
       agent,
     );
     expect(built.code, built.stderr).toBe(0);
     expect(built.stdout).toContain(
-      "Built: candidate #1 of zwerge/durst-lauf-1 is zwerge/durst version 1.\nNext, mark it as your favorite",
+      "Built: candidate #1 of goblins/roar-run-1 is goblins/roar version 1.\nNext, mark it as your favorite",
     );
-    const favorite = await run(["set", "favorite", "zwerge/durst-lauf-1", "1", "--json"], agent);
+    const favorite = await run(["set", "favorite", "goblins/roar-run-1", "1", "--json"], agent);
     expect(favorite.code, favorite.stderr).toBe(0);
     expect(JSON.parse(favorite.stdout)).toMatchObject({
       raw: true,
       favorite: 1,
       pick: 1,
-      target: { ref: "zwerge/durst", version: 1 },
+      target: { ref: "goblins/roar", version: 1 },
     });
-    // Keine Kopie: Das Ziel hat weiter nur die hochgeladene Version.
+    // No copy: the target still has only the uploaded version.
     const versions = await t.api("GET", `/assets/${asset.id}/versions`);
     expect(versions.body.items).toHaveLength(1);
 
-    const shown = await run(["show", "zwerge/durst-lauf-1"], agent);
+    const shown = await run(["show", "goblins/roar-run-1"], agent);
     expect(shown.stdout).toContain(
-      "Raw:       yes, the agent builds the target's versions from the candidates (kiste set built)\nTarget:    zwerge/durst, version 1 is the pick\n",
+      "Raw:       yes, the agent builds the target's versions from the candidates (kiste set built)\nTarget:    goblins/roar, version 1 is the pick\n",
     );
     for (const output of [created, built, favorite, shown]) {
       expect(output.stdout + output.stderr).not.toContain(token);
     }
   });
 
-  test("pull: ein beschädigter Blob im Speicher wird erkannt, es bleibt weder Datei noch Temp-Datei", async () => {
-    await t.api("POST", "/projects", { name: "Schaden" });
+  test("pull: a damaged blob in the store is detected, neither file nor temp file stays", async () => {
+    await t.api("POST", "/projects", { name: "Damage" });
     const original = randomBytes(5000);
-    const sha256 = write("heil.bin", original);
-    expect((await run(["push", "heil.bin", "--new", "schaden"])).code).toBe(0);
-    // Gleiche Größe, anderer Inhalt: Der Server liefert, was auf der Platte liegt.
+    const sha256 = write("intact.bin", original);
+    expect((await run(["push", "intact.bin", "--new", "damage"])).code).toBe(0);
+    // Same size, different content: the server serves what is on disk.
     writeFileSync(blobPath(sha256), randomBytes(5000));
 
     const target = await download();
-    const result = await kiste(target.dir, ["pull", "schaden/heil", "-o", "kaputt.bin"], {
+    const result = await kiste(target.dir, ["pull", "damage/intact", "-o", "broken.bin"], {
       env: adminEnv(),
     });
     expect(result.code).toBe(1);
@@ -794,14 +783,14 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect(readdirSync(target.dir).sort()).toEqual([".config", "kiste.mjs"]);
   });
 
-  test("sync (ADR 0026): zwei Repos mit verschiedenen Namen melden für dasselbe Projekt, beide Listen bleiben; Umbenennen zieht die Liste ohne Lücke um", async () => {
-    await t.api("POST", "/projects", { name: "Teilen" });
-    write("ton.bin", randomBytes(2000));
-    expect((await run(["push", "ton.bin", "--new", "teilen"])).code).toBe(0);
+  test("sync (ADR 0026): two repos with different names report for the same project, both lists stay; renaming moves the list without a gap", async () => {
+    await t.api("POST", "/projects", { name: "Shared" });
+    write("tone.bin", randomBytes(2000));
+    expect((await run(["push", "tone.bin", "--new", "shared"])).code).toBe(0);
 
     const consumers = async () =>
       (
-        (await t.api("GET", "/projects/teilen/consumers")).body.items as {
+        (await t.api("GET", "/projects/shared/consumers")).body.items as {
           consumer: string;
           files: number;
         }[]
@@ -810,11 +799,11 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
       const dir = (await download()).dir;
       expect((await kiste(dir, ["init", ...args], { env: adminEnv() })).code).toBe(0);
       expect(
-        (await kiste(dir, ["pull", "teilen/ton", "-o", "ton.bin"], { env: adminEnv() })).code,
+        (await kiste(dir, ["pull", "shared/tone", "-o", "tone.bin"], { env: adminEnv() })).code,
       ).toBe(0);
       return dir;
     };
-    // Der erste Name kommt aus dem Verzeichnis (zufälliger Name, daher nur gelesen), der zweite von --name.
+    // The first name comes from the directory (random name, hence only read), the second from --name.
     const first = await repo([]);
     const second = await repo(["--name", "spiel-b"]);
     const firstName = JSON.parse(readFileSync(join(first, "kiste.json"), "utf8")).consumer;
@@ -831,7 +820,7 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
       ].sort(),
     );
 
-    // Das zweite Repo wird umbenannt (#379): Der neue Name meldet sofort, erst dann verschwindet der alte.
+    // The second repo is renamed: the new name reports right away, only then does the old one disappear.
     const renamed = await kiste(second, ["init", "--name", "spiel-c"], { env: adminEnv() });
     expect(renamed.code, renamed.stderr).toBe(0);
     expect(await consumers()).toEqual(
@@ -848,43 +837,43 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
       ].sort(),
     );
 
-    // Ein Projekt, das es nicht gibt, wird übersprungen; die übrigen sind gemeldet, der Exit-Code ist 1.
+    // A project that does not exist is skipped; the others are reported, the exit code is 1.
     const manifest = JSON.parse(readFileSync(join(second, "kiste.json"), "utf8"));
     writeFileSync(
       join(second, "kiste.json"),
-      JSON.stringify({ ...manifest, projects: [...manifest.projects, "gibt-es-nicht"] }),
+      JSON.stringify({ ...manifest, projects: [...manifest.projects, "does-not-exist"] }),
     );
     const partial = await kiste(second, ["sync", "--json"], { env: adminEnv() });
     expect(partial.code).toBe(1);
     expect(JSON.parse(partial.stdout)).toMatchObject({
       consumer: "spiel-c",
-      skipped: ["gibt-es-nicht"],
+      skipped: ["does-not-exist"],
     });
     expect(await consumers()).toContainEqual(["spiel-c", 1]);
   });
 
-  // Der Server erlaubt in Dateipfaden jedes Zeichen außer `\\`, `..` und leeren Teilen, auch ESC und Zeilenumbrüche. Was
-  // er liefert, darf das Terminal nicht steuern (zentral in `Output`, siehe ADR 0010).
-  test("Dateipfade mit Terminal-Steuerzeichen erreichen stdout und stderr nur maskiert", async () => {
+  // The server allows any character in file paths except `\\`, `..` and empty parts, including ESC and line breaks.
+  // What it returns must not control the terminal (centrally in `Output`, see ADR 0010).
+  test("file paths with terminal control characters reach stdout and stderr only masked", async () => {
     await t.api("POST", "/projects", { name: "Terminal" });
     const esc = String.fromCharCode(0x1b);
-    const evil = `x/${esc}[2J${esc}]0;pwned${String.fromCharCode(7)}\nkiste: gefaelscht.png`;
+    const evil = `x/${esc}[2J${esc}]0;pwned${String.fromCharCode(7)}\nkiste: forged.png`;
     const created = await t.api("POST", "/assets", {
       project: "terminal",
-      name: "Falle",
+      name: "Trap",
       version: {
         files: [
-          { path: "ok.bin", sha256: await t.upload("haupt"), role: "main" },
+          { path: "ok.bin", sha256: await t.upload("main"), role: "main" },
           { path: evil, sha256: await t.upload("extra"), role: "extra" },
         ],
       },
     });
     expect(created.status).toBe(201);
-    const out = join(cli.dir, "falle-out");
+    const out = join(cli.dir, "trap-out");
     mkdirSync(out);
 
-    const pulled = await run(["pull", "terminal/falle", "-o", out]);
-    const shown = await run(["show", "terminal/falle"]);
+    const pulled = await run(["pull", "terminal/trap", "-o", out]);
+    const shown = await run(["show", "terminal/trap"]);
     for (const result of [pulled, shown]) {
       expect(result.code).toBe(0);
       expect(result.stdout + result.stderr).not.toContain(esc);
@@ -892,20 +881,20 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     }
     expect(pulled.stderr).toContain("pull saves only the main file");
     expect(pulled.stderr.trimEnd().split("\n")).toHaveLength(1);
-    // Mit --json bleibt der Wert, wie er ist (JSON maskiert die Zeichen selbst).
-    const machine = await run(["show", "terminal/falle", "--json"]);
+    // With --json the value stays as it is (JSON masks the characters itself).
+    const machine = await run(["show", "terminal/trap", "--json"]);
     expect(machine.stdout).not.toContain(esc);
     expect(
       JSON.parse(machine.stdout).versions[0].files.map((f: { path: string }) => f.path),
     ).toEqual(["ok.bin", evil]);
   });
 
-  // Der Stand angefangener Uploads (`state.ts`): `HOME` (Windows: `LOCALAPPDATA`) der Aufrufe zeigt nach `cli.dir`.
+  // The state of started uploads (`state.ts`): `HOME` (Windows: `LOCALAPPDATA`) of the calls points to `cli.dir`.
   const stateFile = () => join(cli.dir, ".local", "state", "kiste", "uploads.json");
 
-  // Über 50 MB geht der Upload nicht mehr in einem PUT (der Server lehnt das mit 413 ab), sondern in tus-Abschnitten.
-  // 300 s, denn die Datei läuft durch Server, Festplatte und Hash, und der CI-Runner (NAS) ist langsam.
-  test("eine Datei über 50 MB geht fortsetzbar hoch (tus) und kommt mit demselben Hash zurück", async () => {
+  // Above 50 MB the upload no longer goes in one PUT (the server rejects that with 413) but in tus chunks.
+  // 300 s, because the file runs through server, disk and hash, and CI runners are slow.
+  test("a file over 50 MB uploads resumably (tus) and comes back with the same hash", async () => {
     await t.api("POST", "/projects", { name: "Gross" });
     const big = randomBytes(DIRECT_UPLOAD_LIMIT + 1024 * 1024);
     const sha256 = write("gross.bin", big);
@@ -921,22 +910,22 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     expect(pulled.code).toBe(0);
     expect(JSON.parse(pulled.stdout)).toMatchObject({ size: big.length, sha256 });
     expect(sha256Of(readFileSync(join(target.dir, "gross.bin")))).toBe(sha256);
-    // Fertig: Von dem angefangenen Upload bleibt kein Stand zurück.
+    // Done: nothing of the started upload stays behind.
     expect(existsSync(stateFile())).toBe(false);
   }, 300_000);
 
-  // Der Server hält die Antwort auf den dritten Abschnitt zurück; solange wartet die CLI, und Strg+C (ein echtes SIGINT)
-  // trifft sie dort. Er hat dann genau zwei Abschnitte (16 MiB). 300 s wie beim Test davor: 60 MiB durch Server und Platte
-  // auf dem langsamen CI-Runner (NAS), und zwar zweimal. Unter Windows kommt kein SIGINT an: `kill` beendet den
-  // Kindprozess hart.
+  // The server holds back the response to the third chunk; the CLI waits that long, and Ctrl+C (a real SIGINT) hits
+  // it there. The server then has exactly two chunks (16 MiB). 300 s as in the test before: 60 MiB through server and
+  // disk on a slow CI runner, twice at that. On Windows no SIGINT arrives: `kill` ends the child process the hard
+  // way.
   test.skipIf(!posix)(
-    "Strg+C mitten im Upload einer großen Datei: derselbe Befehl noch einmal setzt fort statt von vorn",
+    "Ctrl+C in the middle of uploading a large file: the same command again resumes instead of starting over",
     async () => {
-      await t.api("POST", "/projects", { name: "Fortsetzen" });
+      await t.api("POST", "/projects", { name: "Resume" });
       const MiB = 1024 * 1024;
       const big = randomBytes(DIRECT_UPLOAD_LIMIT + 10 * MiB);
-      const sha256 = write("lang.bin", big);
-      const argv = ["push", "lang.bin", "--new", "fortsetzen", "--json"];
+      const sha256 = write("long.bin", big);
+      const argv = ["push", "long.bin", "--new", "resume", "--json"];
 
       let held!: () => void;
       const reachedThird = new Promise<void>((resolve) => {
@@ -960,14 +949,14 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
         });
       } finally {
         interceptor = undefined;
-        // Der Prozess ist weg; die Antwort geht ins Leere, der Abschnitt wurde nie angenommen.
+        // The process is gone; the response goes nowhere, the chunk was never accepted.
         release(new Response(null, { status: 500 }));
       }
       expect(first.code).toBe(1);
       expect(JSON.parse(first.stdout).error.code).toBe("cancelled");
       expect(JSON.parse(readFileSync(stateFile(), "utf8")).uploads).toMatchObject([
-        // Der Prozess kennt sein Verzeichnis aufgelöst (macOS: /private/var statt /var).
-        { path: join(realpathSync(cli.dir), "lang.bin"), size: big.length },
+        // The process knows its directory resolved (macOS: /private/var instead of /var).
+        { path: join(realpathSync(cli.dir), "long.bin"), size: big.length },
       ]);
       expect(requestLog.filter((r) => r.method === "PATCH").map((r) => r.offset)).toEqual([
         "0",
@@ -982,10 +971,10 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
       const uploads = requestLog.filter(
         (r) => r.path === "/api/v1/uploads" || r.path.startsWith("/api/v1/uploads/"),
       );
-      // Kein neuer Upload (`POST /uploads`), kein Byte vor 16 MiB noch einmal.
+      // No new upload (`POST /uploads`), no byte before 16 MiB again.
       expect(uploads.map((r) => r.method)).not.toContain("POST");
       expect(uploads[0]?.method).toBe("HEAD");
-      // 60 MiB in Abschnitten zu 8 MiB: Die ersten zwei hat der Server, es folgen die Abschnitte ab 16 MiB.
+      // 60 MiB in chunks of 8 MiB: the server has the first two, the chunks from 16 MiB follow.
       expect(uploads.filter((r) => r.method === "PATCH").map((r) => r.offset)).toEqual(
         [16, 24, 32, 40, 48, 56].map((mib) => String(mib * MiB)),
       );
@@ -997,10 +986,10 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
     300_000,
   );
 
-  // `process.once("SIGINT")` im Bundle: Strg+C bricht die laufende Anfrage ab, statt den Prozess zu töten oder zu hängen.
-  // Unter Windows kommt kein SIGINT an (siehe oben).
+  // `process.once("SIGINT")` in the bundle: Ctrl+C aborts the running request instead of killing the process or hanging.
+  // On Windows no SIGINT arrives (see above).
   test.skipIf(!posix)(
-    "Strg+C bricht eine Anfrage ab, die der Server nie beantwortet: Exit 1, „Cancelled“",
+    'Ctrl+C aborts a request the server never answers: exit 1, "Cancelled"',
     async () => {
       const sockets = new Set<import("node:net").Socket>();
       let connected: () => void = () => {};
@@ -1018,7 +1007,7 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
         const result = await kiste(cli.dir, ["push", "hang.bin", "--asset", "a/b"], {
           env: {
             KISTE_SERVER: `http://127.0.0.1:${port}`,
-            KISTE_TOKEN: "irgendein-token-0123456789",
+            KISTE_TOKEN: "some-token-0123456789",
           },
           onStart: (child) => void connection.then(() => child.kill("SIGINT")),
         });
@@ -1033,22 +1022,22 @@ describe("kiste.mjs: Asset-Befehle", { timeout: 120_000 }, () => {
   );
 });
 
-// Der Feedback-Kreislauf (F-62, F-64) über die Kommandozeile gegen den echten Server, mit dem gebauten Bundle: Der Agent
-// arbeitet nur mit `kiste`, der Mensch (Session) über die API. Jeder Test startet viele Node-Prozesse; 120 s statt der 5 s
-// von Vitest, weil der CI-Runner (NAS) langsam ist.
-describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () => {
+// The feedback loop (F-62, F-64) via the command line against the real server, with the built bundle: the agent only
+// works with `kiste`, the human (session) via the API. Every test starts many Node processes; 120 s instead of
+// Vitest's 5 s because CI runners are slow.
+describe("kiste.mjs: review and candidate commands", { timeout: 120_000 }, () => {
   let cli: Awaited<ReturnType<typeof download>>;
   beforeAll(async () => {
     cli = await download();
     await t.api("POST", "/projects", { name: "Review" });
   }, 60_000);
 
-  /** Dateien neben `kiste.mjs` (das Arbeitsverzeichnis der Aufrufe), auf der Kommandozeile mit ihrem Namen angegeben. */
+  /** Files next to `kiste.mjs` (the working directory of the calls), named on the command line. */
   const write = (name: string, data: Uint8Array | string) => {
     writeFileSync(join(cli.dir, name), data);
     return typeof data === "string" ? sha256Of(Buffer.from(data)) : sha256Of(data);
   };
-  /** Ein Agent mit eigenem Token: der Akteur von `kiste feedback`. */
+  /** An agent with its own token: the actor of `kiste feedback`. */
   function agent(handle: string) {
     const bot = t.agent(handle);
     const { token } = t.token(bot.id);
@@ -1059,7 +1048,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
         kiste(cli.dir, args, { env: { KISTE_SERVER: baseUrl, KISTE_TOKEN: token } }),
     };
   }
-  /** `kiste … --json` ausführen und das Dokument lesen; Exit 0 und leeres stderr gehören dazu. */
+  /** Run `kiste … --json` and read the document; exit 0 and an empty stderr belong to it. */
   async function json(run: ReturnType<typeof agent>["run"], args: string[]) {
     const result = await run([...args, "--json"]);
     expect({
@@ -1073,9 +1062,9 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     return JSON.parse(result.stdout);
   }
 
-  test("Set mit 5 Bildern anlegen → Mensch: Keiner passt → feedback zeigt es → promote --new → Mensch kommentiert → antworten → push neue Version → comment --resolve → feedback leer", async () => {
+  test("create a set with 5 images → human: None fits → feedback shows it → promote --new → human comments → reply → push new version → comment --resolve → feedback empty", async () => {
     const bot = agent("review-bot");
-    const rainer = t.user("rainer", { projects: { review: "editor" } });
+    const robin = t.user("robin", { projects: { review: "editor" } });
     const outputs: string[] = [];
     const seen = async (args: string[]) => {
       const result = await bot.run(args);
@@ -1083,38 +1072,38 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       return result;
     };
 
-    // 1. Das Set und fünf Bilder, drei mit eigener Herkunft aus einer JSONL-Datei.
+    // 1. The set and five images, three with their own provenance from a JSONL file.
     const set = JSON.parse(
       (
         await seen([
           "set",
           "create",
           "review",
-          "Lauf 1",
+          "Run 1",
           "--provenance",
           '{"tool": "comfyui"}',
           "--json",
         ])
       ).stdout,
     );
-    expect(set).toMatchObject({ ref: "review/lauf-1", kind: "candidate_set" });
-    const names = [1, 2, 3, 4, 5].map((n) => `bild-${n}.png`);
+    expect(set).toMatchObject({ ref: "review/run-1", kind: "candidate_set" });
+    const names = [1, 2, 3, 4, 5].map((n) => `image-${n}.png`);
     for (const name of names) write(name, randomBytes(2000));
     write(
-      "herkunft.jsonl",
+      "provenance.jsonl",
       [1, 2, 3]
         .map((n) =>
-          JSON.stringify({ file: `./bild-${n}.png`, seed: 100 + n, prompt: `Anker ${n}` }),
+          JSON.stringify({ file: `./image-${n}.png`, seed: 100 + n, prompt: `Anchor ${n}` }),
         )
         .join("\n"),
     );
     const added = await seen([
       "set",
       "add",
-      "review/lauf-1",
+      "review/run-1",
       ...names,
       "--provenance-from",
-      "herkunft.jsonl",
+      "provenance.jsonl",
       "--json",
     ]);
     expect(added.code).toBe(0);
@@ -1125,94 +1114,86 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(stored.body.candidates[1].provenance).toMatchObject({
       tool: "comfyui",
       seed: 102,
-      prompt: "Anker 2",
+      prompt: "Anchor 2",
     });
     expect(stored.body.candidates[4].provenance).toMatchObject({ tool: "comfyui" });
     expect(stored.body.candidates[4].provenance.seed).toBeUndefined();
 
-    // 2. Der Mensch entscheidet „Keiner passt“, mit Gründen und Notiz.
-    const decided = await rainer.request("PUT", `/candidate-sets/${set.id}/decision`, {
+    // 2. The human decides "None fits", with reasons and a note.
+    const decided = await robin.request("PUT", `/candidate-sets/${set.id}/decision`, {
       kind: "none",
       reasons: ["style"],
-      note: "Zu glatt",
+      note: "Too smooth",
     });
     expect(decided.status).toBe(200);
 
-    // 3. Der Agent sieht die Entscheidung (menschenlesbar und als JSON), ohne Markierungen (#295) …
+    // 3. The agent sees the decision (human-readable and as JSON), without markings …
     const review = await json(bot.run, ["feedback"]);
     expect(review.groups).toHaveLength(1);
     expect(review.groups[0]).toMatchObject({
-      ref: "review/lauf-1",
+      ref: "review/run-1",
       kind: "candidate_set",
       threads: [],
-      decision: { kind: "none", reasons: ["style"], note: "Zu glatt", by: { handle: "rainer" } },
+      decision: { kind: "none", reasons: ["style"], note: "Too smooth", by: { handle: "robin" } },
     });
     expect(review.groups[0]).not.toHaveProperty("marks");
     const human = await seen(["feedback"]);
-    expect(human.stdout).toContain("review/lauf-1  Lauf 1  (candidate set)");
-    expect(human.stdout).toMatch(/^ {2}Decision: none fits, by @rainer, /m);
-    expect(human.stdout).toContain("    Reasons: style\n    Note:\n      Zu glatt\n");
+    expect(human.stdout).toContain("review/run-1  Run 1  (candidate set)");
+    expect(human.stdout).toMatch(/^ {2}Decision: none fits, by @robin, /m);
+    expect(human.stdout).toContain("    Reasons: style\n    Note:\n      Too smooth\n");
     expect(human.stdout).not.toMatch(/MARK|favorite|Run decision/);
     expect(human.stdout).toMatch(/\nNext call: kiste feedback --since \d{4}-\d\d-\d\dT[\d:.]+Z\n$/);
 
-    // 4. … und behält zwei Kandidaten als eigenes Asset: Nummern werden auf IDs abgebildet, Reihenfolge der
-    // Kommandozeile gilt. In ein bestehendes Asset geht es nicht mehr (`--asset`, ADR 0020).
-    const into = await seen(["set", "promote", "review/lauf-1", "4", "--asset", "review/lauf-1"]);
+    // 4. … and keeps two candidates as an asset of their own: numbers are mapped to IDs, the order of the command line
+    // applies. Into an existing asset it no longer works (`--asset`, ADR 0020).
+    const into = await seen(["set", "promote", "review/run-1", "4", "--asset", "review/run-1"]);
     expect([into.code, into.stdout]).toEqual([2, ""]);
     expect(into.stderr).toContain("set promote has no --asset any more");
     const promoted = JSON.parse(
-      (await seen(["set", "promote", "review/lauf-1", "4", "2", "--new", "Anker", "--json"]))
+      (await seen(["set", "promote", "review/run-1", "4", "2", "--new", "Anchor", "--json"]))
         .stdout,
     );
-    expect(promoted.asset).toMatchObject({ ref: "review/anker", currentVersion: 2 });
+    expect(promoted.asset).toMatchObject({ ref: "review/anchor", currentVersion: 2 });
     expect(
       promoted.versions.map(
         (v: { provenance: { candidate: { number: number } } }) => v.provenance.candidate.number,
       ),
     ).toEqual([4, 2]);
-    const again = await seen([
-      "set",
-      "promote",
-      "review/lauf-1",
-      "2",
-      "--new",
-      "Nochmal",
-      "--json",
-    ]);
+    const again = await seen(["set", "promote", "review/run-1", "2", "--new", "Again", "--json"]);
     expect(again.code).toBe(1);
-    expect(JSON.parse(again.stdout).error.message).toContain("Bereits behalten");
+    expect(JSON.parse(again.stdout).error.message).toContain("Already kept");
 
-    // 5. Der Mensch kommentiert die behaltene Version 2.
-    const root = await rainer.request("POST", `/assets/${promoted.asset.id}/comments`, {
-      body: "Der Rost ist **zu orange**",
+    // 5. The human comments on the kept version 2.
+    const root = await robin.request("POST", `/assets/${promoted.asset.id}/comments`, {
+      body: "The rust is **too orange**",
       version: 2,
     });
     expect(root.status).toBe(201);
 
-    // 6. `feedback --since` zeigt den Kommentar einmal; Behalten ist kein Feedback, die Entscheidung lag davor.
+    // 6. `feedback --since` shows the comment once; keeping is no feedback, the decision was before.
     const pending = await json(bot.run, ["feedback", "--since", review.nextSince]);
-    const anker = pending.groups.find((g: { ref: string }) => g.ref === "review/anker");
-    expect(anker.threads).toHaveLength(1);
-    expect(anker.threads[0]).toMatchObject({
+    const anchor = pending.groups.find((g: { ref: string }) => g.ref === "review/anchor");
+    expect(anchor.threads).toHaveLength(1);
+    expect(anchor.threads[0]).toMatchObject({
       id: root.body.id,
       version: 2,
       reasons: ["own_version"],
     });
-    expect(anker.threads[0].comments[0].body).toBe("Der Rost ist **zu orange**");
-    expect(pending.groups.map((g: { ref: string }) => g.ref)).toEqual(["review/anker"]);
+    expect(anchor.threads[0].comments[0].body).toBe("The rust is **too orange**");
+    expect(pending.groups.map((g: { ref: string }) => g.ref)).toEqual(["review/anchor"]);
     const thread = await seen(["feedback", "--since", review.nextSince]);
     expect(thread.stdout).toContain(`Thread ${root.body.id}  v2  (yours)`);
-    expect(thread.stdout).toContain("      Der Rost ist **zu orange**");
+    expect(thread.stdout).toContain("      The rust is **too orange**");
 
-    // 7. Der Agent antwortet im Thread, schiebt eine neue Version nach und erledigt den Thread damit.
-    const reply = await json(bot.run, ["comment", "--reply", root.body.id, "Wird dunkler"]);
+    // 7. The agent replies in the thread, pushes a new version and resolves the thread with it.
+    const reply = await json(bot.run, ["comment", "--reply", root.body.id, "Getting darker"]);
     expect(reply).toMatchObject({
       parentId: root.body.id,
       version: 2,
       author: { handle: "review-bot" },
     });
-    write("anker-v3.png", randomBytes(3000));
-    const pushed = await json(bot.run, ["push", "anker-v3.png", "--asset", "review/anker"]);
+    write("anchor-v3.png", randomBytes(3000));
+    const pushed = await json(bot.run, ["push", "anchor-v3.png", "--asset", "review/anchor"]);
     expect(pushed.number).toBe(3);
     const resolved = await json(bot.run, ["comment", "--resolve", root.body.id, "--fixed-in", "3"]);
     expect(resolved).toMatchObject({ id: root.body.id, state: "resolved", resolvedInVersion: 3 });
@@ -1221,29 +1202,29 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       resolvedInVersion: 3,
     });
 
-    // 8. Nichts mehr offen: `feedback` seit dem letzten Abruf ist leer, und der Thread fehlt auch ohne `--since`.
+    // 8. Nothing open anymore: `feedback` since the last request is empty, and the thread is missing even without `--since`.
     const empty = await json(bot.run, ["feedback", "--since", pending.nextSince]);
     expect(empty.groups).toEqual([]);
     const all = await json(bot.run, ["feedback"]);
-    expect(all.groups.find((g: { ref: string }) => g.ref === "review/anker")).toBeUndefined();
+    expect(all.groups.find((g: { ref: string }) => g.ref === "review/anchor")).toBeUndefined();
     for (const output of outputs) expect(output).not.toContain(bot.token);
   });
 
-  test("verortete Kommentare: Mensch setzt einen Punkt im Bild → feedback zeigt ihn mit Pixeln → comment --at legt einen Thread an → show nennt beide; eine Option, die nicht zur Datei passt, endet mit Exit 2", async () => {
+  test("anchored comments: human sets a point in the image → feedback shows it with pixels → comment --at creates a thread → show names both; an option that does not fit the file ends with exit 2", async () => {
     const bot = agent("anchor-bot");
     const anna = t.user("anchor-anna", { projects: { review: "editor" } });
-    // Ein echtes Bild von 64 × 48 Pixeln; seine Größe trägt der Metadaten-Job ein.
+    // A real image of 64 × 48 pixels; the metadata job enters its size.
     write(
-      "rost.png",
+      "rust.png",
       readFileSync(new URL("../../../packages/core/test/fixtures/comfyui.png", import.meta.url)),
     );
-    const pushed = await json(bot.run, ["push", "rost.png", "--new", "review"]);
-    expect(pushed).toMatchObject({ ref: "review/rost", currentVersion: 1 });
+    const pushed = await json(bot.run, ["push", "rust.png", "--new", "review"]);
+    expect(pushed).toMatchObject({ ref: "review/rust", currentVersion: 1 });
     await t.drain();
 
-    // 1. Der Mensch setzt einen Punkt, der Agent sieht ihn mit Pixeln (0.61 × 64 und 0.56 × 48, gerundet).
+    // 1. The human sets a point, the agent sees it with pixels (0.61 × 64 and 0.56 × 48, rounded).
     const pin = await anna.request("POST", `/assets/${pushed.id}/comments`, {
-      body: "Rost zu orange",
+      body: "Rust too orange",
       anchor: { kind: "point", x: 0.61, y: 0.56 },
     });
     expect(pin.status).toBe(201);
@@ -1252,26 +1233,26 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(seen.stdout).toContain(`  Thread ${pin.body.id}  v1  (yours)`);
     expect(seen.stdout).toContain("    Location: x 0.61 · y 0.56 (px 39/27)\n");
     const machine = await json(bot.run, ["feedback"]);
-    const group = machine.groups.find((g: { ref: string }) => g.ref === "review/rost");
+    const group = machine.groups.find((g: { ref: string }) => g.ref === "review/rust");
     expect(group.threads[0]).toMatchObject({
       id: pin.body.id,
       anchor: { kind: "point", x: 0.61, y: 0.56 },
       anchorPx: { x: 39, y: 27 },
     });
 
-    // 2. Der Agent verortet selbst: normiert und in Pixeln (32 / 64 und 24 / 48).
+    // 2. The agent anchors itself: normalized and in pixels (32 / 64 and 24 / 48).
     const normalized = await bot.run([
       "comment",
-      "review/rost",
-      "Rost zu orange",
+      "review/rust",
+      "Rust too orange",
       "--at",
       "0.61,0.56",
     ]);
     expect(normalized.code).toBe(0);
     expect(normalized.stdout).toMatch(
-      /^Commented on review\/rost v1 at x 0\.61 · y 0\.56 \(px 39\/27\) \(comment [\w-]+\)\.\n$/,
+      /^Commented on review\/rust v1 at x 0\.61 · y 0\.56 \(px 39\/27\) \(comment [\w-]+\)\.\n$/,
     );
-    const pixels = await json(bot.run, ["comment", "review/rost", "Kante", "--at", "32px,24px"]);
+    const pixels = await json(bot.run, ["comment", "review/rust", "Edge", "--at", "32px,24px"]);
     expect(pixels).toMatchObject({
       anchor: { kind: "point", x: 0.5, y: 0.5 },
       anchorPx: { x: 32, y: 24 },
@@ -1279,28 +1260,28 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     const stored = await t.api("GET", `/comments/${pixels.id}`);
     expect(stored.body.anchor).toEqual({ kind: "point", x: 0.5, y: 0.5 });
 
-    // 3. `show` nennt die verorteten Threads.
-    const shown = await bot.run(["show", "review/rost"]);
-    expect(shown.stdout).toContain("@ x 0.61 · y 0.56: Rost zu orange");
-    expect(shown.stdout).toContain("@ x 0.5 · y 0.5: Kante");
+    // 3. `show` names the anchored threads.
+    const shown = await bot.run(["show", "review/rust"]);
+    expect(shown.stdout).toContain("@ x 0.61 · y 0.56: Rust too orange");
+    expect(shown.stdout).toContain("@ x 0.5 · y 0.5: Edge");
 
-    // 4. Eine Zeit passt nicht zu einem Bild: Exit 2 und der Hinweis, was passt; nichts wurde angelegt.
-    const wrong = await bot.run(["comment", "review/rost", "x", "--at-time", "1-2"]);
+    // 4. A time does not fit an image: exit 2 and the hint what fits; nothing was created.
+    const wrong = await bot.run(["comment", "review/rust", "x", "--at-time", "1-2"]);
     expect(wrong.code).toBe(2);
     expect(wrong.stderr).toBe(
-      "kiste: --at-time marks a time range in audio or video, but review/rost v1 is an image (rost.png). Use --at <x>,<y>.\n",
+      "kiste: --at-time marks a time range in audio or video, but review/rust v1 is an image (rust.png). Use --at <x>,<y>.\n",
     );
     const all = await t.api("GET", `/assets/${pushed.id}/comments`);
     expect(all.body.items).toHaveLength(3);
 
-    // 5. Ein Kandidat ist eine Version seines Sets: Die Nummer von --version nennt ihn, Pixel gelten für sein Bild.
-    const set = await json(bot.run, ["set", "create", "review", "Rost-Lauf"]);
-    await json(bot.run, ["set", "add", set.ref, "rost.png"]);
+    // 5. A candidate is a version of its set: the number of --version names it, pixels apply to its image.
+    const set = await json(bot.run, ["set", "create", "review", "Rust-Run"]);
+    await json(bot.run, ["set", "add", set.ref, "rust.png"]);
     await t.drain();
     const candidate = await json(bot.run, [
       "comment",
       set.ref,
-      "Hier",
+      "Here",
       "--version",
       "1",
       "--at",
@@ -1311,19 +1292,19 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       anchor: { kind: "point", x: 0.25, y: 0.25 },
       anchorPx: { x: 16, y: 12 },
     });
-    const sheet = await bot.run(["comment", set.ref, "Dort", "--at-line", "3", "--version", "1"]);
+    const sheet = await bot.run(["comment", set.ref, "There", "--at-line", "3", "--version", "1"]);
     expect(sheet.code).toBe(2);
-    expect(sheet.stderr).toContain(`but ${set.ref} candidate #1 is an image (rost.png)`);
+    expect(sheet.stderr).toContain(`but ${set.ref} candidate #1 is an image (rust.png)`);
   });
 
-  test("feedback --since <nextSince> zeigt eine Entscheidung nur einmal; eine neue danach genau einmal", async () => {
-    const bot = agent("sichter-bot");
-    const rainer = t.user("sichter", { projects: { review: "editor" } });
+  test("feedback --since <nextSince> shows a decision only once; a new one after it exactly once", async () => {
+    const bot = agent("reviewer-bot");
+    const robin = t.user("reviewer", { projects: { review: "editor" } });
     for (const name of ["s-1.png", "s-2.png", "s-3.png"]) write(name, randomBytes(500));
-    const set = await json(bot.run, ["set", "create", "review", "Lauf 2"]);
+    const set = await json(bot.run, ["set", "create", "review", "Run 2"]);
     await json(bot.run, ["set", "add", set.ref, "s-1.png", "s-2.png", "s-3.png"]);
     const decide = (body: Record<string, unknown>) =>
-      rainer.request("PUT", `/candidate-sets/${set.id}/decision`, body);
+      robin.request("PUT", `/candidate-sets/${set.id}/decision`, body);
     const kinds = (feedback: { groups: { decision: { kind: string } | null }[] }) =>
       feedback.groups.flatMap((g) => (g.decision ? [g.decision.kind] : []));
 
@@ -1331,11 +1312,11 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     const first = await json(bot.run, ["feedback"]);
     expect(kinds(first)).toEqual(["none"]);
 
-    // Derselbe Zeitpunkt noch einmal: Die Entscheidung kam schon, es kommt nichts.
+    // The same time again: the decision already came, nothing comes.
     const second = await json(bot.run, ["feedback", "--since", first.nextSince]);
     expect(second.groups).toEqual([]);
 
-    // Der Mensch nimmt doch #2: Die neue Entscheidung ersetzt die alte und kommt einmal.
+    // The human takes #2 after all: the new decision replaces the old one and comes once.
     expect((await decide({ kind: "picked", number: 2, makeCurrent: true })).status).toBe(200);
     const third = await json(bot.run, ["feedback", "--since", second.nextSince]);
     expect(kinds(third)).toEqual(["picked"]);
@@ -1343,18 +1324,18 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(fourth.groups).toEqual([]);
   });
 
-  test("Entscheidung: feedback zeigt „Keiner passt“ mit Gründen und Notiz; set create --derived-from beendet sie, ein ungültiger Verweis (#99) endet mit Exit 2 und nennt die gültigen Nummern", async () => {
-    const bot = agent("lauf-bot");
-    const human = t.user("lauf-mensch", { projects: { review: "editor" } });
+  test('decision: feedback shows "None fits" with reasons and note; set create --derived-from ends it, an invalid reference ends with exit 2 and names the valid numbers', async () => {
+    const bot = agent("run-bot");
+    const human = t.user("run-human", { projects: { review: "editor" } });
     for (const name of ["l-1.png", "l-2.png", "l-3.png"]) write(name, randomBytes(500));
-    const set = await json(bot.run, ["set", "create", "review", "Lauf 7"]);
+    const set = await json(bot.run, ["set", "create", "review", "Run 7"]);
     await json(bot.run, ["set", "add", set.ref, "l-1.png", "l-2.png", "l-3.png"]);
 
-    // Der Mensch entscheidet über den Lauf: Keiner passt, mit Gründen und Notiz.
+    // The human decides on the run: None fits, with reasons and a note.
     const decided = await human.request("PUT", `/candidate-sets/${set.id}/decision`, {
       kind: "none",
       reasons: ["detail", "style"],
-      note: "Mehr wie 1,\nweniger glatt",
+      note: "More like 1,\nless smooth",
     });
     expect(decided.status).toBe(200);
 
@@ -1362,13 +1343,13 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(feedback.code).toBe(0);
     expect(feedback.stderr).toBe("");
     expect(feedback.stdout).toMatch(
-      /^ {2}Decision: none fits, by @lauf-mensch, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
+      /^ {2}Decision: none fits, by @run-human, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
     );
     expect(feedback.stdout).toContain(
-      "    Reasons: style, level of detail\n    Note:\n      Mehr wie 1,\n      weniger glatt\n",
+      "    Reasons: style, level of detail\n    Note:\n      More like 1,\n      less smooth\n",
     );
     expect(feedback.stdout).not.toContain("Run decision");
-    // --json: die Entscheidung, wie der Server sie liefert.
+    // --json: the decision as the server returns it.
     const machine = await json(bot.run, ["feedback"]);
     const group = machine.groups.find((g: { ref: string }) => g.ref === set.ref);
     expect(group.decision).toEqual({
@@ -1376,13 +1357,13 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       pick: null,
       favorite: null,
       reasons: ["style", "detail"],
-      note: "Mehr wie 1,\nweniger glatt",
-      by: expect.objectContaining({ handle: "lauf-mensch" }),
+      note: "More like 1,\nless smooth",
+      by: expect.objectContaining({ handle: "run-human" }),
       at: decided.body.decision.at,
     });
     expect(group).not.toHaveProperty("outcome");
 
-    // Ein Verweis auf einen Kandidaten, den es nicht gibt: Exit 2, die Meldung nennt die gültigen Nummern, nichts entsteht.
+    // A reference to a candidate that does not exist: exit 2, the message names the valid numbers, nothing is created.
     const sets = async () =>
       (await t.api("GET", "/projects/review/candidate-sets?limit=200")).body.items;
     const before = (await sets()).length;
@@ -1390,64 +1371,57 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       "set",
       "create",
       "review",
-      "Lauf 8",
+      "Run 8",
       "--derived-from",
       `${set.ref}#99`,
     ]);
     expect(wrong.code).toBe(2);
     expect(wrong.stdout).toBe("");
-    expect(wrong.stderr).toContain("vorhanden sind 1 bis 3");
+    expect(wrong.stderr).toContain("there are 1 to 3");
     expect(wrong.stderr).not.toContain(bot.token);
-    const badValue = await bot.run([
-      "set",
-      "create",
-      "review",
-      "Lauf 8",
-      "--derived-from",
-      set.ref,
-    ]);
+    const badValue = await bot.run(["set", "create", "review", "Run 8", "--derived-from", set.ref]);
     expect(badValue.code).toBe(2);
     expect(await sets()).toHaveLength(before);
     expect((await json(bot.run, ["feedback"])).groups[0].decision).not.toBeNull();
 
-    // Der Folgelauf nennt seine Ursprünge: Die Ausgabe nennt die Kette, und der Punkt ist weg.
+    // The follow-up run names its origins: the output names the chain, and the item is gone.
     const follow = await bot.run([
       "set",
       "create",
       "review",
-      "Lauf 8",
+      "Run 8",
       "--derived-from",
       `${set.ref}#1,#3`,
     ]);
     expect(follow.code).toBe(0);
     expect(follow.stderr).toBe("");
-    expect(follow.stdout).toContain(`Derived from: ${set.ref}#1,#3 (Lauf 7)\n`);
+    expect(follow.stdout).toContain(`Derived from: ${set.ref}#1,#3 (Run 7)\n`);
     const after = await bot.run(["feedback"]);
-    expect(after.stdout).not.toContain(`${set.ref}  Lauf 7  (candidate set)`);
+    expect(after.stdout).not.toContain(`${set.ref}  Run 7  (candidate set)`);
     expect(after.stdout).not.toContain("Decision:");
     expect(
       (await json(bot.run, ["feedback"])).groups.find((g: { ref: string }) => g.ref === set.ref),
     ).toBeUndefined();
 
-    // show nennt die Kette des neuen Sets, auch mit --json.
-    const shown = await bot.run(["show", "review/lauf-8"]);
-    expect(shown.stdout).toContain(`Derived from: ${set.ref}#1,#3 (Lauf 7)\n`);
-    const shownJson = await json(bot.run, ["show", "review/lauf-8"]);
+    // show names the chain of the new set, also with --json.
+    const shown = await bot.run(["show", "review/run-8"]);
+    expect(shown.stdout).toContain(`Derived from: ${set.ref}#1,#3 (Run 7)\n`);
+    const shownJson = await json(bot.run, ["show", "review/run-8"]);
     expect(shownJson.derivedFrom.map((d: { number: number }) => d.number)).toEqual([1, 3]);
     for (const output of [feedback, wrong, follow, after, shown]) {
       expect(output.stdout + output.stderr).not.toContain(bot.token);
     }
   });
 
-  test("Favorit (ADR 0020): set create --target → set favorite macht #2 zur aktuellen Version → Mensch nimmt #3 → feedback nennt Entscheidung und Thread → show zeigt Ziel, Favorit und Wahl", async () => {
-    const bot = agent("favorit-bot");
-    const human = t.user("favorit-mensch", { projects: { review: "editor" } });
+  test("favorite (ADR 0020): set create --target → set favorite makes #2 the current version → human takes #3 → feedback names decision and thread → show shows target, favorite and pick", async () => {
+    const bot = agent("favorite-bot");
+    const human = t.user("favorite-human", { projects: { review: "editor" } });
     const first = await t.upload(randomBytes(400), "image/png");
     const anchor = (
       await t.api("POST", "/assets", {
         project: "review",
-        name: "Boje",
-        version: { files: [{ path: "boje.png", sha256: first, role: "main" }] },
+        name: "Buoy",
+        version: { files: [{ path: "buoy.png", sha256: first, role: "main" }] },
       })
     ).body;
     for (const name of ["f-1.png", "f-2.png", "f-3.png"]) write(name, randomBytes(500));
@@ -1455,24 +1429,24 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       "set",
       "create",
       "review",
-      "Boje, Lauf 1",
+      "Buoy, Run 1",
       "--target",
-      "review/boje",
+      "review/buoy",
     ]);
     expect(created.code, created.stderr).toBe(0);
-    expect(created.stdout).toContain("Target: review/boje\n");
-    const set = await json(bot.run, ["show", "review/boje-lauf-1"]);
-    await json(bot.run, ["set", "add", "review/boje-lauf-1", "f-1.png", "f-2.png", "f-3.png"]);
+    expect(created.stdout).toContain("Target: review/buoy\n");
+    const set = await json(bot.run, ["show", "review/buoy-run-1"]);
+    await json(bot.run, ["set", "add", "review/buoy-run-1", "f-1.png", "f-2.png", "f-3.png"]);
 
-    const favorite = await bot.run(["set", "favorite", "review/boje-lauf-1", "2"]);
+    const favorite = await bot.run(["set", "favorite", "review/buoy-run-1", "2"]);
     expect(favorite.code, favorite.stderr).toBe(0);
-    expect(favorite.stdout).toContain("Favorite of review/boje-lauf-1: candidate #2.\n");
+    expect(favorite.stdout).toContain("Favorite of review/buoy-run-1: candidate #2.\n");
     expect(favorite.stdout).toContain(
-      "It is now review/boje version 2, the current version (draft).\n",
+      "It is now review/buoy version 2, the current version (draft).\n",
     );
-    expect(favorite.stdout).toContain("Keep working with: kiste pull review/boje\n");
-    const boje = (await t.api("GET", `/assets/${anchor.id}`)).body;
-    expect(boje).toMatchObject({ currentVersion: 2, status: "draft" });
+    expect(favorite.stdout).toContain("Keep working with: kiste pull review/buoy\n");
+    const buoy = (await t.api("GET", `/assets/${anchor.id}`)).body;
+    expect(buoy).toMatchObject({ currentVersion: 2, status: "draft" });
 
     const decided = await human.request("PUT", `/candidate-sets/${set.asset.id}/decision`, {
       kind: "picked",
@@ -1483,34 +1457,34 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     const feedback = await bot.run(["feedback"]);
     expect(feedback.code).toBe(0);
     expect(feedback.stdout).toMatch(
-      /^ {2}Decision: picked #3 \(your favorite was #2\), by @favorit-mensch, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
+      /^ {2}Decision: picked #3 \(your favorite was #2\), by @favorite-human, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/m,
     );
-    expect(feedback.stdout).toContain("    Pick: review/boje v3  ");
-    // Der Thread steht am Kandidaten #3, in der Gruppe des Sets (ADR 0021), nicht am Ziel.
+    expect(feedback.stdout).toContain("    Pick: review/buoy v3  ");
+    // The thread is on candidate #3, in the set's group (ADR 0021), not on the target.
     expect(feedback.stdout).toMatch(/^ {2}Thread \S+ {2}candidate #3 {2}\(yours\) {2}open since /m);
-    expect(feedback.stdout).toContain("      Gewählt: #3 statt deines Favoriten #2.\n");
-    expect(feedback.stdout).not.toContain("review/boje  Boje  (asset");
+    expect(feedback.stdout).toContain("      Picked: #3 instead of your favorite #2.\n");
+    expect(feedback.stdout).not.toContain("review/buoy  Buoy  (asset");
 
-    // Nach der Entscheidung: kein Favorit mehr (Exit 1 mit Hinweis), show nennt Ziel, Favorit und Wahl.
-    const late = await bot.run(["set", "favorite", "review/boje-lauf-1", "1"]);
+    // After the decision: no favorite anymore (exit 1 with a hint), show names target, favorite and pick.
+    const late = await bot.run(["set", "favorite", "review/buoy-run-1", "1"]);
     expect(late.code).toBe(1);
     expect(late.stderr).toContain("Create a follow-up set");
-    const shown = await bot.run(["show", "review/boje-lauf-1"]);
+    const shown = await bot.run(["show", "review/buoy-run-1"]);
     expect(shown.stdout).toContain(
-      "Target:    review/boje, version 3 is the pick\nFavorite:  #2 (the agent's)\nPick:      #3\n",
+      "Target:    review/buoy, version 3 is the pick\nFavorite:  #2 (the agent's)\nPick:      #3\n",
     );
     for (const output of [created, favorite, feedback, late, shown]) {
       expect(output.stdout + output.stderr).not.toContain(bot.token);
     }
   });
 
-  test("101 Dateien sind zwei Stapel; derselbe Befehl mit demselben Schlüssel legt nichts doppelt an", async () => {
-    const bot = agent("stapel-bot");
-    const set = await json(bot.run, ["set", "create", "review", "Lauf 3"]);
-    const names = Array.from({ length: 101 }, (_, i) => `stapel-${String(i).padStart(3, "0")}.png`);
+  test("101 files are two batches; the same command with the same key creates nothing twice", async () => {
+    const bot = agent("batch-bot");
+    const set = await json(bot.run, ["set", "create", "review", "Run 3"]);
+    const names = Array.from({ length: 101 }, (_, i) => `batch-${String(i).padStart(3, "0")}.png`);
     for (const [i, name] of names.entries())
-      write(name, `Bild ${i} ${randomBytes(8).toString("hex")}`);
-    const argv = ["set", "add", set.ref, ...names, "--idempotency-key", "stapel-lauf"];
+      write(name, `Image ${i} ${randomBytes(8).toString("hex")}`);
+    const argv = ["set", "add", set.ref, ...names, "--idempotency-key", "batch-run"];
 
     requestLog.length = 0;
     const first = await json(bot.run, argv);
@@ -1524,7 +1498,7 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       (await t.api("GET", `/candidate-sets/${set.id}?limit=200`)).body.candidates,
     ).toHaveLength(101);
 
-    // Der Befehl noch einmal, als wäre die Antwort verloren gegangen: Es kommen die gespeicherten Antworten.
+    // The command again, as if the response had been lost: the stored responses come.
     const second = await json(bot.run, argv);
     expect(second.items.map((c: { id: string }) => c.id)).toEqual(
       first.items.map((c: { id: string }) => c.id),
@@ -1535,25 +1509,25 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(posts()).toHaveLength(4);
   });
 
-  test("set add mit Renditions aus --provenance-from: jeder Kandidat trägt seine preview-glb mit dem richtigen Hash", async () => {
-    // Ein Mensch, der ausdrücklich als Bearbeiter beitritt: Die Rollen gelten (ADR 0016).
-    const human = t.user("modell-mensch", { projects: { review: "editor" } });
+  test("set add with renditions from --provenance-from: every candidate carries its preview-glb with the right hash", async () => {
+    // A human who explicitly joins as editor: the roles apply (ADR 0016).
+    const human = t.user("model-human", { projects: { review: "editor" } });
     const { token } = t.token(human.id);
     const run = (args: string[]) =>
       kiste(cli.dir, args, { env: { KISTE_SERVER: baseUrl, KISTE_TOKEN: token } });
-    const set = await json(run, ["set", "create", "review", "Modelle 1"]);
-    // Die .blend-Inhalte sind Platzhalter; wie beim push-Test mit --rendition geht es um den Weg bis zur Rendition.
-    const blends = ["boot-a.blend", "boot-b.blend", "boot-c.blend"];
+    const set = await json(run, ["set", "create", "review", "Models 1"]);
+    // The .blend contents are placeholders; as in the push test with --rendition, it is about the way to the rendition.
+    const blends = ["boat-a.blend", "boat-b.blend", "boat-c.blend"];
     for (const name of blends)
       write(name, Buffer.concat([Buffer.from("BLENDER-v400"), randomBytes(100)]));
-    const ownSha = write("boot-a.glb", randomBytes(2000));
-    const sharedSha = write("boot-geteilt.glb", randomBytes(1500));
+    const ownSha = write("boat-a.glb", randomBytes(2000));
+    const sharedSha = write("boat-shared.glb", randomBytes(1500));
     writeFileSync(
-      join(cli.dir, "modelle.jsonl"),
+      join(cli.dir, "models.jsonl"),
       [
-        { file: "boot-a.blend", seed: 3, renditions: { "preview-glb": "boot-a.glb" } },
-        { file: "boot-b.blend", renditions: { "preview-glb": "boot-geteilt.glb" } },
-        { file: "boot-c.blend", renditions: { "preview-glb": "boot-geteilt.glb" } },
+        { file: "boat-a.blend", seed: 3, renditions: { "preview-glb": "boat-a.glb" } },
+        { file: "boat-b.blend", renditions: { "preview-glb": "boat-shared.glb" } },
+        { file: "boat-c.blend", renditions: { "preview-glb": "boat-shared.glb" } },
       ]
         .map((line) => JSON.stringify(line))
         .join("\n"),
@@ -1566,10 +1540,10 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
       set.ref,
       ...blends,
       "--provenance-from",
-      "modelle.jsonl",
+      "models.jsonl",
     ]);
     expect(added.items).toHaveLength(3);
-    // Zwei Renditions (die geteilte einmal) und drei Dateien.
+    // Two renditions (the shared one once) and three files.
     expect(requestLog.filter((r) => r.method === "PUT" && r.path === "/api/v1/blobs")).toHaveLength(
       5,
     );
@@ -1584,61 +1558,61 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
         { kind: "preview-glb", sha256: expected[i], source: "uploaded", mime: "model/gltf-binary" },
       ]);
     }
-    // `renditions` gehört nicht zur Herkunft.
+    // `renditions` is not part of the provenance.
     const first = await t.api("GET", `/assets/${set.id}/versions/${added.items[0].number}`);
     expect(first.body.provenance).toEqual({ seed: 3 });
   });
 
-  test("set create: derselbe --idempotency-key in einem neuen Lauf gibt dasselbe Set zurück, ohne Schlüssel entsteht ein zweites", async () => {
-    const bot = agent("anleg-bot");
-    const argv = ["set", "create", "review", "Lauf 6", "--idempotency-key", "anlegen-1"];
+  test("set create: the same --idempotency-key in a new run returns the same set, without a key a second one is created", async () => {
+    const bot = agent("create-bot");
+    const argv = ["set", "create", "review", "Run 6", "--idempotency-key", "create-1"];
     const first = await json(bot.run, argv);
     const again = await json(bot.run, argv);
     expect(again.id).toBe(first.id);
-    expect(first.ref).toBe("review/lauf-6");
+    expect(first.ref).toBe("review/run-6");
     const sets = () => t.api("GET", "/projects/review/candidate-sets?limit=200");
     expect(
-      (await sets()).body.items.filter((s: { slug: string }) => s.slug.startsWith("lauf-6")),
+      (await sets()).body.items.filter((s: { slug: string }) => s.slug.startsWith("run-6")),
     ).toHaveLength(1);
 
-    // Der neue Lauf mit anderem Namen, aber demselben Schlüssel, ist ein Fehler, kein zweites Set.
+    // The new run with another name but the same key is an error, not a second set.
     const reused = await bot.run([
       "set",
       "create",
       "review",
-      "Anderer Name",
+      "Another name",
       "--idempotency-key",
-      "anlegen-1",
+      "create-1",
     ]);
     expect(reused.code).toBe(1);
     expect(reused.stderr).toContain(
       "This idempotency key was already used for a different request",
     );
 
-    const second = await json(bot.run, ["set", "create", "review", "Lauf 6"]);
-    expect(second.ref).toBe("review/lauf-6-2");
+    const second = await json(bot.run, ["set", "create", "review", "Run 6"]);
+    expect(second.ref).toBe("review/run-6-2");
     expect(reused.stdout + reused.stderr).not.toContain(bot.token);
   });
 
-  test("ein Set ist kein Asset und umgekehrt: push und set add lehnen es ab, nichts wird hochgeladen", async () => {
-    const bot = agent("grenz-bot");
-    write("grenze.png", randomBytes(300));
-    const set = await json(bot.run, ["set", "create", "review", "Lauf 4"]);
+  test("a set is not an asset and vice versa: push and set add reject it, nothing is uploaded", async () => {
+    const bot = agent("border-bot");
+    write("border.png", randomBytes(300));
+    const set = await json(bot.run, ["set", "create", "review", "Run 4"]);
     const asset = await json(bot.run, [
       "push",
-      "grenze.png",
+      "border.png",
       "--new",
       "review",
       "--name",
-      "Grenze",
+      "Border",
     ]);
     const blobsBefore = t.db.select().from(schema.blobs).all().length;
-    write("neu.png", randomBytes(300));
+    write("new.png", randomBytes(300));
 
-    const toSet = await bot.run(["push", "neu.png", "--asset", set.ref]);
+    const toSet = await bot.run(["push", "new.png", "--asset", set.ref]);
     expect(toSet.code).toBe(1);
     expect(toSet.stderr).toContain('"kiste set add"');
-    const toAsset = await bot.run(["set", "add", asset.ref, "neu.png"]);
+    const toAsset = await bot.run(["set", "add", asset.ref, "new.png"]);
     expect(toAsset.code).toBe(1);
     expect(toAsset.stderr).toContain('"kiste push"');
     const promote = await bot.run(["set", "promote", asset.ref, "1", "--new", "x"]);
@@ -1650,19 +1624,19 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     }
   });
 
-  test("das Admin-Token hat kein Feedback: Exit 1 mit der Meldung des Servers; unbekannte Nummer bei promote: Exit 2", async () => {
+  test("the admin token has no feedback: exit 1 with the server's message; unknown number on promote: exit 2", async () => {
     const admin = (args: string[]) => kiste(cli.dir, args, { env: adminEnv() });
     const feedback = await admin(["feedback", "--json"]);
     expect(feedback.code).toBe(1);
     expect(JSON.parse(feedback.stdout).error.code).toBe("forbidden");
 
-    const set = JSON.parse((await admin(["set", "create", "review", "Lauf 5", "--json"])).stdout);
+    const set = JSON.parse((await admin(["set", "create", "review", "Run 5", "--json"])).stdout);
     write("e-1.png", randomBytes(100));
     expect((await admin(["set", "add", set.ref, "e-1.png"])).code).toBe(0);
-    const unknown = await admin(["set", "promote", set.ref, "1", "7", "--new", "Nichts"]);
+    const unknown = await admin(["set", "promote", set.ref, "1", "7", "--new", "Nothing"]);
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain(`${set.ref} has no candidate 7. Nothing was kept.`);
-    // Ein 64-Bit-Seed als Zahl würde von JSON gerundet: Die CLI lehnt ihn ab, bevor etwas hochgeladen wird.
+    // A 64-bit seed as a number would be rounded by JSON: the CLI rejects it before anything is uploaded.
     write("u-1.png", randomBytes(50));
     write("u-1.jsonl", '{"file": "u-1.png", "seed": 18446744073709551615}');
     const rounded = await admin([
@@ -1677,8 +1651,8 @@ describe("kiste.mjs: Review- und Kandidaten-Befehle", { timeout: 120_000 }, () =
     expect(rounded.stderr).toContain(
       'Write such numbers, e.g. a seed, as strings: "seed": "18446744073709551615".',
     );
-    // Nichts ist behalten: Kandidat 1 lässt sich noch behalten.
-    expect((await admin(["set", "promote", set.ref, "1", "--new", "Eins"])).code).toBe(0);
+    // Nothing is kept: candidate 1 can still be kept.
+    expect((await admin(["set", "promote", set.ref, "1", "--new", "One"])).code).toBe(0);
     for (const output of [feedback, unknown]) {
       expect(output.stdout + output.stderr).not.toContain(TEST_TOKEN);
     }

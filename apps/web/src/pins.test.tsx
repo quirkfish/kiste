@@ -11,26 +11,26 @@ import {
   version,
 } from "./test-utils";
 
-// Verortete Kommentare im Bild (F-53): Marker, Verknüpfung mit dem Panel, Punkt setzen, Geisterpunkte. Die Rechnung
-// selbst steht in `image-view.test.ts` und `pins-lib.test.ts`; hier läuft die Seite mit Fake-Server.
+// Anchored comments on an image (F-53): markers, link to the panel, placing a point, ghost points. The maths itself is
+// in `image-view.test.ts` and `pins-lib.test.ts`; here the page runs against the fake server.
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const HULL = hit("space-boys", "Hull", { currentVersion: 2, openComments: 2 });
-/** 1000 × 500 Pixel, eingepasst in den Rahmen von 800 × 600: 0,8-fach, 100 px Rand oben und unten. */
+const SPACE = project("moonbase", { name: "Moonbase" });
+const HULL = hit("moonbase", "Hull", { currentVersion: 2, openComments: 2 });
+/** 1000 × 500 pixels, fitted into the 800 × 600 frame: scale 0.8, 100 px margin at top and bottom. */
 const SIZE = { auto: { image: { width: 1000, height: 500, format: "png" } } };
 const V1 = version(HULL.id, 1, { metadata: SIZE });
 const V2 = version(HULL.id, 2, { metadata: SIZE });
 
 const ONE = comment(HULL.id, "p1", {
   version: 2,
-  body: "Rost zu orange, bitte mehr Blau.",
+  body: "Rust too orange, more blue please.",
   anchor: { kind: "point", x: 0.61, y: 0.56 },
   anchorPx: { x: 610, y: 280 },
   createdAt: "2026-01-04T10:00:00.000Z",
 });
 const TWO = comment(HULL.id, "p2", {
   version: 2,
-  body: "Kante links ausgefranst",
+  body: "Left edge frayed",
   anchor: { kind: "point", x: 0.1, y: 0.2 },
   anchorPx: { x: 100, y: 100 },
   state: "resolved",
@@ -39,15 +39,15 @@ const TWO = comment(HULL.id, "p2", {
 });
 const PLAIN = comment(HULL.id, "c3", {
   version: 2,
-  body: "Textur sieht gut aus.",
+  body: "Texture looks good.",
   createdAt: "2026-01-04T12:00:00.000Z",
 });
 
 beforeEach(() => {
-  // Der Rahmen des Viewers hat in jsdom keine Größe; hier misst er 800 × 600.
+  // The viewer's frame has no size in jsdom; here it measures 800 × 600.
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
-  Element.prototype.setPointerCapture = vi.fn(); // jsdom kennt es nicht
+  Element.prototype.setPointerCapture = vi.fn(); // missing in jsdom
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
@@ -58,8 +58,8 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
 });
 
-/** Öffnet die Detailseite (Version 2) und wartet auf das Bild und die Kommentare. */
-async function open(extra: Partial<FakeState> = {}, path = "/p/space-boys/a/hull") {
+/** Opens the detail page (version 2) and waits for the image and the comments. */
+async function open(extra: Partial<FakeState> = {}, path = "/p/moonbase/a/hull") {
   const calls = fakeServer({
     loggedIn: true,
     projects: [SPACE],
@@ -74,38 +74,38 @@ async function open(extra: Partial<FakeState> = {}, path = "/p/space-boys/a/hull
   await waitFor(() => expect(comments.queryByRole("status", { name: "Loading …" })).toBeNull());
   return { calls, stage: within(stage), stageElement: stage, comments };
 }
-/** Der Thread, in dem dieser Text steht. */
+/** The thread containing this text. */
 const threadOf = (text: string) => screen.getByText(text).closest("li") as HTMLElement;
-/** Das Bild im Ausschnitt dieses Threads (es ist nur Dekoration und hat darum keine Rolle). */
+/** The image in this thread's snippet (purely decorative, so it has no role). */
 const cropOf = (text: string) => threadOf(text).querySelector("[data-slot=pin-snippet] img");
 
-test("ein Thread mit Punkt zeigt Nummer, Ort in Mono und einen Ausschnitt der Stelle; ein Thread ohne Ort bleibt, wie er war", async () => {
+test("a thread with a point shows number, place in mono and a snippet of the spot; a thread without a place stays as it was", async () => {
   await open();
 
-  const pinned = within(threadOf("Rost zu orange, bitte mehr Blau."));
+  const pinned = within(threadOf("Rust too orange, more blue please."));
   expect(pinned.getByRole("button", { name: "Show Point 1 in the image" })).toBeTruthy();
   const place = pinned.getByText("x 0.61 · y 0.56");
   expect(place.className).toContain("mono");
-  // Der Ausschnitt: das Bild der Version, so verschoben, dass die Stelle in der Mitte der 56 px steht.
-  const crop = cropOf("Rost zu orange, bitte mehr Blau.") as HTMLImageElement;
+  // The snippet: the version's image, shifted so that the spot is in the middle of the 56 px.
+  const crop = cropOf("Rust too orange, more blue please.") as HTMLImageElement;
   expect(crop.getAttribute("src")).toBe(`/api/v1/assets/${HULL.id}/versions/2/files/hull.png`);
   expect(crop.style.transform).toBe("translate(calc(28px - 61%), calc(28px - 56%))");
   expect(crop.closest("[data-slot=pin-snippet]")?.getAttribute("aria-hidden")).toBe("true");
 
-  // Der zweite Punkt (erledigt, eingeklappt) hat die Nummer 2 und denselben Aufbau.
+  // The second point (resolved, collapsed) has number 2 and the same structure.
   fireEvent.click(screen.getByRole("button", { name: /^1 resolved thread/ }));
-  const done = within(threadOf("Kante links ausgefranst"));
+  const done = within(threadOf("Left edge frayed"));
   expect(done.getByRole("button", { name: "Show Point 2 in the image" })).toBeTruthy();
   expect(done.getByText("x 0.10 · y 0.20")).toBeTruthy();
 
-  // Der Thread ohne Ort hat weder Nummer noch Ausschnitt.
-  const plain = within(threadOf("Textur sieht gut aus."));
+  // The thread without a place has neither number nor snippet.
+  const plain = within(threadOf("Texture looks good."));
   expect(plain.queryByText(/^x /)).toBeNull();
-  expect(cropOf("Textur sieht gut aus.")).toBeNull();
+  expect(cropOf("Texture looks good.")).toBeNull();
   expect(plain.queryByRole("button", { name: /Show Point/ })).toBeNull();
 });
 
-test("der Ausschnitt kommt aus dem Thumbnail der Version, wenn es eines gibt", async () => {
+test("the snippet comes from the version's thumbnail if there is one", async () => {
   const sha = "2".repeat(64);
   await open({
     renditions: {
@@ -117,44 +117,44 @@ test("der Ausschnitt kommt aus dem Thumbnail der Version, wenn es eines gibt", a
       },
     },
   });
-  const crop = cropOf("Rost zu orange, bitte mehr Blau.") as HTMLImageElement;
+  const crop = cropOf("Rust too orange, more blue please.") as HTMLImageElement;
   await waitFor(() => expect(crop.getAttribute("src")).toBe(`/api/v1/blobs/${sha}`));
 });
 
-test("jeder verortete Thread hat einen Marker über dem Bild: ein Button mit Namen an der Stelle seines Ortes", async () => {
+test("every anchored thread has a marker over the image: a named button at the spot of its place", async () => {
   const { stage } = await open();
 
   const marker = await stage.findByRole("button", {
-    name: "Point 1: Rost zu orange, bitte mehr Blau.",
+    name: "Point 1: Rust too orange, more blue please.",
   });
-  // Die Ecke des Bildes liegt bei (0 | 100), es ist 800 × 400 groß: (0,61 | 0,56) liegt bei (488 | 324).
+  // The image's corner is at (0 | 100), it is 800 × 400: (0.61 | 0.56) is at (488 | 324).
   expect(marker.style.left).toBe("488px");
   expect(marker.style.top).toBe("324px");
   expect(marker.getAttribute("aria-pressed")).toBe("false");
   expect(marker.textContent).toBe("1");
-  // Ein erledigter Punkt sagt es im Namen (nicht nur in der Farbe) und zeigt einen Haken.
-  const done = stage.getByRole("button", { name: "Point 2 (resolved): Kante links ausgefranst" });
+  // A resolved point says so in its name (not only by colour) and shows a check mark.
+  const done = stage.getByRole("button", { name: "Point 2 (resolved): Left edge frayed" });
   expect(done.style.left).toBe("80px");
   expect(done.style.top).toBe("180px");
   expect(done.querySelector("svg")).toBeTruthy();
   expect(marker.querySelector("svg")).toBeNull();
-  // Der Thread ohne Ort hat keinen.
+  // The thread without a place has none.
   expect(stage.getAllByRole("button", { name: /^Point \d/ })).toHaveLength(2);
 });
 
-test("Zoomen und Verschieben nehmen die Marker mit: Sie bleiben an derselben Stelle des Bildes", async () => {
+test("zooming and panning take the markers along: they stay at the same spot of the image", async () => {
   const { stage } = await open();
   const marker = await stage.findByRole("button", { name: /^Point 1:/ });
   fireEvent.click(screen.getByRole("button", { name: "Actual size (1:1)" }));
-  // 1:1 um die Mitte: 1000 × 500 Pixel, das Bild beginnt bei (−100 | 50); (0,61 | 0,56) liegt bei (510 | 330).
+  // 1:1 around the centre: 1000 × 500 pixels, the image starts at (−100 | 50); (0.61 | 0.56) is at (510 | 330).
   expect(marker.style.left).toBe("510px");
   expect(marker.style.top).toBe("330px");
 });
 
-test("ein Klick auf den Marker wählt den Thread im Panel; der Thread hebt beim Überfahren seinen Marker hervor", async () => {
+test("clicking the marker selects the thread in the panel; hovering the thread highlights its marker", async () => {
   const { stage } = await open();
   const marker = await stage.findByRole("button", { name: /^Point 1:/ });
-  const item = threadOf("Rost zu orange, bitte mehr Blau.");
+  const item = threadOf("Rust too orange, more blue please.");
   const other = stage.getByRole("button", { name: /^Point 2/ });
 
   expect(item.getAttribute("aria-current")).toBeNull();
@@ -164,37 +164,37 @@ test("ein Klick auf den Marker wählt den Thread im Panel; der Thread hebt beim 
   expect(marker.getAttribute("aria-pressed")).toBe("true");
   expect(item.scrollIntoView).toHaveBeenCalled();
 
-  // Umgekehrt: Der Zeiger über einem Thread hebt dessen Marker hervor, ohne etwas zu wählen.
+  // The other way round: the pointer over a thread highlights its marker without selecting anything.
   expect(other.dataset.active).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: /^1 resolved thread/ }));
-  fireEvent.pointerEnter(threadOf("Kante links ausgefranst"));
+  fireEvent.pointerEnter(threadOf("Left edge frayed"));
   expect(other.dataset.active).toBe("true");
-  expect(marker.dataset.active).toBe("true"); // der gewählte bleibt hervorgehoben
-  fireEvent.pointerLeave(threadOf("Kante links ausgefranst"));
+  expect(marker.dataset.active).toBe("true"); // the selected one stays highlighted
+  fireEvent.pointerLeave(threadOf("Left edge frayed"));
   expect(other.dataset.active).toBeUndefined();
 });
 
-test("der Fokus in einem Thread wählt ihn: sein Marker ist gedrückt; ein erledigter Thread klappt auf, wenn man seinen Marker wählt", async () => {
+test("focus in a thread selects it: its marker is pressed; a resolved thread expands when its marker is selected", async () => {
   const { stage, comments } = await open();
   const marker = await stage.findByRole("button", { name: /^Point 1:/ });
   fireEvent.focus(
-    within(threadOf("Rost zu orange, bitte mehr Blau.")).getByRole("button", { name: "Reply" }),
+    within(threadOf("Rust too orange, more blue please.")).getByRole("button", { name: "Reply" }),
   );
   expect(marker.getAttribute("aria-pressed")).toBe("true");
 
-  // Der erledigte Thread ist eingeklappt; sein Marker klappt ihn auf und holt den Fokus dorthin.
-  expect(comments.queryByText("Kante links ausgefranst")).toBeNull();
+  // The resolved thread is collapsed; its marker expands it and moves the focus there.
+  expect(comments.queryByText("Left edge frayed")).toBeNull();
   fireEvent.click(stage.getByRole("button", { name: /^Point 2/ }));
-  const resolved = await comments.findByText("Kante links ausgefranst");
+  const resolved = await comments.findByText("Left edge frayed");
   await waitFor(() => expect(document.activeElement).toBe(resolved.closest("li")));
   expect(marker.getAttribute("aria-pressed")).toBe("false");
 });
 
-test("die Kopfzeile eines Threads bringt den Fokus zu seinem Marker", async () => {
+test("a thread's header moves the focus to its marker", async () => {
   const { stage } = await open();
   const marker = await stage.findByRole("button", { name: /^Point 1:/ });
   fireEvent.click(
-    within(threadOf("Rost zu orange, bitte mehr Blau.")).getByRole("button", {
+    within(threadOf("Rust too orange, more blue please.")).getByRole("button", {
       name: "Show Point 1 in the image",
     }),
   );
@@ -203,10 +203,10 @@ test("die Kopfzeile eines Threads bringt den Fokus zu seinem Marker", async () =
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Punkt setzen
+// Placing a point
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Ein Klick (Maus) auf eine Stelle des Rahmens: Aufsetzen und Loslassen ohne Bewegung. */
+/** A mouse click on a spot of the frame: press and release without moving. */
 function tap(element: HTMLElement, x: number, y: number) {
   const init = { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: y };
   fireEvent.pointerDown(element, init);
@@ -215,11 +215,11 @@ function tap(element: HTMLElement, x: number, y: number) {
 const toolButton = () => screen.getByRole("button", { name: "Place a point" });
 const editorField = () =>
   screen.getByRole("combobox", { name: "New comment" }) as HTMLTextAreaElement;
-/** Die Kommentare, die die Seite angelegt hat. */
+/** The comments the page created. */
 const posted = (calls: { route: string; body?: Record<string, unknown> }[]) =>
   calls.filter((call) => call.route === `POST /assets/${HULL.id}/comments`);
 
-test("ein Punkt wird mit dem Werkzeug gesetzt: Klick ins Bild, Editor mit dem Ort, Senden legt den Kommentar mit Anker an", async () => {
+test("a point is placed with the tool: click into the image, editor with the place, sending creates the comment with anchor", async () => {
   const { calls, stage, stageElement } = await open();
   const tool = toolButton();
   expect(tool.getAttribute("aria-pressed")).toBe("false");
@@ -231,31 +231,31 @@ test("ein Punkt wird mit dem Werkzeug gesetzt: Klick ins Bild, Editor mit dem Or
   expect(stageElement.className).toContain("cursor-crosshair");
   expect(screen.getByText(/Click or tap the image to place a point/)).toBeTruthy();
 
-  // (488 | 324) im Rahmen ist (0,61 | 0,56) im Bild.
+  // (488 | 324) in the frame is (0.61 | 0.56) in the image.
   tap(stageElement, 488, 324);
   const draft = stage.getByRole("img", { name: "New Point 3" });
   expect(draft.style.left).toBe("488px");
   expect(draft.style.top).toBe("324px");
-  // Das Werkzeug ruht wieder; der Editor ist offen, hat den Fokus und nennt den Ort.
+  // The tool is idle again; the editor is open, has the focus and names the place.
   expect(tool.getAttribute("aria-pressed")).toBe("false");
   await waitFor(() => expect(document.activeElement).toBe(editorField()));
   expect(screen.getByText(/\(x 0\.61 · y 0\.56\)\./)).toBeTruthy();
 
-  fireEvent.change(editorField(), { target: { value: "Ring etwas größer?" } });
+  fireEvent.change(editorField(), { target: { value: "Ring a bit bigger?" } });
   fireEvent.click(screen.getByRole("button", { name: "Comment" }));
   await waitFor(() => expect(posted(calls)).toHaveLength(1));
   expect(posted(calls)[0]?.body).toEqual({
-    body: "Ring etwas größer?",
+    body: "Ring a bit bigger?",
     version: 2,
     anchor: { kind: "point", x: 0.61, y: 0.56 },
   });
-  // Aus dem vorläufigen Punkt wird der Marker des neuen Threads, mit der Nummer 3.
-  await stage.findByRole("button", { name: "Point 3: Ring etwas größer?" });
+  // The provisional point becomes the new thread's marker, number 3.
+  await stage.findByRole("button", { name: "Point 3: Ring a bit bigger?" });
   expect(stage.queryByRole("img", { name: /^New Point/ })).toBeNull();
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
 });
 
-test("Abbrechen entfernt den Punkt; der Editor schließt, nichts wird gesendet", async () => {
+test("Cancel removes the point; the editor closes, nothing is sent", async () => {
   const { calls, stage, stageElement } = await open();
   fireEvent.click(toolButton());
   tap(stageElement, 488, 324);
@@ -267,17 +267,17 @@ test("Abbrechen entfernt den Punkt; der Editor schließt, nichts wird gesendet",
   expect(posted(calls)).toHaveLength(0);
 });
 
-test("ein zweiter Punkt ersetzt den ersten, der angefangene Text bleibt; ein Kommentar ohne Ort bekommt einen", async () => {
+test("a second point replaces the first, the text already typed stays; a comment without a place gets one", async () => {
   const { calls, stage, stageElement, comments } = await open();
   fireEvent.click(comments.getByRole("button", { name: /Write a comment/ }));
-  fireEvent.change(editorField(), { target: { value: "Mein Text" } });
-  // Ohne Punkt nennt der Hinweis keinen Ort.
+  fireEvent.change(editorField(), { target: { value: "My text" } });
+  // Without a point the hint names no place.
   expect(screen.queryByText(/\(x /)).toBeNull();
 
   fireEvent.click(toolButton());
   tap(stageElement, 488, 324);
   await stage.findByRole("img", { name: "New Point 3" });
-  expect(editorField().value).toBe("Mein Text");
+  expect(editorField().value).toBe("My text");
   expect(screen.getByText(/\(x 0\.61 · y 0\.56\)\./)).toBeTruthy();
 
   fireEvent.click(toolButton());
@@ -287,23 +287,23 @@ test("ein zweiter Punkt ersetzt den ersten, der angefangene Text bleibt; ein Kom
   fireEvent.click(screen.getByRole("button", { name: "Comment" }));
   await waitFor(() => expect(posted(calls)).toHaveLength(1));
   expect(posted(calls)[0]?.body).toEqual({
-    body: "Mein Text",
+    body: "My text",
     version: 2,
     anchor: { kind: "point", x: 0.1, y: 0.2 },
   });
 });
 
-test("ein Klick neben das Bild setzt keinen Punkt; das Werkzeug bleibt und sagt es", async () => {
+test("a click beside the image places no point; the tool stays active and says so", async () => {
   const { stage, stageElement } = await open();
   fireEvent.click(toolButton());
-  tap(stageElement, 400, 50); // das Bild beginnt bei y = 100
+  tap(stageElement, 400, 50); // the image starts at y = 100
   expect(stage.queryByRole("img", { name: /^New Point/ })).toBeNull();
   expect(toolButton().getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByText("The point is outside the image.")).toBeTruthy();
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
 });
 
-test("Ziehen verschiebt auch mit dem Werkzeug und setzt keinen Punkt", async () => {
+test("dragging pans even with the tool and places no point", async () => {
   const { stage, stageElement } = await open();
   fireEvent.click(screen.getByRole("button", { name: "Actual size (1:1)" }));
   fireEvent.click(toolButton());
@@ -315,7 +315,7 @@ test("Ziehen verschiebt auch mit dem Werkzeug und setzt keinen Punkt", async () 
   expect(toolButton().getAttribute("aria-pressed")).toBe("true");
 });
 
-test("derselbe Punkt landet bei 1×, 3× und 1:1 an derselben relativen Stelle (Toleranz 0,005)", async () => {
+test("the same point lands at the same relative spot at 1×, 3× and 1:1 (tolerance 0.005)", async () => {
   const { calls, stage, stageElement } = await open();
   const marker = await stage.findByRole("button", { name: /^Point 1:/ });
   const zooms = [
@@ -327,7 +327,7 @@ test("derselbe Punkt landet bei 1×, 3× und 1:1 an derselben relativen Stelle (
   ];
   for (const zoom of zooms) {
     zoom();
-    // Der Marker des ersten Threads steht bei (0,61 | 0,56): dorthin klicken heißt, denselben Punkt zu setzen.
+    // The first thread's marker is at (0.61 | 0.56): clicking there means placing the same point.
     const [x, y] = [Number.parseFloat(marker.style.left), Number.parseFloat(marker.style.top)];
     fireEvent.click(toolButton());
     tap(stageElement, x, y);
@@ -344,10 +344,10 @@ test("derselbe Punkt landet bei 1×, 3× und 1:1 an derselben relativen Stelle (
   }
 });
 
-test("liegt der Marker eines Threads außerhalb des Ausschnitts, schwenkt die Kopfzeile das Bild zu ihm und fokussiert ihn", async () => {
+test("if a thread's marker is outside the visible area, the header pans the image to it and focuses it", async () => {
   const { stage, stageElement } = await open();
   await stage.findByRole("button", { name: /^Point 1:/ });
-  // 1:1 und ganz nach links geschoben (das Bild wandert nach links): Punkt 2 (0,1 | 0,2) liegt 100 px links vom Rahmen.
+  // 1:1 and pushed all the way left (the image moves left): point 2 (0.1 | 0.2) is 100 px left of the frame.
   fireEvent.click(screen.getByRole("button", { name: "Actual size (1:1)" }));
   stageElement.focus();
   for (let i = 0; i < 12; i++) fireEvent.keyDown(stageElement, { key: "ArrowRight" });
@@ -355,17 +355,17 @@ test("liegt der Marker eines Threads außerhalb des Ausschnitts, schwenkt die Ko
 
   fireEvent.click(screen.getByRole("button", { name: /^1 resolved thread/ }));
   fireEvent.click(
-    within(threadOf("Kante links ausgefranst")).getByRole("button", {
+    within(threadOf("Left edge frayed")).getByRole("button", {
       name: "Show Point 2 in the image",
     }),
   );
   const marker = await stage.findByRole("button", { name: /^Point 2/ });
   await waitFor(() => expect(document.activeElement).toBe(marker));
-  // Das Bild wanderte nach rechts, soweit es ging (bis zu seinem linken Rand): Der Punkt liegt bei (100 | 150).
+  // The image moved right as far as it could (up to its left edge): the point is at (100 | 150).
   expect([marker.style.left, marker.style.top]).toEqual(["100px", "150px"]);
 });
 
-test("wechselt die Version, fallen der gesetzte Punkt und der Editor dazu weg", async () => {
+test("switching the version drops the placed point and its editor", async () => {
   const { stage, stageElement } = await open();
   fireEvent.click(toolButton());
   tap(stageElement, 488, 324);
@@ -375,31 +375,31 @@ test("wechselt die Version, fallen der gesetzte Punkt und der Editor dazu weg", 
   fireEvent.click(screen.getByRole("link", { name: "Version 1" }));
   await waitFor(() => expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull());
   expect(screen.queryByRole("img", { name: /^New Point/ })).toBeNull();
-  // Zurück auf Version 2 ist der Punkt nicht wieder da.
+  // Back on version 2 the point is not there again.
   fireEvent.click(screen.getByRole("link", { name: "Version 2" }));
   await stage.findByRole("button", { name: /^Point 1:/ });
   expect(screen.queryByRole("img", { name: /^New Point/ })).toBeNull();
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
 });
 
-describe("Punkt setzen per Tastatur", () => {
+describe("placing a point by keyboard", () => {
   const key = (element: HTMLElement, name: string, init: KeyboardEventInit = {}) =>
     fireEvent.keyDown(element, { key: name, ...init });
 
-  test("P öffnet das Werkzeug, Pfeile bewegen das Fadenkreuz (Umschalt: größere Schritte), Eingabe setzt den Punkt", async () => {
+  test("P opens the tool, arrows move the crosshair (Shift: bigger steps), Enter places the point", async () => {
     const { calls, stage, stageElement } = await open();
     stageElement.focus();
     expect(stageElement.getAttribute("aria-keyshortcuts")).toContain("P");
-    expect(key(stageElement, "p")).toBe(false); // behandelt: die Taste bleibt der Bühne
+    expect(key(stageElement, "p")).toBe(false); // handled: the key stays with the stage
     expect(toolButton().getAttribute("aria-pressed")).toBe("true");
-    // Das Fadenkreuz beginnt in der Mitte des sichtbaren Bildes und wird angesagt.
+    // The crosshair starts in the middle of the visible image and is announced.
     expect(screen.getByText("Crosshair at x 0.50 · y 0.50")).toBeTruthy();
 
     key(stageElement, "ArrowRight", { shiftKey: true }); // 32 px
     key(stageElement, "ArrowDown"); // 4 px
     key(stageElement, "ArrowDown");
     expect(screen.getByText("Crosshair at x 0.54 · y 0.52")).toBeTruthy();
-    // Das Bild bleibt, wo es ist: Die Pfeile gehören jetzt dem Fadenkreuz.
+    // The image stays where it is: the arrows now belong to the crosshair.
     expect(stage.getByRole("button", { name: /^Point 1:/ }).style.left).toBe("488px");
 
     key(stageElement, "Enter");
@@ -410,20 +410,20 @@ describe("Punkt setzen per Tastatur", () => {
     await waitFor(() => expect(document.activeElement).toBe(editorField()));
     expect(screen.getByText(/\(x 0\.54 · y 0\.52\)\./)).toBeTruthy();
 
-    fireEvent.change(editorField(), { target: { value: "Hier" } });
+    fireEvent.change(editorField(), { target: { value: "Here" } });
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
     await waitFor(() => expect(posted(calls)).toHaveLength(1));
     expect(posted(calls)[0]?.body?.anchor).toEqual({ kind: "point", x: 0.54, y: 0.52 });
   });
 
-  test("Esc bricht das Werkzeug ab, P schaltet es wieder aus; ohne Werkzeug gehören die Pfeile dem Bild", async () => {
+  test("Esc cancels the tool, P switches it off again; without the tool the arrows belong to the image", async () => {
     const { stage, stageElement } = await open();
     stageElement.focus();
     fireEvent.click(screen.getByRole("button", { name: "Actual size (1:1)" }));
     const before = stage.getByRole("button", { name: /^Point 1:/ }).style.left;
 
     key(stageElement, "p");
-    key(stageElement, "ArrowLeft"); // bewegt das Fadenkreuz, nicht das Bild
+    key(stageElement, "ArrowLeft"); // moves the crosshair, not the image
     expect(stage.getByRole("button", { name: /^Point 1:/ }).style.left).toBe(before);
     expect(key(stageElement, "Escape")).toBe(false);
     expect(toolButton().getAttribute("aria-pressed")).toBe("false");
@@ -433,12 +433,12 @@ describe("Punkt setzen per Tastatur", () => {
     key(stageElement, "P", { shiftKey: true });
     expect(toolButton().getAttribute("aria-pressed")).toBe("false");
 
-    // Ohne Werkzeug verschiebt ein Pfeil das Bild wie vorher.
+    // Without the tool an arrow pans the image as before.
     key(stageElement, "ArrowLeft");
     expect(stage.getByRole("button", { name: /^Point 1:/ }).style.left).not.toBe(before);
   });
 
-  test("gehaltene P-Taste schaltet das Werkzeug nicht im Takt der Wiederholung hin und her", async () => {
+  test("holding P does not toggle the tool at the key-repeat rate", async () => {
     const { stageElement } = await open();
     stageElement.focus();
     key(stageElement, "p");
@@ -447,7 +447,7 @@ describe("Punkt setzen per Tastatur", () => {
     expect(toolButton().getAttribute("aria-pressed")).toBe("true");
   });
 
-  test("das Fadenkreuz bleibt im Bild, Eingabe ohne Werkzeug tut nichts", async () => {
+  test("the crosshair stays within the image; Enter without the tool does nothing", async () => {
     const { stage, stageElement } = await open();
     stageElement.focus();
     key(stageElement, "Enter");
@@ -456,27 +456,27 @@ describe("Punkt setzen per Tastatur", () => {
     key(stageElement, "p");
     for (let i = 0; i < 40; i++) key(stageElement, "ArrowUp", { shiftKey: true });
     key(stageElement, "Enter");
-    // Oben angekommen: die obere Kante des Bildes (y = 100 im Rahmen), nicht darüber.
+    // At the top: the image's upper edge (y = 100 in the frame), not above.
     expect(stage.getByRole("img", { name: "New Point 3" }).style.top).toBe("100px");
   });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Geisterpunkte früherer Versionen
+// Ghost points from earlier versions
 // ---------------------------------------------------------------------------------------------------------------
 
-const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
-/** Auf Version 1: ein offener Punkt, einer, den Version 2 behebt, und einer, der ohne Version erledigt ist. */
+const ALEX = { id: "u1", handle: "alex", name: "Alex", kind: "human" } as const;
+/** On version 1: an open point, one that version 2 fixes, and one resolved without a version. */
 const OPEN_ON_V1 = comment(HULL.id, "g1", {
   version: 1,
-  author: RAINER,
-  body: "Zu dunkel am Rumpf",
+  author: ALEX,
+  body: "Too dark on the hull",
   anchor: { kind: "point", x: 0.3, y: 0.4 },
   createdAt: "2026-01-03T10:00:00.000Z",
 });
 const FIXED_IN_V2 = comment(HULL.id, "g2", {
   version: 1,
-  body: "Logo fehlt",
+  body: "Logo missing",
   anchor: { kind: "point", x: 0.7, y: 0.2 },
   state: "resolved",
   resolvedInVersion: 2,
@@ -484,7 +484,7 @@ const FIXED_IN_V2 = comment(HULL.id, "g2", {
 });
 const DONE_ON_V1 = comment(HULL.id, "g3", {
   version: 1,
-  body: "Schon lange erledigt",
+  body: "Resolved long ago",
   anchor: { kind: "point", x: 0.9, y: 0.9 },
   state: "resolved",
   resolvedInVersion: null,
@@ -492,29 +492,31 @@ const DONE_ON_V1 = comment(HULL.id, "g3", {
 });
 const WITH_GHOSTS = { comments: [OPEN_ON_V1, FIXED_IN_V2, DONE_ON_V1, ONE, TWO, PLAIN] };
 
-describe("Geisterpunkte", () => {
-  test("offene und erst in dieser Version erledigte Punkte früherer Versionen stehen gestrichelt auf der neuen", async () => {
+describe("ghost points", () => {
+  test("open points of earlier versions, and those resolved only in this version, appear dashed on the new one", async () => {
     const { stage } = await open(WITH_GHOSTS);
 
-    const open1 = await stage.findByRole("button", { name: "Point 1 from v1: Zu dunkel am Rumpf" });
-    // (0,3 | 0,4) im Bild ist (240 | 260) im Rahmen.
+    const open1 = await stage.findByRole("button", {
+      name: "Point 1 from v1: Too dark on the hull",
+    });
+    // (0.3 | 0.4) in the image is (240 | 260) in the frame.
     expect([open1.style.left, open1.style.top]).toEqual(["240px", "260px"]);
     expect(open1.className).toContain("border-dashed");
     const fixed = stage.getByRole("button", {
-      name: "Point 2 from v1, resolved in this version: Logo fehlt",
+      name: "Point 2 from v1, resolved in this version: Logo missing",
     });
     expect([fixed.style.left, fixed.style.top]).toEqual(["560px", "180px"]);
     expect(fixed.getAttribute("data-state")).toBe("resolved");
-    // Die kleine Aufschrift sagt es auch Sehenden: aus v1. Ein längst erledigter Punkt ist kein Geist.
+    // The small label tells sighted users too: from v1. A point resolved long ago is not a ghost.
     expect(open1.textContent).toContain("v1");
-    expect(stage.queryByRole("button", { name: /Schon lange erledigt/ })).toBeNull();
-    // Die echten Marker der Version sind daneben unverändert, und ein Geist ist weder gedrückt noch ein Thread im Panel.
-    expect(stage.getByRole("button", { name: /^Point 1: Rost/ }).className).not.toContain("dashed");
+    expect(stage.queryByRole("button", { name: /Resolved long ago/ })).toBeNull();
+    // The version's real markers next to them are unchanged, and a ghost is neither pressed nor a thread in the panel.
+    expect(stage.getByRole("button", { name: /^Point 1: Rust/ }).className).not.toContain("dashed");
     expect(open1.getAttribute("aria-pressed")).toBeNull();
-    expect(screen.queryByText("Zu dunkel am Rumpf")).toBeNull();
+    expect(screen.queryByText("Too dark on the hull")).toBeNull();
   });
 
-  test("ein Schalter blendet sie aus und wieder ein", async () => {
+  test("a toggle hides and shows them", async () => {
     const { stage } = await open(WITH_GHOSTS);
     await stage.findByRole("button", { name: /^Point 1 from v1/ });
     const toggle = screen.getByRole("button", { name: "Points from earlier versions" });
@@ -523,14 +525,14 @@ describe("Geisterpunkte", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(stage.queryByRole("button", { name: /from v1/ })).toBeNull();
-    // Die Marker der Version bleiben.
-    expect(stage.getByRole("button", { name: /^Point 1: Rost/ })).toBeTruthy();
+    // The version's markers stay.
+    expect(stage.getByRole("button", { name: /^Point 1: Rust/ })).toBeTruthy();
 
     fireEvent.click(toggle);
     expect(stage.getAllByRole("button", { name: /from v1/ })).toHaveLength(2);
   });
 
-  test("ein Geist ist nur lesbar: Ein Klick zeigt den Kommentar mit Verweis auf seine Version, nichts lässt sich ändern", async () => {
+  test("a ghost is read-only: a click shows the comment with a link to its version, nothing can be changed", async () => {
     const { stage } = await open(WITH_GHOSTS);
     const ghost = await stage.findByRole("button", { name: /^Point 1 from v1/ });
     expect(ghost.getAttribute("aria-expanded")).toBe("false");
@@ -538,23 +540,25 @@ describe("Geisterpunkte", () => {
     fireEvent.click(ghost);
     expect(ghost.getAttribute("aria-expanded")).toBe("true");
     const card = within(ghost.nextElementSibling as HTMLElement);
-    expect(card.getByText("Zu dunkel am Rumpf")).toBeTruthy();
+    expect(card.getByText("Too dark on the hull")).toBeTruthy();
     expect(card.getByText("From version 1, read only.")).toBeTruthy();
     expect(card.getByRole("link", { name: "Version 1" }).getAttribute("href")).toContain("v=1");
     expect(card.queryByRole("button")).toBeNull();
 
-    // Erneut klicken oder das Bild antippen schließt die Karte.
+    // Clicking again or tapping the image closes the card.
     fireEvent.click(ghost);
     expect(ghost.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(ghost);
     tap(screen.getByRole("application", { name: "Image view: Hull" }), 700, 500);
     expect(ghost.getAttribute("aria-expanded")).toBe("false");
-    expect(stage.queryByText("Zu dunkel am Rumpf")).toBeNull();
+    expect(stage.queryByText("Too dark on the hull")).toBeNull();
   });
 
-  test("auf der Version, aus der die Punkte stammen, sind sie echte Marker, und es gibt keine Geister und keinen Schalter", async () => {
-    const { stage } = await open(WITH_GHOSTS, "/p/space-boys/a/hull?v=1");
-    expect(await stage.findByRole("button", { name: "Point 1: Zu dunkel am Rumpf" })).toBeTruthy();
+  test("on the version the points come from, they are real markers, and there are no ghosts and no toggle", async () => {
+    const { stage } = await open(WITH_GHOSTS, "/p/moonbase/a/hull?v=1");
+    expect(
+      await stage.findByRole("button", { name: "Point 1: Too dark on the hull" }),
+    ).toBeTruthy();
     expect(stage.getAllByRole("button", { name: /^Point \d/ })).toHaveLength(3);
     expect(stage.queryByRole("button", { name: /from v1/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Points from earlier versions" })).toBeNull();
@@ -562,12 +566,12 @@ describe("Geisterpunkte", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Text: Zeilen kommentieren
+// Text: commenting on lines
 // ---------------------------------------------------------------------------------------------------------------
 
-// Der Text-Viewer lädt seinen Chunk beim ersten Mal kalt; auf dem NAS-Runner dauert das einige Sekunden.
-describe("Zeilen im Text", { timeout: 30_000 }, () => {
-  const NOTES = hit("space-boys", "Notes", { type: "text", currentVersion: 1, openComments: 2 });
+// The text viewer loads its chunk cold the first time; on a slow runner that takes a few seconds.
+describe("lines in text", { timeout: 30_000 }, () => {
+  const NOTES = hit("moonbase", "Notes", { type: "text", currentVersion: 1, openComments: 2 });
   const file = (path: string, mime = "text/plain") => ({
     path,
     sha256: "a".repeat(64),
@@ -587,20 +591,20 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
   ].join("\n");
   const RANGE = comment(NOTES.id, "t1", {
     version: 1,
-    body: "Diese Funktion ist zu lang",
+    body: "This function is too long",
     anchor: { kind: "lines", from: 3, to: 5, quote: "func _ready():" },
     createdAt: "2026-01-03T10:00:00.000Z",
   });
   const ONE_LINE = comment(NOTES.id, "t2", {
     version: 1,
-    body: "Hier fehlt ein Typ",
+    body: "A type is missing here",
     anchor: { kind: "lines", from: 7 },
     state: "resolved",
     resolvedInVersion: null,
     createdAt: "2026-01-03T11:00:00.000Z",
   });
 
-  /** Öffnet das Asset als Textdatei; der Inhalt kommt von der Adresse der Datei, alles andere vom Fake-Server. */
+  /** Opens the asset as a text file; the content comes from the file's URL, everything else from the fake server. */
   async function openText(
     text = SOURCE,
     path = "notes.txt",
@@ -624,13 +628,13 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        // Nicht über `new Request`: Das Signal der Abfrage stammt aus jsdom und passt nicht zum `Request` von Node.
+        // Not via `new Request`: the request's signal comes from jsdom and does not fit Node's `Request`.
         const address = input instanceof Request ? input.url : String(input);
         return /\/versions\/\d+\/files\//.test(address) ? new Response(text) : fake(input, init);
       }),
     );
-    renderApp("/p/space-boys/a/notes");
-    // Gerendertes Markdown hat keinen Bereich „Inhalt“ (Zeilen gibt es dort nicht).
+    renderApp("/p/moonbase/a/notes");
+    // Rendered Markdown has no “Content” region (it has no lines).
     await screen.findByRole("region", { name: "Text viewer" }, { timeout: 15_000 });
     const code = rendered
       ? (null as unknown as HTMLElement)
@@ -644,7 +648,7 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
   const numberOf = (code: HTMLElement, n: number) =>
     lineOf(code, n).querySelector(".line-no") as HTMLElement;
 
-  test("ein Klick auf eine Zeilennummer wählt die Zeile, Umschalt-Klick einen Bereich; die Leiste nennt ihn", async () => {
+  test("clicking a line number selects the line, Shift-click a range; the bar names it", async () => {
     const { code } = await openText();
     expect(screen.queryByRole("group", { name: "Selected lines" })).toBeNull();
 
@@ -666,19 +670,19 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     ]);
     expect(lineOf(code, 6).dataset.tint).toBeUndefined();
 
-    // Dieselbe Zeile noch einmal (einzeln gewählt) hebt auf; die Leiste verschwindet.
+    // The same line again (selected alone) clears it; the bar disappears.
     fireEvent.click(numberOf(code, 7));
     fireEvent.click(numberOf(code, 7));
     expect(screen.queryByRole("group", { name: "Selected lines" })).toBeNull();
   });
 
-  test("„Kommentar zu Zeilen“ öffnet den Editor mit dem Anker: von, bis und der markierte Text", async () => {
+  test("“Comment on lines” opens the editor with the anchor: from, to and the marked text", async () => {
     const { calls, code } = await openText();
     fireEvent.click(numberOf(code, 3));
     fireEvent.click(numberOf(code, 5), { shiftKey: true });
     fireEvent.click(screen.getByRole("button", { name: "Comment on Lines 3–5" }));
 
-    // Der Editor hat den Fokus und nennt die Zeilen; sie bleiben im Text markiert, die Auswahlleiste ist zu.
+    // The editor has the focus and names the lines; they stay marked in the text, the selection bar is closed.
     await waitFor(() => expect(document.activeElement).toBe(editorField()));
     expect(screen.getByText(/\(Lines 3–5\)\./)).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Selected lines" })).toBeNull();
@@ -688,23 +692,23 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
       undefined,
     ]);
 
-    fireEvent.change(editorField(), { target: { value: "Zu lang" } });
+    fireEvent.change(editorField(), { target: { value: "Too long" } });
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
     const noteComments = `POST /assets/${NOTES.id}/comments`;
     await waitFor(() =>
       expect(calls.filter((call) => call.route === noteComments)).toHaveLength(1),
     );
     expect(calls.find((call) => call.route === noteComments)?.body).toEqual({
-      body: "Zu lang",
+      body: "Too long",
       version: 1,
       anchor: { kind: "lines", from: 3, to: 5, quote: "func _ready():\n\tprint(1)\n\tprint(2)" },
     });
-    // Danach ist die Markierung weg; ein Marker steht in der Zeilenspalte.
-    await within(lineOf(code, 3)).findByRole("button", { name: "Lines 3–5: Zu lang" });
+    // Afterwards the marking is gone; a marker sits in the line-number column.
+    await within(lineOf(code, 3)).findByRole("button", { name: "Lines 3–5: Too long" });
     expect(lineOf(code, 3).dataset.tint).toBeUndefined();
   });
 
-  test("Abbrechen nimmt die Markierung der Zeilen zurück", async () => {
+  test("Cancel removes the marking of the lines", async () => {
     const { code } = await openText();
     fireEvent.click(numberOf(code, 2));
     fireEvent.click(screen.getByRole("button", { name: "Comment on Line 2" }));
@@ -714,7 +718,7 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     expect(lineOf(code, 2).dataset.tint).toBeUndefined();
   });
 
-  test("auch per Tastatur: Der Knopf der Werkzeugleiste öffnet die Leiste, die Zeilen lassen sich eintippen", async () => {
+  test("by keyboard too: the toolbar button opens the bar, the lines can be typed in", async () => {
     const { calls, code } = await openText();
     fireEvent.click(screen.getByRole("button", { name: "Comment on lines" }));
     const bar = within(screen.getByRole("group", { name: "Selected lines" }));
@@ -722,7 +726,7 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     fireEvent.change(bar.getByLabelText("To line"), { target: { value: "5" } });
     expect(bar.getByRole("button", { name: "Comment on Lines 4–5" })).toBeTruthy();
     expect([4, 5].map((n) => lineOf(code, n).dataset.tint)).toEqual(["selection", "selection"]);
-    // Zu große Zahlen reichen bis zur letzten Zeile, ein Ende vor dem Anfang rückt den Anfang nach.
+    // Numbers that are too big stop at the last line; an end before the start moves the start.
     fireEvent.change(bar.getByLabelText("To line"), { target: { value: "99" } });
     expect((bar.getByLabelText("To line") as HTMLInputElement).value).toBe("8");
     fireEvent.change(bar.getByLabelText("To line"), { target: { value: "2" } });
@@ -738,7 +742,7 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
         calls.filter((call) => call.route === `POST /assets/${NOTES.id}/comments`),
       ).toHaveLength(1),
     );
-    // Eine leere Zeile hat kein Zitat (`quote` darf nicht leer sein).
+    // An empty line has no quote (`quote` must not be empty).
     expect(
       calls.find((call) => call.route === `POST /assets/${NOTES.id}/comments`)?.body?.anchor,
     ).toEqual({
@@ -747,20 +751,20 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     });
   });
 
-  test("Marker stehen in der Zeilenspalte; ein Klick wählt den Thread, der Thread hebt seine Zeilen hervor", async () => {
+  test("markers sit in the line-number column; a click selects the thread, the thread highlights its lines", async () => {
     const { code, comments } = await openText();
     const marker = within(lineOf(code, 3)).getByRole("button", {
-      name: "Lines 3–5: Diese Funktion ist zu lang",
+      name: "Lines 3–5: This function is too long",
     });
     expect(marker.textContent).toBe("1");
-    // Der zweite Thread (erledigt) hat die Nummer 2 und steht an seiner Zeile.
+    // The second thread (resolved) has number 2 and sits at its line.
     const done = within(lineOf(code, 7)).getByRole("button", {
-      name: "Line 7 (resolved): Hier fehlt ein Typ",
+      name: "Line 7 (resolved): A type is missing here",
     });
     expect(done.textContent).toContain("2");
 
     fireEvent.click(marker);
-    const item = (await comments.findByText("Diese Funktion ist zu lang")).closest(
+    const item = (await comments.findByText("This function is too long")).closest(
       "li",
     ) as HTMLElement;
     await waitFor(() => expect(document.activeElement).toBe(item));
@@ -771,18 +775,18 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
       "thread",
       undefined,
     ]);
-    // Im Panel steht statt eines Ausschnitts der Anfang des markierten Textes.
+    // In the panel, instead of a snippet, the start of the marked text is shown.
     expect(within(item).getByText("Lines 3–5")).toBeTruthy();
     expect(within(item).getByText("func _ready():")).toBeTruthy();
     expect(within(item).queryByRole("img", { hidden: true })).toBeNull();
 
-    // Die Kopfzeile bringt den Fokus zurück zum Marker.
+    // The header moves the focus back to the marker.
     fireEvent.click(within(item).getByRole("button", { name: "Show Lines 3–5 in the text" }));
     await waitFor(() => expect(document.activeElement).toBe(marker));
   });
 
-  test("Markdown: nur die Quellansicht kennt Zeilen; die gerenderte zeigt keine Marker und verweist darauf", async () => {
-    await openText("# Titel\n\nText\n", "notes.md", {}, true);
+  test("Markdown: only the source view knows lines; the rendered view shows no markers and points there", async () => {
+    await openText("# Title\n\nText\n", "notes.md", {}, true);
     expect(document.querySelector(".code-line")).toBeNull();
     expect(screen.queryByRole("button", { name: "Comment on lines" })).toBeNull();
     expect(screen.getByText("Comments on lines are shown in the source view.")).toBeTruthy();
@@ -794,14 +798,14 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     expect(within(lineOf(source, 3)).getByRole("button", { name: /^Lines 3–5:/ })).toBeTruthy();
   });
 
-  test("ein Zahlenfeld der Leiste lässt sich leeren und neu beschreiben; beim Verlassen gilt wieder die Auswahl", async () => {
+  test("a number field of the bar can be cleared and retyped; on leaving, the selection applies again", async () => {
     const { code } = await openText();
     fireEvent.click(numberOf(code, 3));
     fireEvent.click(numberOf(code, 5), { shiftKey: true });
     const to = screen.getByLabelText("To line") as HTMLInputElement;
     fireEvent.change(to, { target: { value: "" } });
     expect(to.value).toBe("");
-    // Solange das Feld leer ist, bleibt die Auswahl; die Leiste nennt sie noch.
+    // While the field is empty the selection stays; the bar still names it.
     expect(screen.getByRole("button", { name: "Comment on Lines 3–5" })).toBeTruthy();
     fireEvent.change(to, { target: { value: "6" } });
     expect(to.value).toBe("6");
@@ -811,8 +815,8 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     expect(to.value).toBe("6");
   });
 
-  test("eine Datei, die der Server nicht als Text kennt (Asset auf „Text“ gestellt), bekommt keine Zeilenkommentare", async () => {
-    // `deriveAssetType` entscheidet aus MIME-Typ und Endung; ein Anker der Art `lines` passt sonst nicht (422 `anchor_invalid`).
+  test("a file the server does not know as text (asset set to “Text”) gets no line comments", async () => {
+    // `deriveAssetType` decides from MIME type and extension; a `lines` anchor would not fit otherwise (422 `anchor_invalid`).
     const { code } = await openText(SOURCE, "notes.dat");
     expect(code.querySelectorAll(".code-line").length).toBe(8);
     expect(screen.queryByRole("button", { name: "Comment on lines" })).toBeNull();
@@ -821,7 +825,7 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
     expect(within(lineOf(code, 3)).queryByRole("button")).toBeNull();
   });
 
-  test("eingerücktes JSON hat andere Zeilen als die Datei: Dafür gibt es keine Zeilenkommentare", async () => {
+  test("indented JSON has different lines than the file: there are no line comments for it", async () => {
     const { code } = await openText('{"a":1,"b":[1,2]}', "data.json", { comments: [] });
     expect(code.querySelectorAll(".code-line").length).toBeGreaterThan(1);
     expect(screen.queryByRole("button", { name: "Comment on lines" })).toBeNull();
@@ -832,12 +836,12 @@ describe("Zeilen im Text", { timeout: 30_000 }, () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Tastaturhilfe
+// Keyboard help
 // ---------------------------------------------------------------------------------------------------------------
 
-test("die Tastaturhilfe führt P auf; gilt es nur in der Bildansicht, löst es außerhalb nichts aus", async () => {
+test("the keyboard help lists P; since it applies only in the image view, it does nothing outside", async () => {
   await open();
-  // Außerhalb der Bühne gehört P niemandem: Das Werkzeug öffnet sich nicht.
+  // Outside the stage P belongs to nobody: the tool does not open.
   fireEvent.keyDown(document.body, { key: "p" });
   expect(toolButton().getAttribute("aria-pressed")).toBe("false");
 
@@ -849,16 +853,16 @@ test("die Tastaturhilfe führt P auf; gilt es nur in der Bildansicht, löst es a
       "In the image view: place a point (arrow keys move, Enter sets it, Esc cancels)",
     ),
   ).toBeTruthy();
-  // Die anderen Kürzel der Seite stehen weiter da.
+  // The page's other shortcuts are still listed.
   expect(help.getByText("Write a comment")).toBeTruthy();
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Kandidaten-Einzelbild
+// Candidate single view
 // ---------------------------------------------------------------------------------------------------------------
 
-describe("Kandidaten-Einzelbild", () => {
-  const SET = hit("space-boys", "Anchor Run", {
+describe("candidate single view", () => {
+  const SET = hit("moonbase", "Anchor Run", {
     id: "set1",
     kind: "candidate_set",
     currentVersion: 3,
@@ -866,7 +870,7 @@ describe("Kandidaten-Einzelbild", () => {
   const CANDIDATES = [1, 2, 3].map((n) => candidate("set1", n, { metadata: SIZE }));
   const ON_FIRST = comment(SET.id, "k1", {
     version: 1,
-    body: "Zu dunkel am Rumpf",
+    body: "Too dark on the hull",
     anchor: { kind: "point", x: 0.3, y: 0.4 },
   });
 
@@ -878,23 +882,23 @@ describe("Kandidaten-Einzelbild", () => {
       versions: { set1: CANDIDATES },
       comments: [ON_FIRST],
     });
-    renderApp(`/p/space-boys/sets/anchor-run?c=${n}`);
+    renderApp(`/p/moonbase/sets/anchor-run?c=${n}`);
     await screen.findByRole("heading", { name: `Candidate ${n} of 3`, level: 2 });
     const stageElement = await screen.findByRole("application", { name: "Image view: Anchor Run" });
     return { calls, stageElement, stage: within(stageElement) };
   }
 
-  test("Marker und Werkzeug gelten im Einzelbild; die Punkte anderer Kandidaten sind keine Geister (sie sind keine Fassungen)", async () => {
+  test("markers and tool apply in the single view; other candidates' points are not ghosts (they are not versions)", async () => {
     const { stage } = await openCandidate(2);
     await screen.findByRole("button", { name: "Place a point" });
     expect(stage.queryByRole("button", { name: /^Point/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Points from earlier versions" })).toBeNull();
   });
 
-  test("auf dem Kandidaten selbst steht der Marker, und ein neuer Punkt gehört zu diesem Kandidaten", async () => {
+  test("the marker is on the candidate itself, and a new point belongs to this candidate", async () => {
     const first = await openCandidate(1);
     expect(
-      await first.stage.findByRole("button", { name: "Point 1: Zu dunkel am Rumpf" }),
+      await first.stage.findByRole("button", { name: "Point 1: Too dark on the hull" }),
     ).toBeTruthy();
     cleanup();
 
@@ -903,16 +907,16 @@ describe("Kandidaten-Einzelbild", () => {
     tap(stageElement, 488, 324);
     await stage.findByRole("img", { name: "New Point 1" });
     await waitFor(() => expect(document.activeElement).toBe(editorField()));
-    fireEvent.change(editorField(), { target: { value: "Hier auch" } });
+    fireEvent.change(editorField(), { target: { value: "Here too" } });
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
     await waitFor(() =>
       expect(calls.filter((call) => call.route === "POST /assets/set1/comments")).toHaveLength(1),
     );
     expect(calls.find((call) => call.route === "POST /assets/set1/comments")?.body).toEqual({
-      body: "Hier auch",
+      body: "Here too",
       version: 2,
       anchor: { kind: "point", x: 0.61, y: 0.56 },
     });
-    await stage.findByRole("button", { name: "Point 1: Hier auch" });
+    await stage.findByRole("button", { name: "Point 1: Here too" });
   });
 });

@@ -1,6 +1,6 @@
-// Der Kopf der Besetzung über der Liste (ADR 0029, Abschnitt 6): Zustandsschalter, Bestandsstreifen, der Hinweis
-// „Noch kein Abgleich“, der Typ als Umschalter und das Suchfeld, das zur Bibliothek springt. Die Liste darunter (Zeilen,
-// Raster) steht in `cast-list.tsx`; sie setzt diese Teile zusammen.
+// The cast header above the list (ADR 0029, section 6): state switches, inventory strip, the "No game sync yet" hint,
+// the type toggle and the search field that jumps to the library. The list below (rows, grid) is in `cast-list.tsx`,
+// which puts these parts together.
 import { ASSET_TYPES, type AssetType, type CastState } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -21,8 +21,8 @@ import { hideUnsyncedHint, isUnsyncedHintHidden } from "@/lib/unsynced-hint";
 import { cn } from "@/lib/utils";
 
 /**
- * Die Töne eines Schalters (`state-*`, ADR 0029): die Zahl in der Schrift des Zustands, gewählt die Fläche des Zustands
- * mit Rand in seiner Schrift. Ohne Abgleich steht „Nie im Spiel“ als Bestand.
+ * The tones of a switch (`state-*`, ADR 0029): the number in the state's text color, when selected the state's surface
+ * with a border in its text color. Without a game sync "Never in game" shows as inventory.
  */
 const TONES: Record<CastState | "stock" | "all", { number: string; on: string }> = {
   waiting: { number: "text-state-attn-fg", on: "bg-state-attn ring-state-attn-fg" },
@@ -36,9 +36,9 @@ const TONES: Record<CastState | "stock" | "all", { number: string; on: string }>
 };
 
 /**
- * Die Schalter über der Liste (ADR 0025, Abschnitt 1): je Zustand einer mit Zahl, dazu „Alle“, als Links (der Zustand
- * steht in der Adresse). Nur „Wartet auf dich“ tritt hervor, solange dort etwas ist (getönte Fläche auch ungewählt); eine
- * Null steht gedämpft. Darunter der Bestandsstreifen des Projekts (ADR 0029, Abschnitt 2) aus denselben Zahlen, sobald es etwas zu zeigen gibt.
+ * The switches above the list (ADR 0025, section 1): one per state with a count, plus "All", as links (the state is in
+ * the URL). Only "Waiting for you" stands out while it has something (tinted surface even when not selected); a zero is
+ * muted. Below, the project's inventory strip (ADR 0029, section 2) from the same numbers, once there is something to show.
  */
 export function CastSwitches({
   project,
@@ -54,7 +54,7 @@ export function CastSwitches({
   synced: boolean;
 }) {
   const { t } = useTranslation();
-  // „Gebraucht“ (ADR 0028) nur, wenn dort etwas ist oder man gerade dort steht: Die meisten Projekte brauchen es nicht.
+  // "Needed" (ADR 0028) only when it has something or is currently selected: most projects don't need it.
   const states = shownStates(synced).filter(
     (state) => state !== "needed" || counts.needed > 0 || active === "needed",
   );
@@ -93,7 +93,7 @@ export function CastSwitches({
                     ),
               )}
             >
-              {/* Im DOM erst der Name, dann die Zahl (so liest sie der Text); zu sehen ist die Zahl vorn. */}
+              {/* In the DOM first the name, then the number (that is how text reads it); visually the number comes first. */}
               <span className="font-semibold text-[13px]">{label}</span>
               <span
                 className={cn(
@@ -107,12 +107,12 @@ export function CastSwitches({
           );
         })}
       </nav>
-      {/* Ohne Assets (auch bei einem Typ ohne Assets) kein leerer Streifen; der Leertext darunter sagt es. */}
+      {/* No assets (also for a type without assets): no empty strip; the empty text below says so. */}
       {inventoryTotal(counts) > 0 && (
         <InventoryStrip
           counts={counts}
           synced={synced}
-          // Die Kerbe hat die Farbe der Arbeitsfläche, auf der der Streifen steht.
+          // The notch has the color of the work surface the strip sits on.
           className="[--notch:var(--muted)]"
         />
       )}
@@ -120,7 +120,7 @@ export function CastSwitches({
   );
 }
 
-/** Wann das Projekt zuletzt mit dem Spiel abgeglichen wurde, ruhig unter dem Streifen. */
+/** When the project was last synced with the game, quietly below the strip. */
 export function SyncedNote({ syncedAt }: { syncedAt: string }) {
   const { t, i18n } = useTranslation();
   return (
@@ -131,15 +131,15 @@ export function SyncedNote({ syncedAt }: { syncedAt: string }) {
 }
 
 /**
- * Der Hinweis ohne Abgleich als schmale Zeile: „Einrichten“ klappt auf, wie man ihn einschaltet (`kiste init`,
- * `kiste sync`; was zwischen Backticks steht, ist Code), „Ausblenden“ merkt sich der Browser je Benutzer und Projekt.
+ * The no-sync hint as a slim line: "Set up" expands how to enable it (`kiste init`, `kiste sync`; text between
+ * backticks is code), "Hide" is remembered by the browser per user and project.
  */
 export function UnsyncedHint({ project }: { project: string }) {
   const { t } = useTranslation();
   const me = useQuery(meQuery).data;
   const projectId = useQuery(projectQuery(project)).data?.id;
   const [open, setOpen] = useState(false);
-  // Was der Benutzer in dieser Sitzung ausblendet, gilt sofort, auch wenn der Speicher fehlt.
+  // What the user hides in this session applies at once, even without storage.
   const [hiddenNow, setHiddenNow] = useState(false);
   const details = useId();
   if (!me || !projectId) return null;
@@ -186,7 +186,7 @@ export function UnsyncedHint({ project }: { project: string }) {
 
 type TypeChoice = AssetType | "all";
 
-/** Der Typ als Umschalter (ADR 0029): „Alle“ und die Typen von Kiste, ohne Zahlen (Zahlen je Typ gibt es nicht). */
+/** The type as a toggle (ADR 0029): "All" and Kiste's types, without counts (there are no per-type counts). */
 export function TypeSwitch({
   value,
   onChange,
@@ -210,8 +210,8 @@ export function TypeSwitch({
 }
 
 /**
- * Das Suchfeld der Projektseite: ↵ springt in die Bibliothek mit dem Projekt als Filter und dem Suchbegriff
- * (`/bibliothek?project=<slug>&q=…`); ohne Begriff nur mit dem Projektfilter.
+ * The project page's search field: ↵ jumps to the library with the project as filter and the search term
+ * (`/bibliothek?project=<slug>&q=…`); without a term only with the project filter.
  */
 export function ProjectSearch({ project, name }: { project: string; name: string }) {
   const { t } = useTranslation();

@@ -1,6 +1,6 @@
-// Audit-Log für Projekte, Assets, Tags, Versionen, Status, Kandidaten-Sets und Kommentare (#181, #205, F-75, ADR 0018):
-// je Route eine Szenario-Zeile mit Fixture, Request und den erwarteten Zeilen, gelaufen mit Admin-Token, Session und
-// (wo die Route es zulässt) einem Agenten-Token.
+// Audit log for projects, assets, tags, versions, status, candidate sets and comments (F-75, ADR 0018): one scenario
+// row per route with fixture, request and the expected rows, run with the admin token, a session and (where the route
+// allows it) an agent token.
 import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 type Auth = "admin" | "session" | "token";
-// biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+// biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
 type Body = any;
 type Reply = { status: number; body: Body; res: Response };
 type Send = (
@@ -32,7 +32,7 @@ type Send = (
   headers?: Record<string, string>,
 ) => Promise<Reply>;
 
-/** Eine Zeile von `audit_events`, wie SQLite sie liefert (`details` geparst). */
+/** A row of `audit_events` as SQLite returns it (`details` parsed). */
 type Row = {
   id: string;
   action: string;
@@ -53,15 +53,15 @@ type Row = {
 const sha256 = (data: string) => createHash("sha256").update(data).digest("hex");
 
 /**
- * App mit Projekt `space-boys` und Zielprojekt `ziel`, dem globalen Admin `rainer` (Session), dem Agenten `comfy-bot`
- * mit einem Token und je einem Client für Admin-Token, Session und Token. `rows()` liest das Audit-Log in Reihenfolge.
+ * App with project `moonbase` and target project `target`, the global admin `robin` (session), the agent `comfy-bot`
+ * with a token and one client each for admin token, session and token. `rows()` reads the audit log in order.
  */
 async function fixture() {
   const t = testApp();
   apps.push(t);
-  const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
-  const target = (await t.api("POST", "/projects", { name: "Ziel" })).body;
-  const rainer = t.user("rainer", { isAdmin: true });
+  const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
+  const target = (await t.api("POST", "/projects", { name: "Target" })).body;
+  const robin = t.user("robin", { isAdmin: true });
   const bot = t.agent("comfy-bot");
   const botToken = t.token(bot.id);
   const prefix = (
@@ -69,7 +69,7 @@ async function fixture() {
       prefix: string;
     }
   ).prefix;
-  const main = await t.upload("bild", "image/png");
+  const main = await t.upload("image", "image/png");
   const extra = await t.upload("extra");
 
   const send =
@@ -85,10 +85,10 @@ async function fixture() {
     };
   const clients: Record<Auth, Send> = {
     admin: send({ Authorization: `Bearer ${TEST_TOKEN}` }),
-    session: send({ Cookie: rainer.cookie, Origin: TEST_PUBLIC_URL }),
+    session: send({ Cookie: robin.cookie, Origin: TEST_PUBLIC_URL }),
     token: send({ Authorization: `Bearer ${botToken.token}` }),
   };
-  /** Wer in den Zeilen stehen muss, je Anmeldung. */
+  /** Who must be in the rows, per kind of authentication. */
   const actors: Record<Auth, Partial<Row>> = {
     admin: {
       auth: "admin",
@@ -99,8 +99,8 @@ async function fixture() {
     },
     session: {
       auth: "session",
-      actor_id: rainer.id,
-      actor_handle: "rainer",
+      actor_id: robin.id,
+      actor_handle: "robin",
       token_id: null,
       token_prefix: null,
     },
@@ -121,18 +121,18 @@ async function fixture() {
   const count = () =>
     (t.db.$client.prepare("SELECT count(*) AS n FROM audit_events").get() as { n: number }).n;
 
-  /** Asset im Projekt (ohne Version), über das Admin-Token. */
-  const asset = async (name = "Anker", extraBody: Record<string, unknown> = {}) =>
+  /** Asset in the project (without a version), via the admin token. */
+  const asset = async (name = "Anchor", extraBody: Record<string, unknown> = {}) =>
     (await t.api("POST", "/assets", { project: project.id, name, ...extraBody })).body;
   const set = async () =>
-    (await t.api("POST", `/projects/${project.id}/candidate-sets`, { name: "Lauf" })).body;
-  const version = (path = "bild.png") => ({ files: [{ path, sha256: main, role: "main" }] });
+    (await t.api("POST", `/projects/${project.id}/candidate-sets`, { name: "Run" })).body;
+  const version = (path = "image.png") => ({ files: [{ path, sha256: main, role: "main" }] });
 
   return {
     ...t,
     project,
     target,
-    rainer,
+    robin,
     bot,
     botToken,
     prefix,
@@ -154,7 +154,7 @@ async function fixture() {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-/** Erwartete Zeile: Aktion und Ziel, dazu ausgewählte `details` (Teilmenge). */
+/** Expected row: action and target, plus selected `details` (subset). */
 type Expected = {
   action: AuditAction;
   project_id: string;
@@ -165,59 +165,59 @@ type Expected = {
 };
 
 type Scenario = {
-  /** Schlüssel in `ROUTE_AUDIT`. */
+  /** Key in `ROUTE_AUDIT`. */
   route: string;
   name: string;
-  /** Anmeldungen, mit denen die Route gelingt; Routen ab Projekt-Admin nehmen keine Tokens. */
+  /** Kinds of authentication with which the route succeeds; routes from project admin take no tokens. */
   auth: readonly Auth[];
   /**
-   * Vorbereitung; was sie ins Audit-Log schreibt, zählt nicht. `send` ist der Client des Laufs (bei
-   * `PUT /upload-intents/:id` stellt er die URL aus).
+   * Preparation; what it writes to the audit log does not count. `send` is the client of the run (for
+   * `PUT /upload-intents/:id` it issues the URL).
    */
-  // biome-ignore lint/suspicious/noExplicitAny: Jedes Szenario reicht seine eigene Vorbereitung an `run` und `expect`.
+  // biome-ignore lint/suspicious/noExplicitAny: every scenario passes its own preparation to `run` and `expect`.
   setup?: (f: Fixture, send: Send) => Promise<any>;
-  /** Der Request; `headers` gehen auch an Requests ohne Anmeldung (Einlösen einer URL). */
-  // biome-ignore lint/suspicious/noExplicitAny: siehe `setup`.
+  /** The request; `headers` also go to requests without sign-in (redeeming a URL). */
+  // biome-ignore lint/suspicious/noExplicitAny: see `setup`.
   run: (f: Fixture, send: Send, ctx: any, headers: Record<string, string>) => Promise<Reply>;
-  // biome-ignore lint/suspicious/noExplicitAny: siehe `setup`.
+  // biome-ignore lint/suspicious/noExplicitAny: see `setup`.
   expect: (f: Fixture, ctx: any, reply: Reply) => Expected[];
-  /** Schreibt bewusst keine Zeile (ADR 0018); ohne Audit-Tabelle gelingt er also, „fail closed“ gilt nicht. */
+  /** Deliberately writes no row (ADR 0018); so without the audit table it succeeds, "fail closed" does not apply. */
   silent?: true;
 };
 
 const ALL: readonly Auth[] = ["admin", "session", "token"];
 const NO_TOKEN: readonly Auth[] = ["admin", "session"];
 
-/** Stellt mit `send` eine Upload-URL aus; Ausstellen schreibt nichts ins Audit-Log. */
+/** Issues an upload URL with `send`; issuing writes nothing to the audit log. */
 async function issueUpload(send: Send, target: Record<string, unknown>) {
-  const intent = await send("POST", "/upload-intents", { target, path: "bild.png" });
+  const intent = await send("POST", "/upload-intents", { target, path: "image.png" });
   expect(intent.status, JSON.stringify(intent.body)).toBe(201);
   return intent.body as { id: string; url: string };
 }
 
-/** Löst eine Upload-URL ohne Anmeldung ein, wie `curl -T`. */
+/** Redeems an upload URL without sign-in, like `curl -T`. */
 async function redeem(f: Fixture, url: string, headers: Record<string, string>): Promise<Reply> {
-  const res = await f.app.request(f.local(url), { method: "PUT", body: "hochgeladen", headers });
+  const res = await f.app.request(f.local(url), { method: "PUT", body: "uploaded", headers });
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : undefined, res };
 }
 
-/** Prüft, dass ein Vorbereitungsschritt gelang, und liefert den Body. */
+/** Checks that a preparation step succeeded and returns the body. */
 function ok(reply: Reply): Body {
   expect(reply.status, JSON.stringify(reply.body)).toBeLessThan(300);
   return reply.body;
 }
 
-/** Asset `anker` mit `count` Versionen (die letzte ist aktuell), über das Admin-Token. */
+/** Asset `anchor` with `count` versions (the last one is current), via the admin token. */
 async function assetWithVersions(f: Fixture, count = 1) {
-  const asset = await f.asset("Anker", { version: f.version() });
+  const asset = await f.asset("Anchor", { version: f.version() });
   for (let i = 1; i < count; i++) {
     ok(await f.clients.admin("POST", `/assets/${asset.id}/versions`, f.version()));
   }
   return asset;
 }
 
-/** Set `lauf` mit `count` Kandidaten, über das Admin-Token. */
+/** Set `run` with `count` candidates, via the admin token. */
 async function setWithCandidates(f: Fixture, count: number) {
   const set = await f.set();
   const { items } = ok(
@@ -228,133 +228,133 @@ async function setWithCandidates(f: Fixture, count: number) {
   return { set, candidates: items as { id: string; number: number }[] };
 }
 
-/** Kommentar an der aktuellen Version von `asset`, mit `send` angelegt. */
+/** Comment on the current version of `asset`, created with `send`. */
 async function comment(send: Send, asset: { id: string }, extra: Record<string, unknown> = {}) {
-  return ok(await send("POST", `/assets/${asset.id}/comments`, { body: "Kommentar", ...extra }));
+  return ok(await send("POST", `/assets/${asset.id}/comments`, { body: "Comment", ...extra }));
 }
 
 const SCENARIOS: Scenario[] = [
   {
-    // Mit `token`: das Token des Agenten reicht in alle Projekte (ADR 0020), der Agent ist der Akteur.
+    // With `token`: the agent's token reaches all projects (ADR 0020), the agent is the actor.
     route: "POST /api/v1/projects",
-    name: "Projekt anlegen",
+    name: "create project",
     auth: ALL,
-    run: (_f, send) => send("POST", "/projects", { name: "Neu" }),
+    run: (_f, send) => send("POST", "/projects", { name: "New" }),
     expect: (_f, _ctx, reply) => [
       {
         action: "project.created",
         project_id: reply.body.id,
-        target_ref: "neu",
-        details: { name: "Neu", slug: "neu" },
+        target_ref: "new",
+        details: { name: "New", slug: "new" },
       },
     ],
   },
   {
     route: "PATCH /api/v1/projects/:project",
-    name: "Projekt ändern",
+    name: "change project",
     auth: NO_TOKEN,
     run: (f, send) =>
-      send("PATCH", `/projects/${f.project.id}`, { name: "Space Girls", description: "neu" }),
+      send("PATCH", `/projects/${f.project.id}`, { name: "Space Girls", description: "new" }),
     expect: (f) => [
       {
         action: "project.updated",
         project_id: f.project.id,
-        target_ref: "space-boys",
-        details: { name: { from: "Space Boys", to: "Space Girls" }, description: true },
+        target_ref: "moonbase",
+        details: { name: { from: "Moonbase", to: "Space Girls" }, description: true },
       },
     ],
   },
   {
-    // Space Boys ist das erste Projekt der Fixture und trägt `amber` (ADR 0029).
+    // Moonbase is the first project of the fixture and has `amber` (ADR 0029).
     route: "PATCH /api/v1/projects/:project",
-    name: "Projekt: Farbe ändern",
+    name: "project: change color",
     auth: NO_TOKEN,
     run: (f, send) => send("PATCH", `/projects/${f.project.id}`, { color: "cobalt" }),
     expect: (f) => [
       {
         action: "project.updated",
         project_id: f.project.id,
-        target_ref: "space-boys",
+        target_ref: "moonbase",
         details: { color: { from: "amber", to: "cobalt" } },
       },
     ],
   },
   {
     route: "POST /api/v1/projects/:project/archive",
-    name: "Projekt archivieren",
+    name: "archive project",
     auth: NO_TOKEN,
     run: (f, send) => send("POST", `/projects/${f.project.slug}/archive`),
     expect: (f) => [
-      { action: "project.archived", project_id: f.project.id, target_ref: "space-boys" },
+      { action: "project.archived", project_id: f.project.id, target_ref: "moonbase" },
     ],
   },
   {
     route: "POST /api/v1/projects/:project/unarchive",
-    name: "Projekt wiederherstellen",
+    name: "restore project",
     auth: NO_TOKEN,
     setup: async (f) => f.api("POST", `/projects/${f.project.id}/archive`),
     run: (f, send) => send("POST", `/projects/${f.project.id}/unarchive`),
     expect: (f) => [
-      { action: "project.unarchived", project_id: f.project.id, target_ref: "space-boys" },
+      { action: "project.unarchived", project_id: f.project.id, target_ref: "moonbase" },
     ],
   },
   {
     route: "POST /api/v1/assets",
-    name: "Asset ohne Version, mit Tags",
+    name: "asset without a version, with tags",
     auth: ALL,
     run: (f, send) =>
-      send("POST", "/assets", { project: f.project.id, name: "Anker", tags: ["schiff", "rost"] }),
+      send("POST", "/assets", { project: f.project.id, name: "Anchor", tags: ["ship", "rust"] }),
     expect: (f, _ctx, reply) => [
       {
         action: "asset.created",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: reply.body.id,
-        details: { name: "Anker", type: "other" },
+        details: { name: "Anchor", type: "other" },
       },
     ],
   },
   {
     route: "POST /api/v1/assets",
-    name: "Asset mit Version",
+    name: "asset with a version",
     auth: ALL,
     run: (f, send) =>
-      send("POST", "/assets", { project: f.project.id, name: "Anker", version: f.version() }),
+      send("POST", "/assets", { project: f.project.id, name: "Anchor", version: f.version() }),
     expect: (f, _ctx, reply) => [
       {
         action: "asset.created",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: reply.body.id,
-        details: { name: "Anker", type: "image" },
+        details: { name: "Anchor", type: "image" },
       },
       {
         action: "version.created",
         project_id: f.project.id,
-        target_ref: "space-boys/anker@1",
-        details: { number: 1, mainPath: "bild.png", sha256: f.main, size: 4 },
+        target_ref: "moonbase/anchor@1",
+        details: { number: 1, mainPath: "image.png", sha256: f.main, size: 5 },
       },
     ],
   },
   {
     route: "PATCH /api/v1/assets/:id",
-    name: "Asset ändern",
+    name: "change asset",
     auth: ALL,
     setup: (f) => f.asset(),
-    run: (_f, send, asset) => send("PATCH", `/assets/${asset.id}`, { name: "Boje", slug: "boje" }),
+    run: (_f, send, asset) => send("PATCH", `/assets/${asset.id}`, { name: "Buoy", slug: "buoy" }),
     expect: (f, asset) => [
       {
         action: "asset.updated",
         project_id: f.project.id,
-        target_ref: "space-boys/boje",
+        target_ref: "moonbase/buoy",
         target_id: asset.id,
-        details: { name: { from: "Anker", to: "Boje" }, slug: { from: "anker", to: "boje" } },
+        details: { name: { from: "Anchor", to: "Buoy" }, slug: { from: "anchor", to: "buoy" } },
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/archive",
-    name: "Asset archivieren",
+    name: "archive asset",
     auth: ALL,
     setup: (f) => f.asset(),
     run: (_f, send, asset) => send("POST", `/assets/${asset.id}/archive`),
@@ -362,14 +362,14 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.archived",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/unarchive",
-    name: "Asset wiederherstellen",
+    name: "restore asset",
     auth: ALL,
     setup: async (f) => {
       const asset = await f.asset();
@@ -381,14 +381,14 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.unarchived",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/trash",
-    name: "Asset in den Papierkorb",
+    name: "asset into the trash",
     auth: ["admin", "session"],
     setup: (f) => f.asset(),
     run: (_f, send, asset) => send("POST", `/assets/${asset.id}/trash`),
@@ -396,14 +396,14 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.trashed",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/restore",
-    name: "Asset aus dem Papierkorb",
+    name: "asset out of the trash",
     auth: ["admin", "session"],
     setup: async (f) => {
       const asset = await f.asset();
@@ -415,22 +415,22 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.restored",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
       },
     ],
   },
   {
-    // Aufräumen (ADR 0027): die Besetzung hat nur ein Benutzer, das Admin-Token bekommt 403.
+    // Cleanup (ADR 0027): only a user has a cast, the admin token gets 403.
     route: "POST /api/v1/projects/:project/cast/trash",
-    name: "„Nicht mehr im Spiel“ aufräumen",
+    name: 'clean up "left the game"',
     auth: ["session"],
     setup: async (f) => {
       const asset = await assetWithVersions(f);
       const usage = `/projects/${f.project.slug}/usage`;
       ok(
         await f.clients.admin("PUT", usage, {
-          entries: [{ asset: "anker", version: 1, path: "anker.png" }],
+          entries: [{ asset: "anchor", version: 1, path: "anchor.png" }],
         }),
       );
       ok(await f.clients.admin("PUT", usage, { entries: [] }));
@@ -447,14 +447,14 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.trashed",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
       },
     ],
   },
   {
     route: "PUT /api/v1/assets/:id/needed",
-    name: "als gebraucht markieren",
+    name: "mark as needed",
     auth: ["admin", "session", "token"],
     setup: (f) => f.asset(),
     run: (_f, send, asset) => send("PUT", `/assets/${asset.id}/needed`, { purpose: "itch" }),
@@ -462,7 +462,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.needed_set",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
         details: { purpose: "itch" },
       },
@@ -470,7 +470,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "DELETE /api/v1/assets/:id/needed",
-    name: "nicht mehr gebraucht",
+    name: "no longer needed",
     auth: ["admin", "session", "token"],
     setup: async (f) => {
       const asset = await f.asset();
@@ -482,7 +482,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.needed_cleared",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
         details: { purpose: "itch" },
       },
@@ -490,7 +490,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "DELETE /api/v1/assets/:id",
-    name: "Asset endgültig löschen",
+    name: "delete asset permanently",
     auth: ["admin", "session"],
     setup: async (f) => {
       const asset = await f.asset();
@@ -502,36 +502,36 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.purged",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
-        details: { name: "Anker", versions: 0, reason: "admin" },
+        details: { name: "Anchor", versions: 0, reason: "admin" },
       },
     ],
   },
   {
     route: "PUT /api/v1/assets/:id/deletion-suggestion",
-    name: "Löschen vorschlagen",
+    name: "suggest deletion",
     auth: ALL,
     setup: (f) => f.asset(),
     run: (_f, send, asset) =>
-      send("PUT", `/assets/${asset.id}/deletion-suggestion`, { reason: "Doppelt" }),
+      send("PUT", `/assets/${asset.id}/deletion-suggestion`, { reason: "Duplicate" }),
     expect: (f, asset) => [
       {
         action: "asset.deletion_suggested",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
-        details: { reason: "Doppelt" },
+        details: { reason: "Duplicate" },
       },
     ],
   },
   {
     route: "DELETE /api/v1/assets/:id/deletion-suggestion",
-    name: "Löschvorschlag verwerfen",
+    name: "dismiss deletion suggestion",
     auth: ALL,
     setup: async (f) => {
       const asset = await f.asset();
-      await f.api("PUT", `/assets/${asset.id}/deletion-suggestion`, { reason: "Doppelt" });
+      await f.api("PUT", `/assets/${asset.id}/deletion-suggestion`, { reason: "Duplicate" });
       return asset;
     },
     run: (_f, send, asset) => send("DELETE", `/assets/${asset.id}/deletion-suggestion`),
@@ -539,36 +539,36 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.deletion_suggestion_cleared",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/move",
-    name: "Asset verschieben",
+    name: "move asset",
     auth: NO_TOKEN,
     setup: (f) => f.asset(),
     run: (f, send, asset) => send("POST", `/assets/${asset.id}/move`, { project: f.target.slug }),
     expect: (f, asset) => {
       const details = {
-        from: { projectId: f.project.id, projectSlug: "space-boys" },
-        to: { projectId: f.target.id, projectSlug: "ziel" },
-        slugBefore: "anker",
-        slugAfter: "anker",
+        from: { projectId: f.project.id, projectSlug: "moonbase" },
+        to: { projectId: f.target.id, projectSlug: "target" },
+        slugBefore: "anchor",
+        slugAfter: "anchor",
       };
       return [
         {
           action: "asset.moved",
           project_id: f.project.id,
-          target_ref: "space-boys/anker",
+          target_ref: "moonbase/anchor",
           target_id: asset.id,
           details: { direction: "out", ...details },
         },
         {
           action: "asset.moved",
           project_id: f.target.id,
-          target_ref: "ziel/anker",
+          target_ref: "target/anchor",
           target_id: asset.id,
           details: { direction: "in", ...details },
         },
@@ -577,29 +577,29 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PUT /api/v1/assets/:id/tags",
-    name: "Tags ersetzen",
+    name: "replace tags",
     auth: ALL,
-    setup: (f) => f.asset("Anker", { tags: ["alt", "bleibt"] }),
-    run: (_f, send, asset) => send("PUT", `/assets/${asset.id}/tags`, { tags: ["Bleibt", "neu"] }),
+    setup: (f) => f.asset("Anchor", { tags: ["old", "keeps"] }),
+    run: (_f, send, asset) => send("PUT", `/assets/${asset.id}/tags`, { tags: ["Keeps", "new"] }),
     expect: (f, asset) => [
       {
         action: "asset.tags_changed",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: asset.id,
-        details: { added: ["neu"], removed: ["alt"], addedCount: 1, removedCount: 1 },
+        details: { added: ["new"], removed: ["old"], addedCount: 1, removedCount: 1 },
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/versions",
-    name: "Version anlegen",
+    name: "create version",
     auth: ALL,
     setup: (f) => f.asset(),
     run: (f, send, asset) =>
       send("POST", `/assets/${asset.id}/versions`, {
         files: [
-          { path: "bild.png", sha256: f.main, role: "main" },
+          { path: "image.png", sha256: f.main, role: "main" },
           { path: "extra.bin", sha256: f.extra, role: "extra" },
         ],
       }),
@@ -607,15 +607,15 @@ const SCENARIOS: Scenario[] = [
       {
         action: "version.created",
         project_id: f.project.id,
-        target_ref: "space-boys/anker@1",
+        target_ref: "moonbase/anchor@1",
         target_id: reply.body.id,
-        details: { number: 1, mainPath: "bild.png", sha256: f.main, size: 4 },
+        details: { number: 1, mainPath: "image.png", sha256: f.main, size: 5 },
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/versions",
-    name: "Kandidat über die Versions-Route",
+    name: "candidate via the version route",
     auth: ALL,
     setup: (f) => f.set(),
     run: (f, send, set) => send("POST", `/assets/${set.id}/versions`, f.version()),
@@ -623,7 +623,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "candidates.added",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         details: { count: 1, firstNumber: 1, lastNumber: 1 },
       },
@@ -631,7 +631,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/candidate-sets/:id/candidates",
-    name: "Kandidaten anlegen",
+    name: "create candidates",
     auth: ALL,
     setup: (f) => f.set(),
     run: (f, send, set) =>
@@ -642,7 +642,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "candidates.added",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         details: { count: 3, firstNumber: 1, lastNumber: 3 },
       },
@@ -650,7 +650,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PUT /api/v1/upload-intents/:id",
-    name: "Version über eine vorsignierte URL",
+    name: "version via a presigned URL",
     auth: ALL,
     setup: async (f, send) => issueUpload(send, { kind: "version", assetId: (await f.asset()).id }),
     run: (f, _send, intent, headers) => redeem(f, intent.url, headers),
@@ -658,14 +658,14 @@ const SCENARIOS: Scenario[] = [
       {
         action: "version.created",
         project_id: f.project.id,
-        target_ref: "space-boys/anker@1",
+        target_ref: "moonbase/anchor@1",
         target_id: reply.body.id,
         via: "presigned",
         details: {
           number: 1,
-          mainPath: "bild.png",
-          sha256: sha256("hochgeladen"),
-          size: "hochgeladen".length,
+          mainPath: "image.png",
+          sha256: sha256("uploaded"),
+          size: "uploaded".length,
           intentId: intent.id,
         },
       },
@@ -673,22 +673,22 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PUT /api/v1/upload-intents/:id",
-    name: "Neues Asset über eine vorsignierte URL",
+    name: "new asset via a presigned URL",
     auth: ALL,
-    setup: (f, send) => issueUpload(send, { kind: "asset", project: f.project.id, name: "Boje" }),
+    setup: (f, send) => issueUpload(send, { kind: "asset", project: f.project.id, name: "Buoy" }),
     run: (f, _send, intent, headers) => redeem(f, intent.url, headers),
     expect: (f, intent) => [
       {
         action: "asset.created",
         project_id: f.project.id,
-        target_ref: "space-boys/boje",
+        target_ref: "moonbase/buoy",
         via: "presigned",
-        details: { name: "Boje" },
+        details: { name: "Buoy" },
       },
       {
         action: "version.created",
         project_id: f.project.id,
-        target_ref: "space-boys/boje@1",
+        target_ref: "moonbase/buoy@1",
         via: "presigned",
         details: { number: 1, intentId: intent.id },
       },
@@ -696,7 +696,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PUT /api/v1/upload-intents/:id",
-    name: "Kandidat über eine vorsignierte URL",
+    name: "candidate via a presigned URL",
     auth: ALL,
     setup: async (f, send) => {
       const set = await f.set();
@@ -707,7 +707,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "candidates.added",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         via: "presigned",
         details: { count: 1, firstNumber: 1, lastNumber: 1 },
@@ -715,29 +715,29 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    // ADR 0018 (#182): Ein Blob ohne Version kommt nicht ins Log, wie bei `PUT /blobs`; erst die Version, die ihn als
-    // Rendition nennt, protokolliert ihre Datei.
+    // ADR 0018: a blob without a version does not go into the log, as with `PUT /blobs`; only the version that names
+    // it as a rendition logs its file.
     route: "PUT /api/v1/upload-intents/:id",
-    name: "Blob über eine vorsignierte URL",
+    name: "blob via a presigned URL",
     auth: ALL,
     setup: (_f, send) => issueUpload(send, { kind: "blob" }),
     run: (f, _send, intent, headers) => redeem(f, intent.url, headers),
     expect: () => [],
     silent: true,
   },
-  // Versionen, Status, Kandidaten-Sets und Kommentare (#205)
+  // Versions, status, candidate sets and comments
   {
     route: "PATCH /api/v1/assets/:id/versions/:n",
-    name: "Notiz und Metadaten ändern",
+    name: "change note and metadata",
     auth: ALL,
     setup: (f) => assetWithVersions(f),
     run: (_f, send, asset) =>
-      send("PATCH", `/assets/${asset.id}/versions/1`, { note: "neu", metadata: { farbe: "rot" } }),
+      send("PATCH", `/assets/${asset.id}/versions/1`, { note: "new", metadata: { color: "red" } }),
     expect: (f, _asset, reply) => [
       {
         action: "version.updated",
         project_id: f.project.id,
-        target_ref: "space-boys/anker@1",
+        target_ref: "moonbase/anchor@1",
         target_id: reply.body.id,
         details: { number: 1, fields: ["note", "metadata"] },
       },
@@ -745,7 +745,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/assets/:id/versions/:n/make-current",
-    name: "ältere Version aktuell machen",
+    name: "make an older version current",
     auth: ALL,
     setup: (f) => assetWithVersions(f, 2),
     run: (_f, send, asset) => send("POST", `/assets/${asset.id}/versions/1/make-current`),
@@ -753,23 +753,23 @@ const SCENARIOS: Scenario[] = [
       {
         action: "version.made_current",
         project_id: f.project.id,
-        target_ref: "space-boys/anker@1",
+        target_ref: "moonbase/anchor@1",
         details: { number: 1, previousNumber: 2 },
       },
     ],
   },
   {
     route: "POST /api/v1/assets/:id/versions/:n/status",
-    name: "Status setzen",
+    name: "set status",
     auth: ALL,
     setup: (f) => assetWithVersions(f),
     run: (_f, send, asset) =>
-      send("POST", `/assets/${asset.id}/versions/1/status`, { status: "review", reason: "bitte" }),
+      send("POST", `/assets/${asset.id}/versions/1/status`, { status: "review", reason: "please" }),
     expect: (f, _asset, reply) => [
       {
         action: "version.status_changed",
         project_id: f.project.id,
-        target_ref: "space-boys/anker@1",
+        target_ref: "moonbase/anchor@1",
         target_id: reply.body.id,
         details: {
           number: 1,
@@ -784,15 +784,15 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PATCH /api/v1/comments/:id",
-    name: "fremden Kommentar ändern",
+    name: "change someone else's comment",
     auth: NO_TOKEN,
     setup: async (f) => comment(f.clients.token, await assetWithVersions(f)),
-    run: (_f, send, c) => send("PATCH", `/comments/${c.id}`, { body: "geändert" }),
+    run: (_f, send, c) => send("PATCH", `/comments/${c.id}`, { body: "changed" }),
     expect: (f, c) => [
       {
         action: "comment.edited_by_other",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: c.id,
         details: { assetId: c.assetId, authorId: f.bot.id, authorHandle: "comfy-bot" },
       },
@@ -800,7 +800,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "DELETE /api/v1/comments/:id",
-    name: "eigenen Kommentar samt Antwort löschen",
+    name: "delete own comment with its reply",
     auth: ALL,
     setup: async (f, send) => {
       const root = await comment(send, await assetWithVersions(f));
@@ -812,7 +812,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "comment.deleted",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: root.id,
         details: {
           assetId: root.assetId,
@@ -826,7 +826,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/comments/:id/reopen",
-    name: "erledigten Kommentar wieder öffnen",
+    name: "reopen a resolved comment",
     auth: ALL,
     setup: async (f) => {
       const c = await comment(f.clients.admin, await assetWithVersions(f));
@@ -838,39 +838,39 @@ const SCENARIOS: Scenario[] = [
       {
         action: "comment.reopened",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: c.id,
-        details: { assetId: c.assetId, previousResolvedById: f.rainer.id },
+        details: { assetId: c.assetId, previousResolvedById: f.robin.id },
       },
     ],
   },
   {
     route: "POST /api/v1/projects/:project/candidate-sets",
-    name: "Set anlegen",
+    name: "create set",
     auth: ALL,
-    run: (f, send) => send("POST", `/projects/${f.project.id}/candidate-sets`, { name: "Lauf" }),
+    run: (f, send) => send("POST", `/projects/${f.project.id}/candidate-sets`, { name: "Run" }),
     expect: (f, _ctx, reply) => [
       {
         action: "candidate_set.created",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: reply.body.id,
-        details: { name: "Lauf" },
+        details: { name: "Run" },
       },
     ],
   },
   {
     route: "POST /api/v1/projects/:project/candidate-sets",
-    name: "Folge-Set mit derivedFrom",
+    name: "follow-up set with derivedFrom",
     auth: ALL,
     setup: (f) => setWithCandidates(f, 2),
     run: (f, send) =>
       send("POST", `/projects/${f.project.slug}/candidate-sets`, {
-        name: "Lauf 2",
+        name: "Run 2",
         provenance: {
           derivedFrom: [
-            { ref: "space-boys/lauf", number: 1 },
-            { ref: "space-boys/lauf", number: 2 },
+            { ref: "moonbase/run", number: 1 },
+            { ref: "moonbase/run", number: 2 },
           ],
         },
       }),
@@ -878,47 +878,47 @@ const SCENARIOS: Scenario[] = [
       {
         action: "candidate_set.created",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf-2",
+        target_ref: "moonbase/run-2",
         target_id: reply.body.id,
-        details: { name: "Lauf 2", derivedFrom: 2 },
+        details: { name: "Run 2", derivedFrom: 2 },
       },
     ],
   },
   {
     route: "POST /api/v1/candidate-sets/:id/promote",
-    name: "als neues Asset behalten",
+    name: "keep as a new asset",
     auth: ALL,
     setup: (f) => setWithCandidates(f, 1),
     run: (_f, send, { set, candidates }) =>
       send("POST", `/candidate-sets/${set.id}/promote`, {
         ids: [candidates[0].id],
-        target: { kind: "new-asset", name: "Boje" },
+        target: { kind: "new-asset", name: "Buoy" },
       }),
     expect: (f, { set }, reply) => [
       {
         action: "asset.created",
         project_id: f.project.id,
-        target_ref: "space-boys/boje",
+        target_ref: "moonbase/buoy",
         target_id: reply.body.asset.id,
-        details: { name: "Boje" },
+        details: { name: "Buoy" },
       },
       {
         action: "candidates.promoted",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         details: {
           numbers: [1],
-          target: { assetId: reply.body.asset.id, ref: "space-boys/boje", isNew: true },
+          target: { assetId: reply.body.asset.id, ref: "moonbase/buoy", isNew: true },
           versionNumbers: [1],
         },
       },
     ],
   },
   {
-    // Nur Agenten setzen einen Favoriten: Der Lauf geht immer über das Token des Agenten (auch „fail closed“).
+    // Only agents set a favorite: the run always goes through the agent's token (also "fail closed").
     route: "PUT /api/v1/candidate-sets/:id/favorite",
-    name: "Favorit ohne Ziel: das Ziel entsteht",
+    name: "favorite without a target: the target is created",
     auth: ["token"],
     setup: (f) => setWithCandidates(f, 2),
     run: (f, _send, { set }, headers) =>
@@ -927,18 +927,18 @@ const SCENARIOS: Scenario[] = [
       {
         action: "asset.created",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf-2",
+        target_ref: "moonbase/run-2",
         target_id: reply.body.target.id,
-        details: { name: "Lauf" },
+        details: { name: "Run" },
       },
       {
         action: "set.favorite_set",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         details: {
           number: 2,
-          target: { assetId: reply.body.target.id, ref: "space-boys/lauf-2", isNew: true },
+          target: { assetId: reply.body.target.id, ref: "moonbase/run-2", isNew: true },
           versionNumber: 1,
           created: true,
           previous: null,
@@ -947,15 +947,15 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    // Nur Agenten melden gebaute Versionen (ADR 0021): wie beim Favoriten immer über das Token des Agenten.
+    // Only agents report built versions (ADR 0021): as with the favorite, always via the agent's token.
     route: "PUT /api/v1/candidate-sets/:id/built",
-    name: "gebaute Version eines Rohmaterial-Sets melden",
+    name: "report a built version of a raw set",
     auth: ["token"],
     setup: async (f) => {
       const anchor = await assetWithVersions(f);
       const set = ok(
         await f.clients.admin("POST", `/projects/${f.project.id}/candidate-sets`, {
-          name: "Lauf",
+          name: "Run",
           raw: true,
           target: anchor.id,
         }),
@@ -973,62 +973,62 @@ const SCENARIOS: Scenario[] = [
       {
         action: "set.built",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         details: {
           number: 1,
-          target: { assetId: anchor.id, ref: "space-boys/anker" },
+          target: { assetId: anchor.id, ref: "moonbase/anchor" },
           versionNumber: 1,
         },
       },
     ],
   },
   {
-    // „Im Spiel“ (ADR 0023): `kiste sync` meldet die Liste; ein Protokoll nur, wenn sie sich ändert.
+    // "In game" (ADR 0023): `kiste sync` reports the list; a log row only if it changes.
     route: "PUT /api/v1/projects/:project/usage",
-    name: "melden, was das Spiel benutzt",
+    name: "report what the game uses",
     auth: ALL,
     setup: (f) => assetWithVersions(f),
     run: (f, send) =>
       send("PUT", `/projects/${f.project.slug}/usage`, {
-        entries: [{ asset: "anker", version: 1, path: "anker.png" }],
+        entries: [{ asset: "anchor", version: 1, path: "anchor.png" }],
       }),
     expect: (f) => [
       {
         action: "usage.synced",
         project_id: f.project.id,
-        target_ref: "space-boys",
+        target_ref: "moonbase",
         details: { consumer: "default", added: 1, removed: 0, changed: 0 },
       },
     ],
   },
   {
-    // Abmelden (ADR 0026): schließt die offenen Zeilen eines Verbrauchers.
+    // Unregistering (ADR 0026): closes the open rows of a consumer.
     route: "DELETE /api/v1/projects/:project/consumers/:consumer",
-    name: "einen Verbraucher abmelden",
+    name: "unregister a consumer",
     auth: ["admin", "session"],
     setup: async (f) => {
       await assetWithVersions(f);
       ok(
         await f.clients.admin("PUT", `/projects/${f.project.slug}/usage`, {
-          consumer: "kritzel",
-          entries: [{ asset: "anker", version: 1, path: "anker.png" }],
+          consumer: "doodle",
+          entries: [{ asset: "anchor", version: 1, path: "anchor.png" }],
         }),
       );
     },
-    run: (f, send) => send("DELETE", `/projects/${f.project.slug}/consumers/kritzel`),
+    run: (f, send) => send("DELETE", `/projects/${f.project.slug}/consumers/doodle`),
     expect: (f) => [
       {
         action: "usage.consumer_removed",
         project_id: f.project.id,
-        target_ref: "space-boys",
-        details: { consumer: "kritzel", closed: 1 },
+        target_ref: "moonbase",
+        details: { consumer: "doodle", closed: 1 },
       },
     ],
   },
   {
     route: "PUT /api/v1/candidate-sets/:id/decision",
-    name: "einen Kandidaten nehmen",
+    name: "take a candidate",
     auth: NO_TOKEN,
     setup: async (f) => {
       const { set } = await setWithCandidates(f, 2);
@@ -1045,20 +1045,20 @@ const SCENARIOS: Scenario[] = [
       {
         action: "version.status_changed",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf-2@2",
+        target_ref: "moonbase/run-2@2",
         details: { number: 2, from: "draft", to: "approved" },
       },
       {
         action: "set.decided",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         details: {
           kind: "picked",
           number: 2,
           reasons: [],
           makeCurrent: true,
-          target: { assetId: reply.body.target.id, ref: "space-boys/lauf-2", isNew: false },
+          target: { assetId: reply.body.target.id, ref: "moonbase/run-2", isNew: false },
           versionNumber: 2,
         },
       },
@@ -1066,7 +1066,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PUT /api/v1/candidate-sets/:id/decision",
-    name: "Keiner passt: die Wahl wird verworfen",
+    name: "None fits: the pick is rejected",
     auth: NO_TOKEN,
     setup: async (f) => {
       const { set } = await setWithCandidates(f, 2);
@@ -1077,19 +1077,19 @@ const SCENARIOS: Scenario[] = [
       send("PUT", `/candidate-sets/${set.id}/decision`, {
         kind: "none",
         reasons: ["style"],
-        note: "zu dunkel",
+        note: "too dark",
       }),
     expect: (f, set) => [
       {
         action: "version.status_changed",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf-2@1",
+        target_ref: "moonbase/run-2@1",
         details: { number: 1, from: "draft", to: "rejected" },
       },
       {
         action: "set.decided",
         project_id: f.project.id,
-        target_ref: "space-boys/lauf",
+        target_ref: "moonbase/run",
         target_id: set.id,
         details: { kind: "none", number: 1, reasons: ["style"] },
       },
@@ -1097,7 +1097,7 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-/** Führt ein Szenario mit `auth` in einer frischen App aus; liefert die neuen Zeilen und den Erwartungswert. */
+/** Runs a scenario with `auth` in a fresh app; returns the new rows and the expected value. */
 async function play(scenario: Scenario, auth: Auth, headers: Record<string, string> = {}) {
   const f = await fixture();
   const send: Send = (method, path, body, extra = {}) =>
@@ -1109,10 +1109,10 @@ async function play(scenario: Scenario, auth: Auth, headers: Record<string, stri
   return { f, rows: f.rows().slice(before), expected: scenario.expect(f, ctx, reply) };
 }
 
-describe("Szenarien je Route", () => {
+describe("scenarios per route", () => {
   for (const scenario of SCENARIOS) {
     for (const auth of scenario.auth) {
-      test(`${scenario.route} (${scenario.name}) mit ${auth}`, async () => {
+      test(`${scenario.route} (${scenario.name}) with ${auth}`, async () => {
         const { f, rows, expected } = await play(scenario, auth, { "X-Request-Id": "req-181" });
         expect(rows.map((r) => r.action)).toEqual(expected.map((e) => e.action));
         rows.forEach((row, i) => {
@@ -1134,7 +1134,7 @@ describe("Szenarien je Route", () => {
     }
   }
 
-  test("jede Route mit Inhaltsaktionen hat ein Szenario, und jedes Szenario eine Route mit Aktionen", () => {
+  test("every route with content actions has a scenario, and every scenario a route with actions", () => {
     const covered = new Set(SCENARIOS.map((s) => s.route));
     const actionsOf = (entry: RouteAudit): readonly AuditAction[] =>
       Array.isArray(entry) ? entry : [];
@@ -1148,9 +1148,9 @@ describe("Szenarien je Route", () => {
     }
   });
 
-  // Ein Test über alle Szenarien, jedes mit frischer App: unter Last reichen die 5 s des Standards nicht.
-  test("die Aktionen der Szenarien stehen im Eintrag ihrer Route", async () => {
-    // Je Szenario ein Lauf mit der ersten Anmeldung (meist das Admin-Token) genügt: Die Aktionen hängen nicht von ihr ab.
+  // One test over all scenarios, each with a fresh app: under load the default 5 s are not enough.
+  test("the actions of the scenarios are in the entry of their route", async () => {
+    // One run per scenario with the first kind of authentication (usually the admin token) suffices: the actions do not depend on it.
     for (const scenario of SCENARIOS) {
       const { rows } = await play(scenario, scenario.auth[0] ?? "admin");
       const entry = ROUTE_AUDIT.get(scenario.route) as readonly AuditAction[];
@@ -1159,8 +1159,8 @@ describe("Szenarien je Route", () => {
   }, 60_000);
 });
 
-describe("genau eine Zeile je Vorgang", () => {
-  test("100 Kandidaten in einem Request ergeben eine Zeile `candidates.added`", async () => {
+describe("exactly one row per operation", () => {
+  test("100 candidates in one request give one row `candidates.added`", async () => {
     const f = await fixture();
     const set = await f.set();
     const before = f.count();
@@ -1174,30 +1174,30 @@ describe("genau eine Zeile je Vorgang", () => {
     ]);
   });
 
-  test("Verschieben ergibt beide Zeilen im selben Request", async () => {
+  test("moving gives both rows in the same request", async () => {
     const f = await fixture();
     const asset = await f.asset();
     const before = f.count();
     await f.clients.admin(
       "POST",
       `/assets/${asset.id}/move`,
-      { project: "ziel" },
+      { project: "target" },
       {
-        "X-Request-Id": "umzug",
+        "X-Request-Id": "move",
       },
     );
     const rows = f.rows().slice(before);
     expect(rows.map((r) => [r.project_id, r.request_id])).toEqual([
-      [f.project.id, "umzug"],
-      [f.target.id, "umzug"],
+      [f.project.id, "move"],
+      [f.target.id, "move"],
     ]);
   });
 });
 
-describe("No-ops schreiben nichts", () => {
-  test("Archivieren eines Archivierten, unveränderter PATCH, gleiche Tags, eigenes Projekt", async () => {
+describe("no-ops write nothing", () => {
+  test("archiving an archived one, unchanged PATCH, same tags, own project", async () => {
     const f = await fixture();
-    const asset = await f.asset("Anker", { tags: ["a", "b"], description: "d" });
+    const asset = await f.asset("Anchor", { tags: ["a", "b"], description: "d" });
     await f.api("POST", `/projects/${f.project.id}/archive`);
     await f.api("POST", `/assets/${asset.id}/archive`);
     const before = f.count();
@@ -1207,17 +1207,17 @@ describe("No-ops schreiben nichts", () => {
         await send("POST", `/projects/${f.project.id}/archive`),
         await send("POST", `/assets/${asset.id}/archive`),
         await send("PATCH", `/projects/${f.project.id}`, {
-          name: "Space Boys",
-          slug: "space-boys",
+          name: "Moonbase",
+          slug: "moonbase",
           description: "",
         }),
         await send("PATCH", `/assets/${asset.id}`, {
-          name: "Anker",
-          slug: "anker",
+          name: "Anchor",
+          slug: "anchor",
           description: "d",
         }),
         await send("PUT", `/assets/${asset.id}/tags`, { tags: ["B", "a"] }),
-        await send("POST", `/assets/${asset.id}/move`, { project: "space-boys" }),
+        await send("POST", `/assets/${asset.id}/move`, { project: "moonbase" }),
       ];
       for (const reply of replies) expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     }
@@ -1225,8 +1225,8 @@ describe("No-ops schreiben nichts", () => {
   });
 });
 
-describe("Idempotenz", () => {
-  /** Je Route: ein scheiternder erster Aufruf, ein gelingender mit demselben Schlüssel und die Zahl seiner Zeilen. */
+describe("idempotency", () => {
+  /** Per route: a failing first call, a succeeding one with the same key and the number of its rows. */
   const cases: {
     route: string;
     fail: (f: Fixture, ctx: Body) => [string, string, unknown, number];
@@ -1236,14 +1236,14 @@ describe("Idempotenz", () => {
   }[] = [
     {
       route: "POST /projects",
-      fail: () => ["POST", "/projects", { name: "X", slug: "space-boys" }, 409],
+      fail: () => ["POST", "/projects", { name: "X", slug: "moonbase" }, 409],
       ok: () => ["POST", "/projects", { name: "X", slug: "x" }],
       rows: 1,
     },
     {
       route: "POST /assets",
-      setup: (f) => f.asset("Anker"),
-      fail: (f) => ["POST", "/assets", { project: f.project.id, name: "X", slug: "anker" }, 409],
+      setup: (f) => f.asset("Anchor"),
+      fail: (f) => ["POST", "/assets", { project: f.project.id, name: "X", slug: "anchor" }, 409],
       ok: (f) => ["POST", "/assets", { project: f.project.id, name: "X", slug: "x" }],
       rows: 1,
     },
@@ -1276,13 +1276,13 @@ describe("Idempotenz", () => {
       rows: 1,
     },
     {
-      // Ausstellen schreibt nichts, weder beim ersten Mal noch bei der Wiederholung.
+      // Issuing writes nothing, neither the first time nor on repetition.
       route: "POST /upload-intents",
       setup: (f) => f.asset(),
       fail: () => [
         "POST",
         "/upload-intents",
-        { target: { kind: "version", assetId: "gibt-es-nicht" }, path: "a.png" },
+        { target: { kind: "version", assetId: "does-not-exist" }, path: "a.png" },
         404,
       ],
       ok: (_f, asset) => [
@@ -1298,34 +1298,34 @@ describe("Idempotenz", () => {
       fail: (f) => [
         "POST",
         `/projects/${f.project.id}/candidate-sets`,
-        { name: "X", slug: "lauf" },
+        { name: "X", slug: "run" },
         409,
       ],
       ok: (f) => ["POST", `/projects/${f.project.id}/candidate-sets`, { name: "X", slug: "x" }],
       rows: 1,
     },
     {
-      // Behalten legt ein Asset an: `asset.created` und `candidates.promoted`. Der Fehlschlag nennt einen unbekannten
-      // Kandidaten (422), mit demselben Schlüssel.
+      // Keeping creates an asset: `asset.created` and `candidates.promoted`. The failure names an unknown candidate
+      // (422), with the same key.
       route: "POST /candidate-sets/{id}/promote",
       setup: (f) => setWithCandidates(f, 1),
       fail: (_f, { set }) => [
         "POST",
         `/candidate-sets/${set.id}/promote`,
-        { ids: ["gibt-es-nicht"], target: { kind: "new-asset", name: "Boje" } },
+        { ids: ["does-not-exist"], target: { kind: "new-asset", name: "Buoy" } },
         422,
       ],
       ok: (_f, { set, candidates }) => [
         "POST",
         `/candidate-sets/${set.id}/promote`,
-        { ids: [candidates[0].id], target: { kind: "new-asset", name: "Boje" } },
+        { ids: [candidates[0].id], target: { kind: "new-asset", name: "Buoy" } },
       ],
       rows: 2,
     },
   ];
 
   for (const c of cases) {
-    test(`${c.route}: Wiederholung schreibt nichts, ein Fehlschlag gibt den Schlüssel frei`, async () => {
+    test(`${c.route}: repetition writes nothing, a failure frees the key`, async () => {
       const f = await fixture();
       const ctx = await c.setup?.(f);
       const key = { "Idempotency-Key": "0f8c4c4e-2f0b-4b52-9a59-5f6d2d1b7e10" };
@@ -1348,7 +1348,7 @@ describe("Idempotenz", () => {
 });
 
 describe("fail closed", () => {
-  /** Inhalt aller Tabellen außer denen, die ein Request ohnehin ändert (Session, letzte Nutzung, Schlüssel, Jobs). */
+  /** Content of all tables except those a request changes anyway (session, last use, keys, jobs). */
   function snapshot(f: Fixture) {
     const tables = (
       f.db.$client
@@ -1374,7 +1374,7 @@ describe("fail closed", () => {
   }
 
   for (const scenario of SCENARIOS.filter((s) => !s.silent)) {
-    test(`${scenario.route} (${scenario.name}): ohne Tabelle 500 und keine Änderung`, async () => {
+    test(`${scenario.route} (${scenario.name}): without the table 500 and no change`, async () => {
       const f = await fixture();
       const send = f.clients[scenario.auth[0] ?? "admin"];
       const ctx = await scenario.setup?.(f, send);
@@ -1387,43 +1387,43 @@ describe("fail closed", () => {
   }
 });
 
-describe("Fehlerfälle schreiben nichts", () => {
-  test("404, 403 (Rolle, Scope), 400/422 (Validierung) und eine Version ohne Hauptdatei", async () => {
+describe("error cases write nothing", () => {
+  test("404, 403 (role, scope), 400/422 (validation) and a version without a main file", async () => {
     const f = await fixture();
     const asset = await f.asset();
-    const viewer = f.user("vera", { projects: { "space-boys": "viewer" } });
-    const stranger = f.user("fremd", { projects: { ziel: "project_admin" } });
+    const viewer = f.user("vera", { projects: { moonbase: "viewer" } });
+    const stranger = f.user("stranger", { projects: { target: "project_admin" } });
     const reader = f.token(f.bot.id, { scopes: ["read"] });
     const unknownBlob = { files: [{ path: "a.png", sha256: "0".repeat(64), role: "main" }] };
     const before = f.count();
     const checks: [string, () => Promise<{ status: number }>, number][] = [
-      ["unbekanntes Asset", () => f.api("PATCH", "/assets/gibt-es-nicht", { name: "X" }), 404],
-      ["unbekanntes Asset", () => f.api("POST", "/assets/gibt-es-nicht/archive"), 404],
-      ["unbekanntes Asset", () => f.api("PUT", "/assets/gibt-es-nicht/tags", { tags: ["a"] }), 404],
-      ["unbekanntes Projekt", () => f.api("POST", "/assets", { project: "nein", name: "X" }), 404],
+      ["unknown asset", () => f.api("PATCH", "/assets/does-not-exist", { name: "X" }), 404],
+      ["unknown asset", () => f.api("POST", "/assets/does-not-exist/archive"), 404],
+      ["unknown asset", () => f.api("PUT", "/assets/does-not-exist/tags", { tags: ["a"] }), 404],
+      ["unknown project", () => f.api("POST", "/assets", { project: "nope", name: "X" }), 404],
       ["fremdes Asset", () => stranger.request("PATCH", `/assets/${asset.id}`, { name: "X" }), 404],
       [
         "fremdes Asset",
-        () => stranger.request("POST", `/assets/${asset.id}/move`, { project: "ziel" }),
+        () => stranger.request("POST", `/assets/${asset.id}/move`, { project: "target" }),
         404,
       ],
-      ["Rolle", () => viewer.request("PATCH", `/assets/${asset.id}`, { name: "X" }), 403],
-      ["Rolle", () => viewer.request("POST", `/projects/${f.project.id}/archive`), 403],
-      ["Rolle", () => viewer.request("POST", "/projects", { name: "X" }), 403],
-      ["Slug vergeben (Agent)", () => f.clients.token("POST", "/projects", { name: "Ziel" }), 409],
+      ["role", () => viewer.request("PATCH", `/assets/${asset.id}`, { name: "X" }), 403],
+      ["role", () => viewer.request("POST", `/projects/${f.project.id}/archive`), 403],
+      ["role", () => viewer.request("POST", "/projects", { name: "X" }), 403],
+      ["slug taken (agent)", () => f.clients.token("POST", "/projects", { name: "Target" }), 409],
       ["Scope", () => reader.request("POST", "/projects", { name: "X" }), 403],
       ["Scope", () => reader.request("POST", `/assets/${asset.id}/versions`, f.version()), 403],
       ["Scope", () => reader.request("PUT", `/assets/${asset.id}/tags`, { tags: ["a"] }), 403],
-      ["Schema", () => f.api("PATCH", `/projects/${f.project.id}`, { slug: "Kein Slug" }), 400],
+      ["schema", () => f.api("PATCH", `/projects/${f.project.id}`, { slug: "Not a slug" }), 400],
       ["Schema", () => f.api("POST", "/projects", { name: "" }), 400],
       ["Blob", () => f.api("POST", `/assets/${asset.id}/versions`, unknownBlob), 422],
       [
         "Blob",
-        () => f.api("POST", "/assets", { project: "space-boys", name: "X", version: unknownBlob }),
+        () => f.api("POST", "/assets", { project: "moonbase", name: "X", version: unknownBlob }),
         422,
       ],
       [
-        "ohne Hauptdatei",
+        "without a main file",
         () =>
           f.api("POST", `/assets/${asset.id}/versions`, {
             files: [{ path: "a.bin", sha256: f.extra, role: "extra" }],
@@ -1437,14 +1437,20 @@ describe("Fehlerfälle schreiben nichts", () => {
   });
 });
 
-describe("keine Texte im Protokoll", () => {
-  test("Beschreibungen, Notiz, Metadaten und Prompt kommen in keiner Spalte vor", async () => {
+describe("no texts in the audit log", () => {
+  test("descriptions, note, metadata and prompt appear in no column", async () => {
     const f = await fixture();
-    const markers = ["MARKE-PROJEKT", "MARKE-ASSET", "MARKE-NOTIZ", "MARKE-META", "MARKE-PROMPT"];
-    const project = await f.api("POST", "/projects", { name: "Neu", description: markers[0] });
+    const markers = [
+      "MARKER-PROJECT",
+      "MARKER-ASSET",
+      "MARKER-NOTE",
+      "MARKER-META",
+      "MARKER-PROMPT",
+    ];
+    const project = await f.api("POST", "/projects", { name: "New", description: markers[0] });
     const asset = await f.api("POST", "/assets", {
       project: project.body.id,
-      name: "Anker",
+      name: "Anchor",
       description: markers[1],
       version: {
         ...f.version(),
@@ -1468,20 +1474,20 @@ describe("keine Texte im Protokoll", () => {
   });
 });
 
-describe("vorsignierte URLs", () => {
-  test("Einlösen mit Token: Aussteller mit Präfix, `via = presigned`, `intentId`; Ausstellen schreibt nichts", async () => {
+describe("presigned URLs", () => {
+  test("redeeming with a token: issuer with prefix, `via = presigned`, `intentId`; issuing writes nothing", async () => {
     const f = await fixture();
     const asset = await f.asset();
     const before = f.count();
     const intent = await f.clients.token("POST", "/upload-intents", {
       target: { kind: "version", assetId: asset.id },
-      path: "bild.png",
+      path: "image.png",
     });
     expect(intent.status).toBe(201);
     expect(f.count()).toBe(before);
     const res = await f.app.request(f.local(intent.body.url), {
       method: "PUT",
-      body: "daten",
+      body: "data",
       headers: { "X-Request-Id": "curl-1" },
     });
     expect(res.status).toBe(201);
@@ -1498,19 +1504,19 @@ describe("vorsignierte URLs", () => {
     ]);
   });
 
-  test("gescheitertes Einlösen schreibt nichts: abgelaufen, benutzt, falsche Signatur, Aussteller ohne Recht", async () => {
+  test("failed redemption writes nothing: expired, used, wrong signature, issuer without permission", async () => {
     const f = await fixture();
     const asset = await f.asset();
-    const editor = f.user("eddi", { projects: { "space-boys": "editor" } });
+    const editor = f.user("eddi", { projects: { moonbase: "editor" } });
     const issue = async (client: (m: string, p: string, b?: unknown) => Promise<Body>) => {
       const res = await client("POST", "/upload-intents", {
         target: { kind: "version", assetId: asset.id },
-        path: "bild.png",
+        path: "image.png",
       });
       expect(res.status).toBe(201);
       return res.body as { id: string; url: string };
     };
-    const put = (url: string) => f.app.request(f.local(url), { method: "PUT", body: "daten" });
+    const put = (url: string) => f.app.request(f.local(url), { method: "PUT", body: "data" });
 
     const used = await issue(f.api);
     expect((await put(used.url)).status).toBe(201);
@@ -1537,7 +1543,7 @@ describe("vorsignierte URLs", () => {
 });
 
 describe("Request-ID", () => {
-  test("über MCP: Request-ID des MCP-Aufrufs und Präfix des Agenten-Tokens", async () => {
+  test("via MCP: request ID of the MCP call and prefix of the agent token", async () => {
     const f = await fixture();
     const client = new Client({ name: "kiste-test", version: "1" });
     await client.connect(
@@ -1552,7 +1558,7 @@ describe("Request-ID", () => {
       const before = f.count();
       const result = await client.callTool({
         name: "create_asset",
-        arguments: { project: "space-boys", name: "Boje" },
+        arguments: { project: "moonbase", name: "Buoy" },
       });
       expect(result.isError).toBeFalsy();
       expect(f.rows().slice(before)).toEqual([
@@ -1562,7 +1568,7 @@ describe("Request-ID", () => {
           actor_handle: "comfy-bot",
           token_prefix: f.prefix,
           request_id: "mcp-181",
-          target_ref: "space-boys/boje",
+          target_ref: "moonbase/buoy",
         }),
       ]);
     } finally {
@@ -1571,13 +1577,13 @@ describe("Request-ID", () => {
   });
 });
 
-// ---------------------------------------------------------------- Versionen, Status, Sets und Kommentare (#205)
+// ---------------------------------------------------------------- Versions, status, sets and comments
 
-describe("No-ops schreiben nichts (Versionen, Status, Sets, Kommentare)", () => {
-  test("unveränderte Version, aktuelle Version, gleicher Status, gleicher Text, offener Kommentar", async () => {
+describe("no-ops write nothing (versions, status, sets, comments)", () => {
+  test("unchanged version, current version, same status, same text, open comment", async () => {
     const f = await fixture();
-    const asset = await f.asset("Anker", {
-      version: { ...f.version(), note: "n", metadata: { farbe: "rot" } },
+    const asset = await f.asset("Anchor", {
+      version: { ...f.version(), note: "n", metadata: { color: "red" } },
     });
     const own = await comment(f.clients.session, asset);
     const foreign = await comment(f.clients.token, asset);
@@ -1585,12 +1591,12 @@ describe("No-ops schreiben nichts (Versionen, Status, Sets, Kommentare)", () => 
     const replies = [
       await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {
         note: "n",
-        metadata: { farbe: "rot" },
+        metadata: { color: "red" },
       }),
       await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {}),
-      // Nur `auto` geändert: Das zählt nicht als Änderung der Nutzer-Metadaten.
+      // Only `auto` changed: that does not count as a change of the user metadata.
       await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {
-        metadata: { farbe: "rot", auto: { width: 1 } },
+        metadata: { color: "red", auto: { width: 1 } },
       }),
       await f.clients.session("POST", `/assets/${asset.id}/versions/1/make-current`),
       await f.clients.session("POST", `/assets/${asset.id}/versions/1/status`, {
@@ -1599,17 +1605,17 @@ describe("No-ops schreiben nichts (Versionen, Status, Sets, Kommentare)", () => 
       await f.clients.session("PATCH", `/comments/${foreign.id}`, { body: foreign.body }),
       await f.clients.admin("PATCH", `/comments/${foreign.id}`, { body: foreign.body }),
       await f.clients.session("POST", `/comments/${own.id}/reopen`),
-      // Eigener Kommentar, geänderter Text: kein fremdes Ändern.
-      await f.clients.session("PATCH", `/comments/${own.id}`, { body: "selbst geändert" }),
-      await f.clients.token("PATCH", `/comments/${foreign.id}`, { body: "auch selbst" }),
+      // Own comment, changed text: no changing of someone else's.
+      await f.clients.session("PATCH", `/comments/${own.id}`, { body: "changed by oneself" }),
+      await f.clients.token("PATCH", `/comments/${foreign.id}`, { body: "also by oneself" }),
     ];
     for (const reply of replies) expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     expect(f.rows().slice(before)).toEqual([]);
   });
 });
 
-describe("genau eine Zeile je Vorgang (Sets)", () => {
-  test("ein Set anlegen ergibt nur `candidate_set.created`, kein `asset.created`", async () => {
+describe("exactly one row per operation (sets)", () => {
+  test("creating a set gives only `candidate_set.created`, no `asset.created`", async () => {
     const f = await fixture();
     const before = f.count();
     ok(await f.clients.session("POST", `/projects/${f.project.id}/candidate-sets`, { name: "L" }));
@@ -1622,15 +1628,15 @@ describe("genau eine Zeile je Vorgang (Sets)", () => {
   });
 });
 
-describe("Kommentare löschen", () => {
-  test("der Moderator steht in der Zeile, nicht der Autor; die Zeile bleibt, wenn der Kommentar weg ist", async () => {
+describe("deleting comments", () => {
+  test("the moderator is in the row, not the author; the row stays when the comment is gone", async () => {
     const f = await fixture();
     const asset = await assetWithVersions(f);
-    const pia = f.user("pia", { projects: { "space-boys": "project_admin" } });
+    const pia = f.user("pia", { projects: { moonbase: "project_admin" } });
     const first = await comment(f.clients.token, asset);
     ok(
       await f.clients.admin("POST", `/assets/${asset.id}/comments`, {
-        body: "Antwort",
+        body: "Reply",
         parentId: first.id,
       }),
     );
@@ -1656,7 +1662,7 @@ describe("Kommentare löschen", () => {
       ],
       [
         "comment.deleted",
-        "rainer",
+        "robin",
         second.id,
         {
           assetId: asset.id,
@@ -1670,45 +1676,41 @@ describe("Kommentare löschen", () => {
   });
 });
 
-describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", () => {
-  test("404 unbekannt oder fremd, 403 Rolle, Scope oder Recht, 400/422 Validierung, 409", async () => {
+describe("error cases write nothing (versions, status, sets, comments)", () => {
+  test("404 unknown or someone else's, 403 role, scope or permission, 400/422 validation, 409", async () => {
     const f = await fixture();
     const asset = await assetWithVersions(f);
     const { set, candidates } = await setWithCandidates(f, 1);
     ok(
       await f.api("POST", `/candidate-sets/${set.id}/promote`, {
         ids: [candidates[0]?.id],
-        target: { kind: "new-asset", name: "Behalten" },
+        target: { kind: "new-asset", name: "Kept" },
       }),
     );
     const foreign = await comment(f.clients.token, asset);
-    const viewer = f.user("vera", { projects: { "space-boys": "viewer" } });
-    const editor = f.user("eddi", { projects: { "space-boys": "editor" } });
-    const stranger = f.user("fremd", { projects: { ziel: "project_admin" } });
+    const viewer = f.user("vera", { projects: { moonbase: "viewer" } });
+    const editor = f.user("eddi", { projects: { moonbase: "editor" } });
+    const stranger = f.user("stranger", { projects: { target: "project_admin" } });
     const reader = f.token(f.bot.id, { scopes: ["read"] });
     const before = f.count();
     const v1 = `/assets/${asset.id}/versions/1`;
     const checks: [string, () => Promise<{ status: number }>, number][] = [
       [
-        "unbekannte Version",
+        "unknown version",
         () => f.api("PATCH", `/assets/${asset.id}/versions/9`, { note: "x" }),
         404,
       ],
-      ["unbekanntes Asset", () => f.api("POST", "/assets/nein/versions/1/make-current"), 404],
-      ["unbekannter Kommentar", () => f.api("DELETE", "/comments/nein"), 404],
-      ["unbekannter Kommentar", () => f.api("POST", "/comments/nein/reopen"), 404],
+      ["unknown asset", () => f.api("POST", "/assets/nope/versions/1/make-current"), 404],
+      ["unknown comment", () => f.api("DELETE", "/comments/nope"), 404],
+      ["unknown comment", () => f.api("POST", "/comments/nope/reopen"), 404],
+      ["unknown set", () => f.api("PUT", "/candidate-sets/nope/decision", { kind: "none" }), 404],
+      // The routes of the old outcome no longer exist.
       [
-        "unbekanntes Set",
-        () => f.api("PUT", "/candidate-sets/nein/decision", { kind: "none" }),
-        404,
-      ],
-      // Die Routen des alten Ausgangs gibt es nicht mehr (#295).
-      [
-        "entfallene Route",
+        "dropped route",
         () => f.api("PUT", `/candidate-sets/${set.id}/outcome`, { outcome: "none" }),
         404,
       ],
-      ["entfallene Route", () => f.api("DELETE", `/candidate-sets/${set.id}/outcome`), 404],
+      ["dropped route", () => f.api("DELETE", `/candidate-sets/${set.id}/outcome`), 404],
       ["fremd", () => stranger.request("PATCH", v1, { note: "x" }), 404],
       ["fremd", () => stranger.request("POST", `${v1}/status`, { status: "review" }), 404],
       ["fremd", () => stranger.request("DELETE", `/comments/${foreign.id}`), 404],
@@ -1717,14 +1719,14 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
         () => stranger.request("PUT", `/candidate-sets/${set.id}/decision`, { kind: "none" }),
         404,
       ],
-      ["Rolle", () => viewer.request("PATCH", v1, { note: "x" }), 403],
-      ["Rolle", () => viewer.request("POST", `${v1}/make-current`), 403],
+      ["role", () => viewer.request("PATCH", v1, { note: "x" }), 403],
+      ["role", () => viewer.request("POST", `${v1}/make-current`), 403],
       [
-        "Rolle",
+        "role",
         () => viewer.request("POST", `/projects/${f.project.id}/candidate-sets`, { name: "X" }),
         403,
       ],
-      ["Rolle", () => viewer.request("DELETE", `/comments/${foreign.id}`), 403],
+      ["role", () => viewer.request("DELETE", `/comments/${foreign.id}`), 403],
       ["Scope", () => reader.request("POST", `${v1}/status`, { status: "review" }), 403],
       [
         "Scope",
@@ -1732,30 +1734,34 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
         403,
       ],
       [
-        "kein Moderator",
+        "not a moderator",
         () => editor.request("PATCH", `/comments/${foreign.id}`, { body: "x" }),
         403,
       ],
-      ["kein Moderator", () => editor.request("DELETE", `/comments/${foreign.id}`), 403],
+      ["not a moderator", () => editor.request("DELETE", `/comments/${foreign.id}`), 403],
       [
-        "Agent gibt frei",
+        "agent approves",
         () => f.clients.token("POST", `${v1}/status`, { status: "approved" }),
         403,
       ],
-      ["Schema", () => f.api("POST", `${v1}/status`, { status: "kaputt" }), 400],
+      ["Schema", () => f.api("POST", `${v1}/status`, { status: "broken" }), 400],
       ["Schema", () => f.api("PATCH", v1, { status: "approved" }), 400],
-      ["Set statt Asset", () => f.api("POST", `/assets/${set.id}/versions/1/make-current`), 422],
+      [
+        "set instead of asset",
+        () => f.api("POST", `/assets/${set.id}/versions/1/make-current`),
+        422,
+      ],
       [
         "Schema",
         () =>
           f.api("POST", `/candidate-sets/${set.id}/promote`, {
             ids: [candidates[0]?.id],
-            target: { kind: "new-asset", name: "X", slug: "Kein Slug" },
+            target: { kind: "new-asset", name: "X", slug: "Not a slug" },
           }),
         400,
       ],
       [
-        "Schema (kein Behalten in ein bestehendes Asset, #295)",
+        "schema (no keeping into an existing asset)",
         () =>
           f.api("POST", `/candidate-sets/${set.id}/promote`, {
             ids: [candidates[0]?.id],
@@ -1764,7 +1770,7 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
         400,
       ],
       [
-        "schon behalten",
+        "already kept",
         () =>
           f.api("POST", `/candidate-sets/${set.id}/promote`, {
             ids: [candidates[0]?.id],
@@ -1773,11 +1779,11 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
         409,
       ],
       [
-        "derivedFrom ungültig",
+        "derivedFrom invalid",
         () =>
           f.api("POST", `/projects/${f.project.id}/candidate-sets`, {
             name: "X",
-            provenance: { derivedFrom: [{ ref: "space-boys/lauf", number: 99 }] },
+            provenance: { derivedFrom: [{ ref: "moonbase/run", number: 99 }] },
           }),
         422,
       ],
@@ -1789,17 +1795,17 @@ describe("Fehlerfälle schreiben nichts (Versionen, Status, Sets, Kommentare)", 
   });
 });
 
-describe("keine Texte im Protokoll (Versionen, Status, Sets, Kommentare)", () => {
-  test("Kommentar, Notiz, Metadaten, Status-Begründung und Notiz einer Entscheidung kommen in keiner Spalte vor", async () => {
+describe("no texts in the audit log (versions, status, sets, comments)", () => {
+  test("comment, note, metadata, status reason and note of a decision appear in no column", async () => {
     const f = await fixture();
     const asset = await assetWithVersions(f);
     const { set } = await setWithCandidates(f, 1);
     const markers = [
-      "MARKE-KOMMENTAR",
-      "MARKE-NOTIZ",
-      "MARKE-META",
-      "MARKE-GRUND",
-      "MARKE-ENTSCHEIDUNG",
+      "MARKER-COMMENT",
+      "MARKER-NOTE",
+      "MARKER-META",
+      "MARKER-REASON",
+      "MARKER-DECISION",
     ];
     const before = f.count();
     const c = await comment(f.clients.token, asset, { body: markers[0] });
@@ -1844,7 +1850,7 @@ describe("keine Texte im Protokoll (Versionen, Status, Sets, Kommentare)", () =>
 });
 
 describe("Request-ID (Status)", () => {
-  test("über MCP (`set_status`): Request-ID des MCP-Aufrufs und Präfix des Agenten-Tokens", async () => {
+  test("via MCP (`set_status`): request ID of the MCP call and prefix of the agent token", async () => {
     const f = await fixture();
     await assetWithVersions(f);
     const client = new Client({ name: "kiste-test", version: "1" });
@@ -1860,7 +1866,7 @@ describe("Request-ID (Status)", () => {
       const before = f.count();
       const result = await client.callTool({
         name: "set_status",
-        arguments: { asset: "space-boys/anker", status: "review" },
+        arguments: { asset: "moonbase/anchor", status: "review" },
       });
       expect(result.isError).toBeFalsy();
       expect(f.rows().slice(before)).toEqual([
@@ -1870,7 +1876,7 @@ describe("Request-ID (Status)", () => {
           actor_handle: "comfy-bot",
           token_prefix: f.prefix,
           request_id: "mcp-205",
-          target_ref: "space-boys/anker@1",
+          target_ref: "moonbase/anchor@1",
         }),
       ]);
     } finally {

@@ -3,229 +3,225 @@ import { testApp } from "../testing.ts";
 
 async function setup() {
   const t = testApp();
-  await t.api("POST", "/projects", { name: "Space Boys" });
+  await t.api("POST", "/projects", { name: "Moonbase" });
   await t.api("POST", "/projects", { name: "Archiv" });
   return t;
 }
 
 describe("/assets", () => {
-  test("anlegen, lesen per ID und Referenz, ändern", async () => {
+  test("create, read by ID and reference, change", async () => {
     const { api } = await setup();
 
     const created = await api("POST", "/assets", {
-      project: "space-boys",
-      name: "Bergeschlepper Rumpf",
+      project: "moonbase",
+      name: "Salvage Tug Hull",
     });
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({
-      ref: "space-boys/bergeschlepper-rumpf",
+      ref: "moonbase/salvage-tug-hull",
       type: "other",
       typeAuto: true,
       status: null,
       currentVersion: null,
-      url: "http://localhost:3000/p/space-boys/a/bergeschlepper-rumpf",
+      url: "http://localhost:3000/p/moonbase/a/salvage-tug-hull",
     });
     const { id } = created.body;
 
-    expect((await api("GET", `/assets/${id}`)).body.name).toBe("Bergeschlepper Rumpf");
-    expect((await api("GET", "/assets/by-ref?ref=space-boys/bergeschlepper-rumpf")).body.id).toBe(
-      id,
-    );
-    expect((await api("GET", "/assets/by-ref?ref=space-boys/nix")).status).toBe(404);
+    expect((await api("GET", `/assets/${id}`)).body.name).toBe("Salvage Tug Hull");
+    expect((await api("GET", "/assets/by-ref?ref=moonbase/salvage-tug-hull")).body.id).toBe(id);
+    expect((await api("GET", "/assets/by-ref?ref=moonbase/nix")).status).toBe(404);
 
-    const updated = await api("PATCH", `/assets/${id}`, { name: "Rumpf", type: "model" });
+    const updated = await api("PATCH", `/assets/${id}`, { name: "Hull", type: "model" });
     expect(updated.body).toMatchObject({
-      name: "Rumpf",
-      slug: "bergeschlepper-rumpf",
+      name: "Hull",
+      slug: "salvage-tug-hull",
       type: "model",
       typeAuto: false,
     });
-    expect((await api("PATCH", `/assets/${id}`, { slug: "rumpf" })).body.ref).toBe(
-      "space-boys/rumpf",
-    );
+    expect((await api("PATCH", `/assets/${id}`, { slug: "hull" })).body.ref).toBe("moonbase/hull");
   });
 
-  test("archivieren, wiederherstellen und verschieben", async () => {
+  test("archive, restore and move", async () => {
     const { api } = await setup();
-    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
-    await api("POST", "/assets", { project: "archiv", name: "Anker" });
+    const { body: anchor } = await api("POST", "/assets", { project: "moonbase", name: "Anchor" });
+    await api("POST", "/assets", { project: "archiv", name: "Anchor" });
 
-    await api("POST", `/assets/${anker.id}/archive`);
-    expect((await api("GET", "/assets?project=space-boys")).body.items).toHaveLength(0);
-    expect(
-      (await api("GET", "/assets?project=space-boys&archive=archived")).body.items,
-    ).toHaveLength(1);
-    await api("POST", `/assets/${anker.id}/unarchive`);
+    await api("POST", `/assets/${anchor.id}/archive`);
+    expect((await api("GET", "/assets?project=moonbase")).body.items).toHaveLength(0);
+    expect((await api("GET", "/assets?project=moonbase&archive=archived")).body.items).toHaveLength(
+      1,
+    );
+    await api("POST", `/assets/${anchor.id}/unarchive`);
 
-    const moved = await api("POST", `/assets/${anker.id}/move`, { project: "archiv" });
-    expect(moved.body).toMatchObject({ projectSlug: "archiv", ref: "archiv/anker-2" });
-    expect((await api("POST", `/assets/${anker.id}/move`, { project: "nix" })).status).toBe(404);
+    const moved = await api("POST", `/assets/${anchor.id}/move`, { project: "archiv" });
+    expect(moved.body).toMatchObject({ projectSlug: "archiv", ref: "archiv/anchor-2" });
+    expect((await api("POST", `/assets/${anchor.id}/move`, { project: "nix" })).status).toBe(404);
   });
 
-  test("Liste: Filter und Cursor-Pagination", async () => {
+  test("list: filters and cursor pagination", async () => {
     const { api } = await setup();
     for (const [project, name, type] of [
-      ["space-boys", "Bild 1", "image"],
-      ["space-boys", "Bild 2", "image"],
-      ["space-boys", "Modell", "model"],
-      ["archiv", "Bild 3", "image"],
+      ["moonbase", "Image 1", "image"],
+      ["moonbase", "Image 2", "image"],
+      ["moonbase", "Modell", "model"],
+      ["archiv", "Image 3", "image"],
     ]) {
       await api("POST", "/assets", { project, name, type });
     }
 
     const images = await api("GET", "/assets?type=image");
     expect(images.body.items.map((a: { name: string }) => a.name)).toEqual([
-      "Bild 3",
-      "Bild 2",
-      "Bild 1",
+      "Image 3",
+      "Image 2",
+      "Image 1",
     ]);
-    const sb = await api("GET", "/assets?project=space-boys&type=image");
+    const sb = await api("GET", "/assets?project=moonbase&type=image");
     expect(sb.body.items).toHaveLength(2);
     expect((await api("GET", "/assets?status=approved")).body.items).toEqual([]);
 
     const page1 = await api("GET", "/assets?limit=3");
     expect(page1.body.items).toHaveLength(3);
-    await api("POST", "/assets", { project: "archiv", name: "Neu" });
+    await api("POST", "/assets", { project: "archiv", name: "New" });
     const page2 = await api("GET", `/assets?limit=3&cursor=${page1.body.nextCursor}`);
-    expect(page2.body.items.map((a: { name: string }) => a.name)).toEqual(["Bild 1"]);
+    expect(page2.body.items.map((a: { name: string }) => a.name)).toEqual(["Image 1"]);
     expect(page2.body.nextCursor).toBeUndefined();
 
     expect((await api("GET", "/assets?limit=0")).status).toBe(400);
     expect((await api("GET", "/assets?project=nix")).status).toBe(404);
   });
 
-  test("Fehler beim Anlegen: unbekanntes Projekt 404, Slug vergeben 409", async () => {
+  test("errors on creation: unknown project 404, slug taken 409", async () => {
     const { api } = await setup();
     expect((await api("POST", "/assets", { project: "nix", name: "A" })).status).toBe(404);
-    await api("POST", "/assets", { project: "space-boys", name: "A", slug: "a" });
+    await api("POST", "/assets", { project: "moonbase", name: "A", slug: "a" });
     expect(
-      (await api("POST", "/assets", { project: "space-boys", name: "B", slug: "a" })).status,
+      (await api("POST", "/assets", { project: "moonbase", name: "B", slug: "a" })).status,
     ).toBe(409);
   });
 
-  test("strikt (AssetCreate): ein unbekanntes Feld ergibt 400 und legt nichts an, auch beim Ändern", async () => {
+  test("strict (AssetCreate): an unknown field gives 400 and creates nothing, also when changing", async () => {
     const { api } = await setup();
     const created = await api("POST", "/assets", {
-      project: "space-boys",
-      name: "Anker",
-      colour: "rost",
+      project: "moonbase",
+      name: "Anchor",
+      colour: "rust",
     });
     expect(created.status).toBe(400);
     expect(created.body.error.code).toBe("validation_failed");
-    expect((await api("GET", "/assets?project=space-boys")).body.items).toEqual([]);
-    const { body: asset } = await api("POST", "/assets", { project: "space-boys", name: "A" });
+    expect((await api("GET", "/assets?project=moonbase")).body.items).toEqual([]);
+    const { body: asset } = await api("POST", "/assets", { project: "moonbase", name: "A" });
     const patched = await api("PATCH", `/assets/${asset.id}`, { name: "B", status: "approved" });
     expect(patched.status).toBe(400);
     expect((await api("GET", `/assets/${asset.id}`)).body.name).toBe("A");
   });
 
-  describe("Tags beim Anlegen (F-46)", () => {
-    test("Beschreibung und Tags in einem Aufruf: normalisiert, sofort lesbar und auffindbar", async () => {
+  describe("tags on creation (F-46)", () => {
+    test("description and tags in one call: normalized, readable and findable right away", async () => {
       const { api } = await setup();
       const created = await api("POST", "/assets", {
-        project: "space-boys",
-        name: "Nebel",
-        description: "Ruhig und weit",
-        tags: ["Stil/Rost", "stil/rost", "Schiff"],
+        project: "moonbase",
+        name: "Nebula",
+        description: "Calm and wide",
+        tags: ["Style/Rust", "style/rust", "Ship"],
       });
       expect(created.status).toBe(201);
       expect(created.body).toMatchObject({
-        description: "Ruhig und weit",
-        tags: ["schiff", "stil/rost"],
+        description: "Calm and wide",
+        tags: ["ship", "style/rust"],
       });
       expect((await api("GET", `/assets/${created.body.id}`)).body.tags).toEqual([
-        "schiff",
-        "stil/rost",
+        "ship",
+        "style/rust",
       ]);
       expect(
-        (await api("GET", "/search?q=rost")).body.items.map((a: { ref: string }) => a.ref),
-      ).toEqual(["space-boys/nebel"]);
-      expect((await api("GET", "/tags?prefix=stil")).body.items).toEqual([
-        { name: "stil/rost", count: 1 },
+        (await api("GET", "/search?q=rust")).body.items.map((a: { ref: string }) => a.ref),
+      ).toEqual(["moonbase/nebula"]);
+      expect((await api("GET", "/tags?prefix=sty")).body.items).toEqual([
+        { name: "style/rust", count: 1 },
       ]);
     });
 
-    test("mit erster Version (Kurzweg): Asset, Tags und Version entstehen zusammen", async () => {
+    test("with a first version (shortcut): asset, tags and version are created together", async () => {
       const { api, upload } = await setup();
-      const sha256 = await upload("Notiz", "text/plain");
+      const sha256 = await upload("Note", "text/plain");
       const created = await api("POST", "/assets", {
-        project: "space-boys",
-        name: "Notiz",
-        tags: ["Schiff"],
-        version: { files: [{ path: "notiz.txt", sha256, role: "main" }] },
+        project: "moonbase",
+        name: "Note",
+        tags: ["Ship"],
+        version: { files: [{ path: "note.txt", sha256, role: "main" }] },
       });
       expect(created.status).toBe(201);
-      expect(created.body).toMatchObject({ tags: ["schiff"], currentVersion: 1 });
+      expect(created.body).toMatchObject({ tags: ["ship"], currentVersion: 1 });
     });
 
     test.each([
-      ["ein ungültiger Tag", ["gut", "kaputt?"]],
-      ["ein Tag aus Schrägstrichen", ["/"]],
-    ])("%s: 422 `invalid`, und weder Asset noch Tags noch Version entstehen", async (_, tags) => {
+      ["an invalid tag", ["good", "broken?"]],
+      ["a tag of slashes", ["/"]],
+    ])("%s: 422 `invalid`, and neither asset nor tags nor version are created", async (_, tags) => {
       const { api, upload } = await setup();
-      const sha256 = await upload("Notiz", "text/plain");
-      const files = [{ path: "notiz.txt", sha256, role: "main" }];
+      const sha256 = await upload("Note", "text/plain");
+      const files = [{ path: "note.txt", sha256, role: "main" }];
       for (const body of [
-        { project: "space-boys", name: "Nebel", tags },
-        { project: "space-boys", name: "Nebel", tags, version: { files } },
+        { project: "moonbase", name: "Nebula", tags },
+        { project: "moonbase", name: "Nebula", tags, version: { files } },
       ]) {
         const refused = await api("POST", "/assets", body);
         expect(refused.status).toBe(422);
         expect(refused.body.error.code).toBe("invalid");
       }
-      expect((await api("GET", "/assets?project=space-boys")).body.items).toEqual([]);
+      expect((await api("GET", "/assets?project=moonbase")).body.items).toEqual([]);
       expect((await api("GET", "/tags")).body.items).toEqual([]);
     });
 
-    test("zu viele oder zu lange Tags: 400 `validation_failed`, nichts angelegt", async () => {
+    test("too many or too long tags: 400 `validation_failed`, nothing created", async () => {
       const { api } = await setup();
       const tooMany = Array.from({ length: 101 }, (_, i) => `tag${i}`);
       const tooLong = ["x".repeat(101)];
       for (const tags of [tooMany, tooLong, [42]]) {
-        const refused = await api("POST", "/assets", { project: "space-boys", name: "A", tags });
+        const refused = await api("POST", "/assets", { project: "moonbase", name: "A", tags });
         expect(refused.status).toBe(400);
         expect(refused.body.error.code).toBe("validation_failed");
       }
-      // Genau 100 Tags zu je 100 Zeichen gehen durch, wie bei `PUT /assets/{id}/tags`.
+      // Exactly 100 tags of 100 characters each pass, as with `PUT /assets/{id}/tags`.
       const limit = Array.from({ length: 100 }, (_, i) => `${i}`.padStart(100, "x"));
       const created = await api("POST", "/assets", {
-        project: "space-boys",
+        project: "moonbase",
         name: "A",
         tags: limit,
       });
       expect(created.status).toBe(201);
       expect(created.body.tags).toHaveLength(100);
-      expect((await api("GET", "/assets?project=space-boys")).body.items).toHaveLength(1);
+      expect((await api("GET", "/assets?project=moonbase")).body.items).toHaveLength(1);
     });
 
-    test("`PATCH /assets/{id}` nimmt kein `tags`: die Tags ändert nur `PUT /assets/{id}/tags`", async () => {
+    test("`PATCH /assets/{id}` takes no `tags`: only `PUT /assets/{id}/tags` changes the tags", async () => {
       const { api } = await setup();
       const { body: asset } = await api("POST", "/assets", {
-        project: "space-boys",
+        project: "moonbase",
         name: "A",
-        tags: ["schiff"],
+        tags: ["ship"],
       });
       const patched = await api("PATCH", `/assets/${asset.id}`, { name: "B", tags: [] });
       expect(patched.status).toBe(400);
       expect(patched.body.error.code).toBe("validation_failed");
       expect((await api("GET", `/assets/${asset.id}`)).body).toMatchObject({
         name: "A",
-        tags: ["schiff"],
+        tags: ["ship"],
       });
     });
 
-    test("eine Upload-Absicht für ein neues Asset nimmt kein `tags` (nur `POST /assets`)", async () => {
+    test("an upload intent for a new asset takes no `tags` (only `POST /assets`)", async () => {
       const { api } = await setup();
       const refused = await api("POST", "/upload-intents", {
-        target: { kind: "asset", project: "space-boys", name: "Anker", tags: ["schiff"] },
-        path: "anker.png",
+        target: { kind: "asset", project: "moonbase", name: "Anchor", tags: ["ship"] },
+        path: "anchor.png",
       });
       expect(refused.status).toBe(400);
       expect(refused.body.error.code).toBe("validation_failed");
     });
   });
 
-  test("ohne Token 401", async () => {
+  test("without a token 401", async () => {
     const { app } = testApp();
     expect((await app.request("/api/v1/assets")).status).toBe(401);
     expect((await app.request("/api/v1/projects")).status).toBe(401);
@@ -233,7 +229,7 @@ describe("/assets", () => {
 });
 
 describe("OpenAPI", () => {
-  test("dokumentiert alle Endpunkte", async () => {
+  test("documents all endpoints", async () => {
     const { app } = testApp();
     const doc = (await (await app.request("/api/v1/openapi.json")).json()) as {
       paths: Record<string, Record<string, unknown>>;

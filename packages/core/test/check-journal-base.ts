@@ -1,15 +1,14 @@
-// CI-Schritt „Journal gegen die Basis“ (Job `check`, nur bei pull_request): Die Einträge von `_journal.json` der Basis des
-// PR müssen ein unveränderter Präfix der Einträge im Checkout sein (`prefixProblems`). Die Basis kommt über die REST-API,
-// weil der Checkout `persist-credentials: false` hat und ein `git fetch` im privaten Repo scheitert.
-// Aufruf: `GH_TOKEN=… REPO=owner/name BASE_SHA=… node packages/core/test/check-journal-base.ts`.
-// Ist die Basis nicht lesbar, endet das Skript mit Fehler (Node beendet sich bei einer nicht gefangenen Ausnahme mit 1).
+// CI step "journal against the base" (job `check`, pull requests only): the entries of the base's `_journal.json` must be
+// an unchanged prefix of the entries in the checkout (`prefixProblems`). The base is fetched through the REST API because
+// the checkout has `persist-credentials: false` and a `git fetch` fails in a private repository.
+// Usage: `GH_TOKEN=… REPO=owner/name BASE_SHA=… node packages/core/test/check-journal-base.ts`.
+// If the base cannot be read, the script fails (Node exits with 1 on an uncaught exception).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type JournalEntry, prefixProblems } from "./journal.ts";
 
 const { GH_TOKEN, REPO, BASE_SHA } = process.env;
-if (!GH_TOKEN || !REPO || !BASE_SHA)
-  throw new Error("GH_TOKEN, REPO und BASE_SHA müssen gesetzt sein");
+if (!GH_TOKEN || !REPO || !BASE_SHA) throw new Error("GH_TOKEN, REPO and BASE_SHA must be set");
 
 const journalPath = "packages/core/drizzle/meta/_journal.json";
 const res = await fetch(
@@ -20,7 +19,7 @@ const res = await fetch(
   },
 );
 if (!res.ok)
-  throw new Error(`Journal der Basis ${BASE_SHA} nicht lesbar: ${res.status} ${await res.text()}`);
+  throw new Error(`Cannot read the journal of base ${BASE_SHA}: ${res.status} ${await res.text()}`);
 
 const entries = (text: string) => (JSON.parse(text) as { entries: JournalEntry[] }).entries;
 const base = entries(await res.text());
@@ -33,6 +32,4 @@ if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(
-  `Journal: ${base.length} Einträge der Basis unverändert, ${head.length - base.length} neu.`,
-);
+console.log(`Journal: ${base.length} base entries unchanged, ${head.length - base.length} new.`);

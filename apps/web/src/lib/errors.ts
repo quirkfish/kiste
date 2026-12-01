@@ -2,9 +2,9 @@ import { isTransient, KisteApiError, KisteNetworkError, KisteProtocolError } fro
 import type { TFunction } from "i18next";
 
 /**
- * Übersetzte Meldung zu einem API-Fehler (`error.code`) oder einem eigenen Fehler (`error.message`); ein Netzwerkfehler
- * (der Server ist nicht erreichbar) hat den Code `network`.
- * Mit `scope` hat `<scope>.errors.<code>` Vorrang vor `errors.<code>`; ohne Treffer gilt `errors.unknown`.
+ * Translated message for an API error (`error.code`) or an error of our own (`error.message`); a network error (the
+ * server cannot be reached) has the code `network`.
+ * With `scope`, `<scope>.errors.<code>` takes precedence over `errors.<code>`; without a match `errors.unknown` applies.
  */
 export function errorText(t: TFunction, error: Error, scope?: string): string {
   const code =
@@ -15,12 +15,11 @@ export function errorText(t: TFunction, error: Error, scope?: string): string {
 }
 
 /**
- * Soll statt der Seite die Fehleranzeige erscheinen? Wenn die Abfrage gescheitert ist und es nichts zu zeigen gibt,
- * oder wenn die Antwort 404 lautet: Das Objekt gibt es nicht mehr, die alten Daten wären veraltet (ein gelöschtes Asset
- * bliebe sonst bis zum Neuladen stehen). Schlägt ein Auffrischen im Hintergrund sonst fehl (`isError` trotz Daten),
- * bleibt die Seite mit dem letzten Stand stehen. Zugleich eine Typprüfung: Ist die Abfrage nicht mehr am Laden und
- * ergibt sie `false`, ist `data` gesetzt. (Im Fall 404 mit alten Daten ist `data` trotz `true` gesetzt; die Fehleranzeige
- * braucht es nicht.)
+ * Should the error display appear instead of the page? When the query failed and there is nothing to show, or when the
+ * response is 404: the object no longer exists, and the old data would be stale (a deleted asset would otherwise stay
+ * until a reload). If a background refetch fails otherwise (`isError` despite data), the page stays with the last state.
+ * Also a type guard: once the query is no longer loading and this returns `false`, `data` is set. (In the 404 case with
+ * old data `data` is set despite `true`; the error display does not need it.)
  */
 export function hardError<Q extends { isError: boolean; data?: unknown; error?: Error | null }>(
   query: Q,
@@ -31,8 +30,8 @@ export function hardError<Q extends { isError: boolean; data?: unknown; error?: 
 }
 
 /**
- * Ein Teil der App (Route, Viewer) ließ sich nicht laden: meist gibt es auf dem Server eine neuere Version, oder das
- * Netz ist weg. Die Meldung hängt vom Browser ab (Chrome, Firefox, Safari) und von Webpack-artigen Bundlern.
+ * Part of the app (route, viewer) failed to load: usually the server has a newer version, or the network is gone. The
+ * message depends on the browser (Chrome, Firefox, Safari) and on webpack-style bundlers.
  */
 export const isChunkError = (error: Error) =>
   /dynamically imported module|importing a module script failed|ChunkLoadError|Loading chunk \S+ failed/i.test(
@@ -40,8 +39,8 @@ export const isChunkError = (error: Error) =>
   );
 
 /**
- * Der Browser kam nicht bis zum Server: `fetch` wirft einen `TypeError` („Failed to fetch“, „Load failed“, …), die
- * Hilfen des Clients (Uploads) machen daraus einen `KisteNetworkError`.
+ * The browser did not reach the server: `fetch` throws a `TypeError` ("Failed to fetch", "Load failed", …), the client
+ * helpers (uploads) turn that into a `KisteNetworkError`.
  */
 export const isNetworkError = (error: Error) =>
   error instanceof KisteNetworkError ||
@@ -49,18 +48,18 @@ export const isNetworkError = (error: Error) =>
     /^(failed to fetch|load failed)$|^networkerror/i.test(error.message));
 
 /**
- * Hat der Server ein „Passt“ oder „Keiner passt“ mit 409 `version_changed` abgewiesen (ADR 0025: die angezeigte Version
- * gehört nicht mehr zur Wahl des Laufs)? Dann ist nichts geschrieben, und ein zweiter Versuch scheiterte genauso.
+ * Did the server reject a "Fits" or "None fits" with 409 `version_changed` (ADR 0025: the version shown no longer belongs
+ * to the run's pick)? Then nothing was written, and a second attempt would fail the same way.
  */
 export const isVersionChanged = (error: Error | undefined) =>
   error instanceof KisteApiError && error.code === "version_changed";
 
-/** Antwort 404 der API: die Ressource gibt es nicht. */
+/** API response 404: the resource does not exist. */
 export const isNotFound = (error: Error) => error instanceof KisteApiError && error.status === 404;
 
 /**
- * Meldung zu einem fehlgeschlagenen Upload: Antworten des Servers nach ihrem Code, eine unpassende Antwort als solche,
- * jeder andere Fehler ist ein Problem mit der Verbindung oder mit der Datei selbst (verschoben, gelöscht, geändert).
+ * Message for a failed upload: server responses by their code, an unexpected response as such, and any other error is a
+ * problem with the connection or with the file itself (moved, deleted, changed).
  */
 export function uploadErrorText(t: TFunction, error: Error): string {
   if (error instanceof KisteApiError) return errorText(t, error, "uploads");
@@ -70,8 +69,8 @@ export function uploadErrorText(t: TFunction, error: Error): string {
 }
 
 /**
- * Setzt die Upload-Leiste einen fehlgeschlagenen Upload von selbst fort, sobald der Browser wieder online ist? Nur, wenn
- * es an der Verbindung lag oder an einer Antwort, die sich beim Wiederholen ändert (`isTransient`: 502–504, eine noch
- * laufende Anfrage mit demselben Schlüssel); eine Ablehnung des Servers oder eine unlesbare Datei bleibt stehen.
+ * Does the upload bar resume a failed upload on its own once the browser is back online? Only if it was due to the
+ * connection or to a response that changes on retry (`isTransient`: 502–504, a request with the same key still running);
+ * a rejection by the server or an unreadable file stays put.
  */
 export const isResumable = (error: Error) => isTransient(error) || isNetworkError(error);

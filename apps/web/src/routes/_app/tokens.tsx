@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_app/tokens")({ component: TokensPage });
 
-/** „Meine Tokens“ (F-74): persönliche API-Tokens für CLI und MCP, für jeden angemeldeten Menschen. */
+/** "My tokens" (F-74): personal API tokens for CLI and MCP, for every signed-in person. */
 function TokensPage() {
   const { t } = useTranslation();
 

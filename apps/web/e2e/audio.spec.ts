@@ -3,16 +3,16 @@ import { seed, setupAdmin, TONE_FLAC } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit, hitRow } from "./helpers.ts";
 
-// Audio abspielen (F-35, #274): aus der Kachel des Kontaktabzugs, in der Einzelansicht (der Player des Browsers) und von der
-// Karte der Bibliothek. Die Fixtures sind je eine halbe Sekunde Ton als WAV und als FLAC; das FLAC kam ohne Typ hoch
-// (`application/octet-stream`) und ist Audio nur an der Endung.
+// Playing audio (F-35): from the contact sheet tile, in the single view (the browser's player) and from the library
+// card. The fixtures are half a second of tone each as WAV and as FLAC; the FLAC was uploaded without a type
+// (`application/octet-stream`) and is audio only by its extension.
 
 const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
 const tileAudio = (page: Page, n: number) => tile(page, n).locator("audio");
 
 /**
- * Hört auf die Wiedergabe von `audio`: ob sie lief (`playing`) und wie weit `currentTime` kam. Ein halbe Sekunde Ton ist
- * schneller zu Ende, als ein Test nachfragen kann; das Protokoll hält fest, dass es lief.
+ * Listens to the playback of `audio`: whether it ran (`playing`) and how far `currentTime` got. Half a second of tone
+ * ends faster than a test can ask; the log records that it played.
  */
 async function listen(audio: Locator) {
   await audio.evaluate(
@@ -37,7 +37,7 @@ async function listen(audio: Locator) {
     );
 }
 
-/** Die Wiedergabe hat begonnen, die Zeit ist gestiegen, und es gab keinen Fehler. */
+/** Playback started, the time advanced, and there was no error. */
 async function expectPlayed(heard: () => Promise<unknown>) {
   await expect
     .poll(heard, { timeout: 10_000 })
@@ -60,7 +60,7 @@ test("contact sheet: WAV and FLAC play from the tile, one at a time, without ope
   await expect(play1).toBeVisible();
   await expect(play2).toBeVisible();
 
-  // Kandidat 1 (WAV) startet aus der Kachel. In Schleife, damit er noch läuft, wenn Kandidat 2 startet.
+  // Candidate 1 (WAV) starts from the tile. Looped, so that it is still playing when candidate 2 starts.
   const heard1 = await listen(tileAudio(page, 1));
   await tileAudio(page, 1).evaluate((audio: HTMLAudioElement) => {
     audio.loop = true;
@@ -70,7 +70,7 @@ test("contact sheet: WAV and FLAC play from the tile, one at a time, without ope
   await expect(tile(page, 1).getByRole("button", { name: "Pause candidate 1" })).toBeVisible();
   expect(await tileAudio(page, 1).evaluate((audio: HTMLAudioElement) => audio.paused)).toBe(false);
 
-  // Kandidat 2 (FLAC) startet; Kandidat 1 hält an.
+  // Candidate 2 (FLAC) starts; candidate 1 pauses.
   const heard2 = await listen(tileAudio(page, 2));
   await play2.click();
   await expectPlayed(heard2);
@@ -79,11 +79,11 @@ test("contact sheet: WAV and FLAC play from the tile, one at a time, without ope
     .toBe(true);
   await expect(play1).toBeVisible();
 
-  // Der Klick hat nichts geöffnet.
+  // The click opened nothing.
   await expect(page).toHaveURL(/\/sets\/engine-run$/);
 
-  // Die Einzelansicht von Kandidat 2 spielt das FLAC im Player des Browsers; `k` startet ihn.
-  // Die Mitte der Kachel ist der Abspielknopf; Enter auf dem Link öffnet sie.
+  // The single view of candidate 2 plays the FLAC in the browser's player; `k` starts it.
+  // The middle of the tile is the play button; Enter on the link opens the tile.
   await tile(page, 2).getByRole("link").focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Candidate 2 of 2" })).toBeVisible();
@@ -91,7 +91,7 @@ test("contact sheet: WAV and FLAC play from the tile, one at a time, without ope
   await expect(viewer).toBeVisible();
   const player = viewer.locator("audio");
   await expect(player).toHaveAttribute("src", /\/versions\/2\/files\/engine-run_2\.flac$/);
-  // Die Dauer aus den Metadaten der Datei (eine halbe Sekunde, gerundet).
+  // The duration from the file's metadata (half a second, rounded).
   await expect(viewer.getByText("0:01")).toBeVisible();
   const heard = await listen(player);
   await page.keyboard.press("k");
@@ -101,8 +101,8 @@ test("contact sheet: WAV and FLAC play from the tile, one at a time, without ope
 test("library: the card of an audio asset plays its file", async ({ page, baseURL }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
-  await data.createFile("space-boys", "Hangar Hum", {
+  await data.createProject("Space Crew");
+  await data.createFile("space-crew", "Hangar Hum", {
     path: "hangar hum.flac",
     data: new Blob([TONE_FLAC], { type: "audio/flac" }),
   });
@@ -137,7 +137,7 @@ test.describe("phone", () => {
     await play.tap();
     await expectPlayed(heard);
 
-    // Neben den Knopf in der Mitte (oben, rechts vom Kästchen) tippen: Das öffnet die Kachel.
+    // Tap beside the button in the middle (at the top, right of the checkbox): that opens the tile.
     await tile(page, 2)
       .getByRole("link")
       .tap({ position: { x: 100, y: 12 } });

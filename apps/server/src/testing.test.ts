@@ -1,11 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { testApp } from "./testing.ts";
 
-/** App mit dem Projekt Space Boys; `memberships` liest die Zeilen in `project_members` direkt. */
+/** App with the project Moonbase; `memberships` reads the rows in `project_members` directly. */
 async function setup() {
   const t = testApp();
   const { body: project } = await t.api<{ id: string; slug: string }>("POST", "/projects", {
-    name: "Space Boys",
+    name: "Moonbase",
   });
   const memberships = (userId: string) =>
     t.db.$client
@@ -14,17 +14,17 @@ async function setup() {
   return { t, project, memberships };
 }
 
-describe("testApp().user mit Projekten", () => {
-  test("projects legt die Mitgliedschaft mit der Rolle an, mit Slug wie mit ID", async () => {
+describe("testApp().user with projects", () => {
+  test("projects creates the membership with the role, by slug as by ID", async () => {
     const { t, project, memberships } = await setup();
-    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    const anna = t.user("anna", { projects: { moonbase: "editor" } });
     const bert = t.user("bert", { projects: { [project.id]: "commenter" } });
 
     expect(memberships(anna.id)).toEqual([{ projectId: project.id, role: "editor" }]);
     expect(memberships(bert.id)).toEqual([{ projectId: project.id, role: "commenter" }]);
   });
 
-  test("ohne projects entsteht keine Mitgliedschaft", async () => {
+  test("without projects no membership is created", async () => {
     const { t, memberships } = await setup();
     const anna = t.user("anna");
     const root = t.user("root", { isAdmin: true });
@@ -33,41 +33,41 @@ describe("testApp().user mit Projekten", () => {
     expect(memberships(root.id)).toEqual([]);
   });
 
-  test("ein unbekanntes Projekt wirft und legt keinen Benutzer an", async () => {
+  test("an unknown project throws and creates no user", async () => {
     const { t } = await setup();
     expect(() => t.user("anna", { projects: { nope: "editor" } })).toThrow(
-      /Projekt „nope“ gibt es nicht/,
+      /project "nope" does not exist/,
     );
     expect(t.db.$client.prepare("SELECT handle FROM users WHERE handle = 'anna'").all()).toEqual(
       [],
     );
   });
 
-  test("ein Agent mit projects wirft", async () => {
+  test("an agent with projects throws", async () => {
     const { t } = await setup();
-    expect(() =>
-      t.user("comfy-bot", { kind: "agent", projects: { "space-boys": "editor" } }),
-    ).toThrow(/Agenten sind keine Projektmitglieder/);
+    expect(() => t.user("comfy-bot", { kind: "agent", projects: { moonbase: "editor" } })).toThrow(
+      /agents are not project members/,
+    );
   });
 });
 
 describe("testApp().join", () => {
-  test("setzt die Rolle und ändert sie beim zweiten Aufruf", async () => {
+  test("sets the role and changes it on the second call", async () => {
     const { t, project, memberships } = await setup();
     const anna = t.user("anna");
 
-    t.join(anna, "space-boys", "viewer");
+    t.join(anna, "moonbase", "viewer");
     expect(memberships(anna.id)).toEqual([{ projectId: project.id, role: "viewer" }]);
     t.join(anna.id, project.id, "project_admin");
     expect(memberships(anna.id)).toEqual([{ projectId: project.id, role: "project_admin" }]);
   });
 
-  test("ein unbekanntes Projekt und ein Agent werfen", async () => {
+  test("an unknown project and an agent throw", async () => {
     const { t } = await setup();
     const anna = t.user("anna");
     const bot = t.user("comfy-bot", { kind: "agent" });
 
-    expect(() => t.join(anna, "nope", "editor")).toThrow(/Projekt „nope“ gibt es nicht/);
-    expect(() => t.join(bot, "space-boys", "editor")).toThrow(/Agenten sind keine Mitglieder/);
+    expect(() => t.join(anna, "nope", "editor")).toThrow(/project "nope" does not exist/);
+    expect(() => t.join(bot, "moonbase", "editor")).toThrow(/agents are not members/);
   });
 });

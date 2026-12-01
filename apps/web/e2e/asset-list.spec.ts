@@ -2,17 +2,17 @@ import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { hitRow, libraryFilters } from "./helpers.ts";
 
-/** Zeile eines Assets in der Liste. */
+/** Row of an asset in the list. */
 const card = hitRow;
 
-/** Zwei Projekte mit je einem Asset: ein Bild mit ComfyUI-Prompt und Tag `stil/lowpoly`, eine Notiz. */
+/** Two projects with one asset each: an image with a ComfyUI prompt and the tag `style/lowpoly`, a note. */
 async function seedProjects(baseURL: string) {
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   await data.createProject("Mars Base");
-  await data.createImage("moon-base", "Hull", ["stil/lowpoly", "schiff"]);
-  await data.createNote("mars-base", "Dome", ["wohnen"]);
-  // Prompt und Thumbnail kommen aus Hintergrund-Jobs.
+  await data.createImage("moon-base", "Hull", ["style/lowpoly", "ship"]);
+  await data.createNote("mars-base", "Dome", ["living"]);
+  // Prompt and thumbnail come from background jobs.
   await expect.poll(async () => (await data.search({ q: "spaceship" })).length).toBe(1);
   await expect
     .poll(async () => (await data.search({ project: "moon-base" }))[0]?.thumbnailSha256)
@@ -26,8 +26,8 @@ test("asset list: create via API, see it in the project, find it in the library"
   await setupAdmin(page);
   await seedProjects(baseURL);
 
-  // Das Asset steht in der Besetzung seines Projekts (ADR 0025), mit geladenem Thumbnail (das Session-Cookie geht mit) und
-  // ohne die Marke „Entwurf“.
+  // The asset is in its project's cast (ADR 0025), with a loaded thumbnail (the session cookie is sent along) and
+  // without the "Draft" badge.
   await page.goto("/p/moon-base");
   const hull = page.locator('main [data-cast-row="Hull"]');
   await expect(hull).toBeVisible();
@@ -37,21 +37,21 @@ test("asset list: create via API, see it in the project, find it in the library"
   await expect
     .poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
-  await expect(page.locator('main [data-cast-row="Dome"]')).toHaveCount(0); // anderes Projekt
+  await expect(page.locator('main [data-cast-row="Dome"]')).toHaveCount(0); // other project
 
-  // In der Bibliothek mit dem Projekt: Typ, Status und Tags an der Karte.
+  // In the library with the project: type, status and tags on the card.
   await page.getByRole("searchbox", { name: "Search the library in Moon Base" }).press("Enter");
   await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
   const inLibrary = card(page, "Hull");
   await expect(inLibrary.getByText("Image", { exact: true })).toBeVisible();
   await expect(inLibrary.getByText("Draft", { exact: true })).toBeVisible();
-  await expect(inLibrary.getByText("stil/lowpoly")).toBeVisible();
-  await expect(card(page, "Dome")).toBeHidden(); // anderes Projekt
+  await expect(inLibrary.getByText("style/lowpoly")).toBeVisible();
+  await expect(card(page, "Dome")).toBeHidden(); // other project
   await page.goBack();
   await expect(hull).toBeVisible();
 
-  // ⌘K bringt von der Projektseite in die Bibliothek (nicht in das Suchfeld der Projektseite); ihr Suchfeld findet es über
-  // ein Wort aus dem ComfyUI-Prompt, projektübergreifend.
+  // ⌘K leads from the project page into the library (not into the project page's search field); its search field finds
+  // the asset by a word from the ComfyUI prompt, across projects.
   await page.keyboard.press("Control+K");
   await expect(page).toHaveURL(/\/bibliothek$/);
   const search = page.getByRole("searchbox", { name: "Search text" });
@@ -84,15 +84,15 @@ test("asset list: typing a date never searches for a half-typed year; the finish
 
   await page.goto("/bibliothek");
   await expect(card(page, "Hull")).toBeVisible();
-  // Im echten Datumsfeld (en-US: Monat, Tag, Jahr) ergibt jede Ziffer des Jahres ein gültiges Datum: 0002, 0020, 0202, 2026.
+  // In the real date field (en-US: month, day, year) every digit of the year yields a valid date: 0002, 0020, 0202, 2026.
   const from = (await libraryFilters(page)).getByLabel("Created from");
-  await from.focus(); // beginnt beim Monat
+  await from.focus(); // starts at the month
   await page.keyboard.type("01012026");
   await expect(from).toHaveValue("2026-01-01");
-  await expect(from).toBeFocused(); // nichts verlassen
+  await expect(from).toBeFocused(); // nothing left
   await expect(page).toHaveURL(/\/bibliothek\?from=2026-01-01$/);
   await expect(card(page, "Hull")).toBeVisible();
-  // Zwischenstände haben die Suche nie erreicht, nur das fertige Datum.
+  // Intermediate states never reached the search, only the finished date.
   expect(fromValues).toEqual(["2026-01-01"]);
 });
 
@@ -104,17 +104,19 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeVisible();
 
-  // „stil“ trifft auch den Tag „stil/lowpoly“.
-  await (await libraryFilters(page)).getByLabel("Tag", { exact: true }).fill("stil");
+  // "style" also matches the tag "style/lowpoly".
+  await (await libraryFilters(page)).getByLabel("Tag", { exact: true }).fill("style");
   await expect(card(page, "Dome")).toBeHidden();
   await expect(card(page, "Hull")).toBeVisible();
-  await expect(page).toHaveURL(/\/bibliothek\?tag=stil$/);
+  await expect(page).toHaveURL(/\/bibliothek\?tag=style$/);
 
-  // Die Adresse ist teilbar: Neuladen zeigt dieselbe Ansicht, die Zurück-Taste die vorige.
+  // The address can be shared: reloading shows the same view, the back button the previous one.
   await page.reload();
-  // Der Filter steht als Chip da, und im Popover steht sein Wert.
-  await expect(page.getByRole("button", { name: "Remove filter Tag: stil" })).toBeVisible();
-  await expect((await libraryFilters(page)).getByLabel("Tag", { exact: true })).toHaveValue("stil");
+  // The filter shows as a chip, and the popover shows its value.
+  await expect(page.getByRole("button", { name: "Remove filter Tag: style" })).toBeVisible();
+  await expect((await libraryFilters(page)).getByLabel("Tag", { exact: true })).toHaveValue(
+    "style",
+  );
   await page.keyboard.press("Escape");
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden();
@@ -155,7 +157,7 @@ test("asset list: a long project loads page by page while scrolling", async ({ p
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Big");
-  // Assets ohne Version genügen: Es geht um das Blättern, nicht um den Inhalt.
+  // Assets without a version are enough: this is about paging, not content.
   for (let i = 0; i < 60; i += 10) {
     await Promise.all(
       Array.from({ length: 10 }, (_, j) =>
@@ -172,11 +174,11 @@ test("asset list: a long project loads page by page while scrolling", async ({ p
 
   await page.goto("/bibliothek?project=big");
   const cards = page.locator("main [data-hit-id]");
-  await expect(cards).toHaveCount(48); // erste Seite, nicht alle 60
+  await expect(cards).toHaveCount(48); // first page, not all 60
   expect(searches).toHaveLength(1);
   expect(new URL(searches[0] ?? "").searchParams.get("limit")).toBe("48");
 
-  // Ans Ende scrollen lädt die nächste Seite per Cursor.
+  // Scrolling to the end loads the next page by cursor.
   await page.locator("main").evaluate((main) => main.scrollTo(0, main.scrollHeight));
   await expect(cards).toHaveCount(60);
   expect(searches).toHaveLength(2);
@@ -190,7 +192,7 @@ test("asset list: a PNG uploaded as image/png; charset=binary is an image with a
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Moon Base");
-  // Der Uploader nennt den MIME-Typ mit Parametern; der Server speichert ihn ohne, damit alles ihn erkennt.
+  // The uploader sends the MIME type with parameters; the server stores it without, so that everything recognizes it.
   const asset = await data.createFile("moon-base", "Hull", {
     path: "hull.png",
     data: new Blob([COMFY_PNG], { type: "image/png; charset=binary" }),

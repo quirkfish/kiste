@@ -1,8 +1,8 @@
-// Gast-Links verwalten (F-76, ADR 0019): anlegen, die Links eines Assets auflisten, widerrufen. Nur ein Mensch mit
-// Session ab Bearbeiter: Tokens sperrt `noToken` in `scopes.ts` (403 `token_not_allowed`), das Admin-Token hat keinen
-// Benutzer (403 `forbidden`, `sessionOnly`). Die Liste prüft ihr Projekt über den Pfad (`authorize`); Anlegen und
-// Widerrufen nehmen es aus Body bzw. Link-Zeile und prüfen nach der Validierung erst 404, dann 403. Kein
-// `Idempotency-Key`: ADR 0011 speichert die Antwort, und die enthielte das Token. Gäste bedient `shared.ts`.
+// Managing guest links (F-76, ADR 0019): create, list the links of an asset, revoke. Only a human with a session
+// from editor: `noToken` in `scopes.ts` blocks tokens (403 `token_not_allowed`), the admin token has no user (403
+// `forbidden`, `sessionOnly`). The list checks its project via the path (`authorize`); creating and revoking take it
+// from the body or the link row and, after validation, check 404 first, then 403. No `Idempotency-Key`: ADR 0011
+// stores the response, and it would contain the token. `shared.ts` serves guests.
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   SHARE_LINK_DEFAULT_DAYS,
@@ -27,34 +27,32 @@ import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import { orNull, UserRef, webUrl } from "../schemas.ts";
 
-/** Pfad der Gast-Seite in der Web-UI (#215); das Token steht im Pfad, damit relative Adressen es mittragen (ADR 0019). */
+/** Path of the guest page in the web UI; the token is in the path so relative addresses carry it (ADR 0019). */
 export const SHARE_LINK_PAGE = "/s/";
 
-const ASSET_NOT_FOUND = "Asset nicht gefunden";
-const LINK_NOT_FOUND = "Gast-Link nicht gefunden";
+const ASSET_NOT_FOUND = "Asset not found";
+const LINK_NOT_FOUND = "Guest link not found";
 
 export const ShareLinkSchema = z
   .object({
     id: z.string(),
-    label: z
-      .string()
-      .openapi({ description: "Privater Zettel des Erstellers; Gäste sehen ihn nie" }),
-    version: z.number().int().openapi({ description: "Nummer der eingefrorenen Version" }),
+    label: z.string().openapi({ description: "Private note of the creator; guests never see it" }),
+    version: z.number().int().openapi({ description: "Number of the frozen version" }),
     createdBy: UserRef,
     createdAt: z.string(),
     expiresAt: z.string(),
     revokedAt: z.string().nullable(),
     revokedBy: orNull(
       UserRef,
-      "Wer widerrufen hat; `null` ohne Widerruf und beim Widerruf durch das Admin-Token (Deaktivieren des Erstellers)",
+      "Who revoked it; `null` without revocation and for revocation by the admin token (disabling the creator)",
     ),
     lastAccessedAt: z.string().nullable().openapi({
       description:
-        "Letzter Abruf eines Gasts mit gültigem Link, auf eine Minute genau; `null` ohne",
+        "Last fetch by a guest with a valid link, accurate to the minute; `null` without",
     }),
     state: z.enum(SHARE_LINK_STATES).openapi({
       description:
-        "Abgeleitet, in dieser Reihenfolge: `revoked`, `expired`, `suspended` (zeitlich gültig, aber der Gast bekäme 404: Der Ersteller hat im jetzigen Projekt keine Rolle ab Bearbeiter mehr oder ist nicht aktiv, oder Asset bzw. Projekt sind archiviert; der Link gilt wieder, sobald das nicht mehr zutrifft), sonst `active`",
+        "Derived, in this order: `revoked`, `expired`, `suspended` (valid in time, but the guest would get 404: the creator no longer has a role from editor in the current project or is not active, or the asset or project is archived; the link applies again as soon as that is no longer the case), otherwise `active`",
     }),
   })
   .openapi("ShareLink");
@@ -64,7 +62,7 @@ const ShareLinkCreated = z
     id: z.string(),
     url: z.string().openapi({
       description:
-        "Der Link zum Weitergeben, `<KISTE_PUBLIC_URL>/s/<token>`; das Token steht nur hier",
+        "The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here",
     }),
     label: z.string(),
     version: z.number().int(),
@@ -75,10 +73,10 @@ const ShareLinkCreated = z
 
 const ShareLinkCreate = z
   .object({
-    assetId: z.string().max(200).openapi({ description: "ID eines Assets (kein Kandidaten-Set)" }),
+    assetId: z.string().max(200).openapi({ description: "ID of an asset (not a candidate set)" }),
     version: z.number().int().min(1).optional().openapi({
       description:
-        "Nummer der Version, die der Link zeigt (eingefroren); Standard die aktuelle. Spätere Versionen und `make-current` ändern den Link nicht",
+        "Number of the version the link shows (frozen); default the current one. Later versions and `make-current` do not change the link",
     }),
     expiresInDays: z
       .number()
@@ -87,23 +85,25 @@ const ShareLinkCreate = z
       .max(SHARE_LINK_MAX_DAYS)
       .optional()
       .openapi({
-        description: `Laufzeit in ganzen Tagen, 1 bis ${SHARE_LINK_MAX_DAYS}, Standard ${SHARE_LINK_DEFAULT_DAYS}; nie unbegrenzt`,
+        description: `Lifetime in whole days, 1 to ${SHARE_LINK_MAX_DAYS}, default ${SHARE_LINK_DEFAULT_DAYS}; never unlimited`,
       }),
     label: z
       .string()
       .trim()
       .max(SHARE_LINK_LABEL_MAX_LENGTH)
       .optional()
-      .openapi({ description: "Privater Zettel, etwa für wen der Link ist; wird getrimmt" }),
+      .openapi({ description: "Private note, e.g. who the link is for; trimmed" }),
   })
   .strict()
   .openapi("ShareLinkCreate");
 
 const AssetParam = z.object({
-  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID des Assets" }),
+  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID of the asset" }),
 });
 const LinkParam = z.object({
-  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID des Gast-Links" }),
+  id: z
+    .string()
+    .openapi({ param: { name: "id", in: "path" }, description: "ID of the guest link" }),
 });
 
 export const toShareLinkDto = (l: ShareLink): z.infer<typeof ShareLinkSchema> => ({
@@ -120,29 +120,29 @@ export const toShareLinkDto = (l: ShareLink): z.infer<typeof ShareLinkSchema> =>
 });
 
 /**
- * Gast-Links verwaltet nur ein Mensch mit Session (ADR 0019); Tokens hält schon `noToken` ab. Das Admin-Token hat keinen
- * Benutzer (`created_by` bliebe leer) und bekommt 403 `forbidden`, wie bei den eigenen Tokens, vor der Validierung.
+ * Only a human with a session manages guest links (ADR 0019); `noToken` already keeps tokens out. The admin token has
+ * no user (`created_by` would stay empty) and gets 403 `forbidden`, as with one's own tokens, before validation.
  */
 const sessionOnly = createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
   if (c.get("actor").kind !== "session") {
     throw new ApiError(
       403,
       "forbidden",
-      "Gast-Links nur mit Anmeldung, nie mit einem Token, auch nicht mit dem Admin-Token",
+      "Guest links only when signed in, never with a token, not even with the admin token",
     );
   }
   await next();
 });
 
-/** Der angemeldete Mensch; `sessionOnly` hat das Admin-Token schon abgewiesen. */
+/** The signed-in human; `sessionOnly` has already rejected the admin token. */
 const sessionUserId = (actor: Actor) => {
-  if (actor.kind !== "session") throw new Error("sessionOnly fehlt an der Route");
+  if (actor.kind !== "session") throw new Error("sessionOnly is missing on the route");
   return actor.user.id;
 };
 
-const tags = ["Gast-Links"];
+const tags = ["Guest links"];
 const WHO =
-  "Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`.";
+  "Only when signed in (session) with at least the role editor in the asset's project; any API token gets 403 `token_not_allowed`, the admin token 403 `forbidden`.";
 
 export function shareLinkRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
@@ -154,11 +154,11 @@ export function shareLinkRoutes(db: Db, publicUrl: string) {
       tags,
       security: [{ cookieAuth: [] }],
       middleware: [sessionOnly] as const,
-      summary: "Gast-Link anlegen; der Link mit dem Token steht nur in dieser Antwort",
-      description: `${WHO} Ein Gast-Link zeigt ohne Konto **eine** eingefrorene Version eines Assets, nur zur Ansicht, bis zum Ablauf, bis zum Widerruf oder solange sein Ersteller im Projekt des Assets mindestens Bearbeiter ist (sonst ruht er). Gespeichert ist nur der SHA-256 des Tokens. Unbekanntes oder unsichtbares Asset 404; Kandidaten-Set oder Asset ohne Version 422 \`invalid\`; archiviertes Asset oder Projekt 409 \`conflict\`; unbekannte Version 404. Kein \`Idempotency-Key\`: Ging die Antwort verloren, den Link in der Liste widerrufen und neu anlegen.`,
+      summary: "Create a guest link; the link with the token appears only in this response",
+      description: `${WHO} A guest link shows **one** frozen version of an asset without an account, view only, until expiry, until revocation, or as long as its creator is at least editor in the asset's project (otherwise it is suspended). Only the SHA-256 of the token is stored. Unknown or invisible asset 404; candidate set or asset without a version 422 \`invalid\`; archived asset or project 409 \`conflict\`; unknown version 404. No \`Idempotency-Key\`: if the response got lost, revoke the link in the list and create a new one.`,
       request: jsonBody(ShareLinkCreate),
       responses: {
-        201: json(ShareLinkCreated, "Angelegt"),
+        201: json(ShareLinkCreated, "Created"),
         ...errorResponses(403, 404, 409, 422),
       },
     }),
@@ -205,20 +205,20 @@ export function shareLinkRoutes(db: Db, publicUrl: string) {
       security: [{ cookieAuth: [] }],
       middleware: [sessionOnly] as const,
       summary:
-        "Gast-Links eines Assets, neueste zuerst, auch abgelaufene, widerrufene und ruhende; nie das Token",
-      description: `${WHO} Jeder Bearbeiter sieht alle Links des Assets, auch die anderer; widerrufen darf er nur die eigenen.`,
+        "Guest links of an asset, newest first, including expired, revoked and suspended ones; never the token",
+      description: `${WHO} Every editor sees all links of the asset, including other people's; they may only revoke their own.`,
       request: { params: AssetParam },
       responses: {
         200: json(
           z.object({ items: z.array(ShareLinkSchema) }).openapi("ShareLinkList"),
-          "Gast-Links",
+          "Guest links",
         ),
         ...errorResponses(403, 404),
       },
     }),
     (c) => {
       const { id } = c.req.valid("param");
-      // Beschränkte Akteure hat `authorize` schon geprüft; unbeschränkte (globale Admins) brauchen das 404 hier.
+      // `authorize` has already checked restricted actors; unrestricted ones (global admins) need the 404 here.
       assertProjectRole(
         c.get("actor"),
         owningProjectId(db, "asset", id),
@@ -237,17 +237,17 @@ export function shareLinkRoutes(db: Db, publicUrl: string) {
       security: [{ cookieAuth: [] }],
       middleware: [sessionOnly] as const,
       summary:
-        "Gast-Link widerrufen; er gilt ab dem nächsten Abruf nicht mehr. Nochmals widerrufen ändert nichts",
-      description: `${WHO} Widerrufen darf der Ersteller (solange er Bearbeiter ist), ein Projekt-Admin des jetzigen Projekts des Assets und ein globaler Admin; ein anderer Bearbeiter bekommt 403 \`insufficient_role\`. Ein unbekannter oder fremder Link 404.`,
+        "Revoke a guest link; it stops working from the next fetch. Revoking again changes nothing",
+      description: `${WHO} The creator (as long as they are editor), a project admin of the asset's current project and a global admin may revoke; another editor gets 403 \`insufficient_role\`. An unknown link or someone else's 404.`,
       request: { params: LinkParam },
-      responses: { 200: json(ShareLinkSchema, "Widerrufen"), ...errorResponses(403, 404) },
+      responses: { 200: json(ShareLinkSchema, "Revoked"), ...errorResponses(403, 404) },
     }),
     (c) => {
       const actor = c.get("actor");
       const userId = sessionUserId(actor);
       const link = getShareLink(db, c.req.valid("param").id);
       assertProjectRole(actor, link.projectId, "editor", LINK_NOT_FOUND);
-      // Fremde Links nur ab Projekt-Admin; globale Admins haben die Rolle in jedem Projekt.
+      // Other people's links only from project admin; global admins have that role in every project.
       if (link.createdBy.id !== userId) assertRole(actor, link.projectId, "project_admin");
       const revoked = revokeShareLink(db, link.id, userId, undefined, auditContext(c));
       return c.json(toShareLinkDto(revoked), 200);

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { originQuery } from "@/api";
 import { groupOrigins, type Origin } from "@/lib/origin";
 
-/** Der Link auf die Einzelansicht eines Kandidaten (`c`) oder, ohne Nummer, auf die Seite des Sets aus `projekt/set`. */
+/** The link to a candidate's single view (`c`) or, without a number, to the set's page from `project/set`. */
 function CandidateLink({
   setRef,
   number,
@@ -33,10 +33,10 @@ function CandidateLink({
 }
 
 /**
- * Die Herkunftskette als Brotkrumen (ADR 0014): „Lauf 1 → #17 → Lauf 2“, ältester Lauf zuerst, am Ende dieses Set.
- * Die direkten Vorgänger nennt das Set selbst (`direct`, `derivedFrom`), weiter zurück folgt die Kette ihnen mit je einer
- * Anfrage (`originQuery`, begrenzt); bis dahin stehen die direkten da. Ein Set ohne Vorgänger hat keine Kette. Mehrere
- * Sets in einer Stufe stehen mit „+“ nebeneinander. Die Nummern führen in die Einzelansicht des Kandidaten.
+ * The provenance chain as breadcrumbs (ADR 0014): "Run 1 → #17 → Run 2", oldest run first, this set at the end. The
+ * set names its direct predecessors itself (`direct`, `derivedFrom`); further back the chain follows them with one
+ * request each (`originQuery`, bounded); until then the direct ones are shown. A set without predecessors has no
+ * chain. Several sets at one level appear side by side joined with "+". The numbers lead to the candidate's single view.
  */
 export function OriginTrail({ set, direct }: { set: Asset; direct: readonly Origin[] }) {
   const { t } = useTranslation();

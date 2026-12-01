@@ -11,7 +11,7 @@ const contentOf = (page: Page, file: string) =>
   page.getByRole("region", { name: `Content of ${file}` });
 const text = (content: string, type = "text/plain") => new Blob([content], { type });
 
-/** Alle Anfragen der Seite, um am Ende zu prüfen, dass keine den eigenen Server verlässt (N-5). */
+/** All requests of the page, to check at the end that none leaves the own server (N-5). */
 function recordRequests(page: Page) {
   const urls: string[] = [];
   page.context().on("request", (request) => urls.push(request.url()));
@@ -24,7 +24,7 @@ function recordRequests(page: Page) {
   };
 }
 
-/** Meldungen, die das Skript aus Nutzer-Markdown auslösen würde: `alert`-Dialoge, Fehler auf der Konsole. */
+/** Messages a script from user Markdown would trigger: `alert` dialogs, errors on the console. */
 function recordDialogs(page: Page) {
   const dialogs: string[] = [];
   page.on("dialog", async (dialog) => {
@@ -35,10 +35,10 @@ function recordDialogs(page: Page) {
 }
 
 /**
- * Wie lange die Seite am Stück nichts tun konnte: der längste Long Task (ms, Aufgaben ab 50 ms) seit dem Laden der
- * Seite, auch während sie startet. Die Messung beginnt vor der Navigation, daher vor `page.goto` aufrufen.
- * `reset()` beginnt eine neue Messung: Aufgaben, die vorher begannen, zählen nicht mehr (auch wenn der Browser sie
- * erst danach meldet).
+ * How long the page could not do anything in one stretch: the longest long task (ms, tasks from 50 ms) since the page
+ * loaded, including while it starts. Measuring begins before navigation, so call it before `page.goto`.
+ * `reset()` starts a new measurement: tasks that began earlier no longer count (even if the browser reports them only
+ * afterwards).
  */
 async function trackLongTasks(page: Page) {
   await page.addInitScript(() => {
@@ -52,7 +52,7 @@ async function trackLongTasks(page: Page) {
     };
     const observer = new PerformanceObserver((list) => record(list.getEntries()));
     observer.observe({ type: "longtask", buffered: true });
-    // Auch Aufgaben, die der Browser noch nicht gemeldet hat, gehören zur Messung.
+    // Tasks the browser has not reported yet belong to the measurement too.
     w.__flush = () => record(observer.takeRecords());
   });
   const longest = () =>
@@ -72,29 +72,29 @@ async function trackLongTasks(page: Page) {
 }
 
 /**
- * So lange darf die Seite höchstens am Stück stehen: Klicks und Eingaben bleiben spürbar flüssig.
+ * The longest the page may stall in one stretch: clicks and input stay noticeably smooth.
  *
- * Long Tasks messen Wanduhrzeit, also auch, wie schnell der Rechner ist und was er nebenbei tut. Lokal dauert die
- * längste Aufgabe beim Laden der großen Datei rund 100 ms, beim Einfärben unter 100 ms; bei auf ein Sechstel
- * gedrosselter CPU sind es rund 400 ms, das deckt einen langsameren Rechner ab. Der NAS-Runner der CI ist um ein
- * Mehrfaches langsamer (das Umschalten unten: lokal rund 110 ms, dort über 500 ms) und zeitweise ausgelastet; die
- * Grenze riss dort einmal mit 843 ms, ohne dass der Viewer etwas falsch machte. Dort gilt deshalb dieselbe Grenze wie für
- * das Umschalten (2 s): Gemessen an der Geschwindigkeit des Runners ist sie etwa so streng wie 500 ms auf einem schnellen
- * Rechner, und die Fehler, gegen die der Test schützt, kosten ein Vielfaches (die ganze Datei sind rund 48-mal so viele
- * Zeilen; die YAML-Datei unten einzufärben dauert lokal rund 1,5 s, am Stück stünde die Seite so lange).
+ * Long tasks measure wall-clock time, so they also depend on how fast the machine is and what else it is doing. Locally
+ * the longest task while loading the large file takes about 100 ms, while highlighting under 100 ms; with the CPU
+ * throttled to a sixth it is about 400 ms, which covers a slower machine. A slow CI runner is several times slower (the
+ * toggle below: about 110 ms locally, over 500 ms there) and at times busy; the limit once broke there at 843 ms
+ * without the viewer doing anything wrong. In CI the same limit as for the toggle (2 s) therefore applies: relative to
+ * the runner's speed it is about as strict as 500 ms on a fast machine, and the bugs the test guards against cost many
+ * times more (the whole file has about 48 times as many lines; highlighting the YAML file below in one go takes about
+ * 1.5 s locally, and the page would stall that long).
  *
- * Wiederholtes Messen und die kürzeste oder mittlere Messung werten wäre die Alternative, misst hier aber etwas
- * anderes: Ein zweites Laden ist warm (Code-Cache des Browsers), lokal ohne Aufgabe über 50 ms statt rund 100 ms beim
- * ersten.
+ * Measuring repeatedly and taking the shortest or median run would be the alternative, but measures something else
+ * here: a second load is warm (the browser's code cache), locally with no task over 50 ms instead of about 100 ms on
+ * the first.
  */
 const MAX_LONG_TASK_MS = process.env.CI ? 2_000 : 500;
 
 /**
- * Obergrenze für einen einzelnen, nicht aufteilbaren Handgriff auf einer großen Seite: den Umbruch umschalten, eine
- * Layout-Berechnung über rund 8 600 Zeilen (der Viewer färbt dabei nichts neu und rendert keine Zeile erneut). Das
- * dauert lokal rund 110 ms, auf dem langsamen NAS-Runner der CI aber ein Mehrfaches (einmal über 500 ms), ohne dass
- * der Viewer etwas falsch macht. Die Grenze fängt daher nur ein echtes Einfrieren (Sekunden), etwa wenn der Umbruch
- * den ganzen Text neu einfärbte; ob das Laden selbst die Seite anhält, prüft `MAX_LONG_TASK_MS`.
+ * Upper limit for a single, indivisible action on a large page: toggling line wrapping, one layout pass over about
+ * 8,600 lines (the viewer does not re-highlight or re-render any line). That takes about 110 ms locally, but several
+ * times as long on a slow CI runner (once over 500 ms) without the viewer doing anything wrong. The limit therefore
+ * only catches a real freeze (seconds), e.g. if wrapping re-highlighted the whole text; whether loading itself stalls
+ * the page is checked by `MAX_LONG_TASK_MS`.
  */
 const MAX_TOGGLE_TASK_MS = 2_000;
 
@@ -138,12 +138,12 @@ test("text viewer: Markdown renders without running scripts, event handlers or j
   const viewer = viewerOf(page);
   await expect(viewer.getByRole("heading", { name: "Release notes", level: 1 })).toBeVisible();
 
-  // Rohes HTML erscheint als Text, nicht als Element.
+  // Raw HTML appears as text, not as an element.
   await expect(viewer.getByText(`<script>window.__pwned = "script"`)).toBeVisible();
   await expect(viewer.getByText(`<img src="x" onerror=`)).toBeVisible();
   await expect(viewer.locator("script, img, iframe, object, embed, [onerror]")).toHaveCount(0);
 
-  // Ein `javascript:`-Link ist kein Link; Web-Adressen sind Links ohne Referrer und mit `noopener`.
+  // A `javascript:` link is not a link; web addresses are links without referrer and with `noopener`.
   await expect(viewer.getByText("Click me")).toBeVisible();
   await expect(viewer.getByRole("link", { name: "Click me" })).toHaveCount(0);
   await expect(viewer.locator("a[href^='javascript:' i]")).toHaveCount(0);
@@ -156,17 +156,17 @@ test("text viewer: Markdown renders without running scripts, event handlers or j
     "mailto:team@example.com",
   );
 
-  // Das Bild lädt nicht; es bleibt ein Link mit dem Alternativtext.
+  // The image does not load; it stays a link with the alt text.
   const pixel = viewer.getByRole("link", { name: "Tracking pixel" });
   await expect(pixel).toHaveAttribute("href", "https://tracker.example/pixel.png");
   await expect(pixel).toHaveAttribute("title", /not loaded/);
 
-  // GFM: Tabelle und Aufgabenliste.
+  // GFM: table and task list.
   await expect(viewer.getByRole("table")).toBeVisible();
   await expect(viewer.getByRole("cell", { name: "Hull" })).toBeVisible();
   await expect(viewer.locator("input[type=checkbox]")).toHaveCount(2);
 
-  // Auch nach dem Umschalten auf den Quelltext (der als Text erscheint) und zurück läuft nichts.
+  // Nothing runs after switching to the source (which appears as text) and back either.
   const source = page.getByRole("button", { name: "Source" });
   await expect(source).toHaveAttribute("aria-pressed", "false");
   await source.click();
@@ -215,7 +215,7 @@ test("text viewer: Markdown links to headings and footnotes jump within the docu
   await expect(end).not.toBeInViewport();
   const address = page.url();
 
-  // Ein Link auf eine Überschrift scrollt dorthin (die Seite scrollt in `main`), setzt den Fokus und ändert nichts an der Adresse.
+  // A link to a heading scrolls there (the page scrolls in `main`), moves the focus and leaves the address alone.
   await viewer.getByRole("link", { name: "Jump to the end" }).click();
   await expect(end).toBeInViewport();
   await expect(end).toBeFocused();
@@ -225,7 +225,7 @@ test("text viewer: Markdown links to headings and footnotes jump within the docu
   await expect(top).toBeInViewport();
   expect(page.url()).toBe(address);
 
-  // Fußnoten: Verweis hin, Rückverweis zurück.
+  // Footnotes: reference there, back reference back.
   const reference = viewer.locator("a[data-footnote-ref]");
   const footnote = viewer.locator("li#user-content-fn-1");
   await reference.click();
@@ -235,7 +235,7 @@ test("text viewer: Markdown links to headings and footnotes jump within the docu
   await viewer.getByRole("link", { name: "Back to reference 1" }).click();
   await expect(reference).toBeInViewport();
   expect(page.url()).toBe(address);
-  // Nichts davon hat die Seite verlassen: Der Viewer steht noch da.
+  // None of it left the page: the viewer is still there.
   await expect(top).toBeVisible();
 });
 
@@ -254,7 +254,7 @@ test("text viewer: a .tscn file is highlighted with line numbers, in the light a
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Game");
-  // Der Server kennt für `.tscn` keinen eigenen MIME-Typ; die Endung entscheidet.
+  // The server knows no MIME type of its own for `.tscn`; the extension decides.
   const asset = await data.createFile("game", "Level", {
     path: "level.tscn",
     data: text(SCENE, "application/octet-stream"),
@@ -267,7 +267,7 @@ test("text viewer: a .tscn file is highlighted with line numbers, in the light a
   await expect(keyword).toBeVisible();
   await expect(keyword).toHaveCSS("color", "rgb(215, 58, 73)");
 
-  // Die Nummern sind ein CSS-Zähler: Ausgewählter und damit kopierter Text enthält sie nicht.
+  // The numbers are a CSS counter: selected and therefore copied text does not contain them.
   await expect(viewerOf(page).getByText("6 lines")).toBeVisible();
   expect(
     await content.locator("code").evaluate((code) => {
@@ -276,12 +276,12 @@ test("text viewer: a .tscn file is highlighted with line numbers, in the light a
     }),
   ).toBe(SCENE.trimEnd());
 
-  // Dunkles Farbschema: dieselben Token, andere Farbe, ohne neu einzufärben.
+  // Dark color scheme: the same tokens, another color, without re-highlighting.
   await page.getByRole("button", { name: "Toggle light/dark" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect(keyword).toHaveCSS("color", "rgb(249, 117, 131)");
 
-  // Auch Zeichenketten bekommen ihre Farbe (hier der Pfad der Ressource), nicht nur Schlüsselwörter.
+  // Strings get their color too (here the resource path), not only keywords.
   await expect(content.locator(".code-token", { hasText: /res:\/\/player\.gd/ })).toHaveCSS(
     "color",
     "rgb(121, 184, 255)",
@@ -295,7 +295,7 @@ test("text viewer: a README.markdown uploaded as application/octet-stream is a t
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Docs");
-  // Ohne passenden MIME-Typ entscheidet die Endung; `.markdown` ist wie `.md` ein Text.
+  // Without a fitting MIME type the extension decides; `.markdown`, like `.md`, is text.
   const asset = await data.createFile("docs", "Readme", {
     path: "README.markdown",
     data: text("# Hello Kiste\n\nA *short* note.\n", "application/octet-stream"),
@@ -332,7 +332,7 @@ test("text viewer: single-line JSON is indented, copy gives the indented text, i
   await page.goto("/p/data/a/config");
   const content = contentOf(page, "config.json");
   await expect(viewerOf(page).getByText("9 lines")).toBeVisible();
-  // Die Zahl bleibt, wie sie geschrieben steht (`JSON.stringify(JSON.parse(…))` machte 12345678901234567000 daraus).
+  // The number stays as written (`JSON.stringify(JSON.parse(…))` would turn it into 12345678901234567000).
   await expect(content.locator(".code-line").nth(2)).toContainText(`"seed": 12345678901234567890,`);
   await expect(content.locator(".code-line").nth(7)).toContainText(`"empty": {}`);
 
@@ -357,7 +357,7 @@ test("text viewer: single-line JSON is indented, copy gives the indented text, i
   await expect(contentOf(page, "broken.json").locator(".code-line")).toHaveText(`{"name":"hull",}`);
 });
 
-/** Schreibt eine Textdatei von mindestens `bytes` Byte aus Zeilen von 122 Byte in `path`. */
+/** Writes a text file of at least `bytes` bytes made of 122-byte lines to `path`. */
 async function writeLines(path: string, bytes: number) {
   const out = createWriteStream(path);
   let written = 0;
@@ -375,7 +375,7 @@ test("text viewer: a 50 MB text file loads only its first 1 MB and the page stay
   page,
   baseURL,
 }) => {
-  // 50 MB schreiben und hochladen dauert auf dem langsamen NAS-Runner deutlich länger als die 30 s eines Tests.
+  // Writing and uploading 50 MB takes much longer than a test's 30 s on a slow CI runner.
   test.setTimeout(120_000);
   const longestTask = await trackLongTasks(page);
   const responses: { status: number; range: string | undefined; length: string | undefined }[] = [];
@@ -392,7 +392,7 @@ test("text viewer: a 50 MB text file loads only its first 1 MB and the page stay
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Logs");
-  // Nicht in `test-results`: Das leert jeder Lauf zu Beginn, auch wenn gerade ein zweiter läuft.
+  // Not in `test-results`: every run empties it at the start, even while a second one is running.
   const dir = mkdtempSync(join(tmpdir(), "kiste-e2e-huge-"));
   try {
     const file = join(dir, "huge.txt");
@@ -413,23 +413,23 @@ test("text viewer: a 50 MB text file loads only its first 1 MB and the page stay
   const content = contentOf(page, "huge.txt");
   await expect(content.locator(".code-line").first()).toContainText("line 0000001 lorem ipsum");
   const shown = await content.locator(".code-line").count();
-  // 1 MB sind knapp 8 600 Zeilen von 122 Byte; nicht die 410 000 der ganzen Datei.
+  // 1 MB is just under 8,600 lines of 122 bytes; not the 410,000 of the whole file.
   expect(shown).toBeGreaterThan(8_000);
   expect(shown).toBeLessThan(9_000);
   expect(Date.now() - started).toBeLessThan(10_000);
 
-  // Nur der Anfang ging über die Leitung: ein Range-Request, 206, 1 MiB.
+  // Only the start went over the wire: one range request, 206, 1 MiB.
   expect(responses).toEqual([{ status: 206, range: "bytes=0-1048575", length: "1048576" }]);
   await expect(viewer.getByRole("link", { name: "Download" })).toHaveAttribute(
     "href",
     /\/versions\/1\/files\/huge\.txt$/,
   );
 
-  // Laden und Anzeigen des Anfangs (die Datei ist Klartext, gefärbt wird nichts): Die Seite stand nie lange still.
+  // Loading and showing the start (the file is plain text, nothing is highlighted): the page never stalled for long.
   expect(await longestTask()).toBeLessThan(MAX_LONG_TASK_MS);
 
-  // Die Seite bleibt bedienbar: Umbruch umschalten wirkt sofort. Das ist eine einmalige Layout-Berechnung über alle
-  // Zeilen und wird getrennt gemessen, damit sie das Laden nicht mit ihrer Dauer auf einem langsamen Runner belastet.
+  // The page stays usable: toggling wrapping takes effect at once. It is a one-time layout pass over all lines and is
+  // measured separately so that its duration on a slow runner does not count against loading.
   await longestTask.reset();
   const wrap = page.getByRole("button", { name: "Wrap lines" });
   const before = await wrap.getAttribute("aria-pressed");
@@ -438,14 +438,14 @@ test("text viewer: a 50 MB text file loads only its first 1 MB and the page stay
   expect(await longestTask()).toBeLessThan(MAX_TOGGLE_TASK_MS);
 });
 
-/** Prosa ohne Zeichen, die YAML oder Markdown etwas bedeuten, in Zeilen der Länge `width`. */
+/** Prose without characters that mean something to YAML or Markdown, in lines of length `width`. */
 const prose = (width: number, seed: number) => {
   const words = ["lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit"];
   let line = "";
   for (let i = seed; line.length < width; i++) line += `${words[i % words.length]} `;
   return line.slice(0, width).trim();
 };
-/** Markdown mit dichter Auszeichnung: Betonung, Code, Links, Durchgestrichenes. */
+/** Markdown with dense markup: emphasis, code, links, strikethrough. */
 const dense = (width: number) => {
   const parts = ["*em*", "**strong**", "`code`", "[link](http://a.b/c)", "_u_", "~~s~~", "text,"];
   let line = "";
@@ -461,10 +461,10 @@ test("text viewer: highlighting files with long lines runs in small steps and ke
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Docs");
-  // Knapp unter der Grenze für Zeilen ohne Farbe (1 000 Zeichen) und unter der für Dateien ohne Farbe (256 KB):
-  // Beides lässt Shiki arbeiten, bei YAML wächst die Zeit je Zeile mit dem Quadrat der Länge.
+  // Just under the limit for lines without highlighting (1,000 characters) and under the one for files without
+  // highlighting (256 KB): both leave Shiki working, and for YAML the time per line grows with the square of its length.
   const yaml = Array.from({ length: 245 }, (_, i) => `key${i}: ${prose(990, i)}`).join("\n");
-  // Über 128 KB gibt es Markdown nur als Quelltext, und der ist eingefärbt: Das geht gleich nach dem Öffnen los.
+  // Above 128 KB Markdown is only shown as source, and that is highlighted: it starts right after opening.
   const markdown = Array.from({ length: 245 }, () => dense(990)).join("\n\n");
   expect(yaml.length).toBeGreaterThan(240_000);
   expect(yaml.length).toBeLessThan(256 * 1024);
@@ -475,7 +475,7 @@ test("text viewer: highlighting files with long lines runs in small steps and ke
   await page.goto("/p/docs/a/wide-yaml");
   const yamlLines = contentOf(page, "wide.yaml").locator(".code-line");
   await expect(yamlLines).toHaveCount(245);
-  // Das Einfärben läuft über viele Schritte und kommt bis zur letzten Zeile.
+  // Highlighting runs in many steps and reaches the last line.
   await expect(yamlLines.last().locator(".code-token").first()).toBeVisible({ timeout: 20_000 });
   expect(await longestTask()).toBeLessThan(MAX_LONG_TASK_MS);
 
@@ -498,14 +498,14 @@ test("text viewer: highlighter, grammars and Markdown load only when a file need
   page.on("response", (response) => {
     if (response.request().resourceType() === "script") scripts.push(response.text());
   });
-  /** In wie vielen der bisher geladenen Skripte steht `needle`? */
+  /** In how many of the scripts loaded so far does `needle` appear? */
   const loaded = async (needle: string) =>
     (await Promise.all(scripts)).filter((script) => script.includes(needle)).length;
   const CORE = "createHighlighterCoreSync"; // Shiki
   const DARK_THEME = '"github-dark"';
   const GODOT = "source.gdresource";
   const YAML = "source.yaml";
-  const MARKDOWN_CHUNK = "noopener noreferrer nofollow"; // react-markdown mit der Link-Behandlung des Viewers
+  const MARKDOWN_CHUNK = "noopener noreferrer nofollow"; // react-markdown with the viewer's link handling
 
   await setupAdmin(page);
   const data = seed(baseURL);
@@ -525,19 +525,19 @@ test("text viewer: highlighter, grammars and Markdown load only when a file need
     await page.getByRole("link", { name, exact: true }).click();
   };
 
-  // Ein Bild: Weder Highlighter noch Markdown sind im Spiel.
+  // An image: neither highlighter nor Markdown is involved.
   await page.goto("/p/docs/a/hull");
   await expect(page.getByRole("region", { name: "Image viewer" })).toBeVisible();
   for (const needle of [CORE, DARK_THEME, GODOT, MARKDOWN_CHUNK])
     expect(await loaded(needle)).toBe(0);
 
-  // Klartext hat keine Grammatik: Auch dafür wird der Highlighter nicht geladen.
+  // Plain text has no grammar: the highlighter is not loaded for it either.
   await open("Plain");
   await expect(contentOf(page, "plain.txt").getByText("just text")).toBeVisible();
   for (const needle of [CORE, DARK_THEME, GODOT, MARKDOWN_CHUNK])
     expect(await loaded(needle)).toBe(0);
 
-  // Eine Godot-Szene: Highlighter, beide Themes und die Godot-Grammatik, aber keine andere Sprache und kein Markdown.
+  // A Godot scene: highlighter, both themes and the Godot grammar, but no other language and no Markdown.
   await open("Level");
   await expect(contentOf(page, "level.tscn").locator(".code-token").first()).toBeVisible();
   expect(await loaded(CORE)).toBe(1);
@@ -546,12 +546,12 @@ test("text viewer: highlighter, grammars and Markdown load only when a file need
   expect(await loaded(YAML)).toBe(0);
   expect(await loaded(MARKDOWN_CHUNK)).toBe(0);
 
-  // Erst Markdown holt react-markdown.
+  // Only Markdown fetches react-markdown.
   await open("Notes");
   await expect(viewerOf(page).getByRole("heading", { name: "Notes" })).toBeVisible();
   expect(await loaded(MARKDOWN_CHUNK)).toBe(1);
 
-  // Nichts kommt von einem fremden Host, und es gibt kein WebAssembly (die Regex-Engine läuft in JavaScript).
+  // Nothing comes from a foreign host, and there is no WebAssembly (the regex engine runs in JavaScript).
   expect(requests.foreign(baseURL)).toEqual([]);
   expect(requests.urls.filter((url) => /\.wasm(\?|$)/.test(url))).toEqual([]);
 });
@@ -576,7 +576,7 @@ test.describe("on a phone", () => {
       data: text(`${long}\nsecond line\n`),
     });
 
-    // Quelltext bricht nicht um: Der Bereich scrollt, die Seite nicht.
+    // Source does not wrap: the area scrolls, the page does not.
     await page.goto("/p/data/a/wide");
     const content = contentOf(page, "wide.yaml");
     await expect(content.locator(".code-line").first()).toContainText("key:");
@@ -590,7 +590,7 @@ test.describe("on a phone", () => {
     await expect(wrap).toHaveAttribute("aria-pressed", "true");
     expect(await content.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
 
-    // Gerendertes Markdown mit breiter Tabelle, langem Wort und Codeblock weitet die Seite ebenfalls nicht.
+    // Rendered Markdown with a wide table, a long word and a code block does not widen the page either.
     await data.createFile("data", "Wide doc", {
       path: "wide.md",
       data: text(
@@ -616,7 +616,7 @@ test.describe("on a phone", () => {
       375,
     );
 
-    // Fließtext bricht von Haus aus um.
+    // Prose wraps by default.
     await page.goto("/p/data/a/prose");
     await expect(page.getByRole("button", { name: "Wrap lines" })).toHaveAttribute(
       "aria-pressed",

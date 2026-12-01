@@ -40,75 +40,75 @@ const names = (r: { items: { name: string }[] }) => r.items.map((a) => a.name);
 
 describe("normalizeTag", () => {
   test.each([
-    ["Stil/LowPoly", "stil/lowpoly"],
-    [" stil / low poly ", "stil/low-poly"],
-    ["Farbe/Grün", "farbe/grün"],
+    ["Style/LowPoly", "style/lowpoly"],
+    [" style / low poly ", "style/low-poly"],
+    ["Color/Grün", "color/grün"], // non-ASCII letters stay
     ["//a//b/", "a/b"],
   ])("%s → %s", (input, expected) => {
     expect(normalizeTag(input)).toBe(expected);
   });
 
-  test.each(["", "  / ", "a b?", "x".repeat(101)])("„%s“ ist ungültig", (input) => {
+  test.each(["", "  / ", "a b?", "x".repeat(101)])('"%s" is invalid', (input) => {
     expect(() => normalizeTag(input)).toThrow(expect.objectContaining({ code: "invalid" }));
   });
 });
 
 describe("Tags", () => {
-  test("setzen, normalisieren, ersetzen und vorschlagen", () => {
+  test("sets, normalizes, replaces and suggests", () => {
     const p = createProject(db, { name: "P" });
     const a = createAsset(db, { project: p.id, name: "A" });
     const b = createAsset(db, { project: p.id, name: "B" });
 
-    expect(setAssetTags(db, a.id, ["Stil/LowPoly", "stil/lowpoly", "held"]).tags).toEqual([
-      "held",
-      "stil/lowpoly",
+    expect(setAssetTags(db, a.id, ["Style/LowPoly", "style/lowpoly", "hero"]).tags).toEqual([
+      "hero",
+      "style/lowpoly",
     ]);
-    setAssetTags(db, b.id, ["stil/realistisch", "held"]);
-    expect(getAsset(db, b.id).tags).toEqual(["held", "stil/realistisch"]);
+    setAssetTags(db, b.id, ["style/realistic", "hero"]);
+    expect(getAsset(db, b.id).tags).toEqual(["hero", "style/realistic"]);
 
     expect(suggestTags(db, "St")).toEqual([
-      { name: "stil/lowpoly", count: 1 },
-      { name: "stil/realistisch", count: 1 },
+      { name: "style/lowpoly", count: 1 },
+      { name: "style/realistic", count: 1 },
     ]);
-    expect(suggestTags(db)[0]).toEqual({ name: "held", count: 2 });
+    expect(suggestTags(db)[0]).toEqual({ name: "hero", count: 2 });
 
     setAssetTags(db, a.id, []);
     expect(getAsset(db, a.id).tags).toEqual([]);
-    expect(suggestTags(db, "stil/l")).toEqual([]);
+    expect(suggestTags(db, "style/l")).toEqual([]);
   });
 
-  test("beim Anlegen: normalisiert wie `setAssetTags`, und der Index kennt sie sofort", () => {
+  test("on creation: normalized like `setAssetTags`, and the index knows them at once", () => {
     const p = createProject(db, { name: "P" });
     const created = createAsset(db, {
       project: p.id,
-      name: "Wolke",
-      tags: ["Stil/Rost", "stil/rost", "Schiff"],
+      name: "Cloud",
+      tags: ["Style/Rust", "style/rust", "Ship"],
     });
-    expect(created.tags).toEqual(["schiff", "stil/rost"]);
-    expect(getAsset(db, created.id).tags).toEqual(["schiff", "stil/rost"]);
-    // Ein Wort, das nur als Tag vorkommt, trifft; der Tag-Filter ebenso.
-    expect(names(searchAssets(db, { q: "rost" }))).toEqual(["Wolke"]);
-    expect(names(searchAssets(db, { tag: "stil" }))).toEqual(["Wolke"]);
-    // Ohne `tags` oder mit leerer Liste bleibt es wie bisher.
-    expect(createAsset(db, { project: p.id, name: "Leer" }).tags).toEqual([]);
-    expect(createAsset(db, { project: p.id, name: "Leer", tags: [] }).tags).toEqual([]);
+    expect(created.tags).toEqual(["ship", "style/rust"]);
+    expect(getAsset(db, created.id).tags).toEqual(["ship", "style/rust"]);
+    // A word that occurs only as a tag hits; so does the tag filter.
+    expect(names(searchAssets(db, { q: "rust" }))).toEqual(["Cloud"]);
+    expect(names(searchAssets(db, { tag: "style" }))).toEqual(["Cloud"]);
+    // Without `tags` or with an empty list it stays as before.
+    expect(createAsset(db, { project: p.id, name: "Empty" }).tags).toEqual([]);
+    expect(createAsset(db, { project: p.id, name: "Empty", tags: [] }).tags).toEqual([]);
   });
 
-  test("ein ungültiger Tag beim Anlegen: Fehler `invalid`, weder Asset noch Tags noch Indexeintrag", () => {
+  test("an invalid tag on creation: error `invalid`, neither asset nor tags nor index entry", () => {
     const p = createProject(db, { name: "P" });
     expect(() =>
-      createAsset(db, { project: p.id, name: "Wolke", tags: ["gut", "kaputt?"] }),
+      createAsset(db, { project: p.id, name: "Cloud", tags: ["good", "broken?"] }),
     ).toThrow(expect.objectContaining({ code: "invalid" }));
     expect(listAssets(db, { project: p.id }).items).toEqual([]);
     expect(db.select().from(schema.tags).all()).toEqual([]);
-    expect(searchAssets(db, { q: "wolke" }).items).toEqual([]);
+    expect(searchAssets(db, { q: "cloud" }).items).toEqual([]);
   });
 });
 
 describe("searchAssets", () => {
   function seed() {
-    const sb = createProject(db, { name: "Space Boys" });
-    const other = createProject(db, { name: "Anderes" });
+    const sb = createProject(db, { name: "Moonbase" });
+    const other = createProject(db, { name: "Another" });
     registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
     const mk = (
       project: string,
@@ -127,75 +127,75 @@ describe("searchAssets", () => {
       return asset;
     };
     return {
-      rumpf: mk(sb.id, "Bergeschlepper Rumpf", {
-        tags: ["stil/lowpoly", "schiff"],
+      hull: mk(sb.id, "Salvage Tug Hull", {
+        tags: ["style/lowpoly", "ship"],
         prompt: "orange spaceship hull, studio light",
       }),
-      anker: mk(sb.id, "Anker", {
-        description: "Schwerer Anker aus Eisen",
-        tags: ["stil/realistisch"],
+      anchor: mk(sb.id, "Anchor", {
+        description: "Heavy anchor made of iron",
+        tags: ["style/realistic"],
         prompt: "rusty anchor",
       }),
-      kabine: mk(other.id, "Kabine <b>alt</b>", {
-        tags: ["stil"],
+      cabin: mk(other.id, "Cabin <b>old</b>", {
+        tags: ["style"],
         prompt: "cozy cabin, spaceship interior",
       }),
-      leer: mk(other.id, "Leer"),
+      empty: mk(other.id, "Empty"),
     };
   }
 
-  test("findet Wörter aus dem Prompt, dem Namen, der Beschreibung und den Tags", () => {
+  test("finds words from the prompt, the name, the description and the tags", () => {
     seed();
-    expect(names(searchAssets(db, { q: "hull" }))).toEqual(["Bergeschlepper Rumpf"]);
+    expect(names(searchAssets(db, { q: "hull" }))).toEqual(["Salvage Tug Hull"]);
     expect(names(searchAssets(db, { q: "spaceship" }))).toHaveLength(2);
-    expect(names(searchAssets(db, { q: "eisen" }))).toEqual(["Anker"]);
-    expect(names(searchAssets(db, { q: "lowpoly" }))).toEqual(["Bergeschlepper Rumpf"]);
-    expect(names(searchAssets(db, { q: "bergesch" }))).toEqual(["Bergeschlepper Rumpf"]);
-    expect(names(searchAssets(db, { q: "spaceship cabin" }))).toEqual(["Kabine <b>alt</b>"]);
-    expect(names(searchAssets(db, { q: "gibtsnicht" }))).toEqual([]);
+    expect(names(searchAssets(db, { q: "iron" }))).toEqual(["Anchor"]);
+    expect(names(searchAssets(db, { q: "lowpoly" }))).toEqual(["Salvage Tug Hull"]);
+    expect(names(searchAssets(db, { q: "salvag" }))).toEqual(["Salvage Tug Hull"]);
+    expect(names(searchAssets(db, { q: "spaceship cabin" }))).toEqual(["Cabin <b>old</b>"]);
+    expect(names(searchAssets(db, { q: "nothinghere" }))).toEqual([]);
     expect(names(searchAssets(db, { q: "!!!" }))).toEqual([]);
-    // Anführungszeichen und Operatoren sind normale Wörter: `OR` wirkt als Präfix `or*` (→ „orange“).
-    expect(names(searchAssets(db, { q: 'hull" OR' }))).toEqual(["Bergeschlepper Rumpf"]);
+    // Quotes and operators are normal words: `OR` acts as the prefix `or*` (→ "orange").
+    expect(names(searchAssets(db, { q: 'hull" OR' }))).toEqual(["Salvage Tug Hull"]);
     expect(names(searchAssets(db, { q: "NEAR(spaceship" }))).toEqual([]);
   });
 
-  test("Hervorhebungen sind escaptes HTML mit <mark>", () => {
+  test("highlights are escaped HTML with <mark>", () => {
     seed();
-    const [hit] = searchAssets(db, { q: "kabine" }).items;
-    expect(hit?.highlights?.name).toBe("<mark>Kabine</mark> &lt;b&gt;alt&lt;/b&gt;");
+    const [hit] = searchAssets(db, { q: "cabin" }).items;
+    expect(hit?.highlights?.name).toBe("<mark>Cabin</mark> &lt;b&gt;old&lt;/b&gt;");
     const [prompt] = searchAssets(db, { q: "hull" }).items;
     expect(prompt?.highlights?.prompt).toBe("orange spaceship <mark>hull</mark>, studio light");
   });
 
-  test("Tag-Filter trifft Unter-Tags; Filter lassen sich kombinieren", () => {
+  test("the tag filter hits sub-tags; filters can be combined", () => {
     seed();
-    expect(names(searchAssets(db, { tag: "stil", sort: "name" }))).toEqual([
-      "Anker",
-      "Bergeschlepper Rumpf",
-      "Kabine <b>alt</b>",
+    expect(names(searchAssets(db, { tag: "style", sort: "name" }))).toEqual([
+      "Anchor",
+      "Cabin <b>old</b>",
+      "Salvage Tug Hull",
     ]);
-    expect(names(searchAssets(db, { tag: "stil/lowpoly" }))).toEqual(["Bergeschlepper Rumpf"]);
-    expect(names(searchAssets(db, { tag: "sti" }))).toEqual([]);
-    expect(names(searchAssets(db, { q: "spaceship", project: "space-boys" }))).toEqual([
-      "Bergeschlepper Rumpf",
+    expect(names(searchAssets(db, { tag: "style/lowpoly" }))).toEqual(["Salvage Tug Hull"]);
+    expect(names(searchAssets(db, { tag: "sty" }))).toEqual([]);
+    expect(names(searchAssets(db, { q: "spaceship", project: "moonbase" }))).toEqual([
+      "Salvage Tug Hull",
     ]);
     expect(
       names(
         searchAssets(db, {
-          tag: "stil",
+          tag: "style",
           type: "image",
           status: "draft",
-          project: "space-boys",
+          project: "moonbase",
           sort: "name",
         }),
       ),
-    ).toEqual(["Anker", "Bergeschlepper Rumpf"]);
+    ).toEqual(["Anchor", "Salvage Tug Hull"]);
     expect(names(searchAssets(db, { from: new Date(Date.now() + 60_000) }))).toEqual([]);
   });
 
-  test("Treffer tragen das Listen-Thumbnail der aktuellen Version", () => {
+  test("hits carry the list thumbnail of the current version", () => {
     const p = createProject(db, { name: "P" });
-    const a = createAsset(db, { project: p.id, name: "Bild" });
+    const a = createAsset(db, { project: p.id, name: "Image" });
     const [main, thumb256, thumb1024] = ["a", "b", "c"].map((c) => c.repeat(64)) as [
       string,
       string,
@@ -206,7 +206,7 @@ describe("searchAssets", () => {
     const files = [{ path: "a.png", sha256: main, role: "main" as const }];
     const thumbnailOf = () => searchAssets(db).items[0]?.thumbnailSha256;
 
-    expect(thumbnailOf()).toBeNull(); // noch keine Version
+    expect(thumbnailOf()).toBeNull(); // no version yet
     createVersion(db, {
       assetId: a.id,
       files,
@@ -216,73 +216,73 @@ describe("searchAssets", () => {
       ],
     });
     expect(thumbnailOf()).toBe(thumb256);
-    createVersion(db, { assetId: a.id, files }); // Version 2 hat noch kein Thumbnail
+    createVersion(db, { assetId: a.id, files }); // version 2 has no thumbnail yet
     expect(thumbnailOf()).toBeNull();
     makeVersionCurrent(db, a.id, 1);
     expect(thumbnailOf()).toBe(thumb256);
   });
 
-  test("Ersteller-Filter nimmt Benutzer-ID oder Handle; ein Unbekannter trifft nichts", async () => {
+  test("the creator filter takes a user ID or handle; an unknown one hits nothing", async () => {
     const user = await createFirstAdmin(db, {
-      handle: "rainer",
-      name: "Rainer",
-      password: "geheimes-passwort",
+      handle: "alex",
+      name: "Alex",
+      password: "secret-password",
     });
     const p = createProject(db, { name: "P" });
     registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
     const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
-    const mine = createAsset(db, { project: p.id, name: "Von mir" });
+    const mine = createAsset(db, { project: p.id, name: "Mine" });
     createVersion(db, { assetId: mine.id, files, createdBy: user.id });
-    const other = createAsset(db, { project: p.id, name: "Von Agent" });
+    const other = createAsset(db, { project: p.id, name: "By agent" });
     createVersion(db, { assetId: other.id, files });
 
-    expect(names(searchAssets(db, { creator: user.id }))).toEqual(["Von mir"]);
-    expect(names(searchAssets(db, { creator: "rainer" }))).toEqual(["Von mir"]);
-    expect(names(searchAssets(db, { creator: "Rainer" }))).toEqual(["Von mir"]);
-    expect(names(searchAssets(db, { creator: "niemand" }))).toEqual([]);
+    expect(names(searchAssets(db, { creator: user.id }))).toEqual(["Mine"]);
+    expect(names(searchAssets(db, { creator: "alex" }))).toEqual(["Mine"]);
+    expect(names(searchAssets(db, { creator: "Alex" }))).toEqual(["Mine"]);
+    expect(names(searchAssets(db, { creator: "nobody" }))).toEqual([]);
   });
 
-  test("Index folgt Änderungen: Umbenennen, Status, neue Version", () => {
-    const { anker } = seed();
-    updateAsset(db, anker.id, { name: "Bootsanker" });
-    expect(names(searchAssets(db, { q: "bootsanker" }))).toEqual(["Bootsanker"]);
-    setVersionStatus(db, { userId: null }, anker.id, 1, { status: "approved" });
-    expect(names(searchAssets(db, { status: "approved" }))).toEqual(["Bootsanker"]);
+  test("the index follows changes: renaming, status, new version", () => {
+    const { anchor } = seed();
+    updateAsset(db, anchor.id, { name: "Boat Anchor" });
+    expect(names(searchAssets(db, { q: "boat" }))).toEqual(["Boat Anchor"]);
+    setVersionStatus(db, { userId: null }, anchor.id, 1, { status: "approved" });
+    expect(names(searchAssets(db, { status: "approved" }))).toEqual(["Boat Anchor"]);
   });
 
-  test("Cursor-Pagination ohne Doppelte, für Relevanz und Datum", () => {
+  test("cursor pagination without duplicates, for relevance and date", () => {
     const p = createProject(db, { name: "P" });
     for (let i = 0; i < 7; i++)
       createAsset(db, {
         project: p.id,
-        name: `Rakete ${i}`,
-        description: i % 2 ? "rakete rakete" : "",
+        name: `Rocket ${i}`,
+        description: i % 2 ? "rocket rocket" : "",
       });
     for (const sort of ["relevance", "created", "name", "updated"] as const) {
       const seen: string[] = [];
       let cursor: string | undefined;
       do {
-        const page = searchAssets(db, { q: "rakete", sort, limit: 3, cursor });
+        const page = searchAssets(db, { q: "rocket", sort, limit: 3, cursor });
         seen.push(...names(page));
         cursor = page.nextCursor;
       } while (cursor);
       expect(new Set(seen).size, sort).toBe(7);
       expect(seen, sort).toHaveLength(7);
     }
-    expect(() => searchAssets(db, { cursor: "kaputt" })).toThrow(
+    expect(() => searchAssets(db, { cursor: "broken" })).toThrow(
       expect.objectContaining({ code: "invalid" }),
     );
   });
 
-  test("100.000 Versionen, 10.000 Kommentare, 50 Kandidaten-Sets: Suchen und Filtern unter 300 ms", {
+  test("100,000 versions, 10,000 comments, 50 candidate sets: search and filter under 300 ms", {
     timeout: 120_000,
   }, async () => {
     const raw = db.$client;
-    // Ersteller (F-47): Mensch und Agent wechseln sich ab, damit jede Seite beide Arten nachschlägt.
+    // Creators (F-47): human and agent alternate, so every page looks up both kinds.
     const human = await createFirstAdmin(db, {
-      handle: "rainer",
-      name: "Rainer",
-      password: "geheimes-passwort",
+      handle: "alex",
+      name: "Alex",
+      password: "secret-password",
     });
     const agent = createAgent(db, { handle: "comfy-bot", name: "ComfyUI Bot" });
     const words = [
@@ -297,7 +297,7 @@ describe("searchAssets", () => {
       "castle",
       "dragon",
     ];
-    const tagNames = Array.from({ length: 40 }, (_, i) => `stil/variante-${i}`);
+    const tagNames = Array.from({ length: 40 }, (_, i) => `style/variant-${i}`);
     const now = Date.now();
     raw.transaction(() => {
       const project = createProject(db, { name: "Last" });
@@ -314,7 +314,7 @@ describe("searchAssets", () => {
       const insComment = raw.prepare(
         "INSERT INTO comments (id, asset_id, version_id, parent_id, body, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       );
-      // 24.500 Assets mit je 4 Versionen und 50 Sets mit je 40 Kandidaten: zusammen 100.000 Versionen.
+      // 24,500 assets with 4 versions each and 50 sets with 40 candidates each: 100,000 versions in total.
       for (let i = 0; i < 24_500; i++) {
         const id = `a${String(i).padStart(6, "0")}`;
         insAsset.run(
@@ -329,7 +329,7 @@ describe("searchAssets", () => {
         for (let n = 1; n <= 4; n++) {
           const prompt = `${words[(i + n) % 10]} ${words[(i * 7 + n) % 10]} ${i === 4242 ? "zeppelin" : ""}`;
           const metadata = { auto: { generator: { tool: "comfyui", prompt } } };
-          // Die aktuelle Version (4) stammt bei geraden `i` vom Agenten, bei ungeraden vom Menschen; die früheren umgekehrt.
+          // The current version (4) comes from the agent for even `i`, from the human for odd ones; the earlier ones the other way round.
           const byCurrent = i % 2 === 0 ? agent.id : human.id;
           insVersion.run(
             `${id}v${n}`,
@@ -344,12 +344,12 @@ describe("searchAssets", () => {
         }
         setCurrent.run(`${id}v4`, id);
         insAssetTag.run(id, `t${i % 40}`);
-        // Jedes fünfte Asset hat einen Thread aus Kommentar und Antwort; jeder zweite Thread ist offen.
+        // Every fifth asset has a thread of comment and reply; every second thread is open.
         if (i % 5 === 0) {
-          const body = `bitte ${words[i % 10]} heller ${i === 775 ? "kompassrose" : ""}`;
+          const body = `please ${words[i % 10]} brighter ${i === 775 ? "compassrose" : ""}`;
           const state = i % 10 === 0 ? "open" : "resolved";
           insComment.run(`${id}c1`, id, `${id}v4`, null, body, state, now - i * 1000);
-          insComment.run(`${id}c2`, id, `${id}v4`, `${id}c1`, "erledigt", null, now - i * 1000);
+          insComment.run(`${id}c2`, id, `${id}v4`, `${id}c1`, "done", null, now - i * 1000);
         }
       }
       const insSet = raw.prepare(
@@ -358,12 +358,12 @@ describe("searchAssets", () => {
       const insCandidate = raw.prepare("INSERT INTO candidates (version_id) VALUES (?)");
       for (let i = 0; i < 50; i++) {
         const id = `s${String(i).padStart(6, "0")}`;
-        insSet.run(id, project.id, id, `Lauf ${i}`, now - i * 1000, now - i * 500);
+        insSet.run(id, project.id, id, `Run ${i}`, now - i * 1000, now - i * 500);
         for (let n = 1; n <= 40; n++) {
-          // Häufige Wörter wie bei den Assets; „luftschiff“ nur in einem Kandidaten mitten im Set.
-          const prompt = `${words[(i + n) % 10]} ${i === 33 && n === 17 ? "luftschiff" : ""}`;
+          // Common words as with the assets; "airship" only in one candidate in the middle of the set.
+          const prompt = `${words[(i + n) % 10]} ${i === 33 && n === 17 ? "airship" : ""}`;
           const metadata = { auto: { generator: { tool: "comfyui", prompt } } };
-          // Der erste Kandidat vom Agenten, die übrigen vom Menschen: Ersteller des Sets ist der Agent.
+          // The first candidate from the agent, the others from the human: the set's creator is the agent.
           insVersion.run(
             `${id}v${n}`,
             id,
@@ -377,10 +377,10 @@ describe("searchAssets", () => {
           insCandidate.run(`${id}v${n}`);
         }
         setCurrent.run(`${id}v40`, id);
-        // Je Set zwei Threads an Kandidaten, einer offen: zusammen wieder 10.000 Kommentare.
+        // Two threads on candidates per set, one open: 10,000 comments in total again.
         for (const n of [5, 25]) {
           const state = n === 5 ? "open" : "resolved";
-          insComment.run(`${id}c${n}`, id, `${id}v${n}`, null, "seed passt", state, now - i * 1000);
+          insComment.run(`${id}c${n}`, id, `${id}v${n}`, null, "seed fits", state, now - i * 1000);
           insComment.run(`${id}r${n}`, id, `${id}v${n}`, `${id}c${n}`, "ok", null, now - i * 1000);
         }
       }
@@ -390,81 +390,81 @@ describe("searchAssets", () => {
     expect(raw.prepare("SELECT count(*) AS n FROM comments").get()).toEqual({ n: 10_000 });
 
     const timed = (filter: Parameters<typeof searchAssets>[1]) => {
-      searchAssets(db, filter); // Aufwärmen (Statements, Seiten-Cache)
+      searchAssets(db, filter); // warm-up (statements, page cache)
       const start = performance.now();
       const result = searchAssets(db, filter);
       return { ms: performance.now() - start, result };
     };
-    // Suche nach Bedarf (F-46): ODER mit vielen Treffern, „Freigegebene zuerst“ samt zweiter Seite, Assets und Sets.
-    const bedarf = { q: "spaceship rusty dragon", match: "any", sort: "approved" } as const;
-    const bedarfSeite1 = timed(bedarf);
+    // Search by need (F-46): OR with many hits, "Approved first" including a second page, assets and sets.
+    const demand = { q: "spaceship rusty dragon", match: "any", sort: "approved" } as const;
+    const demandPage1 = timed(demand);
     const cases = {
-      seltenesWort: timed({ q: "zeppelin" }),
-      haeufigesWort: timed({ q: "spaceship" }),
-      zweiWoerter: timed({ q: "rusty dragon", type: "image" }),
-      tagFilter: timed({ tag: "stil/variante-7", status: "approved" }),
-      tagHierarchie: timed({ tag: "stil", sort: "name" }),
-      ohneSuche: timed({ type: "model", sort: "updated" }),
-      kommentarWort: timed({ q: "kompassrose" }),
-      offeneKommentare: timed({ openComments: true, sort: "updated" }),
-      offeneKommentareMitSuche: timed({ q: "spaceship", openComments: true }),
-      setPromptWort: timed({ kind: "candidate_set", q: "luftschiff" }),
-      setsHaeufigesWort: timed({ kind: "candidate_set", q: "spaceship" }),
-      setsOhneSuche: timed({ kind: "candidate_set", sort: "updated" }),
-      oderDreiWoerter: timed({ q: "spaceship rusty dragon", match: "any" }),
-      oderAchtWoerter: timed({
+      rareWord: timed({ q: "zeppelin" }),
+      commonWord: timed({ q: "spaceship" }),
+      twoWords: timed({ q: "rusty dragon", type: "image" }),
+      tagFilter: timed({ tag: "style/variant-7", status: "approved" }),
+      tagHierarchy: timed({ tag: "style", sort: "name" }),
+      noSearch: timed({ type: "model", sort: "updated" }),
+      commentWord: timed({ q: "compassrose" }),
+      openComments: timed({ openComments: true, sort: "updated" }),
+      openCommentsWithSearch: timed({ q: "spaceship", openComments: true }),
+      setPromptWord: timed({ kind: "candidate_set", q: "airship" }),
+      setsCommonWord: timed({ kind: "candidate_set", q: "spaceship" }),
+      setsNoSearch: timed({ kind: "candidate_set", sort: "updated" }),
+      orThreeWords: timed({ q: "spaceship rusty dragon", match: "any" }),
+      orEightWords: timed({
         q: "spaceship rusty dragon hull castle forest robot cabin",
         match: "any",
       }),
-      freigegebeneZuerst: bedarfSeite1,
-      freigegebeneZuerstSeite2: timed({ ...bedarf, cursor: bedarfSeite1.result.nextCursor }),
-      freigegebeneZuerstMitFilter: timed({ ...bedarf, type: "image", tag: "stil" }),
-      freigegebeneOhneSuche: timed({ sort: "approved" }),
-      setsUndAssets: timed({ kind: "any", q: "spaceship", match: "any", sort: "updated" }),
-      setsUndAssetsFreigegebeneZuerst: timed({ kind: "any", q: "spaceship", sort: "approved" }),
+      approvedFirst: demandPage1,
+      approvedFirstPage2: timed({ ...demand, cursor: demandPage1.result.nextCursor }),
+      approvedFirstWithFilter: timed({ ...demand, type: "image", tag: "style" }),
+      approvedNoSearch: timed({ sort: "approved" }),
+      setsAndAssets: timed({ kind: "any", q: "spaceship", match: "any", sort: "updated" }),
+      setsAndAssetsApprovedFirst: timed({ kind: "any", q: "spaceship", sort: "approved" }),
     };
-    expect(names(cases.seltenesWort.result)).toEqual(["Asset 4242"]);
-    expect(cases.haeufigesWort.result.items).toHaveLength(50);
-    expect(cases.haeufigesWort.result.items.every((a) => a.kind === "asset")).toBe(true);
-    expect(names(cases.setPromptWort.result)).toEqual(["Lauf 33"]);
-    expect(searchAssets(db, { q: "luftschiff" }).items).toEqual([]);
-    expect(cases.setsHaeufigesWort.result.items).toHaveLength(50);
-    expect(cases.setsOhneSuche.result.items).toHaveLength(50);
-    expect(cases.setsOhneSuche.result.items.every((a) => a.kind === "candidate_set")).toBe(true);
-    expect(names(cases.kommentarWort.result)).toEqual(["Asset 775"]);
-    expect(cases.offeneKommentare.result.items).toHaveLength(50);
-    expect(cases.offeneKommentare.result.items.every((a) => a.openComments === 1)).toBe(true);
-    expect(cases.offeneKommentare.result.items.every((a) => a.kind === "asset")).toBe(true);
-    expect(cases.oderDreiWoerter.result.items).toHaveLength(50);
-    expect(cases.oderAchtWoerter.result.items).toHaveLength(50);
-    expect(cases.freigegebeneZuerst.result.items.every((a) => a.status === "approved")).toBe(true);
-    expect(cases.freigegebeneZuerstSeite2.result.items).toHaveLength(50);
-    expect(cases.freigegebeneZuerstMitFilter.result.items).toHaveLength(50);
-    expect(names(cases.freigegebeneOhneSuche.result).slice(0, 3)).toEqual([
+    expect(names(cases.rareWord.result)).toEqual(["Asset 4242"]);
+    expect(cases.commonWord.result.items).toHaveLength(50);
+    expect(cases.commonWord.result.items.every((a) => a.kind === "asset")).toBe(true);
+    expect(names(cases.setPromptWord.result)).toEqual(["Run 33"]);
+    expect(searchAssets(db, { q: "airship" }).items).toEqual([]);
+    expect(cases.setsCommonWord.result.items).toHaveLength(50);
+    expect(cases.setsNoSearch.result.items).toHaveLength(50);
+    expect(cases.setsNoSearch.result.items.every((a) => a.kind === "candidate_set")).toBe(true);
+    expect(names(cases.commentWord.result)).toEqual(["Asset 775"]);
+    expect(cases.openComments.result.items).toHaveLength(50);
+    expect(cases.openComments.result.items.every((a) => a.openComments === 1)).toBe(true);
+    expect(cases.openComments.result.items.every((a) => a.kind === "asset")).toBe(true);
+    expect(cases.orThreeWords.result.items).toHaveLength(50);
+    expect(cases.orEightWords.result.items).toHaveLength(50);
+    expect(cases.approvedFirst.result.items.every((a) => a.status === "approved")).toBe(true);
+    expect(cases.approvedFirstPage2.result.items).toHaveLength(50);
+    expect(cases.approvedFirstWithFilter.result.items).toHaveLength(50);
+    expect(names(cases.approvedNoSearch.result).slice(0, 3)).toEqual([
       "Asset 0",
       "Asset 5",
       "Asset 10",
     ]);
-    const kinds = (r: typeof cases.setsUndAssets.result) => new Set(r.items.map((a) => a.kind));
-    expect(kinds(cases.setsUndAssets.result)).toEqual(new Set(["asset", "candidate_set"]));
-    // Sets zählen wie Entwürfe: Auf der ersten Seite stehen noch Freigegebene.
-    expect(kinds(cases.setsUndAssetsFreigegebeneZuerst.result)).toEqual(new Set(["asset"]));
-    // Ersteller und Zähler (F-47) gehören zu jeder Antwort, also auch zu den Messungen: bei Assets der Ersteller der
-    // aktuellen Version ohne Zähler, bei Sets der des ersten Kandidaten mit den Zählern aller 40.
+    const kinds = (r: typeof cases.setsAndAssets.result) => new Set(r.items.map((a) => a.kind));
+    expect(kinds(cases.setsAndAssets.result)).toEqual(new Set(["asset", "candidate_set"]));
+    // Sets rank like drafts: the first page still has approved ones.
+    expect(kinds(cases.setsAndAssetsApprovedFirst.result)).toEqual(new Set(["asset"]));
+    // Creator and counters (F-47) belong to every response, so to the measurements too: for assets the creator of the
+    // current version without counters, for sets that of the first candidate with the counters of all 40.
     const assetCreator = (a: { name: string }) =>
-      Number(a.name.slice("Asset ".length)) % 2 === 0 ? "comfy-bot" : "rainer";
+      Number(a.name.slice("Asset ".length)) % 2 === 0 ? "comfy-bot" : "alex";
     expect(
-      cases.haeufigesWort.result.items.every(
+      cases.commonWord.result.items.every(
         (a) => a.creator?.handle === assetCreator(a) && a.counts === null,
       ),
     ).toBe(true);
     expect(
-      cases.setsOhneSuche.result.items.every(
+      cases.setsNoSearch.result.items.every(
         (s) => s.creator?.handle === "comfy-bot" && s.counts?.total === 40 && s.counts.kept === 0,
       ),
     ).toBe(true);
     expect(
-      cases.setsUndAssets.result.items.every((h) =>
+      cases.setsAndAssets.result.items.every((h) =>
         h.kind === "asset"
           ? h.creator?.handle === assetCreator(h) && h.counts === null
           : h.creator?.handle === "comfy-bot" && h.counts?.total === 40,
@@ -476,13 +476,13 @@ describe("searchAssets", () => {
   });
 });
 
-describe("Suche nach Bedarf (F-46)", () => {
+describe("Search by need (F-46)", () => {
   const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
   beforeEach(() => {
     registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
   });
 
-  /** Asset mit einer Version im gewünschten Status (`userId: null`: ein Mensch, der auch freigeben darf). */
+  /** Asset with one version in the wanted status (`userId: null`: a human who may also approve). */
   function mk(
     project: string,
     name: string,
@@ -499,7 +499,7 @@ describe("Suche nach Bedarf (F-46)", () => {
   const setCreatedAt = (id: string, at: number) =>
     db.$client.prepare("UPDATE assets SET created_at = ? WHERE id = ?").run(at, id);
 
-  /** Alle Seiten nacheinander; `limit` klein, damit der Cursor mehrfach gebraucht wird. */
+  /** All pages one after another; `limit` small, so the cursor is needed several times. */
   function pages(filter: Parameters<typeof searchAssets>[1], limit: number) {
     const seen: string[] = [];
     let cursor: string | undefined;
@@ -511,162 +511,161 @@ describe("Suche nach Bedarf (F-46)", () => {
     return seen;
   }
 
-  const need = "hintergrundmusik ruhig weltraum";
-  /** Drei Beschreibungen mit allen, mit zwei und mit einem Wort des Bedarfs; die Füller geben `bm25` Wörter zum Gewichten. */
+  const need = "soundtrack calm space";
+  /** Three descriptions with all, two and one word of the need; the fillers give `bm25` words to weigh. */
   function seedNeed() {
-    const p = createProject(db, { name: "Musik" });
-    const alle = mk(p.id, "Weite", {
-      description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+    const p = createProject(db, { name: "Music" });
+    const all = mk(p.id, "Expanse", {
+      description: "Calm soundtrack for the space level",
     });
-    const zwei = mk(p.id, "Nebel", { description: "Ruhig und weit, wie im Weltraum" });
-    const eins = mk(p.id, "Kneipe", { description: "Hintergrundmusik für die Kneipe" });
+    const two = mk(p.id, "Nebula", { description: "Calm and wide, like in space" });
+    const one = mk(p.id, "Tavern", { description: "Soundtrack for the tavern" });
     for (let i = 0; i < 12; i++) {
-      mk(p.id, `Füller ${i}`, { description: "Explosion, Schwert und Brücke" });
+      mk(p.id, `Filler ${i}`, { description: "Explosion, sword and bridge" });
     }
-    return { p, alle, zwei, eins };
+    return { p, all, two, one };
   }
 
   describe("match", () => {
-    test("`all` ist der Standard und verlangt alle Wörter, `any` genügt eines", () => {
+    test("`all` is the default and requires all words, `any` needs one", () => {
       seedNeed();
-      expect(names(searchAssets(db, { q: need }))).toEqual(["Weite"]);
-      expect(names(searchAssets(db, { q: need, match: "all" }))).toEqual(["Weite"]);
+      expect(names(searchAssets(db, { q: need }))).toEqual(["Expanse"]);
+      expect(names(searchAssets(db, { q: need, match: "all" }))).toEqual(["Expanse"]);
       expect(names(searchAssets(db, { q: need, match: "any" })).sort()).toEqual([
-        "Kneipe",
-        "Nebel",
-        "Weite",
+        "Expanse",
+        "Nebula",
+        "Tavern",
       ]);
-      expect(names(searchAssets(db, { q: "gibtsnicht", match: "any" }))).toEqual([]);
+      expect(names(searchAssets(db, { q: "nothinghere", match: "any" }))).toEqual([]);
       expect(names(searchAssets(db, { q: "!!!", match: "any" }))).toEqual([]);
     });
 
-    test("mehr getroffene Wörter ranken höher: alle drei vor zwei vor einem", () => {
+    test("more matched words rank higher: all three before two before one", () => {
       seedNeed();
       expect(names(searchAssets(db, { q: need, match: "any" }))).toEqual([
-        "Weite",
-        "Nebel",
-        "Kneipe",
+        "Expanse",
+        "Nebula",
+        "Tavern",
       ]);
-      // Die Reihenfolge der Wörter in der Anfrage ändert die Rangfolge nicht.
-      expect(
-        names(searchAssets(db, { q: "weltraum ruhig hintergrundmusik", match: "any" })),
-      ).toEqual(["Weite", "Nebel", "Kneipe"]);
+      // The order of the words in the query does not change the ranking.
+      expect(names(searchAssets(db, { q: "space calm soundtrack", match: "any" }))).toEqual([
+        "Expanse",
+        "Nebula",
+        "Tavern",
+      ]);
     });
 
-    test("mehr getroffene Wörter ranken höher, auch gegen kürzere Texte und Treffer im Namen", () => {
-      // `bm25` allein stellte das kurze Asset mit Treffern im Namen (Gewicht 10) vor den langen Text mit allen Wörtern.
-      const p = createProject(db, { name: "Musik" });
-      mk(p.id, "Weltraum ruhig");
+    test("more matched words rank higher, also against shorter texts and hits in the name", () => {
+      // `bm25` alone put the short asset with hits in the name (weight 10) before the long text with all words.
+      const p = createProject(db, { name: "Music" });
+      mk(p.id, "Space calm");
       mk(p.id, "Track 7", {
         description:
-          "Lange Beschreibung über viele Dinge, die mit Spiel, Musik und Level zu tun haben: ruhig gespielte Hintergrundmusik für den Weltraum",
+          "A long description of many things to do with game, music and level: a calmly played soundtrack for space",
       });
-      for (let i = 0; i < 12; i++) mk(p.id, `Füller ${i}`, { description: "Explosion, Schwert" });
-      expect(names(searchAssets(db, { q: need, match: "any" }))).toEqual([
-        "Track 7",
-        "Weltraum ruhig",
-      ]);
+      for (let i = 0; i < 12; i++) mk(p.id, `Filler ${i}`, { description: "Explosion, sword" });
+      expect(names(searchAssets(db, { q: need, match: "any" }))).toEqual(["Track 7", "Space calm"]);
     });
 
-    test("ein wiederholtes Wort zählt nicht mehrfach", () => {
-      const p = createProject(db, { name: "Musik" });
-      mk(p.id, "Eins", { description: "Ruhig" });
-      mk(p.id, "Zwei", { description: "Weltraum Hintergrundmusik" });
-      for (let i = 0; i < 12; i++) mk(p.id, `Füller ${i}`, { description: "Explosion, Schwert" });
+    test("a repeated word does not count several times", () => {
+      const p = createProject(db, { name: "Music" });
+      mk(p.id, "One", { description: "Calm" });
+      mk(p.id, "Two", { description: "Space soundtrack" });
+      for (let i = 0; i < 12; i++) mk(p.id, `Filler ${i}`, { description: "Explosion, sword" });
       expect(
-        names(searchAssets(db, { q: "ruhig RUHIG ruhig weltraum hintergrundmusik", match: "any" })),
-      ).toEqual(["Zwei", "Eins"]);
+        names(searchAssets(db, { q: "calm CALM calm space soundtrack", match: "any" })),
+      ).toEqual(["Two", "One"]);
     });
 
-    test("jedes Wort gilt auch als Wortanfang", () => {
+    test("every word also counts as a word start", () => {
       seedNeed();
-      expect(names(searchAssets(db, { q: "hintergrund ruh weltr", match: "any" }))).toEqual([
-        "Weite",
-        "Nebel",
-        "Kneipe",
+      expect(names(searchAssets(db, { q: "soundt cal spa", match: "any" }))).toEqual([
+        "Expanse",
+        "Nebula",
+        "Tavern",
       ]);
     });
 
-    test("ein einzelnes Wort sucht mit `any` wie mit `all`", () => {
+    test("a single word searches the same with `any` as with `all`", () => {
       seedNeed();
-      for (const q of ["weltraum", "ruh"]) {
+      for (const q of ["space", "cal"]) {
         expect(searchAssets(db, { q, match: "any" })).toEqual(searchAssets(db, { q }));
       }
     });
 
-    test("Operatoren und Anführungszeichen bleiben normale Wörter", () => {
+    test("operators and quotes stay normal words", () => {
       seedNeed();
-      // `NOT` und `NEAR` würden in FTS5 etwas bedeuten; hier sind es Wörter wie „weltraum“.
-      expect(names(searchAssets(db, { q: "weltraum NOT kneipe", match: "any" })).sort()).toEqual([
-        "Kneipe",
-        "Nebel",
-        "Weite",
+      // `NOT` and `NEAR` would mean something in FTS5; here they are words like "space".
+      expect(names(searchAssets(db, { q: "space NOT tavern", match: "any" })).sort()).toEqual([
+        "Expanse",
+        "Nebula",
+        "Tavern",
       ]);
-      expect(names(searchAssets(db, { q: 'NEAR(weltraum" OR', match: "any" })).sort()).toEqual([
-        "Nebel",
-        "Weite",
+      expect(names(searchAssets(db, { q: 'NEAR(space" OR', match: "any" })).sort()).toEqual([
+        "Expanse",
+        "Nebula",
       ]);
     });
 
-    test("Hervorhebungen markieren jedes getroffene Wort", () => {
+    test("highlights mark every matched word", () => {
       seedNeed();
-      const [alle, zwei] = searchAssets(db, { q: need, match: "any" }).items;
-      expect(alle?.highlights?.description).toBe(
-        "<mark>Ruhige</mark> <mark>Hintergrundmusik</mark> für das <mark>Weltraum</mark>-Level",
+      const [all, two] = searchAssets(db, { q: need, match: "any" }).items;
+      expect(all?.highlights?.description).toBe(
+        "<mark>Calm</mark> <mark>soundtrack</mark> for the <mark>space</mark> level",
       );
-      expect(zwei?.highlights?.description).toBe(
-        "<mark>Ruhig</mark> und weit, wie im <mark>Weltraum</mark>",
+      expect(two?.highlights?.description).toBe(
+        "<mark>Calm</mark> and wide, like in <mark>space</mark>",
       );
     });
 
-    test("Filter, Sortierung und Cursor wirken wie bei `all`", () => {
+    test("filters, sorting and cursor work as with `all`", () => {
       const { p } = seedNeed();
-      const hit = mk(p.id, "Wald", {
-        description: "Ruhiger Wald",
-        tags: ["natur"],
+      const hit = mk(p.id, "Forest", {
+        description: "Calm forest",
+        tags: ["nature"],
         status: "approved",
       });
       const filter = { q: need, match: "any" } as const;
-      expect(names(searchAssets(db, { ...filter, status: "approved" }))).toEqual(["Wald"]);
-      expect(names(searchAssets(db, { ...filter, tag: "natur" }))).toEqual(["Wald"]);
+      expect(names(searchAssets(db, { ...filter, status: "approved" }))).toEqual(["Forest"]);
+      expect(names(searchAssets(db, { ...filter, tag: "nature" }))).toEqual(["Forest"]);
       expect(names(searchAssets(db, { ...filter, sort: "name" }))).toEqual([
-        "Kneipe",
-        "Nebel",
-        "Wald",
-        "Weite",
+        "Expanse",
+        "Forest",
+        "Nebula",
+        "Tavern",
       ]);
       for (const sort of ["relevance", "created", "updated", "name"] as const) {
         const all = names(searchAssets(db, { ...filter, sort }));
         expect(pages({ ...filter, sort }, 1), sort).toEqual(all);
         expect(pages({ ...filter, sort }, 3), sort).toEqual(all);
       }
-      expect(hit.name).toBe("Wald");
+      expect(hit.name).toBe("Forest");
     });
   });
 
   describe("matchedTerms", () => {
-    test("nennen je Feld die Suchwörter, die dort getroffen haben, in der Reihenfolge der Anfrage", () => {
-      const p = createProject(db, { name: "Musik" });
-      mk(p.id, "Weltraum", { description: "Ruhige Musik", tags: ["ruhig", "natur"] });
-      for (let i = 0; i < 6; i++) mk(p.id, `Füller ${i}`, { description: "Explosion" });
-      const [hit] = searchAssets(db, { q: "Ruhig weltraum musik", match: "any" }).items;
+    test("name per field the search words that matched there, in the order of the query", () => {
+      const p = createProject(db, { name: "Music" });
+      mk(p.id, "Space", { description: "Calm music", tags: ["calm", "nature"] });
+      for (let i = 0; i < 6; i++) mk(p.id, `Filler ${i}`, { description: "Explosion" });
+      const [hit] = searchAssets(db, { q: "Calm space music", match: "any" }).items;
       expect(hit?.matchedTerms).toEqual({
-        name: ["weltraum"],
-        description: ["Ruhig", "musik"],
-        tags: ["Ruhig"],
+        name: ["space"],
+        description: ["Calm", "music"],
+        tags: ["Calm"],
       });
     });
 
-    test("auch bei `all`; jedes Wort steht nur einmal, auch wenn die Anfrage es wiederholt", () => {
-      const { alle } = seedNeed();
-      const [hit] = searchAssets(db, { q: "weltraum Weltraum ruhig" }).items;
-      expect(hit?.id).toBe(alle.id);
-      expect(hit?.matchedTerms).toEqual({ description: ["weltraum", "ruhig"] });
+    test("also with `all`; each word appears only once, even if the query repeats it", () => {
+      const { all } = seedNeed();
+      const [hit] = searchAssets(db, { q: "space Space calm" }).items;
+      expect(hit?.id).toBe(all.id);
+      expect(hit?.matchedTerms).toEqual({ description: ["space", "calm"] });
     });
 
-    test("auch aus dem Prompt der aktuellen Version und aus Kommentaren", () => {
+    test("also from the prompt of the current version and from comments", () => {
       const p = createProject(db, { name: "P" });
-      const asset = createAsset(db, { project: p.id, name: "Rumpf" });
+      const asset = createAsset(db, { project: p.id, name: "Tug" });
       const version = createVersion(db, { assetId: asset.id, files });
       setAutoMetadata(db, version.id, {
         generator: { tool: "comfyui", prompt: "orange spaceship hull, studio light" },
@@ -674,89 +673,89 @@ describe("Suche nach Bedarf (F-46)", () => {
       createComment(
         db,
         { userId: null, mayModerate: true },
-        { assetId: asset.id, body: "Mehr Licht am hull" },
+        { assetId: asset.id, body: "Brighter lamps at the hull" },
       );
-      for (let i = 0; i < 6; i++) mk(p.id, `Füller ${i}`, { description: "Explosion" });
-      const [hit] = searchAssets(db, { q: "hull studio licht orange", match: "any" }).items;
+      for (let i = 0; i < 6; i++) mk(p.id, `Filler ${i}`, { description: "Explosion" });
+      const [hit] = searchAssets(db, { q: "hull studio lamp orange", match: "any" }).items;
       expect(hit?.matchedTerms).toEqual({
         prompt: ["hull", "studio", "orange"],
-        comments: ["hull", "licht"],
+        comments: ["hull", "lamp"],
       });
     });
 
-    test("geprüft werden höchstens die ersten 32 verschiedenen Wörter; die Suche selbst findet auch das 33.", () => {
+    test("at most the first 32 distinct words are checked; the search itself also finds the 33rd", () => {
       seedNeed();
       const hits = (unknown: number) =>
         searchAssets(db, {
-          q: `${Array.from({ length: unknown }, (_, i) => `unbekannt${i}`).join(" ")} weltraum`,
+          q: `${Array.from({ length: unknown }, (_, i) => `unknown${i}`).join(" ")} space`,
           match: "any",
         }).items;
       expect(hits(31).map((h) => h.matchedTerms)).toEqual([
-        { description: ["weltraum"] },
-        { description: ["weltraum"] },
+        { description: ["space"] },
+        { description: ["space"] },
       ]);
       expect(hits(32).map((h) => h.matchedTerms)).toEqual([{}, {}]);
     });
 
-    test("ohne Suchwort gibt es keine", () => {
+    test("without a search word there are none", () => {
       seedNeed();
       for (const hit of searchAssets(db).items) expect(hit.matchedTerms).toBeUndefined();
     });
   });
 
-  describe("sort=approved („Freigegebene zuerst“)", () => {
-    /** Je Status Treffer mit hoher (Name), mittlerer (Tag) und niedriger (Beschreibung) Relevanz für „anker“. */
+  describe('sort=approved ("Approved first")', () => {
+    /** Per status hits with high (name), medium (tag) and low (description) relevance for "anchor". */
     function seedStatuses() {
       const p = createProject(db, { name: "P" });
-      mk(p.id, "Anker verworfen", { status: "rejected" });
-      mk(p.id, "Anker Entwurf", { status: "draft" });
-      mk(p.id, "Teil Tag", { tags: ["anker"], status: "draft" });
-      mk(p.id, "Anker Prüfung", { status: "review" });
-      mk(p.id, "Teil Text", { description: "ein Anker aus Eisen", status: "approved" });
-      mk(p.id, "Anker frei", { status: "approved" });
-      for (let i = 0; i < 8; i++) mk(p.id, `Füller ${i}`, { description: "Schwert und Brücke" });
+      mk(p.id, "Anchor rejected", { status: "rejected" });
+      mk(p.id, "Anchor draft", { status: "draft" });
+      mk(p.id, "Part tag", { tags: ["anchor"], status: "draft" });
+      mk(p.id, "Anchor review", { status: "review" });
+      mk(p.id, "Part text", { description: "an anchor made of iron", status: "approved" });
+      mk(p.id, "Anchor approved", { status: "approved" });
+      for (let i = 0; i < 8; i++) mk(p.id, `Filler ${i}`, { description: "Sword and bridge" });
       return p;
     }
 
-    test("Freigegebene vor allen anderen, dann nach Relevanz; Verworfene stehen zuletzt, bleiben aber sichtbar", () => {
+    test("approved before all others, then by relevance; rejected ones come last but stay visible", () => {
       seedStatuses();
-      expect(names(searchAssets(db, { q: "anker", sort: "approved" }))).toEqual([
-        "Anker frei",
-        "Teil Text",
-        "Anker Prüfung",
-        "Anker Entwurf",
-        "Teil Tag",
-        "Anker verworfen",
+      expect(names(searchAssets(db, { q: "anchor", sort: "approved" }))).toEqual([
+        "Anchor approved",
+        "Part text",
+        "Anchor review",
+        "Anchor draft",
+        "Part tag",
+        "Anchor rejected",
       ]);
-      // Nach Relevanz allein stünde das schwächere Freigegebene hinter den Namenstreffern.
-      const byRelevance = names(searchAssets(db, { q: "anker" }));
-      expect(byRelevance.indexOf("Teil Text")).toBeGreaterThan(
-        byRelevance.indexOf("Anker verworfen"),
+      // By relevance alone the weaker approved one would come after the name hits.
+      const byRelevance = names(searchAssets(db, { q: "anchor" }));
+      expect(byRelevance.indexOf("Part text")).toBeGreaterThan(
+        byRelevance.indexOf("Anchor rejected"),
       );
     });
 
-    test("mit `any` zählt erst der Rang, dann die Zahl der getroffenen Wörter", () => {
+    test("with `any` the rank counts first, then the number of matched words", () => {
       const p = createProject(db, { name: "P" });
-      mk(p.id, "Eins frei", { description: "Hintergrundmusik", status: "approved" });
-      mk(p.id, "Alle Prüfung", {
-        description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+      mk(p.id, "One approved", { description: "Soundtrack", status: "approved" });
+      mk(p.id, "All review", {
+        description: "Calm soundtrack for the space level",
         status: "review",
       });
-      mk(p.id, "Zwei frei", { description: "Ruhig, wie im Weltraum", status: "approved" });
-      mk(p.id, "Alle frei", {
-        description: "Ruhige Hintergrundmusik für das Weltraum-Level",
+      mk(p.id, "Two approved", { description: "Calm, like in space", status: "approved" });
+      mk(p.id, "All approved", {
+        description: "Calm soundtrack for the space level",
         status: "approved",
       });
-      for (let i = 0; i < 10; i++) mk(p.id, `Füller ${i}`, { description: "Explosion, Schwert" });
+      for (let i = 0; i < 10; i++) mk(p.id, `Filler ${i}`, { description: "Explosion, sword" });
       expect(names(searchAssets(db, { q: need, match: "any", sort: "approved" }))).toEqual([
-        "Alle frei",
-        "Zwei frei",
-        "Eins frei",
-        "Alle Prüfung",
+        "All approved",
+        "Two approved",
+        "One approved",
+        "All review",
       ]);
     });
 
-    test("ohne Suchwort: Rang des Status, innerhalb der Gruppe die neuesten zuerst", () => {
+    test("without a search word: rank of the status, newest first within the group", () => {
       const p = createProject(db, { name: "P" });
       const statuses: VersionStatus[] = [
         "draft",
@@ -782,34 +781,34 @@ describe("Suche nach Bedarf (F-46)", () => {
       expect(list).toHaveLength(6);
     });
 
-    test("Blättern per Cursor über mehrere Seiten verliert und doppelt nichts", () => {
+    test("paging by cursor over several pages loses and duplicates nothing", () => {
       const p = createProject(db, { name: "P" });
       const order: VersionStatus[] = ["rejected", "draft", "approved", "review"];
       const rank = new Map<string, number>();
       for (let i = 0; i < 16; i++) {
         const status = order[i % 4] ?? "draft";
-        const asset = mk(p.id, `Anker ${i}`, {
-          description: i % 3 === 0 ? "anker anker" : i % 3 === 1 ? "ein anker" : "",
-          tags: i % 2 ? ["anker"] : [],
+        const asset = mk(p.id, `Anchor ${i}`, {
+          description: i % 3 === 0 ? "anchor anchor" : i % 3 === 1 ? "an anchor" : "",
+          tags: i % 2 ? ["anchor"] : [],
           status,
         });
         setCreatedAt(asset.id, 1_700_000_000_000 + i * 1000);
         rank.set(asset.name, ["approved", "review", "draft", "rejected"].indexOf(status));
       }
       for (let i = 0; i < 8; i++) {
-        rank.set(mk(p.id, `Füller ${i}`, { description: "Schwert und Brücke" }).name, 2);
+        rank.set(mk(p.id, `Filler ${i}`, { description: "Sword and bridge" }).name, 2);
       }
 
       for (const filter of [
-        { q: "anker" },
-        { q: "anker", match: "any" as const },
-        { q: "ein anker aus eisen", match: "any" as const },
+        { q: "anchor" },
+        { q: "anchor", match: "any" as const },
+        { q: "an anchor made of iron", match: "any" as const },
         {},
       ]) {
         const label = JSON.stringify(filter);
         const all = names(searchAssets(db, { ...filter, sort: "approved", limit: 100 }));
         expect(new Set(all).size, label).toBe(all.length);
-        // Der Rang des Status wächst über die ganze Liste, auch über Seitengrenzen hinweg.
+        // The rank of the status grows over the whole list, also across page boundaries.
         const ranks = all.map((name) => rank.get(name));
         expect(ranks, label).toEqual([...ranks].sort((a, b) => (a ?? 0) - (b ?? 0)));
         for (const limit of [1, 2, 3, 5, 7]) {
@@ -822,43 +821,48 @@ describe("Suche nach Bedarf (F-46)", () => {
   describe("kind=any", () => {
     function seedKinds() {
       const p = createProject(db, { name: "P" });
-      const frei = mk(p.id, "Anker frei", { status: "approved" });
-      const entwurf = mk(p.id, "Anker Entwurf");
-      const verworfen = mk(p.id, "Anker verworfen", { status: "rejected" });
-      const set = createCandidateSet(db, { project: p.id, name: "Anker-Lauf" });
+      const approved = mk(p.id, "Anchor approved", { status: "approved" });
+      const draft = mk(p.id, "Anchor draft");
+      const rejected = mk(p.id, "Anchor rejected", { status: "rejected" });
+      const set = createCandidateSet(db, { project: p.id, name: "Anchor-Run" });
       registerBlob(db, { sha256: "b".repeat(64), size: 1, mime: "image/png" });
       addCandidates(db, set.id, [
         {
           files: [{ path: "b.png", sha256: "b".repeat(64), role: "main" }],
-          provenance: { prompt: "rostiger anker" },
+          provenance: { prompt: "rusty anchor" },
         },
       ]);
-      for (let i = 0; i < 6; i++) mk(p.id, `Füller ${i}`, { description: "Schwert und Brücke" });
-      return { p, frei, entwurf, verworfen, set };
+      for (let i = 0; i < 6; i++) mk(p.id, `Filler ${i}`, { description: "Sword and bridge" });
+      return { p, approved, draft, rejected, set };
     }
 
-    test("Assets und Sets stehen in einer Liste; ohne `kind` bleibt es bei Assets", () => {
+    test("assets and sets are in one list; without `kind` it stays with assets", () => {
       const { set } = seedKinds();
-      expect(names(searchAssets(db, { q: "anker", sort: "name" }))).toEqual([
-        "Anker Entwurf",
-        "Anker frei",
-        "Anker verworfen",
+      expect(names(searchAssets(db, { q: "anchor", sort: "name" }))).toEqual([
+        "Anchor approved",
+        "Anchor draft",
+        "Anchor rejected",
       ]);
-      const both = searchAssets(db, { q: "anker", kind: "any", sort: "name" });
-      expect(names(both)).toEqual(["Anker Entwurf", "Anker frei", "Anker verworfen", "Anker-Lauf"]);
+      const both = searchAssets(db, { q: "anchor", kind: "any", sort: "name" });
+      expect(names(both)).toEqual([
+        "Anchor approved",
+        "Anchor draft",
+        "Anchor rejected",
+        "Anchor-Run",
+      ]);
       expect(both.items.map((a) => a.kind)).toEqual(["asset", "asset", "asset", "candidate_set"]);
-      expect(names(searchAssets(db, { q: "anker", kind: "candidate_set" }))).toEqual([
-        "Anker-Lauf",
+      expect(names(searchAssets(db, { q: "anchor", kind: "candidate_set" }))).toEqual([
+        "Anchor-Run",
       ]);
-      // Der Prompt der Kandidaten gehört zum Set.
-      expect(names(searchAssets(db, { q: "rostiger", kind: "any" }))).toEqual(["Anker-Lauf"]);
-      expect(searchAssets(db, { q: "rostiger", kind: "any" }).items[0]?.id).toBe(set.id);
+      // The candidates' prompt belongs to the set.
+      expect(names(searchAssets(db, { q: "rusty", kind: "any" }))).toEqual(["Anchor-Run"]);
+      expect(searchAssets(db, { q: "rusty", kind: "any" }).items[0]?.id).toBe(set.id);
     });
 
-    test("ohne Suchwort listet `any` alle, Filter und Cursor wirken auf beide Arten", () => {
+    test("without a search word `any` lists all, filters and cursor work on both kinds", () => {
       seedKinds();
       expect(searchAssets(db, { kind: "any", limit: 100 }).items).toHaveLength(10);
-      expect(names(searchAssets(db, { kind: "any", type: "other", q: "lauf" }))).toEqual([]);
+      expect(names(searchAssets(db, { kind: "any", type: "other", q: "run" }))).toEqual([]);
       for (const sort of ["created", "updated", "name", "approved"] as const) {
         const all = names(searchAssets(db, { kind: "any", sort, limit: 100 }));
         expect(all, sort).toHaveLength(10);
@@ -866,65 +870,65 @@ describe("Suche nach Bedarf (F-46)", () => {
       }
     });
 
-    test("ein Statusfilter schließt Sets aus; bei `kind=candidate_set` bleibt er ohne Wirkung", () => {
+    test("a status filter excludes sets; with `kind=candidate_set` it has no effect", () => {
       seedKinds();
-      expect(names(searchAssets(db, { q: "anker", kind: "any", status: "draft" }))).toEqual([
-        "Anker Entwurf",
+      expect(names(searchAssets(db, { q: "anchor", kind: "any", status: "draft" }))).toEqual([
+        "Anchor draft",
       ]);
-      expect(names(searchAssets(db, { q: "anker", kind: "any", status: "approved" }))).toEqual([
-        "Anker frei",
+      expect(names(searchAssets(db, { q: "anchor", kind: "any", status: "approved" }))).toEqual([
+        "Anchor approved",
       ]);
       expect(
-        names(searchAssets(db, { q: "anker", kind: "candidate_set", status: "approved" })),
-      ).toEqual(["Anker-Lauf"]);
+        names(searchAssets(db, { q: "anchor", kind: "candidate_set", status: "approved" })),
+      ).toEqual(["Anchor-Run"]);
     });
 
-    test("ein Set zählt beim Rang wie ein Entwurf", () => {
+    test("a set ranks like a draft", () => {
       seedKinds();
-      const order = names(searchAssets(db, { q: "anker", kind: "any", sort: "approved" }));
-      expect(order[0]).toBe("Anker frei");
-      expect(order.at(-1)).toBe("Anker verworfen");
-      expect(order.slice(1, 3).sort()).toEqual(["Anker Entwurf", "Anker-Lauf"]);
+      const order = names(searchAssets(db, { q: "anchor", kind: "any", sort: "approved" }));
+      expect(order[0]).toBe("Anchor approved");
+      expect(order.at(-1)).toBe("Anchor rejected");
+      expect(order.slice(1, 3).sort()).toEqual(["Anchor draft", "Anchor-Run"]);
     });
 
-    test("Ersteller: bei Assets der der aktuellen Version, bei Sets der des ersten Kandidaten", async () => {
+    test("creator: for assets that of the current version, for sets that of the first candidate", async () => {
       const user = await createFirstAdmin(db, {
-        handle: "rainer",
-        name: "Rainer",
-        password: "geheimes-passwort",
+        handle: "alex",
+        name: "Alex",
+        password: "secret-password",
       });
       const p = createProject(db, { name: "P" });
-      const mine = createAsset(db, { project: p.id, name: "Mein Asset" });
+      const mine = createAsset(db, { project: p.id, name: "My asset" });
       createVersion(db, { assetId: mine.id, files, createdBy: user.id });
-      mk(p.id, "Fremdes Asset");
-      const set = createCandidateSet(db, { project: p.id, name: "Mein Set" });
+      mk(p.id, "Other asset");
+      const set = createCandidateSet(db, { project: p.id, name: "My set" });
       addCandidates(db, set.id, [{ files }], user.id);
-      createCandidateSet(db, { project: p.id, name: "Fremdes Set" });
+      createCandidateSet(db, { project: p.id, name: "Other set" });
 
-      expect(names(searchAssets(db, { kind: "any", creator: "rainer", sort: "name" }))).toEqual([
-        "Mein Asset",
-        "Mein Set",
+      expect(names(searchAssets(db, { kind: "any", creator: "alex", sort: "name" }))).toEqual([
+        "My asset",
+        "My set",
       ]);
-      expect(names(searchAssets(db, { kind: "any", creator: "niemand" }))).toEqual([]);
+      expect(names(searchAssets(db, { kind: "any", creator: "nobody" }))).toEqual([]);
     });
   });
 });
 
-describe("Ersteller und Zähler am Treffer (F-47)", () => {
+describe("Creator and counters on the hit (F-47)", () => {
   const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
   beforeEach(() => {
     registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
   });
 
-  /** Ein Mensch, ein Agent und ein Projekt. */
+  /** A human, an agent and a project. */
   async function people() {
-    const rainer = await createFirstAdmin(db, {
-      handle: "rainer",
-      name: "Rainer",
-      password: "geheimes-passwort",
+    const alex = await createFirstAdmin(db, {
+      handle: "alex",
+      name: "Alex",
+      password: "secret-password",
     });
     const bot = createAgent(db, { handle: "comfy-bot", name: "ComfyUI Bot" });
-    return { rainer, bot, p: createProject(db, { name: "P" }) };
+    return { alex, bot, p: createProject(db, { name: "P" }) };
   }
   const refOf = (u: { id: string; handle: string; name: string }, kind: "human" | "agent") => ({
     id: u.id,
@@ -932,52 +936,52 @@ describe("Ersteller und Zähler am Treffer (F-47)", () => {
     name: u.name,
     kind,
   });
-  /** Die Treffer einer Seite nach Name. */
+  /** The hits of a page by name. */
   const byName = (filter: Parameters<typeof searchAssets>[1]) =>
     Object.fromEntries(searchAssets(db, { limit: 100, ...filter }).items.map((h) => [h.name, h]));
 
-  test("Asset: Ersteller der aktuellen Version, `null` ohne Version oder ohne Benutzer; Zähler gibt es nur bei Sets", async () => {
-    const { rainer, bot, p } = await people();
-    const wechsel = createAsset(db, { project: p.id, name: "Wechsel" });
-    createVersion(db, { assetId: wechsel.id, files, createdBy: rainer.id });
-    createVersion(db, { assetId: wechsel.id, files, createdBy: bot.id });
-    createAsset(db, { project: p.id, name: "Ohne Version" });
-    // Das Admin-Token handelt ohne Benutzer.
-    createVersion(db, { assetId: createAsset(db, { project: p.id, name: "Vom Token" }).id, files });
-    createCandidateSet(db, { project: p.id, name: "Ein Set" }); // eine gemischte Seite
+  test("asset: creator of the current version, `null` without a version or without a user; only sets have counters", async () => {
+    const { alex, bot, p } = await people();
+    const switched = createAsset(db, { project: p.id, name: "Switched" });
+    createVersion(db, { assetId: switched.id, files, createdBy: alex.id });
+    createVersion(db, { assetId: switched.id, files, createdBy: bot.id });
+    createAsset(db, { project: p.id, name: "Without version" });
+    // The admin token acts without a user.
+    createVersion(db, { assetId: createAsset(db, { project: p.id, name: "By token" }).id, files });
+    createCandidateSet(db, { project: p.id, name: "A set" }); // a mixed page
 
-    // Mit `kind: any` und ohne Suchwort stehen Asset und Set auf einer Seite.
+    // With `kind: any` and without a search word, asset and set are on one page.
     let hits = byName({ kind: "any" });
-    expect(hits.Wechsel?.creator).toEqual(refOf(bot, "agent")); // die aktuelle Version, nicht die erste
-    expect(hits["Ohne Version"]?.creator).toBeNull();
-    expect(hits["Vom Token"]?.creator).toBeNull();
-    for (const name of ["Wechsel", "Ohne Version", "Vom Token"]) {
+    expect(hits.Switched?.creator).toEqual(refOf(bot, "agent")); // the current version, not the first
+    expect(hits["Without version"]?.creator).toBeNull();
+    expect(hits["By token"]?.creator).toBeNull();
+    for (const name of ["Switched", "Without version", "By token"]) {
       expect(hits[name]?.counts, name).toBeNull();
     }
-    expect(hits["Ein Set"]?.counts).not.toBeNull();
+    expect(hits["A set"]?.counts).not.toBeNull();
 
-    // Wer die aktuelle Version ist, entscheidet.
-    makeVersionCurrent(db, wechsel.id, 1);
+    // Whichever is the current version decides.
+    makeVersionCurrent(db, switched.id, 1);
     hits = byName({ kind: "any" });
-    expect(hits.Wechsel?.creator).toEqual(refOf(rainer, "human"));
+    expect(hits.Switched?.creator).toEqual(refOf(alex, "human"));
   });
 
-  test("Set: Ersteller des ersten Kandidaten und die Zähler, wie `getCandidateSet` sie nennt", async () => {
-    const { rainer, bot, p } = await people();
-    const lauf = createCandidateSet(db, { project: p.id, name: "Lauf" });
-    // Der erste Kandidat stammt vom Agenten, die späteren von Rainer: Ersteller des Sets ist der erste.
-    addCandidates(db, lauf.id, [{ files }, { files }], bot.id);
-    const later = addCandidates(db, lauf.id, [{ files }, { files }], rainer.id);
-    // Rainer behält einen Kandidaten als eigenes Asset: `kept` zählt ihn.
-    promoteCandidates(db, { userId: rainer.id }, lauf.id, {
+  test("set: creator of the first candidate and the counters as `getCandidateSet` names them", async () => {
+    const { alex, bot, p } = await people();
+    const run = createCandidateSet(db, { project: p.id, name: "Run" });
+    // The first candidate comes from the agent, the later ones from Alex: the set's creator is the first.
+    addCandidates(db, run.id, [{ files }, { files }], bot.id);
+    const later = addCandidates(db, run.id, [{ files }, { files }], alex.id);
+    // Alex keeps a candidate as an asset of its own: `kept` counts it.
+    promoteCandidates(db, { userId: alex.id }, run.id, {
       ids: [later[0]?.id ?? ""],
-      target: { kind: "new-asset", name: "Behalten" },
+      target: { kind: "new-asset", name: "Kept" },
     });
-    createCandidateSet(db, { project: p.id, name: "Leer" });
-    // Der erste Kandidat ohne Benutzer (Admin-Token), spätere mit: Das Set hat keinen Ersteller.
-    const vomToken = createCandidateSet(db, { project: p.id, name: "Vom Token" });
-    addCandidates(db, vomToken.id, [{ files }]);
-    addCandidates(db, vomToken.id, [{ files }], rainer.id);
+    createCandidateSet(db, { project: p.id, name: "Empty" });
+    // The first candidate without a user (admin token), later ones with: the set has no creator.
+    const byToken = createCandidateSet(db, { project: p.id, name: "By token" });
+    addCandidates(db, byToken.id, [{ files }]);
+    addCandidates(db, byToken.id, [{ files }], alex.id);
 
     const { items } = searchAssets(db, { kind: "candidate_set", limit: 100 });
     expect(items).toHaveLength(3);
@@ -989,31 +993,31 @@ describe("Ersteller und Zähler am Treffer (F-47)", () => {
       });
     }
     const sets = byName({ kind: "candidate_set" });
-    expect(sets.Lauf).toMatchObject({
+    expect(sets.Run).toMatchObject({
       creator: refOf(bot, "agent"),
       counts: { total: 4, kept: 1 },
     });
-    // Ein Set ohne Kandidaten hat Zähler (beide null), aber keinen Ersteller.
-    expect(sets.Leer).toMatchObject({
+    // A set without candidates has counters (both zero), but no creator.
+    expect(sets.Empty).toMatchObject({
       creator: null,
       counts: { total: 0, kept: 0 },
     });
-    expect(sets["Vom Token"]).toMatchObject({ creator: null, counts: { total: 2, kept: 0 } });
+    expect(sets["By token"]).toMatchObject({ creator: null, counts: { total: 2, kept: 0 } });
   });
 
-  test("mit Ersteller und Zählern kostet eine Seite gleich viele Abfragen, ob vier oder dreißig Treffer", async () => {
-    const { rainer, bot, p } = await people();
+  test("with creator and counters a page costs the same number of queries, whether four or thirty hits", async () => {
+    const { alex, bot, p } = await people();
     for (let i = 0; i < 15; i++) {
       const n = String(i).padStart(2, "0");
       createVersion(db, {
-        assetId: createAsset(db, { project: p.id, name: `Anker ${n} Asset` }).id,
+        assetId: createAsset(db, { project: p.id, name: `Anchor ${n} Asset` }).id,
         files,
-        createdBy: i % 2 ? rainer.id : bot.id,
+        createdBy: i % 2 ? alex.id : bot.id,
       });
-      const set = createCandidateSet(db, { project: p.id, name: `Anker ${n} Set` });
-      addCandidates(db, set.id, [{ files }, { files }], i % 2 ? bot.id : rainer.id);
+      const set = createCandidateSet(db, { project: p.id, name: `Anchor ${n} Set` });
+      addCandidates(db, set.id, [{ files }, { files }], i % 2 ? bot.id : alex.id);
     }
-    // Nach Name stehen Asset und Set abwechselnd: Beide Seiten enthalten beide Arten.
+    // By name, asset and set alternate: both pages contain both kinds.
     const filter = { kind: "any", sort: "name" } as const;
     const prepare = vi.spyOn(db.$client, "prepare");
     const queries = (limit: number) => {

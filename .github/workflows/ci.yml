@@ -14,21 +14,17 @@ permissions:
 
 jobs:
   check:
-    # Eigener Runner auf dem NAS: PRs aus Forks laufen hier nie (fremder Code auf dem NAS).
-    # Wird das Repo öffentlich (M7), braucht es für Fork-PRs einen GitHub-Runner.
+    # Self-hosted runner: PRs from forks never run here (foreign code on the runner host).
+    # Fork PRs would need a GitHub-hosted runner.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, tnas]
-    # Laufzeit, Median / Maximum der letzten zehn grünen PR-Läufe (gemessen am 21.10.2026): check 162 / 174 s,
-    # e2e 174 / 217 s, docker 43 / 47 s. `timeout-minutes` begrenzt hängende Läufe, es ist kein Ziel; 15 Minuten für
-    # check und e2e lassen Platz für das Wachstum in M5 (Rollen-Matrix, Last-Test, Argon2-Hashes, neue E2E-Specs).
-    # Regel: Wer die Laufzeit merklich verlängert (neue E2E-Specs, Last-Tests, viele Argon2-Hashes), nennt in der
-    # PR-Beschreibung die Dauer von `check` und `e2e` vorher und nachher.
-    # Schwelle: Liegt der Median von `e2e` nach Welle 2 von M5 über 8 Minuten, kommt ein eigenes Issue für
-    # Playwright-Sharding (Matrix mit `--shard`).
+    # `timeout-minutes` caps hanging runs; it is not a target. Rule: whoever noticeably lengthens the run time (new E2E
+    # specs, load tests, many Argon2 hashes) states the duration of `check` and `e2e` before and after in the PR
+    # description.
     timeout-minutes: 15
     container:
       image: node:24
-      # Benanntes Volume auf dem Runner: pnpm-Store und Corepack bleiben zwischen Läufen erhalten.
+      # Named volume on the runner: the pnpm store and Corepack persist between runs.
       volumes:
         - kiste-ci-cache:/cache
     env:
@@ -42,56 +38,55 @@ jobs:
       - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
       - run: pnpm lint
       - run: pnpm typecheck
-      # `schema.ts` und `packages/core/drizzle` dürfen nicht auseinanderlaufen. Eine Migration erzeugen und was dabei zu
-      # beachten ist (drei Dateien, Rebase, Reihenfolge der PRs, die `when`-Falle): Kopfkommentar in
-      # packages/core/drizzle.config.ts.
-      - name: Migrationen passen zum Schema
+      # `schema.ts` and `packages/core/drizzle` must not drift apart. How to generate a migration and what to watch out for
+      # (three files, rebase, PR order, the `when` trap): header comment in packages/core/drizzle.config.ts.
+      - name: Migrations match the schema
         run: |
-          # Der Runner führt `run:` mit `sh -e` aus (dash): kein `pipefail`, keine bash-Syntax in diesem Schritt.
-          # Zuerst `check`: Es endet bei zwei Migrationen mit demselben Vorgänger mit 1. `generate` meldet dieselbe
-          # Kollision, endet aber mit 0.
+          # The runner executes `run:` with `sh -e` (dash): no `pipefail`, no bash syntax in this step.
+          # `check` first: it exits with 1 for two migrations with the same predecessor. `generate` reports the same
+          # collision but exits with 0.
           pnpm --filter @kiste/core exec drizzle-kit check
           log="$(mktemp)"
           pnpm --filter @kiste/core exec drizzle-kit generate --name ci_check > "$log" 2>&1 || { cat "$log"; exit 1; }
           cat "$log"
-          # drizzle-kit endet auch dann mit 0, wenn es eine Migration schreibt oder wegen einer Rückfrage ohne Terminal
-          # abbricht (umbenannte Spalte: „Interactive prompts require a TTY terminal“, geschrieben wird nichts). Nur
-          # diese Zeile belegt „nichts zu migrieren“. Bleibt sie nach einem Update von drizzle-kit aus, ist die Zeile
-          # hier anzupassen; der Schritt wird nicht entfernt.
+          # drizzle-kit also exits with 0 when it writes a migration or aborts because of a prompt without a terminal
+          # (renamed column: "Interactive prompts require a TTY terminal", nothing is written). Only this line proves
+          # "nothing to migrate". If it stops appearing after a drizzle-kit update, adjust the line here; do not remove
+          # the step.
           grep -q "No schema changes, nothing to migrate" "$log" || {
-            echo "::error::schema.ts und packages/core/drizzle passen nicht zusammen: Migration fehlt, oder drizzle-kit hat nachgefragt (siehe seine Ausgabe darüber)"
+            echo "::error::schema.ts and packages/core/drizzle do not match: a migration is missing, or drizzle-kit asked a question (see its output above)"
             exit 1
           }
           test -z "$(git status --porcelain -- packages/core/drizzle)"
-      # Eine schon gemergte Migration darf nicht geändert, entfernt oder umsortiert sein, und der PR muss auf seiner
-      # Basis aufbauen: Die Einträge von `_journal.json` der Basis sind ein unveränderter Präfix der Einträge im PR.
-      # Basis ist der Stand beim Öffnen/Aktualisieren des PR (`base.sha`), nicht der aktuelle Kopf von `main`; sonst wäre
-      # jeder PR ohne Migration rot, sobald `main` eine neue bekommt. Gelesen über die REST-API, weil der Checkout kein
-      # Token behält (`persist-credentials: false`). Ist die Basis nicht lesbar, ist der Schritt rot.
-      - name: Journal gegen die Basis
+      # A migration that has already been merged must not be changed, removed or reordered, and the PR must build on its
+      # base: the base's `_journal.json` entries are an unchanged prefix of the entries in the PR. The base is the state
+      # when the PR was opened/updated (`base.sha`), not the current head of `main`; otherwise every PR without a migration
+      # would turn red as soon as `main` gets a new one. Read via the REST API because the checkout keeps no token
+      # (`persist-credentials: false`). If the base cannot be read, the step is red.
+      - name: Journal against the base branch
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: node packages/core/test/check-journal-base.ts
-      # Der NAS-Runner hängt zeitweise mehrere Sekunden (selbst ein 10×10-PNG-Test brauchte 8,8 s). Hier 20 s je Test,
-      # lokal bleibt Vitests Grenze von 5 s, damit wirklich langsame Tests auffallen. Die Hooks (`hookTimeout`) stehen
-      # in den Projektkonfigurationen: Die Kommandozeilenoption greift dort nicht.
+      # The runner occasionally stalls for several seconds (even a 10×10 PNG test once took 8.8 s). Hence 20 s per test
+      # here; locally Vitest's limit of 5 s stays so truly slow tests stand out. The hooks (`hookTimeout`) are set in the
+      # project configurations: the command line option does not apply there.
       - run: pnpm test --testTimeout=20000
       - run: pnpm build
-      - name: Generierter API-Client passt zum Server
+      - name: Generated API client matches the server
         run: pnpm api:generate && git diff --exit-code -- packages/api
 
-  # E2E-Tests im echten Browser (Playwright, nur Chromium). Das offizielle Playwright-Image bringt
-  # den Browser mit, damit er nicht bei jedem Lauf geladen wird. Die Version im Tag muss genau zur
-  # Version von @playwright/test in apps/web/package.json passen (beide zusammen anheben); sonst
-  # meldet Playwright, dass der Browser fehlt. Im Image läuft Node 24 wie im Job `check`.
-  # Ein roter E2E-Test macht den Job rot und hält über `docker` auch `automerge` auf.
+  # E2E tests in a real browser (Playwright, Chromium only). The official Playwright image ships the browser so it is
+  # not downloaded on every run. The version in the tag must match the version of @playwright/test in
+  # apps/web/package.json exactly (bump both together); otherwise Playwright reports that the browser is missing. The
+  # image runs Node 24 like the `check` job.
+  # A red E2E test turns the job red and, via `docker`, also holds up `automerge`.
   e2e:
     needs: check
     runs-on: [self-hosted, tnas]
-    # Laufzeit, Regel und Schwelle für Sharding: siehe Job `check`.
+    # Run time rule: see the `check` job.
     timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
@@ -106,9 +101,9 @@ jobs:
           persist-credentials: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile --store-dir /cache/pnpm-store
-      # Baut die Web-App und startet pro Test einen Server mit leerem Datenverzeichnis.
+      # Builds the web app and starts a server with an empty data directory per test.
       - run: pnpm e2e
-      # Trace (trace.zip) und Screenshots der fehlgeschlagenen Tests: `pnpm exec playwright show-trace`.
+      # Trace (trace.zip) and screenshots of the failed tests: `pnpm exec playwright show-trace`.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -124,17 +119,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # Nur bauen, nicht veröffentlichen. Der Runner ist X64, das Image also amd64.
+      # Build only, do not publish. The runner is X64, so the image is amd64.
       - run: docker build -t kiste:ci .
-      # Die CLI liegt im Image (ADR 0010) und läuft auf dem Node des Laufzeit-Images: dessen ENTRYPOINT ist `node`,
-      # das Image hat keine Shell. Der Pfad ist mit dem `COPY` im Dockerfile und mit `cliBundle` in
-      # apps/server/src/index.ts gekoppelt. Der Schritt zeigt nur, dass die Datei im Image liegt und läuft, nicht, dass
-      # der Server sie von dort ausliefert; Route und Bundle prüft `apps/server/src/cli.e2e.test.ts` (Job `check`).
+      # The CLI is in the image (ADR 0010) and runs on the runtime image's Node: its ENTRYPOINT is `node`, and the image
+      # has no shell. The path is coupled to the `COPY` in the Dockerfile and to `cliBundle` in apps/server/src/index.ts.
+      # The step only shows that the file is in the image and runs, not that the server serves it from there; route and
+      # bundle are checked by `apps/server/src/cli.e2e.test.ts` (job `check`).
       - run: docker run --rm kiste:ci /app/packages/cli/dist/kiste.mjs --version | grep -Eq '^kiste [0-9]'
 
-  # Ersatz für GitHub-Auto-Merge (im privaten Free-Repo nicht verfügbar): PRs mit Label `automerge`
-  # werden nach grüner CI per Squash gemergt (Entscheidung Rainer, 18.10.2026). Grenze: Merges mit
-  # GITHUB_TOKEN starten keinen CI-Lauf auf main; dafür bräuchte es ein eigenes Token als Secret.
+  # Replacement for GitHub auto-merge (not available in a private free repo): PRs with the `automerge` label are
+  # squash-merged after green CI. Limitation: merges with GITHUB_TOKEN do not trigger a CI run on main; that would need
+  # a dedicated token as a secret.
   automerge:
     needs: [check, docker]
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
@@ -162,16 +157,16 @@ jobs:
             if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path}: ${res.status} ${await res.text()}`);
             return res.json();
           };
-          // Label erst jetzt lesen: Es wird meist kurz nach dem Öffnen des PRs gesetzt.
+          // Read the label only now: it is usually set shortly after the PR is opened.
           const pr = await api(`/pulls/${PR}`);
           if (!pr.labels.some((l) => l.name === "automerge")) {
-            console.log("Kein Label automerge, kein Merge.");
+            console.log("No automerge label, no merge.");
             process.exit(0);
           }
-          // Eigener Text statt GitHubs Vorgabe: nur die Betreffzeilen der Commits, keine Co-authored-by-Zeilen.
+          // Our own text instead of GitHub's default: only the commits' subject lines, no Co-authored-by lines.
           const commits = await api(`/pulls/${PR}/commits?per_page=100`);
           const message = commits.map((c) => `* ${c.commit.message.split("\n")[0]}`).join("\n");
-          // sha: nur mergen, wenn der geprüfte Stand noch der aktuelle ist.
+          // sha: only merge if the checked state is still the current one.
           await api(`/pulls/${PR}/merge`, {
             method: "PUT",
             body: JSON.stringify({
@@ -181,5 +176,5 @@ jobs:
               commit_message: message,
             }),
           });
-          console.log(`#${PR} gemergt.`);
+          console.log(`#${PR} merged.`);
           '

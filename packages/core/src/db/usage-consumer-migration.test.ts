@@ -1,6 +1,6 @@
-// Migration 0034: `usage.consumer` (ADR 0026). Getestet wird der Weg eines Updates: Eine Datenbank im Stand davor bekommt
-// Zeilen in `usage`, wie es sie heute gibt (offene und geschlossene, ein Pfad zweimal nacheinander), dann öffnet `openDb`
-// sie mit allen Migrationen. Jede Zeile heißt danach `default`, jede offene bleibt offen.
+// Migration 0034: `usage.consumer` (ADR 0026). The test follows an update: a database in the state before gets rows in
+// `usage` as they exist today (open and closed, one path twice in a row), then `openDb` opens it with all migrations.
+// Afterwards every row is called `default`, and every open one stays open.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,8 +17,8 @@ type Column = { name: string; notnull: number; dflt_value: string | null };
 const columnsOf = (sqlite: Database.Database, table: string) =>
   sqlite.prepare(`PRAGMA table_info(${table})`).all() as Column[];
 
-test("bestehende Zeilen heißen danach `default`, offene bleiben offen; ein Sync ohne Namen ersetzt genau sie", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("existing rows are called `default` afterwards, open ones stay open; a sync without a name replaces exactly them", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-usage-consumer-migration-"));
@@ -32,11 +32,11 @@ test("bestehende Zeilen heißen danach `default`, offene bleiben offen; ein Sync
   const now = Date.now();
   sqlite.exec(`
     INSERT INTO projects (id, slug, name, created_at, updated_at, usage_synced_at)
-      VALUES ('p1', 'space-boys', 'Space Boys', ${now}, ${now}, ${now});
+      VALUES ('p1', 'moonbase', 'Moonbase', ${now}, ${now}, ${now});
     INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
-      VALUES ('a1', 'p1', 'anker', 'Anker', 'image', ${now}, ${now});
+      VALUES ('a1', 'p1', 'anchor', 'Anchor', 'image', ${now}, ${now});
     INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
-      VALUES ('a2', 'p1', 'kabine', 'Kabine', 'image', ${now}, ${now});
+      VALUES ('a2', 'p1', 'cabin', 'Cabin', 'image', ${now}, ${now});
     INSERT INTO versions (id, asset_id, number, metadata, provenance, created_at)
       VALUES ('v11', 'a1', 1, '{}', '{}', ${now});
     INSERT INTO versions (id, asset_id, number, metadata, provenance, created_at)
@@ -45,7 +45,7 @@ test("bestehende Zeilen heißen danach `default`, offene bleiben offen; ein Sync
       VALUES ('v21', 'a2', 1, '{}', '{}', ${now});
     UPDATE assets SET current_version_id = 'v12' WHERE id = 'a1';
     UPDATE assets SET current_version_id = 'v21' WHERE id = 'a2';
-    -- Anker: v1 an a.png geschlossen, dann v2 am selben Pfad offen; Kabine offen mit modified.
+    -- Anchor: v1 at a.png closed, then v2 at the same path open; Cabin open with modified.
     INSERT INTO usage (id, project_id, asset_id, version_id, path, modified, since, until)
       VALUES ('u1', 'p1', 'a1', 'v11', 'a.png', 0, ${now - 2000}, ${now - 1000});
     INSERT INTO usage (id, project_id, asset_id, version_id, path, modified, since, until)
@@ -79,15 +79,15 @@ test("bestehende Zeilen heißen danach `default`, offene bleiben offen; ein Sync
     expect(getAsset(db, "a1").usage).toEqual({ state: "in_game", versions: [2], modified: false });
     expect(getAsset(db, "a2").usage).toEqual({ state: "in_game", versions: [1], modified: true });
 
-    // Der eindeutige Index gilt je Verbraucher: derselbe offene Pfad bei einem zweiten geht, bei `default` nicht.
+    // The unique index applies per consumer: the same open path works for a second one, not for `default`.
     const insert = sql.prepare(
       "INSERT INTO usage (id, project_id, asset_id, version_id, path, consumer, since) VALUES (?, 'p1', 'a1', 'v11', 'a.png', ?, ?)",
     );
-    insert.run("u4", "kritzel", now);
+    insert.run("u4", "sketchbook", now);
     expect(() => insert.run("u5", "default", now)).toThrowError(/UNIQUE/);
 
-    // Ein Sync ohne Namen ersetzt genau die Liste `default`; `kritzel` bleibt.
-    expect(syncUsage(db, "space-boys", [])).toMatchObject({ removed: 2, consumer: "default" });
+    // A sync without a name replaces exactly the `default` list; `sketchbook` stays.
+    expect(syncUsage(db, "moonbase", [])).toMatchObject({ removed: 2, consumer: "default" });
     expect(getAsset(db, "a1").usage).toEqual({ state: "in_game", versions: [1], modified: false });
     expect(getAsset(db, "a2").usage.state).toBe("left_game");
   } finally {

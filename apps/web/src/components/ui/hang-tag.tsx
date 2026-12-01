@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** Die Zustände der Besetzung (ADR 0029, `state-*`) und `neutral` für Typ, Maße und Ähnliches. */
+/** The cast states (ADR 0029, `state-*`) and `neutral` for type, dimensions and the like. */
 export const HANG_TAG_TONES = [
   "attn",
   "new",
@@ -26,8 +26,8 @@ const TONES: Record<HangTagTone, string> = {
 };
 
 /**
- * Der Anhänger (ADR 0029): links eine Spitze (11 px) und ein Loch, durch das die Fläche darunter scheint. Er trägt immer
- * Text, die Farbe allein sagt nichts. Spitze und Loch kommen aus `clip-path` und `mask` (Klassen, kein `style`).
+ * The hang tag (ADR 0029): a point on the left (11 px) and a hole through which the surface below shows. It always
+ * carries text; colour alone says nothing. Point and hole come from `clip-path` and `mask` (classes, no `style`).
  */
 function HangTag({
   tone = "neutral",

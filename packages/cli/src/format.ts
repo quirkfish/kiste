@@ -1,24 +1,24 @@
-// Menschenlesbare Ausgabe: Tabellen mit ausgerichteten Spalten, Größen, Zeitpunkte. Keine Tabellen-Bibliothek.
+// Human-readable output: tables with aligned columns, sizes, points in time. No table library.
 import type { Anchor, AnchorPx } from "@kiste/core/anchors";
 
-// Zeichen, die ein Terminal steuern oder Text verbergen und umordnen: C0 samt ESC (Farben, Cursor, Fenstertitel), DEL,
-// C1 (auch der 8-Bit-Befehlsbeginn U+009B), Zero-Width und Richtungszeichen (U+200B bis U+200F, U+202A bis U+202E,
-// U+2066 bis U+2069), Zeilen- und Absatztrenner (U+2028, U+2029), unsichtbare Formatzeichen (U+2060 bis U+206F, U+061C,
-// U+FEFF) und die Tag-Zeichen (U+E0000 bis U+E007F), in denen sich Text verstecken lässt. Namen, Notizen, Kommentare
-// und Fehlermeldungen kommen von anderen Benutzern, Agenten und dem Server und dürfen das Terminal des Lesers nicht steuern.
+// Characters that control a terminal or hide and reorder text: C0 including ESC (colours, cursor, window title), DEL,
+// C1 (including the 8-bit command introducer U+009B), zero-width and direction characters (U+200B to U+200F, U+202A to
+// U+202E, U+2066 to U+2069), line and paragraph separators (U+2028, U+2029), invisible format characters (U+2060 to
+// U+206F, U+061C, U+FEFF) and the tag characters (U+E0000 to U+E007F), in which text can be hidden. Names, notes,
+// comments and error messages come from other users, agents and the server and must not control the reader's terminal.
 const HIDDEN =
   "\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\u{e0000}-\\u{e007f}";
 const CONTROL_CHARACTERS = new RegExp(`[\\u0000-\\u001f${HIDDEN}]`, "gu");
 const HIDDEN_CHARACTERS = new RegExp(`[${HIDDEN}]`, "gu");
 
-/** Text aus Daten für eine Tabellenzelle oder Zeile: Steuerzeichen (auch Zeilenumbrüche) werden zu Leerzeichen. */
+/** Text from data for a table cell or line: control characters (line breaks included) become spaces. */
 export const plain = (text: string): string => text.replace(CONTROL_CHARACTERS, " ");
 
 const hex = (code: number, width: number) => code.toString(16).padStart(width, "0");
 
 /**
- * Text für ein Terminal: Steuer- und versteckende Zeichen erscheinen sichtbar als `\x1b`, `\u202e` usw., statt zu wirken.
- * Tabulator und, mit `keepLines`, Zeilenumbruch bleiben (mehrzeiliges Ergebnis); eine Meldung ist eine Zeile.
+ * Text for a terminal: control and hiding characters show up visibly as `\x1b`, `‮` etc. instead of taking effect.
+ * Tab and, with `keepLines`, line breaks stay (multi-line result); a message is one line.
  */
 export function escapeControl(text: string, keepLines: boolean): string {
   return text.replace(CONTROL_CHARACTERS, (char) => {
@@ -32,8 +32,8 @@ export function escapeControl(text: string, keepLines: boolean): string {
 }
 
 /**
- * JSON-Text für ein Terminal: Die versteckenden Zeichen (die `JSON.stringify` nicht schreibt, anders als die aus C0)
- * stehen als `\uXXXX` in den Zeichenketten. Für einen Parser ist das derselbe JSON-Wert.
+ * JSON text for a terminal: the hiding characters (which `JSON.stringify` does not escape, unlike those from C0) appear
+ * as `\uXXXX` in the strings. For a parser it is the same JSON value.
  */
 export function escapeJsonText(json: string): string {
   return json.replace(HIDDEN_CHARACTERS, (char) =>
@@ -41,19 +41,19 @@ export function escapeJsonText(json: string): string {
   );
 }
 
-/** Höchstens `max` Zeichen, einzeilig, mit `…` bei einem Schnitt. */
+/** At most `max` characters, on one line, with `…` where it is cut. */
 export function excerpt(text: string, max: number): string {
   const line = plain(text).replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
-/** So lang ist die Beschreibung eines Assets in der Ausgabe höchstens (`excerpt`); `kiste show` zeigt sie ganz. */
+/** The maximum length of an asset's description in the output (`excerpt`); `kiste show` shows it in full. */
 export const DESCRIPTION_EXCERPT = 160;
 
 /**
- * Spalten ausgerichtet, durch zwei Leerzeichen getrennt; die letzte Spalte läuft frei, damit lange Namen keine
- * Leerzeichen am Zeilenende hinterlassen. Zellen laufen durch `plain`. `notes[i]` steht, wenn es nicht leer ist,
- * eingerückt in einer eigenen Zeile unter `rows[i]` (Text, der eine Spalte zu breit machte, etwa eine Beschreibung).
+ * Columns aligned, separated by two spaces; the last column runs free, so that long names leave no trailing spaces.
+ * Cells go through `plain`. `notes[i]`, if not empty, is indented on a line of its own below `rows[i]` (text that would
+ * make a column too wide, e.g. a description).
  */
 export function renderTable(header: string[], rows: string[][], notes: string[] = []): string {
   const cells = [header, ...rows].map((row) => row.map(plain));
@@ -74,7 +74,7 @@ export function renderTable(header: string[], rows: string[][], notes: string[] 
     .join("\n");
 }
 
-/** `1234567` wird `1.2 MB` (1024er-Schritte, wie `ls -h`). */
+/** `1234567` becomes `1.2 MB` (steps of 1024, like `ls -h`). */
 export function formatSize(bytes: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = bytes;
@@ -86,12 +86,12 @@ export function formatSize(bytes: number): string {
   return unit === 0 ? `${value} B` : `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
-/** `2026-10-19T12:34:56.789Z` wird `2026-10-19 12:34` (UTC; die Spaltenköpfe sagen es). */
+/** `2026-10-19T12:34:56.789Z` becomes `2026-10-19 12:34` (UTC; the column headers say so). */
 export const formatTime = (iso: string): string => plain(iso.slice(0, 16).replace("T", " "));
 
 /**
- * Die Herkunftskette eines Sets (ADR 0014) so, wie `kiste set create --derived-from` sie nimmt: `space/lauf-1#3,#11 (Lauf 1)`,
- * mehrere Sets mit `; `. Die Reihenfolge der Sets ist die, in der sie zuerst vorkommen.
+ * A set's provenance chain (ADR 0014) the way `kiste set create --derived-from` takes it: `space/run-1#3,#11 (Run 1)`,
+ * several sets separated by `; `. The sets are in the order in which they first occur.
  */
 export function formatDerivedFrom(chain: { ref: string; number: number; name: string }[]): string {
   const sets = new Map<string, { name: string; numbers: number[] }>();
@@ -105,13 +105,13 @@ export function formatDerivedFrom(chain: { ref: string; number: number; name: st
     .join("; ");
 }
 
-/** Die ersten Stellen eines SHA-256, zum Wiedererkennen. */
+/** The first digits of a SHA-256, for recognition. */
 export const shortHash = (sha256: string): string => plain(sha256.slice(0, 12));
 
-/** Eine Zahl mit höchstens drei Nachkommastellen und ohne überflüssige Nullen: `0.609375` wird `0.609`, `1` bleibt `1`. */
+/** A number with at most three decimals and no superfluous zeros: `0.609375` becomes `0.609`, `1` stays `1`. */
 const decimal = (value: number): string => String(Number(value.toFixed(3)));
 
-/** Sekunden als `m:ss` (ab einer Stunde `h:mm:ss`), Bruchteile bis auf Hundertstel: `42.5` wird `0:42.5`. */
+/** Seconds as `m:ss` (from one hour `h:mm:ss`), fractions down to hundredths: `42.5` becomes `0:42.5`. */
 function clock(seconds: number): string {
   const hundredths = Math.round(seconds * 100);
   const whole = Math.floor(hundredths / 100);
@@ -148,24 +148,24 @@ function where(anchor: Anchor): string {
       return anchor.node === undefined ? position : `node ${plain(anchor.node)} · ${position}`;
     }
     default:
-      // Eine Art, die diese CLI nicht kennt (ein neuerer Server): lieber roh zeigen, als das Feedback abzubrechen.
+      // A kind this CLI does not know (a newer server): better show it raw than abort the feedback.
       return plain(JSON.stringify(anchor));
   }
 }
 
 /**
- * Wohin ein Kommentar zeigt, in einer Zeile ohne Pixel und Zitat: `x 0.61 · y 0.56`, `0:42-0:48`, `lines 12-14`,
- * `node Hull_Aft · x 1.24 y 0.31 z -0.4 m`. Normiert wie der Anker selbst (Bild 0–1 von links oben, Zeiten `m:ss`, Meter),
- * mit Punkt als Dezimalzeichen und ASCII-Bindestrich im Bereich, damit die Ausgabe zur Eingabe von `kiste comment --at*`
- * passt. Texte aus dem Anker (Knoten, Rendition) laufen durch `plain`.
+ * Where a comment points, in one line without pixels and quote: `x 0.61 · y 0.56`, `0:42-0:48`, `lines 12-14`,
+ * `node Hull_Aft · x 1.24 y 0.31 z -0.4 m`. Normalised like the anchor itself (image 0–1 from the top left, times
+ * `m:ss`, metres), with a dot as decimal separator and an ASCII hyphen in ranges, so that the output fits the input of
+ * `kiste comment --at*`. Texts from the anchor (node, rendition) go through `plain`.
  */
 export function formatAnchor(anchor: Anchor): string {
   return `${where(anchor)}${anchor.on === undefined ? "" : ` (on ${plain(anchor.on)})`}`;
 }
 
 /**
- * Wie `formatAnchor`, dazu was ein Agent braucht, um nachzusehen: die Pixel des Servers (`px 624/573`, bei einem Rechteck
- * auch `300×150`) und bei Zeilen der markierte Text, einzeilig und gekürzt.
+ * Like `formatAnchor`, plus what an agent needs to look it up: the server's pixels (`px 624/573`, for a rectangle also
+ * `300×150`) and, for lines, the marked text, on one line and shortened.
  */
 export function describeAnchor(anchor: Anchor, px: AnchorPx | null = null): string {
   const size = px?.w === undefined || px.h === undefined ? "" : `, ${px.w}×${px.h}`;

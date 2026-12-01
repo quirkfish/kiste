@@ -20,10 +20,10 @@ import { Input } from "@/components/ui/input";
 import { useCan } from "@/lib/can";
 
 /**
- * „Gebraucht für …“ (ADR 0028): markiert ein Asset als außerhalb des Spiels gebraucht, ändert den Zweck oder nimmt die
- * Markierung weg. Vorschläge sind die Zwecke, die im Projekt schon vorkommen (erste Seite der Besetzung im Zustand
- * `needed`, geladen erst beim Öffnen). Nur ab Bearbeiter. Mit `open` und `onOpenChange` steuert der Aufrufer den Dialog
- * (etwa aus einem Menü), und es gibt keinen eigenen Knopf.
+ * "Needed for …" (ADR 0028): marks an asset as needed outside the game, changes the purpose or removes the mark.
+ * Suggestions are the purposes already used in the project (first page of the cast in state `needed`, loaded only on
+ * open). Editor and up only. With `open` and `onOpenChange` the caller controls the dialog (e.g. from a menu), and
+ * there is no button of its own.
  */
 export function NeededButton({
   project,
@@ -51,7 +51,7 @@ export function NeededButton({
   const listId = useId();
   const inputId = useId();
   const queryClient = useQueryClient();
-  // ponytail: Vorschläge nur aus der ersten Seite (50 Einträge); reicht für die Handvoll Zwecke eines Projekts, sonst eine eigene Route.
+  // ponytail: suggestions only from the first page (50 entries); enough for a project's handful of purposes, otherwise a dedicated route.
   const known = useInfiniteQuery({ ...castQuery(project, { state: "needed" }), enabled: open });
   const purposes = [
     ...new Set(
@@ -71,8 +71,8 @@ export function NeededButton({
       void queryClient.invalidateQueries({ queryKey: ASSETS_KEY });
     },
   });
-  // Öffnet der Aufrufer den Dialog, beginnt er wie nach einem Klick auf den eigenen Knopf mit dem jetzigen Zweck.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nur das Öffnen belegt das Feld neu
+  // When the caller opens the dialog it starts with the current purpose, as after a click on the own button.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only opening refills the field
   useEffect(() => {
     if (controlled) setValue(purpose ?? "");
   }, [controlled]);

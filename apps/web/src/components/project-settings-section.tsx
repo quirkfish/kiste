@@ -10,16 +10,16 @@ import { ProjectForm } from "@/components/project-form";
 import { Button } from "@/components/ui/button";
 
 /**
- * Abschnitt „Projekt“ der Projekteinstellungen (ADR 0029, Abschnitt 2): Name, Beschreibung (Markdown) und Farbe ändern,
- * dazu Archivieren mit Rückfrage und Wiederherstellen. Die Adresse (`/p/<slug>`) steht nur als Information da: Die Web-UI
- * ändert den Slug nie (ADR 0016). Nur für Projekt-Admins und globale Admins gerendert; der Server antwortet allen anderen
- * mit 403.
+ * "Project" section of the project settings (ADR 0029, section 2): change name, description (Markdown) and colour, plus
+ * archiving with confirmation and restoring. The address (`/p/<slug>`) is shown for information only: the web UI never
+ * changes the slug (ADR 0016). Rendered only for project admins and global admins; the server answers everyone else
+ * with 403.
  */
 export function ProjectSettingsSection({ project }: { project: Project }) {
   const { t } = useTranslation();
 
   return (
-    // In der gespeicherten Projektfarbe (ADR 0029, Abschnitt 3): „Speichern“ ist die primäre Taste der Projektseite.
+    // In the saved project colour (ADR 0029, section 3): "Save" is the project page's primary button.
     <section
       aria-labelledby="project-settings-title"
       data-crate={project.color}
@@ -52,7 +52,7 @@ export function ProjectSettingsSection({ project }: { project: Project }) {
   );
 }
 
-/** Archivieren (mit Rückfrage) oder, bei einem archivierten Projekt, Wiederherstellen (sofort, es lässt sich umkehren). */
+/** Archive (with confirmation) or, for an archived project, restore (immediately, it can be undone). */
 function ArchivePanel({ project }: { project: Project }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();

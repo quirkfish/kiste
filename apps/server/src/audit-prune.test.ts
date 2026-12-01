@@ -1,4 +1,4 @@
-// Aufbewahrung und Aufräumen des Audit-Logs (F-75, ADR 0018, #209).
+// Retention and cleanup of the audit log (F-75, ADR 0018).
 import { Writable } from "node:stream";
 import type { AuditContext } from "@kiste/core";
 import { type Db, recordAccess, recordAudit, schema } from "@kiste/core/db";
@@ -20,7 +20,7 @@ const ADMIN: AuditContext = {
 };
 const silent = pino({ level: "silent" });
 
-/** Logger, der die Ausgabe sammelt; `warns()` sind die Zeilen auf Stufe `warn`. */
+/** Logger that collects the output; `warns()` are the lines on level `warn`. */
 function capture() {
   let raw = "";
   const sink = new Writable({
@@ -38,7 +38,7 @@ function capture() {
   return { logger: pino({ level: "info" }, sink), warns };
 }
 
-/** `count` Zeilen mit `expires_at` (oder ohne, `null`) direkt per SQL: schneller als `recordAudit` für viele Zeilen. */
+/** `count` rows with `expires_at` (or without, `null`) directly via SQL: faster than `recordAudit` for many rows. */
 function seed(db: Db, count: number, expiresAt: number | null, prefix = "seed") {
   db.$client
     .prepare(
@@ -64,8 +64,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Aufbewahrung aus der Konfiguration", () => {
-  /** Eine Zeile je Klasse: Sicherheit, Inhalt, Zugriff, Sperre; liefert die Tage bis zum Ablauf je Aktion. */
+describe("retention from the configuration", () => {
+  /** One row per class: security, content, access, lock; returns the days until expiry per action. */
   function writeAll(db: Db) {
     recordAudit(db, ADMIN, () => ({
       action: "token.revoked",
@@ -118,11 +118,11 @@ describe("Aufbewahrung aus der Konfiguration", () => {
     });
   });
 
-  test("eine geänderte Einstellung lässt schon geschriebene Zeilen unverändert", () => {
+  test("a changed setting leaves rows already written unchanged", () => {
     const first = testApp({ auditRetention: { eventsDays: 30, accessDays: 7 } });
     expect(writeAll(first.db)).toMatchObject({ "token.revoked": 30, "file.downloaded": 7 });
     const rows = first.db.select().from(schema.auditEvents).all();
-    // Ein Neustart mit anderer Einstellung: Die Prozess-Einstellung wechselt.
+    // A restart with another setting: the process setting changes.
     const second = testApp({ auditRetention: { eventsDays: 0, accessDays: 0 } });
     expect(first.db.select().from(schema.auditEvents).all()).toEqual(rows);
     expect(writeAll(second.db)).toEqual({
@@ -134,8 +134,8 @@ describe("Aufbewahrung aus der Konfiguration", () => {
   });
 });
 
-describe("Lauf", () => {
-  test("löscht nur Zeilen mit expires_at <= jetzt, nie Zeilen ohne", async () => {
+describe("Run", () => {
+  test("only deletes rows with expires_at <= now, never rows without", async () => {
     const t = testApp();
     const now = Date.now();
     seed(t.db, 10, now, "due");
@@ -149,16 +149,16 @@ describe("Lauf", () => {
     expect(left.filter((r) => r.id.startsWith("never"))).toHaveLength(10);
   });
 
-  test("3.500 abgelaufene Zeilen: vier Blöcke, dazwischen kommen andere Anfragen dran", async () => {
+  test("3,500 expired rows: four chunks, other requests get their turn in between", async () => {
     const t = testApp();
     seed(t.db, 3_500, Date.now() - DAY);
     const pruner = createAuditPruner({ db: t.db, logger: silent });
     const done = pruner.run();
-    // Der Lauf gibt vor jedem Block den Event-Loop frei; nach dem ersten Block kommt die gleichzeitige Anfrage dran.
+    // The run frees the event loop before every chunk; after the first chunk the concurrent request gets its turn.
     await new Promise((resolve) => setImmediate(resolve));
     const res = await t.app.request("/api/v1/health");
     expect(res.status).toBe(200);
-    // Jede gesäte Zeile trägt einen Ablauf, `audit.pruned` (Standard: unbegrenzt) keinen und zählt nicht mit.
+    // Every seeded row carries an expiry, `audit.pruned` (default: unlimited) none and does not count.
     const between = (
       t.db.$client
         .prepare("SELECT count(*) AS n FROM audit_events WHERE expires_at IS NOT NULL")
@@ -166,12 +166,12 @@ describe("Lauf", () => {
     ).n;
     expect(between).toBeGreaterThan(0);
     expect(between).toBeLessThan(3_500);
-    expect(pruner.running).toBeUndefined(); // `run` direkt, nicht über `maybeRun`
+    expect(pruner.running).toBeUndefined(); // `run` directly, not via `maybeRun`
     expect(await done).toEqual({ deleted: 3_500, chunks: 4 });
-    expect(total(t.db)).toBe(1); // nur `audit.pruned`
+    expect(total(t.db)).toBe(1); // only `audit.pruned`
   });
 
-  test("7.000 abgelaufene Zeilen: fünf Blöcke, die übrigen 2.000 bleiben für den nächsten Lauf", async () => {
+  test("7,000 expired rows: five chunks, the remaining 2,000 stay for the next run", async () => {
     const t = testApp();
     seed(t.db, 7_000, Date.now() - DAY);
     const pruner = createAuditPruner({ db: t.db, logger: silent });
@@ -181,7 +181,7 @@ describe("Lauf", () => {
     expect(total(t.db)).toBe(2);
   });
 
-  test("genau eine Zeile audit.pruned mit der Zahl, mit der Aufbewahrung ihrer Klasse; ohne Löschung keine", async () => {
+  test("exactly one row audit.pruned with the count, with the retention of its class; none without deletion", async () => {
     const t = testApp({ auditRetention: { eventsDays: 30, accessDays: 7 } });
     const now = new Date();
     const pruner = createAuditPruner({ db: t.db, logger: silent, now: () => now });
@@ -204,14 +204,14 @@ describe("Lauf", () => {
   });
 });
 
-describe("höchstens ein Lauf je Stunde", () => {
-  test("innerhalb einer Stunde einer, nach Ablauf der nächste, nie zwei gleichzeitig", async () => {
+describe("at most one run per hour", () => {
+  test("one within an hour, the next after it expires, never two at the same time", async () => {
     const t = testApp();
     let clock = Date.now();
     const pruner = createAuditPruner({ db: t.db, logger: silent, now: () => new Date(clock) });
     const first = pruner.maybeRun();
     expect(first).toBeDefined();
-    // Noch nicht fertig: auch nach Ablauf der Stunde kein zweiter.
+    // Not finished yet: no second one even after the hour has passed.
     clock += 2 * HOUR;
     expect(pruner.maybeRun()).toBeUndefined();
     await first;
@@ -225,7 +225,7 @@ describe("höchstens ein Lauf je Stunde", () => {
     expect(pruner.maybeRun()).toBeUndefined();
   });
 
-  test("über die App: nach einer Antwort, je Stunde einmal; mit auditPrune: false nie", async () => {
+  test("via the app: after a response, once per hour; with auditPrune: false never", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const on = testApp({ auditPrune: true });
     const off = testApp();
@@ -235,14 +235,14 @@ describe("höchstens ein Lauf je Stunde", () => {
     await vi.waitFor(() => expect(pruned(on.db)).toHaveLength(1));
     expect(total(off.db)).toBe(3);
 
-    // Neue abgelaufene Zeilen bleiben bis zur nächsten Stunde liegen.
+    // New expired rows stay until the next hour.
     seed(on.db, 3, Date.now() - 1, "next");
     await on.app.request("/api/v1/health");
-    await on.app.request("/api/v1/nicht-da");
+    await on.app.request("/api/v1/not-there");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(total(on.db)).toBe(4);
     vi.setSystemTime(Date.now() + HOUR);
-    // Auch eine abgewiesene Anfrage stößt den Lauf an.
+    // A rejected request also triggers the run.
     expect((await on.app.request("/api/v1/projects")).status).toBe(401);
     await vi.waitFor(() => expect(pruned(on.db)).toHaveLength(2));
     expect(total(on.db)).toBe(2);
@@ -252,7 +252,7 @@ describe("höchstens ein Lauf je Stunde", () => {
   });
 });
 
-test("fail-open: bei umbenannter Tabelle antwortet jede Anfrage, eine warn-Zeile, der nächste Lauf nach einer Stunde", async () => {
+test("fail-open: with a renamed table every request answers, one warn line, the next run after an hour", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const log = capture();
   const t = testApp({ auditPrune: true, logger: log.logger });
@@ -262,7 +262,7 @@ test("fail-open: bei umbenannter Tabelle antwortet jede Anfrage, eine warn-Zeile
   expect(health.status).toBe(200);
   expect(await health.json()).toMatchObject({ status: "ok" });
   await vi.waitFor(() => expect(log.warns()).toHaveLength(1));
-  expect(log.warns()[0]?.msg).toBe("Aufräumen des Audit-Logs fehlgeschlagen");
+  expect(log.warns()[0]?.msg).toBe("cleaning up the audit log failed");
 
   for (const path of ["/api/v1/health", "/api/v1/projects", "/api/v1/health"]) {
     const res = await t.app.request(path);
@@ -276,8 +276,8 @@ test("fail-open: bei umbenannter Tabelle antwortet jede Anfrage, eine warn-Zeile
   await vi.waitFor(() => expect(log.warns()).toHaveLength(2));
 });
 
-describe("Plan und Kosten bei vielen nicht abgelaufenen Zeilen", () => {
-  test("die Löschung nutzt audit_expires (kein SCAN), ein leerer Lauf kostet bei 100.000 Zeilen nur die Suche", async () => {
+describe("plan and cost with many unexpired rows", () => {
+  test("the deletion uses audit_expires (no SCAN), an empty run costs only the lookup with 100,000 rows", async () => {
     const t = testApp();
     seed(t.db, 50_000, Date.now() + DAY, "later");
     seed(t.db, 50_000, null, "never");
@@ -295,7 +295,7 @@ describe("Plan und Kosten bei vielen nicht abgelaufenen Zeilen", () => {
     await pruner.run(); // warm
     const started = performance.now();
     expect(await pruner.run()).toEqual({ deleted: 0, chunks: 1 });
-    // Großzügig gegen parallele Last; ein Durchlauf über die Tabelle läge bei 100.000 Zeilen um ein Vielfaches höher.
+    // Generous against parallel load; a pass over the table would be many times higher with 100,000 rows.
     expect(performance.now() - started).toBeLessThan(50);
     expect(total(t.db)).toBe(100_000);
   });

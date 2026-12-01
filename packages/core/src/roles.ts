@@ -1,33 +1,33 @@
-// Projektrollen (F-72, ADR 0016): die Rollenleiter ist die Scope-Leiter von ADR 0008. Reine Richtlinie ohne Laufzeit-Importe,
-// damit die Web-UI sie ohne Node und Drizzle laden kann (`useCan`).
+// Project roles (F-72, ADR 0016): the role ladder is the scope ladder of ADR 0008. Pure policy without runtime imports,
+// so the web UI can load it without Node and Drizzle (`useCan`).
 import type { TokenScope } from "./index.ts";
 
 /**
- * Projektrollen, aufsteigend; jede schließt die darunter ein. Die Werte sind zugleich Bezeichner in Code, Datenbank und API:
- * `viewer` (Betrachter, wirkt wie `read`), `commenter` (Kommentator, zusätzlich `comment`), `editor` (Bearbeiter, zusätzlich
- * `write`) und `project_admin` (Projekt-Admin: wie Bearbeiter, dazu Projektverwaltung).
+ * Project roles, ascending; each includes the ones below it. The values are also identifiers in code, database and API:
+ * `viewer` (acts like `read`), `commenter` (adds `comment`), `editor` (adds `write`) and `project_admin` (like editor,
+ * plus project administration).
  */
 export const PROJECT_ROLES = ["viewer", "commenter", "editor", "project_admin"] as const;
 export type ProjectRole = (typeof PROJECT_ROLES)[number];
 
-/** Die kleinste Rolle, die einen Scope hat. */
+/** The lowest role that has a scope. */
 const SCOPE_ROLE: Record<TokenScope, ProjectRole> = {
   read: "viewer",
   comment: "commenter",
   write: "editor",
 };
 
-/** true, wenn `role` mindestens `min` ist. */
+/** true if `role` is at least `min`. */
 export function roleAtLeast(role: ProjectRole, min: ProjectRole): boolean {
   return PROJECT_ROLES.indexOf(role) >= PROJECT_ROLES.indexOf(min);
 }
 
-/** true, wenn die Rolle den Scope hat (so wirkt sie wie ein Token mit diesem Scope). */
+/** true if the role has the scope (so it acts like a token with that scope). */
 export function roleAllows(role: ProjectRole, scope: TokenScope): boolean {
   return roleAtLeast(role, SCOPE_ROLE[scope]);
 }
 
-/** Die kleinste Rolle, die alle Scopes hat; ohne Scopes `viewer`. */
+/** The lowest role that has all scopes; `viewer` without scopes. */
 export function minRole(scopes: readonly TokenScope[]): ProjectRole {
   return scopes.reduce<ProjectRole>(
     (min, scope) => (roleAtLeast(SCOPE_ROLE[scope], min) ? SCOPE_ROLE[scope] : min),

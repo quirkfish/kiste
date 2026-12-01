@@ -1,17 +1,17 @@
-// Was die angemeldete Person in einem Projekt darf (F-72, ADR 0016): die reine Regel `can` und die Hooks dazu. Die Rolle
-// kommt aus dem Projekt-DTO (`projectsQuery`, lädt beim Fokus neu), nicht aus `me`, damit ein Rollenwechsel ohne
-// Neuladen ankommt. Der Server prüft ohnehin jede Anfrage; das hier entscheidet nur, was die Oberfläche anbietet.
+// What the signed-in person may do in a project (F-72, ADR 0016): the pure rule `can` and the hooks for it. The role
+// comes from the project DTO (`projectsQuery`, refetched on focus), not from `me`, so a role change arrives without a
+// reload. The server checks every request anyway; this only decides what the UI offers.
 import { type ProjectRole, roleAllows, roleAtLeast } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { meQuery, projectsQuery } from "@/api";
 
-/** Was die Oberfläche anbietet: lesen, kommentieren, ändern (Inhalte) und das Projekt verwalten. */
+/** What the UI offers: read, comment, write (content) and manage the project. */
 export type ProjectAction = "read" | "comment" | "write" | "manage";
 
 /**
- * Darf jemand mit dieser Rolle die Aktion? Globale Admins dürfen alles; ohne Rolle nichts (fail closed). `read`,
- * `comment` und `write` folgen den Token-Scopes (ADR 0008), `manage` braucht Projekt-Admin. Rein, damit Listen sie je
- * Projekt aufrufen können.
+ * May someone with this role perform the action? Global admins may do everything; without a role nothing (fail
+ * closed). `read`, `comment` and `write` follow the token scopes (ADR 0008), `manage` needs project admin. Pure, so lists
+ * can call it per project.
  */
 export function can(
   who: { isAdmin: boolean; role: ProjectRole | undefined },
@@ -25,8 +25,8 @@ export function can(
 }
 
 /**
- * Die Rolle der angemeldeten Person im Projekt (Slug oder ID) aus der Projektliste; `undefined`, solange die Liste lädt,
- * ohne Eintrag zum Projekt oder ohne `project`.
+ * The signed-in person's role in the project (slug or ID) from the project list; `undefined` while the list loads,
+ * without an entry for the project, or without `project`.
  */
 export function useRole(project: string | undefined): {
   role: ProjectRole | undefined;
@@ -40,9 +40,9 @@ export function useRole(project: string | undefined): {
 }
 
 /**
- * Darf die angemeldete Person die Aktion im Projekt (Slug oder ID)? Globale Admins sofort, ohne auf die Projektliste zu
- * warten (kein Flackern); alle anderen erst mit geladener Liste und Rolle, vorher `false`. Ohne `project` zählt nur der
- * globale Admin.
+ * May the signed-in person perform the action in the project (slug or ID)? Global admins right away, without waiting
+ * for the project list (no flicker); everyone else only once the list and role are loaded, `false` before. Without
+ * `project` only global admins count.
  */
 export function useCan(project: string | undefined, action: ProjectAction): boolean {
   const me = useQuery(meQuery);

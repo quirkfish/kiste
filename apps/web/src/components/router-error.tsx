@@ -8,21 +8,21 @@ import { isChunkError } from "@/lib/errors";
 const RELOAD_KEY = "kiste:chunk-reload";
 
 /**
- * Fehlerseite des Routers (`defaultErrorComponent`): Was beim Laden einer Route oder beim Rendern schiefgeht,
- * etwa wenn `GET /auth/me` nach dem Neustart des Servers 500 liefert, bekommt eine übersetzte Meldung statt
- * des englischen Standards. „Erneut versuchen“ setzt die Fehlergrenze zurück und lädt die Routen neu. Ließ sich
- * ein Teil der App nicht laden (meist eine neuere Version auf dem Server), hilft nur das Neuladen der Seite.
+ * The router's error page (`defaultErrorComponent`): anything that goes wrong while loading a route or rendering, such as
+ * `GET /auth/me` returning 500 after a server restart, gets a translated message instead of the English default.
+ * "Try again" resets the error boundary and reloads the routes. If part of the app failed to load (usually a newer
+ * version on the server), only reloading the page helps.
  */
 export function RouterError({ error: thrown, reset }: ErrorComponentProps) {
   const { t } = useTranslation();
   const router = useRouter();
-  // Geworfen werden kann alles, nicht nur ein `Error`.
+  // Anything can be thrown, not just an `Error`.
   const error = thrown instanceof Error ? thrown : new Error(String(thrown));
   const chunk = isChunkError(error);
-  // Eigene Fehler tragen ihren Code als Meldung (siehe `errorText`), so kommt er zu seinem Text.
+  // Our own errors carry their code as the message (see `errorText`), which maps it to its text.
   const shown = chunk ? new Error("chunk_load") : error;
-  // Meist ein Tab von vor einem Deploy: einmal selbst neu laden. Der Zeitstempel verhindert eine Schleife, wenn das
-  // Neuladen nicht hilft (Netz weg); dann bleibt die Meldung stehen.
+  // Usually a tab from before a deploy: reload once by ourselves. The timestamp prevents a loop when reloading does not
+  // help (network down); then the message stays.
   useEffect(() => {
     if (!chunk) return;
     const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);

@@ -1,5 +1,6 @@
-// Projekteinstellungen mit Mitgliederverwaltung (#193): Liste, Hinzufügen, Rolle ändern, Entfernen, letzter Projekt-Admin
-// und wer die Mitglieder sieht (die Seite selbst sieht seit ADR 0026 jeder im Projekt, wegen der Verbraucher). Der Fake-Server (`test-members.ts`) hält die Regeln des echten Servers (#186).
+// Project settings with member management: list, add, change role, remove, last project admin and who sees the
+// members (since ADR 0026 everyone in the project sees the page itself, because of the consumers). The fake server
+// (`test-members.ts`) enforces the real server's rules.
 import type { Member, ProjectRole, UserRef } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
@@ -17,9 +18,9 @@ import {
 
 afterEach(cleanup);
 
-const PATH = "/p/space-boys/settings";
-const MEMBERS = "/projects/id-space-boys/members";
-const RAINER: UserRef = { id: ME.id, handle: ME.handle, name: ME.name, kind: "human" };
+const PATH = "/p/moonbase/settings";
+const MEMBERS = "/projects/id-moonbase/members";
+const SELF: UserRef = { id: ME.id, handle: ME.handle, name: ME.name, kind: "human" };
 const ANNA = human("anna");
 const BEN = human("ben");
 const CARL = human("carl");
@@ -27,12 +28,12 @@ const DORA = human("dora");
 const BOT: UserRef = { id: "agent-comfy", handle: "comfy-bot", name: "Comfy Bot", kind: "agent" };
 const LAST_ADMIN = "Last project admin: make someone else one first.";
 
-/** Öffnet die Einstellungen von „Space Boys“ mit diesen Mitgliedern; ohne `me` als globaler Admin. */
+/** Opens the settings of “Moonbase” with these members; without `me` as a global admin. */
 async function open(members: Member[], extra: Partial<FakeState> = {}) {
   const state: FakeState = {
     loggedIn: true,
-    projects: [project("space-boys", { name: "Space Boys" })],
-    members: { "space-boys": members },
+    projects: [project("moonbase", { name: "Moonbase" })],
+    members: { moonbase: members },
     ...extra,
   };
   const calls = fakeServer(state);
@@ -41,10 +42,10 @@ async function open(members: Member[], extra: Partial<FakeState> = {}) {
   return { state, calls, router };
 }
 
-/** Als Projekt-Admin ohne globale Rechte, mit eigener Zeile. */
+/** As a project admin without global rights, with their own row. */
 const asProjectAdmin = (): Partial<FakeState> => ({
   me: { isAdmin: false },
-  projects: [project("space-boys", { name: "Space Boys", role: "project_admin" })],
+  projects: [project("moonbase", { name: "Moonbase", role: "project_admin" })],
 });
 
 const cardOf = (name: string) => {
@@ -60,20 +61,20 @@ const names = () =>
 const routes = (calls: Call[], method: string) =>
   calls.filter((c) => c.route.startsWith(`${method} ${MEMBERS}`));
 
-test("Liste nach Rolle absteigend, dann Name, mit Rollen und den Hinweisen zu globalen Admins und Agenten", async () => {
+test("list sorted by role descending, then name, with roles and the notes on global admins and agents", async () => {
   await open([
     member(DORA, "viewer"),
     member(BEN, "project_admin"),
     member(ANNA, "viewer"),
     member(CARL, "editor"),
   ]);
-  expect(screen.getByRole("heading", { name: "Space Boys", level: 1 })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Moonbase", level: 1 })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Members", level: 2 })).toBeTruthy();
   expect(names()).toEqual(["Ben", "Carl", "Anna", "Dora"]);
   expect(roleOf("Ben").value).toBe("project_admin");
   expect(roleOf("Carl").value).toBe("editor");
   expect(roleOf("Anna").value).toBe("viewer");
-  // Jede Rolle mit einem Satz, was sie darf.
+  // Each role with a sentence on what it may do.
   expect(cardOf("Carl").getByText("Can also upload, change and decide on assets.")).toBeTruthy();
   expect(
     screen.getByText(
@@ -83,12 +84,12 @@ test("Liste nach Rolle absteigend, dann Name, mit Rollen und den Hinweisen zu gl
   expect(
     screen.getByText(/Agents are not members: what they may do depends on their token\./),
   ).toBeTruthy();
-  // Der Reiter „Settings“ ist der aktive.
+  // The “Settings” tab is the active one.
   const tabs = within(screen.getByRole("navigation", { name: "Project views" }));
   expect(tabs.getByRole("link", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
 });
 
-test("Hinzufügen: nur Menschen, die noch nicht Mitglied sind, vorbelegt mit Betrachter; danach in der Liste", async () => {
+test("add: only humans who are not yet members, preset to viewer; in the list afterwards", async () => {
   const { calls } = await open([member(BEN, "project_admin"), member(ANNA, "editor")], {
     users: [ANNA, BEN, BOT, CARL, DORA],
   });
@@ -101,7 +102,7 @@ test("Hinzufügen: nur Menschen, die noch nicht Mitglied sind, vorbelegt mit Bet
   ]);
   const role = dialog.getByLabelText("Role") as HTMLSelectElement;
   expect(role.value).toBe("viewer");
-  // Ein globaler Admin sieht jeden: kein Hinweis auf die eingeschränkte Auswahl.
+  // A global admin sees everyone: no note about the restricted choice.
   expect(dialog.queryByText(/You only see people from your other projects/)).toBeNull();
 
   fireEvent.change(person, { target: { value: CARL.id } });
@@ -114,10 +115,10 @@ test("Hinzufügen: nur Menschen, die noch nicht Mitglied sind, vorbelegt mit Bet
   ]);
 });
 
-test("Hinzufügen als Projekt-Admin: Hinweis, wen die Auswahl zeigt; niemand mehr übrig", async () => {
-  await open([member(RAINER, "project_admin"), member(ANNA, "viewer")], {
+test("add as project admin: note on whom the choice shows; nobody left", async () => {
+  await open([member(SELF, "project_admin"), member(ANNA, "viewer")], {
     ...asProjectAdmin(),
-    users: [RAINER, ANNA, BOT],
+    users: [SELF, ANNA, BOT],
   });
   fireEvent.click(screen.getByRole("button", { name: "Add member" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Add member" }));
@@ -132,20 +133,20 @@ test("Hinzufügen als Projekt-Admin: Hinweis, wen die Auswahl zeigt; niemand meh
   );
 });
 
-test("Hinzufügen: eine Ablehnung des Servers steht mit eigenem Text im Dialog", async () => {
+test("add: a rejection by the server shows its own text in the dialog", async () => {
   const { state } = await open([member(BEN, "project_admin")], { users: [BEN, CARL] });
   fireEvent.click(screen.getByRole("button", { name: "Add member" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Add member" }));
   fireEvent.change(await dialog.findByLabelText("Person"), { target: { value: CARL.id } });
-  // Ein anderer Admin war schneller.
-  state.members = { "space-boys": [member(BEN, "project_admin"), member(CARL, "editor")] };
+  // Another admin was faster.
+  state.members = { moonbase: [member(BEN, "project_admin"), member(CARL, "editor")] };
   fireEvent.click(dialog.getByRole("button", { name: "Add member" }));
   expect(
     await dialog.findByText("This person is already a member; change their role instead."),
   ).toBeTruthy();
 });
 
-test("Rolle ändern speichert sofort, zeigt währenddessen den Ladezustand und danach die neue Rolle", async () => {
+test("changing a role saves at once, shows the loading state meanwhile and the new role afterwards", async () => {
   let release = () => {};
   const { calls, state } = await open([member(BEN, "project_admin"), member(ANNA, "viewer")]);
   state.blocked = {
@@ -165,11 +166,11 @@ test("Rolle ändern speichert sofort, zeigt währenddessen den Ladezustand und d
   expect(routes(calls, "PATCH")).toEqual([
     expect.objectContaining({ route: `PATCH ${MEMBERS}/${ANNA.id}`, body: { role: "editor" } }),
   ]);
-  // Kein Dialog: Eine fremde Rolle ändert sich ohne Rückfrage.
+  // No dialog: someone else's role changes without confirmation.
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("Rolle ändern scheitert: Meldung und wieder der alte Wert", async () => {
+test("changing a role fails: message and the old value again", async () => {
   await open([member(BEN, "project_admin"), member(ANNA, "viewer")], {
     failing: [`PATCH ${MEMBERS}/${ANNA.id}`],
   });
@@ -181,48 +182,48 @@ test("Rolle ändern scheitert: Meldung und wieder der alte Wert", async () => {
   expect(roleOf("Anna").value).toBe("viewer");
 });
 
-test("eigene Herabstufung als Projekt-Admin: erst die Rückfrage, danach weg von der Seite", async () => {
+test("demoting yourself as project admin: confirmation first, then away from the page", async () => {
   const { calls, router } = await open(
-    [member(RAINER, "project_admin"), member(BEN, "project_admin")],
+    [member(SELF, "project_admin"), member(BEN, "project_admin")],
     asProjectAdmin(),
   );
-  await roleLoaded("Space Boys");
-  fireEvent.change(roleOf("Rainer"), { target: { value: "editor" } });
+  await roleLoaded("Moonbase");
+  fireEvent.change(roleOf(ME.name), { target: { value: "editor" } });
   let dialog = within(await screen.findByRole("dialog", { name: "Change your own role?" }));
   expect(
     dialog.getByText("As Editor you can no longer manage this project or its members."),
   ).toBeTruthy();
-  // Abbrechen: nichts gesendet, die Rolle bleibt.
+  // Cancel: nothing sent, the role stays.
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(routes(calls, "PATCH")).toEqual([]);
-  expect(roleOf("Rainer").value).toBe("project_admin");
+  expect(roleOf(ME.name).value).toBe("project_admin");
 
-  fireEvent.change(roleOf("Rainer"), { target: { value: "editor" } });
+  fireEvent.change(roleOf(ME.name), { target: { value: "editor" } });
   dialog = within(await screen.findByRole("dialog", { name: "Change your own role?" }));
   fireEvent.click(dialog.getByRole("button", { name: "Change my role" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/moonbase"));
   expect(routes(calls, "PATCH")).toEqual([expect.objectContaining({ body: { role: "editor" } })]);
-  // Die Projektliste kennt die neue Rolle: Die Einstellungen zeigen nur noch die Verbraucher (ADR 0026).
-  await router.navigate({ to: "/p/$project/settings", params: { project: "space-boys" } });
+  // The project list knows the new role: the settings only show the consumers (ADR 0026).
+  await router.navigate({ to: "/p/$project/settings", params: { project: "moonbase" } });
   await screen.findByRole("region", { name: "Consumers" });
   expect(screen.queryByRole("region", { name: "Members" })).toBeNull();
 });
 
-test("globaler Admin mit eigener Mitgliedschaft: Selbstherabstufung ohne Rückfrage, er bleibt auf der Seite", async () => {
+test("global admin with own membership: self-demotion without confirmation, stays on the page", async () => {
   const { calls, router } = await open([
-    member(RAINER, "project_admin"),
+    member(SELF, "project_admin"),
     member(BEN, "project_admin"),
   ]);
-  fireEvent.change(roleOf("Rainer"), { target: { value: "viewer" } });
+  fireEvent.change(roleOf(ME.name), { target: { value: "viewer" } });
   await waitFor(() => expect(routes(calls, "PATCH")).toHaveLength(1));
   expect(screen.queryByRole("dialog")).toBeNull();
-  await waitFor(() => expect(roleOf("Rainer").value).toBe("viewer"));
+  await waitFor(() => expect(roleOf(ME.name).value).toBe("viewer"));
   expect(router.state.location.pathname).toBe(PATH);
   expect(screen.getByRole("list", { name: "Members" })).toBeTruthy();
 });
 
-test("Entfernen fragt zuerst; danach ist das Mitglied weg", async () => {
+test("remove asks first; afterwards the member is gone", async () => {
   const { calls } = await open([member(BEN, "project_admin"), member(ANNA, "viewer")]);
   fireEvent.click(screen.getByRole("button", { name: "Remove Anna" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Remove Anna?" }));
@@ -235,25 +236,25 @@ test("Entfernen fragt zuerst; danach ist das Mitglied weg", async () => {
   ]);
 });
 
-test("sich selbst entfernen als Projekt-Admin: Rückfrage mit Hinweis, danach zum Start", async () => {
+test("removing yourself as project admin: confirmation with a note, then to the start page", async () => {
   const { router } = await open(
-    [member(RAINER, "project_admin"), member(BEN, "project_admin")],
+    [member(SELF, "project_admin"), member(BEN, "project_admin")],
     asProjectAdmin(),
   );
-  await roleLoaded("Space Boys");
-  fireEvent.click(screen.getByRole("button", { name: "Remove Rainer" }));
+  await roleLoaded("Moonbase");
+  fireEvent.click(screen.getByRole("button", { name: `Remove ${ME.name}` }));
   const dialog = within(await screen.findByRole("dialog", { name: "Remove yourself?" }));
   expect(
     dialog.getByText("You lose access to this project, and this page disappears for you."),
   ).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "Remove myself" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/"));
-  // Das Projekt ist für die Person weg, auch in der Seitenleiste.
+  // The project is gone for the person, in the sidebar too.
   const nav = await screen.findByRole("navigation", { name: "Projects" });
-  await waitFor(() => expect(within(nav).queryByRole("link", { name: "Space Boys" })).toBeNull());
+  await waitFor(() => expect(within(nav).queryByRole("link", { name: "Moonbase" })).toBeNull());
 });
 
-test("letzter Projekt-Admin: Rolle und Entfernen gesperrt und erklärt; Deaktivierte zählen nicht", async () => {
+test("last project admin: role and remove locked and explained; disabled ones do not count", async () => {
   await open([
     member(BEN, "project_admin"),
     member(CARL, "project_admin", { disabledAt: "2026-01-02T00:00:00.000Z" }),
@@ -264,18 +265,18 @@ test("letzter Projekt-Admin: Rolle und Entfernen gesperrt und erklärt; Deaktivi
     (cardOf("Ben").getByRole("button", { name: "Remove Ben" }) as HTMLButtonElement).disabled,
   ).toBe(true);
   expect(cardOf("Ben").getByText(LAST_ADMIN)).toBeTruthy();
-  // Der deaktivierte Projekt-Admin und die Bearbeiterin bleiben änderbar.
+  // The disabled project admin and the editor stay changeable.
   expect(cardOf("Carl").getByText("Disabled")).toBeTruthy();
   expect(roleOf("Carl").disabled).toBe(false);
   expect(roleOf("Anna").disabled).toBe(false);
   expect(screen.getAllByText(LAST_ADMIN)).toHaveLength(1);
 });
 
-test("letzter Projekt-Admin am Server (zwei Admins gleichzeitig): der Text statt „Unknown error“", async () => {
+test("last project admin on the server (two admins at once): the text instead of “Unknown error”", async () => {
   const { state } = await open([member(BEN, "project_admin"), member(CARL, "project_admin")]);
   expect(roleOf("Ben").disabled).toBe(false);
-  // Ein anderer Admin hat Carl inzwischen herabgestuft; die Seite weiß es noch nicht.
-  state.members = { "space-boys": [member(BEN, "project_admin"), member(CARL, "editor")] };
+  // Another admin has demoted Carl in the meantime; the page does not know yet.
+  state.members = { moonbase: [member(BEN, "project_admin"), member(CARL, "editor")] };
   fireEvent.change(roleOf("Ben"), { target: { value: "viewer" } });
   expect(await cardOf("Ben").findByRole("alert")).toHaveProperty(
     "textContent",
@@ -285,12 +286,12 @@ test("letzter Projekt-Admin am Server (zwei Admins gleichzeitig): der Text statt
 });
 
 test.each(ROLES.filter((r) => r !== "project_admin"))(
-  "%s: die Einstellungen zeigen nur die Verbraucher (ADR 0026), keine Mitglieder und keine Anfrage an sie",
+  "%s: the settings only show the consumers (ADR 0026), no members and no request for them",
   async (role: ProjectRole) => {
     const calls = fakeServer({
       loggedIn: true,
-      ...asRole(role),
-      members: { "space-boys": [member(BEN, "project_admin")] },
+      ...asRole(role, "moonbase"),
+      members: { moonbase: [member(BEN, "project_admin")] },
     });
     renderApp(PATH);
     await screen.findByRole("region", { name: "Consumers" });
@@ -299,24 +300,24 @@ test.each(ROLES.filter((r) => r !== "project_admin"))(
   },
 );
 
-test("Projekt-Admin und globaler Admin sehen Reiter und Seite", async () => {
+test("project admin and global admin see the tab and the page", async () => {
   fakeServer({
     loggedIn: true,
-    ...asRole("project_admin"),
-    members: { "space-boys": [member(RAINER, "project_admin")] },
+    ...asRole("project_admin", "moonbase"),
+    members: { moonbase: [member(SELF, "project_admin")] },
   });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/p/moonbase");
   const tabs = within(await screen.findByRole("navigation", { name: "Project views" }));
   fireEvent.click(await tabs.findByRole("link", { name: "Settings" }));
   await screen.findByRole("list", { name: "Members" });
   expect(router.state.location.pathname).toBe(PATH);
   cleanup();
 
-  // Globaler Admin ohne Mitgliedschaft: Seite und Reiter, auch wenn die Projektliste noch lädt.
+  // Global admin without membership: page and tab, even while the project list is still loading.
   fakeServer({
     loggedIn: true,
-    projects: [project("space-boys", { name: "Space Boys" })],
-    members: { "space-boys": [member(BEN, "project_admin")] },
+    projects: [project("moonbase", { name: "Moonbase" })],
+    members: { moonbase: [member(BEN, "project_admin")] },
     projectsBlocked: new Promise(() => {}),
   });
   renderApp(PATH);
@@ -326,15 +327,15 @@ test("Projekt-Admin und globaler Admin sehen Reiter und Seite", async () => {
   expect(adminTabs.getByRole("link", { name: "Settings" })).toBeTruthy();
 });
 
-test("Ladezustand: solange die Rolle unbekannt ist, weder die Seite noch ein falsches „nicht gefunden“", async () => {
+test("loading state: while the role is unknown, neither the page nor a false “not found”", async () => {
   let release = () => {};
   const projectsBlocked = new Promise<void>((resolve) => {
     release = resolve;
   });
   fakeServer({
     loggedIn: true,
-    ...asRole("project_admin"),
-    members: { "space-boys": [member(RAINER, "project_admin")] },
+    ...asRole("project_admin", "moonbase"),
+    members: { moonbase: [member(SELF, "project_admin")] },
     projectsBlocked,
   });
   renderApp(PATH);
@@ -347,12 +348,12 @@ test("Ladezustand: solange die Rolle unbekannt ist, weder die Seite noch ein fal
   await screen.findByRole("list", { name: "Members" });
 });
 
-test("Ladezustand eines Bearbeiters: erst nach der Projektliste die Seite, ohne Mitglieder", async () => {
+test("loading state of an editor: the page only after the project list, without members", async () => {
   let release = () => {};
   const projectsBlocked = new Promise<void>((resolve) => {
     release = resolve;
   });
-  fakeServer({ loggedIn: true, ...asRole("editor"), projectsBlocked });
+  fakeServer({ loggedIn: true, ...asRole("editor", "moonbase"), projectsBlocked });
   renderApp(PATH);
   await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
   expect(screen.queryByRole("heading", { name: "Page not found" })).toBeNull();

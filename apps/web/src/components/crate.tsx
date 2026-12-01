@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export type CrateSize = "xs" | "sm" | "md" | "lg" | "xl";
 
-/** Maße je Größe: Kiste, Rundung (oben weiter als unten), Boden als innerer Schatten, Griffschlitz (`before:`). */
+/** Dimensions per size: crate, radius (larger at the top than at the bottom), floor as inner shadow, handle slot (`before:`). */
 const SIZES: Record<CrateSize, string> = {
   xs: "h-3.5 w-[18px] rounded-[5px] shadow-[inset_0_-3px_0_rgb(0_0_0/0.16)] before:top-[3px] before:h-0.5 before:w-2 before:rounded-[1px]",
   sm: "h-[19px] w-6 rounded-[6px] shadow-[inset_0_-4px_0_rgb(0_0_0/0.16)] before:top-1 before:h-[3px] before:w-2.5 before:rounded-[2px]",
@@ -17,9 +17,9 @@ const isProjectColor = (color: string | null | undefined): color is ProjectColor
   (PROJECT_COLORS as readonly string[]).includes(color ?? "");
 
 /**
- * Die Kiste (ADR 0029, Abschnitt 3): das Gesicht eines Projekts in seiner Farbe, mit Griffschlitz und Boden. Sie ist
- * Wegweiser, nicht Information: Der Name steht daneben, deshalb ist sie für Screenreader ausgeblendet. Ohne oder mit
- * unbekanntem Schlüssel steht sie neutral (auch innerhalb eines Elements mit `data-crate`, dessen Farbe sie nicht erbt).
+ * The crate (ADR 0029, section 3): a project's face in its colour, with handle slot and floor. It is a signpost, not
+ * information: the name sits next to it, so it is hidden from screen readers. Without a key, or with an unknown one, it
+ * stays neutral (also inside an element with `data-crate`, whose colour it does not inherit).
  */
 export function Crate({
   color,
@@ -48,21 +48,21 @@ export function Crate({
 }
 
 /**
- * Die Form einer Zahl als Pille (Seitenleiste, „Durchgang starten · n“): 20 px hoch, 11,5 px fett, schrumpft nie.
- * Getönt wird sie mit einem Ton wie `CRATE_COUNT`.
+ * The shape of a count as a pill (sidebar, "Start pass · n"): 20 px high, 11.5 px bold, never shrinks.
+ * It is tinted with a tone like `CRATE_COUNT`.
  */
 export const COUNT_PILL =
   "mono inline-flex h-5 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-[7px] font-semibold text-[11.5px] tabular-nums";
 
 /**
- * Der Ton einer Zahl auf der Projektfarbe (ADR 0029, Abschnitt 3): umgekehrt, Fläche `crate-ink`, Schrift `crate`. Der
- * Kontrast ist so genau der Grundwert der Farbe (≥ 4,5:1, `colors.test.ts`); eine mit Schwarz abgedunkelte Projektfarbe
- * unter `crate-ink` fiel bei teal, brick und moss unter 4,5:1. Ohne `data-crate` darüber bleibt die Pille ohne Fläche in
- * der Schrift ihrer Umgebung.
+ * The tone of a count on the project colour (ADR 0029, section 3): inverted, background `crate-ink`, text `crate`. The
+ * contrast is then exactly the colour's base value (≥ 4.5:1, `colors.test.ts`); a project colour darkened with black on
+ * `crate-ink` fell below 4.5:1 for teal, brick and moss. Without a `data-crate` above it, the pill has no background and
+ * uses its surroundings' text colour.
  */
 export const CRATE_COUNT = "bg-crate-ink text-crate";
 
-/** Eine Zahl auf einer Fläche in Projektfarbe, etwa in der Taste `crate`. */
+/** A count on a surface in the project colour, e.g. in the `crate` button. */
 export function CrateCount({ children }: { children: ReactNode }) {
   return <span className={cn(COUNT_PILL, CRATE_COUNT)}>{children}</span>;
 }

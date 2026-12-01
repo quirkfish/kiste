@@ -1,5 +1,5 @@
-// `kiste.json` im Repo des Verbrauchers (ADR 0023): welche Datei aus welcher Version stammt. `kiste init` legt sie an,
-// `kiste pull` trägt ein, `kiste sync` prüft die Dateien und meldet die Liste an Kiste.
+// `kiste.json` in the consumer's repository (ADR 0023): which file comes from which version. `kiste init` creates it,
+// `kiste pull` adds entries, `kiste sync` checks the files and reports the list to Kiste.
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -12,30 +12,30 @@ export const MANIFEST_NAME = "kiste.json";
 
 export type ManifestEntry = { path: string; ref: string; version: number; sha256: string };
 /**
- * `projects`: die Kiste-Projekte, an die `sync` schon gemeldet hat. Sie bekommen auch dann eine (leere) Liste, wenn ihr
- * letztes Asset aus `kiste.json` verschwunden ist.
+ * `projects`: the Kiste projects `sync` has already reported to. They get a (possibly empty) list even when their last
+ * asset has disappeared from `kiste.json`.
  */
 export type Manifest = {
   version: 1;
-  /** Name, unter dem `sync` meldet (ADR 0026). Fehlt er (Datei von vor ADR 0026), gilt `default`; sie wird nicht umgeschrieben. */
+  /** The name `sync` reports under (ADR 0026). If missing (a file from before ADR 0026), `default` applies; the file is not rewritten. */
   consumer?: string;
   projects: string[];
   assets: ManifestEntry[];
 };
 
-/** Der Verbraucher einer `kiste.json`: ihr Name, ohne Namen `default`. */
+/** The consumer of a `kiste.json`: its name, `default` without a name. */
 export const consumerOf = (manifest: Manifest): string =>
   manifest.consumer ?? USAGE_DEFAULT_CONSUMER;
 
 /**
- * Hinweis für eine `kiste.json` ohne Namen (#379), einmal je Lauf von `sync` und `pull` über `Output.alert`: `default` ist
- * die Liste, die sich alle Dateien ohne Namen teilen.
+ * Hint for a `kiste.json` without a name, once per run of `sync` and `pull` via `Output.alert`: `default` is the list
+ * that all files without a name share.
  */
 export const UNNAMED_NOTE = `This repo's ${MANIFEST_NAME} has no consumer name, so it reports as "${USAGE_DEFAULT_CONSUMER}": two repos that report as "${USAGE_DEFAULT_CONSUMER}" for the same project overwrite each other's list. Name it with kiste init --name <repo>.`;
 
 export const emptyManifest = (): Manifest => ({ version: 1, projects: [], assets: [] });
 
-/** Ein Pfad in `kiste.json`: relativ, mit `/`, ohne `.`/`..`-Teile. */
+/** A path in `kiste.json`: relative, with `/`, without `.`/`..` parts. */
 export function validManifestPath(path: string): boolean {
   return (
     path.length > 0 &&
@@ -53,8 +53,8 @@ const exists = (path: string) =>
   );
 
 /**
- * Die nächste `kiste.json` von `dir` aufwärts, oder `undefined`. Die Suche endet an der Wurzel des Git-Repos (dem
- * Verzeichnis mit `.git`): Eine `kiste.json` aus einem Elternverzeichnis gehört nicht zu diesem Repo.
+ * The nearest `kiste.json` from `dir` upwards, or `undefined`. The search ends at the root of the Git repository (the
+ * directory with `.git`): a `kiste.json` from a parent directory does not belong to this repository.
  */
 export async function findManifest(dir: string): Promise<string | undefined> {
   let current = resolve(dir);
@@ -68,7 +68,7 @@ export async function findManifest(dir: string): Promise<string | undefined> {
   }
 }
 
-/** Liest und prüft `kiste.json`; ein Fehler darin bricht ab, statt still Einträge zu verlieren. */
+/** Reads and checks `kiste.json`; an error in it aborts instead of silently losing entries. */
 export async function readManifest(file: string): Promise<Manifest> {
   const bad = (why: string) =>
     new CliError("manifest", `${file} is not a valid kiste.json: ${why}.`);
@@ -106,7 +106,7 @@ export async function readManifest(file: string): Promise<Manifest> {
   };
 }
 
-/** Schreibt `kiste.json` atomar (Temp-Datei daneben, dann umbenennen), Einträge nach Pfad sortiert. */
+/** Writes `kiste.json` atomically (temp file next to it, then rename), entries sorted by path. */
 export async function writeManifest(file: string, manifest: Manifest): Promise<void> {
   const sorted: Manifest = {
     version: 1,
@@ -125,7 +125,7 @@ export async function writeManifest(file: string, manifest: Manifest): Promise<v
   }
 }
 
-/** Der Pfad von `target` relativ zu `kiste.json` mit `/`, oder `undefined`, wenn er außerhalb liegt. */
+/** The path of `target` relative to `kiste.json` with `/`, or `undefined` if it lies outside. */
 export function manifestPathOf(file: string, target: string): string | undefined {
   const rel = relative(dirname(file), resolve(target));
   if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return undefined;
@@ -133,7 +133,7 @@ export function manifestPathOf(file: string, target: string): string | undefined
   return validManifestPath(path) ? path : undefined;
 }
 
-/** SHA-256 einer Datei, gestreamt. */
+/** SHA-256 of a file, streamed. */
 export async function sha256Of(path: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);
@@ -141,9 +141,9 @@ export async function sha256Of(path: string): Promise<string> {
 }
 
 /**
- * Trägt eine geholte Datei in die nächste `kiste.json` über ihr ein (oder ersetzt den Eintrag für denselben Pfad).
- * Ohne `kiste.json` oder für eine Datei außerhalb ihres Verzeichnisses: nichts, `undefined`. Sonst der Pfad darin und
- * ob die Datei einen Namen hat (`named`).
+ * Adds a fetched file to the nearest `kiste.json` above it (or replaces the entry for the same path). Without a
+ * `kiste.json` or for a file outside its directory: nothing, `undefined`. Otherwise the path in it and whether the file
+ * has a name (`named`).
  */
 export async function recordPull(
   target: string,

@@ -16,7 +16,7 @@ import {
   compareChecks,
 } from "@/lib/version-checks";
 
-/** Wie eine Änderung gegenüber der Vorversion aussieht; `same` bekommt keine Marke. */
+/** How a change from the previous version looks; `same` gets no badge. */
 const CHANGE_STYLES: Record<Exclude<CheckChange, "same">, string> = {
   fixed: "bg-status-approved text-status-approved-fg",
   broken: "bg-status-rejected text-status-rejected-fg",
@@ -24,7 +24,7 @@ const CHANGE_STYLES: Record<Exclude<CheckChange, "same">, string> = {
   removed: "",
 };
 
-/** Die Zusammenfassung der Checks einer Version als Marke („9/11“) für die Versionsliste; ohne Checks nichts. */
+/** Summary of a version's checks as a badge ("9/11") for the version list; nothing without checks. */
 export function ChecksBadge({ version }: { version: Pick<Version, "metadata"> }) {
   const { t } = useTranslation();
   const checks = checksOf(version.metadata);
@@ -45,7 +45,7 @@ export function ChecksBadge({ version }: { version: Pick<Version, "metadata"> })
   );
 }
 
-/** Beleg eines Checks: Bilder als kleine Vorschau, alles andere als Link; fehlt die Rendition (noch), nur ihr Name. */
+/** Evidence of a check: images as a small preview, everything else as a link; if the rendition is missing (yet), just its name. */
 function Evidence({
   kind,
   rendition,
@@ -87,7 +87,7 @@ function CheckRow({
   evidence: (kind: string) => { rendition?: SourceRendition; url?: string };
 }) {
   const { t } = useTranslation();
-  // Ein entfallener Check steht nur in der Vorversion: Er zeigt deren Stand, ausgegraut.
+  // A dropped check exists only in the previous version: it shows that version's result, greyed out.
   const check: Check = row.check ?? (row.before as Check);
   const removed = row.change === "removed";
   const Icon = removed ? MinusIcon : check.pass ? CheckIcon : XIcon;
@@ -147,7 +147,7 @@ function ChecksList({
 }) {
   const { t } = useTranslation();
   const source = useAssetSource(asset, version);
-  // Die Renditions nur, wenn ein Check eine als Beleg nennt.
+  // Renditions only if a check cites one as evidence.
   const renditions = useQuery({
     ...source.renditions(),
     enabled: checks.some((check) => check.rendition !== undefined),
@@ -193,9 +193,9 @@ function ChecksList({
 }
 
 /**
- * Panel „Selbstprüfung“: Was der Agent an der angezeigten Version geprüft hat (`metadata.checks`), mit Zusammenfassung,
- * Status, Wert, Erläuterung und der Beleg-Rendition. Hat die Vorversion Checks, ist jeder Check gegen sie markiert (neu
- * bestanden, neu gescheitert, neu), entfallene stehen am Ende. Ohne Checks kein Panel. Alles als Text, nie als HTML.
+ * "Self-check" panel: what the agent checked on the shown version (`metadata.checks`), with summary, status, value,
+ * explanation and the evidence rendition. If the previous version has checks, each check is marked against it (newly
+ * passed, newly failed, new); dropped ones come last. No panel without checks. Everything as text, never as HTML.
  */
 export function ChecksPanel({
   asset,
@@ -204,7 +204,7 @@ export function ChecksPanel({
 }: {
   asset: Asset;
   version: Version;
-  /** Die Vorversion (nächstkleinere Nummer), falls es eine gibt. */
+  /** The previous version (next lower number), if there is one. */
   previous?: Version;
 }) {
   const checks = checksOf(version.metadata);

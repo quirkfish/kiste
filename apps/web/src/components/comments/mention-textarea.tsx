@@ -17,18 +17,18 @@ import { useDebounced } from "@/lib/hooks";
 import { insertMention, mentionTrigger } from "@/lib/mentions";
 import { cn } from "@/lib/utils";
 
-/** Mehr Vorschläge passen auf dem Handy nicht auf den Bildschirm. */
+/** More suggestions do not fit on a phone screen. */
 const MAX_OPTIONS = 6;
 
-/** Wie der Server: Handle oder Name beginnt mit dem Getippten (ohne Groß/klein). */
+/** Like the server: handle or name starts with what was typed (case-insensitive). */
 const matches = (prefix: string) => (user: UserRef) =>
   user.handle.toLowerCase().startsWith(prefix) || user.name.toLowerCase().startsWith(prefix);
 
 /**
- * Mehrzeiliges Feld mit @-Vervollständigung (ARIA-Combobox mit Listbox): Nach `@` und ein paar Buchstaben erscheinen
- * Menschen und Agenten, deren Handle oder Name so beginnt. Pfeil hoch/runter wählt, Enter oder Tab fügt `@handle`
- * ein, Esc schließt die Liste (der Text bleibt); Klick oder Tipp wählen ebenfalls. Anfragen folgen dem Tippen
- * erst nach einer kurzen Pause. Strg/Cmd+Enter ruft `onSubmit` auf. Esc ohne offene Liste ruft `onEscape` auf.
+ * Multi-line field with @ completion (ARIA combobox with listbox): after `@` and a few letters, humans and agents whose
+ * handle or name starts that way appear. Arrow up/down selects, Enter or Tab inserts `@handle`, Esc closes the list
+ * (the text stays); click or tap also select. Requests follow typing only after a short pause. Ctrl/Cmd+Enter calls
+ * `onSubmit`. Esc without an open list calls `onEscape`.
  */
 export function MentionTextarea({
   textareaRef,
@@ -40,7 +40,7 @@ export function MentionTextarea({
   ...props
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
-  /** Projekt (Slug) des Assets: Vorgeschlagen werden nur, wer es sieht (Mitglieder und Agenten). */
+  /** Project (slug) of the asset: only those who can see it are suggested (members and agents). */
   project?: string;
   value: string;
   onChange: (value: string) => void;
@@ -51,7 +51,7 @@ export function MentionTextarea({
   const listId = useId();
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
-  // Position des `@`, dessen Liste jemand mit Esc geschlossen hat; sie bleibt zu, bis eine andere Erwähnung beginnt.
+  // Position of the `@` whose list someone closed with Esc; it stays closed until another mention starts.
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const nextCaret = useRef<number | null>(null);
@@ -65,13 +65,13 @@ export function MentionTextarea({
     enabled: open,
     placeholderData: keepPreviousData,
   });
-  // Die Liste folgt dem Getippten sofort, die Anfrage mit Verzug: Bis sie antwortet, passt die alte Liste zu `prefix`.
+  // The list follows typing immediately, the request with a delay: until it answers, the old list matches `prefix`.
   const options = open ? (users.data ?? []).filter(matches(prefix)).slice(0, MAX_OPTIONS) : [];
   const expanded = options.length > 0;
   const current = Math.min(active, options.length - 1);
 
-  // Nach dem Einfügen steht der Cursor hinter der Erwähnung; das Feld kennt den neuen Text erst jetzt.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: läuft nach jeder Änderung des Textes (`value`), ohne ihn zu lesen
+  // After inserting, the cursor sits after the mention; only now does the field know the new text.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs after every text change (`value`) without reading it
   useLayoutEffect(() => {
     if (nextCaret.current === null || !textareaRef.current) return;
     textareaRef.current.setSelectionRange(nextCaret.current, nextCaret.current);
@@ -89,7 +89,7 @@ export function MentionTextarea({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // Während einer IME-Eingabe gehören Enter und Pfeile der Eingabemethode.
+    // During IME composition, Enter and arrows belong to the input method.
     if (event.nativeEvent.isComposing) return;
     if (expanded) {
       const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
@@ -106,7 +106,7 @@ export function MentionTextarea({
       }
     }
     if (event.key === "Escape") {
-      // Ohne sichtbare Liste (keine Treffer) gilt Esc dem Editor.
+      // Without a visible list (no matches), Esc goes to the editor.
       if (expanded && trigger) {
         event.preventDefault();
         setDismissed(trigger.start);
@@ -124,7 +124,7 @@ export function MentionTextarea({
       <Textarea
         {...props}
         ref={textareaRef}
-        // Ein mehrzeiliges Feld mit Vorschlagsliste gibt es nur als ARIA-Combobox.
+        // A multi-line field with a suggestion list only exists as an ARIA combobox.
         role="combobox"
         value={value}
         aria-autocomplete="list"
@@ -137,7 +137,7 @@ export function MentionTextarea({
           setActive(0);
           onChange(event.target.value);
         }}
-        // Pfeiltasten und Klicks bewegen den Cursor, ohne den Text zu ändern.
+        // Arrow keys and clicks move the cursor without changing the text.
         onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
         onFocus={(event) => {
           setFocused(true);
@@ -160,14 +160,14 @@ export function MentionTextarea({
         {options.map((user, index) => {
           const Icon = user.kind === "agent" ? BotIcon : UserIcon;
           return (
-            // biome-ignore lint/a11y/useKeyWithClickEvents: Tastatur über die Combobox (Pfeile, Enter); die Liste selbst nimmt keinen Fokus
+            // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard via the combobox (arrows, Enter); the list itself takes no focus
             <div
               key={user.id}
               id={`${listId}-${index}`}
               role="option"
               tabIndex={-1}
               aria-selected={index === current}
-              // Ein Klick soll das Feld nicht verlassen: Sonst schließt der Fokusverlust die Liste vor dem Klick.
+              // A click must not leave the field: otherwise the focus loss closes the list before the click.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(user)}
               className={cn(

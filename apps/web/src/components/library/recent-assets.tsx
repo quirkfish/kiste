@@ -5,13 +5,13 @@ import { Thumbnail } from "@/components/asset-card";
 import { readRecent } from "@/lib/recent";
 
 /**
- * „Zuletzt angesehen“: eine Reihe der zuletzt geöffneten Assets, nur aus diesem Browser (`lib/recent.ts`). Die Bibliothek
- * zeigt sie ohne Suchtext; mit einem Projektfilter nur die dieses Projekts. Ohne Einträge steht nichts da.
+ * "Recently viewed": a row of the most recently opened assets, from this browser only (`lib/recent.ts`). The library
+ * shows it without search text; with a project filter only those of that project. Without entries nothing is shown.
  */
 export function RecentAssets({ project }: { project?: string }) {
   const { t } = useTranslation();
   const titleId = useId();
-  // Beim Öffnen der Seite gelesen: Das Asset, das man gerade ansieht, ändert die Reihe erst beim nächsten Besuch.
+  // Read when the page opens: the asset being viewed only changes the row on the next visit.
   const { me } = useRouteContext({ from: "/_app" });
   const [recent] = useState(() => readRecent(me.id));
   const shown = recent.filter((entry) => !project || entry.project === project);

@@ -54,7 +54,7 @@ const healthRoute = createRoute({
   security: [],
   responses: {
     200: {
-      description: "Server läuft",
+      description: "Server is running",
       content: {
         "application/json": {
           schema: z.object({ status: z.literal("ok"), version: z.string() }).openapi("Health"),
@@ -65,18 +65,18 @@ const healthRoute = createRoute({
 });
 
 /**
- * Sicherheits-Header der App-Shell (`index.html`, `/assets/`, `theme.js`), ADR 0007. Die API und die Dateiantworten
- * (`download.ts`, eigene, strengere CSP) tragen sie nicht.
+ * Security headers of the app shell (`index.html`, `/assets/`, `theme.js`), ADR 0007. The API and the file responses
+ * (`download.ts`, with their own, stricter CSP) do not carry them.
  */
 export const APP_SHELL_CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
-  // Radix-Dialoge (react-style-singleton) hängen beim Öffnen ein <style> mit der gemessenen Scrollbar-Breite an,
-  // ohne Nonce und mit wechselndem Inhalt (kein Hash möglich). Nur Elemente, nicht style="…"-Attribute; ADR 0007.
+  // Radix dialogs (react-style-singleton) append a <style> with the measured scrollbar width when opening,
+  // without a nonce and with changing content (no hash possible). Only elements, not style="…" attributes; ADR 0007.
   "style-src-elem 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
-  // Der Loader von three.js liest `data:`-Buffer und aus Buffer-Views erzeugte `blob:`-Texturen per fetch (ADR 0007).
+  // The three.js loader reads `data:` buffers and `blob:` textures created from buffer views via fetch (ADR 0007).
   "connect-src 'self' data: blob:",
   "worker-src 'self' blob:",
   "object-src 'none'",
@@ -91,29 +91,29 @@ export type AppOptions = {
   logger: Logger;
   db: Db;
   blobs: BlobStore;
-  /** Verzeichnis für unfertige tus-Uploads. */
+  /** Directory for unfinished tus uploads. */
   uploadDir: string;
-  /** SHA-256 des Admin-Tokens (siehe auth.ts). */
+  /** SHA-256 of the admin token (see auth.ts). */
   adminTokenHash: Buffer;
-  /** KISTE_PUBLIC_URL: erlaubter Origin (CSRF), `Secure`-Cookie bei HTTPS, Basis absoluter Links und URLs. */
+  /** KISTE_PUBLIC_URL: allowed origin (CSRF), `Secure` cookie with HTTPS, base of absolute links and URLs. */
   publicUrl: string;
-  /** KISTE_MAX_UPLOAD_BYTES: Höchstgröße einer Datei über eine vorsignierte Upload-URL (Standard 4 GiB). */
+  /** KISTE_MAX_UPLOAD_BYTES: maximum size of a file uploaded through a presigned upload URL (default 4 GiB). */
   maxUploadBytes?: number;
-  /** Gebaute Web-App (apps/web/dist); ohne sie liefert der Server nur die API. */
+  /** Built web app (apps/web/dist); without it the server serves only the API. */
   webDir?: string;
-  /** Gebündelte CLI (packages/cli/dist/kiste.mjs) für `GET /cli/kiste.mjs`; fehlt sie, antwortet die Route mit 404. */
+  /** Bundled CLI (packages/cli/dist/kiste.mjs) for `GET /cli/kiste.mjs`; if it is missing, the route answers 404. */
   cliBundle?: string;
-  /** Sperre gegen Durchprobieren von Passwörtern; ohne Angabe eine neue. Tests reichen eine eigene herein. */
+  /** Lock against password guessing; a new one if not given. Tests pass in their own. */
   passwordGuard?: PasswordGuard;
   /**
-   * Aufbewahrung im Audit-Log in Tagen, 0 heißt unbegrenzt (`config.auditRetention`). Standard wie die Konfiguration:
-   * Ereignisse unbegrenzt, Zugriffe 90 Tage. Eine Prozess-Einstellung im Core, weil `recordAudit` in Domänenfunktionen
-   * ohne Zugriff auf die Konfiguration läuft.
+   * Retention of the audit log in days, 0 means unlimited (`config.auditRetention`). Default as in the configuration:
+   * events unlimited, accesses 90 days. A process setting in core, because `recordAudit` runs in domain functions
+   * without access to the configuration.
    */
   auditRetention?: { eventsDays: number; accessDays: number };
-  /** Abgelaufene Zeilen des Audit-Logs nach API-Antworten löschen (Standard `true`; `testApp()` schaltet es ab). */
+  /** Delete expired audit log rows after API responses (default `true`; `testApp()` turns it off). */
   auditPrune?: boolean;
-  /** KISTE_TRASH_DAYS: Frist im Papierkorb, danach räumt der Lauf von `auditPrune` es weg; 0 heißt nie (Standard 30). */
+  /** KISTE_TRASH_DAYS: days in the trash, after which the `auditPrune` run clears it; 0 means never (default 30). */
   trashDays?: number;
 };
 
@@ -123,8 +123,8 @@ export function createApp(options: AppOptions) {
   const api = createRouter();
   configureAuditRetention(options.auditRetention ?? { eventsDays: 0, accessDays: 90 });
 
-  // Zuerst, damit es nach jeder Antwort läuft, auch nach einer abgewiesenen (ADR 0018: nicht in der Transaktion einer
-  // Änderung, auch ein nur lesend genutzter Server räumt auf).
+  // First, so that it runs after every response, including a rejected one (ADR 0018: not in the transaction of a
+  // change, and a server used read-only also cleans up).
   if (options.auditPrune ?? true) {
     api.use(
       "*",
@@ -136,16 +136,19 @@ export function createApp(options: AppOptions) {
     );
   }
 
-  // Erst wer (Session, Admin-Token, API-Token), dann was: Scope und Projekt eines Tokens (ADR 0008, `scopes.ts`).
+  // First who (session, admin token, API token), then what: scope and project of a token (ADR 0008, `scopes.ts`).
   const isPublic = (c: Context) => PUBLIC_ROUTES.has(endpointKey(c) ?? "");
   api.use("*", apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, isPublic })));
   api.use("*", authorize(db));
-  // JSON-Bodies klein halten; Dateien kommen über /blobs, /uploads und vorsignierte URLs mit eigenen Grenzen. Dort ist
-  // auch eine JSON-Datei kein JSON-Body (`RAW_BODY_ROUTES`).
+  // Keep JSON bodies small; files come through /blobs, /uploads and presigned URLs with their own limits. There, a
+  // JSON file is not a JSON body either (`RAW_BODY_ROUTES`).
   const jsonLimit = bodyLimit({
     maxSize: JSON_BODY_LIMIT,
     onError: (c) =>
-      c.json(errorBody("too_large", `JSON-Body größer als ${JSON_BODY_LIMIT / 1024 ** 2} MB`), 413),
+      c.json(
+        errorBody("too_large", `JSON body larger than ${JSON_BODY_LIMIT / 1024 ** 2} MB`),
+        413,
+      ),
   });
   api.use(
     "*",
@@ -158,11 +161,11 @@ export function createApp(options: AppOptions) {
   );
 
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
-  // Ein Guard für alle Routen, die Passwörter prüfen oder neu setzen: Sie teilen Zähler und Sperre.
+  // One guard for all routes that check or set passwords: they share counters and lock.
   const guard = options.passwordGuard ?? createPasswordGuard(db);
-  // Der Eintritt einer Sperre kommt als `login.locked` ins Audit-Log (fail-open, ADR 0018).
+  // When a lock kicks in, it goes into the audit log as `login.locked` (fail-open, ADR 0018).
   guard.onLock(createLockRecorder({ db, logger }));
-  // Ein Recorder für alle Routen, die Dateien ausliefern oder Download-URLs ausstellen (fail-open, ADR 0018).
+  // One recorder for all routes that serve files or issue download URLs (fail-open, ADR 0018).
   const access = createAccessRecorder({ db, logger });
   api.route("/", authRoutes(db, publicUrl, guard));
   api.route("/", projectRoutes(db));
@@ -185,7 +188,7 @@ export function createApp(options: AppOptions) {
   api.route("/", invitationRoutes(db, publicUrl));
   api.route("/", accountLinkRoutes(db, publicUrl, guard));
   api.route("/", shareLinkRoutes(db, publicUrl));
-  // Gast-Routen (ADR 0019): öffentlich, mit eigener Prüfung über die Link-Zeile; nie über `/blobs`.
+  // Guest routes (ADR 0019): public, with their own check against the link row; never via `/blobs`.
   api.route("/", sharedRoutes(db, blobs));
   api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
   api.route(
@@ -223,10 +226,10 @@ export function createApp(options: AppOptions) {
 
   app.route("/api/v1", api);
 
-  // Vor dem SPA-Fallback und ohne Anmeldung (ADR 0010). Außerhalb von /api/v1, deshalb nicht in `ROUTE_ACCESS`.
+  // Before the SPA fallback and without sign-in (ADR 0010). Outside /api/v1, hence not in `ROUTE_ACCESS`.
   app.get(CLI_BUNDLE_PATH, cliBundleRoute(cliBundle));
-  // MCP (ADR 0001, ADR 0008): ebenfalls vor dem SPA-Fallback (keine CSP der App-Shell, nie HTML) und außerhalb der
-  // Scope-Tabelle. Der Endpunkt prüft das Bearer-Token selbst; jedes Werkzeug ruft die API mit diesem Token auf.
+  // MCP (ADR 0001, ADR 0008): also before the SPA fallback (no app shell CSP, never HTML) and outside the scope
+  // table. The endpoint checks the bearer token itself; every tool calls the API with that token.
   app.all(
     MCP_PATH,
     mcpRoute({
@@ -237,24 +240,24 @@ export function createApp(options: AppOptions) {
       request: (path, init) => app.request(path, init),
     }),
   );
-  // `/.well-known/` gehört nicht der Web-App: MCP-Clients wie Claude Code suchen nach einem 401 dort OAuth-Metadaten
-  // (`oauth-protected-resource`, `oauth-authorization-server`). Kiste hat keine; die Antwort ist 404 als JSON, nie die
-  // App-Shell, die als 200 mit HTML wie kaputte Metadaten aussähe.
-  const wellKnownNotFound = (c: Context) => c.json(errorBody("not_found", "Nicht gefunden"), 404);
+  // `/.well-known/` does not belong to the web app: after a 401, MCP clients such as Claude Code look there for OAuth
+  // metadata (`oauth-protected-resource`, `oauth-authorization-server`). Kiste has none; the answer is 404 as JSON,
+  // never the app shell, which as 200 with HTML would look like broken metadata.
+  const wellKnownNotFound = (c: Context) => c.json(errorBody("not_found", "Not found"), 404);
   app.all("/.well-known", wellKnownNotFound);
   app.all("/.well-known/*", wellKnownNotFound);
 
   if (webDir) {
     const isApi = (path: string) => path === "/api" || path.startsWith("/api/");
-    // Die Gast-Seite (`/s/<token>`, ADR 0019) gehört in keinen Suchindex; sonst ist sie eine Shell-Adresse wie jede.
+    // The guest page (`/s/<token>`, ADR 0019) belongs in no search index; otherwise it is a shell address like any other.
     const isGuestPage = (path: string) => path === "/s" || path.startsWith("/s/");
     const files = serveStatic({ root: webDir });
     const spaFallback = serveStatic({ root: webDir, path: "index.html" });
     app.use("*", async (c, next) => {
       await next();
       if (isApi(c.req.path)) return;
-      // Dateien unter /assets/ tragen einen Hash im Namen; alles andere ist index.html.
-      // Nur eine gefundene Datei: Ein 404 darf der Browser nicht ein Jahr lang behalten.
+      // Files under /assets/ have a hash in their name; everything else is index.html.
+      // Only a file that was found: the browser must not keep a 404 for a year.
       const immutable = c.req.path.startsWith("/assets/") && c.res.status === 200;
       c.res.headers.set(
         "Cache-Control",
@@ -266,14 +269,14 @@ export function createApp(options: AppOptions) {
       if (isGuestPage(c.req.path)) c.res.headers.set("X-Robots-Tag", "noindex, nofollow");
     });
     app.use("*", (c, next) => (isApi(c.req.path) ? next() : files(c, next)));
-    // Ein fehlender Teil des Bundles (alter Tab nach einem Deploy) ist 404, nicht die App-Shell: Sonst bekäme der Browser
-    // HTML statt JavaScript.
+    // A missing part of the bundle (old tab after a deploy) is 404, not the app shell: otherwise the browser would get
+    // HTML instead of JavaScript.
     app.get("*", (c, next) =>
       isApi(c.req.path) || c.req.path.startsWith("/assets/") ? next() : spaFallback(c, next),
     );
   }
 
-  app.notFound((c) => c.json(errorBody("not_found", "Nicht gefunden"), 404));
+  app.notFound((c) => c.json(errorBody("not_found", "Not found"), 404));
   app.onError((err, c) => {
     if (err instanceof DomainError) {
       return c.json(
@@ -288,8 +291,8 @@ export function createApp(options: AppOptions) {
     if (err instanceof HTTPException) {
       return c.json(errorBody("http_error", err.message), err.status as ContentfulStatusCode);
     }
-    logger.error({ err, reqId: c.get("requestId") }, "unbehandelter Fehler");
-    return c.json(errorBody("internal_error", "Interner Fehler"), 500);
+    logger.error({ err, reqId: c.get("requestId") }, "unhandled error");
+    return c.json(errorBody("internal_error", "Internal error"), 500);
   });
 
   return app;

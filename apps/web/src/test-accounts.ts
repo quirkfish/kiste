@@ -1,11 +1,10 @@
-// Konto-Endpunkte des Fake-Servers (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers. Öffentlich (#196,
-// #201): Konto-Links nachschlagen und einlösen ohne Anmeldung; unbekannt, benutzt, abgelaufen und widerrufen ergeben
-// dieselbe 404 `link_invalid`; ein vergebener oder reservierter Handle lässt den Link gültig; der Reset setzt nur das
-// Passwort. Verwaltung (#200, #203): `/accounts…` nur für Admins (sonst 403 `admin_required`), mit der
-// Selbständerungssperre (409 `self_change`) und der Zählung des letzten Admins (409 `last_admin`); dazu `PATCH /auth/me`.
-// Einladungen und Reset-Links in der Verwaltung (#204): `POST` und `GET /invitations`, `POST /invitations/{id}/revoke` und
-// `POST /accounts/{id}/password-reset`, nur für Admins; Token und Link stehen nur in der Antwort des Ausstellens, und der
-// ausgestellte Link lässt sich über `/account-links…` einlösen.
+// The fake server's account endpoints (see `test-utils.tsx`), modelled on the real server. Public: looking up and
+// redeeming account links without signing in; unknown, used, expired and revoked all give the same 404 `link_invalid`;
+// a taken or reserved handle keeps the link valid; the reset sets only the password. Administration: `/accounts…` for
+// admins only (otherwise 403 `admin_required`), with the self-change lock (409 `self_change`) and the last-admin count
+// (409 `last_admin`); plus `PATCH /auth/me`. Invitations and reset links in the administration: `POST` and
+// `GET /invitations`, `POST /invitations/{id}/revoke` and `POST /accounts/{id}/password-reset`, admins only; token and
+// link appear only in the response that issues them, and the issued link can be redeemed via `/account-links…`.
 import type { Account, Invitation, Project, ProjectRole, User } from "@kiste/api";
 import {
   HANDLE_MAX_LENGTH,
@@ -27,12 +26,12 @@ const EXPIRES = "2099-01-01T00:00:00.000Z";
 const NOW = "2026-01-01T00:00:00.000Z";
 
 /**
- * Ein Konto des Fakes; `hasPassword: false` ist ein Admin ohne Passwort (etwa vor dem ersten Reset): Er zählt wie beim
- * Server nicht als letzter Admin. `tokenCount` ist die Zahl seiner aktiven persönlichen Tokens (für `revokeTokens`).
+ * An account of the fake; `hasPassword: false` is an admin without a password (e.g. before the first reset): as on the
+ * server, it does not count as the last admin. `tokenCount` is the number of its active personal tokens (for `revokeTokens`).
  */
 export type FakeAccount = Account & { hasPassword?: boolean; tokenCount?: number };
 
-/** Ein Mensch als Konto: aktiv, ohne Admin-Recht, nie aktiv; `id` folgt aus dem Handle (`u-<handle>`, wie `human()`). */
+/** A human as an account: active, not an admin, never active; `id` follows from the handle (`u-<handle>`, like `human()`). */
 export function account(handle: string, fields: Partial<FakeAccount> = {}): FakeAccount {
   return {
     id: `u-${handle}`,
@@ -47,7 +46,7 @@ export function account(handle: string, fields: Partial<FakeAccount> = {}): Fake
   };
 }
 
-/** Eine offene Einladung ohne Mitgliedschaften, ausgestellt von der angemeldeten Person (`ME`). */
+/** An open invitation without memberships, issued by the signed-in person (`ME`). */
 export function invitation(id: string, fields: Partial<Invitation> = {}): Invitation {
   return {
     id,
@@ -55,7 +54,7 @@ export function invitation(id: string, fields: Partial<Invitation> = {}): Invita
     note: "",
     suggestedName: null,
     memberships: [],
-    createdBy: { id: "u1", handle: "rainer", name: "Rainer", kind: "human" },
+    createdBy: { id: "u1", handle: "robin", name: "Robin", kind: "human" },
     usedBy: null,
     expiresAt: EXPIRES,
     usedAt: null,
@@ -65,36 +64,36 @@ export function invitation(id: string, fields: Partial<Invitation> = {}): Invita
   };
 }
 
-/** Ein Konto-Link des Fakes; `state` macht ihn ungültig (für den Server sind alle vier Fälle gleich). */
+/** An account link of the fake; `state` makes it invalid (the server treats all four cases the same). */
 export type FakeLink = { state?: "used" | "expired" | "revoked" } & (
   | {
       kind: "invite";
       suggestedName?: string;
       invitedBy?: { handle: string; name: string } | null;
-      /** Die Einladung in `invitations`, die das Einlösen als benutzt markiert. */
+      /** The invitation in `invitations` that redeeming marks as used. */
       invitationId?: string;
     }
   | { kind: "reset"; account: User }
 );
 
 export type AccountsData = {
-  /** Links je Klartext-Token. */
+  /** Links per plaintext token. */
   links: Record<string, FakeLink>;
-  /** Vergebene Handles (die angemeldete Person, Benutzer, Agenten). */
+  /** Taken handles (the signed-in person, users, agents). */
   takenHandles: string[];
-  /** Das Einlösen meldet an: Der Fake ist danach als `user` angemeldet. */
+  /** Redeeming signs in: afterwards the fake is signed in as `user`. */
   signIn: (user: User) => void;
-  /** Die Konten für `/accounts…` (Menschen); der Fake ändert sie an Ort und Stelle. */
+  /** The accounts for `/accounts…` (humans); the fake changes them in place. */
   accounts: FakeAccount[];
-  /** Die angemeldete Person, wie der Server sie je Anfrage kennt. */
+  /** The signed-in person, as the server knows them per request. */
   me: User;
-  /** Ändert die angemeldete Person ab der nächsten Anfrage (eigener Name, eigenes Admin-Recht). */
+  /** Changes the signed-in person from the next request on (own name, own admin right). */
   updateMe: (fields: Partial<User>) => void;
-  /** Einladungen für `/invitations…`, neueste zuerst; der Fake ändert sie an Ort und Stelle. */
+  /** Invitations for `/invitations…`, newest first; the fake changes them in place. */
   invitations: Invitation[];
-  /** Projekte, die eine Einladung nennen darf (per ID oder Slug). */
+  /** Projects an invitation may name (by ID or slug). */
   projects: Project[];
-  /** `KISTE_PUBLIC_URL` des Fakes: Anfang jedes ausgestellten Links. */
+  /** The fake's `KISTE_PUBLIC_URL`: the start of every issued link. */
   publicUrl: string;
 };
 
@@ -103,7 +102,7 @@ const error = (status: number, code: string) =>
 
 const INVALID = () => error(404, "link_invalid");
 
-/** Fortlaufende Nummer der ausgestellten Links, je Fake (`inv_Fake0001`, `rst_Fake0002`, …). */
+/** Running number of issued links, per fake (`inv_Fake0001`, `rst_Fake0002`, …). */
 const issued = new WeakMap<AccountsData, number>();
 function nextSecret(data: AccountsData, prefix: string) {
   const n = (issued.get(data) ?? 0) + 1;
@@ -111,11 +110,11 @@ function nextSecret(data: AccountsData, prefix: string) {
   return `${prefix}Fake${String(n).padStart(4, "0")}`;
 }
 
-/** Ein ausgestellter Link wie beim Server: `<KISTE_PUBLIC_URL>/einladung#t=<token>`. */
+/** An issued link as on the server: `<KISTE_PUBLIC_URL>/einladung#t=<token>`. */
 const linkUrl = (data: AccountsData, token: string) =>
   `${data.publicUrl.replace(/\/$/, "")}/einladung#t=${token}`;
 
-/** `POST /account-links/lookup` und `POST /account-links/redeem`; `undefined` für alle anderen Routen. */
+/** `POST /account-links/lookup` and `POST /account-links/redeem`; `undefined` for all other routes. */
 export function accountsApi(
   data: AccountsData,
   route: string,
@@ -140,7 +139,7 @@ export function accountsApi(
     });
   }
 
-  // Wie der Server: erst das Passwort (Schema), dann Token, dann Handle.
+  // Like the server: first the password (schema), then token, then handle.
   const password = String(body?.password ?? "");
   if (password.length < PASSWORD_MIN_LENGTH) return error(422, "password_too_short");
   if (password.length > PASSWORD_MAX_LENGTH) return error(422, "password_too_long");
@@ -174,15 +173,15 @@ export function accountsApi(
   return Response.json(user, { status: 201 });
 }
 
-/** Wie `assertAdminLeft` des Servers: Bleibt ein aktiver Admin mit Passwort? */
+/** Like the server's `assertAdminLeft`: does an active admin with a password remain? */
 const adminLeft = (accounts: FakeAccount[]) =>
   accounts.some((a) => a.isAdmin && a.disabledAt === null && a.hasPassword !== false);
 
 const dto = ({ hasPassword: _, tokenCount: __, ...rest }: FakeAccount) => rest;
 
 /**
- * `GET /accounts`, `PATCH /accounts/{id}`, `POST /accounts/{id}/disable|enable` und `PATCH /auth/me`; `undefined` für alle
- * anderen Routen. Scheitert eine Prüfung, bleibt das Konto unverändert (der Server ändert alles in einer Transaktion).
+ * `GET /accounts`, `PATCH /accounts/{id}`, `POST /accounts/{id}/disable|enable` and `PATCH /auth/me`; `undefined` for all
+ * other routes. If a check fails, the account stays unchanged (the server changes everything in one transaction).
  */
 export function accountAdminApi(
   data: AccountsData,
@@ -191,7 +190,7 @@ export function accountAdminApi(
 ) {
   if (route === "PATCH /auth/me") {
     const name = typeof body?.name === "string" ? body.name.trim() : "";
-    // Wie der Server: ein Verstoß gegen das Schema (`Name`, `.strict()`) ergibt 400.
+    // Like the server: a schema violation (`Name`, `.strict()`) gives 400.
     if (!name || name.length > NAME_MAX_LENGTH || Object.keys(body ?? {}).length !== 1) {
       return error(400, "validation_failed");
     }
@@ -241,10 +240,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * `POST` und `GET /invitations`, `POST /invitations/{id}/revoke` und `POST /accounts/{id}/password-reset`; `undefined` für
- * alle anderen Routen. Wie der Server: nur für Admins (403 `admin_required`), Schemas `.strict()` (400
- * `validation_failed`, also auch für `isAdmin`), unbekanntes oder doppeltes Projekt 422 `invalid`, deaktiviertes Konto 409
- * `account_disabled`. Token und Link stehen nur in der Antwort des Ausstellens; der Link landet in `links` (einlösbar).
+ * `POST` and `GET /invitations`, `POST /invitations/{id}/revoke` and `POST /accounts/{id}/password-reset`; `undefined` for
+ * all other routes. Like the server: admins only (403 `admin_required`), schemas `.strict()` (400 `validation_failed`,
+ * so also for `isAdmin`), unknown or duplicate project 422 `invalid`, disabled account 409 `account_disabled`. Token and
+ * link appear only in the response that issues them; the link lands in `links` (redeemable).
  */
 export function invitationAdminApi(
   data: AccountsData,
@@ -263,7 +262,7 @@ export function invitationAdminApi(
   if (revoke) {
     const found = data.invitations.find((i) => i.id === revoke[1]);
     if (!found) return error(404, "not_found");
-    // Idempotent; eine angenommene bleibt angenommen, eine abgelaufene abgelaufen.
+    // Idempotent; an accepted one stays accepted, an expired one expired.
     if (found.status === "pending") {
       found.status = "revoked";
       found.revokedAt = NOW;
@@ -289,7 +288,7 @@ export function invitationAdminApi(
     const target = data.accounts.find((a) => a.id === reset[1]);
     if (!target) return error(404, "not_found");
     if (target.disabledAt !== null) return error(409, "account_disabled");
-    // Höchstens ein offener Reset-Link je Konto: Der neue ersetzt den alten.
+    // At most one open reset link per account: the new one replaces the old.
     for (const link of Object.values(data.links)) {
       if (link.kind === "reset" && link.account.id === target.id && !link.state) {
         link.state = "revoked";

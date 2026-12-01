@@ -3,16 +3,16 @@ import { createGuestLink, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, emulateSafeArea, expectPhoneFit } from "./helpers.ts";
 
-// Die Gastseite am Handy (F-110, ADR 0015, #215): Bild, Text, Dateiinfo und die Fehlerseite passen hochkant und quer,
-// mit Kerbe und Home-Balken (`env(safe-area-inset-*)`). Zusätzlich zu `expectPhoneFit` liegen Inhalt und Download-Knopf
-// innerhalb der sicheren Fläche. Der Link entsteht mit der Session, danach ist derselbe Kontext ohne Cookies anonym und
-// behält Ansichtsgröße und Touch.
+// The guest page on the phone (F-110, ADR 0015): image, text, file info and the error page fit in portrait and
+// landscape, with notch and home indicator (`env(safe-area-inset-*)`). Besides `expectPhoneFit`, content and download
+// button lie inside the safe area. The link is created with the session; afterwards the same context, without cookies,
+// is anonymous and keeps its viewport size and touch.
 
 const PORTRAIT = { top: 47, bottom: 34 };
-// Quer hat ein Handy Kerben an den Seiten und einen schmalen Streifen unten.
+// In landscape a phone has notches at the sides and a narrow strip at the bottom.
 const LANDSCAPE = { left: 47, right: 47, bottom: 21 };
 
-/** Dieselben Größen wie `SIZES` in `phone.spec.ts`, dazu 390 × 844. */
+/** The same sizes as `SIZES` in `phone.spec.ts`, plus 390 × 844. */
 const SIZES = [
   { width: 390, height: 844, insets: PORTRAIT },
   { width: 360, height: 740, insets: PORTRAIT },
@@ -23,7 +23,7 @@ const SIZES = [
 
 type Insets = { top?: number; right?: number; bottom?: number; left?: number };
 
-/** `target` liegt ganz in der sicheren Fläche; gescrollt wird so, dass es im Bild ist. */
+/** `target` lies entirely inside the safe area; scrolls so that it is in view. */
 async function expectInside(
   page: Page,
   where: string,
@@ -32,7 +32,7 @@ async function expectInside(
   insets: Insets,
 ) {
   await target.scrollIntoViewIfNeeded();
-  // Ganz nach unten, falls das Element am Ende steht: Dort liegt es über dem Home-Balken, wenn der Rand fehlt.
+  // Scroll to the very bottom in case the element is at the end: without the inset it would sit over the home indicator.
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const scrolledBottom = await box(target);
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -77,7 +77,7 @@ for (const { insets, ...size } of SIZES) {
       const links = await Promise.all(
         [image, text, zip].map((asset) => createGuestLink(page.context(), asset.id)),
       );
-      // Ab hier ist derselbe Kontext ein Gast.
+      // From here on the same context is a guest.
       await page.context().clearCookies();
       await emulateSafeArea(page, insets);
 
@@ -97,7 +97,7 @@ for (const { insets, ...size } of SIZES) {
         if (what === "file info") await expect(page.getByText("package.zip")).toBeVisible();
         await expectPhoneFit(page, `${what}, ${where}`);
         await expectInside(page, `${what} heading, ${where}`, heading, size, insets);
-        // Der Download der Seite steht als letzter in der Seite (unter dem Viewer).
+        // The page's download link is the last one on the page (below the viewer).
         const download = page.getByRole("link", { name: "Download" }).last();
         await expectInside(page, `${what} download, ${where}`, download, size, insets);
         await expectInside(
@@ -109,7 +109,7 @@ for (const { insets, ...size } of SIZES) {
         );
       }
 
-      await page.goto("/s/kein-gueltiges-token");
+      await page.goto("/s/not-a-valid-token");
       const invalid = page.getByRole("heading", { name: "This link is not valid (anymore)" });
       await expect(invalid).toBeVisible();
       await expectPhoneFit(page, `error page, ${where}`);

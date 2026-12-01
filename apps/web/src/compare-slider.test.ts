@@ -11,7 +11,7 @@ import {
 } from "@/lib/compare-slider";
 import { fitView, panBy, zoomTo } from "@/lib/image-view";
 
-test("Lage bleibt zwischen 0 und 1", () => {
+test("position stays between 0 and 1", () => {
   expect(clampPosition(-0.2)).toBe(0);
   expect(clampPosition(0.4)).toBe(0.4);
   expect(clampPosition(1.7)).toBe(1);
@@ -19,8 +19,8 @@ test("Lage bleibt zwischen 0 und 1", () => {
 
 const FRAME = { width: 1000, height: 500 };
 
-test("sichtbare Bildfläche: ein schmales Bild belegt nur seine Fläche, mittig im breiten Rahmen", () => {
-  // Quer, aber schmaler als der Rahmen: Das Einpassen vergrößert nie, 800 × 400 bleibt 1:1.
+test("visible image area: a narrow image covers only its own area, centred in the wide frame", () => {
+  // Landscape but narrower than the frame: fitting never enlarges, 800 × 400 stays 1:1.
   const landscape = { width: 800, height: 400 };
   expect(visibleRect(fitView(FRAME, landscape), landscape, FRAME)).toEqual({
     left: 100,
@@ -28,7 +28,7 @@ test("sichtbare Bildfläche: ein schmales Bild belegt nur seine Fläche, mittig 
     width: 800,
     height: 400,
   });
-  // Hochformat: Der Rahmen ist höher begrenzt, das Bild schrumpft auf 250 × 500 und liegt in der Mitte.
+  // Portrait: the frame height limits it, the image shrinks to 250 × 500 and sits in the middle.
   const portrait = { width: 500, height: 1000 };
   expect(visibleRect(fitView(FRAME, portrait), portrait, FRAME)).toEqual({
     left: 375,
@@ -36,7 +36,7 @@ test("sichtbare Bildfläche: ein schmales Bild belegt nur seine Fläche, mittig 
     width: 250,
     height: 500,
   });
-  // Quadrat.
+  // Square.
   const square = { width: 400, height: 400 };
   expect(visibleRect(fitView(FRAME, square), square, FRAME)).toEqual({
     left: 300,
@@ -44,7 +44,7 @@ test("sichtbare Bildfläche: ein schmales Bild belegt nur seine Fläche, mittig 
     width: 400,
     height: 400,
   });
-  // Eingepasst und füllend: das ganze Bild im Rahmen, die Fläche ist der Rahmen.
+  // Fitted and filling: the whole image in the frame, the area is the frame.
   const wide = { width: 4000, height: 2000 };
   expect(visibleRect(fitView(FRAME, wide), wide, FRAME)).toEqual({
     left: 0,
@@ -54,10 +54,10 @@ test("sichtbare Bildfläche: ein schmales Bild belegt nur seine Fläche, mittig 
   });
 });
 
-test("sichtbare Bildfläche: über den Rahmen hinaus gezoomt ist es der Rahmen, verschoben nur der Rest im Rahmen", () => {
+test("visible image area: zoomed beyond the frame it is the frame, panned only the part left in the frame", () => {
   const portrait = { width: 500, height: 1000 };
   const fit = fitView(FRAME, portrait);
-  // Auf 1:1 gezoomt ragt das Bild oben und unten hinaus, in der Breite (500 von 1000) noch nicht.
+  // Zoomed to 1:1 the image extends beyond top and bottom, but not yet in width (500 of 1000).
   const actual = zoomTo(fit, 1, { x: 500, y: 250 }, FRAME, portrait);
   expect(visibleRect(actual, portrait, FRAME)).toEqual({
     left: 250,
@@ -65,7 +65,7 @@ test("sichtbare Bildfläche: über den Rahmen hinaus gezoomt ist es der Rahmen, 
     width: 500,
     height: 500,
   });
-  // Stark gezoomt (3×: 1500 Pixel Breite): das Bild bedeckt den Rahmen, die Fläche ist der Rahmen.
+  // Zoomed far in (3×: 1500 pixels wide): the image covers the frame, the area is the frame.
   const zoomed = zoomTo(fit, 3, { x: 500, y: 250 }, FRAME, portrait);
   expect(visibleRect(zoomed, portrait, FRAME)).toEqual({
     left: 0,
@@ -73,7 +73,7 @@ test("sichtbare Bildfläche: über den Rahmen hinaus gezoomt ist es der Rahmen, 
     width: 1000,
     height: 500,
   });
-  // Nach links verschoben, bis der linke Rand des Rahmens im Bild liegt: weiterhin der ganze Rahmen.
+  // Panned left until the left edge of the frame lies inside the image: still the whole frame.
   const panned = panBy(zoomed, -300, 0, FRAME, portrait);
   expect(visibleRect(panned, portrait, FRAME)).toEqual({
     left: 0,
@@ -81,8 +81,8 @@ test("sichtbare Bildfläche: über den Rahmen hinaus gezoomt ist es der Rahmen, 
     width: 1000,
     height: 500,
   });
-  // Eine frei gewählte Lage mit dem Bildrand mitten im Rahmen (so etwas liefert `clampView` nicht, aber
-  // die Rechnung muss es können): links vom Bild ist Rand, rechts ragt es hinaus.
+  // An arbitrary position with the image edge in the middle of the frame (`clampView` never produces
+  // this, but the calculation must handle it): margin left of the image, overflow on the right.
   const edge = { scale: 1, x: 600, y: -100 };
   expect(visibleRect(edge, { width: 800, height: 900 }, FRAME)).toEqual({
     left: 600,
@@ -90,7 +90,7 @@ test("sichtbare Bildfläche: über den Rahmen hinaus gezoomt ist es der Rahmen, 
     width: 400,
     height: 500,
   });
-  // Rechts endet das Bild vor dem Rand des Rahmens.
+  // The image ends before the right edge of the frame.
   expect(visibleRect({ scale: 1, x: -200, y: 0 }, { width: 800, height: 300 }, FRAME)).toEqual({
     left: 0,
     top: 0,
@@ -99,7 +99,7 @@ test("sichtbare Bildfläche: über den Rahmen hinaus gezoomt ist es der Rahmen, 
   });
 });
 
-test("die Ecke des Bildes wird wie beim Bild auf ganze Pixel gerundet", () => {
+test("the image corner is rounded to whole pixels, as for the image itself", () => {
   expect(visibleRect({ scale: 1, x: 100.4, y: 0.6 }, { width: 200, height: 100 }, FRAME)).toEqual({
     left: 100,
     top: 1,
@@ -108,21 +108,21 @@ test("die Ecke des Bildes wird wie beim Bild auf ganze Pixel gerundet", () => {
   });
 });
 
-test("Stelle der Linie: Anteil der sichtbaren Fläche, von deren linker Kante aus", () => {
+test("line position: fraction of the visible area, measured from its left edge", () => {
   const rect = { left: 375, top: 0, width: 250, height: 500 };
   expect(splitX(0, rect)).toBe(375);
   expect(splitX(0.5, rect)).toBe(500);
   expect(splitX(1, rect)).toBe(625);
 });
 
-test("Lage unter dem Zeiger: Anteil der sichtbaren Fläche, begrenzt; ohne Fläche keine", () => {
+test("position under the pointer: fraction of the visible area, clamped; none without an area", () => {
   const rect = { left: 100, width: 400 };
   expect(positionAt(300, rect)).toBe(0.5);
   expect(positionAt(100, rect)).toBe(0);
-  expect(positionAt(-50, rect)).toBe(0); // im Rand links
-  expect(positionAt(9999, rect)).toBe(1); // im Rand rechts
+  expect(positionAt(-50, rect)).toBe(0); // in the left margin
+  expect(positionAt(9999, rect)).toBe(1); // in the right margin
   expect(positionAt(300, { left: 0, width: 0 })).toBeUndefined();
-  // Umkehrung von `splitX`.
+  // Inverse of `splitX`.
   for (const position of [0, 0.25, 0.5, 0.99, 1]) {
     expect(
       positionAt(splitX(position, { left: 375, width: 250 }), { left: 375, width: 250 }),
@@ -130,14 +130,14 @@ test("Lage unter dem Zeiger: Anteil der sichtbaren Fläche, begrenzt; ohne Fläc
   }
 });
 
-test("Zuschnitte der beiden Bilder: links der Linie das erste, rechts das zweite, in Pixeln des Rahmens", () => {
+test("clips of the two images: the first left of the line, the second right of it, in frame pixels", () => {
   const rect = { left: 375, top: 0, width: 250, height: 500 };
-  // Mitte des Bildes = Pixel 500 im Rahmen von 1000.
+  // Middle of the image = pixel 500 in a frame of 1000.
   expect(splitClips(0.5, rect, 1000)).toEqual({
     before: "inset(0 500px 0 0)",
     after: "inset(0 0 0 500px)",
   });
-  // Die Ränder der Linie sind die Ränder des Bildes, nicht die des Rahmens.
+  // The line's limits are the image edges, not the frame edges.
   expect(splitClips(0, rect, 1000)).toEqual({
     before: "inset(0 625px 0 0)",
     after: "inset(0 0 0 375px)",
@@ -146,11 +146,11 @@ test("Zuschnitte der beiden Bilder: links der Linie das erste, rechts das zweite
     before: "inset(0 375px 0 0)",
     after: "inset(0 0 0 625px)",
   });
-  // Rahmen noch nicht gemessen: Anteil der Breite, bis es so weit ist.
+  // Frame not measured yet: a fraction of the width until it is.
   expect(splitClips(0.25)).toEqual({ before: "inset(0 75% 0 0)", after: "inset(0 0 0 25%)" });
 });
 
-test("Tasten: Pfeile 1 %, Bild auf/ab 10 %, Pos1/Ende an die Ränder, andere Tasten nichts", () => {
+test("keys: arrows 1 %, Page Up/Down 10 %, Home/End to the edges, other keys nothing", () => {
   expect(stepPosition(0.5, "ArrowRight")).toBe(0.5 + SLIDER_STEP);
   expect(stepPosition(0.5, "ArrowUp")).toBe(0.51);
   expect(stepPosition(0.5, "ArrowLeft")).toBe(0.49);
@@ -162,7 +162,7 @@ test("Tasten: Pfeile 1 %, Bild auf/ab 10 %, Pos1/Ende an die Ränder, andere Tas
   for (const key of ["a", "Tab", "Enter", "+", " "]) expect(stepPosition(0.5, key)).toBeUndefined();
 });
 
-test("Tasten an den Rändern bleiben dort; viele Schritte summieren keinen Rundungsfehler", () => {
+test("keys at the edges stay there; many steps accumulate no rounding error", () => {
   expect(stepPosition(0, "ArrowLeft")).toBe(0);
   expect(stepPosition(1, "ArrowRight")).toBe(1);
   expect(stepPosition(0.95, "PageUp")).toBe(1);
@@ -170,6 +170,6 @@ test("Tasten an den Rändern bleiben dort; viele Schritte summieren keinen Rundu
   let position = 0;
   for (let i = 0; i < 30; i++) position = stepPosition(position, "ArrowRight") ?? position;
   expect(position).toBe(0.3);
-  // Aus einer freien Lage (nach dem Ziehen) rastet die Taste auf ganze Prozent ein.
+  // From an arbitrary position (after dragging) a key snaps to whole percent.
   expect(stepPosition(0.4137, "ArrowRight")).toBe(0.42);
 });

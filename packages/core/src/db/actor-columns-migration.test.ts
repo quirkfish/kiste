@@ -1,6 +1,6 @@
-// Migration `actor_columns` (#185): `comments.edited_by`, `comments.reopened_by` und `candidates.promoted_by`. Getestet
-// wird der Weg eines Updates: Eine Datenbank im Stand davor bekommt Kommentare (einer bearbeitet, einer wieder geöffnet)
-// und ein Set mit übernommenen Kandidaten, dann öffnet `openDb` sie mit allen Migrationen.
+// Migration `actor_columns`: `comments.edited_by`, `comments.reopened_by` and `candidates.promoted_by`. Tested is the
+// update path: a database in the state before it gets comments (one edited, one reopened) and a set with promoted
+// candidates, then `openDb` opens it with all migrations.
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,8 +20,8 @@ const MIGRATION = journal.entries.find((e) => e.tag.endsWith("_actor_columns"))?
 const columnsOf = (sqlite: Database.Database, table: string) =>
   sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string; notnull: number }[];
 
-test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle alten Zeilen stehen", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("an update creates the three columns empty (no backfill) and leaves all old rows in place", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   expect(MIGRATION).not.toBe("");
@@ -35,24 +35,24 @@ test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle a
   expect(columnsOf(sqlite, "comments").map((c) => c.name)).not.toContain("reopened_by");
   expect(columnsOf(sqlite, "candidates").map((c) => c.name)).not.toContain("promoted_by");
 
-  // Der Stand vor der Migration, per SQL (die Funktionen von heute setzen das Schema von heute voraus): ein Asset mit
-  // einem bearbeiteten und einem wieder geöffneten Kommentar, ein Set mit zwei Kandidaten, Kandidat 1 übernommen.
+  // The state before the migration, via SQL (today's functions assume today's schema): an asset with an edited and a
+  // reopened comment, a set with two candidates, candidate 1 promoted.
   const now = 1_700_000_000_000;
   sqlite.exec(`
     INSERT INTO users (id, handle, name, kind, is_admin, created_at) VALUES ('u1', 'anna', 'Anna', 'human', 0, ${now});
     INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
     INSERT INTO blobs (sha256, size, mime, created_at) VALUES ('${"a".repeat(64)}', 1, 'image/png', ${now});
     INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
-      VALUES ('a1', 'p1', 'anker', 'Anker', 'image', ${now}, ${now});
+      VALUES ('a1', 'p1', 'anchor', 'Anchor', 'image', ${now}, ${now});
     INSERT INTO assets (id, project_id, slug, name, type, kind, created_at, updated_at)
-      VALUES ('s1', 'p1', 'lauf', 'Lauf', 'image', 'candidate_set', ${now}, ${now});
+      VALUES ('s1', 'p1', 'run', 'Run', 'image', 'candidate_set', ${now}, ${now});
     INSERT INTO versions (id, asset_id, number, metadata, provenance, created_at)
       VALUES ('va1', 'a1', 1, '{}', '{}', ${now});
     INSERT INTO version_files (version_id, path, blob_sha256, role) VALUES ('va1', 'a.png', '${"a".repeat(64)}', 'main');
     INSERT INTO comments (id, asset_id, version_id, author_id, body, state, created_at, edited_at)
-      VALUES ('c1', 'a1', 'va1', 'u1', 'bearbeitet', 'open', ${now}, ${now + 1});
+      VALUES ('c1', 'a1', 'va1', 'u1', 'edited', 'open', ${now}, ${now + 1});
     INSERT INTO comments (id, asset_id, version_id, author_id, body, state, created_at, reopened_at)
-      VALUES ('c2', 'a1', 'va1', 'u1', 'wieder offen', 'open', ${now}, ${now + 2});
+      VALUES ('c2', 'a1', 'va1', 'u1', 'reopened', 'open', ${now}, ${now + 2});
   `);
   for (const n of [1, 2]) {
     sqlite.exec(`
@@ -71,8 +71,8 @@ test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle a
     UPDATE assets SET current_version_id = 'va2' WHERE id = 'a1';
     UPDATE assets SET current_version_id = 'v2' WHERE id = 's1';
   `);
-  // Der Lauf hat einen Ausgang: Sonst machte Migration 0027 (ADR 0020) die Übernahme zur Wahl im Ziel, und diese Zeilen
-  // änderten sich nach dieser Migration noch einmal.
+  // The run has an outcome: otherwise migration 0027 (ADR 0020) would turn the promotion into the pick in the target,
+  // and these rows would change once more after this migration.
   sqlite.exec(
     `UPDATE assets SET set_outcome = 'none', set_outcome_at = ${now + 6} WHERE id = 's1'`,
   );
@@ -93,12 +93,12 @@ test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle a
         column,
       ).toMatchObject({ notnull: 0 });
     }
-    // Alle neuen Spalten NULL (unbekannt), alles andere unverändert.
+    // All new columns NULL (unknown), everything else unchanged.
     expect(sql.prepare("SELECT * FROM comments ORDER BY id").all()).toEqual(
       commentsBefore.map((c) => ({ ...(c as object), edited_by: null, reopened_by: null })),
     );
-    // `target_version_id` kam mit einer späteren Migration (0026, ADR 0020), ebenfalls leer; die Markierungen entfielen
-    // mit Migration 0028 (#295).
+    // `target_version_id` came with a later migration (0026, ADR 0020), also empty; the marks were dropped with
+    // migration 0028.
     expect(sql.prepare("SELECT * FROM candidates ORDER BY version_id").all()).toEqual(
       candidatesBefore.map((c) => {
         const { mark: _, marked_by: __, marked_at: ___, ...rest } = c as Record<string, unknown>;
@@ -106,11 +106,11 @@ test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle a
       }),
     );
 
-    // Die Domäne liest alte Zeilen ohne Urheber.
-    expect(getComment(db, "c1")).toMatchObject({ body: "bearbeitet", editedBy: null });
+    // The domain reads old rows without an author.
+    expect(getComment(db, "c1")).toMatchObject({ body: "edited", editedBy: null });
     expect(getComment(db, "c1").editedAt).toEqual(new Date(now + 1));
     const [first, second] = listCandidates(db, "s1").items;
-    expect(first?.promoted).toMatchObject({ ref: "p/anker", version: 2, by: null });
+    expect(first?.promoted).toMatchObject({ ref: "p/anchor", version: 2, by: null });
     expect(first?.promoted?.at).toEqual(new Date(now + 5));
     expect(second?.promoted).toBeNull();
   } finally {
@@ -118,7 +118,7 @@ test("ein Update legt die drei Spalten leer an (kein Backfill) und lässt alle a
   }
 });
 
-test("das Journal hat aufsteigende `when`-Werte, die Migration liegt über der davor", () => {
+test("the journal has ascending `when` values, the migration lies above the previous one", () => {
   const whens = journal.entries.map((e) => e.when);
   expect(whens).toEqual([...whens].sort((a, b) => a - b));
   const at = journal.entries.findIndex((e) => e.tag === MIGRATION);

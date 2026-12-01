@@ -11,8 +11,8 @@ import { type AuditSearch, changeAuditSearch, parseAuditSearch, rangeStart } fro
 import { hardError } from "@/lib/errors";
 
 /**
- * Das Audit-Log (F-75, ADR 0018), nur für Admins: Das Tor des Verwaltungsbereichs (`admin.tsx`) zeigt allen anderen die
- * 404-Seite, der Server antwortet ihnen mit 403 `admin_required`. Die Filter stehen in der Adresse.
+ * The audit log (F-75, ADR 0018), admins only: the admin area's gate (`admin.tsx`) shows everyone else the 404 page, and
+ * the server answers them with 403 `admin_required`. The filters live in the URL.
  */
 export const Route = createFileRoute("/_app/admin/audit")({
   validateSearch: parseAuditSearch,
@@ -20,8 +20,8 @@ export const Route = createFileRoute("/_app/admin/audit")({
 });
 
 /**
- * Beginn des Zeitraums, einmal je Filterstand berechnet: Ein bei jedem Rendern neuer Zeitpunkt wäre jedes Mal ein neuer
- * Abfrageschlüssel. „Mehr laden“ und „Erneut versuchen“ behalten ihn, eine Änderung der Filter rechnet neu.
+ * Start of the time range, computed once per filter state: a new timestamp on every render would be a new query key each
+ * time. "Load more" and "Try again" keep it, a filter change recomputes it.
  */
 function useFrom(search: AuditSearch) {
   const key = JSON.stringify(search);

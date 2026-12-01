@@ -1,5 +1,5 @@
-// Domänenlogik und Typen, die Server, Web und CLI gemeinsam nutzen.
-// Dieser Einstieg bleibt browsertauglich; Datenbankzugriff liegt unter `@kiste/core/db`.
+// Domain logic and types shared by server, web and CLI.
+// This entry point stays browser-safe; database access lives under `@kiste/core/db`.
 
 export * from "./audit.ts";
 export * from "./engine-hints.ts";
@@ -11,53 +11,53 @@ export const ASSET_TYPES = ["image", "model", "video", "audio", "text", "other"]
 export type AssetType = (typeof ASSET_TYPES)[number];
 
 /**
- * Art eines Assets (ADR 0006): ein normales Asset oder ein Kandidaten-Set, dessen Versionen die Kandidaten sind.
- * Listen, Zähler und Suche zeigen ohne ausdrücklichen Filter nur `asset`.
+ * Kind of an asset (ADR 0006): a normal asset or a candidate set whose versions are the candidates. Lists, counters and
+ * search show only `asset` without an explicit filter.
  */
 export const ASSET_KINDS = ["asset", "candidate_set"] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Höchstzahl der Kandidaten, die ein Request anlegt. */
+/** Maximum number of candidates one request creates. */
 export const CANDIDATES_PER_REQUEST = 100;
 
 /**
- * Entscheidung eines Menschen über ein Set (ADR 0020), gespeichert in `assets.set_outcome`: `picked` („Passt“, „Nehmen“:
- * ein Kandidat gilt) oder `none` („Keiner passt“). Ein Set mit Entscheidung ist entschieden; der alte Ausgang `refine`
- * (ADR 0014) wurde mit Migration 0028 zu `none`.
+ * A human's decision on a set (ADR 0020), stored in `assets.set_outcome`: `picked` ("Looks good", "Take": a candidate
+ * counts) or `none` ("None fits"). A set with a decision is decided; the old outcome `refine` (ADR 0014) became `none`
+ * with migration 0028.
  */
 export const SET_DECISIONS = ["picked", "none"] as const;
 export type SetDecisionKind = (typeof SET_DECISIONS)[number];
-/** Die Gründe einer Entscheidung „Keiner passt“: eine feste Liste (ADR 0014), je Set einmal angegeben, nicht je Kandidat. */
+/** The reasons of a "None fits" decision: a fixed list (ADR 0014), given once per set, not per candidate. */
 export const OUTCOME_REASONS = ["proportions", "style", "detail", "prompt", "technical"] as const;
 export type OutcomeReason = (typeof OUTCOME_REASONS)[number];
-/** Höchstlänge der Notiz zu einer Entscheidung „Keiner passt“ in Zeichen. */
+/** Maximum length of the note on a "None fits" decision, in characters. */
 export const OUTCOME_NOTE_MAX_LENGTH = 2_000;
-/** Höchstzahl der Verweise in `provenance.derivedFrom` eines Sets. */
+/** Maximum number of references in a set's `provenance.derivedFrom`. */
 export const DERIVED_FROM_MAX = 100;
 
-/** Der MIME-Typ für alles, was keiner ist: leer, kaputt oder unbekannt (so schickt ihn `curl -T`, wenn man ihn nicht angibt). */
+/** The MIME type for anything that is none: empty, broken or unknown (that is what `curl -T` sends if you give none). */
 const GENERIC_MIME = "application/octet-stream";
 
 const MIME_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 
 /**
- * MIME-Typ, wie Kiste ihn speichert und vergleicht: ohne Parameter, klein geschrieben, ohne Leerraum
- * (`Image/PNG; charset=binary` → `image/png`). Leer, `null` oder kein `type/subtype` ergibt `application/octet-stream`.
- * Ein Uploader darf Parameter und Schreibweise frei wählen; der Server normalisiert beim Speichern (`blobs.mime`),
- * Web und Jobs vergleichen mit demselben Helfer, damit alle denselben Typ meinen.
+ * MIME type as Kiste stores and compares it: without parameters, lowercase, without whitespace
+ * (`Image/PNG; charset=binary` → `image/png`). Empty, `null` or no `type/subtype` gives `application/octet-stream`.
+ * An uploader may choose parameters and case freely; the server normalizes on save (`blobs.mime`), and web and jobs
+ * compare with the same helper so everyone means the same type.
  */
 export function normalizeMime(value: string | null | undefined): string {
   const type = (value ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
   return type.length <= 255 && MIME_TYPE.test(type) ? type : GENERIC_MIME;
 }
 
-/** Die zwei Formen von glTF: Binär (`.glb`, ein Container mit allem) und JSON (`.gltf`, eventuell mit externen Dateien). */
+/** The two forms of glTF: binary (`.glb`, a container with everything) and JSON (`.gltf`, possibly with external files). */
 export type GltfFormat = "glb" | "gltf";
 
 /**
- * Das glTF-Format einer Datei oder `undefined`, wenn sie keines ist. Die Endung entscheidet, sonst der MIME-Typ
- * (`model/gltf-binary`, `model/gltf+json`, auch mit Parametern): Ein Uploader nennt für eine `.glb` oft nur
- * `application/octet-stream`.
+ * The glTF format of a file, or `undefined` if it is none. The extension decides, otherwise the MIME type
+ * (`model/gltf-binary`, `model/gltf+json`, also with parameters): an uploader often names only
+ * `application/octet-stream` for a `.glb`.
  */
 export function gltfFormat(file: { path: string; mime: string }): GltfFormat | undefined {
   const extension = /\.(glb|gltf)$/i.exec(file.path)?.[1]?.toLowerCase();
@@ -67,15 +67,15 @@ export function gltfFormat(file: { path: string; mime: string }): GltfFormat | u
   return mime === "model/gltf+json" ? "gltf" : undefined;
 }
 
-/** Ist die Datei ein glTF (`.glb` oder `.gltf`), das sich direkt zeigen und auslesen lässt? */
+/** Is the file a glTF (`.glb` or `.gltf`) that can be shown and read directly? */
 export const isGltf = (file: { path: string; mime: string }) => gltfFormat(file) !== undefined;
 
-/** Modellformate ohne Szene, Einheit und feste Oben-Achse: Wavefront OBJ und STL (#286). */
+/** Model formats without scene, unit and fixed up axis: Wavefront OBJ and STL. */
 export type MeshFormat = "obj" | "stl";
 
 /**
- * Das Format einer OBJ- oder STL-Datei oder `undefined`. Die Endung entscheidet, sonst der MIME-Typ (`model/obj`,
- * `model/stl`, `application/sla`, …): Ein Uploader nennt oft nur `application/octet-stream`.
+ * The format of an OBJ or STL file, or `undefined`. The extension decides, otherwise the MIME type (`model/obj`,
+ * `model/stl`, `application/sla`, …): an uploader often names only `application/octet-stream`.
  */
 export function meshFormat(file: { path: string; mime: string }): MeshFormat | undefined {
   const extension = /\.(obj|stl)$/i.exec(file.path)?.[1]?.toLowerCase();
@@ -88,8 +88,8 @@ export function meshFormat(file: { path: string; mime: string }): MeshFormat | u
 }
 
 /**
- * Zeigt der 3D-Viewer die Datei direkt (ohne `preview-glb`)? glTF, OBJ und STL; Kennzahlen liest der Server aus allen
- * dreien. Andere Formate (`.blend`, `.fbx`, …) brauchen die Vorschau.
+ * Does the 3D viewer show the file directly (without `preview-glb`)? glTF, OBJ and STL; the server reads metrics from
+ * all three. Other formats (`.blend`, `.fbx`, …) need the preview.
  */
 export const isViewableModel = (file: { path: string; mime: string }) =>
   isGltf(file) || meshFormat(file) !== undefined;
@@ -98,9 +98,9 @@ const MODEL_EXTENSIONS = /\.(glb|gltf|obj|fbx|stl|blend|usdz?)$/i;
 const TEXT_EXTENSIONS = /\.(md|markdown|txt|json|ya?ml|tscn|tres|gd|csv|xml)$/i;
 
 /**
- * MIME-Typ der Audioformate nach Endung (klein, ohne Punkt). Eine Tabelle für alle: Der Web-Upload setzt den Typ, wenn der
- * Browser keinen nennt (Windows liefert für `.flac` oft keinen), die CLI für jede Datei, und `deriveAssetType` erkennt
- * Audio daran, wenn der Uploader nur einen allgemeinen Typ geschickt hat. `.opus` ist Opus im Ogg-Container.
+ * MIME type of audio formats by extension (lowercase, without dot). One table for all: the web upload sets the type if
+ * the browser names none (Windows often gives none for `.flac`), the CLI for every file, and `deriveAssetType`
+ * recognizes audio by it if the uploader sent only a generic type. `.opus` is Opus in an Ogg container.
  */
 export const AUDIO_MIME_BY_EXTENSION: Readonly<Record<string, string>> = Object.freeze({
   flac: "audio/flac",
@@ -113,7 +113,7 @@ export const AUDIO_MIME_BY_EXTENSION: Readonly<Record<string, string>> = Object.
   aac: "audio/aac",
 });
 
-/** Der Audio-MIME-Typ zur Endung von `path` (Groß- und Kleinschreibung egal), sonst `undefined`. */
+/** The audio MIME type for the extension of `path` (case-insensitive), otherwise `undefined`. */
 export function audioMimeOf(path: string): string | undefined {
   const extension = /\.([^./\\]+)$/.exec(path)?.[1]?.toLowerCase();
   return extension && Object.hasOwn(AUDIO_MIME_BY_EXTENSION, extension)
@@ -122,8 +122,8 @@ export function audioMimeOf(path: string): string | undefined {
 }
 
 /**
- * Asset-Typ aus MIME-Typ und Dateiname der Hauptdatei; der MIME-Typ darf Parameter und Großbuchstaben haben. Ist er leer
- * oder allgemein (`application/octet-stream`), entscheidet bei Modellen, Text und Audio die Endung.
+ * Asset type from the MIME type and file name of the main file; the MIME type may have parameters and uppercase. If it
+ * is empty or generic (`application/octet-stream`), the extension decides for models, text and audio.
  */
 export function deriveAssetType(mime: string, path: string): AssetType {
   const type = normalizeMime(mime);
@@ -138,18 +138,18 @@ export function deriveAssetType(mime: string, path: string): AssetType {
   return "other";
 }
 
-/** Handle für Login und @Erwähnungen: klein, Ziffern, Bindestriche zwischen Teilen. */
+/** Handle for login and @mentions: lowercase, digits, hyphens between parts. */
 export const HANDLE_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const HANDLE_MAX_LENGTH = 32;
 /**
- * Länge neuer Passwörter (ADR 0017). Bestehende kürzere Passwörter bleiben gültig; das Login prüft keine Länge, damit
- * ältere Konten sich weiter anmelden.
+ * Length of new passwords (ADR 0017). Existing shorter passwords stay valid; login checks no length so older accounts
+ * can still sign in.
  */
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 1000;
 /**
- * Handles, die kein neues Konto bekommt (ADR 0017): sie sähen nach System, Rolle oder Sammel-Erwähnung aus.
- * Vorhandene Konten mit einem davon bleiben unberührt.
+ * Handles no new account gets (ADR 0017): they would look like the system, a role or a group mention. Existing accounts
+ * with one of them are not affected.
  */
 export const RESERVED_HANDLES: readonly string[] = Object.freeze([
   "admin",
@@ -166,16 +166,15 @@ export const RESERVED_HANDLES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * Höchstlängen in Zeichen: Name (Projekt, Asset, Kandidaten-Set, Agent) und Beschreibung bzw. Notiz einer Version. Die API
- * prüft sie (`Name`, `Description`), die Web-UI begrenzt ihre Felder damit.
+ * Maximum lengths in characters: name (project, asset, candidate set, agent) and description or note of a version. The
+ * API checks them (`Name`, `Description`), the web UI limits its fields with them.
  */
 export const NAME_MAX_LENGTH = 200;
 export const DESCRIPTION_MAX_LENGTH = 10_000;
 
 /**
- * Die Farben der Projekte (ADR 0029, Abschnitt 3): eine feste Palette von zehn Schlüsseln. Die Reihenfolge ist die der
- * Vergabe (`nextProjectColor`). Die Hex-Werte und die Schrift darauf gehören der Oberfläche; der Kern kennt nur die
- * Schlüssel.
+ * Project colors (ADR 0029, section 3): a fixed palette of ten keys. The order is the order of assignment
+ * (`nextProjectColor`). The hex values and the text on them belong to the UI; the core only knows the keys.
  */
 export const PROJECT_COLORS = [
   "amber",
@@ -192,115 +191,114 @@ export const PROJECT_COLORS = [
 export type ProjectColor = (typeof PROJECT_COLORS)[number];
 
 /**
- * Die Farbe eines neuen Projekts ohne Angabe (ADR 0029): die erste Farbe der Reihenfolge, die niemand benutzt; sind alle
- * vergeben, die am seltensten benutzte, bei Gleichstand die frühere der Reihenfolge. `used` sind die Farben aller
- * Projekte, auch der archivierten: Sonst wiederholte sich eine Farbe, sobald ein archiviertes Projekt zurückkommt.
+ * The color of a new project without one given (ADR 0029): the first color in order that nobody uses; if all are taken,
+ * the least used one, on a tie the earlier one in order. `used` are the colors of all projects, archived ones included:
+ * otherwise a color would repeat as soon as an archived project comes back.
  */
 export function nextProjectColor(used: readonly ProjectColor[]): ProjectColor {
   const uses = (color: ProjectColor) => used.filter((c) => c === color).length;
-  // Ersetzt wird nur durch eine echt kleinere Zahl, also gewinnt bei Gleichstand die frühere Farbe; eine unbenutzte hat 0.
+  // Only a strictly smaller count replaces, so the earlier color wins a tie; an unused one has 0.
   return PROJECT_COLORS.reduce((best, color) => (uses(color) < uses(best) ? color : best));
 }
 
-/** Menschen melden sich mit Passwort an, Agenten (ab M4) mit Token. */
+/** Humans sign in with a password, agents with a token. */
 export const USER_KINDS = ["human", "agent"] as const;
 export type UserKind = (typeof USER_KINDS)[number];
 
 /**
- * Rechte eines API-Tokens (F-73, ADR 0008): `read` liest, `write` legt an, lädt hoch, ändert, setzt Status, Favorit und
- * Entscheidung und behält Kandidaten, `comment` kommentiert.
+ * Rights of an API token (F-73, ADR 0008): `read` reads, `write` creates, uploads, changes, sets status, favorite and
+ * decision and keeps candidates, `comment` comments.
  */
 export const TOKEN_SCOPES = ["read", "write", "comment"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
 /**
- * Womit eine vorsignierte URL ausgestellt wurde (ADR 0009), wie die Art des Akteurs: Admin-Token (ohne Benutzer und
- * Token), Session (Benutzer, kein Token) oder API-Token (Benutzer und Token). Beim Einlösen muss alles dazu passen.
+ * What a presigned URL was issued with (ADR 0009), like the kind of actor: admin token (without user and token), session
+ * (user, no token) or API token (user and token). On redemption everything has to match.
  */
 export const ISSUER_KINDS = ["admin", "session", "token"] as const;
 export type IssuerKind = (typeof ISSUER_KINDS)[number];
-/** Jedes API-Token beginnt so; danach folgen 32 Zufallsbytes als base64url. */
+/** Every API token starts like this, followed by 32 random bytes as base64url. */
 export const TOKEN_PREFIX = "kiste_";
-/** So viele Zeichen nach `kiste_` zeigen Listen als Präfix, damit man ein Token wiedererkennt. */
+/** Lists show this many characters after `kiste_` as a prefix so a token can be recognized. */
 export const TOKEN_PREFIX_LENGTH = 8;
 export const TOKEN_NAME_MAX_LENGTH = 100;
 
 /**
- * Einmalige Links für Konten (ADR 0017): Einladung (`invite`) und Passwort-Reset (`reset`). Ein Link-Token ist das
- * Präfix plus 32 Zufallsbytes als base64url, nie `kiste_`: Es soll nie wie ein API-Token aussehen.
+ * One-time links for accounts (ADR 0017): invitation (`invite`) and password reset (`reset`). A link token is the prefix
+ * plus 32 random bytes as base64url, never `kiste_`: it should never look like an API token.
  */
 export const ACCOUNT_LINK_KINDS = ["invite", "reset"] as const;
 export type AccountLinkKind = (typeof ACCOUNT_LINK_KINDS)[number];
 export const INVITATION_PREFIX = "inv_";
-/** Wählbare Laufzeiten einer Einladung in Tagen; nie unbegrenzt. */
+/** Selectable lifetimes of an invitation in days; never unlimited. */
 export const INVITATION_DAYS = [1, 7, 30] as const;
 export const INVITATION_DEFAULT_DAYS = 7;
-/** Höchstlänge der Notiz einer Einladung (nur für die Admin-Liste) in Zeichen. */
+/** Maximum length of an invitation's note (only for the admin list), in characters. */
 export const INVITATION_NOTE_MAX_LENGTH = 200;
-/** Höchstzahl der Mitgliedschaften, die eine Einladung trägt. */
+/** Maximum number of memberships an invitation carries. */
 export const INVITATION_MEMBERSHIPS_MAX = 100;
 export const RESET_PREFIX = "rst_";
-/** Laufzeit eines Reset-Links in Stunden: 1 bis 168 (eine Woche), Standard 24. */
+/** Lifetime of a reset link in hours: 1 to 168 (one week), default 24. */
 export const RESET_HOURS_MIN = 1;
 export const RESET_HOURS_MAX = 168;
 export const RESET_DEFAULT_HOURS = 24;
-/** Höchstlänge eines Link-Tokens in einer Anfrage; mehr ist nie ein gültiges Token. */
+/** Maximum length of a link token in a request; anything longer is never a valid token. */
 export const ACCOUNT_LINK_TOKEN_MAX_LENGTH = 200;
 
 /**
- * Gast-Links (F-76, ADR 0019): ein öffentlicher, ablaufender Link auf eine eingefrorene Version, nur Ansicht. Das Token
- * hat kein Präfix (32 Zufallsbytes als base64url). Laufzeit in ganzen Tagen, Pflicht, 1 bis `SHARE_LINK_MAX_DAYS`.
+ * Guest links (F-76, ADR 0019): a public, expiring link to a frozen version, view only. The token has no prefix (32
+ * random bytes as base64url). Lifetime in whole days, required, 1 to `SHARE_LINK_MAX_DAYS`.
  */
 export const SHARE_LINK_DEFAULT_DAYS = 7;
 export const SHARE_LINK_MAX_DAYS = 90;
-/** Höchstlänge des Etiketts (privater Zettel des Erstellers, geht nie an Gäste) in Zeichen, nach dem Trimmen. */
+/** Maximum length of the label (the creator's private note, never sent to guests) in characters, after trimming. */
 export const SHARE_LINK_LABEL_MAX_LENGTH = 100;
 /**
- * Abgeleiteter Zustand eines Gast-Links, nie gespeichert, geprüft in dieser Reihenfolge: `revoked`, `expired`,
- * `suspended` (zeitlich gültig, aber die Bindung an den Ersteller, das Asset oder das Projekt ist verletzt; der Gast
- * bekäme 404, der Link lebt wieder auf, sobald sie wieder stimmt), sonst `active`.
+ * Derived state of a guest link, never stored, checked in this order: `revoked`, `expired`, `suspended` (valid in time,
+ * but the binding to the creator, the asset or the project is broken; the guest would get 404, and the link comes back
+ * to life as soon as it holds again), otherwise `active`.
  */
 export const SHARE_LINK_STATES = ["active", "expired", "revoked", "suspended"] as const;
 export type ShareLinkState = (typeof SHARE_LINK_STATES)[number];
 
 export const VERSION_STATUSES = ["draft", "review", "approved", "rejected"] as const;
 export type VersionStatus = (typeof VERSION_STATUSES)[number];
-/** Agenten setzen nur diese Status; Freigeben und Verwerfen bleibt Menschen vorbehalten (ADR 0008). */
+/** Agents set only these statuses; approving and rejecting is reserved for humans (ADR 0008). */
 export const AGENT_STATUSES: readonly VersionStatus[] = ["draft", "review"];
-/** Höchstlänge der Begründung zu einem Statuswechsel in Zeichen. */
+/** Maximum length of the reason for a status change, in characters. */
 export const STATUS_REASON_MAX_LENGTH = 2_000;
 
-/** Zustand eines Wurzelkommentars (F-51); Antworten haben keinen eigenen. */
+/** State of a root comment (F-51); replies have none of their own. */
 export const COMMENT_STATES = ["open", "resolved"] as const;
 export type CommentState = (typeof COMMENT_STATES)[number];
-/** Höchstlänge eines Kommentars (Markdown) in Zeichen. */
+/** Maximum length of a comment (Markdown) in characters. */
 export const COMMENT_MAX_LENGTH = 20_000;
-/** Kommentare je Seite der Liste eines Assets: Standard und Höchstwert. */
+/** Comments per page of an asset's list: default and maximum. */
 export const COMMENTS_PAGE_SIZE = 100;
 export const COMMENTS_MAX_PAGE_SIZE = 200;
 
-/** Warum ein Thread im offenen Feedback steht (#51): an einer eigenen Version oder mit einer @Erwähnung. */
+/** Why a thread is in the open feedback: on one's own version or with an @mention. */
 export const FEEDBACK_REASONS = ["own_version", "mentioned"] as const;
 export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
-/** Gruppen (Assets bzw. Sets) je Seite des offenen Feedbacks: Standard und Höchstwert. */
+/** Groups (assets or sets) per page of the open feedback: default and maximum. */
 export const FEEDBACK_PAGE_SIZE = 20;
 export const FEEDBACK_MAX_PAGE_SIZE = 100;
-/** Ohne `since` meldet das offene Feedback Entscheidungen `picked` dieses Zeitraums (7 Tage, ADR 0020). */
+/** Without `since` the open feedback reports `picked` decisions of this period (7 days, ADR 0020). */
 export const FEEDBACK_PICKED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Die zwei Sichten des Eingangs (F-115, ADR 0012, ADR 0025): was auf den Benutzer wartet (`me`, kurze Pflichtliste) und
- * was bei Agenten liegt (`agents`).
+ * The two views of the inbox (F-115, ADR 0012, ADR 0025): what waits for the user (`me`, a short must-do list) and what
+ * is with agents (`agents`).
  */
 export const INBOX_SIDES = ["me", "agents"] as const;
 export type InboxSide = (typeof INBOX_SIDES)[number];
 /**
- * Warum ein Eintrag im Eingang steht. Sicht `me`, nur Fragen an den Menschen (ADR 0021): `candidates` (Set ohne
- * Entscheidung und ohne Favorit mit Kandidaten, nicht überholt; ADR 0020), `fix_reported` (ein Agent hat einen Thread des
- * Benutzers in der aktuellen Version erledigt), `mentioned` (@Erwähnung in einem offenen Thread). Sicht `agents`:
- * `open_thread` (offener Thread des Benutzers an einer Version oder einem Kandidaten eines Agenten), `rejected`
- * (Verwerfung durch den Benutzer an der aktuellen Version eines Agenten), `outcome` (Entscheidung „Keiner passt“ des
- * Benutzers über ein Set, noch ohne Folge-Set).
+ * Why an entry is in the inbox. View `me`, only questions for the human (ADR 0021): `candidates` (set without a
+ * decision and without a favorite, with candidates, not superseded; ADR 0020), `fix_reported` (an agent resolved one of
+ * the user's threads in the current version), `mentioned` (@mention in an open thread). View `agents`: `open_thread`
+ * (the user's open thread on a version or a candidate of an agent), `rejected` (the user's rejection of an agent's
+ * current version), `outcome` (the user's "None fits" decision on a set, still without a follow-up set).
  */
 export const INBOX_REASONS = [
   "candidates",
@@ -311,45 +309,45 @@ export const INBOX_REASONS = [
   "outcome",
 ] as const;
 export type InboxReason = (typeof INBOX_REASONS)[number];
-/** Einträge (Assets bzw. Sets) je Seite des Eingangs: Standard und Höchstwert. */
+/** Entries (assets or sets) per page of the inbox: default and maximum. */
 export const INBOX_PAGE_SIZE = 50;
 export const INBOX_MAX_PAGE_SIZE = 200;
 
 /**
- * Sortierungen der Suche; `relevance` braucht einen Suchbegriff. `approved` („Freigegebene zuerst“): freigegeben, in
- * Prüfung, Entwurf, verworfen, innerhalb der Gruppen nach Relevanz, ohne Suchbegriff nach Anlegedatum (neueste zuerst).
+ * Search sort orders; `relevance` needs a search term. `approved` ("Approved first"): approved, in review, draft,
+ * rejected, within the groups by relevance, without a search term by creation date (newest first).
  */
 export const SEARCH_SORTS = ["relevance", "created", "updated", "name", "approved"] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];
 
-/** Art der Treffer: Assets, Kandidaten-Sets oder beides in einer Liste (`any`). */
+/** Kind of hits: assets, candidate sets or both in one list (`any`). */
 export const SEARCH_KINDS = [...ASSET_KINDS, "any"] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
-/** Wie mehrere Suchwörter wirken: `all` verlangt alle (UND, Standard), `any` genügt eines (ODER, mit Rangfolge). */
+/** How several search words work: `all` requires all (AND, default), `any` needs one (OR, ranked). */
 export const SEARCH_MATCHES = ["all", "any"] as const;
 export type SearchMatch = (typeof SEARCH_MATCHES)[number];
 
-/** Rendition für Karten und Listen (F-81); `thumbnails.ts` erzeugt sie. */
+/** Rendition for cards and lists (F-81); `thumbnails.ts` creates it. */
 export const LIST_THUMBNAIL_KIND = "thumb-256";
 
 /**
- * So viele Thumbnails der ersten Kandidaten trägt ein Set in Listen als Vorschau (`previewSha256s`). Sechs, weil bis
- * sechs Kandidaten eine Reihe füllen (90 % der echten Sets) und eine Vorschau mit vier dort zwei Kacheln verschweigt.
+ * A set carries this many thumbnails of its first candidates as a preview in lists (`previewSha256s`). Six, because up
+ * to six candidates fill a row (90 % of real sets) and a preview of four would hide two tiles there.
  */
 export const SET_PREVIEW_SIZE = 6;
 
 /**
- * Rendition mit der 3D-Vorschau einer Version als `.glb` (F-82), z. B. zu einer `.blend`-Hauptdatei. Der Uploader
- * liefert sie mit; der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist, und die Metadaten (Dreiecke,
- * Bounding Box) liest der Job dann aus ihr (`metadata.auto.model.source`).
+ * Rendition with the 3D preview of a version as `.glb` (F-82), e.g. for a `.blend` main file. The uploader supplies it;
+ * the 3D viewer shows it if the main file itself is not glTF, and the job then reads the metadata (triangles, bounding
+ * box) from it (`metadata.auto.model.source`).
  */
 export const PREVIEW_GLB_KIND = "preview-glb";
 
 /**
- * Hinweis oder Fehler als Code mit Parametern statt als Satz (ADR 0011): Server und Datenbank speichern keinen Text in
- * einer Sprache, die Web-UI übersetzt `notices.<code>` (de/en). Parameter sind Werte (Zahlen, Namen, die technische
- * Meldung einer Bibliothek als `detail`), keine Sätze.
+ * Warning or error as a code with parameters instead of a sentence (ADR 0011): server and database store no text in a
+ * language; the web UI translates `notices.<code>` (de/en). Parameters are values (numbers, names, a library's technical
+ * message as `detail`), not sentences.
  */
 export type Notice<Code extends string = string> = {
   code: Code;
@@ -357,26 +355,26 @@ export type Notice<Code extends string = string> = {
 };
 
 /**
- * Hinweise beim automatischen Auslesen der Metadaten (`metadata.auto.warnings`). Ein neuer Code kommt hierher und mit
- * Texten nach `notices.<code>` in beide Sprachdateien der Web-UI; ein Test dort prüft, dass es sie gibt. Hinweise und
- * Job-Fehler teilen sich die Texte: Ein Code in beiden Listen bedeutet dasselbe.
+ * Warnings from automatic metadata extraction (`metadata.auto.warnings`). A new code goes here and, with texts under
+ * `notices.<code>`, into both language files of the web UI; a test there checks that they exist. Warnings and job
+ * errors share the texts: a code in both lists means the same.
  */
 export const METADATA_WARNING_CODES = [
-  /** Die Datei fehlt im Speicher (die Zeile in `blobs` gibt es). */
+  /** The file is missing from storage (its row in `blobs` exists). */
   "blob_missing",
-  /** Größer als `maxMb`, nicht ausgelesen. */
+  /** Larger than `maxMb`, not read. */
   "file_too_large",
-  /** Auslesen dauerte länger als `seconds`. */
+  /** Extraction took longer than `seconds`. */
   "metadata_timeout",
-  /** Auslesen gescheitert (`detail`). */
+  /** Extraction failed (`detail`). */
   "metadata_unreadable",
   "image_unreadable",
   "generator_unreadable",
   "model_unreadable",
   /**
-   * Dasselbe für die mitgelieferte Vorschau `preview-glb`, aus der die Kennzahlen kommen, wenn die Hauptdatei kein glTF
-   * ist: größer als `maxMb`, fehlt im Speicher, dauerte länger als `seconds`, nicht lesbar (`detail`). Eigene Codes, damit
-   * der Hinweis die Vorschau nennt und nicht die Hauptdatei meint.
+   * The same for the supplied preview `preview-glb`, which the metrics come from if the main file is not glTF: larger
+   * than `maxMb`, missing from storage, took longer than `seconds`, unreadable (`detail`). Separate codes so the warning
+   * names the preview and does not refer to the main file.
    */
   "preview_too_large",
   "preview_blob_missing",
@@ -385,31 +383,31 @@ export const METADATA_WARNING_CODES = [
 ] as const;
 export type MetadataWarningCode = (typeof METADATA_WARNING_CODES)[number];
 
-/** Fehler eines Hintergrund-Jobs (`RenditionList.error`); neue Codes wie bei `METADATA_WARNING_CODES`. */
+/** Error of a background job (`RenditionList.error`); new codes as with `METADATA_WARNING_CODES`. */
 export const JOB_ERROR_CODES = [
-  /** Die Datei fehlt im Speicher. */
+  /** The file is missing from storage. */
   "blob_missing",
-  /** Bild größer als `maxMb`. */
+  /** Image larger than `maxMb`. */
   "image_too_large",
-  /** Lief länger als sein Zeitlimit (`seconds`). */
+  /** Ran longer than its time limit (`seconds`). */
   "job_timeout",
-  /** Der Worker war mitten im Job weg (Neustart, Absturz, hängende Sperre), die Versuche sind aufgebraucht; ohne Parameter. */
+  /** The worker was gone in the middle of the job (restart, crash, stuck lease), the attempts are used up; no parameters. */
   "job_interrupted",
-  /** Unbekannter Job-Typ (`type`). */
+  /** Unknown job type (`type`). */
   "unknown_job_type",
-  /** Unerwarteter Fehler (`detail`, siehe `errorDetail`). */
+  /** Unexpected error (`detail`, see `errorDetail`). */
   "job_failed",
 ] as const;
 export type JobErrorCode = (typeof JOB_ERROR_CODES)[number];
 
 /**
- * Fachlicher Fehler; die API bildet `code` auf einen HTTP-Status ab. `reason` ist ein genauerer, maschinenlesbarer
- * Grund (z. B. `agent_status_forbidden`), den die API dann statt `code` als Fehlercode meldet.
+ * Domain error; the API maps `code` to an HTTP status. `reason` is a more precise, machine-readable reason (e.g.
+ * `agent_status_forbidden`) that the API then reports as the error code instead of `code`.
  */
 export class DomainError extends Error {
   readonly code: "not_found" | "conflict" | "invalid" | "forbidden";
   readonly reason?: string;
-  /** Zusätzliche Angaben für den Client (in der API `error.details`), z. B. die bestehende Verwerfung. */
+  /** Additional data for the client (`error.details` in the API), e.g. the existing rejection. */
   readonly details?: Record<string, unknown>;
 
   constructor(
@@ -427,9 +425,9 @@ export class DomainError extends Error {
 }
 
 /**
- * Technische Meldung eines Fehlers als Parameter `detail` eines `Notice` (ADR 0011): bei einem fremden Fehler seine
- * Meldung (meist Englisch, von einer Bibliothek), bei einem `DomainError` nur sein Code. Dessen Meldung ist ein deutscher
- * Satz von Kiste und stünde sonst in jeder Sprache der Oberfläche.
+ * Technical message of an error as the `detail` parameter of a `Notice` (ADR 0011): for a foreign error its message
+ * (from a library), for a `DomainError` only its code. Its message is a sentence written by Kiste in one language and
+ * would otherwise appear in every UI language.
  */
 export function errorDetail(err: unknown): string {
   if (err instanceof DomainError) return err.reason ?? err.code;
@@ -440,8 +438,8 @@ let lastMs = 0;
 let counter = 0;
 
 /**
- * UUIDv7: zeitlich sortierbar und in Postgres als `uuid` nutzbar. Ein 12-Bit-Zähler (RFC 9562, Methode 1)
- * hält IDs innerhalb einer Millisekunde und bei rückwärts laufender Uhr streng aufsteigend.
+ * UUIDv7: sortable by time and usable as `uuid` in Postgres. A 12-bit counter (RFC 9562, method 1) keeps IDs strictly
+ * ascending within one millisecond and when the clock runs backwards.
  */
 export function newId(): string {
   let ms = Date.now();
@@ -465,7 +463,7 @@ export function newId(): string {
 
 const UMLAUTS: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", ß: "ss" };
 
-/** „Bergeschlepper Rumpf“ → `bergeschlepper-rumpf`. Leerer Rest ergibt `item`. */
+/** "Bergeschlepper Rumpf" → `bergeschlepper-rumpf` (umlauts become ae, oe, ue, ss). An empty rest gives `item`. */
 export function slugify(name: string): string {
   const slug = name
     .toLowerCase()
@@ -479,22 +477,22 @@ export function slugify(name: string): string {
 }
 
 /**
- * Laufangabe am Ende eines Namens (#117): `, Lauf 1`, ` Lauf 1`, ` Run 1`, auch nach Strich oder Doppelpunkt und in
- * Klammern. „Lauf“ und „Run“ müssen ein eigenes Wort sein und eine Nummer haben (`Anchor Run`, `Laufwerk 3` bleiben).
+ * Run suffix at the end of a name: `, Lauf 1`, ` Lauf 1`, ` Run 1`, also after a dash or colon and in brackets. "Lauf"
+ * (German for run) and "Run" must be a word of their own and have a number (`Anchor Run`, `Laufwerk 3` stay).
  */
 const RUN_SUFFIX = /(?:\s*[,;:–—-]\s*|\s+)?[([]?(?<![\p{L}\p{N}])(?:lauf|run)\s+\d+\s*[)\]]?\s*$/iu;
 
 /**
- * Der Name eines Assets, das aus einem Set entsteht (Ziel eines Favoriten oder einer Wahl, ADR 0020): der des
- * Sets ohne angehängte Laufangabe („Anker, Lauf 1“ wird „Anker“). Ob etwas eine Laufangabe ist, lässt sich nur
- * heuristisch sagen; bliebe nichts übrig, gilt der Name, wie er ist.
+ * The name of an asset created from a set (target of a favorite or a pick, ADR 0020): the set's name without an appended
+ * run suffix ("Anchor, Run 1" becomes "Anchor"). Whether something is a run suffix can only be said heuristically; if
+ * nothing would remain, the name is used as it is.
  */
 export function suggestName(setName: string): string {
   const name = setName.trim();
   return name.replace(RUN_SUFFIX, "").trim() || name;
 }
 
-/** Tag normalisieren: klein, Teile per `/` (z. B. `stil/lowpoly`), Leerzeichen → `-`. */
+/** Normalizes a tag: lowercase, parts separated by `/` (e.g. `style/lowpoly`), spaces → `-`. */
 export function normalizeTag(tag: string): string {
   const name = tag
     .normalize("NFKC")
@@ -508,34 +506,33 @@ export function normalizeTag(tag: string): string {
     name.length > 100 ||
     !/^[\p{L}\p{N}_-]+(\/[\p{L}\p{N}_-]+)*$/u.test(name)
   ) {
-    throw new DomainError("invalid", `Ungültiger Tag „${tag}“`);
+    throw new DomainError("invalid", `Invalid tag "${tag}"`);
   }
   return name;
 }
 
-/** „Im Spiel“ (ADR 0023): `in_game` eine Version ist gemeldet; `left_game` war es, ist es nicht mehr; `never` nie. */
+/** "In game" (ADR 0023): `in_game` a version is reported; `left_game` it was, but is no longer; `never` never. */
 export const USAGE_STATES = ["in_game", "left_game", "never"] as const;
 export type UsageState = (typeof USAGE_STATES)[number];
 
 /**
- * Verbraucher einer Liste „im Spiel“ (ADR 0026): der Name aus `kiste.json`. Ohne Namen (Dateien und Zeilen von vor
- * ADR 0026) gilt `default`.
+ * Consumer of an "in game" list (ADR 0026): the name from `kiste.json`. Without a name (files and rows from before
+ * ADR 0026) `default` applies.
  */
 export const USAGE_DEFAULT_CONSUMER = "default";
-/** Name eines Verbrauchers: klein, `[a-z0-9-]`, 1 bis 64 Zeichen. */
+/** Name of a consumer: lowercase, `[a-z0-9-]`, 1 to 64 characters. */
 export const USAGE_CONSUMER_PATTERN = /^[a-z0-9-]{1,64}$/;
 export const validConsumer = (name: string) => USAGE_CONSUMER_PATTERN.test(name);
 
 /**
- * Zustand eines Assets in der Besetzung eines Projekts für einen Betrachter (ADR 0025, Abschnitt 1), genau einer, in
- * dieser Rangfolge: `waiting` („Wartet auf dich“, ein Grund der Sicht `me`), `new` (nicht beurteilt und seit dem letzten
- * Durchgang geändert), sonst der Zustand „im Spiel“ (`USAGE_STATES`); ein Asset, das nicht im Spiel, aber „gebraucht für“
- * etwas ist (ADR 0028), ist `needed`.
+ * State of an asset in a project's cast for a viewer (ADR 0025, section 1), exactly one, in this order of precedence:
+ * `waiting` ("Waiting for you", a reason of view `me`), `new` (not judged and changed since the last pass), otherwise
+ * the "in game" state (`USAGE_STATES`); an asset that is not in game but "needed for" something (ADR 0028) is `needed`.
  */
 export const CAST_STATES = ["waiting", "new", "in_game", "needed", "left_game", "never"] as const;
-/** Höchstlänge des Zwecks von „Gebraucht für“ (ADR 0028). */
+/** Maximum length of the purpose of "Needed for" (ADR 0028). */
 export const NEEDED_PURPOSE_MAX_LENGTH = 40;
 export type CastState = (typeof CAST_STATES)[number];
-/** Einträge je Seite der Besetzung: Standard und Höchstwert (wie der Eingang). */
+/** Entries per page of the cast: default and maximum (like the inbox). */
 export const CAST_PAGE_SIZE = 50;
 export const CAST_MAX_PAGE_SIZE = 200;

@@ -1,8 +1,8 @@
--- Audit-Log (F-75, ADR 0018): nur anhängend und ohne Fremdschlüssel (das Protokoll überlebt das Löschen seiner Ziele,
--- F-94). Akteur, Token und Ziel sind Schnappschüsse. NULL heißt bei `project_id` ohne Projekt, bei `actor_id` Admin-Token
--- oder System, bei `expires_at` unbegrenzt aufbewahrt; `last_at` und `dedupe_key` gibt es nur bei verdichteten Zugriffen.
--- Kein Index auf `created_at`: Zeitfilter laufen über UUIDv7-Grenzen der ID. Die Tabelle beginnt leer, ein Backfill gibt
--- es nicht.
+-- Audit log (F-75, ADR 0018): append-only and without foreign keys (the log survives the deletion of its targets,
+-- F-94). Actor, token and target are snapshots. NULL means without a project for `project_id`, admin token or system
+-- for `actor_id`, kept without limit for `expires_at`; `last_at` and `dedupe_key` exist only for condensed accesses.
+-- No index on `created_at`: time filters go via UUIDv7 bounds of the ID. The table starts empty, there is no
+-- backfill.
 CREATE TABLE `audit_events` (
 	`id` text PRIMARY KEY NOT NULL,
 	`created_at` integer NOT NULL,

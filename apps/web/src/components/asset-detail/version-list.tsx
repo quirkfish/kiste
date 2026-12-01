@@ -22,16 +22,15 @@ import { neighbour } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { supersededBy } from "@/lib/version-checks";
 
-/** So viele Versionen lassen sich zum Vergleich wählen. */
+/** How many versions can be selected for comparison. */
 const COMPARE_COUNT = 2;
 
 /**
- * Versionen des Assets, neueste zuerst (F-11): Ein Klick zeigt sie an (`?v=`), „Als aktuell markieren“
- * macht eine ältere wieder zur aktuellen (F-12); nichts wird gelöscht. Zwei Versionen lassen sich ankreuzen
- * und vergleichen (F-13). Unter jeder Version steht der Verlauf ihrer Statuswechsel (F-52); `j` und `k` zeigen die
- * vorige und die nächste Version. „Als aktuell markieren“ gibt es ab der Rolle Bearbeiter. Je Version stehen die
- * Zusammenfassung ihrer Selbstprüfung und bei Zwischenständen, die eine neuere aktuelle Version abgelöst hat, „überholt
- * durch v<n>“.
+ * Versions of the asset, newest first (F-11): a click shows one (`?v=`), "Mark as current" makes an older one current
+ * again (F-12); nothing is deleted. Two versions can be checked and compared (F-13). Below each version is the history
+ * of its status changes (F-52); `j` and `k` show the previous and next version. "Mark as current" requires the editor
+ * role. Each version shows the summary of its self-check and, for intermediate versions superseded by a newer current
+ * one, "superseded by v<n>".
  */
 export function VersionList({
   asset,
@@ -40,7 +39,7 @@ export function VersionList({
 }: {
   asset: Asset;
   versions: Version[];
-  /** Nummer der angezeigten Version. */
+  /** Number of the displayed version. */
   shown: number | null;
 }) {
   const { t } = useTranslation();
@@ -48,7 +47,7 @@ export function VersionList({
   const navigate = useNavigate();
   const statusChanges = useQuery(statusChangesQuery(asset.id));
   const mayWrite = useCan(asset.projectSlug, "write");
-  // Die zum Vergleich angekreuzten Versionsnummern; ist das Maximum erreicht, sind die übrigen gesperrt.
+  // Version numbers checked for comparison; once the maximum is reached, the rest are disabled.
   const [chosen, setChosen] = useState<number[]>([]);
   const toggle = (number: number) =>
     setChosen((old) => (old.includes(number) ? old.filter((n) => n !== number) : [...old, number]));
@@ -94,7 +93,7 @@ export function VersionList({
             >
               <div className="flex flex-wrap items-center gap-1.5">
                 {comparable && (
-                  // Am Handy ist das Label die Tippfläche (44 px), das Kästchen bleibt klein.
+                  // On phones the label is the tap target (44 px); the checkbox stays small.
                   <label className="grid size-5 place-items-center max-lg:size-11">
                     <input
                       type="checkbox"
@@ -110,7 +109,7 @@ export function VersionList({
                   to="/p/$project/a/$asset"
                   params={{ project: asset.projectSlug, asset: asset.slug }}
                   search={{ v: version.number, tab: "versions" }}
-                  // Steht `?v=` schon in der Adresse, setzt der Router selbst `aria-current="page"`.
+                  // When `?v=` is already in the URL, the router sets `aria-current="page"` itself.
                   aria-current={isShown ? "true" : undefined}
                   className="inline-flex font-medium hover:underline max-lg:min-h-11 max-lg:items-center"
                 >

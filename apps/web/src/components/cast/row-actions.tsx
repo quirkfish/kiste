@@ -19,27 +19,26 @@ import type { CastEntry } from "@/lib/cast";
 import { cn } from "@/lib/utils";
 
 /**
- * Was an einer Zeile (oder Karte) am Zeiger erscheint (ADR 0029, Abschnitte 6 und 7): ab `lg` erst bei Zeiger oder Fokus
- * in der Zeile (`group/row`), in 120 ms, ohne Bewegung mit `prefers-reduced-motion`; unter `lg` und ohne Zeiger (Touch)
- * immer. Offen bleibt es, solange die Zeile aufgeklappt ist, ein Urteil wartet (`data-shown`) oder das Menü offen ist.
+ * What appears on a row (or card) on hover (ADR 0029, sections 6 and 7): from `lg` only on hover or focus within the
+ * row (`group/row`), in 120 ms, without motion under `prefers-reduced-motion`; below `lg` and without a pointer (touch)
+ * always. It stays visible while the row is expanded, a verdict is pending (`data-shown`) or the menu is open.
  */
 export const REVEAL =
   "lg:opacity-0 lg:motion-safe:transition-opacity lg:duration-120 lg:group-hover/row:opacity-100 lg:group-focus-within/row:opacity-100 lg:data-shown:opacity-100 lg:has-aria-expanded:opacity-100 lg:[@media(hover:none)]:opacity-100";
 
-/** `projekt/asset` als Parameter der Asset-Seite. */
+/** `project/asset` as parameters of the asset page. */
 function waitingParams(ref: string) {
   const [project = "", asset = ""] = ref.split("/");
   return { project, asset };
 }
 
 /**
- * Die eine Handlung einer Zeile der Besetzung (ADR 0029, Abschnitt 6): wo `verdictPlace` die Zeile nennt (`place` ist
- * `row`: „Neu“, gemeldete Korrektur), **Passt** und **Keiner passt** (ab Bearbeiter; Haltezeit 5 s und „Rückgängig“ wie in
- * ADR 0025) und im Menü „…“ dazu **Kommentieren** (ab Kommentator). Das Menü hat immer **Gebraucht für …** (ab Bearbeiter,
- * nicht im Spiel, kein Set) und **Verlauf** (klappt die Zeile auf, `open`/`onToggle`). Wartet etwas auf dich
- * (`waitingRef`), ist der Weg zur Frage die Handlung der Zeile: in der Liste ein Knopf, der immer sichtbar bleibt (nicht am
- * Zeiger), im Raster der erste Eintrag des Menüs. Die Urteile in den übrigen Zuständen stehen im Aufgeklappten
- * (`VerdictActions`).
+ * The one action of a cast row (ADR 0029, section 6): where `verdictPlace` names the row (`place` is `row`: "New",
+ * reported fix), **Fits** and **None fits** (editor and up; 5 s hold and "Undo" as in ADR 0025), plus **Comment** in
+ * the "…" menu (commenter and up). The menu always has **Needed for …** (editor and up, not in game, not a set) and
+ * **History** (expands the row, `open`/`onToggle`). If something is waiting for you (`waitingRef`), the way to the
+ * question is the row's action: in the list a button that stays visible (not only on hover), in the grid the first menu
+ * entry. Verdicts in the other states are in the expanded part (`VerdictActions`).
  */
 export function RowActions({
   entry,
@@ -59,7 +58,7 @@ export function RowActions({
   onCommented?: () => void;
   open: boolean;
   onToggle: () => void;
-  /** Im Raster: „Keiner passt“ nur als Zeichen, der Weg zur Frage im Menü (der Name führt zur Seite). */
+  /** In the grid: "None fits" only as an icon, the way to the question in the menu (the name leads to the page). */
   compact?: boolean;
   className?: string;
 }) {
@@ -73,8 +72,8 @@ export function RowActions({
   const canNeed = mayWrite && entry.kind === "asset" && entry.state !== "in_game";
   const verdictDialog = dialog === "none" || dialog === "comment" ? dialog : undefined;
   const question = entry.waitingRef ? (
-    // Was das Warten verursacht: das Asset selbst oder ein Lauf mit diesem Ziel (die Asset-Seite leitet ein Set auf seine
-    // Seite weiter).
+    // What causes the wait: the asset itself or a run with this target (the asset page redirects a set to its own
+    // page).
     <Link to="/p/$project/a/$asset" params={waitingParams(entry.waitingRef)} search={{}}>
       <CircleHelpIcon />
       {t("cast.openWaiting")}
@@ -132,7 +131,7 @@ export function RowActions({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {/* Die Dialoge entstehen erst beim Öffnen: Hundert Zeilen halten so keine Abfragen und Mutationen bereit. */}
+      {/* The dialogs are only created on open: that way a hundred rows hold no queries and mutations ready. */}
       {judges && verdictDialog && (
         <VerdictDialogs
           entry={entry}

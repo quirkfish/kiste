@@ -1,5 +1,5 @@
-// Laden, Umschalten und Freigeben eines Modells (glTF, OBJ, STL) für den 3D-Viewer. Zieht three.js nach: nur aus dem
-// Chunk des Viewers importieren, nie aus dem Haupt-Bundle.
+// Loading, switching and disposing a model (glTF, OBJ, STL) for the 3D viewer. Pulls in three.js: import only from the
+// viewer's chunk, never from the main bundle.
 import { isHiddenByEngine } from "@kiste/core";
 import { MODEL_UNIT_METERS, type ModelOrientation } from "@kiste/core/model-orientation";
 import {
@@ -24,32 +24,32 @@ import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { allowedUrl, type ModelSource } from "@/lib/model-source";
 import type { Bounds, Vec3 } from "@/lib/model-view";
 
-/** Farbe des Drahtgitters: unbeleuchtet und einheitlich, auf hellem wie dunklem Grund zu sehen. */
+/** Wireframe colour: unlit and uniform, visible on light and dark backgrounds. */
 const WIREFRAME_COLOR = "#3b82f6";
-/** Farbe der eingeblendeten Kollisions- und Hilfsformen: unbeleuchtet, halbtransparent, deutlich anders als das Drahtgitter. */
+/** Colour of the revealed collision and helper shapes: unlit, semi-transparent, clearly different from the wireframe. */
 const HIDDEN_COLOR = "#f97316";
-/** Farbe eines OBJ/STL ohne Material: ein neutrales Grau wie Ton oder Druckharz. */
+/** Colour of an OBJ/STL without material: a neutral grey like clay or printing resin. */
 const NEUTRAL_COLOR = "#b4b4b4";
 
 /**
- * Markiert in `userData` einen Knoten, den eine Game-Engine nicht zeichnet (`isHiddenByEngine`). Der Strahl für Punkte am
- * Modell (`model-anchor`) übergeht ihn samt Kindern, auch wenn er eingeblendet ist.
+ * Marks a node in `userData` that a game engine does not draw (`isHiddenByEngine`). The ray for points on the model
+ * (`model-anchor`) skips it and its children, even when it is shown.
  */
 export const HIDDEN_BY_ENGINE = "kisteHiddenByEngine";
 
 export type LoadedModel = {
-  /** Die Szene, bereit für `<primitive>`; gehört dem Viewer, der sie mit `disposeModel` wieder freigibt. */
+  /** The scene, ready for `<primitive>`; owned by the viewer, which releases it with `disposeModel`. */
   scene: Object3D;
-  /** Bounding Box der Szene in Metern, Y oben; `undefined`, wenn sie nichts Sichtbares enthält. */
+  /** Bounding box of the scene in metres, Y up; `undefined` if it contains nothing visible. */
   bounds: Bounds | undefined;
-  /** Die Meshes mit ihren eigenen Materialien, für das Drahtgitter und zum Freigeben. */
+  /** The meshes with their own materials, for the wireframe and for disposal. */
   meshes: { mesh: Mesh; material: Material | Material[] }[];
-  /** Material des Drahtgitters, für alle Meshes gemeinsam. */
+  /** Wireframe material, shared by all meshes. */
   wireframe: MeshBasicMaterial;
   /**
-   * Knoten, die eine Game-Engine nicht zeichnet (Kollision, Occluder, Navmesh; `isHiddenByEngine`), samt Kindern
-   * ausgeblendet. `roots` sind die Knoten mit dem Namen, `meshes` alle Meshes darunter mit ihren eigenen Materialien (zum
-   * Freigeben); gezeichnet werden sie, wenn eingeblendet, einheitlich mit `material`. Nicht in `bounds`, nicht im Drahtgitter.
+   * Nodes a game engine does not draw (collision, occluder, navmesh; `isHiddenByEngine`), hidden together with their
+   * children. `roots` are the named nodes, `meshes` all meshes below them with their own materials (for disposal); when
+   * shown they are drawn uniformly with `material`. Not in `bounds`, not in the wireframe.
    */
   hidden: {
     roots: Object3D[];
@@ -57,33 +57,32 @@ export type LoadedModel = {
     material: MeshBasicMaterial;
   };
   /**
-   * Nur bei OBJ und STL: die Gruppe, die das Modell nach `metadata.model` dreht (Z oben → Y oben) und in Meter skaliert
-   * (`orientModel`). glTF hat Einheit und Achsen festgelegt.
+   * OBJ and STL only: the group that rotates the model according to `metadata.model` (Z up → Y up) and scales it to
+   * metres (`orientModel`). glTF has fixed units and axes.
    */
   orientation?: Object3D;
 };
 
-/** Wie weit das Laden ist: geladene und gesamte Bytes (0, wenn der Server keine Größe nennt). */
+/** Loading progress: loaded and total bytes (0 if the server gives no size). */
 export type LoadProgress = { loaded: number; total: number };
 
 export type LoadOptions = {
-  /** Fortschritt beim Laden der Hauptdatei; danach (beim Aufbereiten) `loaded === total`. */
+  /** Progress loading the main file; afterwards (while preparing) `loaded === total`. */
   onProgress?: (progress: LoadProgress) => void;
-  /** Bricht das Laden ab (laufende Anfragen enden); `loadModel` scheitert dann. */
+  /** Aborts loading (running requests end); `loadModel` then fails. */
   signal?: AbortSignal;
 };
 
-/** Neutrales, beleuchtetes Material für OBJ/STL ohne eigenes. */
+/** A neutral, lit material for OBJ/STL without one of their own. */
 const neutralMaterial = (vertexColors = false) =>
   new MeshStandardMaterial({ color: NEUTRAL_COLOR, roughness: 0.75, metalness: 0, vertexColors });
 
-/** Lässt den Browser einmal zeichnen (etwa die Anzeige „wird aufbereitet“), bevor ein langer synchroner Schritt beginnt. */
+/** Lets the browser paint once (e.g. the "preparing" display) before a long synchronous step starts. */
 const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /**
- * Die erste `mtllib` eines OBJ, ohne reguläre Ausdrücke über den ganzen Text: Zeile für Zeile bis zur ersten Fläche
- * (danach kommt in der Praxis keine mehr). Der OBJLoader liest sie zwar auch, aber erst beim Parsen, und die Materialien
- * braucht er vorher.
+ * The first `mtllib` of an OBJ, without regular expressions over the whole text: line by line up to the first face (in
+ * practice none follows after that). OBJLoader reads it too, but only while parsing, and it needs the materials before.
  */
 export function firstMaterialLibrary(text: string): string | undefined {
   for (let start = 0; start < text.length; ) {
@@ -102,21 +101,21 @@ export function firstMaterialLibrary(text: string): string | undefined {
 }
 
 /**
- * Ein glTF. Jede weitere Adresse (Buffer, Texturen) prüft `allowedUrl` über den `manager`: Fremde Hosts und andere Pfade
- * der API lädt der Viewer nicht. Ein gesperrter Buffer lässt das Laden scheitern, eine gesperrte Textur fehlt nur.
- * Komprimierte Geometrie (Draco, Meshopt) und KTX2-Texturen bringen keinen Decoder mit; die Decoder kämen sonst von einem
- * CDN (N-5). Solche Modelle scheitern, und der Viewer fällt auf die Dateiinfo zurück.
+ * A glTF. Every further URL (buffers, textures) is checked by `allowedUrl` via the `manager`: the viewer does not load
+ * other hosts or other API paths. A blocked buffer makes loading fail, a blocked texture is just missing. Compressed
+ * geometry (Draco, Meshopt) and KTX2 textures bring no decoder; the decoders would otherwise come from a CDN (N-5). Such
+ * models fail, and the viewer falls back to the file info.
  */
 async function loadGltf(source: ModelSource, manager: LoadingManager, progress: Progress) {
   const gltf = await new GLTFLoader(manager).loadAsync(source.url, progress);
-  // Ein glTF ohne Szene ist gültig, zeigt aber nichts.
+  // A glTF without a scene is valid but shows nothing.
   return gltf.scene ?? new Group();
 }
 
 /**
- * Ein OBJ mit der ersten `.mtl`, die es nennt, und deren Texturen; alles aus derselben Version (`allowedUrl`). Fehlt die
- * `.mtl` oder ist sie gesperrt, erscheint das Modell im neutralen Material; eine gesperrte oder fehlende Textur fehlt nur
- * (das Material bleibt ohne sie neutral). Objekte (`o`/`g`) heißen in `userData.name` wie in der Datei, wie beim glTF.
+ * An OBJ with the first `.mtl` it names and that file's textures; all from the same version (`allowedUrl`). If the `.mtl`
+ * is missing or blocked, the model appears in the neutral material; a blocked or missing texture is just missing (the
+ * material stays neutral without it). Objects (`o`/`g`) are named in `userData.name` as in the file, like with glTF.
  */
 async function loadObj(source: ModelSource, manager: LoadingManager, progress: Progress) {
   const text = (await new FileLoader(manager).loadAsync(source.url, progress)) as string;
@@ -128,7 +127,7 @@ async function loadObj(source: ModelSource, manager: LoadingManager, progress: P
       const url = new URL(library, new URL(source.url, window.location.origin)).href;
       const mtl = (await new FileLoader(manager).loadAsync(url)) as string;
       materials = new MTLLoader(manager).parse(mtl, url.slice(0, url.lastIndexOf("/") + 1));
-      // Vorab anlegen: Eine gesperrte Textur wirft schon beim Anlegen, und dann soll nur dieses Material neutral sein.
+      // Create up front: a blocked texture throws on creation already, and then only this material should be neutral.
       for (const name of Object.keys(materials.materialsInfo)) {
         try {
           materials.create(name);
@@ -138,7 +137,7 @@ async function loadObj(source: ModelSource, manager: LoadingManager, progress: P
       }
       loader.setMaterials(materials);
     } catch {
-      // ponytail: ohne `.mtl` zeigt das Modell das neutrale Material
+      // ponytail: without an `.mtl` the model shows the neutral material
       materials = undefined;
     }
   }
@@ -151,7 +150,7 @@ async function loadObj(source: ModelSource, manager: LoadingManager, progress: P
     const geometry = mesh.geometry as BufferGeometry;
     if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
     if (!materials) {
-      // Der OBJLoader legt ohne `.mtl` glänzende Phong-Materialien an; neutral und matt liest sich ein Modell besser.
+      // Without an `.mtl` OBJLoader creates shiny Phong materials; a model reads better neutral and matte.
       const vertexColors = [mesh.material].flat().some((m) => m.vertexColors);
       [mesh.material].flat().forEach((m) => {
         m.dispose();
@@ -162,7 +161,7 @@ async function loadObj(source: ModelSource, manager: LoadingManager, progress: P
   return group;
 }
 
-/** Ein STL (binär oder ASCII) im neutralen Material, mit Farben je Fläche, wenn die Datei welche hat. */
+/** An STL (binary or ASCII) in the neutral material, with per-face colours if the file has any. */
 async function loadStl(source: ModelSource, manager: LoadingManager, progress: Progress) {
   const loader = new FileLoader(manager);
   loader.setResponseType("arraybuffer");
@@ -178,9 +177,9 @@ async function loadStl(source: ModelSource, manager: LoadingManager, progress: P
 type Progress = (event: ProgressEvent) => void;
 
 /**
- * Lädt das Modell. Jede Adresse prüft `allowedUrl`: Fremde Hosts und andere Pfade der API lädt der Viewer nicht (siehe
- * `loadGltf`, `loadObj`). OBJ und STL hängen in einer Gruppe (`LoadedModel.orientation`), die `orientModel` nach
- * `metadata.model` dreht und skaliert; ohne Aufruf gilt Y oben, Meter.
+ * Loads the model. Every URL is checked by `allowedUrl`: the viewer does not load other hosts or other API paths (see
+ * `loadGltf`, `loadObj`). OBJ and STL hang in a group (`LoadedModel.orientation`) that `orientModel` rotates and scales
+ * according to `metadata.model`; without that call Y up and metres apply.
  */
 export async function loadModel(
   source: ModelSource,
@@ -215,7 +214,7 @@ export async function loadModel(
   }
 }
 
-/** Ausgeblendete Knoten, Meshes und Bounding Box der geladenen Szene. */
+/** Hidden nodes, meshes and bounding box of the loaded scene. */
 function prepare(scene: Object3D): LoadedModel {
   const hidden: LoadedModel["hidden"] = {
     roots: [],
@@ -224,21 +223,21 @@ function prepare(scene: Object3D): LoadedModel {
       color: HIDDEN_COLOR,
       transparent: true,
       opacity: 0.35,
-      // Von beiden Seiten: Kollisionsformen sind oft nicht sauber nach außen ausgerichtet, und man sieht auch ihr Inneres.
+      // Both sides: collision shapes are often not cleanly oriented outwards, and their inside is visible too.
       side: DoubleSide,
       depthWrite: false,
       toneMapped: false,
     }),
   };
   const meshes: LoadedModel["meshes"] = [];
-  // Ohne Rekursion und jedes Objekt einmal: Der Graph stammt aus einer hochgeladenen Datei.
+  // No recursion and every object once: the graph comes from an uploaded file.
   const seen = new Set<Object3D>();
   const stack: [Object3D, boolean][] = [[scene, false]];
   for (let next = stack.pop(); next; next = stack.pop()) {
     const [object, inHidden] = next;
     if (seen.has(object)) continue;
     seen.add(object);
-    // GLTFLoader legt den Namen des Knotens unverändert in `userData.name` (`name` macht three.js eindeutig).
+    // GLTFLoader puts the node's name unchanged into `userData.name` (three.js makes `name` unique).
     const name: unknown = object.userData.name;
     const root = !inHidden && typeof name === "string" && isHiddenByEngine(name);
     if (root) {
@@ -253,7 +252,7 @@ function prepare(scene: Object3D): LoadedModel {
         mesh.material = hidden.material;
       } else meshes.push({ mesh, material: mesh.material });
     }
-    // Rückwärts auf den Stapel: So kommen die Kinder in ihrer Reihenfolge dran, wie bei `traverse`.
+    // Push in reverse: this way the children come up in their order, as with `traverse`.
     for (const child of [...object.children].reverse()) stack.push([child, inHidden || root]);
   }
   return {
@@ -269,10 +268,10 @@ function prepare(scene: Object3D): LoadedModel {
   };
 }
 
-/** Die Bounding Box der Szene ohne die ausgeblendeten Knoten (`roots`), in Weltkoordinaten. */
+/** The scene's bounding box without the hidden nodes (`roots`), in world coordinates. */
 function measure(scene: Object3D, roots: Object3D[]): Bounds | undefined {
   scene.updateMatrixWorld(true);
-  // `Box3.setFromObject` sieht `visible` nicht: Die ausgeblendeten Knoten hängen dafür kurz nicht in der Szene.
+  // `Box3.setFromObject` ignores `visible`: the hidden nodes are briefly detached from the scene for it.
   const parents = roots.map((root) => root.parent);
   for (const root of roots) root.removeFromParent();
   const box = new Box3().setFromObject(scene);
@@ -283,9 +282,9 @@ function measure(scene: Object3D, roots: Object3D[]): Bounds | undefined {
 }
 
 /**
- * Dreht und skaliert ein OBJ/STL nach Ausrichtung und Einheit (`metadata.model`, mit Standardwerten): Z oben wird zu Y oben
- * (−90° um X, wie der glTF-Export von Blender), die Einheit zu Metern. Gibt das Modell mit neuer `bounds` zurück (ein neues
- * Objekt, damit die Szene Kamera und Gitter neu ausrichtet); ein glTF bleibt, wie es ist.
+ * Rotates and scales an OBJ/STL according to orientation and unit (`metadata.model`, with defaults): Z up becomes Y up
+ * (−90° around X, like Blender's glTF export), the unit becomes metres. Returns the model with new `bounds` (a new object
+ * so the scene re-aligns camera and grid); a glTF stays as it is.
  */
 export function orientModel(
   model: LoadedModel,
@@ -298,30 +297,30 @@ export function orientModel(
   return { ...model, bounds: measure(model.scene, model.hidden.roots) };
 }
 
-/** Blendet die Knoten, die eine Game-Engine nicht zeichnet (`LoadedModel.hidden`), ein oder wieder aus. */
+/** Shows or hides again the nodes a game engine does not draw (`LoadedModel.hidden`). */
 export function setHiddenShown(model: LoadedModel, shown: boolean) {
   for (const root of model.hidden.roots) root.visible = shown;
 }
 
 /**
- * Drahtgitter an oder aus. Statt `material.wireframe` bekommen die Meshes ein eigenes, unbeleuchtetes Material:
- * Beleuchtete Linien wären je nach Licht und Normalen (oder ohne Normalen) fast schwarz.
+ * Wireframe on or off. Instead of `material.wireframe` the meshes get their own unlit material: lit lines would be
+ * almost black depending on light and normals (or without normals).
  */
 export function setWireframe(model: LoadedModel, on: boolean) {
   for (const { mesh, material } of model.meshes) mesh.material = on ? model.wireframe : material;
 }
 
 /**
- * Gibt Geometrien, Materialien und Texturen auf der Grafikkarte frei. Bilder, die der Loader als `ImageBitmap`
- * dekodiert hat, räumt der Browser nicht selbst ab; sie werden geschlossen.
+ * Releases geometries, materials and textures on the GPU. The browser does not clean up images the loader decoded as
+ * `ImageBitmap` by itself; they are closed.
  */
 export function disposeModel(model: LoadedModel) {
   model.scene.traverse((object) => {
     const { geometry, skeleton, material } = object as Partial<Mesh & SkinnedMesh>;
     geometry?.dispose();
     skeleton?.dispose();
-    // Linien und Punkte; die Materialien der Meshes folgen unten, auch wenn gerade das Drahtgitter (oder bei den
-    // ausgeblendeten Knoten das einheitliche Material) hängt.
+    // Lines and points; the meshes' materials follow below, even while the wireframe material (or, for the hidden nodes,
+    // the uniform material) is attached.
     if (!(object as Mesh).isMesh && material) [material].flat().forEach(disposeMaterial);
   });
   for (const { material } of [...model.meshes, ...model.hidden.meshes]) {

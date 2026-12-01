@@ -1,7 +1,7 @@
-// Die MCP-Werkzeuge (F-63, #56): Jedes Werkzeug ist eine Folge von Aufrufen der REST-API mit dem Token des Agenten
-// (`Api`, siehe `mcp.ts`). Scopes, Projektbeschränkung, Statusregel, Idempotenz, Validierung und Fehlercodes sind damit
-// die der Routen (ADR 0008); hier stehen nur die Beschreibungen für Agenten, das Auflösen von `projekt/asset` und die
-// kompakten Ausgaben. Texte für Agenten sind Englisch wie die Ausgaben der CLI.
+// The MCP tools (F-63): each tool is a sequence of calls to the REST API with the agent's token (`Api`, see
+// `mcp.ts`). Scopes, project restriction, status rule, idempotency, validation and error codes are thus those of the
+// routes (ADR 0008); here are only the descriptions for agents, the resolution of `project/asset` and the compact
+// outputs.
 import { z } from "@hono/zod-openapi";
 import {
   CANDIDATES_PER_REQUEST,
@@ -59,12 +59,12 @@ type SetDecisionDto = NonNullable<CandidateSetDto["decision"]>;
 type UploadIntentDto = z.infer<typeof UploadIntentSchema>;
 type DownloadUrlDto = z.infer<typeof DownloadUrlSchema>;
 
-// ---------------------------------------------------------------- Aufrufe der API
+// ---------------------------------------------------------------- API calls
 
-/** Ein Aufruf der REST-API unter `/api/v1`, wie ihn ein Werkzeug braucht. */
+/** A call to the REST API under `/api/v1`, as a tool needs it. */
 export type ApiRequest = {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
-  /** Pfad unter `/api/v1`, Parameter schon kodiert (`segment`). */
+  /** Path under `/api/v1`, parameters already encoded (`segment`). */
   path: string;
   query?: Record<string, string | number | undefined>;
   body?: unknown;
@@ -72,12 +72,12 @@ export type ApiRequest = {
 };
 
 /**
- * Führt einen Aufruf mit dem Token des Agenten aus und liefert den JSON-Body einer erfolgreichen Antwort; sonst
- * `ApiCallError`. `T` ist der Typ, den die Route laut ihrem Schema liefert.
+ * Makes a call with the agent's token and returns the JSON body of a successful response; otherwise
+ * `ApiCallError`. `T` is the type the route returns according to its schema.
  */
 export type Api = <T>(request: ApiRequest) => Promise<T>;
 
-/** Fehlerantwort der API: Status, Code, Meldung und `details` wie im einheitlichen Fehlerformat. */
+/** Error response of the API: status, code, message and `details` as in the uniform error format. */
 export class ApiCallError extends Error {
   readonly status: number;
   readonly code: string;
@@ -93,8 +93,8 @@ export class ApiCallError extends Error {
 }
 
 /**
- * Ein Fehler nach einem Teilerfolg: `error` ist der Fehler, `partial` das, was bis dahin entstand und weiter gilt (etwa
- * die schon ausgestellten Upload-URLs von `add_candidates`). Der Agent bekommt beides.
+ * An error after a partial success: `error` is the error, `partial` what was created until then and still applies
+ * (e.g. the upload URLs of `add_candidates` already issued). The agent gets both.
  */
 class PartialFailure extends Error {
   readonly error: ApiCallError;
@@ -108,7 +108,7 @@ class PartialFailure extends Error {
   }
 }
 
-/** Ein Fehler, den das Werkzeug selbst erkennt, bevor oder ohne dass die API etwas sagt. */
+/** An error the tool recognizes itself, before or without the API saying anything. */
 class ToolError extends Error {
   readonly code: string;
 
@@ -120,8 +120,8 @@ class ToolError extends Error {
 }
 
 /**
- * Ein Pfadsegment aus der Eingabe des Agenten (ID oder Slug) bleibt ein Segment: `/` wird kodiert, und `.` und `..`
- * gibt es als ID nicht (der URL-Parser machte daraus einen Schritt nach oben, auch kodiert).
+ * A path segment from the agent's input (ID or slug) stays one segment: `/` is encoded, and `.` and `..` do not
+ * exist as IDs (the URL parser would turn them into a step up, even encoded).
  */
 function segment(value: string | number) {
   const text = String(value);
@@ -130,12 +130,12 @@ function segment(value: string | number) {
 }
 
 /**
- * Ein 422 `invalid` „Unbekannte Blobs“ beim Anlegen einer Upload-Absicht: Eine Rendition in `renditions` ist noch nicht
- * hochgeladen. Die Meldung des Servers bekommt den Weg dazu (`upload_rendition`); jeder andere Fehler bleibt, wie er ist.
+ * A 422 `invalid` "unknown blobs" when creating an upload intent: a rendition in `renditions` is not uploaded yet.
+ * The server's message gets the way to do it (`upload_rendition`); any other error stays as it is.
  */
 function withRenditionHint(err: unknown): unknown {
   if (!(err instanceof ApiCallError) || err.code !== "invalid") return err;
-  if (!err.message.startsWith("Unbekannte Blobs")) return err;
+  if (!err.message.startsWith("Unknown blobs")) return err;
   return new ApiCallError(
     err.status,
     err.code,
@@ -144,9 +144,9 @@ function withRenditionHint(err: unknown): unknown {
   );
 }
 
-// ---------------------------------------------------------------- Ausgaben
+// ---------------------------------------------------------------- Outputs
 
-/** Was ein Agent zu einem Fehlercode wissen sollte; die Meldung des Servers ist Deutsch und allgemein. */
+/** What an agent should know about an error code; the server's message is general. */
 export const HINTS: Record<string, string> = {
   unauthorized: "The token is unknown, revoked or expired, or its user is disabled.",
   insufficient_scope:
@@ -176,10 +176,9 @@ export const HINTS: Record<string, string> = {
     "This API token may not do this. Managing tokens, agents, project members, invitations, accounts, share links and the audit log never works with an API token; ask a human. Creating a project (create_project, POST /projects) needs an agent token without a project list (one for all projects) with scope write; with any other token, ask a human to create the project or to issue such a token.",
   slug_taken:
     "A project with this slug already exists; error.details.project names it (id, slug, name). Nothing was created. If it is the project you meant, work in it (use its slug as project); otherwise pick another slug or name.",
-  // Nur aus `set_favorite` (ADR 0020) und `set_built` (ADR 0021). Hier stehen nur Codes, die ein Werkzeug liefern kann;
-  // was curl beim Einlösen einer URL meldet (etwa `url_used`), steht in der Beschreibung des Werkzeugs, das die URL
-  // ausgibt.
-  // Löschvorschläge (ADR 0024).
+  // Only from `set_favorite` (ADR 0020) and `set_built` (ADR 0021). Only codes a tool can return are here; what curl
+  // reports when redeeming a URL (e.g. `url_used`) is in the description of the tool that issues the URL.
+  // Deletion suggestions (ADR 0024).
   in_game:
     "The asset is in the game (kiste.json of a repo that uses it), so it cannot be suggested for deletion. Remove it from every repo that uses it and run kiste sync there first; get_asset names the consumers in inGame.usedAs.",
   trashed: "The asset is already in the trash; a human deletes it or restores it.",
@@ -191,7 +190,7 @@ export const HINTS: Record<string, string> = {
     "A human already decided on this candidate set; it takes no more favorites or candidates. Create a follow-up set with create_candidate_set and derivedFrom naming candidates of this set. In a raw-material set, report what you built for the pick with set_built (it works after a decision and needs no favorite).",
   target_moved:
     "The target asset of the candidate set now lives in another project, so nothing goes into it. Ask a human to move it back, or create a new set with another target.",
-  // Rohmaterial-Sets (ADR 0021): `set_favorite` und `set_built`.
+  // Raw sets (ADR 0021): `set_favorite` and `set_built`.
   not_built:
     'In a raw-material set only a built candidate can be your favorite. Upload the version you built from it to the target (provenance sources: ["<project>/<set>#<n>"]), report it with set_built, then call set_favorite again.',
   set_not_raw:
@@ -205,8 +204,8 @@ export const HINTS: Record<string, string> = {
 const text = (value: string): CallToolResult => ({ content: [{ type: "text", text: value }] });
 
 /**
- * Fehler als Text mit Code, Hinweis und `details`; `isError`, damit der Agent ihn als gescheitert erkennt. Nach einem
- * Teilerfolg folgt dessen Ergebnis als zweiter Inhalt (JSON).
+ * Error as text with code, hint and `details`; `isError` so the agent recognizes it as failed. After a partial
+ * success, its result follows as a second content (JSON).
  */
 function failure(err: ApiCallError | ToolError, partial?: unknown): CallToolResult {
   const head =
@@ -224,7 +223,7 @@ function failure(err: ApiCallError | ToolError, partial?: unknown): CallToolResu
   return { content, isError: true };
 }
 
-/** Ergebnis eines Werkzeugs als kompaktes JSON; Fehler der API und des Werkzeugs als `failure`. */
+/** Result of a tool as compact JSON; errors of the API and the tool as `failure`. */
 async function respond(run: () => Promise<unknown>): Promise<CallToolResult> {
   try {
     return text(JSON.stringify(await run()));
@@ -237,12 +236,12 @@ async function respond(run: () => Promise<unknown>): Promise<CallToolResult> {
 
 const handle = (user: { handle: string } | null) => user?.handle ?? null;
 
-/** Ab so vielen Zeichen (als JSON) ersetzt ein Hinweis einen freien Wert in der Ausgabe. */
+/** From this many characters (as JSON) on, a hint replaces a free value in the output. */
 const LONG_VALUE = 2_000;
 
 /**
- * Freie Angaben (Herkunft, eigene Metadaten) mit kurzen Werten: Ein langer, etwa ein ganzer ComfyUI-Workflow in der
- * Herkunft, wird zu einem Hinweis, sonst sprengen hundert Kandidaten die Antwort. Die Web-UI zeigt alles.
+ * Free information (provenance, own metadata) with short values: a long one, e.g. a whole ComfyUI workflow in the
+ * provenance, becomes a hint, otherwise a hundred candidates would blow up the response. The web UI shows everything.
  */
 function shorten(values: Record<string, unknown>) {
   return Object.fromEntries(
@@ -257,11 +256,11 @@ function shorten(values: Record<string, unknown>) {
 }
 
 /**
- * Metadaten kompakt: `auto` (ausgelesen: Bildgröße, Prompt, Seed, Kennzahlen) ohne `auto.raw`, die rohen PNG-Textchunks
- * (bei ComfyUI der ganze Workflow); die eigenen Werte wie bei `shorten`.
+ * Compact metadata: `auto` (read from the file: image size, prompt, seed, figures) without `auto.raw`, the raw PNG
+ * text chunks (for ComfyUI the whole workflow); the own values as with `shorten`.
  */
 function compactMetadata({ auto, ...own }: Record<string, unknown>) {
-  // Gültige Checks stehen kompakt in `checks` daneben (`compactChecks`), nicht noch einmal (oder als Hinweis) hier.
+  // Valid checks are next to it in compact form in `checks` (`compactChecks`), not again (or as a hint) here.
   const { checks: _checks, ...rest } = own;
   const free = checksOf(own) ? rest : own;
   if (typeof auto !== "object" || auto === null) return shorten(free);
@@ -269,12 +268,13 @@ function compactMetadata({ auto, ...own }: Record<string, unknown>) {
   return { ...shorten(free), auto: extracted };
 }
 
-/** So lang wird die Erläuterung eines gescheiterten Checks in `compactChecks` höchstens. */
+/** Maximum length of the explanation of a failed check in `compactChecks`. */
 const CHECK_DETAIL_LENGTH = 300;
 
 /**
- * Selbstprüfung einer Version (`metadata.checks`) kompakt: bestanden von gesamt, dazu nur die gescheiterten Checks mit
- * Wert und gekürzter Erläuterung (100 Checks mit langen Texten sprengten sonst die Antwort); `undefined` ohne Checks.
+ * Self-check of a version (`metadata.checks`) in compact form: passed out of total, plus only the failed checks with
+ * value and shortened explanation (100 checks with long texts would otherwise blow up the response); `undefined`
+ * without checks.
  */
 function compactChecks(metadata: Record<string, unknown>) {
   const checks = checksOf(metadata);
@@ -291,43 +291,43 @@ function compactChecks(metadata: Record<string, unknown>) {
   };
 }
 
-/** Kandidaten je Seite von `list_versions` bei einem Set: Standard und Höchstwert. */
+/** Candidates per page of `list_versions` for a set: default and maximum. */
 const CANDIDATE_PAGE = { default: 50, max: 100 } as const;
-/** Kommentare je Seite von `list_comments`: Standard und Höchstwert (die Route erlaubt 200). */
+/** Comments per page of `list_comments`: default and maximum (the route allows 200). */
 const COMMENT_PAGE = { default: 50, max: 100 } as const;
 /**
- * So lang (serialisiert, Summe der Einträge) wird eine Seite von `list_comments` höchstens. Die Route begrenzt nur nach
- * Anzahl: 50 Kommentare mit je 20 000 Zeichen wären rund 1 MB, und MCP-Clients begrenzen die Antwort eines Werkzeugs.
+ * Maximum length (serialized, sum of the entries) of a page of `list_comments`. The route only limits by count: 50
+ * comments of 20,000 characters each would be about 1 MB, and MCP clients limit the response of a tool.
  */
 const LIST_COMMENTS_PAGE_CHARS = 40_000;
-/** So lang wird der Prompt eines Kandidaten höchstens, der von dem der anderen abweicht. */
+/** Maximum length of a candidate's prompt that differs from the others'. */
 const CANDIDATE_PROMPT_LENGTH = 300;
-/** So lang wird ein Seed als Zeichenkette höchstens (ComfyUI: bis zu 20 Ziffern). */
+/** Maximum length of a seed as a string (ComfyUI: up to 20 digits). */
 const SEED_LENGTH = 40;
 
-/** Ein Text, gekürzt auf `max` Zeichen, mit einem Hinweis auf die volle Länge. */
+/** A text shortened to `max` characters, with a hint at the full length. */
 const clip = (value: string, max: number) =>
   value.length > max
     ? `${value.slice(0, max)}… [${value.length} characters, see the web link]`
     : value;
 
-/** Ein Link auf ein Asset in der Web-UI (mit oder ohne `?v=`) auf die Version `version`. */
+/** A link to an asset in the web UI (with or without `?v=`) to version `version`. */
 function atVersion(url: string, version: number) {
   const link = new URL(url);
   link.searchParams.set("v", String(version));
   return link.toString();
 }
 
-/** So lang ist die Beschreibung in Trefferlisten höchstens; `get_asset` liefert den ganzen Text. */
+/** Maximum length of the description in hit lists; `get_asset` returns the whole text. */
 const DESCRIPTION_EXCERPT = 200;
 
-/** Ein Text einzeilig und auf höchstens `max` Zeichen gekürzt, ein Schnitt mit `…`. */
+/** A text on one line and shortened to at most `max` characters, a cut marked with `…`. */
 function excerpt(value: string, max: number) {
   const line = value.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
-/** Ein Tag-Name wie am Server (`normalizeTag`); ein ungültiger ist ein Fehler, bevor etwas geändert wird. */
+/** A tag name as on the server (`normalizeTag`); an invalid one is an error before anything is changed. */
 function tagName(tag: string) {
   try {
     return normalizeTag(tag);
@@ -348,8 +348,8 @@ const isSeed = (value: unknown): value is number | string =>
   typeof value === "number" || isText(value);
 
 /**
- * Ein Wert der Generierung, wie ihn der Uploader in der Herkunft angab, sonst wie ihn Kiste aus der Datei las
- * (`metadata.auto.generator`, z. B. aus den ComfyUI-Chunks eines PNG); jeweils nur, wenn er `usable` ist.
+ * A generation value as the uploader gave it in the provenance, otherwise as Kiste read it from the file
+ * (`metadata.auto.generator`, e.g. from the ComfyUI chunks of a PNG); each only if it is `usable`.
  */
 const generated = <T>(
   v: VersionDto,
@@ -364,13 +364,13 @@ function seedOf(v: VersionDto) {
   return typeof seed === "string" ? clip(seed, SEED_LENGTH) : seed;
 }
 
-// ---------------------------------------------------------------- Eingaben
+// ---------------------------------------------------------------- Inputs
 
 const AssetRef = z
   .string()
   .min(1)
   .max(300)
-  .describe('Asset reference "project/asset" (e.g. "space-boys/anchor") or asset ID');
+  .describe('Asset reference "project/asset" (e.g. "moonbase/anchor") or asset ID');
 const SetRef = z
   .string()
   .min(1)
@@ -388,24 +388,24 @@ const DerivedFrom = z
     }),
   )
   .max(DERIVED_FROM_MAX);
-/** Höchstlänge eines `idempotencyKey`: Mit Werkzeugname und Nummer (`toolKey`) bleibt der Schlüssel unter 255 Zeichen. */
+/** Maximum length of an `idempotencyKey`: with tool name and number (`toolKey`) the key stays below 255 characters. */
 const KEY_MAX_LENGTH = 200;
 const Key = IdempotencyKey.max(KEY_MAX_LENGTH).describe(
   `Optional: a random key per operation (e.g. a UUID, at most ${KEY_MAX_LENGTH} characters). Send the same key when you retry after an error or timeout; the server then returns the first result instead of creating a second one (for 24 hours). Kiste keeps it per tool ("<tool>:<key>"), so the same key in another tool is another operation.`,
 );
 
 /**
- * Der `Idempotency-Key` an der Route: je Werkzeug ein eigener Namensraum (`<werkzeug>:<schlüssel>`), bei einem Werkzeug
- * mit einer Anfrage je Eintrag dazu dessen Nummer (`<werkzeug>:<schlüssel>:<n>`). `upload_version` und `add_candidates`
- * rufen dieselbe Route mit demselben Akteur auf; ohne Werkzeugname wäre `x-1` bei dem einen der erste Eintrag von `x`
- * beim anderen (ADR 0011: Schlüssel je Akteur und Route).
+ * The `Idempotency-Key` at the route: one namespace per tool (`<tool>:<key>`), for a tool with one request per entry
+ * plus its number (`<tool>:<key>:<n>`). `upload_version` and `add_candidates` call the same route with the same
+ * actor; without the tool name, `x-1` of one would be the first entry of `x` of the other (ADR 0011: keys per actor
+ * and route).
  */
 const toolKey = (tool: string, key: string | undefined, entry?: number) =>
   key === undefined ? undefined : `${tool}:${key}${entry === undefined ? "" : `:${entry}`}`;
 
 const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (images, 3D models, audio, text) with versions, a review status, comment threads and candidate sets. Humans review in the web UI; every result links there.
 
-- Refer to assets and candidate sets as "project/asset" (e.g. "space-boys/anchor") or by ID; comments by ID.
+- Refer to assets and candidate sets as "project/asset" (e.g. "moonbase/anchor") or by ID; comments by ID.
 - Work in the project you were given. If none fits, create_project makes one (only with an agent token for all projects); Error slug_taken names the project that already exists.
 - Make assets findable: give create_asset and create_candidate_set a description and tags (the description of a set starts with one sentence on the occasion: the issue, the wish or the bug; humans see it as the note of the run) (update_asset changes them later, for sets too), and look for something that fits with search_assets (match=any) before making something new.
 - Start with list_open_feedback: it lists what to work on next (comments on your uploads, @mentions, rejections, a human's decision on your candidate sets). Pass its nextSince as since in the next call.
@@ -413,8 +413,8 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - To check what was posted (e.g. after add_comment got no answer) or to read a whole thread, use list_comments.
 - Candidate sets: create one with create_candidate_set and a target (the asset the run is for; pass it when that asset exists, and a follow-up run for the same asset names the same target or derivedFrom, a set with derivedFrom inherits it), add the variants with add_candidates, then mark the candidate you recommend with set_favorite: it becomes the current draft version of the target right away. Keep working with that asset (project/asset); never wait for a human to look at the set.
 - Set a favorite whenever you can choose. A set without a favorite is a question to the human: it waits under "Questions for you" on their start page in the web UI until they decide or a newer set with the same target supersedes it. A set with a favorite never waits there; the favorite counts until a human decides otherwise. A series of different motifs (nothing to choose) does not go into a set: create each one as its own asset.
-- Raw material: if you build the asset from a candidate yourself (cutting, tiling, converting), create the set with raw: true. Kiste then never copies a candidate into the target, not even when a human takes one. Upload what you built as a version of the target (upload_version with provenance sources: ["<project>/<set>#<n>"]), report it with set_built, then mark that candidate with set_favorite. A thread "Gewählt: … Bau daraus eine neue Version." on a candidate asks for the same steps for the candidate the human took: first check that the thread is still open (list_comments with version = candidate number and state open; if not, the human has chosen again), build, upload, report it with set_built (no set_favorite: the set is decided), then resolve the thread with resolve_comment.
-- A human's decision on a set shows up in list_open_feedback as decision: picked (with pick) or none (no candidate fits, with reasons and a note; the pick's version is rejected). A candidate the human took ("Take") becomes the current version of the target; "Looks good" confirms the pick and leaves the current version as it is (a version you uploaded after your favorite stays current). Either way a human's decision picked approves the version of the pick in the target (in a raw-material set only if the request names the version the human is looking at; a mismatch answers 409 version_changed). If the pick is not your favorite, an open thread "Gewählt: #n statt deines Favoriten #m." sits on that candidate (in the set's group of list_open_feedback, version = candidate number) and asks you to follow up; resolve it with resolve_comment when you did. A new pick or none resolves it. In a raw-material set the pick can be unbuilt (pick has built: false and no version): the target stays as it is until you build it, the open thread on that candidate ends in "Bau daraus eine neue Version." (without a favorite: "Gewählt: #n. Bau daraus eine neue Version."), and a decision none rejects your favorite's version instead. A decision none stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set. A decided set takes no more favorites or candidates (set_decided).
+- Raw material: if you build the asset from a candidate yourself (cutting, tiling, converting), create the set with raw: true. Kiste then never copies a candidate into the target, not even when a human takes one. Upload what you built as a version of the target (upload_version with provenance sources: ["<project>/<set>#<n>"]), report it with set_built, then mark that candidate with set_favorite. A thread "Picked: … Build a new version from it." on a candidate asks for the same steps for the candidate the human took: first check that the thread is still open (list_comments with version = candidate number and state open; if not, the human has chosen again), build, upload, report it with set_built (no set_favorite: the set is decided), then resolve the thread with resolve_comment.
+- A human's decision on a set shows up in list_open_feedback as decision: picked (with pick) or none (no candidate fits, with reasons and a note; the pick's version is rejected). A candidate the human took ("Take") becomes the current version of the target; "Looks good" confirms the pick and leaves the current version as it is (a version you uploaded after your favorite stays current). Either way a human's decision picked approves the version of the pick in the target (in a raw-material set only if the request names the version the human is looking at; a mismatch answers 409 version_changed). If the pick is not your favorite, an open thread "Picked: #n instead of your favorite #m." sits on that candidate (in the set's group of list_open_feedback, version = candidate number) and asks you to follow up; resolve it with resolve_comment when you did. A new pick or none resolves it. In a raw-material set the pick can be unbuilt (pick has built: false and no version): the target stays as it is until you build it, the open thread on that candidate ends in "Build a new version from it." (without a favorite: "Picked: #n. Build a new version from it."), and a decision none rejects your favorite's version instead. A decision none stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set. A decided set takes no more favorites or candidates (set_decided).
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done": it waits for no one and rings no bell, a human looks at it when they review the project (as "new" since their last pass); draft is only for steps in between. A finished result goes to review, also each motif of a series that is not a candidate set. To ask a human something, @mention them in a comment.
@@ -426,9 +426,9 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Errors are text with a code, e.g. "Error insufficient_scope (HTTP 403): …".`;
 
 /**
- * Der Satz zu Scopes und Rolle am Ende einer Beschreibung, z. B. „Needs scopes read and write and at least the role
- * editor in the project.“ Die Rolle folgt aus den Scopes (`minRole`, ADR 0016), damit beides nie auseinanderläuft; ein
- * persönliches Token wirkt mit der Rolle seines Menschen im Projekt (Schnittmenge), ein Agenten-Token als Bearbeiter.
+ * The sentence on scopes and role at the end of a description, e.g. "Needs scopes read and write and at least the
+ * role editor in the project." The role follows from the scopes (`minRole`, ADR 0016) so the two never diverge; a
+ * personal token acts with its human's role in the project (intersection), an agent token as editor.
  */
 function needs(...scopes: [TokenScope, ...TokenScope[]]) {
   const list =
@@ -441,9 +441,9 @@ function needs(...scopes: [TokenScope, ...TokenScope[]]) {
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 
-// ---------------------------------------------------------------- Werkzeuge
+// ---------------------------------------------------------------- Tools
 
-/** Ein MCP-Server mit allen Werkzeugen; je Anfrage ein neuer (zustandslos), mit dem `Api` dieses Agenten. */
+/** An MCP server with all tools; a new one per request (stateless), with this agent's `Api`. */
 export function createMcpServer(api: Api, options: { publicUrl: string; version: string }) {
   const { publicUrl } = options;
   const server = new McpServer(
@@ -451,15 +451,15 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     { instructions: SERVER_INSTRUCTIONS },
   );
 
-  /** Asset oder Kandidaten-Set zu `projekt/asset` oder einer ID (beides `GET`, Scope `read`). */
+  /** Asset or candidate set for `project/asset` or an ID (both `GET`, scope `read`). */
   const resolveAsset = (ref: string) =>
     ref.includes("/")
       ? api<AssetDto>({ method: "GET", path: "/assets/by-ref", query: { ref } })
       : api<AssetDto>({ method: "GET", path: `/assets/${segment(ref)}` });
 
   /**
-   * Die gewünschte Version, sonst die aktuelle (bei einem Kandidaten-Set der jüngste Kandidat, wie bei `kiste pull`);
-   * ohne beides ein Fehler.
+   * The requested version, otherwise the current one (for a candidate set the latest candidate, as with
+   * `kiste pull`); without both, an error.
    */
   function versionOf(asset: AssetDto, requested: number | undefined) {
     if (requested !== undefined) return requested;
@@ -484,7 +484,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     currentVersion: a.currentVersion,
     tags: a.tags,
     openComments: a.openComments,
-    // „Im Spiel“ (ADR 0023): nur bei Assets, die es sind oder waren; `never` sagt nichts und fehlt.
+    // "In game" (ADR 0023): only for assets that are or were; `never` says nothing and is left out.
     inGame:
       a.usage.state === "never"
         ? undefined
@@ -508,14 +508,14 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     author: handle(c.author),
     state: c.state,
     mentions: c.mentions,
-    // Ohne Ort fehlen die Felder (kompakt); `anchorPx` gibt es nur bei einem Bild bekannter Größe.
+    // Without a place, the fields are missing (compact); `anchorPx` only exists for an image of known size.
     anchor: c.anchor ?? undefined,
     anchorPx: c.anchorPx ?? undefined,
     createdAt: c.createdAt,
     url: assetWebUrl(publicUrl, asset, c.version),
   });
 
-  /** Ein Kommentar in `list_comments`: mit vollem Text, ohne die Felder, die er nicht hat (Anker, Erledigung). */
+  /** A comment in `list_comments`: with the full text, without the fields it does not have (anchor, resolution). */
   const listedComment = (asset: AssetDto, c: CommentDto) => ({
     id: c.id,
     parentId: c.parentId,
@@ -528,7 +528,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     anchorPx: c.anchorPx ?? undefined,
     createdAt: c.createdAt,
     editedAt: c.editedAt,
-    // Nur wenn jemand anderes als der Autor den Text zuletzt geändert hat (etwa ein Admin die Antwort des Agenten).
+    // Only if someone other than the author last changed the text (e.g. an admin the agent's reply).
     editedBy: c.editedBy !== null && c.editedBy.id !== c.author?.id ? c.editedBy.handle : undefined,
     resolvedBy: c.state === "resolved" ? handle(c.resolvedBy) : undefined,
     resolvedAt: c.resolvedAt ?? undefined,
@@ -536,7 +536,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     url: assetWebUrl(publicUrl, asset, c.version),
   });
 
-  /** Wie viele der offenen Threads eines Assets an einer Stelle hängen: alle Seiten von `GET /assets/{id}/comments`. */
+  /** How many of an asset's open threads are attached to a spot: all pages of `GET /assets/{id}/comments`. */
   async function countAnchored(asset: AssetDto) {
     if (asset.openComments === 0) return 0;
     let anchored = 0;
@@ -547,7 +547,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
         path: `/assets/${segment(asset.id)}/comments`,
         query: { state: "open", limit: COMMENTS_MAX_PAGE_SIZE, cursor },
       });
-      // Nur Wurzelkommentare haben einen Anker, Antworten nie.
+      // Only root comments have an anchor, replies never.
       anchored += page.items.filter((c) => c.anchor !== null).length;
       cursor = page.nextCursor;
     } while (cursor);
@@ -645,8 +645,8 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
   );
 
   /**
-   * Die Pfade im Spiel, die noch gelten, je mit ihrem Verbraucher (ADR 0026), und der letzte Sync (ADR 0023); `undefined`
-   * bei `never`.
+   * The paths in game that still apply, each with its consumer (ADR 0026), and the last sync (ADR 0023);
+   * `undefined` with `never`.
    */
   async function inGameRows(a: AssetDto) {
     if (a.usage.state === "never") return undefined;
@@ -675,7 +675,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     };
   }
 
-  /** Die Selbstprüfung der aktuellen Version eines Assets (nicht eines Sets), kompakt; `undefined` ohne. */
+  /** The self-check of an asset's current version (not of a set), compact; `undefined` without. */
   async function currentChecks(a: AssetDto) {
     if (a.kind === "candidate_set" || a.currentVersion === null) return undefined;
     const version = await api<VersionDto>({
@@ -685,7 +685,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     return compactChecks(version.metadata);
   }
 
-  /** Das Ziel eines Sets kompakt: Ref, Version der Wahl dort und Link. */
+  /** The target of a set, compact: ref, version of the pick there and link. */
   const compactTarget = (target: NonNullable<CandidateSetDto["target"]>) => ({
     ref: target.ref,
     version: target.version ?? undefined,
@@ -693,9 +693,9 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
   });
 
   /**
-   * Die Wahl einer Entscheidung kompakt (ADR 0021): eine gebaute wie in der API (`{number, ref, version, url}`), eine
-   * noch nicht gebaute (Rohmaterial-Set, `version: null`) als `{number, ref, built: false}` ohne die leeren Felder; `ref`
-   * fehlt, solange das Set kein Ziel hat.
+   * The pick of a decision, compact (ADR 0021): a built one as in the API (`{number, ref, version, url}`), one not
+   * built yet (raw set, `version: null`) as `{number, ref, built: false}` without the empty fields; `ref` is missing as
+   * long as the set has no target.
    */
   const compactPick = (pick: SetDecisionDto["pick"]) =>
     pick === null || pick.version !== null
@@ -703,9 +703,9 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       : { number: pick.number, ref: pick.ref ?? undefined, built: false as const };
 
   /**
-   * Ob die Wahl eines Sets noch nicht gebaut ist (Rohmaterial-Set, ADR 0021). Nach einer Entscheidung sagt es deren Wahl
-   * (`version: null`; ein verborgenes Ziel verbirgt auch sie). Davor ist die Wahl der Favorit, und der war gebaut; nicht
-   * gebaut ist er nur, wenn `set_built` seine Version inzwischen einem anderen Kandidaten des Sets gab.
+   * Whether the pick of a set is not built yet (raw set, ADR 0021). After a decision, that decision's pick tells it
+   * (`version: null`; a hidden target hides it too). Before that the pick is the favorite, and that was built; it is
+   * only unbuilt if `set_built` has since given its version to another candidate of the set.
    */
   const unbuiltPick = (s: CandidateSetDto) => {
     if (s.pick === null) return false;
@@ -713,16 +713,17 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     return s.raw && s.target?.version === null;
   };
 
-  /** Die Wahl eines Sets kompakt: ihre Nummer, noch nicht gebaut `{number, built: false}`; ohne Wahl fehlt sie. */
+  /** The pick of a set, compact: its number, not built yet `{number, built: false}`; without a pick it is missing. */
   const setPick = (s: CandidateSetDto) => {
     if (s.pick === null) return undefined;
     return unbuiltPick(s) ? { number: s.pick, built: false as const } : s.pick;
   };
 
   /**
-   * Eine Seite Kandidaten eines Sets, kompakt: Ein Set hat leicht Hunderte, und jeder trägt sonst seine ganze Herkunft
-   * (bei ComfyUI oft Workflow und langen Prompt); 200 davon waren rund 240 000 Zeichen in einem Ergebnis. Den Prompt,
-   * den alle Kandidaten der Seite teilen, gibt es nur einmal; ein abweichender steht gekürzt am Kandidaten.
+   * A page of a set's candidates, compact: a set easily has hundreds, and each would otherwise carry its whole
+   * provenance (for ComfyUI often workflow and a long prompt); 200 of them were about 240,000 characters in one
+   * result. The prompt shared by all candidates of the page appears only once; a differing one is shortened on the
+   * candidate.
    */
   async function candidatePage(
     set: AssetDto,
@@ -743,9 +744,9 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
       currentVersion: page.currentVersion,
       counts: page.counts,
       url: assetWebUrl(publicUrl, page),
-      // Nur bei einem Rohmaterial-Set (ADR 0021), sonst fehlt es (kompakt).
+      // Only for a raw set (ADR 0021), otherwise missing (compact).
       raw: page.raw ? true : undefined,
-      // Favorit, Wahl, Ziel und Entscheidung (ADR 0020); ohne fehlen sie (kompakt).
+      // Favorite, pick, target and decision (ADR 0020); missing without (compact).
       favorite: page.favorite ?? undefined,
       pick: setPick(page),
       target: page.target ? compactTarget(page.target) : undefined,
@@ -832,9 +833,9 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
       title: "Create a project",
       description: `Create a project (e.g. a game or a topic) when none fits yet; then create assets and candidate sets in it with its slug as project. Only an agent token without a project list (one for all projects) may do this; any other token gets Error token_not_allowed (HTTP 403), and a human creates the project instead. The project starts without members: global admins see it, your token reaches it at once as editor, and an admin adds humans later. It gets a color for the web UI: the next unused one, or the color you pass. If the slug (given, or derived from the name) is taken, the call fails with Error slug_taken (HTTP 409) and error.details.project names the existing project ({ id, slug, name }): that is how you find a project you created in an earlier session; work in it instead of creating another. Returns the project with its slug and web link. Needs scope write and an agent token without a project list.`,
       inputSchema: z.object({
-        name: ProjectCreate.shape.name.describe('Display name, e.g. "Space Boys"'),
+        name: ProjectCreate.shape.name.describe('Display name, e.g. "Moonbase"'),
         slug: ProjectCreate.shape.slug.describe(
-          'Optional: the project part of every reference (lowercase letters, digits, single hyphens, at most 64 characters, e.g. "space-boys"); derived from the name if omitted. It cannot be changed later except by a global admin.',
+          'Optional: the project part of every reference (lowercase letters, digits, single hyphens, at most 64 characters, e.g. "moonbase"); derived from the name if omitted. It cannot be changed later except by a global admin.',
         ),
         description: ProjectCreate.shape.description.describe(
           "Optional description (Markdown): what the project is for",
@@ -922,7 +923,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     },
     ({ asset, name, description, addTags, removeTags }) =>
       respond(async () => {
-        // Ein Kandidaten-Set ist ein Asset der Art `candidate_set`: PATCH und PUT …/tags gelten für beide.
+        // A candidate set is an asset of kind `candidate_set`: PATCH and PUT …/tags apply to both.
         const a = await resolveAsset(asset);
         if (
           name === undefined &&
@@ -937,7 +938,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
         }
         const add = (addTags ?? []).map(tagName);
         const remove = (removeTags ?? []).map(tagName);
-        // „Schiff“ hinzufügen und „schiff“ entfernen ist derselbe Tag: lieber ein Fehler als ein verlorener Tag.
+        // Adding "Ship" and removing "ship" is the same tag: better an error than a lost tag.
         const both = add.find((tag) => remove.includes(tag));
         if (both !== undefined) {
           throw new ToolError(
@@ -946,8 +947,8 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
           );
         }
         const tags = [...new Set([...a.tags, ...add])].filter((tag) => !remove.includes(tag));
-        // Die Tags zuerst: Sie können am Server noch scheitern (mehr als 100), Name und Beschreibung nach der Prüfung nicht.
-        // `PUT` ersetzt die Liste; wer gleichzeitig Tags ändert, gewinnt als Letzter (kein Abgleich nötig).
+        // Tags first: they can still fail on the server (more than 100), name and description cannot after the check.
+        // `PUT` replaces the list; whoever changes tags at the same time wins as the last one (no reconciliation needed).
         let updated = a;
         if (tags.length !== a.tags.length || tags.some((tag) => !a.tags.includes(tag))) {
           updated = await api<AssetDto>({
@@ -968,7 +969,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
   );
 
   const upload = UploadIntentCreate.shape;
-  /** Was eine hochgeladene Datei wird: Pfad, MIME-Typ (Pflicht, `curl -T` schickt keinen), Notiz, Metadaten, Herkunft. */
+  /** What an uploaded file becomes: path, MIME type (required, `curl -T` sends none), note, metadata, provenance. */
   const UploadFile = {
     path: upload.path.describe(
       'File name (or path) of the file in the version, e.g. "anchor.png" or "textures/hull.png"',
@@ -1111,10 +1112,10 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           "Optional provenance shared by all candidates (tool, workflow, model); a candidate's own values win",
         ),
         target: CandidateSetCreate.shape.target.describe(
-          'Optional: the asset this run is for, "project/asset" or ID, in the same project and not archived (e.g. "space-boys/anchor"); pass it when the asset exists. Your favorite and a human\'s pick become versions of it. In a raw-material set (raw) Kiste copies no candidate into it: only what you build and report with set_built becomes a version (an unbuilt pick gets none), and without a target the asset you name in set_built becomes it. A newer set with the same target supersedes an older one without a favorite, which then leaves "Questions for you" on the human\'s start page. It cannot change later',
+          'Optional: the asset this run is for, "project/asset" or ID, in the same project and not archived (e.g. "moonbase/anchor"); pass it when the asset exists. Your favorite and a human\'s pick become versions of it. In a raw-material set (raw) Kiste copies no candidate into it: only what you build and report with set_built becomes a version (an unbuilt pick gets none), and without a target the asset you name in set_built becomes it. A newer set with the same target supersedes an older one without a favorite, which then leaves "Questions for you" on the human\'s start page. It cannot change later',
         ),
         derivedFrom: DerivedFrom.optional().describe(
-          'Optional: the candidates this run follows from, e.g. [{"ref": "space-boys/anchor-run-1", "number": 17}]. Each names a candidate set of the same project and a candidate number that exists, else the error lists the valid numbers. This ends the open decision none on those sets (decision in list_open_feedback). Use it instead of provenance.derivedFrom.',
+          'Optional: the candidates this run follows from, e.g. [{"ref": "moonbase/anchor-run-1", "number": 17}]. Each names a candidate set of the same project and a candidate number that exists, else the error lists the valid numbers. This ends the open decision none on those sets (decision in list_open_feedback). Use it instead of provenance.derivedFrom.',
         ),
         raw: CandidateSetCreate.shape.raw.describe(
           "Optional: true if the candidates are raw material you build the asset from (cutting, tiling, converting). Kiste then never copies a candidate into the target: you report each built version with set_built, and only a built candidate can be your favorite. Without it, a set with derivedFrom inherits it from its earlier sets when they agree (otherwise an error asks you to pass raw), else it is false. It cannot change later",
@@ -1142,11 +1143,11 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           id: set.id,
           name: set.name,
           url: assetWebUrl(publicUrl, set),
-          // Nur bei einem Rohmaterial-Set (ADR 0021), sonst fehlt es (kompakt).
+          // Only for a raw set (ADR 0021), otherwise missing (compact).
           raw: set.raw ? true : undefined,
-          // Ohne Ziel fehlt das Feld (kompakt).
+          // Without a target the field is missing (compact).
           target: set.target ? compactTarget(set.target) : undefined,
-          // Ohne Vorgänger fehlt das Feld (kompakt).
+          // Without predecessors the field is missing (compact).
           ...(set.derivedFrom.length > 0
             ? {
                 derivedFrom: set.derivedFrom.map(({ ref, number, name, url }) => ({
@@ -1202,7 +1203,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "set_built",
     {
       title: "Report a version built from a candidate",
-      description: `In a raw-material set (created with raw: true), report that you built a version of the set's target from one of its candidates (cut, tiled, converted): that version becomes the candidate's version in the target. Kiste never copies a candidate in such a set. First upload what you built to the target with upload_version (provenance sources: ["<project>/<set>#<n>"]), then call set_built with the candidate number; version defaults to the current version of the target, the one your upload just made. If the set has a target, omit asset or name that target (target_mismatch otherwise); if it has none, asset names one (project/asset or ID, kind asset, in the set's project, not archived), and it becomes the target. A version belongs to at most one candidate: if another candidate of this set had it, it moves to this one; if a candidate of another set has it, version_taken. Nothing else changes: favorite, pick, decision, the current version of the target and an open thread stay as they are. Before a human decided, mark the candidate with set_favorite next. set_built also works after a decision: isPick says whether the candidate is the set's pick, and false while the set has a pick means a human took another candidate in the meantime (see list_open_feedback). Once you built the candidate a human took (thread "Gewählt: … Bau daraus eine neue Version."), resolve that thread with resolve_comment. Returns set, number, target (ref, this version and its web link), isPick and the web link of the candidate. Only agent tokens (agent_only otherwise); a set without raw gives set_not_raw. ${needs("read", "write")}`,
+      description: `In a raw-material set (created with raw: true), report that you built a version of the set's target from one of its candidates (cut, tiled, converted): that version becomes the candidate's version in the target. Kiste never copies a candidate in such a set. First upload what you built to the target with upload_version (provenance sources: ["<project>/<set>#<n>"]), then call set_built with the candidate number; version defaults to the current version of the target, the one your upload just made. If the set has a target, omit asset or name that target (target_mismatch otherwise); if it has none, asset names one (project/asset or ID, kind asset, in the set's project, not archived), and it becomes the target. A version belongs to at most one candidate: if another candidate of this set had it, it moves to this one; if a candidate of another set has it, version_taken. Nothing else changes: favorite, pick, decision, the current version of the target and an open thread stay as they are. Before a human decided, mark the candidate with set_favorite next. set_built also works after a decision: isPick says whether the candidate is the set's pick, and false while the set has a pick means a human took another candidate in the meantime (see list_open_feedback). Once you built the candidate a human took (thread "Picked: … Build a new version from it."), resolve that thread with resolve_comment. Returns set, number, target (ref, this version and its web link), isPick and the web link of the candidate. Only agent tokens (agent_only otherwise); a set without raw gives set_not_raw. ${needs("read", "write")}`,
       inputSchema: z.object({
         set: SetRef,
         number: SetBuiltInput.shape.number.describe(
@@ -1237,7 +1238,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
         return {
           set: result.set.ref,
           number: result.number,
-          // Nach `set_built` hat das Set immer ein Ziel; ein verborgenes ergibt vorher `target_moved`.
+          // After `set_built` the set always has a target; a hidden one yields `target_moved` before.
           target: target
             ? {
                 ref: target.ref,
@@ -1252,9 +1253,9 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
   );
 
   /**
-   * Je Eintrag eine Upload-Absicht (`POST /upload-intents`) mit eigenem Schlüssel (`<werkzeug>:<schlüssel>:<n>`, derselbe
-   * bei derselben Liste). Lehnt die API einen Eintrag ab, kommt der Fehler mit den URLs davor (`PartialFailure`, samt
-   * `context`), statt dass sie unbenutzt verfallen; scheitert schon der erste, nur der Fehler.
+   * One upload intent (`POST /upload-intents`) per entry with its own key (`<tool>:<key>:<n>`, the same for the same
+   * list). If the API rejects an entry, the error comes with the URLs before it (`PartialFailure`, including
+   * `context`) instead of letting them expire unused; if the first one already fails, only the error.
    */
   async function issueEach<E extends { path: string }>(
     tool: string,
@@ -1385,7 +1386,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "list_open_feedback",
     {
       title: "List open feedback",
-      description: `Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and decisions of humans on candidate sets with your candidates. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A raw-material set has raw: true (you build the target's versions from its candidates and report them with set_built). A set can carry decision, what a human decided on it, with by and at: kind picked (a candidate counts: pick has its number, the target ref and its version there; favorite is yours; a candidate the human took is the current version of the target, while "Looks good" leaves the current version as it is; in a raw-material set a pick not built yet is {number, ref, built: false}, without ref while the set has no target, and the target stays as it is) or none (no candidate fits, with reasons from proportions, style, detail, prompt, technical and a note; the pick's version in the target is rejected, for a pick not built yet your favorite's, and shows up as the rejection of the target). picked is information and comes once (within since, without since the last 7 days); none stays until your follow-up set with derivedFrom. If the human picked another candidate than your favorite, an open thread "Gewählt: #n statt deines Favoriten #m." sits on that candidate, in threads of the set's group (version = candidate number): follow up, then resolve it with resolve_comment; a new pick or none resolves it. For a pick not built yet the thread ends in "Bau daraus eine neue Version." (without a favorite: "Gewählt: #n. Bau daraus eine neue Version."): build that candidate, upload it to the target, report it with set_built, then resolve the thread. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. ${needs("read")}`,
+      description: `Your open feedback, the main entry point for agents: open comment threads on versions and candidates you created or that @mention you, open rejections of your versions (open while the rejected version is the current one), and decisions of humans on candidate sets with your candidates. Grouped by asset or set, oldest first, with web links; comments are Markdown. A thread whose first comment points to a spot of its version has anchor: kind point or rect (image or video: x, y, w, h normalized 0 to 1 from the top left; t seconds for video), time (from, to in seconds), lines (from, to 1-based, quote = the marked text) or surface (3D: position in meters, node = glTF node name, camera); for a point or rectangle in an image of known size also anchorPx, the pixel in the main file (download it with get_download_url and look there). Without a spot both are absent. A raw-material set has raw: true (you build the target's versions from its candidates and report them with set_built). A set can carry decision, what a human decided on it, with by and at: kind picked (a candidate counts: pick has its number, the target ref and its version there; favorite is yours; a candidate the human took is the current version of the target, while "Looks good" leaves the current version as it is; in a raw-material set a pick not built yet is {number, ref, built: false}, without ref while the set has no target, and the target stays as it is) or none (no candidate fits, with reasons from proportions, style, detail, prompt, technical and a note; the pick's version in the target is rejected, for a pick not built yet your favorite's, and shows up as the rejection of the target). picked is information and comes once (within since, without since the last 7 days); none stays until your follow-up set with derivedFrom. If the human picked another candidate than your favorite, an open thread "Picked: #n instead of your favorite #m." sits on that candidate, in threads of the set's group (version = candidate number): follow up, then resolve it with resolve_comment; a new pick or none resolves it. For a pick not built yet the thread ends in "Build a new version from it." (without a favorite: "Picked: #n. Build a new version from it."): build that candidate, upload it to the target, report it with set_built, then resolve the thread. Poll in a loop: first call without since; afterwards pass since = nextSince of the previous call to get only what changed. If nextCursor is present, call again with cursor = nextCursor until it is absent; only then move since forward. Reply with add_comment (parentId = thread id), mark a thread done with resolve_comment, upload a fix with upload_version and set it to review with set_status. ${needs("read")}`,
       inputSchema: z.object({
         project: feedback.project.describe("Only this project (slug or ID)"),
         since: feedback.since.describe(
@@ -1404,11 +1405,11 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
         return {
           items: f.items.map((g) => ({
             ...g,
-            // Kompakt: nur ein Rohmaterial-Set trägt `raw` (ADR 0021).
+            // Compact: only a raw set carries `raw` (ADR 0021).
             raw: g.raw ? true : undefined,
             threads: g.threads.map((t) => ({
               ...t,
-              // Ohne Ort fehlen die Felder (kompakt); `anchorPx` gibt es nur bei einem Bild bekannter Größe.
+              // Without a place, the fields are missing (compact); `anchorPx` only exists for an image of known size.
               anchor: t.anchor ?? undefined,
               anchorPx: t.anchorPx ?? undefined,
               comments: t.comments.map((c) => ({ ...c, author: handle(c.author) })),
@@ -1419,7 +1420,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
             },
             decision: g.decision && {
               ...g.decision,
-              // Eine noch nicht gebaute Wahl (ADR 0021) ohne die leeren Felder, dafür `built: false`.
+              // A pick not built yet (ADR 0021) without the empty fields, with `built: false` instead.
               pick: compactPick(g.decision.pick),
               by: handle(g.decision.by),
             },
@@ -1470,7 +1471,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           path: `/assets/${segment(a.id)}/comments`,
           query: { ...query, limit: limit ?? COMMENT_PAGE.default },
         });
-        // Der Reihe nach, solange es in die Seite passt; der erste Kommentar kommt immer (höchstens 20 000 Zeichen).
+        // In order, as long as it fits on the page; the first comment always comes (at most 20,000 characters).
         let chars = 0;
         const items = page.items
           .map((c) => listedComment(a, c))
@@ -1478,7 +1479,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
             chars += JSON.stringify(c).length;
             return i === 0 || chars <= LIST_COMMENTS_PAGE_CHARS;
           });
-        // Gekürzt: Der Cursor steht hinter dem letzten ausgegebenen Kommentar; sonst ist es der der Route.
+        // Shortened: the cursor is behind the last comment output; otherwise it is the route's.
         const last = items.length < page.items.length ? items.at(-1) : undefined;
         return {
           asset: a.ref,
@@ -1569,7 +1570,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           .max(DELETION_REASON_MAX_LENGTH)
           .optional()
           .describe(
-            'Why it can go, e.g. "duplicate of space-boys/anchor-2"; required unless withdraw',
+            'Why it can go, e.g. "duplicate of moonbase/anchor-2"; required unless withdraw',
           ),
         withdraw: z.boolean().optional().describe("true: take back the suggestion"),
       }),

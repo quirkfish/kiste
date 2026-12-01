@@ -6,19 +6,18 @@ import { PinDot } from "@/components/pins/pin-marker";
 import type { PointAnchor } from "@/lib/pins";
 import { viewableImage } from "@/lib/version-info";
 
-/** Kantenlänge des Ausschnitts in Pixeln (`size-14`). */
+/** Edge length of the snippet in pixels (`size-14`). */
 const SIZE = 56;
-/** So breit steht das Bild im Ausschnitt: Er zeigt gut ein Viertel seiner Breite um die Stelle. */
+/** How wide the image is inside the snippet: it shows a good quarter of its width around the spot. */
 const IMAGE_WIDTH = 200;
 
-/** Die Thumbnails, aus denen der Ausschnitt entsteht, das schärfere zuerst. */
+/** The thumbnails the snippet is made from, sharper first. */
 const THUMBS = ["thumb-1024", "thumb-256"];
 
 /**
- * Ausschnitt der Stelle eines Punktes im Bild seiner Version (F-53): 56 px, das Bild per CSS so verschoben, dass der
- * Punkt in der Mitte liegt, darauf der Marker. Er kommt aus dem Thumbnail, sonst aus der Hauptdatei (ein SVG hat keins);
- * die Renditions werden abgewartet, damit kein großes Original vor dem Thumbnail geladen wird. Nur ein Bild für die
- * Augen: Namen und Ort stehen in der Kopfzeile des Threads.
+ * Snippet of a point's spot in its version's image (F-53): 56 px, the image shifted via CSS so the point is centred,
+ * with the marker on top. It comes from the thumbnail, otherwise from the main file (an SVG has none); renditions are
+ * awaited so no large original loads before the thumbnail. Visual only: name and location are in the thread's header.
  */
 export function PinSnippet({
   asset,
@@ -45,7 +44,7 @@ export function PinSnippet({
     : thumb
       ? blobUrl(thumb.sha256)
       : fileUrl(asset.id, version.number, file.path);
-  // Prozent beziehen sich im `translate` auf das Bild selbst: So braucht der Ausschnitt dessen Seitenverhältnis nicht.
+  // Percentages in `translate` refer to the image itself: that way the snippet does not need its aspect ratio.
   const percent = (value: number) => Math.round(value * 1e4) / 100;
   const middle = SIZE / 2;
 

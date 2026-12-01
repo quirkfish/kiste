@@ -3,21 +3,21 @@ import { inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { dropFiles } from "./helpers.ts";
 
-// Die Drop-Zone ohne Recht zum Hochladen (#190): Für Betrachter bleibt sie eingehängt, denn nur sie hält den Browser davon
-// ab, eine fallengelassene Datei selbst zu öffnen und die App damit wegzuwerfen. Sie lädt aber nichts hoch, sondern sagt,
-// warum. Ein echter Drop aus dem Dateimanager lässt sich nicht nachstellen; darum prüft der Test, dass der synthetische
-// Drop abgebrochen war (`defaultPrevented`).
+// The drop zone without the right to upload: for viewers it stays mounted, because only it keeps the browser from
+// opening a dropped file itself and thereby throwing the app away. But it uploads nothing and says why instead. A real
+// drop from the file manager cannot be reproduced; so the test checks that the synthetic drop was cancelled
+// (`defaultPrevented`).
 
 test("a viewer drops a file on the project page: the notice shows, the drop is cancelled and nothing is uploaded", async ({
   page,
   baseURL,
 }) => {
   await setupAdmin(page);
-  await seed(baseURL).createProject("Space Boys");
+  await seed(baseURL).createProject("Space Crew");
   const viewer = ROLE_USERS.viewer;
   await inviteMember(baseURL, {
     ...viewer,
-    memberships: [{ project: "space-boys", role: "viewer" }],
+    memberships: [{ project: "space-crew", role: "viewer" }],
   });
   await page.context().clearCookies();
 
@@ -27,8 +27,8 @@ test("a viewer drops a file on the project page: the notice shows, the drop is c
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
-  await page.goto("/p/space-boys");
-  await expect(page.getByRole("heading", { name: "Space Boys", level: 1 })).toBeVisible();
+  await page.goto("/p/space-crew");
+  await expect(page.getByRole("heading", { name: "Space Crew", level: 1 })).toBeVisible();
   await expect(page.getByText("In this project you can only view.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload files" })).toHaveCount(0);
 
@@ -49,7 +49,7 @@ test("a viewer drops a file on the project page: the notice shows, the drop is c
     "Uploading needs at least the Editor role in this project.",
   );
   expect(page.url()).toBe(url);
-  // Ein Upload begänne sofort nach dem Drop; etwas Zeit, in der er (falsch) ankäme.
+  // An upload would start right after the drop; some time in which it would (wrongly) arrive.
   await page.waitForTimeout(500);
   await expect(page.getByRole("region", { name: "Uploads" })).toHaveCount(0);
   expect(writes).toEqual([]);

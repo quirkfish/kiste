@@ -7,14 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
-/** Ref-Funktion: Das Feld bekommt den Fokus, sobald es erscheint. */
+/** Ref callback: the field gets focus as soon as it appears. */
 const focusOnMount = (element: HTMLElement | null) => element?.focus();
 
 /**
- * Text, der direkt an Ort und Stelle bearbeitet wird: `children` zeigt ihn mit einer Schaltfläche zum
- * Bearbeiten, ein Klick darauf öffnet das Eingabefeld. Speichern per Enter (einzeilig) oder Schaltfläche,
- * Esc und Abbrechen verwerfen. Schlägt `onSave` fehl, bleibt das Feld mit der Meldung offen. Ohne `editable` (die Rolle
- * erlaubt kein Ändern) steht nur `children` da, ohne Schaltfläche.
+ * Text edited in place: `children` shows it with an edit button, clicking it opens the input. Save with Enter
+ * (single-line) or the button; Esc and Cancel discard. If `onSave` fails, the field stays open with the message.
+ * Without `editable` (the role does not allow changes) only `children` is shown, without a button.
  */
 export function EditableText({
   value,
@@ -28,9 +27,9 @@ export function EditableText({
   children,
 }: {
   value: string;
-  /** Beschriftung des Eingabefelds. */
+  /** Label of the input. */
   label: string;
-  /** Beschriftung der Schaltfläche zum Bearbeiten. */
+  /** Label of the edit button. */
   editLabel: string;
   multiline?: boolean;
   maxLength: number;
@@ -49,7 +48,7 @@ export function EditableText({
     onSuccess: () => setEditing(false),
   });
 
-  // Nach dem Schließen geht der Fokus zurück zur Schaltfläche, damit Tastatur und Screenreader nicht verloren gehen.
+  // After closing, focus returns to the button so keyboard and screen reader users are not lost.
   useEffect(() => {
     if (wasEditing.current && !editing) editButton.current?.focus();
     wasEditing.current = editing;
@@ -87,7 +86,7 @@ export function EditableText({
       className="grid min-w-0 gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        // Unverändert oder leer, wo ein Wert nötig ist: nichts zu speichern.
+        // Unchanged, or empty where a value is required: nothing to save.
         if (next === value || (required && !next)) setEditing(false);
         else save.mutate(next);
       }}

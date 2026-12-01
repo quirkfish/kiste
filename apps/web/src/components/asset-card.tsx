@@ -24,11 +24,11 @@ import { hitSheet } from "@/lib/sprite-sheet";
 import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 
-/** Raster der Karten in der Liste und der Suche: zwei Spalten auf dem Handy, ab `sm` so viele, wie mit mindestens 11rem Breite passen. */
+/** Grid of cards in the list and search: two columns on phones, from `sm` as many as fit at a minimum width of 11rem. */
 export const CARD_GRID =
   "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]";
 
-/** Vorschaubild; solange es keins gibt (oder es nicht lädt), steht das Symbol des Typs da. */
+/** Preview image; while there is none (or it fails to load), the type icon is shown. */
 export function Thumbnail({ sha256, type }: { sha256: string | null; type: AssetType }) {
   const [failed, setFailed] = useState(false);
   const Icon = TYPE_ICONS[type];
@@ -41,7 +41,7 @@ export function Thumbnail({ sha256, type }: { sha256: string | null; type: Asset
           loading="lazy"
           decoding="async"
           onError={() => setFailed(true)}
-          // `absolute`: In der `auto`-Zeile des Grids löst sich die Höhe `100 %` nicht auf, und das Bild ragte aus dem Kasten.
+          // `absolute`: in the grid's `auto` row a height of `100 %` does not resolve, and the image overflowed the box.
           className="absolute inset-0 size-full object-contain"
         />
       ) : (
@@ -51,15 +51,15 @@ export function Thumbnail({ sha256, type }: { sha256: string | null; type: Asset
   );
 }
 
-/** Tags des Treffers; die Fundstelle des Servers gilt für alle Tags zusammen, getrennt durch Leerzeichen. */
+/** Tags of the hit; the server's match snippet covers all tags together, separated by spaces. */
 function tagHighlights(html: string | undefined) {
   return new Map((html?.split(" ") ?? []).map((tag) => [plainText(tag), tag]));
 }
 
-/** Die Felder, in denen ein Suchwort treffen kann, in der Reihenfolge, in der die Zeile sie nennt. */
+/** The fields a search term can match, in the order the row names them. */
 const MATCH_FIELDS = ["name", "description", "tags", "prompt", "comments"] as const;
 
-/** „Treffer in Beschreibung und Tags“: die Felder, in denen Suchwörter getroffen haben (`matchedTerms`); ohne Suche nichts. */
+/** "Matches in description and tags": the fields that search terms matched (`matchedTerms`); nothing without a search. */
 export function MatchedIn({ hit }: { hit: SearchHit }) {
   const { t, i18n } = useTranslation();
   const fields = MATCH_FIELDS.filter((field) => hit.matchedTerms?.[field]?.length);
@@ -71,8 +71,8 @@ export function MatchedIn({ hit }: { hit: SearchHit }) {
 }
 
 /**
- * Beschreibung, Fundstellen im Treffer (Prompt, Kommentare) und seine Tags, wie sie Zeilen und Karten von Assets und Sets
- * teilen. Bei einer Suche zeigt die Beschreibung die Fundstelle, sonst den Anfang des Textes.
+ * Description, matches in the hit (prompt, comments) and its tags, shared by asset and set rows and cards. During a
+ * search the description shows the match, otherwise the start of the text.
  */
 export function HitDetails({ hit }: { hit: SearchHit }) {
   const { t } = useTranslation();
@@ -117,9 +117,9 @@ export function HitDetails({ hit }: { hit: SearchHit }) {
 }
 
 /**
- * Auswahl und Cursor eines Treffers in der Bibliothek: Das Kästchen wählt ihn für die Auswahlleiste, der Cursor ist der
- * hervorgehobene, auf den die Tastenkürzel wirken. Ohne `onToggle` ist die Karte eine Karte, ohne Kästchen. Einzelne Werte
- * statt eines Objekts, damit `memo` greift: Ein Wechsel des Cursors rendert nur die beiden betroffenen Karten.
+ * Selection and cursor of a hit in the library: the checkbox selects it for the selection bar, the cursor is the
+ * highlighted hit the shortcuts act on. Without `onToggle` the card is just a card, without a checkbox. Separate values
+ * instead of an object so `memo` works: moving the cursor re-renders only the two affected cards.
  */
 export type HitPick = {
   selected?: boolean;
@@ -128,7 +128,7 @@ export type HitPick = {
   onCurrent?: (id: string) => void;
 };
 
-/** Das Kästchen einer Kachel (links oben, über dem Link, der die Karte abdeckt). */
+/** The checkbox of a tile (top left, above the link that covers the card). */
 export function CardCheckbox({
   hit,
   selected,
@@ -151,8 +151,8 @@ export function CardCheckbox({
 }
 
 /**
- * Das Projekt auf einer Karte: am Rechner ein Link zur Projektseite (er liegt über dem Link, der die Karte abdeckt). Am Handy
- * (unter `lg`) ist es Text: Die Karte ist dort das Ziel, und ein zweiter Link in ihr wäre zu klein für einen Finger.
+ * The project on a card: on desktop a link to the project page (above the link that covers the card). On phones (below
+ * `lg`) it is text: the card is the target there, and a second link inside it would be too small for a finger.
  */
 export function ProjectLabel({
   hit,
@@ -161,7 +161,7 @@ export function ProjectLabel({
 }: {
   hit: SearchHit;
   name: string;
-  /** Farbe des Projekts (ADR 0029): Die Kiste steht vor dem Namen. */
+  /** Project colour (ADR 0029): the crate comes before the name. */
   color?: string | null;
 }) {
   const wide = useWide();
@@ -183,7 +183,7 @@ export function ProjectLabel({
   );
 }
 
-/** Rahmen einer Kachel: Der Cursor trägt einen Ring, die Auswahl die Signalfarbe. */
+/** Frame of a tile: the cursor gets a ring, the selection the signal colour. */
 export const cardClass = ({ selected, current }: HitPick) =>
   cn(
     "relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground",
@@ -191,7 +191,7 @@ export const cardClass = ({ selected, current }: HitPick) =>
     current && "ring-2 ring-signal ring-offset-2 ring-offset-card",
   );
 
-/** Der Ersteller auf einer Karte: unter dem Namen, mit der Marke in der Größe der Karten; ohne Ersteller (Admin-Token) nichts. */
+/** The creator on a card: below the name, with the card-sized badge; nothing without a creator (admin token). */
 export function CardCreator({ hit }: { hit: SearchHit }) {
   if (!hit.creator) return null;
   return (
@@ -201,11 +201,11 @@ export function CardCreator({ hit }: { hit: SearchHit }) {
   );
 }
 
-/** Hat der Treffer etwas zum Abspielen auf der Karte? Ein Audio-Asset (kein Set) mit Version. */
+/** Does the hit have something to play on the card? An audio asset (not a set) with a version. */
 const playable = (hit: SearchHit) =>
   hit.kind !== "candidate_set" && hit.type === "audio" && hit.currentVersion !== null;
 
-/** Die Hauptdatei einer Version und ihre Adresse; holt die Version (aus dem Cache, wenn sie schon da ist). */
+/** The main file of a version and its URL; fetches the version (from the cache if it is already there). */
 export async function mainOf(queryClient: QueryClient, assetId: string, number: number) {
   const version = await queryClient.fetchQuery(versionQuery(assetId, number));
   const file = mainFile(version);
@@ -213,9 +213,9 @@ export async function mainOf(queryClient: QueryClient, assetId: string, number: 
 }
 
 /**
- * Wellenform einer Audio-Version über ihrer Vorschau (Karte, Tabellenzeile, Besetzung). Die Version holt sie erst, wenn die
- * Vorschau ins Bild kommt; hat die Version ein Thumbnail, bleibt das stehen. Bei Sets ist `number` der Kandidat, den das
- * Thumbnail zeigt.
+ * Waveform of an audio version over its preview (card, table row, cast). The version is fetched only once the preview
+ * scrolls into view; if the version has a thumbnail, that stays. For sets, `number` is the candidate the thumbnail
+ * shows.
  */
 export function VersionWaveform({
   assetId,
@@ -242,7 +242,7 @@ export function VersionWaveform({
   );
 }
 
-/** „Abspielen/Pause“ auf der Karte eines Audio-Assets, dahinter die Wellenform. */
+/** "Play/Pause" on an audio asset's card, with the waveform behind it. */
 function HitPlayButton({ hit, onFocus }: { hit: SearchHit; onFocus: () => void }) {
   const queryClient = useQueryClient();
   const number = hit.currentVersion ?? 0;
@@ -259,7 +259,7 @@ function HitPlayButton({ hit, onFocus }: { hit: SearchHit; onFocus: () => void }
   );
 }
 
-/** Das Sprite-Sheet der aktuellen Version über dem Thumbnail, wenn sie eins ist (`SpriteThumb`). */
+/** The sprite sheet of the current version over the thumbnail, if it is one (`SpriteThumb`). */
 function HitSprite({ hit }: { hit: SearchHit }) {
   const sheet = hitSheet(hit);
   if (!sheet || hit.currentVersion === null) return null;
@@ -274,10 +274,9 @@ function HitSprite({ hit }: { hit: SearchHit }) {
 }
 
 /**
- * Karte eines Assets in der Liste: Vorschau, Name, Ersteller, Typ, Status der aktuellen Version, die Zahl offener
- * Kommentare, Tags und bei einer Suche die Fundstellen. `projectName` zeigt das Projekt an, wenn die Liste mehrere Projekte
- * umfasst.
- * Mit `memo`: Bei langen Listen (endloses Scrollen) rendert ein neues Nachladen nur die neuen Karten.
+ * Card of an asset in the list: preview, name, creator, type, status of the current version, number of open comments,
+ * tags and, during a search, the matches. `projectName` shows the project when the list spans several projects.
+ * Uses `memo`: in long lists (infinite scrolling), loading more renders only the new cards.
  */
 export const AssetCard = memo(function AssetCard({
   hit,
@@ -306,7 +305,7 @@ export const AssetCard = memo(function AssetCard({
       {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
         <h2 className="line-clamp-2 break-words font-medium text-sm">
-          {/* Der Link deckt per ::after die ganze Karte ab; Projektlink und Tags liegen darüber. */}
+          {/* The link covers the whole card via ::after; project link and tags sit above it. */}
           <Link
             to="/p/$project/a/$asset"
             params={{ project: hit.projectSlug, asset: hit.slug }}

@@ -1,9 +1,9 @@
-/** Auf Hundertstel gerundet: Pixelwerte wie `488.00000000000006` gehören nicht ins Stylesheet. */
+/** Rounded to hundredths: pixel values like `488.00000000000006` do not belong in the stylesheet. */
 const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
- * Das Fadenkreuz der Tastatur beim Setzen eines Punktes: zwei Linien über den Rahmen (Bild, 3D-Bühne) in der Farbe der
- * Auswahl mit hellem und dunklem Rand. `at` sind Pixel des Rahmens.
+ * The keyboard crosshair when placing a point: two lines across the frame (image, 3D stage) in the selection colour
+ * with a light and a dark edge. `at` is in frame pixels.
  */
 export function Crosshair({ at }: { at: { x: number; y: number } }) {
   const line =

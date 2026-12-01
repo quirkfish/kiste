@@ -1,40 +1,38 @@
-// Entwürfe der Kommentar-Editoren eines Panels (Antworten, Bearbeiten), außerhalb der Komponenten: Wechselt ein Thread
-// zwischen offen und erledigt, wandert er in die andere Liste, und React baut ihn neu auf; ohne diesen Speicher wären
-// angefangene Texte dann weg. Ein Editor, der beim Umzug den Fokus hatte, bekommt ihn zurück; einer ohne Fokus nimmt ihn
-// niemandem weg.
+// Drafts of a panel's comment editors (replies, edits), kept outside the components: when a thread switches between
+// open and resolved, it moves to the other list and React rebuilds it; without this store, text in progress would be
+// lost. An editor that had focus during the move gets it back; one without focus takes it from no one.
 import { createContext, type ReactNode, use, useRef, useState } from "react";
 import type { Thread } from "@/lib/comments";
 
-/** Ein offener Editor: sein Text und ob er beim letzten Abbau den Fokus hatte (Tippen heißt: er hat ihn). */
+/** An open editor: its text and whether it had focus at its last unmount (typing means it has it). */
 type Draft = { readonly text: string; readonly focused: boolean };
 
 /**
- * Offene Editoren nach Schlüssel (`replyDraft`, `editDraft`); kein React-Zustand, Tippen rendert nichts neu. Wer ihn
- * beim Rendern liest (`holdsDraft`), darf sich daher nur auf den Moment verlassen, nicht darauf, neu gerendert zu werden,
- * wenn ein Editor schließt.
+ * Open editors by key (`replyDraft`, `editDraft`); not React state, typing re-renders nothing. Whoever reads it during
+ * render (`holdsDraft`) can therefore only rely on the moment, not on being re-rendered when an editor closes.
  */
 export type CommentDrafts = Map<string, Draft>;
 
 const Drafts = createContext<CommentDrafts | null>(null);
 
-/** Hält die Entwürfe für alles darunter, solange das Panel steht. */
+/** Holds the drafts for everything below, as long as the panel is mounted. */
 export function CommentDraftsProvider({ children }: { children: ReactNode }) {
   const [drafts] = useState<CommentDrafts>(() => new Map());
   return <Drafts value={drafts}>{children}</Drafts>;
 }
 
-/** Die Entwürfe des Panels; ohne Panel (einzeln gerendert) ein eigener Speicher je Komponente. */
+/** The panel's drafts; without a panel (rendered on its own) a separate store per component. */
 export function useCommentDrafts(): CommentDrafts {
   const own = useRef<CommentDrafts>(null);
   own.current ??= new Map();
   return use(Drafts) ?? own.current;
 }
 
-/** Schlüssel des Antwort-Editors eines Threads und des Editors eines Kommentars. */
+/** Keys of a thread's reply editor and of a comment's editor. */
 export const replyDraft = (rootId: string) => `reply:${rootId}`;
 export const editDraft = (commentId: string) => `edit:${commentId}`;
 
-/** Hat der Thread einen offenen Editor (Antwort oder Bearbeiten eines seiner Kommentare)? */
+/** Does the thread have an open editor (reply or edit of one of its comments)? */
 export const holdsDraft = (drafts: CommentDrafts, thread: Thread) =>
   drafts.has(replyDraft(thread.root.id)) ||
   [thread.root, ...thread.replies].some((comment) => drafts.has(editDraft(comment.id)));

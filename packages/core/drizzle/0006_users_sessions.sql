@@ -8,7 +8,7 @@ CREATE TABLE `sessions` (
 );
 --> statement-breakpoint
 CREATE INDEX `sessions_user` ON `sessions` (`user_id`);--> statement-breakpoint
--- SQLite verlangt für NOT NULL einen Default; users ist bis hierher immer leer (nichts legte Benutzer an).
+-- SQLite requires a default for NOT NULL; users is always empty up to here (nothing created users).
 ALTER TABLE `users` ADD `handle` text DEFAULT '' NOT NULL;--> statement-breakpoint
 ALTER TABLE `users` ADD `password_hash` text;--> statement-breakpoint
 ALTER TABLE `users` ADD `is_admin` integer DEFAULT false NOT NULL;--> statement-breakpoint

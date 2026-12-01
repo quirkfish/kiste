@@ -24,18 +24,18 @@ const t0 = new Date("2026-10-19T12:00:00Z");
 const at = (ms: number) => new Date(t0.getTime() + ms);
 
 const claimed = (result: ReturnType<typeof claimIdempotencyKey>) => {
-  if (result.state !== "claimed") throw new Error(`nicht belegt: ${result.state}`);
+  if (result.state !== "claimed") throw new Error(`not claimed: ${result.state}`);
   return result.claim;
 };
 
-test("belegen, während sie läuft belegt, danach die gespeicherte Antwort", () => {
+test("claim, claimed while it runs, afterwards the stored response", () => {
   const claim = claimed(claimIdempotencyKey(db, scope, t0));
   expect(claimIdempotencyKey(db, scope, at(1))).toEqual({ state: "in_progress" });
   completeIdempotencyKey(db, scope, claim, response, at(2));
   expect(claimIdempotencyKey(db, scope, at(3))).toEqual({ state: "done", ...response });
 });
 
-test("je Akteur, Route und Schlüssel ein eigener Eintrag", () => {
+test("a separate entry per actor, route and key", () => {
   claimed(claimIdempotencyKey(db, scope, t0));
   for (const other of [
     { ...scope, actor: "token:u1:t2" },
@@ -46,14 +46,14 @@ test("je Akteur, Route und Schlüssel ein eigener Eintrag", () => {
   }
 });
 
-test("freigeben nach einem Fehler: nichts gespeichert, der nächste Versuch belegt neu", () => {
+test("release after an error: nothing stored, the next attempt claims anew", () => {
   const claim = claimed(claimIdempotencyKey(db, scope, t0));
   releaseIdempotencyKey(db, scope, claim);
   expect(db.select().from(schema.idempotencyKeys).all()).toEqual([]);
   expect(claimIdempotencyKey(db, scope, at(1)).state).toBe("claimed");
 });
 
-test("eine fertige Antwort lässt sich nicht freigeben oder überschreiben", () => {
+test("a finished response cannot be released or overwritten", () => {
   const claim = claimed(claimIdempotencyKey(db, scope, t0));
   completeIdempotencyKey(db, scope, claim, response, at(1));
   releaseIdempotencyKey(db, scope, claim);
@@ -61,23 +61,23 @@ test("eine fertige Antwort lässt sich nicht freigeben oder überschreiben", () 
   expect(claimIdempotencyKey(db, scope, at(3))).toEqual({ state: "done", ...response });
 });
 
-test("Antworten gelten 24 Stunden ab der Antwort; Abgelaufenes wird beim Belegen aufgeräumt", () => {
+test("responses are valid for 24 hours from the response; expired ones are cleared when claiming", () => {
   const claim = claimed(claimIdempotencyKey(db, scope, t0));
   completeIdempotencyKey(db, scope, claim, response, at(1000));
-  const other = { ...scope, key: "anderer" };
+  const other = { ...scope, key: "other" };
   expect(claimIdempotencyKey(db, scope, at(1000 + IDEMPOTENCY_TTL_MS - 1)).state).toBe("done");
   expect(claimIdempotencyKey(db, other, at(1000 + IDEMPOTENCY_TTL_MS)).state).toBe("claimed");
-  // Der abgelaufene Eintrag ist beim Belegen des anderen Schlüssels verschwunden.
+  // The expired entry disappeared when the other key was claimed.
   expect(
     db
       .select()
       .from(schema.idempotencyKeys)
       .all()
       .map((r) => r.key),
-  ).toEqual(["anderer"]);
+  ).toEqual(["other"]);
 });
 
-test("eine liegen gebliebene Belegung (Absturz) verfällt; ihr später Abschluss überschreibt nichts", () => {
+test("an abandoned claim (crash) expires; its late completion overwrites nothing", () => {
   const stale = claimed(claimIdempotencyKey(db, scope, t0));
   expect(claimIdempotencyKey(db, scope, at(IDEMPOTENCY_PENDING_MS - 1)).state).toBe("in_progress");
   const fresh = claimed(claimIdempotencyKey(db, scope, at(IDEMPOTENCY_PENDING_MS)));

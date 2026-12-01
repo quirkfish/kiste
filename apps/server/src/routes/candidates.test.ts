@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
-/** Kleines PNG in einer eigenen Farbe je `i`, damit jeder Kandidat einen eigenen Blob hat. */
+/** Small PNG in its own color per `i`, so every candidate has its own blob. */
 const png = (i: number) =>
   sharp({
     create: { width: 64, height: 48, channels: 3, background: { r: i * 5, g: 128, b: 255 - i } },
@@ -14,7 +14,7 @@ const png = (i: number) =>
     .toBuffer()
     .then((b) => new Uint8Array(b));
 
-/** Wie `png`, mit einem `workflow`-Textchunk von ~50 KB direkt hinter IHDR, wie ComfyUI ihn speichert. */
+/** Like `png`, with a `workflow` text chunk of ~50 KB right after IHDR, as ComfyUI stores it. */
 async function pngWithWorkflow(i: number) {
   const image = Buffer.from(await png(i));
   const text = Buffer.from(
@@ -34,30 +34,30 @@ async function pngWithWorkflow(i: number) {
 
 type Item = { id: string; number: number };
 
-/** Projekt Space Boys, ein Agent und ein leeres Set „Anker-Lauf“ mit ComfyUI-Workflow als gemeinsamer Herkunft. */
+/** Project Moonbase, an agent and an empty set "Anchor-Run" with a ComfyUI workflow as common provenance. */
 async function setup() {
   const t = testApp();
-  await t.api("POST", "/projects", { name: "Space Boys" });
-  // Ein Agent arbeitet mit Token (Agenten haben keine Session; ihre hätte keine Reichweite, ADR 0016).
+  await t.api("POST", "/projects", { name: "Moonbase" });
+  // An agent works with a token (agents have no session; theirs would have no reach, ADR 0016).
   const bot = t.token(t.agent("comfy-bot").id);
-  const { status, body: set } = await bot.request("POST", "/projects/space-boys/candidate-sets", {
-    name: "Anker-Lauf",
+  const { status, body: set } = await bot.request("POST", "/projects/moonbase/candidate-sets", {
+    name: "Anchor-Run",
     description: "41 Seeds",
-    provenance: { tool: "comfyui", workflow: "anker.json" },
+    provenance: { tool: "comfyui", workflow: "anchor.json" },
   });
   expect(status).toBe(201);
 
-  /** Lädt `n` Bilder hoch (ab Nummer `from`) und liefert die Kandidaten-Eingaben mit Seed und Prompt. */
+  /** Uploads `n` images (from number `from`) and returns the candidate inputs with seed and prompt. */
   async function candidates(n: number, from = 1, image = png) {
     return Promise.all(
       Array.from({ length: n }, async (_, k) => {
         const i = from + k;
         const sha256 = await t.upload(await image(i), "image/png");
         return {
-          files: [{ path: `anker_${i}.png`, sha256, role: "main" }],
+          files: [{ path: `anchor_${i}.png`, sha256, role: "main" }],
           provenance: {
             seed: 1000 + i,
-            prompt: `rostiger anker lowpoly${i === 23 ? " seepocken" : ""}`,
+            prompt: `rusty anchor lowpoly${i === 23 ? " barnacles" : ""}`,
           },
         };
       }),
@@ -72,18 +72,18 @@ const ids = (items: { id: string }[]) => items.map((i) => i.id);
 const numbered = (items: Item[], ...numbers: number[]) =>
   numbers.map((n) => {
     const found = items.find((c) => c.number === n);
-    if (!found) throw new Error(`Kandidat ${n} fehlt`);
+    if (!found) throw new Error(`candidate ${n} is missing`);
     return found.id;
   });
 
-describe("Kandidaten-Sets", () => {
-  test("41 Kandidaten, 2 als neue Assets behalten", async () => {
+describe("candidate sets", () => {
+  test("41 candidates, 2 kept as new assets", async () => {
     const { api, bot, set, candidates, drain, blobCount, user, upload } = await setup();
     expect(set).toMatchObject({
       kind: "candidate_set",
-      ref: "space-boys/anker-lauf",
-      url: "http://localhost:3000/p/space-boys/sets/anker-lauf",
-      provenance: { tool: "comfyui", workflow: "anker.json" },
+      ref: "moonbase/anchor-run",
+      url: "http://localhost:3000/p/moonbase/sets/anchor-run",
+      provenance: { tool: "comfyui", workflow: "anchor.json" },
       counts: { total: 0, kept: 0 },
     });
 
@@ -98,22 +98,22 @@ describe("Kandidaten-Sets", () => {
       assetId: set.id,
       promoted: null,
       creator: { handle: "comfy-bot", kind: "agent" },
-      provenance: { tool: "comfyui", workflow: "anker.json", seed: 1007 },
+      provenance: { tool: "comfyui", workflow: "anchor.json", seed: 1007 },
     });
-    await drain(); // Metadaten und Thumbnails der Kandidaten
+    await drain(); // metadata and thumbnails of the candidates
 
-    const anna = user("anna", { projects: { "space-boys": "editor" } });
+    const anna = user("anna", { projects: { moonbase: "editor" } });
     const detail = await api("GET", `/candidate-sets/${set.id}`);
     expect(detail.status).toBe(200);
     expect(detail.body.counts).toEqual({ total: 41, kept: 0 });
     expect(detail.body.candidates[6].thumbnailSha256).toMatch(/^[0-9a-f]{64}$/);
 
-    // Ein Asset, das es schon gibt: Behalten legt daneben ein neues an.
+    // An asset that already exists: keeping creates a new one next to it.
     const old = await upload(await png(99), "image/png");
     await api("POST", "/assets", {
-      project: "space-boys",
-      name: "Anker",
-      version: { files: [{ path: "alt.png", sha256: old, role: "main" }] },
+      project: "moonbase",
+      name: "Anchor",
+      version: { files: [{ path: "old.png", sha256: old, role: "main" }] },
     });
     await drain();
     const blobsBefore = blobCount();
@@ -121,23 +121,23 @@ describe("Kandidaten-Sets", () => {
     const [first, second] = numbered(all, 7, 12);
     const asNew = await anna.request("POST", `/candidate-sets/${set.id}/promote`, {
       ids: [first],
-      target: { kind: "new-asset", name: "Anker Rumpf" },
+      target: { kind: "new-asset", name: "Anchor Hull" },
     });
     expect(asNew.status).toBe(201);
     expect(asNew.body.asset).toMatchObject({
       kind: "asset",
-      ref: "space-boys/anker-rumpf",
+      ref: "moonbase/anchor-hull",
       type: "image",
       currentVersion: 1,
     });
     const asOther = await anna.request("POST", `/candidate-sets/${set.id}/promote`, {
       ids: [second],
-      target: { kind: "new-asset", name: "Anker Kette" },
+      target: { kind: "new-asset", name: "Anchor Chain" },
     });
     expect(asOther.status).toBe(201);
-    expect(asOther.body.asset).toMatchObject({ ref: "space-boys/anker-kette", currentVersion: 1 });
+    expect(asOther.body.asset).toMatchObject({ ref: "moonbase/anchor-chain", currentVersion: 1 });
 
-    // Seed und Prompt des Kandidaten, Verweis auf Set und Nummer; sofort Thumbnails, ohne neue Blobs.
+    // Seed and prompt of the candidate, reference to set and number; thumbnails right away, without new blobs.
     for (const [assetId, n, candidate] of [
       [asNew.body.asset.id, 1, 7],
       [asOther.body.asset.id, 1, 12],
@@ -145,13 +145,13 @@ describe("Kandidaten-Sets", () => {
       const version = (await api("GET", `/assets/${assetId}/versions/${n}`)).body;
       expect(version.provenance).toEqual({
         tool: "comfyui",
-        workflow: "anker.json",
+        workflow: "anchor.json",
         seed: 1000 + candidate,
-        prompt: "rostiger anker lowpoly",
+        prompt: "rusty anchor lowpoly",
         candidate: { set: set.id, number: candidate },
       });
       expect(version.creator).toMatchObject({ handle: "comfy-bot" });
-      expect(version.files[0]).toMatchObject({ path: `anker_${candidate}.png` });
+      expect(version.files[0]).toMatchObject({ path: `anchor_${candidate}.png` });
       expect(version.metadata.auto).toMatchObject({ image: { width: 64, height: 48 } });
       const renditions = (await api("GET", `/assets/${assetId}/versions/${n}/renditions`)).body;
       expect(renditions.status).toBe("done");
@@ -166,42 +166,42 @@ describe("Kandidaten-Sets", () => {
 
     const after = (await api("GET", `/candidate-sets/${set.id}`)).body;
     expect(after.counts).toEqual({ total: 41, kept: 2 });
-    // Behalten ist keine Entscheidung: Das Set bleibt offen.
+    // Keeping is not a decision: the set stays open.
     expect(after.decision).toBeNull();
-    // Wer behalten hat und wann (#185): Anna, zur Zeit der neuen Version.
+    // Who kept and when: Anna, at the time of the new version.
     expect(after.candidates[6].promoted).toEqual({
       versionId: asNew.body.versions[0].id,
       assetId: asNew.body.asset.id,
-      ref: "space-boys/anker-rumpf",
+      ref: "moonbase/anchor-hull",
       version: 1,
       by: { id: anna.id, handle: "anna", name: "anna", kind: "human" },
       at: asNew.body.versions[0].createdAt,
     });
 
-    // Sets erscheinen nicht in der Asset-Liste; die Suche nach Sets findet eins über den Prompt eines Kandidaten.
-    const list = (await api("GET", "/assets?project=space-boys")).body.items;
+    // Sets do not appear in the asset list; the search for sets finds one via a candidate's prompt.
+    const list = (await api("GET", "/assets?project=moonbase")).body.items;
     expect(list.map((a: { name: string }) => a.name).sort()).toEqual([
-      "Anker",
-      "Anker Kette",
-      "Anker Rumpf",
+      "Anchor",
+      "Anchor Chain",
+      "Anchor Hull",
     ]);
-    const search = (await api("GET", "/search?project=space-boys")).body.items;
+    const search = (await api("GET", "/search?project=moonbase")).body.items;
     expect(search.map((a: { name: string }) => a.name).sort()).toEqual([
-      "Anker",
-      "Anker Kette",
-      "Anker Rumpf",
+      "Anchor",
+      "Anchor Chain",
+      "Anchor Hull",
     ]);
-    expect((await api("GET", "/search?q=seepocken")).body.items).toEqual([]);
-    const found = (await api("GET", "/search?kind=candidate_set&q=seepocken")).body.items;
+    expect((await api("GET", "/search?q=barnacles")).body.items).toEqual([]);
+    const found = (await api("GET", "/search?kind=candidate_set&q=barnacles")).body.items;
     expect(found.map((a: { id: string; kind: string }) => [a.id, a.kind])).toEqual([
       [set.id, "candidate_set"],
     ]);
-    expect(found[0].highlights.prompt).toContain("<mark>seepocken</mark>");
+    expect(found[0].highlights.prompt).toContain("<mark>barnacles</mark>");
 
-    // Kommentar an einem Kandidaten über die Kommentar-API (#44).
+    // Comment on a candidate via the comment API.
     const comment = await anna.request("POST", `/assets/${set.id}/comments`, {
       version: 12,
-      body: "Der Rost ist schön, @comfy-bot bitte mehr davon",
+      body: "The rust is nice, @comfy-bot more of that please",
     });
     expect(comment.status).toBe(201);
     expect(comment.body).toMatchObject({ assetId: set.id, version: 12, mentions: ["comfy-bot"] });
@@ -210,15 +210,15 @@ describe("Kandidaten-Sets", () => {
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.openComments).toBe(1);
   });
 
-  test("Liste je Projekt mit Zählern; Detail- und Versions-Routen gelten auch für Sets", async () => {
+  test("list per project with counters; detail and version routes apply to sets too", async () => {
     const { api, set, candidates } = await setup();
     await api("POST", `/candidate-sets/${set.id}/candidates`, { candidates: await candidates(3) });
-    const { body: second } = await api("POST", "/projects/space-boys/candidate-sets", {
-      name: "Kabinen-Lauf",
+    const { body: second } = await api("POST", "/projects/moonbase/candidate-sets", {
+      name: "Cabin-Run",
     });
     expect(second.provenance).toEqual({});
 
-    const sets = await api("GET", "/projects/space-boys/candidate-sets");
+    const sets = await api("GET", "/projects/moonbase/candidate-sets");
     expect(sets.status).toBe(200);
     expect(
       sets.body.items.map((s: { name: string; counts: { total: number } }) => [
@@ -226,96 +226,97 @@ describe("Kandidaten-Sets", () => {
         s.counts.total,
       ]),
     ).toEqual([
-      ["Kabinen-Lauf", 0],
-      ["Anker-Lauf", 3],
+      ["Cabin-Run", 0],
+      ["Anchor-Run", 3],
     ]);
-    expect((await api("GET", "/projects/gibt-es-nicht/candidate-sets")).status).toBe(404);
+    expect((await api("GET", "/projects/does-not-exist/candidate-sets")).status).toBe(404);
 
     expect((await api("GET", `/assets/${set.id}`)).body).toMatchObject({
       kind: "candidate_set",
       currentVersion: 3,
     });
-    expect((await api("GET", "/assets/by-ref?ref=space-boys/anker-lauf")).body.id).toBe(set.id);
+    expect((await api("GET", "/assets/by-ref?ref=moonbase/anchor-run")).body.id).toBe(set.id);
     expect((await api("GET", `/assets/${set.id}/versions`)).body.items).toHaveLength(3);
     expect(ids((await api("GET", "/assets?kind=candidate_set")).body.items)).toEqual([
       second.id,
       set.id,
     ]);
 
-    // Eine Version über die allgemeine Route ist ebenfalls ein Kandidat, mit gemeinsamer Herkunft.
+    // A version via the general route is also a candidate, with common provenance.
     const [input] = await candidates(1, 4);
     const version = await api("POST", `/assets/${set.id}/versions`, input);
     expect(version.status).toBe(201);
-    expect(version.body.provenance).toMatchObject({ workflow: "anker.json", seed: 1004 });
+    expect(version.body.provenance).toMatchObject({ workflow: "anchor.json", seed: 1004 });
     const detail = (await api("GET", `/candidate-sets/${set.id}`)).body;
     expect(detail.candidates.map((c: Item) => c.number)).toEqual([1, 2, 3, 4]);
 
-    // „Als aktuell markieren“ ist bei Sets nicht sinnvoll; die Meldung nennt die Wege von heute (ADR 0020).
+    // "Mark as current" makes no sense for sets; the message names today's ways (ADR 0020).
     const current = await api("POST", `/assets/${set.id}/versions/1/make-current`);
     expect(current.status).toBe(422);
     expect(current.body.error.message).toMatch(
-      /als Favorit oder Wahl ins Ziel .* eigenes Asset behalten/,
+      /into the target as favorite or pick .* kept as an asset of its own/,
     );
   });
 
-  test("Tags an Sets: beim Anlegen normalisiert, später über PUT /assets/{id}/tags; Name und Beschreibung über PATCH", async () => {
+  test("tags on sets: normalized on creation, later via PUT /assets/{id}/tags; name and description via PATCH", async () => {
     const { api, bot } = await setup();
-    const created = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+    const created = await bot.request("POST", "/projects/moonbase/candidate-sets", {
       name: "UI-Sounds",
-      description: "Bestätigungstöne für das Hauptmenü",
+      description: "Confirmation sounds for the main menu",
       tags: ["Sound/UI", "arcade", "arcade"],
     });
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({
       kind: "candidate_set",
-      description: "Bestätigungstöne für das Hauptmenü",
+      description: "Confirmation sounds for the main menu",
       tags: ["arcade", "sound/ui"],
     });
     const id = created.body.id;
 
+    // "menü" is deliberately non-ASCII: tags keep umlauts.
     const tagged = await bot.request("PUT", `/assets/${id}/tags`, { tags: ["sound/ui", "menü"] });
     expect(tagged.status).toBe(200);
     expect(tagged.body.tags).toEqual(["menü", "sound/ui"]);
     const patched = await bot.request("PATCH", `/assets/${id}`, {
       name: "UI-Sounds Arcade",
-      description: "Neu",
+      description: "New",
     });
     expect(patched.status).toBe(200);
     expect((await api("GET", `/candidate-sets/${id}`)).body).toMatchObject({
-      ref: "space-boys/ui-sounds",
+      ref: "moonbase/ui-sounds",
       name: "UI-Sounds Arcade",
-      description: "Neu",
+      description: "New",
       tags: ["menü", "sound/ui"],
     });
-    // Die Suche findet das Set über seine Tags.
+    // The search finds the set via its tags.
     const found = await api("GET", "/search?kind=candidate_set&tag=menü");
     expect(ids(found.body.items)).toEqual([id]);
 
-    // Ein ungültiger Tag lässt das Anlegen scheitern; es entsteht kein Set.
-    const bad = await bot.request("POST", "/projects/space-boys/candidate-sets", {
+    // An invalid tag makes the creation fail; no set is created.
+    const bad = await bot.request("POST", "/projects/moonbase/candidate-sets", {
       name: "Kaputt",
-      tags: ["ok", "kaputt?"],
+      tags: ["ok", "broken?"],
     });
     expect(bad.status).toBe(422);
     expect(bad.body.error.code).toBe("invalid");
-    expect((await api("GET", "/assets/by-ref?ref=space-boys/kaputt")).status).toBe(404);
+    expect((await api("GET", "/assets/by-ref?ref=moonbase/broken")).status).toBe(404);
   });
 
-  test("Liste und Detail tragen Ersteller und die Thumbnails der ersten sechs Kandidaten", async () => {
+  test("list and detail carry the creator and the thumbnails of the first six candidates", async () => {
     const { api, bot, set, candidates, drain } = await setup();
-    const { body: empty } = await api("POST", "/projects/space-boys/candidate-sets", {
-      name: "Kabinen-Lauf",
+    const { body: empty } = await api("POST", "/projects/moonbase/candidate-sets", {
+      name: "Cabin-Run",
     });
     expect(empty).toMatchObject({ creator: null, previewSha256s: [], previewPending: false });
     await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(6),
     });
     await api("POST", `/candidate-sets/${set.id}/candidates`, {
-      candidates: await candidates(1, 7), // über das Admin-Token: ändert den Ersteller nicht
+      candidates: await candidates(1, 7), // via the admin token: does not change the creator
     });
-    // Die Thumbnail-Jobs warten noch: Die Vorschau kann sich ändern, die Web-UI fragt nach.
+    // The thumbnail jobs are still waiting: the preview may change, the web UI asks again.
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.previewPending).toBe(true);
-    await drain(); // Thumbnails
+    await drain(); // thumbnails
 
     const detail = (await api("GET", `/candidate-sets/${set.id}`)).body;
     const thumbs = detail.candidates.map((c: { thumbnailSha256: string }) => c.thumbnailSha256);
@@ -323,35 +324,35 @@ describe("Kandidaten-Sets", () => {
     expect(detail.creator).toMatchObject({ handle: "comfy-bot", kind: "agent" });
     expect(detail.previewSha256s).toEqual(thumbs.slice(0, SET_PREVIEW_SIZE));
 
-    const list = (await api("GET", "/projects/space-boys/candidate-sets")).body.items;
-    expect(list.map((s: { name: string }) => s.name)).toEqual(["Kabinen-Lauf", "Anker-Lauf"]);
+    const list = (await api("GET", "/projects/moonbase/candidate-sets")).body.items;
+    expect(list.map((s: { name: string }) => s.name)).toEqual(["Cabin-Run", "Anchor-Run"]);
     expect(list[0]).toMatchObject({ creator: null, previewSha256s: [], previewPending: false });
     expect(list[1].creator).toMatchObject({ handle: "comfy-bot" });
     expect(list[1].previewSha256s).toEqual(thumbs.slice(0, SET_PREVIEW_SIZE));
     expect(list[1].previewPending).toBe(false);
-    // Der Suchfilter `creator` meint denselben Ersteller wie die Karte.
+    // The search filter `creator` means the same creator as the card.
     const byCreator = async (creator: string) =>
       (await api("GET", `/search?kind=candidate_set&creator=${creator}`)).body.items.length;
-    expect([await byCreator("comfy-bot"), await byCreator("gibt-es-nicht")]).toEqual([1, 0]);
+    expect([await byCreator("comfy-bot"), await byCreator("does-not-exist")]).toEqual([1, 0]);
   });
 
-  test("GET /search?kind=candidate_set ignoriert den Status-Filter, Assets nicht", async () => {
+  test("GET /search?kind=candidate_set ignores the status filter, assets do not", async () => {
     const { api, set, candidates } = await setup();
     await api("POST", `/candidate-sets/${set.id}/candidates`, { candidates: await candidates(2) });
-    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
+    const { body: anchor } = await api("POST", "/assets", { project: "moonbase", name: "Anchor" });
     const search = async (query: string) =>
       (await api("GET", `/search?${query}`)).body.items.map((a: { id: string }) => a.id);
 
     for (const status of ["draft", "review", "approved", "rejected"]) {
       expect(await search(`kind=candidate_set&status=${status}`), status).toEqual([set.id]);
     }
-    // Das Asset hat keine Version und damit keinen Status: Der Filter schließt es aus.
+    // The asset has no version and thus no status: the filter excludes it.
     expect(await search("status=draft")).toEqual([]);
-    expect(await search("")).toEqual([anker.id]);
-    expect((await api("GET", "/search?kind=candidate_set&status=kaputt")).status).toBe(400);
+    expect(await search("")).toEqual([anchor.id]);
+    expect((await api("GET", "/search?kind=candidate_set&status=broken")).status).toBe(400);
   });
 
-  test("Cursor und Grenzen beim Lesen", async () => {
+  test("cursor and limits when reading", async () => {
     const { api, set, candidates } = await setup();
     await api("POST", `/candidate-sets/${set.id}/candidates`, { candidates: await candidates(5) });
     const page = (await api("GET", `/candidate-sets/${set.id}?limit=2`)).body;
@@ -361,12 +362,12 @@ describe("Kandidaten-Sets", () => {
       .body;
     expect(next.candidates.map((c: Item) => c.number)).toEqual([3, 4]);
     expect((await api("GET", `/candidate-sets/${set.id}?cursor=abc`)).status).toBe(422);
-    // Den Filter `mark` gibt es nicht mehr (#295): Er filtert nicht, auch mit einem früher ungültigen Wert.
-    const unfiltered = (await api("GET", `/candidate-sets/${set.id}?mark=gut`)).body;
+    // The filter `mark` no longer exists: it does not filter, even with a formerly invalid value.
+    const unfiltered = (await api("GET", `/candidate-sets/${set.id}?mark=good`)).body;
     expect(unfiltered.candidates.map((c: Item) => c.number)).toEqual([1, 2, 3, 4, 5]);
   });
 
-  test("Anlegen: höchstens 100 je Request, unbekannte Blobs 422, kein normales Asset", async () => {
+  test("creating: at most 100 per request, unknown blobs 422, no regular asset", async () => {
     const { api, set, candidates } = await setup();
     const one = await candidates(1);
     const tooMany = Array.from({ length: CANDIDATES_PER_REQUEST + 1 }, () => one[0]);
@@ -385,7 +386,7 @@ describe("Kandidaten-Sets", () => {
     expect(missing.body.error.message).toContain(unknown);
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.total).toBe(0);
 
-    // Strikt (CandidatesCreate, VersionCreate je Kandidat, CandidateSetCreate): unbekannte Felder ergeben 400.
+    // Strict (CandidatesCreate, VersionCreate per candidate, CandidateSetCreate): unknown fields yield 400.
     const strict = [
       { candidates: one, mark: "favorite" },
       { candidates: [{ ...one[0], seed: 42 }] },
@@ -395,32 +396,32 @@ describe("Kandidaten-Sets", () => {
       expect(res.status, JSON.stringify(body)).toBe(400);
     }
     expect(
-      (await api("POST", "/projects/space-boys/candidate-sets", { name: "Lauf", kind: "asset" }))
+      (await api("POST", "/projects/moonbase/candidate-sets", { name: "Run", kind: "asset" }))
         .status,
     ).toBe(400);
-    expect((await api("GET", "/projects/space-boys/candidate-sets")).body.items).toHaveLength(1);
+    expect((await api("GET", "/projects/moonbase/candidate-sets")).body.items).toHaveLength(1);
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.total).toBe(0);
 
-    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Anker" });
+    const { body: anchor } = await api("POST", "/assets", { project: "moonbase", name: "Anchor" });
     expect(
-      (await api("POST", `/candidate-sets/${anker.id}/candidates`, { candidates: one })).status,
+      (await api("POST", `/candidate-sets/${anchor.id}/candidates`, { candidates: one })).status,
     ).toBe(404);
-    expect((await api("GET", `/candidate-sets/${anker.id}`)).status).toBe(404);
+    expect((await api("GET", `/candidate-sets/${anchor.id}`)).status).toBe(404);
   });
 
-  test("Behalten: nur als neues Asset, jeder Kandidat nur einmal", async () => {
+  test("keeping: only as a new asset, every candidate only once", async () => {
     const { api, set, candidates } = await setup();
     const { body } = await api("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(3),
     });
     const [c1, c2] = ids(body.items);
-    const { body: anker } = await api("POST", "/assets", { project: "space-boys", name: "Fremd" });
+    const { body: anchor } = await api("POST", "/assets", { project: "moonbase", name: "Fremd" });
     const promote = (payload: unknown) => api("POST", `/candidate-sets/${set.id}/promote`, payload);
 
-    // In ein bestehendes Asset kommt ein Kandidat nur als Favorit oder Wahl (ADR 0020).
+    // A candidate only gets into an existing asset as favorite or pick (ADR 0020).
     const intoAsset = await promote({
       ids: [c1],
-      target: { kind: "new-version", assetId: anker.id },
+      target: { kind: "new-version", assetId: anchor.id },
     });
     expect([intoAsset.status, intoAsset.body.error.code]).toEqual([400, "validation_failed"]);
     expect((await promote({ ids: [c1], target: { kind: "elsewhere" } })).status).toBe(400);
@@ -429,7 +430,7 @@ describe("Kandidaten-Sets", () => {
       (await promote({ ids: [c1, c1], target: { kind: "new-asset", name: "X" } })).status,
     ).toBe(422);
 
-    const ok = await promote({ ids: [c2, c1], target: { kind: "new-asset", name: "Anker" } });
+    const ok = await promote({ ids: [c2, c1], target: { kind: "new-asset", name: "Anchor" } });
     expect(ok.status).toBe(201);
     expect(
       ok.body.versions.map((v: { provenance: { candidate: unknown } }) => v.provenance.candidate),
@@ -440,14 +441,14 @@ describe("Kandidaten-Sets", () => {
     const again = await promote({ ids: [c1], target: { kind: "new-asset", name: "Nochmal" } });
     expect(again.status).toBe(409);
     expect(
-      (await api("GET", "/assets?project=space-boys")).body.items.map(
+      (await api("GET", "/assets?project=moonbase")).body.items.map(
         (a: { name: string }) => a.name,
       ),
-    ).toEqual(["Anker", "Fremd"]);
-    expect((await api("GET", `/assets/${anker.id}`)).body.currentVersion).toBeNull();
+    ).toEqual(["Anchor", "Fremd"]);
+    expect((await api("GET", `/assets/${anchor.id}`)).body.currentVersion).toBeNull();
   });
 
-  test("Behalten aus einem archivierten Set → 409 mit eigenem Code", async () => {
+  test("keeping from an archived set → 409 with its own code", async () => {
     const { api, set, candidates } = await setup();
     const { body } = await api("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(1),
@@ -457,57 +458,57 @@ describe("Kandidaten-Sets", () => {
       api("POST", `/candidate-sets/${set.id}/promote`, { ids: [c1], target });
 
     await api("POST", `/assets/${set.id}/archive`);
-    const fromArchived = await promote({ kind: "new-asset", name: "Neu" });
+    const fromArchived = await promote({ kind: "new-asset", name: "New" });
     expect([fromArchived.status, fromArchived.body.error.code]).toEqual([409, "set_archived"]);
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.kept).toBe(0);
     await api("POST", `/assets/${set.id}/unarchive`);
-    expect((await promote({ kind: "new-asset", name: "Neu" })).status).toBe(201);
+    expect((await promote({ kind: "new-asset", name: "New" })).status).toBe(201);
   });
 });
 
-describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
+describe("references into other projects (F-72, ADR 0016)", () => {
   /**
-   * Projekte A und B; ein Set in A mit zwei Kandidaten, Kandidat 1 als neues Asset „Anker“ übernommen. Ed ist nur in A
-   * Bearbeiter, Bo in beiden Betrachter, Ada in A Bearbeiter und in B Betrachter.
+   * Projects A and B; a set in A with two candidates, candidate 1 taken over as the new asset "Anchor". Ed is only
+   * editor in A, Bo viewer in both, Ada editor in A and viewer in B.
    */
   async function promotedSetup() {
     const t = testApp();
     const a = (await t.api("POST", "/projects", { name: "A" })).body;
     const b = (await t.api("POST", "/projects", { name: "B" })).body;
-    const sha = await t.upload("bild", "image/png");
-    const files = [{ path: "anker.png", sha256: sha, role: "main" }];
-    const set = (await t.api("POST", `/projects/${a.slug}/candidate-sets`, { name: "Lauf" })).body;
+    const sha = await t.upload("image", "image/png");
+    const files = [{ path: "anchor.png", sha256: sha, role: "main" }];
+    const set = (await t.api("POST", `/projects/${a.slug}/candidate-sets`, { name: "Run" })).body;
     const added = await t.api("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: [{ files }, { files }],
     });
     const [c1, c2] = ids(added.body.items);
     const promoted = await t.api("POST", `/candidate-sets/${set.id}/promote`, {
       ids: [c1],
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
     expect(promoted.status).toBe(201);
     const ed = t.user("ed", { projects: { [a.id]: "editor" } });
     const bo = t.user("bo", { projects: { [a.id]: "viewer", [b.id]: "viewer" } });
     const ada = t.user("ada", { projects: { [a.id]: "editor", [b.id]: "viewer" } });
-    const admin = t.user("rainer", { isAdmin: true });
+    const admin = t.user("robin", { isAdmin: true });
     return { ...t, a, b, files, set, c1, c2, target: promoted.body.asset, ed, bo, ada, admin };
   }
 
-  test("`promoted` nach dem Verschieben des Ziels: null für wen B unsichtbar ist, sonst sichtbar", async () => {
+  test("`promoted` after moving the target: null for whoever cannot see B, otherwise visible", async () => {
     const s = await promotedSetup();
     const restricted = s.token(s.agent("comfy-bot").id, { projects: [s.a.id] });
-    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+    // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
     type Reader = { request: (m: string, p: string, b?: unknown) => Promise<{ body: any }> };
     const detail = async (who: Reader) =>
       (await who.request("GET", `/candidate-sets/${s.set.id}`)).body.candidates[0].promoted;
     const adminToken = { request: s.api };
 
-    // Im selben Projekt wie das Set: für jeden sichtbar, der das Set sieht.
-    // Das Admin-Token hat behalten: kein Urheber.
+    // In the same project as the set: visible for everyone who sees the set.
+    // The admin token kept it: no author.
     const inA = {
       versionId: expect.any(String),
       assetId: s.target.id,
-      ref: "a/anker",
+      ref: "a/anchor",
       version: 1,
       by: null,
       at: expect.any(String),
@@ -518,18 +519,18 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
 
     moveAsset(s.db, s.target.id, s.b.id);
 
-    // Wer B nicht sieht, erfährt weder Ref noch ID noch Nummer.
+    // Whoever does not see B learns neither ref nor ID nor number.
     for (const who of [s.ed, restricted]) {
       expect(await detail(who)).toBeNull();
       const res = await who.request("GET", `/candidate-sets/${s.set.id}`);
       expect(JSON.stringify(res.body)).not.toContain(s.target.id);
-      expect(JSON.stringify(res.body)).not.toContain("b/anker");
+      expect(JSON.stringify(res.body)).not.toContain("b/anchor");
     }
-    // Mitglieder beider Projekte, der globale Admin und das Admin-Token sehen das Ziel in B.
-    const inB = { ...inA, ref: "b/anker" };
+    // Members of both projects, the global admin and the admin token see the target in B.
+    const inB = { ...inA, ref: "b/anchor" };
     for (const who of [s.bo, s.ada, s.admin, adminToken]) expect(await detail(who)).toEqual(inB);
 
-    // Für Ed sieht der Kandidat unbehalten aus; ein erneutes Behalten scheitert trotzdem, die Zähler zählen ihn.
+    // For Ed the candidate looks unkept; keeping it again still fails, the counters count it.
     const again = await s.ed.request("POST", `/candidate-sets/${s.set.id}/promote`, {
       ids: [s.c1],
       target: { kind: "new-asset", name: "Nochmal" },
@@ -538,11 +539,11 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
     expect((await s.ed.request("GET", `/candidate-sets/${s.set.id}`)).body.counts.kept).toBe(1);
   });
 
-  test("die rohe `provenance.derivedFrom` eines Sets folgt der sichtbaren Kette; andere Schlüssel bleiben", async () => {
+  test("the raw `provenance.derivedFrom` of a set follows the visible chain; other keys stay", async () => {
     const s = await promotedSetup();
     const created = await s.api("POST", `/projects/${s.a.slug}/candidate-sets`, {
       name: "Folge",
-      provenance: { tool: "comfyui", derivedFrom: [{ ref: "a/lauf", number: 2 }] },
+      provenance: { tool: "comfyui", derivedFrom: [{ ref: "a/run", number: 2 }] },
     });
     expect(created.status).toBe(201);
     const next = created.body;
@@ -552,28 +553,28 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
     expect(before.derivedFrom.map((d: { assetId: string }) => d.assetId)).toEqual([s.set.id]);
     expect(before.provenance).toEqual({
       tool: "comfyui",
-      derivedFrom: [{ ref: "a/lauf", number: 2, set: s.set.id }],
+      derivedFrom: [{ ref: "a/run", number: 2, set: s.set.id }],
     });
 
-    // Das Folge-Set zieht nach B, der Vorgänger bleibt in A: Kette und rohe Verweise sind leer, der Rest bleibt.
+    // The follow-up set moves to B, the predecessor stays in A: chain and raw references are empty, the rest stays.
     moveAsset(s.db, next.id, s.b.id);
     const after = await read();
     expect(after.derivedFrom).toEqual([]);
     expect(after.provenance).toEqual({ tool: "comfyui", derivedFrom: [] });
-    expect(JSON.stringify(after)).not.toContain("a/lauf");
-    // Zieht der Vorgänger nach, ist beides wieder da (heutige Slugs in der Kette, gespeicherter Verweis roh).
+    expect(JSON.stringify(after)).not.toContain("a/run");
+    // If the predecessor moves along, both are back (today's slugs in the chain, stored reference raw).
     moveAsset(s.db, s.set.id, s.b.id);
     expect((await read()).provenance.derivedFrom).toEqual([
-      { ref: "a/lauf", number: 2, set: s.set.id },
+      { ref: "a/run", number: 2, set: s.set.id },
     ]);
   });
 
-  test("benannte Restlücke (ADR 0016): die Kopie der Herkunft in einer Kandidaten-Version behält den Verweis", async () => {
+  test("named remaining gap (ADR 0016): the copy of the provenance in a candidate version keeps the reference", async () => {
     const s = await promotedSetup();
     const next = (
       await s.api("POST", `/projects/${s.a.slug}/candidate-sets`, {
         name: "Folge",
-        provenance: { derivedFrom: [{ ref: "a/lauf", number: 2 }] },
+        provenance: { derivedFrom: [{ ref: "a/run", number: 2 }] },
       })
     ).body;
     await s.api("POST", `/candidate-sets/${next.id}/candidates`, {
@@ -583,49 +584,49 @@ describe("Verweise in andere Projekte (F-72, ADR 0016)", () => {
     expect((await s.api("GET", `/candidate-sets/${next.id}`)).body.provenance.derivedFrom).toEqual(
       [],
     );
-    // Ist-Zustand: Die Version trägt den Slug von damals weiter (nur Projekt- und Set-Slug, nur nach einem Umzug).
+    // Current state: the version keeps carrying the slug of back then (only project and set slug, only after a move).
     const version = (await s.api("GET", `/assets/${next.id}/versions/1`)).body;
-    expect(version.provenance.derivedFrom).toEqual([{ ref: "a/lauf", number: 2, set: s.set.id }]);
+    expect(version.provenance.derivedFrom).toEqual([{ ref: "a/run", number: 2, set: s.set.id }]);
   });
 });
 
-describe("Listen ohne auto.raw", () => {
-  test("41 Kandidaten mit je ~50 KB Workflow: Listen bleiben klein, die einzelne Version trägt ihn", async () => {
+describe("lists without auto.raw", () => {
+  test("41 candidates with ~50 KB workflow each: lists stay small, the single version carries it", async () => {
     const { api, bot, set, candidates, drain } = await setup();
     const added = await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: await candidates(41, 1, pngWithWorkflow),
     });
     expect(added.status).toBe(201);
-    await drain(); // der Metadaten-Job liest die Textchunks nach `metadata.auto.raw`
+    await drain(); // the metadata job reads the text chunks into `metadata.auto.raw`
 
-    // Zum Vergleich: Die einzelne Version hat den ganzen Workflow.
+    // For comparison: the single version has the whole workflow.
     const single = (await api("GET", `/assets/${set.id}/versions/7`)).body;
     expect(single.metadata.auto.raw.workflow).toHaveLength(
       JSON.stringify({ nodes: "x".repeat(50_000), i: 7 }).length,
     );
 
-    // Set mit Kandidaten und Versionsliste: nichts davon trägt `raw`, die übrigen Auslesewerte schon.
+    // Set with candidates and version list: none of it carries `raw`, the other values read from the file do.
     const detail = await api("GET", `/candidate-sets/${set.id}`);
     const versions = await api("GET", `/assets/${set.id}/versions`);
     for (const [name, list] of [
       ["Set", detail.body.candidates],
-      ["Versionen", versions.body.items],
+      ["versions", versions.body.items],
     ] as const) {
       expect(list.length, name).toBeGreaterThan(0);
       for (const item of list) {
         expect(item.metadata.auto?.raw, name).toBeUndefined();
         expect(item.metadata.auto?.image, name).toMatchObject({ width: 64, height: 48 });
       }
-      // 41 × 50 KB wären über 2 MB; die Antwort bleibt weit darunter.
+      // 41 × 50 KB would be over 2 MB; the response stays far below.
       expect(JSON.stringify(list).length, name).toBeLessThan(100_000);
     }
     expect(detail.body.candidates).toHaveLength(41);
     expect(versions.body.items).toHaveLength(41);
 
-    // Behalten liefert seine Versionen wie eine Liste ohne `raw`; die neue Version selbst hat es.
+    // Keeping returns its versions like a list without `raw`; the new version itself has it.
     const promoted = await api("POST", `/candidate-sets/${set.id}/promote`, {
       ids: detail.body.candidates.slice(0, 40).map((c: Item) => c.id),
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
     expect(promoted.status).toBe(201);
     expect(promoted.body.versions).toHaveLength(40);
@@ -639,21 +640,21 @@ describe("Listen ohne auto.raw", () => {
   });
 });
 
-describe("Läufe eines Assets (ADR 0021)", () => {
-  /** Projekt Space Boys mit dem Asset „Anker“; ein Agent legt „Anker, Lauf 1“ mit Ziel Anker an und setzt Favorit #2. */
+describe("runs of an asset (ADR 0021)", () => {
+  /** Project Moonbase with the asset "Anchor"; an agent creates "Anchor, Run 1" with target Anchor and sets favorite #2. */
   async function runsSetup() {
     const t = testApp();
-    await t.api("POST", "/projects", { name: "Space Boys" });
-    const sha = await t.upload("bild", "image/png");
-    const files = [{ path: "anker.png", sha256: sha, role: "main" }];
+    await t.api("POST", "/projects", { name: "Moonbase" });
+    const sha = await t.upload("image", "image/png");
+    const files = [{ path: "anchor.png", sha256: sha, role: "main" }];
     const anchor = (
-      await t.api("POST", "/assets", { project: "space-boys", name: "Anker", version: { files } })
+      await t.api("POST", "/assets", { project: "moonbase", name: "Anchor", version: { files } })
     ).body;
     const bot = t.token(t.agent("comfy-bot").id);
     const set = (
-      await bot.request("POST", "/projects/space-boys/candidate-sets", {
-        name: "Anker, Lauf 1",
-        target: "space-boys/anker",
+      await bot.request("POST", "/projects/moonbase/candidate-sets", {
+        name: "Anchor, Run 1",
+        target: "moonbase/anchor",
       })
     ).body;
     await bot.request("POST", `/candidate-sets/${set.id}/candidates`, {
@@ -664,19 +665,19 @@ describe("Läufe eines Assets (ADR 0021)", () => {
     return { ...t, anchor, set };
   }
 
-  test("ein Betrachter liest die Läufe mit Link aufs Set; ein Set hat keine", async () => {
+  test("a viewer reads the runs with a link to the set; a set has none", async () => {
     const t = await runsSetup();
-    const viewer = t.user("vera", { projects: { "space-boys": "viewer" } });
+    const viewer = t.user("vera", { projects: { moonbase: "viewer" } });
     const res = await viewer.request("GET", `/assets/${t.anchor.id}/runs`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       items: [
         {
           id: t.set.id,
-          ref: "space-boys/anker-lauf-1",
-          projectSlug: "space-boys",
-          slug: "anker-lauf-1",
-          name: "Anker, Lauf 1",
+          ref: "moonbase/anchor-run-1",
+          projectSlug: "moonbase",
+          slug: "anchor-run-1",
+          name: "Anchor, Run 1",
           createdAt: t.set.createdAt,
           candidates: 2,
           favorite: 2,
@@ -684,18 +685,18 @@ describe("Läufe eines Assets (ADR 0021)", () => {
           decision: null,
           raw: false,
           current: true,
-          url: "http://localhost:3000/p/space-boys/sets/anker-lauf-1",
+          url: "http://localhost:3000/p/moonbase/sets/anchor-run-1",
         },
       ],
     });
     expect((await viewer.request("GET", `/assets/${t.set.id}/runs`)).body).toEqual({ items: [] });
-    expect((await t.api("GET", "/assets/gibt-es-nicht/runs")).status).toBe(404);
+    expect((await t.api("GET", "/assets/does-not-exist/runs")).status).toBe(404);
   });
 
-  test("ein Token, das auf ein anderes Projekt beschränkt ist, bekommt 404", async () => {
+  test("a token restricted to another project gets 404", async () => {
     const t = await runsSetup();
-    const other = (await t.api("POST", "/projects", { name: "Andere" })).body;
-    const restricted = t.token(t.agent("andere-bot").id, { projects: [other.id] });
+    const other = (await t.api("POST", "/projects", { name: "Other" })).body;
+    const restricted = t.token(t.agent("other-bot").id, { projects: [other.id] });
     const res = await restricted.request("GET", `/assets/${t.anchor.id}/runs`);
     expect([res.status, res.body.error.code]).toEqual([404, "not_found"]);
     expect(JSON.stringify(res.body)).not.toContain(t.set.id);

@@ -1,11 +1,11 @@
-// Der Bestand eines Projekts als Streifen und Legende (ADR 0029, Abschnitt 2): dieselben Zahlen je Zustand wie in der
-// Besetzung (ADR 0025), in der Rangfolge der Zustände. Die Darstellung steht in `components/start/inventory-strip.tsx`.
+// A project's inventory as a strip and legend (ADR 0029, section 2): the same counts per state as in the cast (ADR 0025),
+// in the ranking order of the states. The rendering lives in `components/start/inventory-strip.tsx`.
 import { CAST_STATES, type CastState } from "@kiste/core";
 
-/** Zahlen je Zustand der Besetzung (`GET /cast/counts`, `GET /projects/{project}/cast`). */
+/** Counts per cast state (`GET /cast/counts`, `GET /projects/{project}/cast`). */
 export type StateCounts = Record<CastState, number>;
 
-/** Der Ton eines Zustands (`state-*`, ADR 0029); `stock` fasst ohne Spiel-Abgleich alles außer Wartend und Neu zusammen. */
+/** The tone of a state (`state-*`, ADR 0029); without a game sync, `stock` combines everything except waiting and new. */
 export type InventoryTone = "attn" | "new" | "game" | "need" | "left" | "never" | "stock";
 
 const TONES: Record<CastState, InventoryTone> = {
@@ -17,19 +17,19 @@ const TONES: Record<CastState, InventoryTone> = {
   never: "never",
 };
 
-/** Ein Abschnitt des Streifens: `state` ist der Zustand der Legende, `stock` der zusammengefasste Bestand. */
+/** A section of the strip: `state` is the legend's state, `stock` the combined inventory. */
 export type InventorySegment = { state: CastState | "stock"; tone: InventoryTone; count: number };
 
-/** Ab so vielen Assets zeigt der Streifen die Anteile statt einer Zelle je Asset. */
+/** From this many assets the strip shows proportions instead of one cell per asset. */
 export const INVENTORY_CELLS = 400;
 
-/** Alle Assets der Zahlen. */
+/** All assets of the counts. */
 export const inventoryTotal = (counts: StateCounts) =>
   CAST_STATES.reduce((sum, state) => sum + counts[state], 0);
 
 /**
- * Die Abschnitte mit Zahl, in der Rangfolge der Zustände (`CAST_STATES`). Ohne Abgleich mit dem Spiel (`synced` falsch)
- * sagen Im Spiel, Gebraucht, Nicht mehr im Spiel und Nie im Spiel nichts über das Spiel: Sie zählen zusammen als Bestand.
+ * The sections with a count, in the ranking order of the states (`CAST_STATES`). Without a game sync (`synced` false), in
+ * game, needed, no longer in game and never in game say nothing about the game: they count together as inventory.
  */
 export function inventorySegments(counts: StateCounts, synced: boolean): InventorySegment[] {
   const segments: InventorySegment[] = [];
@@ -44,8 +44,8 @@ export function inventorySegments(counts: StateCounts, synced: boolean): Invento
 }
 
 /**
- * Wie viele Zellen jeder Abschnitt bekommt: bis `max` Assets eine je Asset, darüber `max` Zellen nach Anteil (größter
- * Rest), und jeder Abschnitt mit Zahl behält mindestens eine Zelle, damit kein Zustand verschwindet.
+ * How many cells each section gets: up to `max` assets one per asset, beyond that `max` cells by proportion (largest
+ * remainder), and every section with a count keeps at least one cell so no state disappears.
  */
 export function inventoryCells(
   segments: readonly InventorySegment[],
@@ -53,7 +53,7 @@ export function inventoryCells(
 ): number[] {
   const total = segments.reduce((sum, segment) => sum + segment.count, 0);
   if (total <= max) return segments.map((segment) => segment.count);
-  // Jeder Abschnitt hat eine Zelle sicher; die übrigen verteilen sich nach Anteil.
+  // Every section is guaranteed one cell; the rest are distributed by proportion.
   const rest = max - segments.length;
   const shares = segments.map(
     (segment) => ((segment.count - 1) / (total - segments.length)) * rest,

@@ -1,5 +1,5 @@
-// Das Zod-Schema der Selbstprüfung (`metadata.checks`) und die Prüfung beim Speichern; nur für Server und Kern, nicht
-// für die Weboberfläche (siehe `checks.ts`).
+// The Zod schema of self-checks (`metadata.checks`) and the check on save; only for server and core, not for the web
+// UI (see `checks.ts`).
 import { z } from "zod";
 import {
   CHECK_DETAIL_MAX,
@@ -11,49 +11,49 @@ import {
 } from "./checks.ts";
 import { DomainError } from "./index.ts";
 
-const nameMessage = `name muss ein Text mit 1 bis ${CHECK_NAME_MAX} Zeichen sein`;
-const valueMessage = `value muss eine Zahl oder ein Text mit höchstens ${CHECK_VALUE_MAX} Zeichen sein`;
-const detailMessage = `detail muss ein Text mit höchstens ${CHECK_DETAIL_MAX} Zeichen sein`;
+const nameMessage = `name must be a text of 1 to ${CHECK_NAME_MAX} characters`;
+const valueMessage = `value must be a number or a text of at most ${CHECK_VALUE_MAX} characters`;
+const detailMessage = `detail must be a text of at most ${CHECK_DETAIL_MAX} characters`;
 const renditionMessage =
-  'rendition muss die Art einer Rendition sein (Kleinbuchstaben, Ziffern und "-", z. B. "preview-glb")';
+  'rendition must be the kind of a rendition (lowercase letters, digits and "-", e.g. "preview-glb")';
 
-/** Ein Check in `metadata.checks` (Form der API); `isCheck` prüft dasselbe ohne Zod. */
+/** A check in `metadata.checks` (API shape); `isCheck` checks the same without Zod. */
 export const CheckSchema = z
   .object({
     name: z
       .string({ error: nameMessage })
       .min(1, nameMessage)
       .max(CHECK_NAME_MAX, nameMessage)
-      .describe("Name des Checks, je Version eindeutig"),
-    pass: z.boolean({ error: "pass muss true oder false sein" }).describe("Bestanden?"),
+      .describe("Name of the check, unique per version"),
+    pass: z.boolean({ error: "pass must be true or false" }).describe("Passed?"),
     value: z
       .union([z.number(), z.string().max(CHECK_VALUE_MAX, valueMessage)], { error: valueMessage })
       .optional()
-      .describe('Gemessener Wert, z. B. 1840 (Dreiecke) oder "0.8 m"'),
+      .describe('Measured value, e.g. 1840 (triangles) or "0.8 m"'),
     detail: z
       .string({ error: detailMessage })
       .max(CHECK_DETAIL_MAX, detailMessage)
       .optional()
-      .describe("Erläuterung"),
+      .describe("Explanation"),
     rendition: z
       .string({ error: renditionMessage })
       .regex(RENDITION_KIND_PATTERN, renditionMessage)
       .optional()
-      .describe('Art einer Rendition derselben Version als Beleg, z. B. "preview-glb"'),
+      .describe('Kind of a rendition of the same version as evidence, e.g. "preview-glb"'),
   })
   .strict();
 
-/** Die Liste in `metadata.checks`: höchstens `CHECKS_MAX`, Namen eindeutig; `isCheckList` prüft dasselbe ohne Zod. */
+/** The list in `metadata.checks`: at most `CHECKS_MAX`, unique names; `isCheckList` checks the same without Zod. */
 export const ChecksSchema = z
-  .array(CheckSchema, { error: "muss eine Liste sein" })
-  .max(CHECKS_MAX, `höchstens ${CHECKS_MAX} Checks`)
+  .array(CheckSchema, { error: "must be a list" })
+  .max(CHECKS_MAX, `at most ${CHECKS_MAX} checks`)
   .superRefine((checks, ctx) => {
     const seen = new Set<string>();
     checks.forEach((check, i) => {
       if (seen.has(check.name)) {
         ctx.addIssue({
           code: "custom",
-          message: `name „${check.name}“ kommt mehrfach vor`,
+          message: `name "${check.name}" occurs more than once`,
           path: [i, "name"],
         });
       }
@@ -63,16 +63,16 @@ export const ChecksSchema = z
 
 type Issue = { code: string; path: PropertyKey[]; message: string; keys?: string[] };
 
-/** Die Meldung zu den Fehlern von `ChecksSchema`, für Menschen und Agenten; mit der Stelle, z. B. `[2]`. */
+/** The message for errors of `ChecksSchema`, for humans and agents; with the position, e.g. `[2]`. */
 export function checksMessage(issues: readonly Issue[]): string {
   const parts = issues.map(({ code, path, message, keys }) => {
     const at = typeof path[0] === "number" ? `[${path[0]}] ` : "";
-    return `${at}${code === "unrecognized_keys" ? `kennt ${keys?.join(", ")} nicht` : message}`;
+    return `${at}${code === "unrecognized_keys" ? `does not know ${keys?.join(", ")}` : message}`;
   });
-  return `Ungültiges metadata.checks: ${parts.join("; ")}`;
+  return `Invalid metadata.checks: ${parts.join("; ")}`;
 }
 
-/** Prüft eine Liste von Checks (z. B. aus einer Anfrage); `invalid` mit einer Meldung, was nicht stimmt. */
+/** Checks a list of checks (e.g. from a request); `invalid` with a message saying what is wrong. */
 export function parseChecks(value: unknown): Check[] {
   const result = ChecksSchema.safeParse(value);
   if (result.success) return result.data;
@@ -80,7 +80,7 @@ export function parseChecks(value: unknown): Check[] {
 }
 
 /**
- * Prüft die Nutzer-Metadaten einer Version beim Speichern: Steht `checks` darin, muss es eine gültige Liste sein (sonst
+ * Checks a version's user metadata on save: if it contains `checks`, it must be a valid list (otherwise
  * `invalid`).
  */
 export function checkChecks(metadata: Record<string, unknown> | undefined) {

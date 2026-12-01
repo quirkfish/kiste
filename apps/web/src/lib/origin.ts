@@ -1,17 +1,17 @@
-// Herkunftskette zwischen Läufen (ADR 0014): „Lauf 1 → #17 → Lauf 2“. Der Server nennt je Set nur seine direkten
-// Vorgänger (`derivedFrom`); weiter zurück folgt, wer dasselbe für jenes Set liest. Ohne React.
+// Provenance chain across runs (ADR 0014): "Run 1 → #17 → Run 2". The server only names each set's direct predecessors
+// (`derivedFrom`); further back is followed by reading the same for that set. No React.
 import type { CandidateSet } from "@kiste/api";
 
-/** Ein Kandidat, aus dem ein Set hervorging, mit heutigem Namen und Referenz seines Sets. */
+/** A candidate a set came from, with its current name and the reference of its set. */
 export type Origin = CandidateSet["derivedFrom"][number];
 
-/** Ein Set und die Kandidaten daraus, aus denen die nächste Stufe hervorging. */
+/** A set and the candidates from it that the next stage came from. */
 export type OriginStep = { assetId: string; ref: string; name: string; numbers: number[] };
 
-/** So viele Stufen zeigt die Kette höchstens (ein Aufruf je Stufe über die erste hinaus). */
+/** The chain shows at most this many stages (one call per stage beyond the first). */
 export const ORIGIN_LEVELS = 5;
 
-/** Die Vorgänger nach Set gruppiert, in der Reihenfolge des ersten Vorkommens; ein Kandidat zählt einmal. */
+/** The predecessors grouped by set, in order of first occurrence; a candidate counts once. */
 export function groupOrigins(origins: readonly Origin[]): OriginStep[] {
   const steps = new Map<string, OriginStep>();
   for (const { assetId, ref, name, number } of origins) {
@@ -23,9 +23,9 @@ export function groupOrigins(origins: readonly Origin[]): OriginStep[] {
 }
 
 /**
- * Die Kette hinter den direkten Vorgängern (`direct`), die älteste Stufe zuerst. Weiter zurück folgt die Kette dem ersten
- * Set einer Stufe: `load` liest dessen Vorgänger (ein Aufruf je Stufe), höchstens `ORIGIN_LEVELS` Stufen insgesamt.
- * Scheitert ein Aufruf (kein Zugriff, gelöscht) oder kommt ein Set noch einmal vor, endet die Kette dort mit dem, was da ist.
+ * The chain behind the direct predecessors (`direct`), oldest stage first. Further back the chain follows a stage's first
+ * set: `load` reads its predecessors (one call per stage), at most `ORIGIN_LEVELS` stages in total. If a call fails (no
+ * access, deleted) or a set occurs again, the chain ends there with what it has.
  */
 export async function originLevels(
   direct: readonly Origin[],

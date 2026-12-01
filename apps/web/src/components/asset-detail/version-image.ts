@@ -3,15 +3,15 @@ import type { ViewerAsset, ViewerVersion } from "@/components/asset-detail/viewe
 import type { AssetSource, SourceRenditionList } from "@/lib/asset-source";
 import { imageSize, isSvg, viewableImage } from "@/lib/version-info";
 
-/** Das Thumbnail, das vor dem Original erscheint (`thumb-1024`: scharf genug zum Einpassen, klein genug zum schnellen Laden). */
+/** The thumbnail shown before the original (`thumb-1024`: sharp enough to fit, small enough to load fast). */
 export const previewOf = (source: AssetSource, renditions?: SourceRenditionList) => {
   const rendition = renditions?.items.find((item) => item.kind === "thumb-1024");
   return rendition && source.renditionUrl(rendition);
 };
 
 /**
- * Das Bild der Version für `ImageDisplay`; `undefined`, wenn die Hauptdatei kein Bild ist, das der Browser darstellt.
- * Die Adresse kommt aus `source`; `alt` benennt es (Standard: der Name des Assets).
+ * The version's image for `ImageDisplay`; `undefined` if the main file is not an image the browser can display.
+ * The URL comes from `source`; `alt` names it (default: the asset name).
  */
 export function versionImage(
   source: AssetSource,
@@ -26,7 +26,7 @@ export function versionImage(
   const size = imageSize(version);
   return {
     src: source.fileUrl(file.path),
-    // SVG ist klein und skaliert verlustfrei: Ein gerastertes Thumbnail davor wäre nur ein Flackern.
+    // SVG is small and scales losslessly: a rasterized thumbnail before it would only flicker.
     previewSrc: vector ? undefined : preview,
     width: size?.width,
     height: size?.height,

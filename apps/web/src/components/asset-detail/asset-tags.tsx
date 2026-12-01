@@ -14,8 +14,8 @@ import { useCan } from "@/lib/can";
 import { useDebounced } from "@/lib/hooks";
 
 /**
- * Tags des Assets: entfernen per ✕, hinzufügen mit Vorschlägen der vorhandenen Tags. Ohne Schreibrecht im Projekt (ab
- * Bearbeiter) nur die Liste, ohne ✕ und ohne Eingabe; ohne Tags dann nichts.
+ * Tags of the asset: remove with ✕, add with suggestions from existing tags. Without write access in the project (editor
+ * and up) only the list, without ✕ and without input; then nothing if there are no tags.
  */
 export function AssetTags({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
@@ -27,7 +27,7 @@ export function AssetTags({ asset }: { asset: Asset }) {
   const [touched, setTouched] = useState(false);
   const [invalid, setInvalid] = useState(false);
 
-  // Vorschläge erst, wenn das Feld benutzt wird, und nicht bei jedem Tastendruck.
+  // Suggestions only once the field is used, and not on every keystroke.
   const prefix = useDebounced(draft.trim().toLowerCase());
   const suggestions = useQuery({
     ...tagSuggestionsQuery(prefix),
@@ -56,7 +56,7 @@ export function AssetTags({ asset }: { asset: Asset }) {
       setInvalid(true);
       return;
     }
-    // Das Feld leert sich erst nach dem Speichern, damit eine Eingabe bei einem Fehler nicht verloren geht.
+    // The field clears only after saving, so input is not lost on an error.
     if (asset.tags.includes(name)) setDraft("");
     else save.mutate([...asset.tags, name], { onSuccess: () => setDraft("") });
   }
@@ -65,8 +65,8 @@ export function AssetTags({ asset }: { asset: Asset }) {
   return (
     <div className="grid gap-2 max-lg:gap-4">
       {asset.tags.length > 0 && (
-        // Am Handy hat „Tag entfernen“ 44 px (ADR 0015) und ragt oben und unten über die Marke hinaus; der Zeilenabstand
-        // hält die Flächen zweier Zeilen auseinander.
+        // On phones "Remove tag" is 44 px (ADR 0015) and sticks out above and below the badge; the line spacing keeps
+        // the touch areas of two rows apart.
         <ul className="flex flex-wrap gap-1 max-lg:gap-y-5" aria-label={t("assets.tags")}>
           {asset.tags.map((tag) => (
             <li key={tag}>

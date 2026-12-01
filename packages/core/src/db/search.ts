@@ -1,5 +1,5 @@
-// Tags und Volltextsuche (F-40–F-43) mit SQLite FTS5.
-// Die exportierten Funktionen sind die Schnittstelle; eine Postgres-Variante (P2) ersetzt nur dieses Modul.
+// Tags and full-text search (F-40–F-43) with SQLite FTS5.
+// The exported functions are the interface; a Postgres variant (P2) replaces only this module.
 import {
   and,
   asc,
@@ -54,13 +54,13 @@ import type { UserRef } from "./users.ts";
 
 // ---------------------------------------------------------------- Tags
 
-/** Höchstens `AUDIT_TAGS_MAX` Tags mit je höchstens `AUDIT_TAG_MAX_LENGTH` Zeichen für `asset.tags_changed`. */
+/** At most `AUDIT_TAGS_MAX` tags of at most `AUDIT_TAG_MAX_LENGTH` characters each for `asset.tags_changed`. */
 const auditTags = (names: string[]) =>
   names.slice(0, AUDIT_TAGS_MAX).map((name) => [...name].slice(0, AUDIT_TAG_MAX_LENGTH).join(""));
 
 /**
- * Ersetzt die Tags eines Assets; eine Änderung zählt als Aktivität. `audit`: `asset.tags_changed` mit hinzugefügten und
- * entfernten Tags (Listen gekürzt, die Zähler nennen alle); dieselben Tags schreiben nichts.
+ * Replaces an asset's tags; a change counts as activity. `audit`: `asset.tags_changed` with added and removed tags (lists
+ * cut, the counters name all); the same tags write nothing.
  */
 export function setAssetTags(
   db: Conn,
@@ -105,7 +105,7 @@ export function setAssetTags(
   return getAsset(db, assetId);
 }
 
-/** Tags je Asset, alphabetisch. */
+/** Tags per asset, alphabetical. */
 export function tagsOf(db: Conn, assetIds: string[]): Map<string, string[]> {
   const result = new Map(assetIds.map((id) => [id, [] as string[]]));
   if (assetIds.length === 0) return result;
@@ -120,12 +120,12 @@ export function tagsOf(db: Conn, assetIds: string[]): Map<string, string[]> {
   return result;
 }
 
-/** `%`, `_` und `\\` für `LIKE … ESCAPE '\\'` maskieren. */
+/** Escapes `%`, `_` and `\\` for `LIKE … ESCAPE '\\'`. */
 export const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /**
- * Vorschläge beim Tippen: Tags mit Präfix, nach Häufigkeit unter aktiven Assets (ohne Kandidaten-Sets). `projectIds`
- * zählt nur Assets dieser Projekte (erlaubte Projekte eines Tokens, ADR 0008); Tags, die es nur anderswo gibt, fehlen.
+ * Suggestions while typing: tags with a prefix, by frequency among active assets (without candidate sets). `projectIds`
+ * counts only assets of these projects (allowed projects of a token, ADR 0008); tags that exist only elsewhere are missing.
  */
 export function suggestTags(db: Conn, prefix = "", limit = 20, projectIds?: readonly string[]) {
   const clean = prefix.normalize("NFKC").toLowerCase().trim();
@@ -149,13 +149,13 @@ export function suggestTags(db: Conn, prefix = "", limit = 20, projectIds?: read
     .all();
 }
 
-// ---------------------------------------------------------------- Volltextindex
+// ---------------------------------------------------------------- Full-text index
 
 /**
- * Eine Quelle für Einzel- und Gesamt-Indizierung. Prompt der aktuellen Version (`versions.search_prompt`, aus
- * Auto-Metadaten und Herkunft), bei Kandidaten-Sets die Prompts aller Kandidaten (gleiche nur einmal, ein Lauf hat oft
- * nur einen); Kommentare aller Versionen (auch erledigte und Antworten). Die Metadaten selbst liest der Index nicht: Sie
- * tragen bei ComfyUI-Bildern den ganzen Workflow (`auto.raw`).
+ * One source for single and full indexing. Prompt of the current version (`versions.search_prompt`, from auto metadata
+ * and provenance), for candidate sets the prompts of all candidates (identical ones only once, a run often has only one);
+ * comments of all versions (including resolved ones and replies). The index does not read the metadata itself: with
+ * ComfyUI images it carries the whole workflow (`auto.raw`).
  */
 const indexRows = (where: SQL) => sql`
   INSERT INTO asset_fts (rowid, name, description, tags, prompt, comments)
@@ -173,10 +173,10 @@ const indexRows = (where: SQL) => sql`
   WHERE ${where}`;
 
 /**
- * Ändern Kandidaten (`versionId`, Prompt vorher und nachher, wie in `versions.search_prompt`) den Index ihres Sets? Dort
- * stehen die verschiedenen Prompts aller Kandidaten (`indexRows`); er ändert sich nur, wenn ein Prompt dazukommt, den
- * kein anderer Kandidat hat, oder einer wegfällt, den sonst keiner mehr hat. Ein Lauf mit einem Prompt und 100 Seeds
- * indiziert so einmal statt 100-mal. Liest nur `search_prompt` über den Index `versions_asset_prompt`.
+ * Do candidates (`versionId`, prompt before and after, as in `versions.search_prompt`) change their set's index? It holds
+ * the distinct prompts of all candidates (`indexRows`); it changes only if a prompt is added that no other candidate has,
+ * or one is dropped that no other has anymore. A run with one prompt and 100 seeds thus indexes once instead of 100
+ * times. Reads only `search_prompt` via the index `versions_asset_prompt`.
  */
 export function setPromptsChanged(
   db: Conn,
@@ -201,7 +201,7 @@ export function setPromptsChanged(
   return changes.some((c) => c.before !== c.after && !(elsewhere(c.after) && elsewhere(c.before)));
 }
 
-/** Asset neu indizieren; nach Änderungen an Name, Beschreibung, Tags, Kommentaren oder aktueller Version. */
+/** Re-indexes an asset; after changes to name, description, tags, comments or current version. */
 export function indexAsset(db: Conn, assetId: string) {
   db.insert(searchDocs).values({ assetId }).onConflictDoNothing().run();
   db.run(
@@ -210,7 +210,7 @@ export function indexAsset(db: Conn, assetId: string) {
   db.run(indexRows(sql`a.id = ${assetId}`));
 }
 
-/** Gesamten Index neu aufbauen, z. B. nach einer Migration oder einem Import. */
+/** Rebuilds the whole index, e.g. after a migration or an import. */
 export function rebuildSearchIndex(db: Conn) {
   db.transaction((tx) => {
     tx.run(sql`INSERT OR IGNORE INTO search_docs (asset_id) SELECT id FROM assets`);
@@ -220,8 +220,8 @@ export function rebuildSearchIndex(db: Conn) {
 }
 
 /**
- * Baut den Index auf, wenn er nicht zu den Assets passt, z. B. nach dem Update auf diese Version. Migrationen, die
- * `asset_fts` neu anlegen (FTS5 kennt kein ALTER), hinterlassen eine leere Tabelle und lösen so den Neuaufbau aus.
+ * Builds the index if it does not match the assets, e.g. after updating to this version. Migrations that recreate
+ * `asset_fts` (FTS5 has no ALTER) leave an empty table and thus trigger the rebuild.
  */
 export function ensureSearchIndex(db: Conn) {
   const counts = db.get<{ assets: number; indexed: number }>(
@@ -230,47 +230,46 @@ export function ensureSearchIndex(db: Conn) {
   if (counts && counts.assets !== counts.indexed) rebuildSearchIndex(db);
 }
 
-// ---------------------------------------------------------------- Suche
+// ---------------------------------------------------------------- Search
 
 export type SearchFilter = {
   q?: string;
   /**
-   * Standard `all`: Alle Wörter müssen vorkommen. `any`: Es genügt eines; bei den Sortierungen `relevance` und
-   * `approved` stehen Treffer mit mehr getroffenen Wörtern vorn, bei gleicher Zahl entscheidet `bm25`. Wirkt nur mit
-   * `q`.
+   * Default `all`: all words must occur. `any`: one is enough; with the sort orders `relevance` and `approved`, hits with
+   * more matched words come first, with the same number `bm25` decides. Only effective with `q`.
    */
   match?: SearchMatch;
   /**
-   * Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets (ADR 0006), `any` beides in einer Liste. Der Status
-   * betrifft nur Assets: Ein Set zählt beim Rang von `approved` wie ein Entwurf, ein Statusfilter schließt Sets aus.
+   * Default `asset`; `candidate_set` searches only candidate sets (ADR 0006), `any` both in one list. The status concerns
+   * only assets: a set ranks like a draft for `approved`, a status filter excludes sets.
    */
   kind?: SearchKind;
   project?: string;
   /**
-   * Nur Assets dieser Projekte (erlaubte Projekte eines Tokens, ADR 0008); nicht Teil der API. Ein anderes `project`
-   * gilt als nicht gefunden.
+   * Only assets of these projects (allowed projects of a token, ADR 0008); not part of the API. Another `project`
+   * counts as not found.
    */
   projectIds?: readonly string[];
   type?: AssetType;
   /**
-   * Status der aktuellen Version; bei `kind = candidate_set` ohne Wirkung (ADR 0006: Status hat für Sets keine
-   * Bedeutung), bei `kind = any` trifft er nur Assets.
+   * Status of the current version; no effect with `kind = candidate_set` (ADR 0006: status has no meaning for sets),
+   * with `kind = any` it only hits assets.
    */
   status?: VersionStatus;
-  /** Trifft auch Unter-Tags: `stil` findet `stil/lowpoly`. */
+  /** Also hits sub-tags: `style` finds `style/lowpoly`. */
   tag?: string;
   /**
-   * Ersteller der aktuellen Version: Benutzer-ID oder Handle; ein unbekannter Benutzer trifft nichts. Bei Sets
-   * (`kind = candidate_set` oder `any`) der Ersteller des Sets, also des ersten Kandidaten (wie `CandidateSet.creator`).
+   * Creator of the current version: user ID or handle; an unknown user hits nothing. For sets (`kind = candidate_set` or
+   * `any`) the set's creator, i.e. that of the first candidate (like `CandidateSet.creator`).
    */
   creator?: string;
-  /** true: nur Assets mit offenen Kommentaren; false: nur ohne. */
+  /** true: only assets with open comments; false: only without. */
   openComments?: boolean;
-  /** „Im Spiel“ (ADR 0023); trifft nur Assets, nie Kandidaten-Sets. */
+  /** "In game" (ADR 0023); hits only assets, never candidate sets. */
   inGame?: UsageState;
-  /** true: nur Assets mit Löschvorschlag (ADR 0024). */
+  /** true: only assets with a deletion suggestion (ADR 0024). */
   deletionSuggested?: boolean;
-  /** Angelegt ab bzw. bis (einschließlich). */
+  /** Created from or until (inclusive). */
   from?: Date;
   to?: Date;
   sort?: SearchSort;
@@ -279,44 +278,44 @@ export type SearchFilter = {
   limit?: number;
 };
 
-/** Felder des Volltextindex in Spaltenreihenfolge (Migration 0008). */
+/** Fields of the full-text index in column order (migration 0008). */
 const HIGHLIGHT_FIELDS = ["name", "description", "tags", "prompt", "comments"] as const;
 export type Highlights = Partial<Record<(typeof HIGHLIGHT_FIELDS)[number], string>>;
-/** Suchwörter, die in einem Feld getroffen haben, so geschrieben wie in der Anfrage und in deren Reihenfolge. */
+/** Search words that matched in a field, written as in the query and in its order. */
 export type MatchedTerms = Partial<Record<(typeof HIGHLIGHT_FIELDS)[number], string[]>>;
 export type SearchHit = Asset & {
   highlights?: Highlights;
   matchedTerms?: MatchedTerms;
-  /** SHA-256 des Thumbnails der aktuellen Version (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
+  /** SHA-256 of the current version's thumbnail (`LIST_THUMBNAIL_KIND`); `null` while there is none. */
   thumbnailSha256: string | null;
-  /** Das Raster der aktuellen Version, wenn sie ein (gültiges) `metadata.spritesheet` hat; sonst fehlt es. */
+  /** The grid of the current version if it has a (valid) `metadata.spritesheet`; otherwise missing. */
   spritesheet?: SpriteSheet;
   /**
-   * Ersteller der aktuellen Version, bei Sets der des ersten Kandidaten (wie `CandidateSet.creator`); `null` ohne Version
-   * bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token).
+   * Creator of the current version, for sets that of the first candidate (like `CandidateSet.creator`); `null` without a
+   * version or candidates or if it was created without a user (admin token).
    */
   creator: UserRef | null;
-  /** Nur bei Kandidaten-Sets: Anzahl der Kandidaten und der behaltenen (wie `CandidateSet.counts`), sonst `null`. */
+  /** Only for candidate sets: number of candidates and of kept ones (like `CandidateSet.counts`), otherwise `null`. */
   counts: CandidateCounts | null;
-  /** Nur bei Kandidaten-Sets: Nummer der Wahl (ADR 0020, wie `CandidateSet.pick`); `null` ohne Wahl und bei Assets. */
+  /** Only for candidate sets: number of the pick (ADR 0020, like `CandidateSet.pick`); `null` without a pick and for assets. */
   pick: number | null;
   /**
-   * Nur bei Kandidaten-Sets: die Art der Entscheidung (wie `CandidateSet.decision.kind`); `null` ohne Entscheidung und bei
-   * Assets. Bei `none` ist die Version der Wahl verworfen.
+   * Only for candidate sets: the kind of decision (like `CandidateSet.decision.kind`); `null` without a decision and for
+   * assets. With `none` the pick's version is rejected.
    */
   decision: SetDecisionKind | null;
 };
 
-/** Die Art der Entscheidung eines Sets (wie `toSetDecision`), sonst `null`. */
+/** The kind of a set's decision (like `toSetDecision`), otherwise `null`. */
 const decisionKind = (asset: Asset): SetDecisionKind | null =>
   asset.kind !== "candidate_set" || asset.setOutcomeAt === null ? null : asset.setOutcome;
 
-/** Wörter einer Anfrage: Buchstaben, Ziffern und `_`. Operatoren von außen gibt es nicht, auch `OR` ist ein Wort. */
+/** Words of a query: letters, digits and `_`. There are no operators from outside; `OR` is a word too. */
 const termsOf = (q: string) => q.normalize("NFKC").match(/[\p{L}\p{N}_]+/gu) ?? [];
 
 const phrase = (term: string) => `"${term}"*`;
 
-/** Jedes Wort einmal, ohne Rücksicht auf Groß- und Kleinschreibung; die erste Schreibweise bleibt. */
+/** Each word once, case-insensitive; the first spelling stays. */
 function distinctTerms(terms: string[]) {
   const seen = new Set<string>();
   return terms.filter((term) => {
@@ -327,13 +326,13 @@ function distinctTerms(terms: string[]) {
   });
 }
 
-/** Wörter → FTS5-Ausdruck: jedes als Präfix; `all`: alle müssen vorkommen (in FTS5 heißt ein Leerzeichen UND), `any`: eines genügt. */
+/** Words → FTS5 expression: each as a prefix; `all`: all must occur (in FTS5 a space means AND), `any`: one is enough. */
 const ftsQuery = (terms: string[], match: SearchMatch) =>
   terms.map(phrase).join(match === "any" ? " OR " : " ");
 
 /**
- * Rang des Status für `approved`: freigegeben, in Prüfung, Entwurf, verworfen. Sets haben keinen Status und zählen wie
- * Entwürfe, ebenso Assets ohne Version.
+ * Rank of the status for `approved`: approved, in review, draft, rejected. Sets have no status and rank like drafts, as
+ * do assets without a version.
  */
 const STATUS_RANK = sql`CASE WHEN a.kind = 'asset'
   THEN CASE v.status WHEN 'approved' THEN 0 WHEN 'review' THEN 1 WHEN 'rejected' THEN 3 ELSE 2 END
@@ -348,7 +347,7 @@ function decodeCursor(cursor: string): [number | string, string] {
       return parsed as [number | string, string];
     }
   } catch {}
-  throw new DomainError("invalid", "Ungültiger Cursor");
+  throw new DomainError("invalid", "Invalid cursor");
 }
 
 const escapeHtml = (s: string) =>
@@ -356,7 +355,7 @@ const escapeHtml = (s: string) =>
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
   );
-/** Treffer als `<mark>`; der Rest ist HTML-escaped und damit sicher einzubetten. */
+/** Hits as `<mark>`; the rest is HTML-escaped and thus safe to embed. */
 const toMarkHtml = (s: string) =>
   escapeHtml(s).replaceAll("\u0001", "<mark>").replaceAll("\u0002", "</mark>");
 
@@ -365,23 +364,23 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   const mode = f.match ?? "all";
   const terms = f.q ? termsOf(f.q) : [];
   if (f.q?.trim() && terms.length === 0) return { items: [] as SearchHit[], nextCursor: undefined };
-  // Bei `any` zählt ein wiederholtes Wort einmal; bei `all` bleibt die Anfrage, wie sie war.
+  // With `any` a repeated word counts once; with `all` the query stays as it was.
   const words = mode === "any" ? distinctTerms(terms) : terms;
   const match = words.length > 0 ? ftsQuery(words, mode) : undefined;
   const sort = f.sort ?? (match ? "relevance" : "created");
   if (sort === "relevance" && !match)
-    throw new DomainError("invalid", "Sortierung nach Relevanz braucht q");
-  // Die Zahl der getroffenen Wörter je Zeile braucht nur `any` mit mehreren Wörtern, und nur zum Sortieren nach Relevanz.
-  // ponytail: 250 Wörter (das Maximum bei 500 Zeichen) kosten damit rund 190 statt 50 ms; bei Bedarf die Wörter begrenzen.
+    throw new DomainError("invalid", "Sorting by relevance needs q");
+  // The number of matched words per row is needed only for `any` with several words, and only for sorting by relevance.
+  // ponytail: 250 words (the maximum at 500 characters) cost about 190 instead of 50 ms; limit the words if needed.
   const counted =
     mode === "any" && words.length > 1 && (sort === "relevance" || sort === "approved");
 
-  // Gewichte in Spaltenreihenfolge: name, description, tags, prompt, comments.
+  // Weights in column order: name, description, tags, prompt, comments.
   const bm25 = sql`bm25(asset_fts, 10.0, 2.0, 5.0, 3.0, 1.0)`;
-  // Ein Sortierwert je Treffer, damit der Cursor bei einem Wert bleibt. `bm25` ist negativ (kleiner ist besser) und nach
-  // oben offen; `scaled` bildet es streng monoton auf (-1, 0] ab. `any` zieht davon die Zahl der getroffenen Wörter ab
-  // (1 bis `words.length`): Jede Zahl hat ihr eigenes Intervall, mehr Wörter stehen immer vorn, innerhalb einer Zahl
-  // ordnet `bm25`.
+  // One sort value per hit, so the cursor stays with one value. `bm25` is negative (smaller is better) and open at the
+  // top; `scaled` maps it strictly monotonically onto (-1, 0]. `any` subtracts the number of matched words from it
+  // (1 to `words.length`): every number has its own interval, more words always come first, within a number `bm25`
+  // orders.
   const scaled = sql`1.0 / (1 - ${bm25}) - 1`;
   const byWords = counted ? sql`${scaled} - h.n` : scaled;
   const key = {
@@ -389,8 +388,8 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
     created: sql`a.created_at`,
     updated: sql`a.updated_at`,
     name: sql`a.name COLLATE NOCASE`,
-    // Rang vor Relevanz: Der Rang verschiebt um mehr als die Breite der Relevanz, die Gruppen überlappen nicht. Ohne
-    // Suchwort zählt statt der Relevanz das Anlegedatum (ms, die Verschiebung ist größer als jeder Zeitstempel).
+    // Rank before relevance: the rank shifts by more than the width of the relevance, the groups do not overlap. Without
+    // a search word the creation date counts instead of relevance (ms; the shift is larger than any timestamp).
     approved: match
       ? sql`${STATUS_RANK} * ${words.length + 1} + ${byWords}`
       : sql`${STATUS_RANK} * 100000000000000 - a.created_at`,
@@ -428,7 +427,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
       .from(users)
       .where(or(eq(users.id, f.creator), eq(users.handle, f.creator.toLowerCase())))
       .get();
-    // Ein Set hat keinen eigenen Ersteller; es ist der des ersten Kandidaten, wie ihn die Karte zeigt (`creatorsOf`).
+    // A set has no creator of its own; it is that of the first candidate, as the card shows it (`creatorsOf`).
     const ofSet = (id: string) => sql`EXISTS (SELECT 1 FROM versions fv
       WHERE fv.asset_id = a.id AND fv.number = 1 AND fv.created_by = ${id})`;
     where.push(
@@ -467,7 +466,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
       WHERE at.asset_id = a.id AND (t.name = ${tag} OR t.name LIKE ${`${escapeLike(tag)}/%`} ESCAPE '\\'))`);
   }
 
-  // Je Wort die Zeilen, in denen es vorkommt (nur die IDs, ohne `bm25`), zusammengezählt je Zeile.
+  // Per word the rows it occurs in (only the IDs, without `bm25`), summed per row.
   const counts = counted
     ? sql`JOIN (SELECT r, count(*) AS n FROM (${sql.join(
         words.map((w) => sql`SELECT rowid AS r FROM asset_fts WHERE asset_fts MATCH ${phrase(w)}`),
@@ -485,7 +484,7 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
       : sql`(sort_value < ${cursorValue} OR (sort_value = ${cursorValue} AND id < ${cursorId}))`;
   const direction = ascending ? sql`ASC` : sql`DESC`;
 
-  // Außen sortieren und blättern, weil bm25() nur im Ergebnis der FTS-Abfrage erlaubt ist.
+  // Sort and page outside, because bm25() is only allowed in the result of the FTS query.
   const rows = db.all<{ id: string; sort_value: number | string }>(sql`
     SELECT id, sort_value FROM (
       SELECT a.id AS id, ${key} AS sort_value
@@ -524,8 +523,8 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
     db,
     page.map((r) => r.id),
   );
-  // Ersteller und Zähler, je Art eine Abfrage für die ganze Seite: Ein Set hat keine fachlich aktuelle Version, sein
-  // Ersteller ist der des ersten Kandidaten.
+  // Creators and counters, one query per kind for the whole page: a set has no current version in the domain sense, its
+  // creator is that of the first candidate.
   const idsOf = (kind: AssetKind) =>
     page.map((r) => r.id).filter((id) => found.get(id)?.kind === kind);
   const setIds = idsOf("candidate_set");
@@ -559,14 +558,14 @@ export function searchAssets(db: Conn, f: SearchFilter = {}) {
   };
 }
 
-/** So viele verschiedene Suchwörter prüft `matchedTerms`, die ersten der Anfrage; die Suche selbst kennt keine Grenze. */
+/** `matchedTerms` checks this many distinct search words, the first of the query; the search itself knows no limit. */
 const MATCHED_TERMS_MAX = 32;
 
 /**
- * Welche der Suchwörter in welchem Feld getroffen haben, nur für die Treffer der aktuellen Seite. Je Wort eine Abfrage,
- * die FTS5 selbst beantwortet (Wortanfang, Groß-/Kleinschreibung und Akzente wie bei der Suche).
- * ponytail: eine Abfrage mit den Markierungen aus `highlight()` käme mit einem Durchlauf aus, müsste aber den Tokenizer
- * im Code nachbauen; lohnt sich erst, wenn Seiten mit vielen Wörtern spürbar kosten (`MATCHED_TERMS_MAX`).
+ * Which of the search words matched in which field, only for the hits of the current page. One query per word, answered
+ * by FTS5 itself (word start, case and accents as in the search).
+ * ponytail: one query with the markers from `highlight()` would need a single pass, but would have to rebuild the
+ * tokenizer in code; only worth it once pages with many words cost noticeably (`MATCHED_TERMS_MAX`).
  */
 function matchedTermsFor(db: Conn, terms: string[], ids: string[]) {
   const result = new Map<string, MatchedTerms>();
@@ -576,7 +575,7 @@ function matchedTermsFor(db: Conn, terms: string[], ids: string[]) {
     sql`, `,
   );
   for (const term of terms) {
-    // Spaltenindizes wie in Migration 0008: name, description, tags, prompt, comments.
+    // Column indices as in migration 0008: name, description, tags, prompt, comments.
     const rows = db.all<{ id: string } & Record<(typeof HIGHLIGHT_FIELDS)[number], number>>(sql`
       SELECT d.asset_id AS id,
         instr(highlight(asset_fts, 0, char(1), char(2)), char(1)) > 0 AS name,
@@ -597,11 +596,11 @@ function matchedTermsFor(db: Conn, terms: string[], ids: string[]) {
   return result;
 }
 
-/** Hervorhebungen nur für die Treffer der aktuellen Seite berechnen. */
+/** Computes highlights only for the hits of the current page. */
 function highlightsFor(db: Conn, match: string, ids: string[]) {
   const result = new Map<string, Highlights>();
   if (ids.length === 0) return result;
-  // Spaltenindizes wie in Migration 0008: name, description, tags, prompt, comments.
+  // Column indices as in migration 0008: name, description, tags, prompt, comments.
   const rows = db.all<{ id: string } & Record<(typeof HIGHLIGHT_FIELDS)[number], string>>(sql`
     SELECT d.asset_id AS id,
       highlight(asset_fts, 0, char(1), char(2)) AS name,

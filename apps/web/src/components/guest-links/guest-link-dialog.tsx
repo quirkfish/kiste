@@ -29,11 +29,11 @@ import { type CreatedGuestLink, GuestLinkCreated } from "./guest-link-created";
 import { GuestLinkWarnings } from "./guest-link-warnings";
 
 /**
- * Dialog „Gast-Link anlegen“ (F-76, ADR 0019) am Asset; `children` ist der Auslöser, `version` die angezeigte Version
- * (Vorbelegung). Erst das Formular, nach dem Anlegen die einmalige Anzeige des Links (`GuestLinkCreated`). Den Link hält
- * allein der Inhalt des Dialogs: nicht der Query- oder Mutation-Cache, nicht die Seite, nicht der Speicher des Browsers.
- * Mit dem Schließen ist er weg; ein neuer Dialog beginnt mit dem Formular. Schließen-Regeln wie bei `TokenDialog`
- * (`SecretDialog`). Ohne `children` steuert der Aufrufer den Dialog mit `open` und `onOpenChange` (etwa aus einem Menü).
+ * "Create guest link" dialog (F-76, ADR 0019) on the asset; `children` is the trigger, `version` the displayed version
+ * (preselected). First the form, after creation the one-time display of the link (`GuestLinkCreated`). Only the
+ * dialog's content holds the link: not the query or mutation cache, not the page, not browser storage. Closing discards
+ * it; a new dialog starts with the form. Closing rules as in `TokenDialog` (`SecretDialog`). Without `children` the
+ * caller controls the dialog with `open` and `onOpenChange` (e.g. from a menu).
  */
 export function GuestLinkDialog({
   asset,
@@ -93,10 +93,11 @@ function GuestLinkDialogBody({
 }
 
 /**
- * Formular eines Gast-Links: Version (alle Versionen des Assets, neueste zuerst, vorbelegt die angezeigte), Ablauf (1, 7,
- * 30 oder 90 Tage, vorbelegt 7) und Etikett (leer). Dazu ehrlich, was Gäste bekommen, und die Warnungen nach der Adresse
- * der Seite. Der Knopf ist gesperrt, solange die Anfrage läuft: Es gibt keinen `Idempotency-Key`, ein Doppelklick legte
- * zwei Links an. Gelingt es, gehen Link, Version und Ablauf an `onCreated`; was React Query ablegt, trägt den Link nicht.
+ * Guest link form: version (all versions of the asset, newest first, the displayed one preselected), expiry (1, 7, 30
+ * or 90 days, 7 preselected) and label (empty). Plus an honest statement of what guests get, and the warnings based on
+ * the page address. The button is disabled while the request runs: there is no `Idempotency-Key`, so a double click
+ * would create two links. On success link, version and expiry go to `onCreated`; what React Query stores does not carry
+ * the link.
  */
 function GuestLinkForm({
   assetId,
@@ -128,7 +129,7 @@ function GuestLinkForm({
             body: guestLinkBody({ assetId, version: number, expiresInDays: days, label }),
           }),
         );
-        // Der Link trägt das Token; er geht nur an den Dialog.
+        // The link carries the token; it goes to the dialog only.
         const { url, ...link } = result;
         onCreated({ url, version: link.version, expiresAt: link.expiresAt });
         return link;

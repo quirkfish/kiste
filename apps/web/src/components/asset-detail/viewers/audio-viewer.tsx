@@ -16,10 +16,10 @@ import { mainFile } from "@/lib/version-info";
 playOneAtATime();
 
 /**
- * Audio-Viewer der Detailseite (F-35): der Player des Browsers (`<audio controls>`) mit der Hauptdatei aus der Quelle (gilt
- * so auch für die Gastseite), ein Schalter „Schleife“, Format, Größe und Dauer, der Download. Kann der Browser das Format
- * nicht (`canPlayType` leer oder ein Fehler beim Laden), steht statt eines toten Players ein Hinweis über der Dateiinfo.
- * Es läuft immer nur eine Wiedergabe der Seite (`playOneAtATime`). Über dem Player die Wellenform (`PlayerWaveform`).
+ * Audio viewer of the detail page (F-35): the browser's player (`<audio controls>`) with the main file from the source
+ * (so it also works for the guest page), a "Loop" toggle, format, size and duration, the download. If the browser cannot
+ * play the format (`canPlayType` empty or a load error), a notice above the file info replaces a dead player.
+ * Only one playback runs per page at a time (`playOneAtATime`). Above the player the waveform (`PlayerWaveform`).
  */
 export default function AudioViewer({ asset, version }: ViewerProps) {
   const { t, i18n } = useTranslation();
@@ -29,8 +29,8 @@ export default function AudioViewer({ asset, version }: ViewerProps) {
   const [failed, setFailed] = useState(false);
   const [duration, setDuration] = useState<string>();
   const [player, setPlayer] = useState<HTMLAudioElement | null>(null);
-  // Der Browser lädt die Metadaten, sobald das Element seine Adresse hat, also schon vor dem Einhängen; was bis dahin kam
-  // (Dauer, Fehler), meldet React kein Ereignis mehr. Darum beim Einhängen nachsehen.
+  // The browser loads the metadata as soon as the element has its URL, i.e. before mounting; for what arrived until
+  // then (duration, error) React fires no more events. So check on mount.
   const attach = useCallback((element: HTMLAudioElement | null) => {
     setPlayer(element);
     if (element?.error) setFailed(true);
@@ -69,7 +69,7 @@ export default function AudioViewer({ asset, version }: ViewerProps) {
           </div>
         </div>
         <PlayerWaveform source={source} file={file} url={url} player={player} />
-        {/* biome-ignore lint/a11y/useMediaCaption: Klänge aus Kiste haben keine Untertitel. */}
+        {/* biome-ignore lint/a11y/useMediaCaption: sounds in Kiste have no captions. */}
         <audio
           ref={attach}
           controls
@@ -106,10 +106,10 @@ export default function AudioViewer({ asset, version }: ViewerProps) {
 }
 
 /**
- * Die Wellenform über die volle Breite des Players: das Gespielte eingefärbt, ein Klick (Tippen) springt an die Stelle.
- * Liefert die Version ein Thumbnail (`thumb-1024`/`thumb-256`, z. B. ein Spektrogramm vom Agenten), steht das an ihrer
- * Stelle, mit dem Fortschritt als Tönung. Ohne beides (Datei zu groß, nicht dekodierbar) fehlt der Streifen. Rein für die
- * Maus und das Auge (`aria-hidden`): Bedienbar per Tastatur und Screenreader bleibt der Player des Browsers.
+ * The waveform across the full width of the player: the played part colored, a click (tap) jumps to that position.
+ * If the version has a thumbnail (`thumb-1024`/`thumb-256`, e.g. a spectrogram from the agent), that takes its place,
+ * with the progress as a tint. Without either (file too large, not decodable) the strip is missing. Purely for mouse
+ * and eye (`aria-hidden`): the browser's player remains operable by keyboard and screen reader.
  */
 function PlayerWaveform({
   source,
@@ -128,7 +128,7 @@ function PlayerWaveform({
     items.find((item) => item.kind === "thumb-1024") ??
     items.find((item) => item.kind === "thumb-256");
   const target = waveTarget(file, url);
-  // Erst wenn klar ist, dass kein Thumbnail kommt: sonst lüde die Datei für nichts.
+  // Only once it is clear that no thumbnail is coming: otherwise the file would load for nothing.
   const peaks = usePeaks(target.key, () => target, !renditions.isPending && !image);
   const progress = useProgress(player);
   if (!image && !peaks) return null;
@@ -143,7 +143,7 @@ function PlayerWaveform({
   }
 
   return (
-    // Nur eine Abkürzung für Maus und Finger (`aria-hidden`); per Tastatur spult der Player daneben.
+    // Only a shortcut for mouse and finger (`aria-hidden`); with the keyboard, the player next to it seeks.
     <div
       aria-hidden
       data-slot="audio-waveform-player"

@@ -2,25 +2,25 @@ import type { ApiToken, Project, TokenScope } from "@kiste/api";
 import { TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
 import { can } from "@/lib/can";
 
-/** Wahl der Laufzeit beim Anlegen eines Tokens: Tage oder `never`. */
+/** Choice of lifetime when creating a token: days or `never`. */
 export const EXPIRY_CHOICES = ["30", "90", "365", "never"] as const;
 export type ExpiryChoice = (typeof EXPIRY_CHOICES)[number];
-/** Vorbelegung: Ein Token, das irgendwann abläuft, ist die sicherere Voreinstellung. */
+/** Default: a token that expires at some point is the safer default. */
 export const DEFAULT_EXPIRY: ExpiryChoice = "90";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Vorbelegte Scopes: alle drei. Ein Token nur zum Lesen ist die Ausnahme; wer weniger will, wählt ab (#116).
+ * Default scopes: all three. A read-only token is the exception; whoever wants less deselects.
  */
 export const DEFAULT_SCOPES: readonly TokenScope[] = TOKEN_SCOPES;
 
 /**
- * Die Scopes, die ein persönliches Token in `projects` überhaupt wirken lassen kann (F-72, ADR 0016): jeder, den die Rolle
- * in mindestens einem der Projekte zulässt (`can`). Ein persönliches Token wirkt als Schnittmenge aus Scopes, Projekten und
- * Rolle; ein Scope, den keine Rolle der Auswahl hat, brächte nur 403 `insufficient_role`. Globale Admins bekommen alle drei
- * (die Obergrenze Bearbeiter deckt sie). Ohne Projekte nichts. `projects` ist die Auswahl, ohne Auswahl die ganze Liste
- * (auch archivierte: „alle Projekte“ umfasst sie).
+ * The scopes a personal token can take effect with in `projects` at all (F-72, ADR 0016): any the role allows in at least
+ * one of the projects (`can`). A personal token acts as the intersection of scopes, projects and role; a scope no role of
+ * the selection has would only yield 403 `insufficient_role`. Global admins get all three (the editor ceiling covers
+ * them). Without projects nothing. `projects` is the selection, without a selection the whole list (archived ones too:
+ * "all projects" includes them).
  */
 export function allowedScopes(
   projects: readonly Pick<Project, "role">[],
@@ -33,9 +33,9 @@ export function allowedScopes(
 }
 
 /**
- * Vorbelegter Name: `base` und das heutige Datum (`YYYY-MM-DD`, lokal), z. B. „ComfyUI 2026-10-20“. Das Datum hält
- * die Namen auseinander, wenn jemand je Rechner und Aufgabe ein eigenes Token holt. Ein langer `base` wird gekürzt,
- * damit der Name in `TOKEN_NAME_MAX_LENGTH` passt und das Datum erhalten bleibt.
+ * Default name: `base` and today's date (`YYYY-MM-DD`, local), e.g. "ComfyUI 2026-10-20". The date keeps the names apart
+ * when someone fetches a token per machine and task. A long `base` is shortened so the name fits in
+ * `TOKEN_NAME_MAX_LENGTH` and the date is kept.
  */
 export function defaultTokenName(base: string, now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -45,14 +45,14 @@ export function defaultTokenName(base: string, now = new Date()): string {
   return head ? `${head} ${date}` : date;
 }
 
-/** Ablaufzeitpunkt (ISO) zur Wahl, ab `now`; `null` heißt: läuft nicht ab. */
+/** Expiry time (ISO) for the choice, from `now`; `null` means: does not expire. */
 export function expiryDate(choice: ExpiryChoice, now = Date.now()): string | null {
   return choice === "never" ? null : new Date(now + Number(choice) * DAY_MS).toISOString();
 }
 
 export type TokenState = "active" | "revoked" | "expired";
 
-/** Widerrufen geht vor abgelaufen: Ein widerrufenes Token bleibt es, auch nach seinem Ablauf. */
+/** Revoked takes precedence over expired: a revoked token stays revoked, even after it expires. */
 export function tokenState(
   token: Pick<ApiToken, "revokedAt" | "expiresAt">,
   now = Date.now(),
@@ -62,9 +62,9 @@ export function tokenState(
 }
 
 /**
- * Fertige Schnipsel für ein neues Token: Anmeldung der CLI (sie fragt nach dem Token), Umgebungsvariablen für CLI und
- * Skripte, MCP für Claude Code. `server` ist die Adresse dieser Kiste (`window.location.origin`). Das Token besteht
- * aus `[A-Za-z0-9_-]`; es braucht in keiner Shell Anführungszeichen.
+ * Ready-made snippets for a new token: CLI login (it asks for the token), environment variables for CLI and scripts, MCP
+ * for Claude Code. `server` is this Kiste's URL (`window.location.origin`). The token consists of `[A-Za-z0-9_-]`; it
+ * needs no quotes in any shell.
  */
 export function tokenSnippets(server: string, token: string) {
   return {
@@ -74,7 +74,7 @@ export function tokenSnippets(server: string, token: string) {
   };
 }
 
-/** Namen der Projekte eines Tokens; ein unbekanntes (die Liste ist noch nicht da) zeigt seine ID. */
+/** Names of a token's projects; an unknown one (the list is not there yet) shows its ID. */
 export function projectNames(ids: readonly string[], projects: readonly Project[] | undefined) {
   return ids.map((id) => projects?.find((p) => p.id === id)?.name ?? id);
 }

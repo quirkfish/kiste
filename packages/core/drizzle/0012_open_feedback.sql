@@ -4,5 +4,5 @@ CREATE INDEX `candidates_promoted` ON `candidates` (`promoted_at`);--> statement
 ALTER TABLE `comments` ADD `reopened_at` integer;--> statement-breakpoint
 CREATE INDEX `assets_current_version` ON `assets` (`current_version_id`);--> statement-breakpoint
 CREATE INDEX `versions_created_by` ON `versions` (`created_by`,`status`);--> statement-breakpoint
--- Schon übernommene Kandidaten: Übernommen wurde, als die neue Version entstand.
+-- Candidates already promoted: promoted when the new version was created.
 UPDATE `candidates` SET `promoted_at` = (SELECT `created_at` FROM `versions` WHERE `versions`.`id` = `candidates`.`promoted_version_id`) WHERE `promoted_version_id` IS NOT NULL;

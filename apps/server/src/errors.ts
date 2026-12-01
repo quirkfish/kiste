@@ -10,12 +10,12 @@ export const ErrorSchema = z
   })
   .openapi("Error");
 
-/** Einheitliches Fehlerformat aller API-Antworten. */
+/** Uniform error format of all API responses. */
 export function errorBody(code: string, message: string, details?: unknown) {
   return { error: { code, message, details } };
 }
 
-/** HTTP-Fehler mit eigenem Code; `app.onError` macht daraus das einheitliche Fehlerformat, samt `details`. */
+/** HTTP error with its own code; `app.onError` turns it into the uniform error format, including `details`. */
 export class ApiError extends Error {
   readonly status: 401 | 403 | 410 | 413 | 422 | 429;
   readonly code: string;

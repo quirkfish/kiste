@@ -41,12 +41,12 @@ const error = (fn: () => unknown) => {
   } catch (e) {
     return e as DomainError;
   }
-  throw new Error("kein Fehler");
+  throw new Error("no error");
 };
 
-describe("setMember, listMembers und projectRolesOf", () => {
-  test("legt an, ändert mit der vorherigen Rolle und wiederholt dieselbe Rolle ohne Änderung", () => {
-    const project = createProject(db, { name: "Space Boys" });
+describe("setMember, listMembers and projectRolesOf", () => {
+  test("creates, changes with the previous role and repeats the same role without a change", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const anna = addHuman(db, "anna").id;
     const input = { projectId: project.id, userId: anna };
 
@@ -58,13 +58,13 @@ describe("setMember, listMembers und projectRolesOf", () => {
     expect(setMember(db, { ...input, role: "editor" })).toEqual({ previous: "viewer" });
     expect(setMember(db, { ...input, role: "editor" })).toEqual({ previous: "editor" });
     expect(rows().map((r) => r.r)).toEqual(["editor"]);
-    // Ändern lässt den Eintrittszeitpunkt stehen.
+    // Changing leaves the time of joining in place.
     expect(db.select().from(schema.projectMembers).get()?.createdAt).toEqual(createdAt);
   });
 
-  test("listMembers nennt Benutzer, Rolle und Deaktivierung nach Handle, projectRolesOf nur die Zeilen des Benutzers", () => {
-    const space = createProject(db, { name: "Space Boys" });
-    const other = createProject(db, { name: "Andere" });
+  test("listMembers names user, role and disabled state by handle, projectRolesOf only the user's rows", () => {
+    const space = createProject(db, { name: "Moonbase" });
+    const other = createProject(db, { name: "Other" });
     const zoe = addHuman(db, "zoe").id;
     const anna = addHuman(db, "anna").id;
     const gone = addHuman(db, "max", { disabled: true }).id;
@@ -83,7 +83,7 @@ describe("setMember, listMembers und projectRolesOf", () => {
       user: { id: anna, handle: "anna", name: "anna", kind: "human" },
       createdAt: expect.any(Date),
     });
-    expect(listMembers(db, "unbekannt")).toEqual([]);
+    expect(listMembers(db, "unknown")).toEqual([]);
 
     expect(projectRolesOf(db, anna)).toEqual(
       new Map([
@@ -92,29 +92,29 @@ describe("setMember, listMembers und projectRolesOf", () => {
       ]),
     );
     expect(projectRolesOf(db, gone)).toEqual(new Map([[space.id, "viewer"]]));
-    expect(projectRolesOf(db, addHuman(db, "neu").id)).toEqual(new Map());
+    expect(projectRolesOf(db, addHuman(db, "new").id)).toEqual(new Map());
   });
 
-  test("ein unbekanntes Projekt und ein unbekannter Benutzer sind not_found", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("an unknown project and an unknown user are not_found", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const anna = addHuman(db, "anna").id;
     expect(
       error(() => setMember(db, { projectId: "nope", userId: anna, role: "viewer" })),
     ).toMatchObject({
       code: "not_found",
-      message: "Projekt nicht gefunden",
+      message: "Project not found",
     });
     expect(
       error(() => setMember(db, { projectId: project.id, userId: "nope", role: "viewer" })),
     ).toMatchObject({
       code: "not_found",
-      message: "Benutzer nicht gefunden",
+      message: "User not found",
     });
     expect(rows()).toEqual([]);
   });
 
-  test("ein Agent und eine ungültige Rolle sind invalid", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("an agent and an invalid role are invalid", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const anna = addHuman(db, "anna").id;
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     expect(
@@ -127,8 +127,8 @@ describe("setMember, listMembers und projectRolesOf", () => {
     expect(rows()).toEqual([]);
   });
 
-  test("globale Admins und deaktivierte Menschen dürfen Mitglied sein", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("global admins and disabled humans may be members", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const root = addHuman(db, "root", { isAdmin: true }).id;
     const gone = addHuman(db, "gone", { disabled: true }).id;
     expect(setMember(db, { projectId: project.id, userId: root, role: "viewer" })).toEqual({
@@ -140,24 +140,24 @@ describe("setMember, listMembers und projectRolesOf", () => {
     expect(rows()).toHaveLength(2);
   });
 
-  test("in einer Transaktion des Aufrufers: ein späterer Fehler nimmt die Mitgliedschaft mit zurück", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("in a transaction of the caller: a later error rolls back the membership too", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const anna = addHuman(db, "anna").id;
     expect(() =>
       db.transaction((tx) => {
         setMember(tx, { projectId: project.id, userId: anna, role: "editor" });
-        throw new Error("Einladung scheitert");
+        throw new Error("invitation fails");
       }),
-    ).toThrow("Einladung scheitert");
+    ).toThrow("invitation fails");
     expect(rows()).toEqual([]);
   });
 });
 
-describe("letzter Projekt-Admin", () => {
+describe("last project admin", () => {
   const LAST = { code: "conflict", reason: "last_project_admin" };
 
-  test("der einzige Projekt-Admin lässt sich weder herabstufen noch entfernen, nichts ändert sich", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("the only project admin can be neither demoted nor removed, nothing changes", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const boss = addHuman(db, "boss").id;
     const anna = addHuman(db, "anna").id;
     setMember(db, { projectId: project.id, userId: boss, role: "project_admin" });
@@ -169,18 +169,17 @@ describe("letzter Projekt-Admin", () => {
     ).toMatchObject(LAST);
     expect(error(() => removeMember(db, project.id, boss))).toMatchObject({
       ...LAST,
-      message:
-        "Das Projekt braucht mindestens einen Projekt-Admin; erst jemand anderen dazu machen",
+      message: "The project needs at least one project admin; make someone else one first",
     });
     expect(rows()).toEqual(before);
-    // Dieselbe Rolle noch einmal ist keine Herabstufung.
+    // The same role again is not a demotion.
     expect(setMember(db, { projectId: project.id, userId: boss, role: "project_admin" })).toEqual({
       previous: "project_admin",
     });
   });
 
-  test("mit einem zweiten Projekt-Admin gehen beide Wege, dann ist der verbliebene geschützt", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("with a second project admin both ways work, then the remaining one is protected", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const a = addHuman(db, "a").id;
     const b = addHuman(db, "b").id;
     setMember(db, { projectId: project.id, userId: a, role: "project_admin" });
@@ -195,8 +194,8 @@ describe("letzter Projekt-Admin", () => {
     expect(rows().map((r) => [r.u === a, r.r])).toEqual([[true, "project_admin"]]);
   });
 
-  test("ein Projekt ohne Projekt-Admin lässt jede Änderung zu", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("a project without a project admin allows any change", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const anna = addHuman(db, "anna").id;
     setMember(db, { projectId: project.id, userId: anna, role: "editor" });
     expect(setMember(db, { projectId: project.id, userId: anna, role: "viewer" })).toEqual({
@@ -206,34 +205,34 @@ describe("letzter Projekt-Admin", () => {
     expect(rows()).toEqual([]);
   });
 
-  test("zwei Projekte beeinflussen einander nicht", () => {
-    const one = createProject(db, { name: "Eins" });
-    const two = createProject(db, { name: "Zwei" });
+  test("two projects do not affect each other", () => {
+    const one = createProject(db, { name: "One" });
+    const two = createProject(db, { name: "Two" });
     const a = addHuman(db, "a").id;
     const b = addHuman(db, "b").id;
     setMember(db, { projectId: one.id, userId: a, role: "project_admin" });
     setMember(db, { projectId: two.id, userId: a, role: "project_admin" });
     setMember(db, { projectId: two.id, userId: b, role: "project_admin" });
 
-    // In Projekt Zwei gibt es zwei, in Eins nur a.
+    // Project Two has two, One only a.
     expect(removeMember(db, two.id, a)).toEqual({ role: "project_admin" });
     expect(error(() => removeMember(db, one.id, a))).toMatchObject(LAST);
     expect(error(() => removeMember(db, two.id, b))).toMatchObject(LAST);
   });
 
-  test("gezählt werden nur aktive Menschen: ein Deaktivierter geht immer, ein einziger aktiver neben ihm bleibt geschützt", () => {
-    const project = createProject(db, { name: "Space Boys" });
-    const active = addHuman(db, "aktiv").id;
-    const gone = addHuman(db, "weg", { disabled: true }).id;
+  test("only active humans count: a disabled one can always go, a single active one next to it stays protected", () => {
+    const project = createProject(db, { name: "Moonbase" });
+    const active = addHuman(db, "active").id;
+    const gone = addHuman(db, "gone", { disabled: true }).id;
     setMember(db, { projectId: project.id, userId: active, role: "project_admin" });
     setMember(db, { projectId: project.id, userId: gone, role: "project_admin" });
 
-    // Der Deaktivierte zählt nicht mit: Der Aktive ist der einzige und geschützt, obwohl zwei Zeilen die Rolle haben.
+    // The disabled one does not count: the active one is the only one and protected, although two rows have the role.
     expect(
       error(() => setMember(db, { projectId: project.id, userId: active, role: "viewer" })),
     ).toMatchObject(LAST);
     expect(error(() => removeMember(db, project.id, active))).toMatchObject(LAST);
-    // Den Deaktivierten herabstufen und entfernen geht, auch wenn er die einzige Zeile mit der Rolle wäre.
+    // Demoting and removing the disabled one works, even if it were the only row with the role.
     expect(setMember(db, { projectId: project.id, userId: gone, role: "viewer" })).toEqual({
       previous: "project_admin",
     });
@@ -241,9 +240,9 @@ describe("letzter Projekt-Admin", () => {
     expect(removeMember(db, project.id, gone)).toEqual({ role: "project_admin" });
   });
 
-  test("ein deaktivierter einziger Projekt-Admin lässt sich entfernen und herabstufen (Aufräumen)", () => {
-    const project = createProject(db, { name: "Space Boys" });
-    const gone = addHuman(db, "weg", { disabled: true }).id;
+  test("a disabled only project admin can be removed and demoted (cleanup)", () => {
+    const project = createProject(db, { name: "Moonbase" });
+    const gone = addHuman(db, "gone", { disabled: true }).id;
     setMember(db, { projectId: project.id, userId: gone, role: "project_admin" });
     expect(setMember(db, { projectId: project.id, userId: gone, role: "editor" })).toEqual({
       previous: "project_admin",
@@ -255,8 +254,8 @@ describe("letzter Projekt-Admin", () => {
 });
 
 describe("removeMember", () => {
-  test("liefert die entfernte Rolle; für ein Nicht-Mitglied undefined ohne Fehler", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("returns the removed role; for a non-member undefined without an error", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const anna = addHuman(db, "anna").id;
     const bert = addHuman(db, "bert").id;
     setMember(db, { projectId: project.id, userId: anna, role: "commenter" });
@@ -269,24 +268,24 @@ describe("removeMember", () => {
     expect(rows()).toEqual([]);
   });
 
-  test("in einer Transaktion des Aufrufers: ein späterer Fehler nimmt das Entfernen zurück", () => {
-    const project = createProject(db, { name: "Space Boys" });
+  test("in a transaction of the caller: a later error rolls back the removal", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const anna = addHuman(db, "anna").id;
     setMember(db, { projectId: project.id, userId: anna, role: "editor" });
     expect(() =>
       db.transaction((tx) => {
         removeMember(tx, project.id, anna);
-        throw new Error("später");
+        throw new Error("later");
       }),
-    ).toThrow("später");
+    ).toThrow("later");
     expect(rows().map((r) => r.r)).toEqual(["editor"]);
   });
 });
 
-describe("addMember und changeMemberRole (Mitglieder-API, #186)", () => {
-  test("addMember: nur Sichtbare, sonst dieselbe not_found; schon Mitglied already_member; Agent invalid", () => {
-    const space = createProject(db, { name: "Space Boys" });
-    const other = createProject(db, { name: "Andere" });
+describe("addMember and changeMemberRole (members API)", () => {
+  test("addMember: only visible users, otherwise the same not_found; already a member already_member; agent invalid", () => {
+    const space = createProject(db, { name: "Moonbase" });
+    const other = createProject(db, { name: "Other" });
     const pia = addHuman(db, "pia").id;
     const tom = addHuman(db, "tom").id;
     const zed = addHuman(db, "zed").id;
@@ -303,10 +302,10 @@ describe("addMember und changeMemberRole (Mitglieder-API, #186)", () => {
       code: "conflict",
       reason: "already_member",
     });
-    for (const userId of [zed, gone, "gibts-nicht"]) {
+    for (const userId of [zed, gone, "does-not-exist"]) {
       expect(error(() => addMember(db, input(userId), view))).toMatchObject({
         code: "not_found",
-        message: "Benutzer nicht gefunden",
+        message: "User not found",
       });
     }
     expect(addMember(db, input(zed), { kind: "all" }).role).toBe("editor");
@@ -315,8 +314,8 @@ describe("addMember und changeMemberRole (Mitglieder-API, #186)", () => {
     expect(getMember(db, space.id, gone)).toBeUndefined();
   });
 
-  test("changeMemberRole: liefert die vorherige Rolle, Nicht-Mitglied not_found, letzter Projekt-Admin geschützt", () => {
-    const space = createProject(db, { name: "Space Boys" });
+  test("changeMemberRole: returns the previous role, non-member not_found, last project admin protected", () => {
+    const space = createProject(db, { name: "Moonbase" });
     const pia = addHuman(db, "pia").id;
     const tom = addHuman(db, "tom").id;
     setMember(db, { projectId: space.id, userId: pia, role: "project_admin" });
@@ -325,7 +324,7 @@ describe("addMember und changeMemberRole (Mitglieder-API, #186)", () => {
 
     expect(error(() => change(tom, "viewer"))).toMatchObject({
       code: "not_found",
-      message: "Mitglied nicht gefunden",
+      message: "Member not found",
     });
     expect(getMember(db, space.id, tom)).toBeUndefined();
     expect(error(() => change(pia, "editor"))).toMatchObject({ reason: "last_project_admin" });

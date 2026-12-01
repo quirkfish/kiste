@@ -1,10 +1,9 @@
--- Farbe der Projekte (ADR 0029, Abschnitt 3, #388). `projects.color`: ein Schlüssel der Palette `PROJECT_COLORS`
--- (packages/core/src/index.ts), nie NULL; geprüft wird er im Code wie `users.kind`, nicht von der Datenbank. SQLite
--- verlangt für `ADD COLUMN … NOT NULL` einen Standard: `amber` dient nur dieser Migration, `createProject` vergibt die
--- Farbe immer ausdrücklich. Danach bekommen die vorhandenen Projekte, auch archivierte, die Farben der Reihenfolge nach
--- Anlegedatum (`created_at`, bei gleichem Zeitpunkt nach `id`): das erste `amber`, das zweite `teal` und so weiter, das
--- elfte wieder `amber`. Die Liste der Schlüssel steht hier als Kopie: Eine Migration ändert sich nie, die Palette im Code
--- kann sich ändern.
+-- Project colors (ADR 0029, section 3). `projects.color`: a key of the palette `PROJECT_COLORS`
+-- (packages/core/src/index.ts), never NULL; it is checked in code like `users.kind`, not by the database. SQLite
+-- requires a default for `ADD COLUMN … NOT NULL`: `amber` only serves this migration, `createProject` always assigns
+-- the color explicitly. Afterwards the existing projects, archived ones too, get the colors in order of creation date
+-- (`created_at`, at the same time by `id`): the first `amber`, the second `teal` and so on, the eleventh `amber`
+-- again. The list of keys is a copy here: a migration never changes, the palette in code can.
 ALTER TABLE `projects` ADD `color` text DEFAULT 'amber' NOT NULL;--> statement-breakpoint
 UPDATE `projects`
 SET `color` = CASE `ranked`.`n`

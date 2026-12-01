@@ -8,14 +8,13 @@ import { urlWarnings } from "@/lib/guest-links";
 import { useFocusOnMount } from "@/lib/hooks";
 import { GuestLinkWarnings } from "./guest-link-warnings";
 
-/** Ein neuer Gast-Link mit seinem Klartext; er lebt nur im Zustand des Dialogs, nie im Cache. */
+/** A new guest link with its plain text; it lives only in the dialog's state, never in the cache. */
 export type CreatedGuestLink = { url: string; version: number; expiresAt: string };
 
 /**
- * Einmalige Anzeige eines Gast-Links (F-76, ADR 0019) nach dem Muster von `TokenCreated`: der Link zum Kopieren, „nur
- * einmal sichtbar“, was tun, wenn er verloren geht, und die Warnungen nach der Adresse, die der Server geliefert hat
- * (`KISTE_PUBLIC_URL`). Der lange Link bricht in seinem Kasten um, statt die Seite zu verbreitern. Der Fokus geht auf die
- * Überschrift, damit der Screenreader sie vorliest.
+ * One-time display of a guest link (F-76, ADR 0019), modelled on `TokenCreated`: the link to copy, "visible only once",
+ * what to do if it gets lost, and the warnings based on the address the server returned (`KISTE_PUBLIC_URL`). The long
+ * link wraps inside its box instead of widening the page. Focus goes to the heading so screen readers read it out.
  */
 export function GuestLinkCreated({ link, onDone }: { link: CreatedGuestLink; onDone: () => void }) {
   const { t, i18n } = useTranslation();

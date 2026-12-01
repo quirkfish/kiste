@@ -355,8 +355,8 @@ The server sends MCP clients short instructions. In brief, they tell the agent t
 - give assets and sets a description and tags when creating them (a set's description starts with one sentence on the occasion: the issue, the wish or the bug), and search before making something new;
 - start with `list_open_feedback` and pass its `nextSince` as `since`; use `list_comments` to check what was posted;
 - give a candidate set a `target` (a follow-up run for the same asset names the same target or `derivedFrom`), set a favorite whenever it can choose, and keep working without waiting (a set without a favorite is a question to the human and waits under "Questions for you" on their start page; a set with a favorite never does); put a series of different motifs into separate assets, not into a set;
-- use a raw set (`raw: true`) when it builds the asset from a candidate itself: upload with `sources`, `set_built`, then `set_favorite`; a thread "… Bau daraus eine neue Version." means: check that it is still open, take the same steps for that candidate and resolve it with `resolve_comment`;
-- read a human's decision ("Take" makes the candidate the current version, "Looks good" leaves the current version as it is; both approve the version of the pick, in a raw set only when the request names the version) and resolve the thread "Gewählt: … statt …" on the candidate after following up;
+- use a raw set (`raw: true`) when it builds the asset from a candidate itself: upload with `sources`, `set_built`, then `set_favorite`; a thread "… Build a new version from it." means: check that it is still open, take the same steps for that candidate and resolve it with `resolve_comment`;
+- read a human's decision ("Take" makes the candidate the current version, "Looks good" leaves the current version as it is; both approve the version of the pick, in a raw set only when the request names the version) and resolve the thread "Picked: … instead of …" on the candidate after following up;
 - upload files with `curl`, renditions first via `upload_rendition`;
 - follow the status rule (`review` means "done" and waits for no one; `draft` only for intermediate steps; section 5);
 - run `kiste init` and `kiste sync` in every repo that uses assets from Kiste (section 2.2), mark material needed outside the game with `set_needed`, and suggest deletions instead of deleting;
@@ -583,9 +583,9 @@ What it contains:
 
 - **Threads:** open comment threads on versions and candidates the agent created (including versions from favorite, pick or keeping), and open threads where someone @mentions it. Your own root comment counts only once someone else has replied. `reasons` says why the thread is included (`own_version`, `mentioned`); `id` is the thread ID for `comment --reply` and `--resolve`. If the thread points to a spot of the version, it carries `anchor` and, for images, `anchorPx` (section 10).
 - **Rejections:** a rejection of your own version, **as long as it is the current version**. The next version settles it. It gives the human's reason (`rejection.reason`).
-- **Decision** (candidate sets, `decision`): what a human decided on the set (section 11.3). `picked` is information and comes once (since `since`, without `since` within the last 7 days): this candidate counts. If the human took it, it is the current version of the target; "Looks good" leaves the current version as it is. If the pick differs from the favorite, there is an open thread "Gewählt: #n statt deines Favoriten #m." on it, in the set's group. In a raw set the pick may not be built yet (`pick.version` is `null`); then the target stays as it is and the thread ends with "Bau daraus eine neue Version." (section 11.5). `none` ("None fits", with reasons and a note) is an assignment and stays open until a follow-up set exists (section 11.4); the rejected pick appears as a rejection on the target. A human keeping a candidate as an asset of its own does not appear in the feedback.
+- **Decision** (candidate sets, `decision`): what a human decided on the set (section 11.3). `picked` is information and comes once (since `since`, without `since` within the last 7 days): this candidate counts. If the human took it, it is the current version of the target; "Looks good" leaves the current version as it is. If the pick differs from the favorite, there is an open thread "Picked: #n instead of your favorite #m." on it, in the set's group. In a raw set the pick may not be built yet (`pick.version` is `null`); then the target stays as it is and the thread ends with "Build a new version from it." (section 11.5). `none` ("None fits", with reasons and a note) is an assignment and stays open until a follow-up set exists (section 11.4); the rejected pick appears as a rejection on the target. A human keeping a candidate as an asset of its own does not appear in the feedback.
 
-The thread texts "Gewählt: …" ("Picked: #n instead of your favorite #m.") and "Bau daraus eine neue Version." ("Build a new version from it.") are written by the server in German, exactly as quoted here.
+The server writes the thread texts "Picked: #n instead of your favorite #m." (or "Picked: #n." without a favorite) and the suffix "Build a new version from it." exactly as quoted here.
 
 Comments come as Markdown. Only active assets in active projects appear (an archived asset or set is missing); a restricted token sees only its projects, a personal token only those where its human is a member.
 
@@ -605,7 +605,7 @@ Then the agent works through the items:
 
 - **Comment:** `kiste comment --reply <id> "…"` (MCP: `add_comment` with `parentId`), improve, push a new version with `kiste push --asset …`, then `kiste comment --resolve <id> --fixed-in <n>` (MCP: `resolve_comment` with `version`). The fixing version belongs to the same asset and is at least the commented one; an older one gives 422 `fixed_in_before_comment`.
 - **Rejection:** improve and upload a new version; this settles the rejection. Then set it to `review`.
-- **Decision `picked`:** keep working with the target (after "Take" the pick is its current version, after "Looks good" the current version stays as it was); resolve the thread "Gewählt: … statt …" on the candidate after following up. If the pick of a raw set is not built ("… Bau daraus eine neue Version."): build it, upload it, report it with `set built`, then resolve the thread (section 11.5).
+- **Decision `picked`:** keep working with the target (after "Take" the pick is its current version, after "Looks good" the current version stays as it was); resolve the thread "Picked: … instead of …" on the candidate after following up. If the pick of a raw set is not built ("… Build a new version from it."): build it, upload it, report it with `set built`, then resolve the thread (section 11.5).
 - **Decision `none`:** create a follow-up set with `--derived-from` (section 11.4).
 
 ## 10. Anchored comments
@@ -697,7 +697,7 @@ An agent never waits for a human ([ADR 0020](decisions/0020-choice-with-agent-fa
 
 - **Set a favorite whenever you can choose.** A set without a favorite is a question to the human: it appears on their start page under "Questions for you" until they decide or a newer set with the same target supersedes it (11.1). A set with a favorite never appears there.
 - **Give the target if the asset already exists** (`--target`, MCP `target`); a follow-up run for the same asset names the same target, or its predecessors with `--derived-from` (MCP `derivedFrom`).
-- **If you build the asset from the candidate** (cutting, tiling, converting), create the set with `--raw` (MCP `raw: true`), upload the result as a version of the target (provenance `sources: ["<project>/<set>#<n>"]`), report it with `kiste set built` (MCP `set_built`) and then set the favorite (11.5). A thread "Gewählt: … Bau daraus eine neue Version." means a human has taken a candidate you have not built. Before uploading, check that the thread is still open (otherwise they have picked again), take the same steps for that candidate, without a favorite, and resolve the thread with `kiste comment --resolve` (MCP `resolve_comment`; example 14.3).
+- **If you build the asset from the candidate** (cutting, tiling, converting), create the set with `--raw` (MCP `raw: true`), upload the result as a version of the target (provenance `sources: ["<project>/<set>#<n>"]`), report it with `kiste set built` (MCP `set_built`) and then set the favorite (11.5). A thread "Picked: … Build a new version from it." means a human has taken a candidate you have not built. Before uploading, check that the thread is still open (otherwise they have picked again), take the same steps for that candidate, without a favorite, and resolve the thread with `kiste comment --resolve` (MCP `resolve_comment`; example 14.3).
 - **A series of different motifs** (say, one icon per tool) has nothing to choose. It does not belong in a set but goes into the project as separate assets (`kiste push`, MCP `create_asset`).
 
 Favorite and built versions (11.5) need an **agent token** (a token of an agent account, section 1.1). With a human's personal token and with the admin token, the favorite and `set built` give 403 `agent_only`: otherwise the creator of the candidates and the deciding human would be the same person, and the agent would never learn about a change of mind.
@@ -752,11 +752,11 @@ moonbase/anchor-run-1  Anchor, run 1  (candidate set)
   Thread 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11  candidate #4  (yours)  open since 2026-11-04 10:12 UTC
     https://kiste.example.org/p/moonbase/sets/anchor-run-1?c=4
     @alex, 2026-11-04 10:12 UTC:
-      Gewählt: #4 statt deines Favoriten #2.
+      Picked: #4 instead of your favorite #2.
 ```
 
 - **`picked`** is information: the candidate counts; `Pick:` gives its version in the target (for an unbuilt pick of a raw set `Pick: #3 (not built yet)`, section 11.5). If the human picked the favorite, `(your favorite)` follows; without a favorite, nothing. If they took the candidate ("Take"), this version is the target's current one. "Looks good" only confirms the shown pick and never changes the current version: if the agent uploaded more versions after its favorite, the newest stays current (ADR 0021). Whether the pick is the current version is shown by `target` on the set (`version` and `currentVersion`, `GET /candidate-sets/{id}`). `picked` appears only once: within the call's window (from `--since`, without `--since` the last 7 days), and never for your own decision.
-- **If the pick differs from the favorite**, there is exactly one open thread on the picked candidate, authored by the human, with the text `Gewählt: #4 statt deines Favoriten #2.` (German server text: "Picked: #4 instead of your favorite #2."). The candidate belongs to the set's agent, so the thread is in that agent's feedback, in the set's group (`candidate #4`, `version` is the candidate number), even if someone else uploaded the target's current version; the human sees it on their start page under "With Claude". The agent follows up (for example, transfers the work it built on its favorite to the pick) and resolves it with `kiste comment --resolve <id>` (MCP: `resolve_comment`), without `--fixed-in`: the new version belongs to the target, not to the set. The thread follows the decision: if the human picks yet another candidate, Kiste resolves the open thread and creates a new one for the new pick; if they finally pick the favorite or decide `none`, it is only resolved.
+- **If the pick differs from the favorite**, there is exactly one open thread on the picked candidate, authored by the human, with the text `Picked: #4 instead of your favorite #2.`. The candidate belongs to the set's agent, so the thread is in that agent's feedback, in the set's group (`candidate #4`, `version` is the candidate number), even if someone else uploaded the target's current version; the human sees it on their start page under "With Claude". The agent follows up (for example, transfers the work it built on its favorite to the pick) and resolves it with `kiste comment --resolve <id>` (MCP: `resolve_comment`), without `--fixed-in`: the new version belongs to the target, not to the set. The thread follows the decision: if the human picks yet another candidate, Kiste resolves the open thread and creates a new one for the new pick; if they finally pick the favorite or decide `none`, it is only resolved.
 - **`--json`:** `groups[].decision` is `{kind, pick, favorite, reasons, note, by, at}`: `kind` is `picked` or `none`, `pick` is `{number, ref, version, url}` (the pick with its version in the target, `null` without one; `number` is always set, `version` and `url` are `null` while the pick of a raw set is not built, `ref` is `null` while the set has no target, section 11.5), `favorite` is the favorite's number (`null` without one), `by` is a user object (with MCP a handle). A set without a decision has `null`.
 - The set itself carries it too (`GET /candidate-sets/{id}`: `favorite`, `pick`, `target`, `decision`; `kiste show <project/set>`: lines `Target:`, `Favorite:`, `Pick:`, `Decision:`).
 
@@ -844,13 +844,13 @@ kiste set favorite moonbase/engine-takes 1
 - **Target:** if the set has one, `--asset` (MCP and REST: `asset`) is omitted or names exactly that target (otherwise 422 `target_mismatch`). If it has none, `--asset` is required: an asset of kind `asset` in the set's project, not archived (otherwise 422 `invalid`; one the token may not see counts as unknown). It becomes the set's target. 409 `target_archived` and `target_moved` as for the favorite.
 - **Version:** `--version <v>` (MCP and REST: `version`) names a version of the target; without it, the current one counts. A number the target does not have gives 422 `invalid`.
 - **A version belongs to at most one candidate.** If another candidate of the same set had it, that candidate loses it (for example if the agent first reported the wrong number). If it belongs to a candidate of another set, the result is 409 `version_taken`: upload and report the built version, or name the right one with `--version`.
-- **Bookkeeping only:** favorite, pick, decision, the target's current version and an open "Gewählt …" thread stay as they are.
+- **Bookkeeping only:** favorite, pick, decision, the target's current version and an open "Picked …" thread stay as they are.
 - **Response:** REST `{set, number, version, isPick}` (`set` is the set with `target`), MCP `{set, number, target: {ref, version, url}, isPick, url}`. `isPick` says whether the candidate is the set's pick: `false` on a set that has a pick means a human has taken another candidate in the meantime. Before the first favorite the set has no pick, and `isPick` is `false` as well; the favorite comes next. The CLI output names target and version and says when a human has picked differently.
 
 **When a human takes a candidate** ("Take" on the set's page):
 
 - A **built** one (with a version in the target, `targetVersion`): as in any set, its version becomes the target's current one.
-- An **unbuilt** one: it only becomes the pick. Kiste copies nothing, creates no target, the target's current version stays, and nothing is approved. An open thread appears on the candidate, authored by the human: `Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.`, or without a favorite `Gewählt: #3. Bau daraus eine neue Version.` ("Picked: #3 … Build a new version from it."). "Looks good" on an unbuilt candidate has the same effect.
+- An **unbuilt** one: it only becomes the pick. Kiste copies nothing, creates no target, the target's current version stays, and nothing is approved. An open thread appears on the candidate, authored by the human: `Picked: #3 instead of your favorite #1. Build a new version from it.`, or without a favorite `Picked: #3. Build a new version from it.`. "Looks good" on an unbuilt candidate has the same effect.
 
 The feedback then shows:
 
@@ -863,7 +863,7 @@ moonbase/engine-takes  Engine, takes  (candidate set)
   Thread 01a1e3f0-5b2c-7000-8c41-2e9d6f0a1b37  candidate #3  (yours)  open since 2026-11-12 09:40 UTC
     https://kiste.example.org/p/moonbase/sets/engine-takes?c=3
     @alex, 2026-11-12 09:40 UTC:
-      Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.
+      Picked: #3 instead of your favorite #1. Build a new version from it.
 ```
 
 Without a target the line reads `Raw: build the asset from #3, …` and includes `--asset <project/asset>`. For other decisions on a raw set the decision has the line `Raw: yes, you build the target's versions from the candidates (kiste set built)`; for "None fits" with an unbuilt pick, `Pick: #3 (not built yet; the version of your favorite in the target is rejected instead, if there is one)` comes before it. With `--json` and over REST, `decision.pick` is then `{"number": 3, "ref": "moonbase/engine", "version": null, "url": null}` (without a target also `"ref": null`); MCP `list_open_feedback` gives `"pick": {"number": 3, "ref": "moonbase/engine", "built": false}` (without a target `ref` is missing).
@@ -908,7 +908,7 @@ The same command with the same key (files and order unchanged) creates nothing t
 
 ## 13. Errors at a glance
 
-The server's messages are in German; the code is what counts.
+The error code is what counts, not the message text.
 
 | HTTP | Code | Meaning and remedy |
 |---|---|---|
@@ -1031,7 +1031,7 @@ kiste pull moonbase/anchor                    # continue with the favorite, e.g.
 
 With MCP: `set_favorite {"set": "moonbase/anchor-run-1", "number": 2}` and then `get_download_url {"asset": "moonbase/anchor"}`. The agent does not wait for a human.
 
-**3. A human looks at the set** (web UI; the link is in the outputs: `https://kiste.example.org/p/moonbase/sets/anchor-run-1`), often later. They like #4 better and take it ("Take", `PUT /candidate-sets/{id}/decision` with `{"kind": "picked", "number": 4, "makeCurrent": true}`). #4 becomes version 5 of the anchor and the current one, and the thread "Gewählt: #4 statt deines Favoriten #2." appears on candidate #4. They also comment on version 5: "Rust is too orange, more blue please. @comfy-bot". (Had they confirmed the favorite with "Looks good", `makeCurrent: false`, version 4 would stay current and there would be no thread.)
+**3. A human looks at the set** (web UI; the link is in the outputs: `https://kiste.example.org/p/moonbase/sets/anchor-run-1`), often later. They like #4 better and take it ("Take", `PUT /candidate-sets/{id}/decision` with `{"kind": "picked", "number": 4, "makeCurrent": true}`). #4 becomes version 5 of the anchor and the current one, and the thread "Picked: #4 instead of your favorite #2." appears on candidate #4. They also comment on version 5: "Rust is too orange, more blue please. @comfy-bot". (Had they confirmed the favorite with "Looks good", `makeCurrent: false`, version 4 would stay current and there would be no thread.)
 
 **4. The agent reads the feedback.**
 
@@ -1049,7 +1049,7 @@ moonbase/anchor-run-1  Anchor, run 1  (candidate set)
   Thread 01a1d6e2-4c0b-7000-8a51-0f6a2b7c9d11  candidate #4  (yours)  open since 2026-11-04 10:12 UTC
     https://kiste.example.org/p/moonbase/sets/anchor-run-1?c=4
     @alex, 2026-11-04 10:12 UTC:
-      Gewählt: #4 statt deines Favoriten #2.
+      Picked: #4 instead of your favorite #2.
 
 moonbase/anchor  Anchor  (asset, v5, draft)
   https://kiste.example.org/p/moonbase/a/anchor
@@ -1347,7 +1347,7 @@ moonbase/laser-takes  Laser, takes  (candidate set)
   Thread 01a1ca75-2948-7000-8eaf-15310ec3b56c  candidate #3  (yours)  open since 2026-11-12 09:40 UTC
     https://kiste.example.org/p/moonbase/sets/laser-takes?c=3
     @alex, 2026-11-12 09:40 UTC:
-      Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.
+      Picked: #3 instead of your favorite #1. Build a new version from it.
 
 Next call: kiste feedback --since 2026-11-12T09:41:07.512Z
 ```
@@ -1367,7 +1367,7 @@ kiste show moonbase/laser-takes
 # Decision:  picked, by @alex, 2026-11-12 09:40 UTC
 # …
 # Open comments (1):
-#   v3  @alex, 2026-11-12 09:40: Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.
+#   v3  @alex, 2026-11-12 09:40: Picked: #3 instead of your favorite #1. Build a new version from it.
 ```
 
 With `--json` the open threads with their IDs are in `comments` (`"version": 3`, `"state": "open"`).
@@ -1382,7 +1382,7 @@ kiste push laser.ogg --asset moonbase/laser --note "from take #3, cut to 0.45 s"
 # Web UI: https://kiste.example.org/p/moonbase/a/laser
 kiste set built moonbase/laser-takes 3
 # Built: candidate #3 of moonbase/laser-takes is moonbase/laser version 3.
-# It is the pick of the set. If kiste feedback shows an open thread "Gewählt: #3 …" on it, resolve it: kiste comment --resolve <id>.
+# It is the pick of the set. If kiste feedback shows an open thread "Picked: #3 …" on it, resolve it: kiste comment --resolve <id>.
 # Web UI: https://kiste.example.org/p/moonbase/sets/laser-takes
 kiste comment --resolve 01a1ca75-2948-7000-8eaf-15310ec3b56c
 # Resolved comment 01a1ca75-2948-7000-8eaf-15310ec3b56c on version 3.

@@ -2,9 +2,9 @@ import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { assetAction } from "./helpers.ts";
 
-// Gast-Links auf der Asset-Seite gegen den echten Server (#216, F-76, ADR 0019): anlegen, der Link einmal sichtbar und
-// kopierbar, danach nirgends mehr in der Seite; die Liste; der Abruf ohne Anmeldung (Playwrights `request`, ohne Cookie)
-// antwortet 200, nach dem Widerruf 404. Die CSP-Wache der Fixtures läuft nebenbei.
+// Guest links on the asset page against the real server (F-76, ADR 0019): create, the link visible and copyable once,
+// afterwards nowhere in the page; the list; fetching without sign-in (Playwright's `request`, without a cookie) answers
+// 200, after revoking 404. The fixtures' CSP guard runs alongside.
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -15,10 +15,10 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
 }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
-  await data.createImage("space-boys", "Hull");
+  await data.createProject("Space Crew");
+  await data.createImage("space-crew", "Hull");
 
-  await page.goto("/p/space-boys/a/hull");
+  await page.goto("/p/space-crew/a/hull");
   const panel = page.getByRole("region", { name: "Guest links" });
   await expect(panel.getByText("No guest link yet")).toBeVisible();
   await assetAction(page, "Guest link");
@@ -26,7 +26,7 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
   await expect(dialog.getByRole("combobox", { name: "Version" })).toHaveValue("1");
   await expect(dialog.getByRole("combobox", { name: "Valid for" })).toHaveValue("7");
   await dialog.getByRole("combobox", { name: "Valid for" }).selectOption({ label: "30 days" });
-  await dialog.getByLabel("Label").fill("Für Kunde X");
+  await dialog.getByLabel("Label").fill("For client X");
   await dialog.getByRole("button", { name: "Create link" }).click();
 
   const created = page.getByRole("dialog", { name: "Guest link created" });
@@ -35,7 +35,7 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
   expect(url.startsWith(`${baseURL}/s/`)).toBe(true);
   const token = url.slice(`${baseURL}/s/`.length);
   expect(token.length).toBeGreaterThanOrEqual(40);
-  // Der Test-Server läuft auf http://localhost: beide Warnungen, kein Fehler.
+  // The test server runs on http://localhost: both warnings, no error.
   await expect(created.getByRole("note")).toHaveCount(2);
   await created.getByRole("button", { name: "Copy guest link" }).click();
   await expect(created.getByRole("status")).toHaveText("Copied");
@@ -43,8 +43,8 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
   await created.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 
-  // Der Link ist nirgends mehr: nicht in der Seite, nicht im Speicher des Browsers.
-  const card = panel.getByRole("listitem").filter({ hasText: "Für Kunde X" });
+  // The link is nowhere any more: not in the page, not in the browser's storage.
+  const card = panel.getByRole("listitem").filter({ hasText: "For client X" });
   await expect(card).toBeVisible();
   expect(await page.content()).not.toContain(token);
   expect(
@@ -55,20 +55,20 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
   await expect(card.getByText("Valid until")).toBeVisible();
   await expect(card.getByText("never opened")).toBeVisible();
 
-  // Der Gast ohne Anmeldung.
+  // The guest without sign-in.
   const shared = await request.get(`${baseURL}/api/v1/shared/${token}`);
   expect(shared.status()).toBe(200);
   expect((await shared.json()).name).toBe("Hull");
 
-  // Ein neuer Dialog zeigt das Formular, nicht den alten Link.
+  // A new dialog shows the form, not the old link.
   await assetAction(page, "Guest link");
   await expect(dialog.getByRole("button", { name: "Create link" })).toBeVisible();
   expect(await page.content()).not.toContain(token);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 
-  await card.getByRole("button", { name: "Revoke guest link “Für Kunde X” (version 1)" }).click();
-  const confirm = page.getByRole("dialog", { name: "Revoke guest link “Für Kunde X”?" });
+  await card.getByRole("button", { name: "Revoke guest link “For client X” (version 1)" }).click();
+  const confirm = page.getByRole("dialog", { name: "Revoke guest link “For client X”?" });
   await expect(confirm.getByText(/stops working immediately/)).toBeVisible();
   await confirm.getByRole("button", { name: "Revoke guest link" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();

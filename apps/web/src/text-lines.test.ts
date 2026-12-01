@@ -11,10 +11,10 @@ import {
   splitLines,
 } from "@/lib/text-lines";
 
-/** Was `JSON.stringify` aus dem Wert machte: der Maßstab für die Gestalt (bei Werten ohne große Zahlen). */
+/** What `JSON.stringify` would make of the value: the yardstick for the layout (for values without big numbers). */
 const stringified = (json: string) => JSON.stringify(JSON.parse(json), null, 2);
 
-test("reindentJson: einzeiliges JSON sieht aus wie JSON.stringify(…, null, 2)", () => {
+test("reindentJson: single-line JSON looks like JSON.stringify(…, null, 2)", () => {
   for (const json of [
     `{"a":1,"b":[1,2,{"c":null}],"d":"x, y: {z}","e":[],"f":{}}`,
     `[1,2,3]`,
@@ -25,13 +25,13 @@ test("reindentJson: einzeiliges JSON sieht aus wie JSON.stringify(…, null, 2)"
     `[ -1.5 ,  0.1, true , false,null ]`,
     `  {  "a" : { "b" : { "c" : [ ] } } }  `,
     `{"a":1}\n`,
-    `{"ä":"ö€😀"}`,
+    `{"ä":"ö€😀"}`, // non-ASCII on purpose
   ]) {
     expect(reindentJson(json), json).toBe(stringified(json));
   }
 });
 
-test("reindentJson: rückt den Text ein, statt den Wert neu zu schreiben: Zahlen, Reihenfolge und doppelte Schlüssel bleiben", () => {
+test("reindentJson: indents the text instead of rewriting the value: numbers, order and duplicate keys stay", () => {
   const out = reindentJson(
     `{"seed":12345678901234567890,"b":1.50,"a":2,"2":3,"1":4,"a":5,"big":1E400,"s":"\\/ \\u0041"}`,
   );
@@ -49,24 +49,24 @@ test("reindentJson: rückt den Text ein, statt den Wert neu zu schreiben: Zahlen
       "}",
     ].join("\n"),
   );
-  // JSON.stringify(JSON.parse(…)) machte daraus 12345678901234567000, sortierte "1" vor "2" und verlor das erste "a".
+  // JSON.stringify(JSON.parse(…)) would turn it into 12345678901234567000, sort "1" before "2" and lose the first "a".
   expect(stringified(`{"seed":12345678901234567890}`)).toContain("12345678901234567000");
 });
 
-test("reindentJson: was kein einzeiliges JSON ist, bleibt unverändert (undefined)", () => {
+test("reindentJson: anything that is not single-line JSON stays unchanged (undefined)", () => {
   for (const text of [
     "",
     "   ",
     "not json",
     `{"a":}`,
     `{"a":1,}`,
-    `{"a":[1,2`, // abgeschnitten
+    `{"a":[1,2`, // truncated
     `{'a':1}`,
     `{"a":1} {"b":2}`,
     `"just a string"`,
     "123",
     "true",
-    // Mehrzeilig: Der Verfasser hat es so eingerückt, wie er es wollte.
+    // Multi-line: the author indented it the way they wanted.
     `{\n    "a": 1\n}`,
     `{"a":1}\n{"b":2}`,
     `[1,\r\n2]`,
@@ -75,11 +75,11 @@ test("reindentJson: was kein einzeiliges JSON ist, bleibt unverändert (undefine
   }
 });
 
-test("reindentJson: ein Megabyte in einer Zeichenkette und tiefe Verschachtelung sind kein Problem", () => {
+test("reindentJson: a megabyte in one string and deep nesting are no problem", () => {
   const big = "a".repeat(1024 * 1024);
   expect(reindentJson(`{"s":"${big}"}`)).toBe(`{\n  "s": "${big}"\n}`);
 
-  // Tiefer als 32 Ebenen rückt es nicht weiter ein; sonst wüchse die Ausgabe quadratisch.
+  // Beyond 32 levels it stops indenting further; otherwise the output would grow quadratically.
   const deep = reindentJson(`${"[".repeat(3000)}1${"]".repeat(3000)}`);
   expect(deep).toBeDefined();
   const lines = (deep ?? "").split("\n");
@@ -87,7 +87,7 @@ test("reindentJson: ein Megabyte in einer Zeichenkette und tiefe Verschachtelung
   expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(65);
 });
 
-test("splitLines: erkennt LF, CRLF und CR; ein Zeilenende am Schluss beginnt keine weitere Zeile", () => {
+test("splitLines: recognises LF, CRLF and CR; a trailing line break starts no further line", () => {
   expect(splitLines("a\nb\r\nc\rd")).toEqual({ lines: ["a", "b", "c", "d"], more: false });
   expect(splitLines("a\nb\n")).toEqual({ lines: ["a", "b"], more: false });
   expect(splitLines("a\n\n")).toEqual({ lines: ["a", ""], more: false });
@@ -96,65 +96,65 @@ test("splitLines: erkennt LF, CRLF und CR; ein Zeilenende am Schluss beginnt kei
   expect(splitLines("single")).toEqual({ lines: ["single"], more: false });
 });
 
-test("splitLines: höchstens `max` Zeilen; `more` sagt, ob welche fehlen", () => {
+test("splitLines: at most `max` lines; `more` says whether some are missing", () => {
   expect(splitLines("a\nb\nc\nd", 3)).toEqual({ lines: ["a", "b", "c"], more: true });
   expect(splitLines("a\nb\nc\nd\n", 3)).toEqual({ lines: ["a", "b", "c"], more: true });
-  // Genau so viele Zeilen wie erlaubt: nichts fehlt.
+  // Exactly as many lines as allowed: nothing is missing.
   expect(splitLines("a\nb\nc", 3)).toEqual({ lines: ["a", "b", "c"], more: false });
   expect(splitLines("a\nb\nc\n", 3)).toEqual({ lines: ["a", "b", "c"], more: false });
 });
 
-test("splitLines: eine Million Zeilenumbrüche ergeben höchstens MAX_LINES Zeilen", () => {
+test("splitLines: a million line breaks give at most MAX_LINES lines", () => {
   const { lines, more } = splitLines("\n".repeat(1_000_000));
   expect(lines).toHaveLength(MAX_LINES);
   expect(more).toBe(true);
 });
 
-test("prepareText: JSON wird eingerückt, anderer Text bleibt, wie er ist", () => {
+test("prepareText: JSON is indented, other text stays as it is", () => {
   const json = prepareText(`{"a":[1,2]}`, "json");
   expect(json.lines).toEqual(["{", `  "a": [`, "    1,", "    2", "  ]", "}"]);
   expect(json.text).toBe(json.lines.join("\n"));
   expect(json.more).toBe(false);
 
-  // Ungültiges JSON bleibt, wie es ist; dasselbe gilt für Text, der nur wie JSON aussieht.
+  // Invalid JSON stays as it is; so does text that only looks like JSON.
   expect(prepareText(`{"a":}`, "json").lines).toEqual([`{"a":}`]);
   expect(prepareText(`{"a":1}`, "markdown").lines).toEqual([`{"a":1}`]);
   expect(prepareText(`{"a":1}`, "plaintext").text).toBe(`{"a":1}`);
 });
 
-test("Zeilennummern: ein Klick wählt die Zeile, derselbe noch einmal hebt auf, ein anderer wählt neu", () => {
+test("line numbers: a click selects the line, the same one again clears it, another one selects anew", () => {
   const one = selectLine(undefined, 12, false);
   expect(one).toEqual({ anchor: 12, from: 12, to: 12 });
   expect(selectLine(one, 12, false)).toBeUndefined();
   expect(selectLine(one, 7, false)).toEqual({ anchor: 7, from: 7, to: 7 });
 });
 
-test("Zeilennummern: Umschalt-Klick spannt von der zuerst gewählten Zeile einen Bereich auf, nach unten und nach oben", () => {
+test("line numbers: shift-click spans a range from the first selected line, downwards and upwards", () => {
   const start = selectLine(undefined, 12, false);
   const down = selectLine(start, 14, true);
   expect(down).toEqual({ anchor: 12, from: 12, to: 14 });
-  // Der Anfang bleibt, wo er war: Umschalt-Klick über ihn hinaus dreht den Bereich um.
+  // The anchor stays where it was: shift-clicking past it flips the range.
   expect(selectLine(down, 9, true)).toEqual({ anchor: 12, from: 9, to: 12 });
   expect(selectLine(down, 12, true)).toEqual({ anchor: 12, from: 12, to: 12 });
-  // Ohne Auswahl ist Umschalt-Klick ein gewöhnlicher Klick; ein Klick ohne Umschalt auf einen Bereich wählt neu.
+  // Without a selection shift-click is a plain click; a click without shift on a range selects anew.
   expect(selectLine(undefined, 5, true)).toEqual({ anchor: 5, from: 5, to: 5 });
   expect(selectLine(down, 20, false)).toEqual({ anchor: 20, from: 20, to: 20 });
 });
 
 const SOURCE = ["", "func _ready():", "\tvar hull = 1", "", "\tprint(hull)", "  ", "end"];
 
-test("das Zitat ist der markierte Text ohne leere Zeilen davor und danach, mit Einrückung", () => {
+test("the quote is the selected text without blank lines before and after, with indentation", () => {
   expect(quoteOf(SOURCE, 2, 2)).toBe("func _ready():");
   expect(quoteOf(SOURCE, 2, 5)).toBe("func _ready():\n\tvar hull = 1\n\n\tprint(hull)");
-  // Leere Ränder fallen weg, die Einrückung der ersten Zeile bleibt.
+  // Blank edges are dropped, the first line keeps its indentation.
   expect(quoteOf(SOURCE, 3, 6)).toBe("\tvar hull = 1\n\n\tprint(hull)");
   expect(quoteOf(SOURCE, 1, 1)).toBeUndefined();
   expect(quoteOf(SOURCE, 6, 6)).toBeUndefined();
-  // Hinter dem Ende gibt es nichts zu zitieren.
+  // Past the end there is nothing to quote.
   expect(quoteOf(SOURCE, 20, 22)).toBeUndefined();
 });
 
-test("das Zitat ist so lang wie der Server es annimmt: längerer Text wird gekürzt und endet auf …", () => {
+test("the quote is as long as the server accepts: longer text is shortened and ends in …", () => {
   expect(QUOTE_MAX_LENGTH).toBe(ANCHOR_QUOTE_MAX_LENGTH);
   const quote = quoteOf(["x".repeat(2000)], 1, 1) ?? "";
   expect(quote).toHaveLength(QUOTE_MAX_LENGTH);
@@ -162,7 +162,7 @@ test("das Zitat ist so lang wie der Server es annimmt: längerer Text wird gekü
   expect(quoteOf(["x".repeat(QUOTE_MAX_LENGTH)], 1, 1)).toBe("x".repeat(QUOTE_MAX_LENGTH));
 });
 
-test("der Anker hat `to` nur bei mehreren Zeilen und `quote` nur, wenn Text markiert ist; der Server nimmt ihn an", () => {
+test("the anchor has `to` only for several lines and `quote` only when text is selected; the server accepts it", () => {
   const single = linesAnchor(SOURCE, { from: 2, to: 2 });
   expect(single).toEqual({ kind: "lines", from: 2, quote: "func _ready():" });
   expect(linesAnchor(SOURCE, { from: 3, to: 5 })).toEqual({
@@ -171,7 +171,7 @@ test("der Anker hat `to` nur bei mehreren Zeilen und `quote` nur, wenn Text mark
     to: 5,
     quote: "\tvar hull = 1\n\n\tprint(hull)",
   });
-  // Nur Leerzeilen: kein Zitat (`quote` darf nicht leer sein).
+  // Only blank lines: no quote (`quote` must not be empty).
   expect(linesAnchor(SOURCE, { from: 4, to: 4 })).toEqual({ kind: "lines", from: 4 });
   for (const range of [
     { from: 1, to: 1 },

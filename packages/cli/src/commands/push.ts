@@ -26,14 +26,14 @@ import {
 } from "../uploads.ts";
 import type { Command, CommandArgs } from "./command.ts";
 
-/** Asset-Name aus dem Dateinamen ohne Endung (`rumpf.v2.glb` wird `rumpf.v2`), höchstens 200 Zeichen; wie die Web-UI. */
+/** Asset name from the file name without extension (`hull.v2.glb` becomes `hull.v2`), at most 200 characters; like the web UI. */
 function assetName(path: string): string {
   const file = basename(path);
   const name = file.slice(0, file.length - extname(file).length);
   return (name.trim() || file).slice(0, 200);
 }
 
-/** `--rendition <art>=<datei>`, mehrfach erlaubt; jede Art nur einmal. */
+/** `--rendition <kind>=<file>`, repeatable; each kind only once. */
 function parseRenditions(values: string[]): { kind: string; path: string }[] {
   const renditions = values.map((value) => {
     const split = value.indexOf("=");
@@ -55,25 +55,25 @@ function parseRenditions(values: string[]): { kind: string; path: string }[] {
   return renditions;
 }
 
-/** Was `push` tut, nachdem das Ziel aufgelöst ist: eine Version an das Asset hängen oder ein Asset anlegen. */
+/** What `push` does once the target is resolved: add a version to the asset or create an asset. */
 type Plan = { kind: "version"; asset: Asset } | { kind: "asset"; project: string; name: string };
 
 type Target = { kind: "version"; ref: string } | { kind: "asset"; project: string; name?: string };
 
-/** Wohin die Datei geht: `--asset` (neue Version) oder `--new` (neues Asset), genau eins. */
+/** Where the file goes: `--asset` (new version) or `--new` (new asset), exactly one. */
 function parseTarget(values: CommandArgs["values"]): Target {
   const assetRef = stringOption(values, "asset");
   const project = stringOption(values, "new");
   const name = stringOption(values, "name");
   if (assetRef !== undefined && project === undefined) {
-    // Was ein neues Asset beschreibt, gehört zu `--new`; ein vorhandenes ändert `kiste update`.
+    // What describes a new asset belongs to `--new`; `kiste update` changes an existing one.
     for (const option of ["name", "description", "tag"]) {
       if (values[option] !== undefined) throw usageError(`--${option} only goes with --new.`);
     }
     return { kind: "version", ref: parseRef(assetRef) };
   }
   if (project !== undefined && assetRef === undefined) {
-    // Der Server täte mit einem leeren Projekt oder Namen etwas Unerwartetes (404, oder ein Name aus dem Slug).
+    // With an empty project or name the server would do something unexpected (404, or a name from the slug).
     if (project.trim() === "")
       throw usageError("--new needs the project (slug or ID), not an empty value.");
     if (name !== undefined && name.trim() === "") throw usageError("--name must not be empty.");
@@ -109,7 +109,7 @@ export const push: Command = {
       ],
       [
         "--tag <name>",
-        'Tag for the new asset (with --new), repeatable: --tag stil/rost --tag schiff; lowercase,\n"/" makes it hierarchical',
+        'Tag for the new asset (with --new), repeatable: --tag style/rust --tag ship; lowercase,\n"/" makes it hierarchical',
       ],
       ["--note <text>", "Note for the version"],
       ["--meta <json|@file>", "Free metadata of the version, a JSON object"],
@@ -145,7 +145,7 @@ export const push: Command = {
     "idempotency-key": { type: "string" },
   },
   async run(ctx, { values, positionals }) {
-    // Erst alles prüfen, was lokal geht: Ein Tippfehler soll nichts hochladen und keine Anmeldung brauchen.
+    // First check everything that can be checked locally: a typo should upload nothing and need no login.
     const [path, ...rest] = positionals;
     if (path === undefined || rest.length > 0) {
       throw usageError("push takes exactly one argument: the file to upload.");
@@ -168,10 +168,10 @@ export const push: Command = {
     const connection = await resolveConnection(ctx);
     const { server } = connection;
     const lookup = createApiClient(ctx, connection);
-    // Ohne Frist je Anfrage (Standard 30 s): Ein Upload darf dauern, nur Strg+C bricht ihn ab.
+    // No per-request deadline (default 30 s): an upload may take time, only Ctrl+C cancels it.
     const uploader = createApiClient(ctx, connection, { timeoutMs: 0 });
 
-    // Vor dem Hochladen: Das Anlegen einer Version an einem Kandidaten-Set legte stillschweigend einen Kandidaten an.
+    // Before uploading: creating a version on a candidate set would silently create a candidate.
     const plan: Plan =
       target.kind === "version"
         ? { kind: "version", asset: await resolveAsset(server, lookup, target.ref) }
@@ -189,7 +189,7 @@ export const push: Command = {
       ctx.out.note(text),
     );
     try {
-      // Die Renditions zuerst: Erst ihre Hashes stehen im Anlegen der Version.
+      // Renditions first: only their hashes go into creating the version.
       const uploaded = [];
       for (const rendition of renditions) {
         ctx.out.note(
@@ -211,7 +211,7 @@ export const push: Command = {
         provenance,
         renditions: uploaded.length > 0 ? uploaded : undefined,
       };
-      // Der Schlüssel gilt für das Anlegen; die Hilfen wiederholen es mit demselben nach vorübergehenden Fehlern.
+      // The key applies to the creation; the helpers repeat it with the same key after transient errors.
       const options = { ...shared, idempotencyKey: key };
       const size = formatSize(file.size);
       const renditionLine =
@@ -245,7 +245,7 @@ export const push: Command = {
     } catch (err) {
       const restarted = await resumption.afterFailure(err);
       const failure = describeFailure(server, err);
-      // 404 beim Anlegen eines Assets heißt: Das Projekt gibt es nicht (oder das Token darf es nicht).
+      // 404 when creating an asset means: the project does not exist (or the token may not see it).
       const explained =
         plan.kind === "asset"
           ? explainNotFound(
@@ -253,8 +253,8 @@ export const push: Command = {
               `Project ${plan.project} not found. Check the project slug and that your token may use it.`,
             )
           : failure;
-      // Ohne Antwort (auch nach Strg+C oder einer Zeitüberschreitung) weiß niemand, ob der Server angelegt hat: Wer es
-      // noch einmal versucht, nimmt denselben Schlüssel.
+      // Without an answer (also after Ctrl+C or a timeout) nobody knows whether the server created it: whoever tries
+      // again uses the same key.
       const hinted =
         givenKey === undefined && outcomeUnknown(err, explained)
           ? withHint(

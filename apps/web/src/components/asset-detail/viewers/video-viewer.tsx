@@ -17,9 +17,9 @@ import { FRAME_SECONDS } from "@/lib/video";
 playOneAtATime();
 
 /**
- * Video-Viewer der Detailseite (F-34): der Player des Browsers (`<video controls>`) mit der Hauptdatei aus der Quelle (gilt
- * so auch für die Gastseite), das Thumbnail der Version als Poster, Einzelbild-Schritte, „Schleife“, Format, Größe, Dauer
- * und Download. Kann der Browser die Datei nicht abspielen (`error` beim Laden), steht ein Hinweis über der Dateiinfo.
+ * Video viewer of the detail page (F-34): the browser's player (`<video controls>`) with the main file from the source
+ * (so it also works for the guest page), the version's thumbnail as poster, single-frame steps, "Loop", format, size,
+ * duration and download. If the browser cannot play the file (`error` while loading), a notice appears above the file info.
  */
 export default function VideoViewer({ asset, version }: ViewerProps) {
   const { t, i18n } = useTranslation();
@@ -30,8 +30,8 @@ export default function VideoViewer({ asset, version }: ViewerProps) {
   const [failed, setFailed] = useState(false);
   const [duration, setDuration] = useState<string>();
   const [player, setPlayer] = useState<HTMLVideoElement | null>(null);
-  // Das Seitenverhältnis des Videos (`"<Breite> / <Höhe>"`), sobald seine Metadaten da sind: Am Handy richtet sich die
-  // Bühne danach (`STAGE_HUG`), sonst wäre ein Hochkant-Video in einer flachen Bühne winzig.
+  // The video's aspect ratio (`"<width> / <height>"`) once its metadata is there: on phones the stage follows it
+  // (`STAGE_HUG`), otherwise a portrait video would be tiny in a flat stage.
   const [ratio, setRatio] = useState<string>();
   const readMetadata = useCallback((element: HTMLVideoElement) => {
     setDuration(formatDuration(element.duration));
@@ -39,7 +39,7 @@ export default function VideoViewer({ asset, version }: ViewerProps) {
       setRatio(`${element.videoWidth} / ${element.videoHeight}`);
     }
   }, []);
-  // Wie beim Audio-Viewer: Was vor dem Einhängen kam (Metadaten, Fehler), meldet React kein Ereignis mehr.
+  // As in the audio viewer: for what arrived before mounting (metadata, error), React fires no more events.
   const attach = useCallback(
     (element: HTMLVideoElement | null) => {
       setPlayer(element);
@@ -80,14 +80,14 @@ export default function VideoViewer({ asset, version }: ViewerProps) {
 
   return (
     <section aria-label={t("viewer.video.label")} data-slot="video-viewer" className="grid gap-3">
-      {/* Die Bühne hat am Rechner die feste Höhe der Viewer, am Handy die Form des Videos (bis dahin 16:9); der Player
-          passt es ein (`object-contain`). */}
+      {/* On desktop the stage has the viewers' fixed height, on phones the shape of the video (16:9 until known); the
+          player fits it in (`object-contain`). */}
       <Stage
         data-ratio={ratio}
         className={cn(STAGE_SIZE, STAGE_HUG, "w-full")}
         style={{ ["--stage-ratio" as string]: ratio ?? "16 / 9" }}
       >
-        {/* biome-ignore lint/a11y/useMediaCaption: Videos aus Kiste haben keine Untertitel. */}
+        {/* biome-ignore lint/a11y/useMediaCaption: videos in Kiste have no captions. */}
         <video
           ref={attach}
           controls

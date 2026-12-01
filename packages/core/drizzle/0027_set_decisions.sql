@@ -1,16 +1,17 @@
--- Entscheidungen alter Kandidaten-Sets (ADR 0020, Abschnitt „Altdaten“, #294) und ein Index für überholte Sets.
--- Der Eingang wartet nur noch auf Sets ohne Entscheidung; Markierungen und Übernahmen zählen nicht mehr. Damit alte Sets,
--- über die schon geurteilt ist, nicht wieder erscheinen, bekommen sie hier ihre Entscheidung:
--- 1. Ein Ausgang „Neuer Lauf“ (`refine`) wird „Keiner passt“ (`none`); Gründe, Notiz, Urheber und Zeit bleiben.
--- 2./3. Ein Set ohne Entscheidung, Favorit und Wahl mit übernommenen Kandidaten wird `picked`: Die Wahl ist der zuletzt
---    übernommene Kandidat (spätestes `promoted_at`, bei gleicher Zeit die größere Nummer im Ziel), das Ziel dessen Asset,
---    Urheber und Zeit die dieser Übernahme (ein Urheber vor #185 ist unbekannt und bleibt leer). Hat das Set schon ein Ziel (`target` beim Anlegen, geerbt), zählen nur
---    Übernahmen in dieses Ziel; ging keine dorthin, bleibt das Set ohne Entscheidung (die übrigen gelten als behalten).
--- 4. Ein Kandidat, dessen Übernahme im Ziel seines Sets liegt, trägt sie danach als `target_version_id`:
---    `promoted_version_id` („behalten als“) gilt nur noch für eigene Assets.
--- 5. Ein Set ohne Entscheidung und Wahl, dessen Kandidaten alle verworfen sind, wird `none`, mit Urheber und Zeit der
---    letzten Markierung (ohne Zeit die letzte Änderung des Sets).
--- Alle anderen Sets bleiben ohne Entscheidung und warten wie neue ohne Favorit. Markierungen bleiben stehen (#295).
+-- Decisions of old candidate sets (ADR 0020, section "Legacy data") and an index for superseded sets.
+-- The inbox now only waits for sets without a decision; marks and promotions no longer count. So that old sets that
+-- were already judged do not show up again, they get their decision here:
+-- 1. An outcome "New run" (`refine`) becomes "None fits" (`none`); reasons, note, author and time stay.
+-- 2./3. A set without decision, favorite and pick but with promoted candidates becomes `picked`: the pick is the most
+--    recently promoted candidate (latest `promoted_at`, at the same time the larger number in the target), the target
+--    its asset, author and time those of that promotion (an author from before authors were recorded is unknown and
+--    stays empty). If the set already has a target (`target` on creation, inherited), only promotions into that target
+--    count; if none went there, the set stays without a decision (the others count as kept).
+-- 4. A candidate whose promotion lies in its set's target carries it afterwards as `target_version_id`:
+--    `promoted_version_id` ("kept as") then applies only to assets of their own.
+-- 5. A set without decision and pick whose candidates are all rejected becomes `none`, with author and time of the
+--    last mark (without a time, the set's last change).
+-- All other sets stay without a decision and wait like new ones without a favorite. Marks stay in place.
 CREATE INDEX `assets_set_target` ON `assets` (`set_target_id`,`created_at`) WHERE "assets"."set_target_id" IS NOT NULL;--> statement-breakpoint
 UPDATE `assets` SET `set_outcome` = 'none' WHERE `kind` = 'candidate_set' AND `set_outcome` = 'refine';--> statement-breakpoint
 UPDATE `assets`

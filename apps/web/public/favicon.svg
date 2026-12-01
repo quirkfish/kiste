@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>Kiste</title>
-  <!-- Das Logo der Seitenleiste: Lucide „archive“ (ISC) weiß auf Tinte; im dunklen Modus umgekehrt. -->
+  <!-- The sidebar logo: Lucide "archive" (ISC) white on ink; reversed in dark mode. -->
   <style>
     .bg { fill: #12151c } .fg { stroke: #ffffff }
     @media (prefers-color-scheme: dark) { .bg { fill: #ededf0 } .fg { stroke: #121214 } }

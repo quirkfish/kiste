@@ -16,7 +16,7 @@ import {
 
 type CopyState = "idle" | "copied" | "failed";
 
-/** Prompt hervorgehoben, mit Schaltfläche zum Kopieren. */
+/** Prompt highlighted, with a copy button. */
 function Prompt({ text }: { text: string }) {
   const { t } = useTranslation();
   const [state, setState] = useState<CopyState>("idle");
@@ -48,7 +48,7 @@ function Prompt({ text }: { text: string }) {
   );
 }
 
-/** Freies Metadatenfeld als lesbares JSON; immer als Text, nie als HTML. */
+/** Free-form metadata field as readable JSON; always as text, never as HTML. */
 function JsonBlock({ title, value }: { title: string; value: unknown }) {
   return (
     <div className="grid gap-1.5">
@@ -61,8 +61,8 @@ function JsonBlock({ title, value }: { title: string; value: unknown }) {
 }
 
 /**
- * Metadaten der angezeigten Version: der Prompt, die automatisch ausgelesenen Werte (F-5), dazu die
- * freien Metadaten und die Herkunft, die Agenten per API setzen, als lesbares JSON.
+ * Metadata of the shown version: the prompt, the automatically extracted values (F-5), plus the free-form metadata and
+ * the provenance that agents set via the API, as readable JSON.
  */
 export function MetadataPanel({ version }: { version: Version }) {
   const { t, i18n } = useTranslation();
@@ -94,7 +94,7 @@ export function MetadataPanel({ version }: { version: Version }) {
       {warnings.length > 0 && (
         <ul className="grid gap-1 text-amber-800 text-xs dark:text-amber-300">
           {warnings.map((warning, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: Die Liste ändert sich nur mit der Version, als Ganzes.
+            // biome-ignore lint/suspicious/noArrayIndexKey: the list only changes with the version, as a whole.
             <li key={i}>{noticeText(t, warning)}</li>
           ))}
         </ul>

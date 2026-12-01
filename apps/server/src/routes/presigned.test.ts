@@ -1,4 +1,4 @@
-// Vorsignierte Upload- und Download-URLs (F-61, ADR 0009).
+// Presigned upload and download URLs (F-61, ADR 0009).
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,20 +15,20 @@ const png = readFileSync(
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 const MINUTE = 60 * 1000;
 
-/** Pfad und Query einer absoluten URL, für `app.request`. */
+/** Path and query of an absolute URL, for `app.request`. */
 const local = (url: string) => {
   const { pathname, search } = new URL(url);
   return pathname + search;
 };
 const sigOf = (url: string) => new URL(url).searchParams.get("sig") ?? "";
-/** Dieselbe URL mit anderer Signatur. */
+/** The same URL with a different signature. */
 const withSig = (url: string, sig: string) => {
   const u = new URL(url);
   u.searchParams.set("sig", sig);
   return u.href;
 };
 
-/** Apps dieser Datei; ihre Datenverzeichnisse (mit Dateien bis 3 MB) bleiben nicht liegen. */
+/** Apps of this file; their data directories (with files up to 3 MB) do not stay behind. */
 const apps: ReturnType<typeof testApp>[] = [];
 
 afterEach(() => {
@@ -42,9 +42,9 @@ afterEach(() => {
 async function setup(options: Parameters<typeof testApp>[0] = {}) {
   const t = testApp(options);
   apps.push(t);
-  const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
-  const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anker" })).body;
-  /** PUT wie `curl -T`: ohne Anmeldung, ohne Content-Type. */
+  const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
+  const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anchor" })).body;
+  /** PUT like `curl -T`: without sign-in, without Content-Type. */
   const put = async (
     url: string,
     body: RequestInit["body"],
@@ -58,16 +58,16 @@ async function setup(options: Parameters<typeof testApp>[0] = {}) {
     return res.body as { id: string; url: string; method: string; expiresAt: string };
   };
   const versionIntent = (extra: Record<string, unknown> = {}, client = t.api) =>
-    intent({ target: { kind: "version", assetId: asset.id }, path: "bild.png", ...extra }, client);
-  /** PUT mit einem Body-Stream (z. B. `gated`). */
+    intent({ target: { kind: "version", assetId: asset.id }, path: "image.png", ...extra }, client);
+  /** PUT with a body stream (e.g. `gated`). */
   const send = async (
     url: string,
     body: ReadableStream<Uint8Array>,
     headers: Record<string, string> = {},
   ) => t.app.request(local(url), { method: "PUT", body, headers, duplex: "half" } as RequestInit);
   const root = join(t.dataDir, "blobs");
-  // Das Verzeichnis legt der BlobStore erst beim ersten I/O-Durchlauf an; ohne Upload fehlt es womöglich noch.
-  /** SHA-256 aller Dateien im BlobStore, ohne die unfertigen in `.tmp`. */
+  // The BlobStore creates the directory only on the first I/O pass; without an upload it may still be missing.
+  /** SHA-256 of all files in the BlobStore, without the unfinished ones in `.tmp`. */
   const stored = () =>
     existsSync(root)
       ? readdirSync(root, { recursive: true, withFileTypes: true })
@@ -75,15 +75,15 @@ async function setup(options: Parameters<typeof testApp>[0] = {}) {
           .map((e) => e.name)
           .sort()
       : [];
-  /** Unfertige Dateien in `.tmp`. */
+  /** Unfinished files in `.tmp`. */
   const staging = () => (existsSync(join(root, ".tmp")) ? readdirSync(join(root, ".tmp")) : []);
   return { ...t, project, asset, put, get, intent, versionIntent, send, stored, staging };
 }
 
 /**
- * Ein Body, der erst liefert, wenn `release()` kommt. `pulled` erfüllt sich, sobald der Server zu lesen beginnt, also
- * alle Prüfungen vor dem Upload hinter sich hat; `started` sagt, ob er das je tat. `highWaterMark: 0`: `pull` kommt erst,
- * wenn der Server liest, nicht schon beim Anlegen.
+ * A body that only delivers once `release()` comes. `pulled` resolves as soon as the server starts reading, i.e. has
+ * passed all checks before the upload; `started` says whether it ever did. `highWaterMark: 0`: `pull` only comes when
+ * the server reads, not already on creation.
  */
 function gated(data: Uint8Array | string) {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
@@ -111,20 +111,20 @@ function gated(data: Uint8Array | string) {
   return { body, release, pulled, state };
 }
 
-/** JSON einer Antwort; Tests lesen beliebige Felder. */
-// biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+/** JSON of a response; tests read arbitrary fields. */
+// biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
 const json = async (res: Response): Promise<any> => res.json();
 
 const errorCode = async (res: Response) =>
   [res.status, ((await res.json()) as { error: { code: string } }).error.code] as const;
 
-describe("Upload-Absichten", () => {
-  test("`curl -T`: PUT ohne Anmeldung legt die Version samt Jobs an; zweite Nutzung → 403", async () => {
+describe("upload intents", () => {
+  test("`curl -T`: PUT without sign-in creates the version including jobs; second use → 403", async () => {
     const { put, versionIntent, asset, api, drain } = await setup();
     const before = Date.now();
     const created = await versionIntent({
       mime: "image/png",
-      note: "erster Wurf",
+      note: "first draft",
       provenance: { tool: "comfyui", seed: 42 },
     });
     expect(created.method).toBe("PUT");
@@ -142,16 +142,16 @@ describe("Upload-Absichten", () => {
     expect(version).toMatchObject({
       assetId: asset.id,
       number: 1,
-      note: "erster Wurf",
+      note: "first draft",
       provenance: { tool: "comfyui", seed: 42 },
       creator: null,
-      files: [{ path: "bild.png", sha256: sha256(png), role: "main", mime: "image/png" }],
+      files: [{ path: "image.png", sha256: sha256(png), role: "main", mime: "image/png" }],
     });
     expect((await api("GET", `/assets/${asset.id}`)).body).toMatchObject({
       type: "image",
       currentVersion: 1,
     });
-    // Wie bei den REST-Routen kommen Metadaten und Thumbnails per Job.
+    // As with the REST routes, metadata and thumbnails come via job.
     await drain();
     const renditions = (await api("GET", `/assets/${asset.id}/versions/1/renditions`)).body;
     expect(renditions.status).toBe("done");
@@ -160,7 +160,7 @@ describe("Upload-Absichten", () => {
     expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
   });
 
-  test("Antwort verloren: ein zweiter PUT meldet `url_used` samt angelegter Version bzw. Kandidat", async () => {
+  test("response lost: a second PUT reports `url_used` with the created version or candidate", async () => {
     const { put, versionIntent, intent, asset, project, api, agent, token } = await setup();
     const created = await versionIntent({ mime: "image/png" });
     const version = await json(await put(created.url, png));
@@ -168,7 +168,7 @@ describe("Upload-Absichten", () => {
     expect(again.status).toBe(403);
     expect((await json(again)).error).toEqual({
       code: "url_used",
-      message: "Die URL wurde schon benutzt",
+      message: "The URL has already been used",
       details: {
         kind: "version",
         versionId: version.id,
@@ -177,10 +177,10 @@ describe("Upload-Absichten", () => {
         number: 1,
       },
     });
-    // Der zweite PUT legt nichts an.
+    // The second PUT creates nothing.
     expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
 
-    const set = (await api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Lauf" }))
+    const set = (await api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Run" }))
       .body;
     const asCandidate = await intent({
       target: { kind: "candidate", setId: set.id },
@@ -195,42 +195,42 @@ describe("Upload-Absichten", () => {
       number: 1,
     });
 
-    // Darf der Aussteller nicht mehr (Token widerrufen), bleibt es bei `url_used` ohne Angaben.
+    // If the issuer may no longer (token revoked), it stays `url_used` without details.
     const bot = agent("comfy-bot");
     const client = token(bot.id);
     const botIntent = await versionIntent({}, client.request);
     expect((await put(botIntent.url, png)).status).toBe(201);
     await api("POST", `/agents/${bot.id}/tokens/${client.id}/revoke`);
     expect(await json(await put(botIntent.url, png))).toEqual({
-      error: { code: "url_used", message: "Die URL wurde schon benutzt" },
+      error: { code: "url_used", message: "The URL has already been used" },
     });
   });
 
-  test("Ziel neues Asset oder Kandidat; Renditions als schon hochgeladene Blobs", async () => {
+  test("target new asset or candidate; renditions as already uploaded blobs", async () => {
     const { put, intent, project, api, upload } = await setup();
-    const thumb = await upload("vorschau", "image/webp");
+    const thumb = await upload("preview", "image/webp");
     const asNew = await intent({
-      target: { kind: "asset", project: project.slug, name: "Rumpf", description: "Konzept" },
-      path: "rumpf.png",
+      target: { kind: "asset", project: project.slug, name: "Hull", description: "Concept" },
+      path: "hull.png",
       mime: "image/png",
       renditions: [{ kind: "thumb-256", sha256: thumb }],
-      metadata: { stil: "lowpoly" },
+      metadata: { style: "lowpoly" },
     });
     const version = await json(await put(asNew.url, png));
-    const asset = (await api("GET", "/assets/by-ref?ref=space-boys/rumpf")).body;
-    expect(asset).toMatchObject({ id: version.assetId, name: "Rumpf", description: "Konzept" });
-    expect(version.metadata).toEqual({ stil: "lowpoly" });
+    const asset = (await api("GET", "/assets/by-ref?ref=moonbase/hull")).body;
+    expect(asset).toMatchObject({ id: version.assetId, name: "Hull", description: "Concept" });
+    expect(version.metadata).toEqual({ style: "lowpoly" });
     const renditions = (await api("GET", `/assets/${asset.id}/versions/1/renditions`)).body.items;
     expect(renditions).toMatchObject([{ kind: "thumb-256", sha256: thumb, source: "uploaded" }]);
 
-    const set = (await api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Lauf" }))
+    const set = (await api("POST", `/projects/${project.slug}/candidate-sets`, { name: "Run" }))
       .body;
     const asCandidate = await intent({
       target: { kind: "candidate", setId: set.id },
       path: "1.png",
       provenance: { seed: 7 },
     });
-    // Ohne `mime` zählt der Content-Type des Uploads.
+    // Without `mime` the Content-Type of the upload counts.
     const res = await put(asCandidate.url, png, { "Content-Type": "image/png" });
     expect(res.status).toBe(201);
     const candidate = await json(res);
@@ -244,7 +244,7 @@ describe("Upload-Absichten", () => {
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.counts.total).toBe(1);
   });
 
-  test("der MIME-Typ aus `mime` oder dem Content-Type wird normalisiert gespeichert", async () => {
+  test("the MIME type from `mime` or the Content-Type is stored normalized", async () => {
     const { put, versionIntent } = await setup();
     const named = await json(
       await put((await versionIntent({ mime: "Image/PNG; charset=binary" })).url, png),
@@ -258,32 +258,31 @@ describe("Upload-Absichten", () => {
     expect(header.files[0].mime).toBe("image/png");
   });
 
-  test("ohne mime und Content-Type wird die Datei application/octet-stream", async () => {
+  test("without mime and Content-Type the file becomes application/octet-stream", async () => {
     const { put, versionIntent } = await setup();
-    // Bytes statt Text: Einen String versähe `Request` selbst mit `text/plain`.
-    const bytes = new TextEncoder().encode("rohe Bytes");
-    const res = await put((await versionIntent({ path: "daten.bin" })).url, bytes);
+    // Bytes instead of text: `Request` itself would give a string `text/plain`.
+    const bytes = new TextEncoder().encode("raw bytes");
+    const res = await put((await versionIntent({ path: "data.bin" })).url, bytes);
     expect((await json(res)).files[0].mime).toBe("application/octet-stream");
   });
 
-  test("Ziel unbekannt oder in fremdem Projekt → 404 wie bei den REST-Routen; ohne write 403", async () => {
+  test("target unknown or in another project → 404 as with the REST routes; without write 403", async () => {
     const { api, asset, project, agent, token } = await setup();
-    const other = (await api("POST", "/projects", { name: "Andere" })).body;
+    const other = (await api("POST", "/projects", { name: "Other" })).body;
     const foreign = (await api("POST", "/assets", { project: other.id, name: "Fremd" })).body;
-    const set = (await api("POST", `/projects/${other.slug}/candidate-sets`, { name: "Lauf" }))
-      .body;
+    const set = (await api("POST", `/projects/${other.slug}/candidate-sets`, { name: "Run" })).body;
     const bot = agent("comfy-bot");
     const restricted = token(bot.id, { projects: [project.id] });
     const create = (target: Record<string, unknown>, client = restricted.request) =>
       client("POST", "/upload-intents", { target, path: "a.png" });
 
     for (const [target, message] of [
-      [{ kind: "version", assetId: foreign.id }, "Asset nicht gefunden"],
-      [{ kind: "version", assetId: "gibts-nicht" }, "Asset nicht gefunden"],
-      [{ kind: "asset", project: other.slug, name: "X" }, "Projekt nicht gefunden"],
-      [{ kind: "candidate", setId: set.id }, "Kandidaten-Set nicht gefunden"],
-      // Ein normales Asset ist kein Set.
-      [{ kind: "candidate", setId: asset.id }, "Kandidaten-Set nicht gefunden"],
+      [{ kind: "version", assetId: foreign.id }, "Asset not found"],
+      [{ kind: "version", assetId: "does-not-exist" }, "Asset not found"],
+      [{ kind: "asset", project: other.slug, name: "X" }, "Project not found"],
+      [{ kind: "candidate", setId: set.id }, "Candidate set not found"],
+      // A regular asset is not a set.
+      [{ kind: "candidate", setId: asset.id }, "Candidate set not found"],
     ] as const) {
       const res = await create(target);
       expect([res.status, res.body.error.message], JSON.stringify(target)).toEqual([404, message]);
@@ -295,24 +294,24 @@ describe("Upload-Absichten", () => {
     expect([denied.status, denied.body.error.code]).toEqual([403, "insufficient_scope"]);
   });
 
-  test("ungültiger Pfad oder unbekannte Rendition fallen schon beim Anlegen auf", async () => {
+  test("an invalid path or unknown rendition already shows up on creation", async () => {
     const { api, asset } = await setup();
     const target = { kind: "version", assetId: asset.id };
     for (const body of [
-      { target, path: "../bild.png" },
+      { target, path: "../image.png" },
       { target, path: "a.png", renditions: [{ kind: "thumb-256", sha256: "f".repeat(64) }] },
     ]) {
       expect((await api("POST", "/upload-intents", body)).status).toBe(422);
     }
     expect(
-      (await api("POST", "/upload-intents", { target, path: "a.png", mime: "kein mime" })).status,
+      (await api("POST", "/upload-intents", { target, path: "a.png", mime: "not a mime" })).status,
     ).toBe(400);
-    // Strikt (UploadIntentCreate erbt von VersionCreate): ein unbekanntes Feld ist ein Fehler, keine Absicht entsteht.
+    // Strict (UploadIntentCreate inherits from VersionCreate): an unknown field is an error, no intent is created.
     const unknown = await api("POST", "/upload-intents", { target, path: "a.png", seed: 42 });
     expect([unknown.status, unknown.body.error.code]).toEqual([400, "validation_failed"]);
   });
 
-  test("abgelaufene oder manipulierte URL → 403; ohne Signatur 400", async () => {
+  test("expired or tampered URL → 403; without a signature 400", async () => {
     const { put, versionIntent, asset, api } = await setup();
     const first = await versionIntent();
     const second = await versionIntent();
@@ -323,7 +322,7 @@ describe("Upload-Absichten", () => {
       withSig(first.url, `${sig}A`),
       withSig(first.url, sig.slice(0, -1)),
       withSig(first.url, ""),
-      // Signatur einer anderen Absicht
+      // Signature of another intent
       withSig(first.url, sigOf(second.url)),
       `${TEST_PUBLIC_URL}/api/v1/upload-intents/${newIdLike(first.id)}?sig=${sig}`,
     ]) {
@@ -333,7 +332,7 @@ describe("Upload-Absichten", () => {
     expect(missing.status).toBe(400);
     expect(JSON.stringify(await missing.json())).not.toContain(sig);
 
-    // Nach einer Stunde abgelaufen; die unveränderte URL galt bis dahin.
+    // Expired after an hour; the unchanged URL was valid until then.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse(first.expiresAt));
     expect(await errorCode(await put(first.url, png))).toEqual([403, "url_expired"]);
@@ -342,7 +341,7 @@ describe("Upload-Absichten", () => {
     expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
   });
 
-  test("widerrufener Token des Ausstellers → 403, ebenso abgelaufener Token, deaktivierter Agent, fremdes Projekt", async () => {
+  test("revoked token of the issuer → 403, as are an expired token, a disabled agent, another project", async () => {
     const { put, versionIntent, asset, project, api, agent, token } = await setup();
     const bot = agent("comfy-bot");
     const issue = (client: { request: typeof api }) => versionIntent({}, client.request);
@@ -359,46 +358,46 @@ describe("Upload-Absichten", () => {
     const fromDisabled = await issue(token(bot.id));
     await api("POST", `/agents/${bot.id}/disable`);
     expect(await errorCode(await put(fromDisabled.url, png))).toEqual(notAuthorized);
-    // Ein gescheiterter Versuch verbraucht die URL nicht: wieder aktiviert, gilt sie.
+    // A failed attempt does not use up the URL: enabled again, it is valid.
     await api("POST", `/agents/${bot.id}/enable`);
     const ok = await put(fromDisabled.url, png);
     expect(ok.status).toBe(201);
     expect((await json(ok)).creator).toMatchObject({ handle: "comfy-bot", kind: "agent" });
 
-    // Das Asset zieht in ein Projekt um, auf das das beschränkte Token keinen Zugriff hat.
+    // The asset moves to a project the restricted token has no access to.
     const restricted = token(bot.id, { projects: [project.id] });
     const fromRestricted = await issue(restricted);
-    const other = (await api("POST", "/projects", { name: "Andere" })).body;
+    const other = (await api("POST", "/projects", { name: "Other" })).body;
     await api("POST", `/assets/${asset.id}/move`, { project: other.id });
     expect(await errorCode(await put(fromRestricted.url, png))).toEqual(notAuthorized);
     await api("POST", `/assets/${asset.id}/move`, { project: project.id });
     expect((await put(fromRestricted.url, png)).status).toBe(201);
 
-    // Das Token läuft nach 30 Minuten ab, die URL erst nach einer Stunde.
+    // The token expires after 30 minutes, the URL only after an hour.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 31 * MINUTE);
     expect(await errorCode(await put(fromExpiring.url, png))).toEqual(notAuthorized);
   });
 
-  test("passen Art, Benutzer und Token des Ausstellers nicht zusammen → 403, nie Admin-Rechte", async () => {
+  test("if kind, user and token of the issuer do not fit together → 403, never admin rights", async () => {
     const { put, versionIntent, agent, token, db, stored } = await setup();
     const bot = agent("comfy-bot");
-    const other = agent("anderer-bot");
+    const other = agent("other-bot");
     const client = token(bot.id);
     const foreign = token(other.id);
     const update = db.$client.prepare(
       "update upload_intents set issuer_kind = ?, issued_by = ?, token_id = ? where id = ?",
     );
     for (const [kind, userId, tokenId] of [
-      // z. B. ein späteres ON DELETE SET NULL: aus einem Token-Aussteller darf kein Admin werden.
+      // e.g. a later ON DELETE SET NULL: a token issuer must never become an admin.
       ["token", null, null],
       ["token", bot.id, null],
       ["session", null, null],
       ["admin", bot.id, null],
       ["admin", null, client.id],
-      // Token eines anderen Benutzers
+      // Token of another user
       ["token", bot.id, foreign.id],
-      ["unbekannt", null, null],
+      ["unknown", null, null],
     ] as const) {
       const created = await versionIntent({}, client.request);
       update.run(kind, userId, tokenId, created.id);
@@ -411,57 +410,57 @@ describe("Upload-Absichten", () => {
     expect(stored()).toEqual([]);
   });
 
-  test("lässt sich das Projekt des Ziels nicht ermitteln → 403, mit einer Meldung über das Ziel, nicht das Token", async () => {
+  test("if the target's project cannot be determined → 403, with a message about the target, not the token", async () => {
     const { put, versionIntent, db, api, agent, token, project, asset } = await setup();
     const created = await versionIntent();
     db.$client
       .prepare("update upload_intents set target = ? where id = ?")
-      .run(JSON.stringify({ kind: "version", assetId: "gibts-nicht" }), created.id);
+      .run(JSON.stringify({ kind: "version", assetId: "does-not-exist" }), created.id);
     const gone = await json(await put(created.url, png));
     expect(gone.error).toEqual({
       code: "issuer_not_authorized",
       message:
-        "Das Ziel der URL gibt es nicht mehr, oder wer sie ausgestellt hat, hat keinen Zugriff mehr auf sein Projekt",
+        "The target of the URL no longer exists, or whoever issued it no longer has access to its project",
     });
 
-    // Ein Ziel in einem Projekt, das das Token nicht mehr sehen darf, sieht genauso aus (ADR 0008).
+    // A target in a project the token may no longer see looks exactly the same (ADR 0008).
     const bot = agent("comfy-bot");
     const restricted = token(bot.id, { projects: [project.id] });
     const fromRestricted = await versionIntent({}, restricted.request);
-    const other = (await api("POST", "/projects", { name: "Andere" })).body;
+    const other = (await api("POST", "/projects", { name: "Other" })).body;
     await api("POST", `/assets/${asset.id}/move`, { project: other.id });
     expect((await json(await put(fromRestricted.url, png))).error).toEqual(gone.error);
 
-    // Gilt das Token selbst nicht mehr, sagt die Meldung das.
+    // If the token itself no longer applies, the message says so.
     const revoked = token(bot.id);
     const fromRevoked = await versionIntent({}, revoked.request);
     await api("POST", `/agents/${bot.id}/tokens/${revoked.id}/revoke`);
     expect((await json(await put(fromRevoked.url, png))).error).toEqual({
       code: "issuer_not_authorized",
       message:
-        "Wer die URL ausgestellt hat, darf das nicht mehr (Token widerrufen oder abgelaufen, Benutzer deaktiviert)",
+        "Whoever issued the URL may no longer do this (token revoked or expired, user disabled)",
     });
   });
 
-  test("Session als Aussteller: zählt der Benutzer, nicht die Session", async () => {
+  test("session as issuer: the user counts, not the session", async () => {
     const { put, asset, user } = await setup();
-    const rainer = user("rainer", { projects: { "space-boys": "editor" } });
-    const created = await rainer.request("POST", "/upload-intents", {
+    const robin = user("robin", { projects: { moonbase: "editor" } });
+    const created = await robin.request("POST", "/upload-intents", {
       target: { kind: "version", assetId: asset.id },
-      path: "bild.png",
+      path: "image.png",
     });
     expect(created.status).toBe(201);
-    await rainer.request("POST", "/auth/logout");
+    await robin.request("POST", "/auth/logout");
     const res = await put(created.body.url, png);
     expect(res.status).toBe(201);
-    expect((await json(res)).creator).toMatchObject({ handle: "rainer" });
+    expect((await json(res)).creator).toMatchObject({ handle: "robin" });
   });
 
-  test("über KISTE_MAX_UPLOAD_BYTES → 413 ohne Teildatei; die URL bleibt nutzbar", async () => {
+  test("over KISTE_MAX_UPLOAD_BYTES → 413 without a partial file; the URL stays usable", async () => {
     const { app, put, versionIntent, db, stored, staging } = await setup({ maxUploadBytes: 1024 });
     const created = await versionIntent();
 
-    // Ohne Content-Length: der Server zählt mit und bricht nach dem Limit ab.
+    // Without Content-Length: the server counts along and aborts after the limit.
     let pulled = 0;
     const endless = new ReadableStream<Uint8Array>({
       pull(controller) {
@@ -480,17 +479,17 @@ describe("Upload-Absichten", () => {
     expect(stored()).toEqual([]);
     expect(db.$client.prepare("select count(*) as n from blobs").get()).toEqual({ n: 0 });
 
-    // Mit zu großer Content-Length: 413, bevor etwas gelesen wird.
+    // With a too large Content-Length: 413 before anything is read.
     const declared = await put(created.url, "x", { "Content-Length": "2048" });
     expect(await errorCode(declared)).toEqual([413, "too_large"]);
 
     expect((await put(created.url, new Uint8Array(1024))).status).toBe(201);
   });
 
-  test("X-Content-SHA256: abweichend → 422 ohne Datei im Speicher, die URL bleibt nutzbar; passend → 201", async () => {
+  test("X-Content-SHA256: different → 422 without a file in the store, the URL stays usable; matching → 201", async () => {
     const { put, versionIntent, stored, staging } = await setup();
     const created = await versionIntent();
-    const wrong = await put(created.url, png, { "X-Content-SHA256": sha256("anders") });
+    const wrong = await put(created.url, png, { "X-Content-SHA256": sha256("different") });
     expect(await errorCode(wrong)).toEqual([422, "sha256_mismatch"]);
     expect(stored()).toEqual([]);
     expect(staging()).toEqual([]);
@@ -499,23 +498,23 @@ describe("Upload-Absichten", () => {
     expect(stored()).toEqual([sha256(png)]);
   });
 
-  test("eine benutzte URL liest und schreibt nichts", async () => {
+  test("a used URL reads and writes nothing", async () => {
     const { put, send, versionIntent, stored, staging } = await setup();
     const created = await versionIntent();
     expect((await put(created.url, png)).status).toBe(201);
-    const replay = gated("noch eine Datei");
+    const replay = gated("another file");
     expect(await errorCode(await send(created.url, replay.body))).toEqual([403, "url_used"]);
     expect(replay.state.started).toBe(false);
     expect(stored()).toEqual([sha256(png)]);
     expect(staging()).toEqual([]);
   });
 
-  test("Token des Ausstellers während des Uploads widerrufen → 403, keine Datei im Speicher", async () => {
+  test("issuer's token revoked during the upload → 403, no file in the store", async () => {
     const { api, send, versionIntent, agent, token, stored, staging, db } = await setup();
     const bot = agent("comfy-bot");
     const client = token(bot.id);
     const created = await versionIntent({}, client.request);
-    const upload = gated("Inhalt");
+    const upload = gated("content");
     const response = send(created.url, upload.body);
     await upload.pulled;
     await api("POST", `/agents/${bot.id}/tokens/${client.id}/revoke`);
@@ -529,26 +528,26 @@ describe("Upload-Absichten", () => {
     expect(row).toEqual({ used_at: null });
   });
 
-  test("scheitert das Anlegen nach dem Upload (Slug inzwischen vergeben) → 409, keine Datei im Speicher", async () => {
+  test("if creating fails after the upload (slug taken in the meantime) → 409, no file in the store", async () => {
     const { api, put, intent, project, stored, staging } = await setup();
     const created = await intent({
-      target: { kind: "asset", project: project.id, name: "Rumpf", slug: "rumpf" },
-      path: "rumpf.png",
+      target: { kind: "asset", project: project.id, name: "Hull", slug: "hull" },
+      path: "hull.png",
     });
-    await api("POST", "/assets", { project: project.id, name: "Rumpf", slug: "rumpf" });
+    await api("POST", "/assets", { project: project.id, name: "Hull", slug: "hull" });
     expect((await put(created.url, png)).status).toBe(409);
     expect(stored()).toEqual([]);
     expect(staging()).toEqual([]);
   });
 
-  test("zwei gleichzeitige Uploads an dieselbe URL: der zweite → 409 ohne zu lesen, keine verwaiste Datei", async () => {
+  test("two concurrent uploads to the same URL: the second → 409 without reading, no orphaned file", async () => {
     const { send, versionIntent, asset, api, stored, staging } = await setup();
     const created = await versionIntent();
-    const first = gated("eins");
+    const first = gated("one");
     const firstResponse = send(created.url, first.body);
-    // Der erste hat alle Prüfungen hinter sich und liest; jetzt kommt der zweite.
+    // The first has passed all checks and is reading; now the second comes.
     await first.pulled;
-    const second = gated("zwei");
+    const second = gated("two");
     expect(await errorCode(await send(created.url, second.body))).toEqual([
       409,
       "upload_in_progress",
@@ -556,20 +555,25 @@ describe("Upload-Absichten", () => {
     expect(second.state.started).toBe(false);
     first.release();
     expect((await firstResponse).status).toBe(201);
-    expect(stored()).toEqual([sha256("eins")]);
+    expect(stored()).toEqual([sha256("one")]);
     expect(staging()).toEqual([]);
-    // Danach ist die URL benutzt.
-    expect(await errorCode(await send(created.url, gated("drei").body))).toEqual([403, "url_used"]);
+    // Afterwards the URL is used.
+    expect(await errorCode(await send(created.url, gated("three").body))).toEqual([
+      403,
+      "url_used",
+    ]);
     expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
   });
 
-  test("scheitert der laufende Upload, ist die URL wieder frei", async () => {
+  test("if the running upload fails, the URL is free again", async () => {
     const { send, put, versionIntent, stored, staging } = await setup();
     const created = await versionIntent();
-    const first = gated("eins");
-    const firstResponse = send(created.url, first.body, { "X-Content-SHA256": sha256("anders") });
+    const first = gated("one");
+    const firstResponse = send(created.url, first.body, {
+      "X-Content-SHA256": sha256("different"),
+    });
     await first.pulled;
-    expect((await send(created.url, gated("zwei").body)).status).toBe(409);
+    expect((await send(created.url, gated("two").body)).status).toBe(409);
     first.release();
     expect(await errorCode(await firstResponse)).toEqual([422, "sha256_mismatch"]);
     expect((await put(created.url, png)).status).toBe(201);
@@ -577,10 +581,10 @@ describe("Upload-Absichten", () => {
     expect(staging()).toEqual([]);
   });
 
-  test("eine JSON-Datei über 2 MB ist kein JSON-Body", async () => {
+  test("a JSON file over 2 MB is not a JSON body", async () => {
     const { put, versionIntent } = await setup();
-    const created = await versionIntent({ path: "daten.json" });
-    const file = JSON.stringify({ werte: "x".repeat(3 * 1024 * 1024) });
+    const created = await versionIntent({ path: "data.json" });
+    const file = JSON.stringify({ values: "x".repeat(3 * 1024 * 1024) });
     const res = await put(created.url, file, { "Content-Type": "application/json" });
     expect(res.status).toBe(201);
     expect((await json(res)).files[0]).toMatchObject({
@@ -590,17 +594,17 @@ describe("Upload-Absichten", () => {
   });
 });
 
-describe("Ziel blob (#182)", () => {
-  /** Zeilen in einer Tabelle, für „es entstand nichts“. */
+describe("target blob", () => {
+  /** Rows in a table, for "nothing was created". */
   const count = (t: Awaited<ReturnType<typeof setup>>, table: string) =>
     (t.db.$client.prepare(`select count(*) as n from ${table}`).get() as { n: number }).n;
   const blobIntent = (
     t: Awaited<ReturnType<typeof setup>>,
     client = t.api,
     extra: Record<string, unknown> = {},
-  ) => t.intent({ target: { kind: "blob" }, path: "vorschau.glb", ...extra }, client);
+  ) => t.intent({ target: { kind: "blob" }, path: "preview.glb", ...extra }, client);
 
-  test("PUT legt nur den Blob an: 201 mit sha256, size, mime; lesbar per GET /blobs; keine Version, kein Job, keine Audit-Zeile", async () => {
+  test("PUT only creates the blob: 201 with sha256, size, mime; readable via GET /blobs; no version, no job, no audit row", async () => {
     const t = await setup();
     const tables = ["versions", "jobs", "audit_events", "assets"];
     const before = tables.map((table) => count(t, table));
@@ -622,7 +626,7 @@ describe("Ziel blob (#182)", () => {
     expect(t.stored()).toEqual([sha256(png)]);
   });
 
-  test("einmal gültig: zweiter PUT 403 url_used ohne details, abgelaufen url_expired; sha256_mismatch verbraucht nichts", async () => {
+  test("valid once: second PUT 403 url_used without details, expired url_expired; sha256_mismatch uses nothing up", async () => {
     const t = await setup();
     const created = await blobIntent(t);
     const wrong = await t.put(created.url, png, { "X-Content-SHA256": "0".repeat(64) });
@@ -630,18 +634,18 @@ describe("Ziel blob (#182)", () => {
     expect(t.stored()).toEqual([]);
     expect((await t.put(created.url, png, { "X-Content-SHA256": sha256(png) })).status).toBe(201);
     expect(await json(await t.put(created.url, png))).toEqual({
-      error: { code: "url_used", message: "Die URL wurde schon benutzt" },
+      error: { code: "url_used", message: "The URL has already been used" },
     });
 
     const later = await blobIntent(t);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse(later.expiresAt));
-    expect(await errorCode(await t.put(later.url, "spät"))).toEqual([403, "url_expired"]);
+    expect(await errorCode(await t.put(later.url, "late"))).toEqual([403, "url_expired"]);
   });
 
-  test("Notiz, Metadaten, Herkunft oder Renditions zusammen mit blob → 422 invalid, keine Absicht", async () => {
+  test("note, metadata, provenance or renditions together with blob → 422 invalid, no intent", async () => {
     const t = await setup();
-    const thumb = await t.upload("vorschau", "image/webp");
+    const thumb = await t.upload("preview", "image/webp");
     for (const extra of [
       { note: "x" },
       { metadata: { a: 1 } },
@@ -655,7 +659,7 @@ describe("Ziel blob (#182)", () => {
       });
       expect([res.status, res.body.error.code], JSON.stringify(extra)).toEqual([422, "invalid"]);
     }
-    // Strikt: Ein Ziel blob mit weiteren Feldern ist kein gültiges Ziel.
+    // Strict: a target blob with further fields is not a valid target.
     const extraField = await t.api("POST", "/upload-intents", {
       target: { kind: "blob", assetId: t.asset.id },
       path: "a.glb",
@@ -664,14 +668,14 @@ describe("Ziel blob (#182)", () => {
     expect(count(t, "upload_intents")).toBe(0);
   });
 
-  test("Rolle des Ausstellers: Bearbeiter irgendwo darf; Betrachter, ohne Mitgliedschaft, Token ohne Bearbeiter-Projekt → 403 insufficient_role", async () => {
+  test("role of the issuer: editor anywhere may; viewer, without membership, token without an editor project → 403 insufficient_role", async () => {
     const t = await setup();
-    const other = (await t.api("POST", "/projects", { name: "Andere" })).body;
+    const other = (await t.api("POST", "/projects", { name: "Other" })).body;
     const anna = t.user("anna", { projects: { [other.id]: "editor" } });
-    const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
-    const nobody = t.user("niemand");
-    // Bearbeiterin in „Andere“, Betrachterin in Space Boys; ihr Token reicht nur nach Space Boys.
-    const mixed = t.user("mia", { projects: { [other.id]: "editor", "space-boys": "viewer" } });
+    const vera = t.user("vera", { projects: { moonbase: "viewer" } });
+    const nobody = t.user("nobody");
+    // Editor in "Other", viewer in Moonbase; her token only reaches Moonbase.
+    const mixed = t.user("mia", { projects: { [other.id]: "editor", moonbase: "viewer" } });
     const mixedToken = t.token(mixed.id, { projects: [t.project.id] });
     const bot = t.agent("comfy-bot");
 
@@ -683,13 +687,13 @@ describe("Ziel blob (#182)", () => {
       t.api,
     ]) {
       const created = await blobIntent(t, client);
-      expect((await t.put(created.url, `von ${created.id}`)).status).toBe(201);
+      expect((await t.put(created.url, `from ${created.id}`)).status).toBe(201);
     }
 
     for (const [label, client] of [
-      ["Betrachter", vera.request],
-      ["ohne Mitgliedschaft", nobody.request],
-      ["Token ohne Bearbeiter-Projekt", mixedToken.request],
+      ["viewer", vera.request],
+      ["without membership", nobody.request],
+      ["token without an editor project", mixedToken.request],
     ] as const) {
       const res = await client("POST", "/upload-intents", {
         target: { kind: "blob" },
@@ -706,24 +710,24 @@ describe("Ziel blob (#182)", () => {
     expect(count(t, "upload_intents")).toBe(5);
   });
 
-  test("beim Einlösen zählt der Aussteller von dann: herabgestuft, Token widerrufen oder abgelaufen, Benutzer deaktiviert → 403 issuer_not_authorized", async () => {
+  test("on redemption the issuer at that time counts: demoted, token revoked or expired, user disabled → 403 issuer_not_authorized", async () => {
     const t = await setup();
     const notAuthorized = [403, "issuer_not_authorized"];
-    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    const anna = t.user("anna", { projects: { moonbase: "editor" } });
     const annaToken = t.token(anna.id);
     const fromSession = await blobIntent(t, anna.request);
     const fromToken = await blobIntent(t, annaToken.request);
-    t.join(anna, "space-boys", "viewer");
+    t.join(anna, "moonbase", "viewer");
     for (const { url } of [fromSession, fromToken]) {
       const res = await t.put(url, png);
       expect(await errorCode(res.clone())).toEqual(notAuthorized);
       expect((await json(res)).error.message).toBe(
-        "Wer die URL ausgestellt hat, hat in keinem erreichbaren Projekt mehr die nötige Rolle",
+        "Whoever issued the URL no longer has the required role in any reachable project",
       );
     }
     expect(t.stored()).toEqual([]);
-    // Wieder Bearbeiterin: Die gescheiterten Versuche haben die URLs nicht verbraucht.
-    t.join(anna, "space-boys", "editor");
+    // Editor again: the failed attempts did not use up the URLs.
+    t.join(anna, "moonbase", "editor");
     expect((await t.put(fromSession.url, png)).status).toBe(201);
 
     const bot = t.agent("comfy-bot");
@@ -744,9 +748,9 @@ describe("Ziel blob (#182)", () => {
     expect(await errorCode(await t.put(fromExpiring.url, png))).toEqual(notAuthorized);
   });
 
-  test("Wiederholung mit Idempotency-Key: dieselbe URL, solange der Aussteller irgendwo Bearbeiter ist", async () => {
+  test("repetition with Idempotency-Key: the same URL as long as the issuer is editor somewhere", async () => {
     const t = await setup();
-    const anna = t.user("anna", { projects: { "space-boys": "editor" } });
+    const anna = t.user("anna", { projects: { moonbase: "editor" } });
     const client = t.token(anna.id);
     const send = () =>
       t.app.request("/api/v1/upload-intents", {
@@ -760,7 +764,7 @@ describe("Ziel blob (#182)", () => {
       });
     const first = await json(await send());
     expect((await json(await send())).url).toBe(first.url);
-    t.join(anna, "space-boys", "viewer");
+    t.join(anna, "moonbase", "viewer");
     expect(await errorCode(await send())).toEqual([403, "insufficient_role"]);
   });
 });
@@ -773,9 +777,9 @@ describe("Download-URLs", () => {
     const shaPng = await t.upload(png, "image/png");
     await t.api("POST", `/assets/${t.asset.id}/versions`, {
       files: [
-        { path: "bild.png", sha256: shaPng, role: "main" },
-        { path: "texte/zahlen.txt", sha256: shaTxt, role: "extra" },
-        { path: "seite.html", sha256: shaHtml, role: "extra" },
+        { path: "image.png", sha256: shaPng, role: "main" },
+        { path: "texts/numbers.txt", sha256: shaTxt, role: "extra" },
+        { path: "page.html", sha256: shaHtml, role: "extra" },
       ],
     });
     const downloadUrl = async (body: Record<string, unknown>, client = t.api) => {
@@ -790,10 +794,10 @@ describe("Download-URLs", () => {
     return { ...t, downloadUrl };
   }
 
-  test("Datei ohne Anmeldung, 15 Minuten, mehrfach, mit Range, ETag und sicheren Headern", async () => {
+  test("file without sign-in, 15 minutes, multiple times, with range, ETag and safe headers", async () => {
     const { get, downloadUrl } = await withVersion();
     const before = Date.now();
-    const created = await downloadUrl({ path: "texte/zahlen.txt" });
+    const created = await downloadUrl({ path: "texts/numbers.txt" });
     expect(created.method).toBe("GET");
     expect(created.url).toMatch(
       new RegExp(`^${TEST_PUBLIC_URL}/api/v1/downloads/[\\w-]+\\?sig=[\\w-]{43}$`),
@@ -806,7 +810,7 @@ describe("Download-URLs", () => {
     expect(whole.status).toBe(200);
     expect(await whole.text()).toBe("0123456789");
     expect(whole.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-    expect(whole.headers.get("content-disposition")).toContain('inline; filename="zahlen.txt"');
+    expect(whole.headers.get("content-disposition")).toContain('inline; filename="numbers.txt"');
     expect(whole.headers.get("content-security-policy")).toContain("sandbox");
     expect(whole.headers.get("x-content-type-options")).toBe("nosniff");
     expect(whole.headers.get("etag")).toBe(`"${sha256("0123456789")}"`);
@@ -822,14 +826,14 @@ describe("Download-URLs", () => {
     );
   });
 
-  test("HTML kommt als Anhang, nie als Dokument", async () => {
+  test("HTML comes as an attachment, never as a document", async () => {
     const { get, downloadUrl } = await withVersion();
-    const res = await get((await downloadUrl({ path: "seite.html" })).url);
-    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="seite.html"/);
+    const res = await get((await downloadUrl({ path: "page.html" })).url);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="page.html"/);
     expect(res.headers.get("content-security-policy")).toContain("sandbox");
   });
 
-  test("Rendition einer Version", async () => {
+  test("rendition of a version", async () => {
     const { get, downloadUrl, drain } = await withVersion();
     await drain();
     const res = await get((await downloadUrl({ rendition: "thumb-256" })).url);
@@ -840,9 +844,9 @@ describe("Download-URLs", () => {
     );
   });
 
-  test("Unbekanntes oder Fremdes → 404 beim Ausstellen; genau eins von path und rendition", async () => {
+  test("unknown or someone else's → 404 when issuing; exactly one of path and rendition", async () => {
     const { api, asset, project, agent, token } = await withVersion();
-    const other = (await api("POST", "/projects", { name: "Andere" })).body;
+    const other = (await api("POST", "/projects", { name: "Other" })).body;
     const foreign = (await api("POST", "/assets", { project: other.id, name: "Fremd" })).body;
     const bot = agent("comfy-bot");
     const restricted = token(bot.id, { projects: [project.id], scopes: ["read"] });
@@ -850,50 +854,50 @@ describe("Download-URLs", () => {
       restricted.request("POST", "/download-urls", { assetId: asset.id, version: 1, ...body });
 
     for (const [body, message] of [
-      [{ assetId: foreign.id, path: "bild.png" }, "Asset nicht gefunden"],
-      [{ assetId: "gibts-nicht", path: "bild.png" }, "Asset nicht gefunden"],
-      [{ version: 9, path: "bild.png" }, "Version 9 nicht gefunden"],
-      [{ path: "fehlt.png" }, "Datei „fehlt.png“ nicht gefunden"],
-      [{ rendition: "thumb-256" }, "Rendition „thumb-256“ nicht gefunden"],
+      [{ assetId: foreign.id, path: "image.png" }, "Asset not found"],
+      [{ assetId: "does-not-exist", path: "image.png" }, "Asset not found"],
+      [{ version: 9, path: "image.png" }, "Version 9 not found"],
+      [{ path: "missing.png" }, 'File "missing.png" not found'],
+      [{ rendition: "thumb-256" }, 'Rendition "thumb-256" not found'],
     ] as const) {
       const res = await create(body);
       expect([res.status, res.body.error.message], JSON.stringify(body)).toEqual([404, message]);
     }
     expect((await create({})).status).toBe(400);
-    expect((await create({ path: "bild.png", rendition: "thumb-256" })).status).toBe(400);
-    expect((await create({ path: "bild.png" })).status).toBe(200);
+    expect((await create({ path: "image.png", rendition: "thumb-256" })).status).toBe(400);
+    expect((await create({ path: "image.png" })).status).toBe(200);
 
     const writer = token(bot.id, { scopes: ["write"] });
     const denied = await writer.request("POST", "/download-urls", {
       assetId: asset.id,
       version: 1,
-      path: "bild.png",
+      path: "image.png",
     });
     expect([denied.status, denied.body.error.code]).toEqual([403, "insufficient_scope"]);
   });
 
-  test("abgelaufen, manipuliert, Upload-Signatur oder widerrufener Token → 403", async () => {
+  test("expired, tampered, upload signature or revoked token → 403", async () => {
     const { get, downloadUrl, versionIntent, api, agent, token } = await withVersion();
-    const created = await downloadUrl({ path: "bild.png" });
+    const created = await downloadUrl({ path: "image.png" });
     const sig = sigOf(created.url);
     const id = new URL(created.url).pathname.split("/").at(-1) ?? "";
-    // Ein anderes Ziel in der ID, die Signatur bleibt: passt nicht mehr.
+    // Another target in the ID, the signature stays: no longer fits.
     const grant = JSON.parse(Buffer.from(id, "base64url").toString());
-    const forged = Buffer.from(JSON.stringify({ ...grant, p: "seite.html" })).toString("base64url");
+    const forged = Buffer.from(JSON.stringify({ ...grant, p: "page.html" })).toString("base64url");
     const upload = await versionIntent();
     for (const url of [
       withSig(created.url, `${sig.slice(0, -2)}xx`),
       `${TEST_PUBLIC_URL}/api/v1/downloads/${forged}?sig=${sig}`,
-      // Die Signatur einer Upload-URL gilt nicht für einen Download mit derselben ID.
+      // The signature of an upload URL does not apply to a download with the same ID.
       `${TEST_PUBLIC_URL}/api/v1/downloads/${upload.id}?sig=${sigOf(upload.url)}`,
-      `${TEST_PUBLIC_URL}/api/v1/downloads/kein-json?sig=${sig}`,
+      `${TEST_PUBLIC_URL}/api/v1/downloads/not-json?sig=${sig}`,
     ]) {
       expect(await errorCode(await get(url)), url).toEqual([403, "invalid_signature"]);
     }
 
     const bot = agent("comfy-bot");
     const client = token(bot.id, { scopes: ["read"] });
-    const fromToken = await downloadUrl({ path: "bild.png" }, client.request);
+    const fromToken = await downloadUrl({ path: "image.png" }, client.request);
     expect((await get(fromToken.url)).status).toBe(200);
     await api("POST", `/agents/${bot.id}/tokens/${client.id}/revoke`);
     expect(await errorCode(await get(fromToken.url))).toEqual([403, "issuer_not_authorized"]);
@@ -906,8 +910,8 @@ describe("Download-URLs", () => {
   });
 });
 
-describe("Download-URLs: Rechte des Ausstellers", () => {
-  test("Asset zieht aus den Projekten des beschränkten Tokens → 403; zurück → 200", async () => {
+describe("download URLs: the issuer's permissions", () => {
+  test("asset moves out of the restricted token's projects → 403; back → 200", async () => {
     const { api, asset, project, agent, token, get, upload } = await setup();
     const sha = await upload("0123456789", "text/plain");
     await api("POST", `/assets/${asset.id}/versions`, {
@@ -922,14 +926,14 @@ describe("Download-URLs: Rechte des Ausstellers", () => {
     });
     expect(created.status).toBe(200);
     expect((await get(created.body.url)).status).toBe(200);
-    const other = (await api("POST", "/projects", { name: "Andere" })).body;
+    const other = (await api("POST", "/projects", { name: "Other" })).body;
     await api("POST", `/assets/${asset.id}/move`, { project: other.id });
     expect(await errorCode(await get(created.body.url))).toEqual([403, "issuer_not_authorized"]);
     await api("POST", `/assets/${asset.id}/move`, { project: project.id });
     expect((await get(created.body.url)).status).toBe(200);
   });
 
-  test("passen Art, Benutzer und Token in den signierten Angaben nicht zusammen → 403", async () => {
+  test("if kind, user and token in the signed data do not fit together → 403", async () => {
     const { api, asset, agent, token, get, upload, db } = await setup();
     const sha = await upload("0123456789", "text/plain");
     await api("POST", `/assets/${asset.id}/versions`, {
@@ -945,7 +949,7 @@ describe("Download-URLs: Rechte des Ausstellers", () => {
     const id = new URL(created.body.url).pathname.split("/").at(-1) ?? "";
     const grant = JSON.parse(Buffer.from(id, "base64url").toString());
     expect(grant).toMatchObject({ k: "token", u: bot.id, t: client.id });
-    // Mit dem Geheimnis des Servers signiert, also echt: Es geht nur um die Prüfung der Angaben.
+    // Signed with the server's secret, so genuine: it is only about checking the data.
     const presigner = createPresigner(presignSecret(db));
     const signed = (changes: Record<string, unknown>) => {
       const forged = Buffer.from(JSON.stringify({ ...grant, ...changes })).toString("base64url");
@@ -958,7 +962,7 @@ describe("Download-URLs: Rechte des Ausstellers", () => {
       { k: "admin", u: null },
       { k: "session", u: null, t: null },
       { u: null, t: null },
-      { k: "unbekannt" },
+      { k: "unknown" },
     ]) {
       expect(await errorCode(await get(signed(changes))), JSON.stringify(changes)).toEqual([
         403,
@@ -968,15 +972,15 @@ describe("Download-URLs: Rechte des Ausstellers", () => {
   });
 });
 
-describe("Rolle des Ausstellers beim Einlösen", () => {
-  test("Upload-URL eines Bearbeiters, Rolle auf Kommentator gesenkt → 403 ohne Version und Datei; zurück → 201", async () => {
+describe("role of the issuer on redemption", () => {
+  test("upload URL of an editor, role lowered to commenter → 403 without version and file; back → 201", async () => {
     const { put, asset, api, user, token, join, stored } = await setup();
-    const anna = user("anna", { projects: { "space-boys": "editor" } });
+    const anna = user("anna", { projects: { moonbase: "editor" } });
     const viaToken = token(anna.id);
     const issue = async (request: typeof anna.request) => {
       const res = await request("POST", "/upload-intents", {
         target: { kind: "version", assetId: asset.id },
-        path: "bild.png",
+        path: "image.png",
       });
       expect(res.status, JSON.stringify(res.body)).toBe(201);
       return res.body.url as string;
@@ -988,25 +992,25 @@ describe("Rolle des Ausstellers beim Einlösen", () => {
     const versions = async () => (await api("GET", `/assets/${asset.id}/versions`)).body.items;
     const before = stored();
 
-    join(anna, "space-boys", "commenter");
+    join(anna, "moonbase", "commenter");
     for (const url of [fromSession, fromToken]) {
       expect(await errorCode(await put(url, png))).toEqual([403, "issuer_not_authorized"]);
     }
     expect(await versions()).toHaveLength(1);
     expect(stored()).toEqual(before);
-    // Schon benutzt: `url_used`, aber ohne `details`, solange der Aussteller nicht schreiben darf.
+    // Already used: `url_used`, but without `details` as long as the issuer may not write.
     expect(await json(await put(used, png))).toEqual({
-      error: { code: "url_used", message: "Die URL wurde schon benutzt" },
+      error: { code: "url_used", message: "The URL has already been used" },
     });
 
-    join(anna, "space-boys", "editor");
+    join(anna, "moonbase", "editor");
     expect((await json(await put(used, png))).error.details).toMatchObject({ kind: "version" });
     expect((await put(fromSession, png)).status).toBe(201);
     expect((await put(fromToken, png)).status).toBe(201);
     expect(await versions()).toHaveLength(3);
   });
 
-  test("Download-URL: Betrachter genügt, ohne Mitgliedschaft 403; ein herabgestufter globaler Admin braucht eine", async () => {
+  test("download URL: viewer suffices, without membership 403; a demoted global admin needs one", async () => {
     const { api, asset, user, join, get, upload, db } = await setup();
     const sha = await upload("0123456789", "text/plain");
     await api("POST", `/assets/${asset.id}/versions`, {
@@ -1023,7 +1027,7 @@ describe("Rolle des Ausstellers beim Einlösen", () => {
     };
     const notAuthorized = [403, "issuer_not_authorized"];
 
-    const vera = user("vera", { projects: { "space-boys": "viewer" } });
+    const vera = user("vera", { projects: { moonbase: "viewer" } });
     const fromViewer = await downloadUrl(vera.request);
     expect((await get(fromViewer)).status).toBe(200);
     removeMember(db, asset.projectId, vera.id);
@@ -1034,12 +1038,12 @@ describe("Rolle des Ausstellers beim Einlösen", () => {
     expect((await get(fromAdmin)).status).toBe(200);
     db.$client.prepare("update users set is_admin = 0 where id = ?").run(boss.id);
     expect(await errorCode(await get(fromAdmin))).toEqual(notAuthorized);
-    join(boss, "space-boys", "viewer");
+    join(boss, "moonbase", "viewer");
     expect((await get(fromAdmin)).status).toBe(200);
   });
 });
 
-test("Signaturen stehen weder im Request-Log noch in Fehlermeldungen", async () => {
+test("signatures appear neither in the request log nor in error messages", async () => {
   let log = "";
   const sink = new Writable({
     write(chunk, _encoding, done) {
@@ -1058,7 +1062,7 @@ test("Signaturen stehen weder im Request-Log noch in Fehlermeldungen", async () 
   await send(put(withSig(upload.url, `${sigOf(upload.url).slice(0, -1)}x`), png));
   await send(put(upload.url.split("?")[0] ?? "", png));
   const download = (
-    await api("POST", "/download-urls", { assetId: asset.id, version: 1, path: "bild.png" })
+    await api("POST", "/download-urls", { assetId: asset.id, version: 1, path: "image.png" })
   ).body;
   await send(get(download.url));
   await send(get(download.url, { Range: "bytes=0-9" }));
@@ -1074,7 +1078,7 @@ test("Signaturen stehen weder im Request-Log noch in Fehlermeldungen", async () 
   expect(log).not.toContain("sig=");
 });
 
-/** Eine andere, gültig aussehende ID derselben Form. */
+/** Another valid-looking ID of the same form. */
 function newIdLike(id: string) {
   return `${id.slice(0, -1)}${id.endsWith("0") ? "1" : "0"}`;
 }

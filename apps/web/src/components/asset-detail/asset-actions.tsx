@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { can, useCan } from "@/lib/can";
 
-/** Archivieren bzw. wiederherstellen, je nachdem, ob das Asset archiviert ist. */
+/** Archive or restore, depending on whether the asset is archived. */
 export function useArchive(asset: Asset) {
   const update = useAssetUpdate();
   const archived = asset.archivedAt !== null;
@@ -36,10 +36,10 @@ export function useArchive(asset: Asset) {
 }
 
 /**
- * Dialog zur Wahl des Zielprojekts; danach liegt das Asset unter einer neuen Adresse (der Slug kann sich ändern). Ein
- * Kandidaten-Set öffnet sich danach im Kontaktabzug. Verschieben darf nur der Projekt-Admin der Quelle (und globale
- * Admins); Ziele sind die aktiven anderen Projekte, in denen die Person mindestens Bearbeiter ist. Den Dialog öffnet der
- * Aufrufer mit `open` und `onOpenChange` (das Menü „…“ von Asset- und Set-Seite); einen eigenen Knopf gibt es nicht.
+ * Dialog for choosing the target project; afterwards the asset lives at a new URL (the slug may change). A candidate set
+ * then opens in the contact sheet. Only the source's project admin (and global admins) may move; targets are the other
+ * active projects in which the person is at least editor. The caller opens the dialog with `open` and `onOpenChange`
+ * (the "…" menu of the asset and set pages); there is no button of its own.
  */
 export function MoveDialog({
   asset,
@@ -63,7 +63,7 @@ export function MoveDialog({
       (p) =>
         !p.archivedAt && p.slug !== asset.projectSlug && can({ isAdmin, role: p.role }, "write"),
     ) ?? [];
-  // Titel und Erklärung nennen, was wandert: ein Asset mit Versionen oder ein Set mit Kandidaten.
+  // Title and explanation name what moves: an asset with versions or a set with candidates.
   const texts = asset.kind === "candidate_set" ? "sets.move" : "assetDetail.move";
   const selected = target ?? targets[0]?.slug;
 
@@ -76,7 +76,7 @@ export function MoveDialog({
         }),
       ),
     onSuccess: async (moved) => {
-      // Die neue Adresse ist sofort bekannt; die alte würde nur noch mit 404 antworten und wird nicht mehr abgefragt.
+      // The new URL is known right away; the old one would only answer 404 and is no longer queried.
       queryClient.setQueryData(assetQuery(moved.projectSlug, moved.slug).queryKey, moved);
       setOpen(false);
       await (moved.kind === "candidate_set"
@@ -95,7 +95,7 @@ export function MoveDialog({
   });
 
   const setOpen = onOpenChange;
-  // Öffnet der Aufrufer den Dialog, beginnt er ohne Wahl und Meldung.
+  // When the caller opens the dialog, it starts without a choice or message.
   const { reset } = move;
   useEffect(() => {
     if (open) {

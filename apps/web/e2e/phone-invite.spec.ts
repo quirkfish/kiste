@@ -4,17 +4,17 @@ import { createInvitation, createPasswordReset, inviteMember } from "./data-team
 import { expect, test } from "./fixtures.ts";
 import { box, emulateSafeArea, expectPhoneFit } from "./helpers.ts";
 
-// Die Seiten ohne App-Rahmen am Handy (F-110, ADR 0012, #202): Anmeldung, Einrichtung und die Annahme von Einladungen und
-// Reset-Links passen hochkant und quer, mit Kerbe und Home-Balken (`env(safe-area-inset-*)`). Zusätzlich zu
-// `expectPhoneFit` liegt die Karte ganz innerhalb der sicheren Fläche, auch ganz nach unten gescrollt.
+// The pages without the app shell on the phone (F-110, ADR 0012): sign-in, setup and accepting invitations and reset
+// links fit in portrait and landscape, with notch and home indicator (`env(safe-area-inset-*)`). Besides
+// `expectPhoneFit`, the card lies entirely inside the safe area, also when scrolled to the bottom.
 
 const SIZES = [
   { width: 390, height: 844, insets: { top: 47, bottom: 34 } },
-  // Quer hat ein Handy Kerben an den Seiten und einen schmalen Streifen unten.
+  // In landscape a phone has notches at the sides and a narrow strip at the bottom.
   { width: 844, height: 390, insets: { left: 47, right: 47, bottom: 21 } },
 ];
 
-/** Die Karte der Seite liegt oben und unten (gescrollt) und an den Seiten innerhalb der sicheren Fläche. */
+/** The page's card lies inside the safe area at the top, at the bottom (scrolled) and at the sides. */
 async function expectInsideSafeArea(
   page: Page,
   where: string,
@@ -54,12 +54,12 @@ for (const { insets, ...size } of SIZES) {
       await page.goto("/login");
       await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
       await fits("sign-in");
-      // Vor dem Einrichten des Admins.
+      // Before the admin is set up.
       await page.goto("/setup");
       await expect(page.getByRole("heading", { name: "Setup" })).toBeVisible();
       await fits("setup");
 
-      // Angemeldet als Admin: der Hinweis, dass die Annahme das Konto wechselt.
+      // Signed in as admin: the notice that accepting switches the account.
       await setupAdmin(page);
       const invitation = await createInvitation(baseURL, { suggestedName: "Anna Berg" });
       await page.goto(invitation.url);
@@ -85,7 +85,7 @@ for (const { insets, ...size } of SIZES) {
       await expect(page.getByRole("heading", { name: "Set new password" })).toBeVisible();
       await fits("reset form");
 
-      // Neu geladen ist das Fragment weg: der Fehlerzustand.
+      // After a reload the fragment is gone: the error state.
       await page.reload();
       await expect(page.getByRole("heading", { name: "Link not valid" })).toBeVisible();
       await fits("invalid link");

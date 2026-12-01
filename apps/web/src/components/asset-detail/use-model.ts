@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { disposeModel, type LoadedModel, type LoadProgress, loadModel } from "@/lib/load-model";
 import type { ModelSource } from "@/lib/model-source";
 
-/** Das geladene Modell oder, solange es lädt, wie weit es ist. */
+/** The loaded model or, while it loads, how far along it is. */
 export type ModelState = { model?: LoadedModel; progress?: LoadProgress };
 
 /**
- * Lädt das Modell und gibt es beim Verlassen wieder frei (auch eines, das erst nach dem Verlassen ankommt); beim Verlassen
- * bricht ein laufendes Laden ab. Solange es lädt, steht in `progress`, wie weit (bei großen OBJ/STL dauert das). Ein
- * Fehler beim Laden wird beim Rendern geworfen, damit die Boundary des Viewers auf die Dateiinfo zurückfällt.
+ * Loads the model and releases it on unmount (including one that only arrives after unmount); unmounting aborts a
+ * running load. While loading, `progress` says how far it got (large OBJ/STL files take a while). A load error is
+ * thrown during render so the viewer's boundary falls back to the file info.
  */
 export function useModel(source: ModelSource): ModelState {
   const { url, base, preview, format } = source;
@@ -48,7 +48,7 @@ export function useModel(source: ModelSource): ModelState {
     };
   }, [url, base, preview, format]);
 
-  // Ein Zustand zu einer früheren Adresse gilt nicht mehr (dessen Modell ist schon freigegeben).
+  // A state for a previous URL no longer applies (its model has already been released).
   if (state?.url !== url) return {};
   if (state.error !== undefined) {
     throw state.error instanceof Error ? state.error : new Error(String(state.error));

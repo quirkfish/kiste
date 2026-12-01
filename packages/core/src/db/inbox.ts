@@ -1,35 +1,34 @@
-// Eingang (F-115, ADR 0012): was auf einen Benutzer wartet (`me`, „Wartet auf dich“) und was bei Agenten liegt (`agents`,
-// „Wartet auf Agenten“). Eine Abfrage über vorhandene Daten; es wird nichts gespeichert, also keine Zuweisung und keine
-// Fälligkeit (Anforderungen, Abschnitt 7). Ein Eintrag je Asset bzw. Set, mit allen Gründen.
+// Inbox (F-115, ADR 0012): what waits for a user (`me`, "Waiting for you") and what is with agents (`agents`, "Waiting
+// for agents"). A query over existing data; nothing is stored, so no assignment and no due dates (requirements,
+// section 7). One entry per asset or set, with all reasons.
 //
-// Gründe `me`: nur, was ohne einen Menschen nicht weitergeht (ADR 0021) — eine kurze Pflichtliste. Was der Agent selbst
-// entschieden hat, taucht hier nicht auf (ADR 0025: „Neu“ ist, was seit dem letzten Durchgang dazukam).
-// - `candidates`: Ein Set hat noch keine Entscheidung (ADR 0020, `set_outcome` leer), mindestens einen Kandidaten, keinen
-//   Favoriten (ohne Favorit überlässt der Agent die Wahl dem Menschen) und ist nicht überholt: Kein später angelegtes Set
-//   desselben Projekts mit demselben Ziel (`set_target_id`) ist entschieden oder aktiv mit Kandidaten, mit oder ohne
-//   Favorit (siehe `candidatePoints`). Behaltene Kandidaten zählen nicht; ein überholtes Set bleibt über seine Seite und
-//   die Suche erreichbar.
-// - `fix_reported`: Ein Wurzelthread des Benutzers ist von einem Agenten in der aktuellen Version des Assets erledigt,
-//   und diese ist noch `draft` oder `review`. Der Status `approved` oder `rejected` beendet das Warten, Wiederöffnen auch,
-//   ebenso ein neuer offener Wurzelthread des Benutzers an der aktuellen Version: Dann liegt der Ball beim Agenten
-//   (`open_thread`). Threads an älteren Versionen, fremde und bloße Antworten ändern daran nichts.
-// - `mentioned`: Ein offener Thread, in dem jemand anderes den Benutzer @erwähnt (Wurzel oder Antwort).
-// `candidates` wartet auf eine Handlung und erscheint nur in Projekten, in denen der Benutzer handeln darf
-// (`actionableProjectIds`, ADR 0016: mindestens Bearbeiter); die übrigen Gründe in allen erlaubten Projekten.
+// Reasons `me`: only what cannot go on without a human (ADR 0021), a short must-do list. What the agent decided itself
+// does not show up here (ADR 0025: "New" is what came in since the last pass).
+// - `candidates`: a set has no decision yet (ADR 0020, `set_outcome` empty), at least one candidate, no favorite
+//   (without a favorite the agent leaves the pick to the human) and is not superseded: no later set of the same project
+//   with the same target (`set_target_id`) is decided or active with candidates, with or without a favorite (see
+//   `candidatePoints`). Kept candidates do not count; a superseded set stays reachable via its page and the search.
+// - `fix_reported`: a root thread of the user was resolved by an agent in the asset's current version, and that version
+//   is still `draft` or `review`. The status `approved` or `rejected` ends the wait, as does reopening, and so does a
+//   new open root thread of the user on the current version: then the ball is in the agent's court (`open_thread`).
+//   Threads on older versions, others' threads and mere replies change nothing.
+// - `mentioned`: an open thread in which someone else @mentions the user (root or reply).
+// `candidates` waits for an action and appears only in projects where the user may act (`actionableProjectIds`,
+// ADR 0016: at least editor); the other reasons in all allowed projects.
 //
-// Gründe `agents` (nur Punkte des Benutzers):
-// - `open_thread`: Ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat.
-// - `rejected`: Die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat (wie `openRejections`).
-// - `outcome`: Ein Set mit Kandidaten eines Agenten, an dem der Benutzer „Keiner passt“ entschieden hat (`none`,
-//   ADR 0020), solange kein Folge-Set (`provenance.derivedFrom`) danach angelegt wurde: dasselbe, was
-//   `list_open_feedback` dem Agenten zeigt. Eine Entscheidung `picked` wartet auf niemanden.
+// Reasons `agents` (only the user's points):
+// - `open_thread`: an open root thread of the user on a version or a candidate an agent created.
+// - `rejected`: an agent's current version that the user last rejected (like `openRejections`).
+// - `outcome`: a set with candidates of an agent on which the user decided "None fits" (`none`, ADR 0020), as long as no
+//   follow-up set (`provenance.derivedFrom`) was created afterwards: the same that `list_open_feedback` shows the
+//   agent. A `picked` decision waits for nobody.
 //
-// Zeiten: Jeder Grund hat `since` (ab wann er gilt) und `changedAt` (seine jüngste Änderung durch andere; bei den meisten
-// derselbe Zeitpunkt). Der Eintrag nimmt das älteste `since` und das jüngste `changedAt`; danach ist er sortiert, jüngste
-// Änderung zuerst. Eigene Handlungen des Benutzers (eigene Antworten) schieben `changedAt` nicht vor.
+// Times: every reason has `since` (from when it applies) and `changedAt` (its latest change by others; mostly the same
+// time). The entry takes the oldest `since` and the latest `changedAt`; it is sorted by that, latest change first. The
+// user's own actions (own replies) do not move `changedAt` forward.
 //
-// Aufbau wie `openFeedback`: Erst werden die Gründe ohne Inhalt gesucht (eine Abfrage je Grund, unabhängig von ihrer
-// Zahl), dann nur für die Einträge der Seite Assets, Zähler, Vorschauen und Benutzer nachgeladen.
+// Built like `openFeedback`: first the reasons are searched without content (one query per reason, independent of their
+// number), then assets, counters, previews and users are loaded only for the entries of the page.
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import {
   type AssetKind,
@@ -58,27 +57,27 @@ import { type UserRef, userRefLookup } from "./users.ts";
 export type InboxEntry = {
   kind: AssetKind;
   assetId: string;
-  /** `projekt/asset` bzw. `projekt/set`. */
+  /** `project/asset` or `project/set`. */
   ref: string;
   projectId: string;
   projectSlug: string;
   slug: string;
   name: string;
   type: AssetType;
-  /** Aktuelle Version und ihr Status; bei Kandidaten-Sets `null` (dort ohne fachliche Bedeutung, ADR 0006). */
+  /** Current version and its status; `null` for candidate sets (meaningless there, ADR 0006). */
   currentVersion: number | null;
   status: VersionStatus | null;
-  /** Listen-Thumbnail der aktuellen Version; bei Sets das des ersten Kandidaten, der eins hat. */
+  /** List thumbnail of the current version; for sets that of the first candidate that has one. */
   thumbnailSha256: string | null;
-  /** In der Reihenfolge von `INBOX_REASONS`. */
+  /** In the order of `INBOX_REASONS`. */
   reasons: InboxReason[];
-  /** Ältester Grund. */
+  /** Oldest reason. */
   since: Date;
-  /** Jüngste Änderung durch andere; danach ist die Liste sortiert. */
+  /** Latest change by others; the list is sorted by it. */
   changedAt: Date;
-  /** Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null` ohne Benutzer (Admin-Token). */
+  /** Who created the current version, for sets the creator of the first candidate; `null` without a user (admin token). */
   creator: UserRef | null;
-  /** Nur bei Kandidaten-Sets: dieselben Zähler wie `getCandidateSet`. */
+  /** Only for candidate sets: the same counters as `getCandidateSet`. */
   counts: CandidateCounts | null;
 };
 
@@ -88,31 +87,30 @@ export type Inbox = {
 };
 
 export type InboxFilter = {
-  /** Der Benutzer, dessen Eingang es ist. */
+  /** The user whose inbox it is. */
   userId: string;
   side: InboxSide;
-  /** Nur dieses Projekt (ID oder Slug); fremd oder unbekannt: `not_found`. */
+  /** Only this project (ID or slug); foreign or unknown: `not_found`. */
   project?: string;
-  /** Erlaubte Projekte eines Tokens (ADR 0008); nicht Teil der API. */
+  /** Allowed projects of a token (ADR 0008); not part of the API. */
   projectIds?: readonly string[];
   /**
-   * Projekte, in denen der Benutzer handeln darf (ADR 0016: mindestens Bearbeiter, nach Rolle): Nur dort erscheint
-   * `candidates`, die übrigen Gründe in allen erlaubten Projekten. Undefiniert heißt alle erlaubten, `[]` keines; nicht
-   * Teil der API.
+   * Projects in which the user may act (ADR 0016: at least editor, by role): only there does `candidates` appear, the
+   * other reasons in all allowed projects. Undefined means all allowed ones, `[]` none; not part of the API.
    */
   actionableProjectIds?: readonly string[];
-  /** Aus `nextCursor` der vorigen Seite; die übrigen Angaben wiederholen die erste Seite. */
+  /** From `nextCursor` of the previous page; the other values repeat the first page. */
   cursor?: string;
-  /** Einträge je Seite, Standard `INBOX_PAGE_SIZE`, höchstens `INBOX_MAX_PAGE_SIZE`. */
+  /** Entries per page, default `INBOX_PAGE_SIZE`, at most `INBOX_MAX_PAGE_SIZE`. */
   limit?: number;
 };
 
-/** Anzahl der Einträge je Sicht; so lang wie die Listen von `inbox`. */
+/** Number of entries per view; as long as the lists of `inbox`. */
 export type InboxCounts = Record<InboxSide, number>;
 
 // ---------------------------------------------------------------- Cursor
 
-/** Sortierschlüssel des letzten Eintrags der Seite. */
+/** Sort key of the last entry of the page. */
 type Cursor = { changedAt: number; assetId: string };
 
 const encodeCursor = (c: Cursor) =>
@@ -128,21 +126,21 @@ function decodeCursor(cursor: string): Cursor {
       }
     }
   } catch {
-    // unten: ungültig
+    // below: invalid
   }
-  throw new DomainError("invalid", "Ungültiger Cursor");
+  throw new DomainError("invalid", "Invalid cursor");
 }
 
-// ---------------------------------------------------------------- Gründe finden
+// ---------------------------------------------------------------- Finding reasons
 
-// ponytail: `rejected` durchläuft alle Assets (gemessen rund 20 ms je 25.000 Assets; Liste und Zähler
-// bleiben bei 100.000 Versionen unter 100 ms). Ab einigen 100.000 Assets von `versions_created_by` aus führen
-// (`users` → `versions` → `assets_current_version`) oder `versions(status, asset_id)` anlegen.
+// ponytail: `rejected` runs through all assets (measured about 20 ms per 25,000 assets; list and counters stay under
+// 100 ms with 100,000 versions). From several 100,000 assets on, start from `versions_created_by`
+// (`users` → `versions` → `assets_current_version`) or create `versions(status, asset_id)`.
 
-/** Ein Grund für einen Eintrag, ohne Inhalt; Zeiten in Millisekunden. */
+/** A reason for an entry, without content; times in milliseconds. */
 type Point = { assetId: string; reason: InboxReason; since: number; changedAt: number };
 
-/** Zeilen einer Abfrage mit einer Zeit `at` (`since` = `changedAt`) zu Gründen machen. */
+/** Turns the rows of a query with a time `at` (`since` = `changedAt`) into reasons. */
 const atPoints = (reason: InboxReason, rows: { assetId: string; at: number }[]): Point[] =>
   rows.map((r) => ({ assetId: r.assetId, reason, since: r.at, changedAt: r.at }));
 
@@ -152,14 +150,14 @@ const spanPoints = (
 ): Point[] => rows.map((r) => ({ ...r, reason }));
 
 /**
- * Unentschiedene Sets mit Kandidaten, die nicht überholt sind: Ein später angelegtes Set desselben Projekts mit demselben
- * Ziel nimmt seinen Platz ein (bei gleicher Zeit das mit der größeren ID), wenn es entschieden ist oder aktiv mit
- * Kandidaten, ob mit Favorit oder ohne. Ein leerer Lauf (der Agent brach vor den Kandidaten ab) oder ein verworfener
- * (archiviert, ohne Entscheidung) nimmt niemandem den Platz: Sonst wartete für dieses Ziel gar nichts mehr. Ohne Ziel ist
- * ein Set nie überholt. `assets_set_target` hält die Suche nach dem Nachfolger klein.
+ * Undecided sets with candidates that are not superseded: a later set of the same project with the same target takes
+ * its place (at the same time the one with the larger ID) if it is decided or active with candidates, with or without a
+ * favorite. An empty run (the agent stopped before the candidates) or a discarded one (archived, without a decision)
+ * takes nobody's place: otherwise nothing would wait for this target at all. Without a target a set is never
+ * superseded. `assets_set_target` keeps the search for the successor small.
  *
- * Ohne Favorit überlässt der Agent die Wahl dem Menschen, das ist eine Frage (`candidates`, ADR 0021); mit Favorit hat er
- * selbst gewählt, und die Wahl gilt. Zeit sind die Anlagezeiten der Kandidaten, der älteste und der jüngste.
+ * Without a favorite the agent leaves the pick to the human; that is a question (`candidates`, ADR 0021); with a
+ * favorite it picked itself, and the pick counts. The times are the candidates' creation times, the oldest and the newest.
  */
 const candidatePoints = (db: Conn, assetFilter: SQL) =>
   spanPoints(
@@ -184,10 +182,10 @@ const candidatePoints = (db: Conn, assetFilter: SQL) =>
   );
 
 /**
- * `fix_reported`: Zeit ist das Erledigen. Der Fix muss in der aktuellen Version stehen; ein Agent, der ohne Versionsangabe
- * erledigt, meldet keinen Fix, über den sich urteilen ließe. Ohne offenen Wurzelthread des Benutzers an dieser Version:
- * Mit einem Kommentar dort liegt der Ball beim Agenten (`open_thread`). `o.asset_id = a.id` führt SQLite über
- * `comments_open`, auf `version_id` allein gibt es keinen Index.
+ * `fix_reported`: the time is the resolving. The fix must be in the current version; an agent that resolves without a
+ * version reports no fix that could be judged. Without an open root thread of the user on this version: with a comment
+ * there the ball is in the agent's court (`open_thread`). `o.asset_id = a.id` leads SQLite via `comments_open`; there is
+ * no index on `version_id` alone.
  */
 const fixPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   atPoints(
@@ -207,8 +205,8 @@ const fixPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `mentioned`: je Kommentar mit Erwähnung durch andere, in einem offenen Thread. Seit dem Schreiben, geändert durch
- * Bearbeiten oder Wiederöffnen des Threads; das eigene Wiederöffnen des Erwähnten zählt nicht, eines ohne Urheber schon.
+ * `mentioned`: per comment with a mention by others, in an open thread. Since it was written, changed by editing or
+ * reopening the thread; the mentioned user's own reopening does not count, one without an author does.
  */
 const mentionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   spanPoints(
@@ -226,8 +224,8 @@ const mentionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `open_thread`: Wurzelthreads des Benutzers an Versionen und Kandidaten von Agenten, auch an behaltenen. Seit dem
- * Anlegen bzw. Wiederöffnen; geändert durch Antworten anderer (der Agent antwortet), nicht durch eigene.
+ * `open_thread`: root threads of the user on versions and candidates of agents, kept ones too. Since creation or
+ * reopening; changed by replies of others (the agent replies), not by one's own.
  */
 const threadPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   spanPoints(
@@ -245,7 +243,7 @@ const threadPoints = (db: Conn, userId: string, assetFilter: SQL) =>
       WHERE r.state = 'open' AND r.author_id = ${userId} AND u.kind = 'agent' AND ${assetFilter}`),
   );
 
-/** `rejected`: Zeit ist die letzte Verwerfung der Version; sie muss vom Benutzer stammen. */
+/** `rejected`: the time is the version's last rejection; it must be the user's. */
 const rejectionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   atPoints(
     "rejected",
@@ -263,9 +261,9 @@ const rejectionPoints = (db: Conn, userId: string, assetFilter: SQL) =>
   );
 
 /**
- * `outcome`: Entscheidungen „Keiner passt“ (`none`) des Benutzers an Sets mit Kandidaten eines Agenten, solange kein
- * Folge-Set danach angelegt wurde (`setsWithFollowUp`). Zeit ist die Entscheidung. Eine Entscheidung `picked` (ADR 0020)
- * wartet auf keinen Agenten; eine bei `none` verworfene Wahl erscheint als `rejected` am Ziel.
+ * `outcome`: the user's "None fits" decisions (`none`) on sets with candidates of an agent, as long as no follow-up set
+ * was created afterwards (`setsWithFollowUp`). The time is the decision. A `picked` decision (ADR 0020) waits for no
+ * agent; a pick rejected with `none` appears as `rejected` on the target.
  */
 const outcomePoints = (db: Conn, userId: string, assetFilter: SQL) => {
   const rows = db.all<{ assetId: string; at: number }>(sql`
@@ -289,12 +287,12 @@ const outcomePoints = (db: Conn, userId: string, assetFilter: SQL) => {
 
 type Group = { assetId: string; reasons: Set<InboxReason>; since: number; changedAt: number };
 
-/** Die Schnittmenge zweier Projektlisten; `undefined` heißt jeweils alle. */
+/** The intersection of two project lists; `undefined` means all in each case. */
 const intersect = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
   a === undefined ? b : b === undefined ? a : a.filter((id) => b.includes(id));
 
 /**
- * Die Gründe einer Sicht als Punkte, ungeordnet.
+ * The reasons of a view as points, unordered.
  */
 export function pointsOf(
   db: Conn,
@@ -304,7 +302,7 @@ export function pointsOf(
   actionableFilter: SQL,
   inactionable: boolean,
 ): Point[] {
-  // `candidates` wartet auf eine Handlung und gelten nur, wo der Benutzer handeln darf.
+  // `candidates` waits for an action and applies only where the user may act.
   if (side === "me")
     return [
       ...(inactionable ? [] : candidatePoints(db, actionableFilter)),
@@ -318,7 +316,7 @@ export function pointsOf(
   ];
 }
 
-/** Die beiden Filter und ob der Benutzer irgendwo handeln darf; aus Reichweite und Handlungsrecht. */
+/** The two filters and whether the user may act anywhere; from reach and right to act. */
 export function scopeOf(
   projectIds: readonly string[] | undefined,
   actionableProjectIds: readonly string[] | undefined,
@@ -332,8 +330,8 @@ export function scopeOf(
 }
 
 /**
- * Alle Einträge einer Sicht ohne Inhalt, ungeordnet: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`.
- * `candidates` nur in `projectIds` geschnitten mit `actionableProjectIds`.
+ * All entries of a view without content, unordered: per asset the reasons, the oldest `since`, the latest `changedAt`.
+ * `candidates` only in `projectIds` intersected with `actionableProjectIds`.
  */
 function findEntries(
   db: Conn,
@@ -347,7 +345,7 @@ function findEntries(
   return groupPoints(pointsOf(db, side, userId, assetFilter, actionableFilter, inactionable));
 }
 
-/** Die Punkte zu Einträgen bündeln: je Asset die Gründe, das älteste `since`, das jüngste `changedAt`. */
+/** Bundles the points into entries: per asset the reasons, the oldest `since`, the latest `changedAt`. */
 export function groupPoints(points: Point[]): Group[] {
   const groups = new Map<string, Group>();
   for (const point of points) {
@@ -368,15 +366,15 @@ export function groupPoints(points: Point[]): Group[] {
   return [...groups.values()];
 }
 
-// ---------------------------------------------------------------- Inhalte einer Seite
+// ---------------------------------------------------------------- Content of a page
 
 /**
- * Thumbnail des ersten Kandidaten, der eins hat, je Set (wie die erste Stelle von `previewSha256s`): Ein Set hat keine
- * fachlich aktuelle Version, und der jüngste Kandidat hat sein Thumbnail oft noch nicht.
+ * Thumbnail of the first candidate that has one, per set (like the first place of `previewSha256s`): a set has no
+ * current version in the domain sense, and the newest candidate often does not have its thumbnail yet.
  */
 export function firstCandidateThumbnails(db: Conn, setIds: string[]): Map<string, string> {
   if (setIds.length === 0) return new Map();
-  // SQLite: Mit `min()` stammt die übrige Spalte aus der Zeile des kleinsten Werts.
+  // SQLite: with `min()` the other column comes from the row of the smallest value.
   const rows = db
     .select({
       setId: versions.assetId,
@@ -391,7 +389,7 @@ export function firstCandidateThumbnails(db: Conn, setIds: string[]): Map<string
   return new Map(rows.map((r) => [r.setId, r.sha256]));
 }
 
-/** Assets, Zähler, Vorschauen und Benutzer einer Seite: je eine Abfrage. */
+/** Assets, counters, previews and users of a page: one query each. */
 function withContent(db: Conn, page: Group[]): InboxEntry[] {
   if (page.length === 0) return [];
   const info = new Map(
@@ -436,7 +434,7 @@ function withContent(db: Conn, page: Group[]): InboxEntry[] {
 
   return page.map((group): InboxEntry => {
     const asset = info.get(group.assetId);
-    if (!asset) throw new Error(`Asset ${group.assetId} verschwand während des Abrufs`);
+    if (!asset) throw new Error(`Asset ${group.assetId} disappeared during the query`);
     const isSet = asset.kind === "candidate_set";
     return {
       kind: asset.kind,
@@ -460,9 +458,9 @@ function withContent(db: Conn, page: Group[]): InboxEntry[] {
 }
 
 /**
- * Der Eingang des Benutzers `userId` in einer Sicht, jüngste Änderung zuerst (bei gleicher Zeit die größere Asset-ID),
- * geblättert über Einträge. Nur aktive Assets in aktiven Projekten. Wer nach `project` filtert oder blättert, gibt bei
- * jeder Seite dieselben Angaben mit; der Cursor trägt nur die Position.
+ * The inbox of user `userId` in one view, latest change first (at the same time the larger asset ID), paged by entries.
+ * Only active assets in active projects. Whoever filters by `project` or pages passes the same values with every page;
+ * the cursor carries only the position.
  */
 export function inbox(db: Conn, filter: InboxFilter): Inbox {
   const limit = Math.min(Math.max(filter.limit ?? INBOX_PAGE_SIZE, 1), INBOX_MAX_PAGE_SIZE);
@@ -497,8 +495,8 @@ export function inbox(db: Conn, filter: InboxFilter): Inbox {
 }
 
 /**
- * Wie viele Einträge jede Sicht hat; dieselben wie die Listen von `inbox` (gleiche Abfragen, gleiche
- * Projektbeschränkung), für die Zähler der Seitenleiste.
+ * How many entries each view has; the same as the lists of `inbox` (same queries, same project restriction), for the
+ * sidebar counters.
  */
 export function inboxCounts(
   db: Conn,

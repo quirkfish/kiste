@@ -1,6 +1,6 @@
-// Status-Endpunkte des Fake-Servers (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers: jeder Wechsel zu einem
-// anderen Status ist erlaubt, derselbe Status ändert nichts, der Verlauf hält Akteur, Zeit und Begründung fest. Eine schon
-// verworfene Version mit einer anderen, nicht leeren Begründung erneut verwerfen ergibt 409 `already_rejected` (#185).
+// Status endpoints of the fake server (see `test-utils.tsx`), modelled on the real server: any change to another status is
+// allowed, the same status changes nothing, the history records actor, time and reason. Rejecting an already rejected
+// version again with a different, non-blank reason gives 409 `already_rejected`.
 import type { Comment, SearchHit, StatusChange, UserRef, Version } from "@kiste/api";
 import { STATUS_REASON_MAX_LENGTH, VERSION_STATUSES } from "@kiste/core";
 
@@ -9,7 +9,7 @@ const NOW = Date.parse("2026-01-01T00:00:00.000Z");
 const error = (status: number, code: string, message = code, details?: unknown) =>
   Response.json({ error: { code, message, details } }, { status });
 
-/** Statuswechsel mit Standardwerten: Entwurf → verworfen, vom Admin-Token (ohne Akteur) an Version 1. */
+/** Status change with defaults: draft → rejected, by the admin token (no actor), on version 1. */
 export function statusChange(
   assetId: string,
   id: string,
@@ -29,13 +29,13 @@ export function statusChange(
   };
 }
 
-/** Ein Statuswechsel, den „jemand anderes“ vornimmt (siehe `FakeState.decidedElsewhere`). */
+/** A status change made by "someone else" (see `FakeState.decidedElsewhere`). */
 export type ElsewhereChange = {
   to: Version["status"];
   reason?: string | null;
-  /** `null`: das Admin-Token. */
+  /** `null`: the admin token. */
   actor: UserRef | null;
-  /** Statt der bestehenden Verwerfung schickt ein folgender 409 `already_rejected` diese `details` (etwa eine unbekannte Form). */
+  /** Instead of the existing rejection, a following 409 `already_rejected` sends these `details` (e.g. an unknown shape). */
   details?: unknown;
 };
 
@@ -45,11 +45,11 @@ type Data = {
   statusChanges: StatusChange[];
   comments: Comment[];
   me: { id: string; handle: string; name: string };
-  /** Je `<Asset-ID>/<Versionsnummer>` ein Wechsel, der vor der nächsten Statusänderung dort greift, einmal. */
+  /** Per `<asset ID>/<version number>` a change that takes effect there once, before the next status change. */
   elsewhere: Map<string, ElsewhereChange>;
 };
 
-/** Schreibt einen Wechsel der Version in den Verlauf und setzt den Status an Version und Asset. */
+/** Writes a change of the version to the history and sets the status on version and asset. */
 function applyChange(
   data: Data,
   asset: SearchHit,
@@ -73,7 +73,7 @@ function applyChange(
   asset.updatedAt = at.toISOString();
 }
 
-/** `POST …/versions/{n}/status`, `GET …/versions/{n}/status-history` und `GET /assets/{id}/status-history`. */
+/** `POST …/versions/{n}/status`, `GET …/versions/{n}/status-history` and `GET /assets/{id}/status-history`. */
 export function statusApi(data: Data, route: string, body: Record<string, unknown> | undefined) {
   const [method, path = ""] = route.split(" ");
   const match = path.match(/^\/assets\/([^/]+)\/(?:versions\/(\d+)\/)?(status|status-history)$/);
@@ -99,7 +99,7 @@ export function statusApi(data: Data, route: string, body: Record<string, unknow
       (reason === undefined ||
         (typeof reason === "string" && reason.length <= STATUS_REASON_MAX_LENGTH));
     if (!valid) return error(400, "validation_failed");
-    // Jemand anderes war schneller (die Ansicht des Tests ist veraltet).
+    // Someone else was faster (the test's view is stale).
     const key = `${asset.id}/${version.number}`;
     const other = data.elsewhere.get(key);
     if (other) {
@@ -118,7 +118,7 @@ export function statusApi(data: Data, route: string, body: Record<string, unknow
           return error(
             409,
             "already_rejected",
-            "Die Version ist schon verworfen",
+            "The version is already rejected",
             details
               ? details.override
               : {

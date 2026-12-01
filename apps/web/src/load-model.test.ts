@@ -1,4 +1,4 @@
-// Das echte three.js (GLTFLoader) in jsdom; nur fetch ist ersetzt. Gezeichnet wird hier nichts.
+// The real three.js (GLTFLoader) in jsdom; only fetch is replaced. Nothing is drawn here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -23,11 +23,11 @@ import { castAnchor } from "@/lib/model-anchor";
 import type { ModelSource } from "@/lib/model-source";
 import type { Vec3 } from "@/lib/model-view";
 
-// Unter jsdom ist `import.meta.url` keine file:-Adresse; der Pfad geht deshalb über das Verzeichnis.
+// Under jsdom `import.meta.url` is not a file: URL, so the path goes via the directory.
 const BOX_GLB = readFileSync(
   join(import.meta.dirname, "../../../packages/core/test/fixtures/box.glb"),
 );
-/** box.glb und darüber seine Kollisionsform `Rumpf-convcolonly` (um 10 % größer, ohne Material). */
+/** box.glb plus its collision shape `Rumpf-convcolonly` (10 % larger, no material); the node names come from the fixtures. */
 const COLLISION_GLB = readFileSync(
   join(import.meta.dirname, "../../../packages/core/test/fixtures/collision.glb"),
 );
@@ -43,8 +43,8 @@ afterEach(() => {
 const realFetch = globalThis.fetch;
 
 /**
- * fetch des Loaders: liefert `files` (Pfad → Inhalt) vom eigenen Server, alles andere ist 404. Gibt die Adressen
- * der Anfragen zurück; `data:` ist keine Anfrage ans Netz und geht an das echte fetch.
+ * The loader's fetch: serves `files` (path → content) from the app's own server, everything else is 404. Returns the
+ * requested URLs; `data:` is not a network request and goes to the real fetch.
  */
 function serve(files: Record<string, Uint8Array | string>) {
   const requested: string[] = [];
@@ -63,10 +63,10 @@ function serve(files: Record<string, Uint8Array | string>) {
   return requested;
 }
 
-/** Ein Dreieck (0,0,0)–(1,0,0)–(0,2,0) als 36 Byte großer Buffer. */
+/** A triangle (0,0,0)–(1,0,0)–(0,2,0) as a 36-byte buffer. */
 const TRIANGLE = new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0, 2, 0]).buffer);
 
-/** Ein `.gltf` mit dem Dreieck in einem Buffer unter `uri`; auf Wunsch mit einer Textur unter `image`. */
+/** A `.gltf` with the triangle in a buffer at `uri`; optionally with a texture at `image`. */
 function gltf(uri: string, image?: string) {
   return JSON.stringify({
     asset: { version: "2.0" },
@@ -101,7 +101,7 @@ const fromFiles = (path: string): ModelSource => ({
 });
 
 describe("loadModel", () => {
-  test("box.glb: eine Szene mit der Bounding Box 2 m × 1 m × 0,5 m", async () => {
+  test("box.glb: a scene with the bounding box 2 m × 1 m × 0.5 m", async () => {
     const requested = serve({ [`${FILES}box.glb`]: BOX_GLB });
     const model = await loadModel(fromFiles("box.glb"));
     expect(model.bounds).toEqual({ min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25] });
@@ -109,13 +109,13 @@ describe("loadModel", () => {
     expect(requested).toEqual([`${ORIGIN}${FILES}box.glb`]);
   });
 
-  test("die Vorschau kommt als Blob vom eigenen Server", async () => {
+  test("the preview comes as a blob from the app's own server", async () => {
     serve({ [BLOB]: BOX_GLB });
     const model = await loadModel({ url: BLOB, preview: true });
     expect(model.bounds?.max).toEqual([1, 0.5, 0.25]);
   });
 
-  test(".gltf: relative URIs zeigen auf Dateien derselben Version, auch eine Ebene höher", async () => {
+  test(".gltf: relative URIs point to files of the same version, also one level up", async () => {
     const requested = serve({
       [`${FILES}models/hull.gltf`]: gltf("buffers/hull%20mesh.bin"),
       [`${FILES}models/buffers/hull%20mesh.bin`]: TRIANGLE,
@@ -133,7 +133,7 @@ describe("loadModel", () => {
     ]);
   });
 
-  test("eingebettete Buffer (data:) brauchen keine weitere Anfrage", async () => {
+  test("embedded buffers (data:) need no further request", async () => {
     const data = `data:application/octet-stream;base64,${Buffer.from(TRIANGLE).toString("base64")}`;
     const requested = serve({ [`${FILES}hull.gltf`]: gltf(data) });
     expect((await loadModel(fromFiles("hull.gltf"))).bounds?.max).toEqual([1, 2, 0]);
@@ -141,10 +141,10 @@ describe("loadModel", () => {
   });
 
   test.each([
-    ["einen fremden Host", "https://cdn.example.com/hull.bin"],
-    ["einen fremden Host ohne Schema", "//cdn.example.com/hull.bin"],
-    ["einen Pfad außerhalb der Version", "../../../../renditions"],
-  ])("ein Buffer über %s wird nicht angefragt, das Laden scheitert", async (_, uri) => {
+    ["a foreign host", "https://cdn.example.com/hull.bin"],
+    ["a foreign host without a scheme", "//cdn.example.com/hull.bin"],
+    ["a path outside the version", "../../../../renditions"],
+  ])("a buffer via %s is not requested, loading fails", async (_, uri) => {
     const requested = serve({ [`${FILES}models/hull.gltf`]: gltf(uri) });
     await expect(loadModel(fromFiles("models/hull.gltf"))).rejects.toThrow(
       /Blocked model resource/,
@@ -152,7 +152,7 @@ describe("loadModel", () => {
     expect(requested).toEqual([`${ORIGIN}${FILES}models/hull.gltf`]);
   });
 
-  test("ein Pfad ab der Wurzel bleibt in der Version und erreicht keinen anderen Pfad des Servers", async () => {
+  test("a path from the root stays within the version and reaches no other server path", async () => {
     const requested = serve({ [`${FILES}models/hull.gltf`]: gltf("/api/v1/auth/me") });
     await expect(loadModel(fromFiles("models/hull.gltf"))).rejects.toThrow(/Failed to load buffer/);
     expect(requested).toEqual([
@@ -161,14 +161,14 @@ describe("loadModel", () => {
     ]);
   });
 
-  test("eine Vorschau lädt keine Dateien nach, auch keine relativen", async () => {
+  test("a preview loads no further files, not even relative ones", async () => {
     const requested = serve({ [BLOB]: gltf("hull.bin"), "/api/v1/blobs/hull.bin": TRIANGLE });
     await expect(loadModel({ url: BLOB, preview: true })).rejects.toThrow(/Blocked/);
     expect(requested).toEqual([`${ORIGIN}${BLOB}`]);
   });
 
-  test("eine Textur von einem fremden Host fehlt nur; das Modell erscheint ohne sie", async () => {
-    // GLTFLoader meldet die fehlende Textur selbst auf der Konsole.
+  test("a texture from a foreign host is just missing; the model appears without it", async () => {
+    // GLTFLoader reports the missing texture on the console itself.
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const data = `data:application/octet-stream;base64,${Buffer.from(TRIANGLE).toString("base64")}`;
     const requested = serve({
@@ -183,7 +183,7 @@ describe("loadModel", () => {
     );
   });
 
-  test("Draco-komprimierte Geometrie scheitert, statt einen Decoder von einem CDN zu holen", async () => {
+  test("Draco-compressed geometry fails instead of fetching a decoder from a CDN", async () => {
     const requested = serve({
       [`${FILES}hull.gltf`]: JSON.stringify({
         ...JSON.parse(gltf("hull.bin")),
@@ -196,18 +196,18 @@ describe("loadModel", () => {
   });
 });
 
-describe("Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.)", () => {
+describe("nodes a game engine does not draw (collision etc.)", () => {
   async function drone() {
-    serve({ [`${FILES}drohne.glb`]: COLLISION_GLB });
-    return loadModel(fromFiles("drohne.glb"));
+    serve({ [`${FILES}drone.glb`]: COLLISION_GLB });
+    return loadModel(fromFiles("drone.glb"));
   }
 
-  test("sind nach dem Laden unsichtbar, nicht in `bounds` und nicht in den Meshes des Drahtgitters", async () => {
+  test("are invisible after loading, not in `bounds` and not in the wireframe's meshes", async () => {
     const model = await drone();
     expect(model.hidden.roots.map((o) => o.userData.name)).toEqual(["Rumpf-convcolonly"]);
     expect(model.hidden.roots[0]?.visible).toBe(false);
     expect(model.hidden.roots[0]?.parent).toBe(model.scene);
-    // Nur der Quader, nicht die um 10 % größere Kollisionsform.
+    // Only the box, not the collision shape that is 10 % larger.
     expect(model.bounds).toEqual({ min: [-1, -0.5, -0.25], max: [1, 0.5, 0.25] });
     expect(model.meshes.map(({ mesh }) => mesh.userData.name)).toEqual(["Rumpf"]);
     expect(model.hidden.meshes).toHaveLength(1);
@@ -215,7 +215,7 @@ describe("Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.)", () => 
     expect(model.hidden.meshes[0]?.mesh.material).toBe(model.hidden.material);
   });
 
-  test("lassen sich halbtransparent einblenden und wieder ausblenden", async () => {
+  test("can be shown semi-transparent and hidden again", async () => {
     const model = await drone();
     const [root] = model.hidden.roots;
     setHiddenShown(model, true);
@@ -226,7 +226,7 @@ describe("Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.)", () => 
     expect(root?.visible).toBe(false);
   });
 
-  test("der Strahl für Punkte trifft sie nicht, auch eingeblendet", async () => {
+  test("the ray for points does not hit them, even when shown", async () => {
     const model = await drone();
     const camera = new PerspectiveCamera(45, 2, 0.1, 100);
     camera.position.set(0, 0, 5);
@@ -243,21 +243,21 @@ describe("Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.)", () => 
     const center = { x: 100, y: 50 };
     setHiddenShown(model, true);
     expect(castAnchor(view(), center)?.node).toBe("Rumpf");
-    // Ohne den Quader bliebe nur die Kollisionsform zu treffen: kein Treffer.
+    // Without the box only the collision shape would remain to hit: no hit.
     const rumpf = model.meshes[0]?.mesh as Mesh;
     rumpf.visible = false;
     expect(castAnchor(view(), center)).toBeUndefined();
     expect(model.hidden.roots[0]?.userData[HIDDEN_BY_ENGINE]).toBe(true);
   });
 
-  test("ein Modell ohne solche Knoten hat keine", async () => {
+  test("a model without such nodes has none", async () => {
     serve({ [`${FILES}box.glb`]: BOX_GLB });
     const model = await loadModel(fromFiles("box.glb"));
     expect(model.hidden.roots).toEqual([]);
     expect(model.hidden.meshes).toEqual([]);
   });
 
-  test("disposeModel gibt auch ihre Materialien und das einheitliche Material frei", async () => {
+  test("disposeModel also disposes their materials and the shared material", async () => {
     const model = await drone();
     const disposed: string[] = [];
     for (const { material } of model.hidden.meshes) {
@@ -271,14 +271,14 @@ describe("Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.)", () => 
   });
 });
 
-describe("Drahtgitter und Freigeben", () => {
+describe("wireframe and disposing", () => {
   async function box() {
     serve({ [`${FILES}box.glb`]: BOX_GLB });
     return loadModel(fromFiles("box.glb"));
   }
   const firstMesh = (model: LoadedModel) => model.meshes[0]?.mesh as Mesh;
 
-  test("das Drahtgitter ersetzt die Materialien und gibt sie danach zurück", async () => {
+  test("the wireframe replaces the materials and restores them afterwards", async () => {
     const model = await box();
     const mesh = firstMesh(model);
     const own = mesh.material;
@@ -289,7 +289,7 @@ describe("Drahtgitter und Freigeben", () => {
     expect(mesh.material).toBe(own);
   });
 
-  test("disposeModel gibt Geometrie und Materialien frei, auch während das Drahtgitter hängt", async () => {
+  test("disposeModel disposes geometry and materials, even while the wireframe is applied", async () => {
     const model = await box();
     const mesh = firstMesh(model);
     const disposed: string[] = [];
@@ -305,7 +305,7 @@ describe("Drahtgitter und Freigeben", () => {
   });
 });
 
-describe("OBJ und STL (#286)", () => {
+describe("OBJ and STL", () => {
   const fixture = (name: string) =>
     readFileSync(join(import.meta.dirname, `../../../packages/core/test/fixtures/${name}`));
   const MINI_OBJ = fixture("mini-zup-mm.obj").toString("utf8");
@@ -318,11 +318,11 @@ describe("OBJ und STL (#286)", () => {
   const close = (actual: number[] | undefined, expected: number[]) => {
     expect(actual).toHaveLength(expected.length);
     expected.forEach((v, i) => {
-      // Float32 in den Geometrien: auf ein Hunderttausendstel genau.
+      // Float32 in the geometries: accurate to within 1e-4.
       expect(actual?.[i]).toBeCloseTo(v, 4);
     });
   };
-  /** Die Adressen, die three.js Bildern (Texturen) gibt; jsdom lädt sie nicht. */
+  /** The URLs three.js gives to images (textures); jsdom does not load them. */
   function images() {
     const srcs: string[] = [];
     vi.spyOn(HTMLImageElement.prototype, "src", "set").mockImplementation((value: string) => {
@@ -332,7 +332,7 @@ describe("OBJ und STL (#286)", () => {
   }
   const materialOf = (model: LoadedModel) => model.meshes[0]?.mesh.material as MeshPhongMaterial;
 
-  test("OBJ mit MTL und Textur derselben Version: Material mit Textur, Objektname als Knoten", async () => {
+  test("OBJ with MTL and texture of the same version: material with texture, object name as node", async () => {
     const srcs = images();
     const requested = serve({
       [`${FILES}mini.obj`]: MINI_OBJ,
@@ -344,12 +344,12 @@ describe("OBJ und STL (#286)", () => {
     expect(materialOf(model).name).toBe("paint");
     expect(materialOf(model).map).toBeTruthy();
     expect(model.meshes.map(({ mesh }) => mesh.userData.name)).toEqual(["Body"]);
-    // Ohne Angabe: Datei-Einheiten als Meter, Y oben, also liegt die Miniatur.
+    // Without information: file units as metres, Y up, so the miniature lies flat.
     close(model.bounds?.min, [-10, -8, 0]);
     close(model.bounds?.max, [10, 8, 41.3]);
   });
 
-  test("orientModel: Z oben wird gedreht, Millimeter werden zu Metern; zurück zu Y oben, Meter", async () => {
+  test("orientModel: Z up is rotated, millimetres become metres; back to Y up, metres", async () => {
     serve({ [`${FILES}mini.obj`]: MINI_OBJ });
     const model = await loadModel(mesh("obj", "mini.obj"));
     const oriented = orientModel(model, { up: "z", unit: "mm" });
@@ -363,7 +363,7 @@ describe("OBJ und STL (#286)", () => {
     close(inches.bounds?.max, [0.254, 0.2032, 1.04902]);
   });
 
-  test("der Strahl für Punkte trifft das gedrehte Modell und nennt das OBJ-Objekt", async () => {
+  test("the ray for points hits the rotated model and names the OBJ object", async () => {
     serve({ [`${FILES}mini.obj`]: MINI_OBJ });
     const model = orientModel(await loadModel(mesh("obj", "mini.obj")), { up: "z", unit: "mm" });
     const camera = new PerspectiveCamera(45, 2, 0.001, 10);
@@ -374,11 +374,11 @@ describe("OBJ und STL (#286)", () => {
       { x: 100, y: 50 },
     );
     expect(anchor?.node).toBe("Body");
-    // Die Vorderseite der Miniatur (in der Datei bei y = −8 mm) steht nach dem Drehen bei z = +8 mm.
+    // The miniature's front (at y = −8 mm in the file) is at z = +8 mm after rotating.
     expect(anchor?.position[2]).toBeCloseTo(0.008, 5);
   });
 
-  test("OBJ ohne MTL: neutrales, mattes Material und berechnete Normalen", async () => {
+  test("OBJ without MTL: neutral matte material and computed normals", async () => {
     const plain = MINI_OBJ.replace("mtllib mini.mtl\n", "").replace("usemtl paint\n", "");
     serve({ [`${FILES}mini.obj`]: plain });
     const model = await loadModel(mesh("obj", "mini.obj"));
@@ -388,14 +388,14 @@ describe("OBJ und STL (#286)", () => {
   });
 
   test.each([
-    ["eine MTL außerhalb der Version", "mtllib ../../../a2/versions/1/files/evil.mtl", ""],
-    ["eine MTL von einem fremden Host", "mtllib https://cdn.example.com/evil.mtl", ""],
+    ["an MTL outside the version", "mtllib ../../../a2/versions/1/files/evil.mtl", ""],
+    ["an MTL from a foreign host", "mtllib https://cdn.example.com/evil.mtl", ""],
     [
-      "eine Textur von einem fremden Host",
+      "a texture from a foreign host",
       "mtllib mini.mtl",
       "newmtl paint\nKd 1 0 0\nmap_Kd https://cdn.example.com/paint.png\n",
     ],
-  ])("%s wird nicht geladen; das Modell erscheint trotzdem", async (_, mtllib, mtl) => {
+  ])("%s is not loaded; the model appears anyway", async (_, mtllib, mtl) => {
     const srcs = images();
     const requested = serve({
       [`${FILES}mini.obj`]: MINI_OBJ.replace("mtllib mini.mtl", mtllib),
@@ -408,7 +408,7 @@ describe("OBJ und STL (#286)", () => {
     expect((materialOf(model) as unknown as MeshStandardMaterial).map ?? null).toBeNull();
   });
 
-  test("Hidden-Regeln aus #272 gelten für OBJ-Objektnamen", async () => {
+  test("the hidden-node rules apply to OBJ object names", async () => {
     const withCollision = `${MINI_OBJ}o UCX_Body\nf 1 2 3\n`;
     serve({ [`${FILES}mini.obj`]: withCollision });
     const model = await loadModel(mesh("obj", "mini.obj"));
@@ -417,7 +417,7 @@ describe("OBJ und STL (#286)", () => {
   });
 
   test.each(["mini.stl", "mini-ascii.stl"])(
-    "STL (%s): neutrales Material, Box in Datei-Einheiten",
+    "STL (%s): neutral material, box in file units",
     async (name) => {
       const requested = serve({ [`${FILES}${name}`]: new Uint8Array(fixture(name)) });
       const model = await loadModel(mesh("stl", name));
@@ -430,7 +430,7 @@ describe("OBJ und STL (#286)", () => {
     },
   );
 
-  test("meldet den Fortschritt und lässt sich abbrechen", async () => {
+  test("reports progress and can be cancelled", async () => {
     serve({ [`${FILES}mini.obj`]: MINI_OBJ });
     const progress: LoadProgress[] = [];
     await loadModel(mesh("obj", "mini.obj"), { onProgress: (p) => progress.push(p) });
@@ -442,13 +442,13 @@ describe("OBJ und STL (#286)", () => {
     ).rejects.toThrow();
   });
 
-  test("ein glTF bleibt bei orientModel, wie es ist", async () => {
+  test("a glTF stays as it is with orientModel", async () => {
     serve({ [`${FILES}box.glb`]: BOX_GLB });
     const model = await loadModel(fromFiles("box.glb"));
     expect(orientModel(model, { up: "z", unit: "mm" })).toBe(model);
   });
 
-  test("firstMaterialLibrary: die erste mtllib vor der ersten Fläche", () => {
+  test("firstMaterialLibrary: the first mtllib before the first face", () => {
     expect(firstMaterialLibrary("# x\nmtllib  a b.mtl \nv 0 0 0\n")).toBe("a b.mtl");
     expect(firstMaterialLibrary("v 0 0 0\nf 1 1 1\nmtllib late.mtl\n")).toBeUndefined();
     expect(firstMaterialLibrary("mtllibx y\n")).toBeUndefined();

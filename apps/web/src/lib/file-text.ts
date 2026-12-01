@@ -1,4 +1,4 @@
-// Lädt den Anfang einer Textdatei für den Text-Viewer: höchstens `TEXT_LIMIT` Bytes, auch bei sehr großen Dateien.
+// Loads the beginning of a text file for the text viewer: at most `TEXT_LIMIT` bytes, even for very large files.
 import { KisteApiError } from "@kiste/api";
 import { queryOptions } from "@tanstack/react-query";
 import type { AssetSource, SourceFile } from "@/lib/asset-source";
@@ -6,21 +6,21 @@ import { TEXT_LIMIT } from "@/lib/text-source";
 
 export type FileText = {
   text: string;
-  /** Die Datei ist größer als das Geladene; es fehlt ihr Ende. */
+  /** The file is larger than what was loaded; its end is missing. */
   truncated: boolean;
 };
 
 /**
- * Bytes als UTF-8. Ist die Datei abgeschnitten, fehlt von einem Zeichen, das an der Grenze zerrissen wurde, der
- * Rest: Es soll nicht als „�“ am Ende stehen, sondern gar nicht.
+ * Bytes as UTF-8. If the file is truncated, the rest of a character split at the boundary is missing: it should not
+ * appear as "�" at the end, but not at all.
  */
 export const decodeText = (bytes: Uint8Array, truncated: boolean) =>
   new TextDecoder("utf-8").decode(bytes, { stream: truncated });
 
-/** Sieht der Text nach einer Binärdatei aus? Ein NUL-Byte steht in keinem Text (auch UTF-16 enthält welche). */
+/** Does the text look like a binary file? No text contains a NUL byte (UTF-16 does). */
 export const looksBinary = (text: string) => text.includes("\0");
 
-/** Liest höchstens `limit` Bytes und bricht den Rest der Übertragung ab. */
+/** Reads at most `limit` bytes and aborts the rest of the transfer. */
 async function readUpTo(response: Response, limit: number): Promise<Uint8Array> {
   const reader = response.body?.getReader();
   if (!reader) return new Uint8Array(await response.arrayBuffer()).subarray(0, limit);
@@ -33,14 +33,14 @@ async function readUpTo(response: Response, limit: number): Promise<Uint8Array> 
     bytes.set(chunk, length);
     length += chunk.length;
   }
-  // Ignoriert ein Server den Range-Header, hört hier auch die Übertragung der ganzen Datei auf.
+  // If a server ignores the Range header, the transfer of the whole file stops here too.
   await reader.cancel();
   return bytes.subarray(0, length);
 }
 
 /**
- * Holt den Anfang der Datei unter `url`. `size` ist die Größe laut Dateiinfo der Version: Ist sie größer als
- * `TEXT_LIMIT`, geht nur der Anfang per Range-Request über die Leitung, sonst die ganze Datei.
+ * Fetches the beginning of the file at `url`. `size` is the size according to the version's file info: if it is larger
+ * than `TEXT_LIMIT`, only the beginning goes over the wire via a range request, otherwise the whole file.
  */
 export async function fetchFileText(
   url: string,
@@ -59,10 +59,10 @@ export async function fetchFileText(
 }
 
 /**
- * Anfang einer Textdatei für den Text-Viewer, geladen über `source`. Der Inhalt einer Datei ändert sich nie, den Schlüssel
- * gibt die Quelle (`fileKey`; bei der Session-Quelle der Hash): Kein Neuladen nach Änderungen an Assets, und dieselbe Datei
- * in zwei Versionen kommt aus dem Cache. Deshalb auch nicht unter `ASSETS_KEY`. Hier statt in `api.ts`, damit der
- * Haupt-Bundle nichts davon mitlädt.
+ * Beginning of a text file for the text viewer, loaded through `source`. A file's content never changes; the key comes
+ * from the source (`fileKey`; the hash for the session source): no refetch after asset changes, and the same file in two
+ * versions comes from the cache. That is also why it is not under `ASSETS_KEY`. Here rather than in `api.ts` so the
+ * main bundle does not load any of it.
  */
 export const fileTextQuery = (source: AssetSource, file: SourceFile) =>
   queryOptions({

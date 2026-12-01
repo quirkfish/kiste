@@ -8,8 +8,8 @@ const ENTITIES: Record<string, string> = {
 const decode = (s: string) => s.replace(/&(?:amp|lt|gt|quot|#39);/g, (e) => ENTITIES[e] ?? e);
 
 /**
- * Zerlegt eine Fundstelle des Servers (Treffer in `<mark>`, alles andere HTML-escaped) in Textstücke.
- * Der Text wird nie als HTML eingesetzt, sondern als Text-Knoten gerendert.
+ * Splits a server snippet (matches in `<mark>`, everything else HTML-escaped) into text pieces.
+ * The text is never inserted as HTML but rendered as text nodes.
  */
 export function parseHighlight(html: string): { text: string; mark: boolean }[] {
   const parts: { text: string; mark: boolean }[] = [];
@@ -24,22 +24,22 @@ export function parseHighlight(html: string): { text: string; mark: boolean }[] 
   return parts;
 }
 
-/** Der Text einer Fundstelle ohne Hervorhebung. */
+/** A snippet's text without highlighting. */
 export const plainText = (html: string) =>
   parseHighlight(html)
     .map((part) => part.text)
     .join("");
 
-/** Fundstelle mit hervorgehobenen Treffern. */
+/** Snippet with highlighted matches. */
 export function Highlight({ html }: { html: string }) {
   return parseHighlight(html).map((part, i) =>
     part.mark ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: Stücke sind statisch und haben keine eigene Identität
+      // biome-ignore lint/suspicious/noArrayIndexKey: pieces are static and have no identity of their own
       <mark key={i} className="rounded-sm bg-signal/10 px-0.5 text-signal dark:bg-signal/20">
         {part.text}
       </mark>
     ) : (
-      // biome-ignore lint/suspicious/noArrayIndexKey: wie oben
+      // biome-ignore lint/suspicious/noArrayIndexKey: as above
       <span key={i}>{part.text}</span>
     ),
   );

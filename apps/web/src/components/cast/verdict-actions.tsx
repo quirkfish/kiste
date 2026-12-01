@@ -20,8 +20,8 @@ import { type HeldAction, heldLabel } from "@/lib/held-actions";
 import { cn } from "@/lib/utils";
 
 /**
- * „Kommentieren“: der Editor der Kommentare für die aktuelle Version in einem Dialog. Nach dem Absenden lädt die Besetzung
- * neu (`refreshAfterComment`): Ein offener Wurzelthread eines Menschen macht die Version zu einer beurteilten (ADR 0025).
+ * "Comment": the comment editor for the current version in a dialog. After submitting, the cast reloads
+ * (`refreshAfterComment`): an open root thread by a human turns the version into a judged one (ADR 0025).
  */
 function CommentDialog({
   entry,
@@ -66,7 +66,7 @@ function CommentDialog({
             create.mutate(
               { body, version },
               {
-                // Die Besetzung lädt danach neu (`refreshAfterComment` in `useCreateComment`).
+                // The cast reloads afterwards (`refreshAfterComment` in `useCreateComment`).
                 onSuccess: () => {
                   change(false);
                   onCommented?.();
@@ -82,12 +82,12 @@ function CommentDialog({
 }
 
 /**
- * Die Tasten der Urteile (ADR 0025, Abschnitt 3; ADR 0029): **Passt** und **Keiner passt …** ab Bearbeiter (`mayWrite`),
- * mit `onComment` dazu **Kommentieren**, in einer Gruppe „Urteil über …“. Wo die Zeile stehen bleibt (aufgeklappt,
- * gemeldete Korrektur), steht davor das wartende Urteil: Ein zweiter Klick ist dann bewusst ein Umentscheiden (es ersetzt
- * das wartende), kein Versehen. Passt zählt nur den ersten Klick: In „Neu“ verschwindet die Zeile sofort, und der zweite
- * Klick eines Doppelklicks träfe die nachrückende. `compact` zeigt „Keiner passt“ nur als Zeichen, am Handy auch „Passt“ (Raster); der Name
- * bleibt. Ohne Tasten nichts.
+ * The verdict buttons (ADR 0025, section 3; ADR 0029): **Fits** and **None fits …** from editor (`mayWrite`), with
+ * `onComment` also **Comment**, in a group "Verdict on …". Where the row stays in place (expanded, reported fix), the
+ * pending verdict is shown first: a second click is then a deliberate change of mind (it replaces the pending one), not
+ * an accident. Fits only counts the first click: in "New" the row disappears at once, and the second click of a
+ * double click would hit the next one. `compact` shows "None fits" only as an icon, on phones also "Fits" (grid); the
+ * name stays. Without buttons nothing.
  */
 export function VerdictKeys({
   entry,
@@ -109,7 +109,7 @@ export function VerdictKeys({
   if (entry.currentVersion === null || (!mayWrite && !onComment)) return null;
   const none = t("cast.verdict.none");
   return (
-    // `relative`: Die Legende ist `sr-only` (absolut) und soll nicht am Rand der Seite landen.
+    // `relative`: the legend is `sr-only` (absolute) and must not end up at the edge of the page.
     <fieldset className="relative flex min-w-0 flex-wrap items-center gap-1.5">
       <legend className="sr-only">{t("cast.verdict.label", { name: entry.name })}</legend>
       {pending && (
@@ -144,12 +144,12 @@ export function VerdictKeys({
 }
 
 /**
- * Die Urteile im aufgeklappten Teil einer Zeile (ADR 0025, Abschnitt 3): **Passt**, **Keiner passt …** (mit Lauf der
- * `NoneDialog`, ohne Lauf Verwerfen der angezeigten Version mit Begründung) ab Bearbeiter (`mayWrite`), **Kommentieren** ab
- * Kommentator (`mayComment`). Was die Urteile schicken, steht in `verdicts.ts`; „Nehmen“ steht an den Kandidaten
- * (`CandidateStrip`). An der Zeile selbst stehen sie in `RowActions` (Kommentieren dort im Menü). `verdicts` und
- * `onCommented` kommen von der Liste (sie hält beim ersten Urteil den Zustand in der Adresse fest); ohne sie urteilt die
- * Zeile mit eigenen.
+ * The verdicts in the expanded part of a row (ADR 0025, section 3): **Fits**, **None fits …** (with a run the
+ * `NoneDialog`, without one rejecting the displayed version with a reason) from editor (`mayWrite`), **Comment** from
+ * commenter (`mayComment`). What the verdicts send is in `verdicts.ts`; "Take" sits on the candidates
+ * (`CandidateStrip`). On the row itself they are in `RowActions` (Comment there in the menu). `verdicts` and
+ * `onCommented` come from the list (it pins the state in the URL on the first verdict); without them the row judges
+ * with its own.
  */
 export function VerdictActions({
   entry,
@@ -160,7 +160,7 @@ export function VerdictActions({
   onCommented,
 }: {
   entry: CastEntry;
-  /** Slug des Projekts (für die @-Vorschläge im Kommentar). */
+  /** Slug of the project (for the @ suggestions in the comment). */
   project: string;
   mayWrite: boolean;
   mayComment: boolean;
@@ -195,9 +195,9 @@ export function VerdictActions({
 }
 
 /**
- * Die Dialoge der Urteile, die nach etwas fragen: **Keiner passt** (mit Lauf der `NoneDialog`, ohne Lauf Verwerfen der
- * angezeigten Version mit Begründung) und **Kommentieren** (nur mit `mayComment`). Die Zeile und der Durchgang öffnen sie
- * (`dialog`); `onJudged` meldet das abgegebene Urteil (die zurückgehaltene Aktion bzw. `comment`).
+ * The verdict dialogs that ask for something: **None fits** (with a run the `NoneDialog`, without one rejecting the
+ * displayed version with a reason) and **Comment** (only with `mayComment`). The row and the pass open them
+ * (`dialog`); `onJudged` reports the submitted verdict (the held-back action or `comment`).
  */
 export function VerdictDialogs({
   entry,
@@ -231,7 +231,7 @@ export function VerdictDialogs({
           pick={run.pick}
           onSubmit={(input) => {
             onDialogChange(undefined);
-            // Erst urteilen, dann melden: `onJudged?.(…)` wertete ohne Empfänger das Argument gar nicht aus.
+            // Judge first, then report: without a receiver `onJudged?.(…)` would not evaluate the argument at all.
             const judged = verdicts.none(entry, input);
             onJudged?.(judged);
           }}

@@ -22,15 +22,15 @@ import {
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
 
-// Ein Set hat Felder, die `Asset` nicht kennt (Zähler, Herkunft); die Tests brauchen nur `kind` und die IDs.
+// A set has fields `Asset` does not know (counters, provenance); the tests only need `kind` and the IDs.
 const SET = {
   ...ASSET,
   id: "s1",
   kind: "candidate_set",
-  ref: "space/lauf-1",
-  slug: "lauf-1",
-  name: "Lauf 1",
-  url: `${SERVER}/p/space/sets/lauf-1`,
+  ref: "space/run-1",
+  slug: "run-1",
+  name: "Run 1",
+  url: `${SERVER}/p/space/sets/run-1`,
   currentVersion: null,
   status: null,
   provenance: {},
@@ -48,37 +48,37 @@ const CANDIDATES = `${API}/candidate-sets/s1/candidates`;
 type Reply = Response | Promise<Response>;
 
 type ServerOptions = {
-  /** Wie viele Kandidaten das Set schon hat (Nummern 1 bis n), für `GET /candidate-sets/s1` und `promote`. */
+  /** How many candidates the set already has (numbers 1 to n), for `GET /candidate-sets/s1` and `promote`. */
   existing?: number;
-  /** Antwortet statt des Servers (n-ter Versuch der Route, auch Wiederholungen); `undefined` lässt die Anfrage durch. */
+  /** Answers instead of the server (n-th attempt at the route, retries included); `undefined` lets the request through. */
   onCreate?: (request: Recorded, attempt: number) => Reply | undefined;
   onCandidates?: (request: Recorded, attempt: number) => Reply | undefined;
   onPromote?: (request: Recorded, attempt: number) => Reply | undefined;
-  /** Der Server verarbeitet die Anfrage, die Antwort geht unterwegs verloren (n-ter Versuch der Route). */
+  /** The server processes the request, the answer gets lost on the way (n-th attempt at the route). */
   loseResponse?: (route: "create" | "candidates" | "promote", attempt: number) => boolean;
-  /** Zusätzliche Routen, etwa die eines tus-Servers. */
+  /** Additional routes, e.g. those of a tus server. */
   routes?: Record<string, (request: Recorded) => Response | Promise<Response>>;
 };
 
 /**
- * Ein Server mit dem Set `space/lauf-1` und dem Asset `space/anker`. Er verhält sich beim Anlegen der Kandidaten und beim
- * Übernehmen wie der echte (ADR 0011): Derselbe `Idempotency-Key` mit derselben Anfrage ergibt die erste Antwort, mit
- * einer anderen 422 (Fehler werden nicht gespeichert); ein schon behaltener Kandidat ergibt 409. So zeigt `candidates`
- * am Ende, ob etwas doppelt entstand.
+ * A server with the set `space/run-1` and the asset `space/anchor`. It behaves like the real one when creating
+ * candidates and keeping (ADR 0011): the same `Idempotency-Key` with the same request yields the first answer, with a
+ * different one 422 (errors are not stored); a candidate already kept yields 409. So `candidates` shows at the end
+ * whether anything was created twice.
  */
 function setServer(options: ServerOptions = {}) {
   const { existing = 0, onCreate, onCandidates, onPromote, loseResponse } = options;
   const sizes = new Map<string, number>();
-  /** Die angelegten Kandidaten nach Nummer: so viele, wie wirklich entstanden sind. */
+  /** The created candidates by number: as many as were really created. */
   const candidates = new Map<number, Record<string, unknown>>();
   for (let n = 1; n <= existing; n++) candidates.set(n, candidate(n, `old-${n}.png`));
   const promoted = new Set<string>();
   const stored = new Map<string, { body: string; response: unknown; status: number }>();
-  /** Die Slugs der angelegten Sets: so viele, wie wirklich entstanden sind. */
+  /** The slugs of the created sets: as many as were really created. */
   const sets: string[] = [];
   const attempts = { create: 0, candidates: 0, promote: 0 };
 
-  /** Wie die Idempotenz-Middleware: gespeicherte Antwort, 422 bei anderem Inhalt, sonst `create`. */
+  /** Like the idempotency middleware: stored answer, 422 for different content, otherwise `create`. */
   function idempotent(request: Recorded, create: () => { status: number; body: unknown }) {
     const id = `${request.path}:${request.headers.get("idempotency-key")}`;
     const body = request.body.toString();
@@ -86,7 +86,7 @@ function setServer(options: ServerOptions = {}) {
     if (earlier) {
       return earlier.body === body
         ? json(earlier.response, earlier.status)
-        : json({ error: { code: "idempotency_key_reused", message: "anderer Inhalt" } }, 422);
+        : json({ error: { code: "idempotency_key_reused", message: "different content" } }, 422);
     }
     const created = create();
     if (created.status < 300)
@@ -94,7 +94,7 @@ function setServer(options: ServerOptions = {}) {
     return json(created.body, created.status);
   }
 
-  /** Antwortet wie `respond`; geht die Antwort verloren, hat der Server trotzdem verarbeitet. */
+  /** Answers like `respond`; if the answer gets lost, the server has processed it anyway. */
   function route(name: keyof typeof attempts, respond: () => Reply) {
     const attempt = ++attempts[name];
     const response = respond();
@@ -107,15 +107,15 @@ function setServer(options: ServerOptions = {}) {
       const ref = r.query.get("ref");
       if (ref === SET.ref) return json(SET);
       if (ref === ASSET.ref) return json(ASSET);
-      if (ref === "other/anker") return json({ ...ASSET, ref, projectId: "p2" });
-      return json({ error: { code: "not_found", message: "Asset nicht gefunden" } }, 404);
+      if (ref === "other/anchor") return json({ ...ASSET, ref, projectId: "p2" });
+      return json({ error: { code: "not_found", message: "Asset not found" } }, 404);
     },
     [`POST ${API}/projects/space/candidate-sets`]: (r) =>
       route("create", () => {
         const early = onCreate?.(r, attempts.create);
         if (early) return early;
         return idempotent(r, () => {
-          sets.push(`lauf-${sets.length + 1}`);
+          sets.push(`run-${sets.length + 1}`);
           return {
             status: 201,
             body: { ...SET, ...jsonBody(r), ref: `space/${sets.at(-1)}` },
@@ -162,14 +162,14 @@ function setServer(options: ServerOptions = {}) {
           if (body.ids.some((id: string) => promoted.has(id))) {
             return {
               status: 409,
-              body: { error: { code: "conflict", message: "Bereits behalten" } },
+              body: { error: { code: "conflict", message: "Already kept" } },
             };
           }
           for (const id of body.ids) promoted.add(id);
           return {
             status: 201,
             body: {
-              asset: { ...ASSET, ref: body.target.kind === "new-asset" ? "space/neu" : ASSET.ref },
+              asset: { ...ASSET, ref: body.target.kind === "new-asset" ? "space/new" : ASSET.ref },
               versions: body.ids.map((_: string, i: number) => ({ ...VERSION, number: i + 1 })),
             },
           };
@@ -180,7 +180,7 @@ function setServer(options: ServerOptions = {}) {
   return { ...server, candidates, promoted, sets };
 }
 
-/** Ein Kandidat, wie der Server ihn liefert (die Felder, die die CLI liest, dazu das Nötigste). */
+/** A candidate as the server returns it (the fields the CLI reads, plus the bare minimum). */
 function candidate(number: number, path: string, size = 1, spec: Record<string, unknown> = {}) {
   return {
     ...VERSION,
@@ -195,7 +195,7 @@ function candidate(number: number, path: string, size = 1, spec: Record<string, 
   };
 }
 
-/** Dateien in einem Temp-Verzeichnis, das nach dem Test verschwindet. */
+/** Files in a temp directory that disappears after the test. */
 function files(contents: Record<string, string | Uint8Array>) {
   const dir = tempDir();
   const paths: Record<string, string> = {};
@@ -207,26 +207,26 @@ function files(contents: Record<string, string | Uint8Array>) {
   return { dir, paths };
 }
 
-/** `n` kleine Dateien mit verschiedenem Inhalt: `img-001.png`, … */
+/** `n` small files with different content: `img-001.png`, … */
 function manyFiles(n: number) {
   const contents: Record<string, string> = {};
-  for (let i = 1; i <= n; i++) contents[`img-${String(i).padStart(3, "0")}.png`] = `bild ${i}`;
+  for (let i = 1; i <= n; i++) contents[`img-${String(i).padStart(3, "0")}.png`] = `file ${i}`;
   const made = files(contents);
   return { ...made, list: Object.values(made.paths) };
 }
 
 describe("set", () => {
-  test("ohne oder mit unbekanntem Unterbefehl, und mit Optionen eines anderen: Aufruffehler (Exit 2), nichts gesendet", async () => {
+  test("without or with an unknown subcommand, and with another one's options: usage error (exit 2), nothing sent", async () => {
     const { fetch, requests } = setServer();
     const none = await kiste(["set"], { env, fetch });
     expect(none.code).toBe(2);
     expect(none.stderr).toContain("set needs a subcommand: create, add, built, favorite, promote.");
-    const unknown = await kiste(["set", "delete", "space/lauf-1"], { env, fetch });
+    const unknown = await kiste(["set", "delete", "space/run-1"], { env, fetch });
     expect(unknown.code).toBe(2);
     expect(unknown.stderr).toContain(
       'set needs a subcommand: create, add, built, favorite, promote, not "delete".',
     );
-    const foreign = await kiste(["set", "add", "space/lauf-1", "a.png", "--new", "x"], {
+    const foreign = await kiste(["set", "add", "space/run-1", "a.png", "--new", "x"], {
       env,
       fetch,
     });
@@ -240,7 +240,7 @@ describe("set", () => {
     expect(requests).toEqual([]);
   });
 
-  test("die Hilfe nennt alle fünf Unterbefehle", async () => {
+  test("the help names all five subcommands", async () => {
     const result = await kiste(["set", "--help"]);
     expect(result.code).toBe(0);
     for (const line of [
@@ -257,36 +257,36 @@ describe("set", () => {
 });
 
 describe("set create", () => {
-  test("legt ein leeres Set an und gibt seine Referenz aus; --provenance gilt für alle Kandidaten", async () => {
+  test("creates an empty set and prints its reference; --provenance applies to all candidates", async () => {
     const { fetch, requests } = setServer();
     const result = await kiste(
-      ["set", "create", "space", "Lauf 1", "--provenance", '{"tool": "comfyui"}'],
+      ["set", "create", "space", "Run 1", "--provenance", '{"tool": "comfyui"}'],
       { env, fetch },
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Created candidate set space/lauf-1\nWeb UI: http://kiste.test:3000/p/space/sets/lauf-1\nAdd candidates with: kiste set add space/lauf-1 <files…>\n",
+      "Created candidate set space/run-1\nWeb UI: http://kiste.test:3000/p/space/sets/run-1\nAdd candidates with: kiste set add space/run-1 <files…>\n",
     );
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `POST ${API}/projects/space/candidate-sets`,
     ]);
-    expect(jsonBody(requests[0])).toEqual({ name: "Lauf 1", provenance: { tool: "comfyui" } });
+    expect(jsonBody(requests[0])).toEqual({ name: "Run 1", provenance: { tool: "comfyui" } });
 
-    const machine = await kiste(["set", "create", "space", "Lauf 1", "--json"], { env, fetch });
-    // Ein zweiter Lauf ohne gleichen Schlüssel ist ein zweites Set (die Attrappe zählt wie der Server).
+    const machine = await kiste(["set", "create", "space", "Run 1", "--json"], { env, fetch });
+    // A second run without the same key is a second set (the fake counts like the server).
     expect(JSON.parse(machine.stdout)).toMatchObject({
-      ref: "space/lauf-2",
+      ref: "space/run-2",
       kind: "candidate_set",
     });
-    expect(jsonBody(requests[1])).toEqual({ name: "Lauf 1" });
+    expect(jsonBody(requests[1])).toEqual({ name: "Run 1" });
     expect(machine.stderr).toBe("");
   });
 
-  test("ein unbekanntes Projekt: Exit 1 mit klarer Meldung; Aufruffehler: Exit 2", async () => {
+  test("an unknown project: exit 1 with a clear message; usage errors: exit 2", async () => {
     const { fetch } = setServer();
-    const missing = await kiste(["set", "create", "gibtsnicht", "Lauf"], { env, fetch });
+    const missing = await kiste(["set", "create", "does-not-exist", "Run"], { env, fetch });
     expect(missing.code).toBe(1);
-    expect(missing.stderr).toContain("Project gibtsnicht not found");
+    expect(missing.stderr).toContain("Project does-not-exist not found");
     for (const argv of [
       ["set", "create"],
       ["set", "create", "space"],
@@ -299,88 +299,85 @@ describe("set create", () => {
     }
   });
 
-  test("das Token steht in keiner Ausgabe, auch wenn der Server es zitiert", async () => {
+  test("the token appears in no output, even if the server quotes it", async () => {
     const { fetch } = setServer({
       routes: {
         [`POST ${API}/projects/space/candidate-sets`]: () =>
-          json({ error: { code: "boom", message: `kaputt: Bearer ${TOKEN}` } }, 500),
+          json({ error: { code: "boom", message: `broken: Bearer ${TOKEN}` } }, 500),
       },
     });
     for (const extra of [[], ["--json"]]) {
-      const result = await kiste(["set", "create", "space", "Lauf", ...extra], { env, fetch });
+      const result = await kiste(["set", "create", "space", "Run", ...extra], { env, fetch });
       expect(result.code).toBe(1);
       expect(result.stdout + result.stderr).toContain("HTTP 500");
       expect(result.stdout + result.stderr).not.toContain(TOKEN);
     }
   });
 
-  test("jeder Aufruf trägt einen Idempotency-Key; --idempotency-key bestimmt ihn, ein ungültiger ist ein Aufruffehler", async () => {
+  test("every call carries an Idempotency-Key; --idempotency-key sets it, an invalid one is a usage error", async () => {
     const server = setServer();
-    await kiste(["set", "create", "space", "Lauf"], { env, fetch: server.fetch });
-    await kiste(["set", "create", "space", "Lauf"], { env, fetch: server.fetch });
-    await kiste(["set", "create", "space", "Lauf", "--idempotency-key", "lauf-0815"], {
+    await kiste(["set", "create", "space", "Run"], { env, fetch: server.fetch });
+    await kiste(["set", "create", "space", "Run"], { env, fetch: server.fetch });
+    await kiste(["set", "create", "space", "Run", "--idempotency-key", "run-0815"], {
       env,
       fetch: server.fetch,
     });
     const keys = server.requests.map((r) => r.headers.get("idempotency-key"));
     expect(keys[0]).toMatch(/^[0-9a-f]{32}$/);
-    // Ohne Angabe ist jeder Lauf ein neuer Vorgang.
+    // Without one, every run is a new operation.
     expect(keys[1]).not.toBe(keys[0]);
-    expect(keys[2]).toBe("lauf-0815");
+    expect(keys[2]).toBe("run-0815");
 
-    const bad = await kiste(
-      ["set", "create", "space", "Lauf", "--idempotency-key", "mit Leerzeichen"],
-      {
-        env,
-        fetch: server.fetch,
-      },
-    );
+    const bad = await kiste(["set", "create", "space", "Run", "--idempotency-key", "with spaces"], {
+      env,
+      fetch: server.fetch,
+    });
     expect(bad.code).toBe(2);
     expect(bad.stderr).toContain("--idempotency-key must be");
     expect(server.requests).toHaveLength(3);
   });
 
-  test("derselbe Befehl mit demselben --idempotency-key in einem neuen Lauf legt kein zweites Set an", async () => {
+  test("the same command with the same --idempotency-key in a new run creates no second set", async () => {
     const server = setServer();
-    const argv = ["set", "create", "space", "Lauf", "--idempotency-key", "lauf-7", "--json"];
+    const argv = ["set", "create", "space", "Run", "--idempotency-key", "run-7", "--json"];
     const first = await kiste(argv, { env, fetch: server.fetch });
     const second = await kiste(argv, { env, fetch: server.fetch });
     expect(first.code).toBe(0);
     expect(second.stdout).toBe(first.stdout);
-    expect(server.sets).toEqual(["lauf-1"]);
-    // Ohne Schlüssel (hier: mit einem neuen) ist es ein zweites Set.
-    await kiste(["set", "create", "space", "Lauf", "--idempotency-key", "lauf-8"], {
+    expect(server.sets).toEqual(["run-1"]);
+    // Without a key (here: with a new one) it is a second set.
+    await kiste(["set", "create", "space", "Run", "--idempotency-key", "run-8"], {
       env,
       fetch: server.fetch,
     });
-    expect(server.sets).toEqual(["lauf-1", "lauf-2"]);
+    expect(server.sets).toEqual(["run-1", "run-2"]);
   });
 
-  test("Antwort geht verloren: derselbe Aufruf mit demselben Schlüssel, es entsteht kein zweites Set", async () => {
-    // Der Server legt an, die Antwort kommt nie an.
+  test("the answer gets lost: the same call with the same key, no second set is created", async () => {
+    // The server creates it, the answer never arrives.
     const server = setServer({
       loseResponse: (route, attempt) => route === "create" && attempt === 1,
     });
     const result = await withFakeTime(() =>
-      kiste(["set", "create", "space", "Lauf"], { env, fetch: server.fetch }),
+      kiste(["set", "create", "space", "Run"], { env, fetch: server.fetch }),
     );
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("Created candidate set space/lauf-1");
+    expect(result.stdout).toContain("Created candidate set space/run-1");
     expect(server.requests).toHaveLength(2);
     expect(server.requests[1]?.headers.get("idempotency-key")).toBe(
       server.requests[0]?.headers.get("idempotency-key"),
     );
-    expect(server.sets).toEqual(["lauf-1"]);
+    expect(server.sets).toEqual(["run-1"]);
   });
 
-  test("der Server ist dauerhaft weg: der Hinweis nennt den Schlüssel; mit eigenem Schlüssel nicht; derselbe Schlüssel gilt für alle Versuche", async () => {
+  test("the server is gone for good: the hint names the key; not with a key of one's own; the same key applies to all attempts", async () => {
     const server = setServer({
       onCreate: () => {
         throw new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
       },
     });
     const result = await withFakeTime(() =>
-      kiste(["set", "create", "space", "Lauf", "--json"], { env, fetch: server.fetch }),
+      kiste(["set", "create", "space", "Run", "--json"], { env, fetch: server.fetch }),
     );
     expect(result.code).toBe(1);
     const keys = new Set(server.requests.map((r) => r.headers.get("idempotency-key")));
@@ -390,7 +387,7 @@ describe("set create", () => {
       `Cannot connect to ${SERVER} (ECONNRESET). Run the same command again with --idempotency-key ${[...keys][0]} to be sure nothing is created twice.`,
     );
     const given = await withFakeTime(() =>
-      kiste(["set", "create", "space", "Lauf", "--idempotency-key", "mein-lauf"], {
+      kiste(["set", "create", "space", "Run", "--idempotency-key", "my-run"], {
         env,
         fetch: server.fetch,
       }),
@@ -398,7 +395,7 @@ describe("set create", () => {
     expect(given.stderr).toBe(`kiste: Cannot connect to ${SERVER} (ECONNRESET)\n`);
   });
 
-  test("nach Strg+C oder einer Zeitüberschreitung steht der Hinweis auch: Die Anfrage kann angekommen sein", async () => {
+  test("after Ctrl+C or a timeout the hint is there too: the request may have arrived", async () => {
     const controller = new AbortController();
     const hanging = setServer({
       onCreate: () => {
@@ -406,7 +403,7 @@ describe("set create", () => {
         return new Promise<Response>(() => {});
       },
     });
-    const cancelled = await kiste(["set", "create", "space", "Lauf"], {
+    const cancelled = await kiste(["set", "create", "space", "Run"], {
       env,
       fetch: hanging.fetch,
       signal: controller.signal,
@@ -416,87 +413,87 @@ describe("set create", () => {
       /^kiste: Cancelled\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure nothing is created twice\.\n$/,
     );
 
-    // Die Frist eines Aufrufs (30 s) lässt sich im Test nicht abwarten; der Fehler, den `fetch` bei ihr wirft, genügt.
+    // A call's deadline (30 s) cannot be waited for in the test; the error `fetch` throws for it is enough.
     const timedOut = setServer({
       onCreate: () => {
         throw new DOMException("The operation timed out", "TimeoutError");
       },
     });
-    const late = await kiste(["set", "create", "space", "Lauf"], { env, fetch: timedOut.fetch });
+    const late = await kiste(["set", "create", "space", "Run"], { env, fetch: timedOut.fetch });
     expect(late.code).toBe(1);
     expect(late.stderr).toMatch(
       /^kiste: .* did not answer in time\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure/,
     );
   });
 
-  test("ein endgültiger Fehler (hier 409, Slug vergeben) bekommt keinen Hinweis auf einen neuen Lauf", async () => {
+  test("a final error (here 409, slug taken) gets no hint about a new run", async () => {
     const { fetch } = setServer({
-      onCreate: () => json({ error: { code: "conflict", message: "Slug vergeben" } }, 409),
+      onCreate: () => json({ error: { code: "conflict", message: "Slug taken" } }, 409),
     });
-    const result = await kiste(["set", "create", "space", "Lauf"], { env, fetch });
+    const result = await kiste(["set", "create", "space", "Run"], { env, fetch });
     expect(result.code).toBe(1);
-    expect(result.stderr).toBe(`kiste: ${SERVER} answered HTTP 409: Slug vergeben\n`);
+    expect(result.stderr).toBe(`kiste: ${SERVER} answered HTTP 409: Slug taken\n`);
   });
 
-  test("Steuerzeichen in der Referenz des Sets erreichen die Ausgabe nicht", async () => {
+  test("control characters in the set's reference do not reach the output", async () => {
     const { fetch } = setServer({
       onCreate: () =>
         json(
           {
             ...SET,
-            ref: "space/ein\u001b[2J\nzwei",
-            url: `${SERVER}/p/space/sets/ein\u001b[2J\nzwei`,
+            ref: "space/one\u001b[2J\ntwo",
+            url: `${SERVER}/p/space/sets/one\u001b[2J\ntwo`,
           },
           201,
         ),
     });
-    const result = await kiste(["set", "create", "space", "Lauf"], { env, fetch });
+    const result = await kiste(["set", "create", "space", "Run"], { env, fetch });
     expect(result.code).toBe(0);
     expect(result.stdout).not.toContain("\u001b");
     expect(result.stdout.split("\n")).toEqual([
-      "Created candidate set space/ein [2J zwei",
-      "Web UI: http://kiste.test:3000/p/space/sets/ein [2J zwei",
-      "Add candidates with: kiste set add space/ein [2J zwei <files…>",
+      "Created candidate set space/one [2J two",
+      "Web UI: http://kiste.test:3000/p/space/sets/one [2J two",
+      "Add candidates with: kiste set add space/one [2J two <files…>",
       "",
     ]);
   });
 });
 
 describe("set add", () => {
-  test("lädt die Dateien hoch und legt je eine als Kandidat an: Herkunft nur für Dateien mit Zeile, Schlüssel je Stapel", async () => {
+  test("uploads the files and creates one candidate each: provenance only for files with a line, one key per batch", async () => {
     const { dir, paths } = files({
-      "a.png": "bild a",
-      "b.png": "bild b",
-      "c.png": "bild c",
-      // BOM, CRLF, eine leere Zeile; die Pfade dürfen anders geschrieben sein als auf der Kommandozeile.
+      "a.png": "file a",
+      "b.png": "file b",
+      "c.png": "file c",
+      // BOM, CRLF, an empty line; the paths may be written differently than on the command line.
       "prov.jsonl": "",
     });
     writeFileSync(
       join(dir, "prov.jsonl"),
-      `\uFEFF${JSON.stringify({ file: join(dir, ".", "a.png"), seed: 7, prompt: "ein Anker" })}\r\n\r\n${JSON.stringify({ file: join(dir, "x", "..", "c.png"), seed: "123456789012345678901", extra: { a: [1] } })}\r\n`,
+      `\uFEFF${JSON.stringify({ file: join(dir, ".", "a.png"), seed: 7, prompt: "an anchor" })}\r\n\r\n${JSON.stringify({ file: join(dir, "x", "..", "c.png"), seed: "123456789012345678901", extra: { a: [1] } })}\r\n`,
     );
     const { fetch, requests } = setServer();
     const result = await kiste(
       [
         "set",
         "add",
-        "space/lauf-1",
+        "space/run-1",
         paths["a.png"] ?? "",
         paths["b.png"] ?? "",
         paths["c.png"] ?? "",
         "--provenance-from",
         join(dir, "prov.jsonl"),
         "--idempotency-key",
-        "lauf-7",
+        "run-7",
       ],
       { env, fetch },
     );
     expect(result.code).toBe(0);
-    expect(result.stderr).toBe("Adding 3 files to space/lauf-1…\n");
+    expect(result.stderr).toBe("Adding 3 files to space/run-1…\n");
     expect(result.stdout).toBe(
       [
-        "Added 3 candidates to space/lauf-1.",
-        "Web UI: http://kiste.test:3000/p/space/sets/lauf-1",
+        "Added 3 candidates to space/run-1.",
+        "Web UI: http://kiste.test:3000/p/space/sets/run-1",
         "CANDIDATE  FILE   SIZE",
         "#1         a.png  6 B",
         "#2         b.png  6 B",
@@ -505,7 +502,7 @@ describe("set add", () => {
       ].join("\n"),
     );
 
-    // Das Set über die Referenz, drei Blobs (MIME-Typ aus der Endung), dann ein Aufruf mit allen drei Kandidaten.
+    // The set via the reference, three blobs (MIME type from the extension), then one call with all three candidates.
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `GET ${API}/assets/by-ref`,
       `PUT ${API}/blobs`,
@@ -513,38 +510,38 @@ describe("set add", () => {
       `PUT ${API}/blobs`,
       `POST ${CANDIDATES}`,
     ]);
-    expect(requests[0]?.query.get("ref")).toBe("space/lauf-1");
+    expect(requests[0]?.query.get("ref")).toBe("space/run-1");
     expect(requests[1]?.headers.get("content-type")).toBe("image/png");
     const post = requests.at(-1);
-    expect(post?.headers.get("idempotency-key")).toBe("lauf-7-1");
-    // Die Herkunft nur dort, wo eine Zeile ist; die Datei ohne Zeile hat keinen Schlüssel `provenance`.
+    expect(post?.headers.get("idempotency-key")).toBe("run-7-1");
+    // Provenance only where there is a line; the file without a line has no `provenance` key.
     expect(jsonBody(post)).toEqual({
       candidates: [
         {
-          files: [{ path: "a.png", sha256: sha256Of("bild a"), role: "main" }],
-          provenance: { seed: 7, prompt: "ein Anker" },
+          files: [{ path: "a.png", sha256: sha256Of("file a"), role: "main" }],
+          provenance: { seed: 7, prompt: "an anchor" },
         },
-        { files: [{ path: "b.png", sha256: sha256Of("bild b"), role: "main" }] },
+        { files: [{ path: "b.png", sha256: sha256Of("file b"), role: "main" }] },
         {
-          files: [{ path: "c.png", sha256: sha256Of("bild c"), role: "main" }],
+          files: [{ path: "c.png", sha256: sha256Of("file c"), role: "main" }],
           provenance: { seed: "123456789012345678901", extra: { a: [1] } },
         },
       ],
     });
   });
 
-  test("--json: {items, url}, die Kandidaten wie die API sie liefert, in der Reihenfolge der Dateien; stderr bleibt leer", async () => {
+  test("--json: {items, url}, the candidates as the API returns them, in the order of the files; stderr stays empty", async () => {
     const { paths } = files({ "a.png": "a", "b.png": "bb" });
     const { fetch } = setServer({ existing: 4 });
     const result = await kiste(
-      ["set", "add", "space/lauf-1", paths["b.png"] ?? "", paths["a.png"] ?? "", "--json"],
+      ["set", "add", "space/run-1", paths["b.png"] ?? "", paths["a.png"] ?? "", "--json"],
       { env, fetch },
     );
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
     const parsed = JSON.parse(result.stdout);
     expect(Object.keys(parsed)).toEqual(["items", "url"]);
-    expect(parsed.url).toBe("http://kiste.test:3000/p/space/sets/lauf-1");
+    expect(parsed.url).toBe("http://kiste.test:3000/p/space/sets/run-1");
     expect(
       parsed.items.map((c: { number: number; files: { path: string }[] }) => [
         c.number,
@@ -554,21 +551,21 @@ describe("set add", () => {
       [5, "b.png"],
       [6, "a.png"],
     ]);
-    const quiet = await kiste(["set", "add", "space/lauf-1", paths["a.png"] ?? "", "--quiet"], {
+    const quiet = await kiste(["set", "add", "space/run-1", paths["a.png"] ?? "", "--quiet"], {
       env,
       fetch,
     });
     expect(quiet).toMatchObject({ code: 0, stdout: "", stderr: "" });
   });
 
-  // 250 Dateien und mehrere Läufe durch die Attrappe; 30 s statt der 5 s von Vitest, weil der CI-Runner (NAS) langsam ist.
-  test("Stapel zu je 100: 250 Dateien sind drei Aufrufe mit eigenen Schlüsseln, aus dem des Laufs abgeleitet", {
+  // 250 files and several runs through the fake; 30 s instead of Vitest's 5 s, because the CI runner is slow.
+  test("batches of 100: 250 files are three calls with keys of their own, derived from the run's key", {
     timeout: 30_000,
   }, async () => {
     const { list } = manyFiles(250);
     const server = setServer();
     const result = await kiste(
-      ["set", "add", "space/lauf-1", ...list, "--idempotency-key", "lauf-9", "--json"],
+      ["set", "add", "space/run-1", ...list, "--idempotency-key", "run-9", "--json"],
       {
         env,
         fetch: server.fetch,
@@ -578,11 +575,11 @@ describe("set add", () => {
     const posts = only(server.requests, "POST", CANDIDATES);
     expect(posts.map((p) => jsonBody(p).candidates.length)).toEqual([100, 100, 50]);
     expect(posts.map((p) => p.headers.get("idempotency-key"))).toEqual([
-      "lauf-9-1",
-      "lauf-9-2",
-      "lauf-9-3",
+      "run-9-1",
+      "run-9-2",
+      "run-9-3",
     ]);
-    // Jeder Stapel erst nach den Uploads seiner Dateien, in der Reihenfolge der Kommandozeile.
+    // Each batch only after the uploads of its files, in the order of the command line.
     const names = posts.flatMap((p) =>
       jsonBody(p).candidates.map((c: { files: { path: string }[] }) => c.files[0]?.path),
     );
@@ -594,13 +591,13 @@ describe("set add", () => {
     expect(server.candidates.size).toBe(250);
     expect(result.stderr).toBe("");
 
-    // Ohne eigenen Schlüssel: ein Schlüssel je Lauf, davon je Stapel einer.
-    const human = await kiste(["set", "add", "space/lauf-1", ...list.slice(0, 101)], {
+    // Without a key of one's own: one key per run, and one per batch derived from it.
+    const human = await kiste(["set", "add", "space/run-1", ...list.slice(0, 101)], {
       env,
       fetch: server.fetch,
     });
     expect(human.stderr).toBe(
-      "Adding batch 1 of 2 (100 files) to space/lauf-1…\nAdding batch 2 of 2 (1 file) to space/lauf-1…\n",
+      "Adding batch 1 of 2 (100 files) to space/run-1…\nAdding batch 2 of 2 (1 file) to space/run-1…\n",
     );
     const keys = only(server.requests, "POST", CANDIDATES)
       .slice(3)
@@ -609,14 +606,14 @@ describe("set add", () => {
     expect(keys[1]).toBe(`${keys[0]?.slice(0, 32)}-2`);
   });
 
-  test("Antwort auf einen Stapel geht verloren: derselbe Aufruf mit demselben Schlüssel, die Dateien nur einmal hoch, nichts doppelt", async () => {
+  test("the answer to a batch gets lost: the same call with the same key, the files uploaded only once, nothing twice", async () => {
     const { list } = manyFiles(3);
-    // Der Server legt die Kandidaten an, die Antwort kommt nie an.
+    // The server creates the candidates, the answer never arrives.
     const server = setServer({
       loseResponse: (route, attempt) => route === "candidates" && attempt === 1,
     });
     const result = await withFakeTime(() =>
-      kiste(["set", "add", "space/lauf-1", ...list], { env, fetch: server.fetch }),
+      kiste(["set", "add", "space/run-1", ...list], { env, fetch: server.fetch }),
     );
     expect(result.code).toBe(0);
     const posts = only(server.requests, "POST", CANDIDATES);
@@ -624,23 +621,23 @@ describe("set add", () => {
     expect(posts[1]?.headers.get("idempotency-key")).toBe(posts[0]?.headers.get("idempotency-key"));
     expect(posts[1]?.body.equals(posts[0]?.body ?? Buffer.alloc(0))).toBe(true);
     expect(only(server.requests, "PUT", `${API}/blobs`)).toHaveLength(3);
-    // Die zweite Anfrage bekam die gespeicherte Antwort: drei Kandidaten, nicht sechs.
+    // The second request got the stored answer: three candidates, not six.
     expect(server.candidates.size).toBe(3);
-    expect(result.stdout).toContain("Added 3 candidates to space/lauf-1.");
+    expect(result.stdout).toContain("Added 3 candidates to space/run-1.");
   });
 
-  // 250 Dateien und mehrere Läufe durch die Attrappe; 30 s statt der 5 s von Vitest, weil der CI-Runner (NAS) langsam ist.
-  test("scheitert der zweite Stapel: die Meldung nennt, was schon angelegt ist, und den Schlüssel; derselbe Befehl legt es nicht doppelt an", {
+  // 250 files and several runs through the fake; 30 s instead of Vitest's 5 s, because the CI runner is slow.
+  test("if the second batch fails: the message names what is already created and the key; the same command does not create it twice", {
     timeout: 30_000,
   }, async () => {
     const { list } = manyFiles(250);
     const server = setServer({
       onCandidates: (_, attempt) =>
         attempt === 2
-          ? json({ error: { code: "invalid", message: "Unbekannte Blobs" } }, 422)
+          ? json({ error: { code: "invalid", message: "Unknown blobs" } }, 422)
           : undefined,
     });
-    const first = await kiste(["set", "add", "space/lauf-1", ...list, "--json"], {
+    const first = await kiste(["set", "add", "space/run-1", ...list, "--json"], {
       env,
       fetch: server.fetch,
     });
@@ -649,13 +646,13 @@ describe("set add", () => {
     const key = /--idempotency-key ([0-9a-f]{32})/.exec(error.message)?.[1];
     expect(key).toBeDefined();
     expect(error.message).toBe(
-      `${SERVER} answered HTTP 422: Unbekannte Blobs. 100 of 250 files were already added to space/lauf-1. Run the same command again with --idempotency-key ${key}: the files already added are not added twice.`,
+      `${SERVER} answered HTTP 422: Unknown blobs. 100 of 250 files were already added to space/run-1. Run the same command again with --idempotency-key ${key}: the files already added are not added twice.`,
     );
     expect(server.candidates.size).toBe(100);
 
-    // Derselbe Befehl mit dem Schlüssel: Stapel 1 kommt als gespeicherte Antwort, die Stapel 2 und 3 entstehen jetzt.
+    // The same command with the key: batch 1 comes as the stored answer, batches 2 and 3 are created now.
     const second = await kiste(
-      ["set", "add", "space/lauf-1", ...list, "--idempotency-key", key ?? "", "--json"],
+      ["set", "add", "space/run-1", ...list, "--idempotency-key", key ?? "", "--json"],
       {
         env,
         fetch: server.fetch,
@@ -671,8 +668,8 @@ describe("set add", () => {
       `${key}-2`,
       `${key}-3`,
     ]);
-    // Der Befehl ohne Schlüssel hätte jeden Stapel noch einmal angelegt: 100 + 250.
-    const without = await kiste(["set", "add", "space/lauf-1", ...list.slice(0, 100)], {
+    // The command without a key would have created every batch again: 100 + 250.
+    const without = await kiste(["set", "add", "space/run-1", ...list.slice(0, 100)], {
       env,
       fetch: server.fetch,
     });
@@ -680,14 +677,14 @@ describe("set add", () => {
     expect(server.candidates.size).toBe(350);
   });
 
-  test("mit eigenem Schlüssel steht er nicht noch einmal in der Meldung; ein Fehler vor dem ersten Stapel bekommt keinen Hinweis", async () => {
+  test("with a key of one's own it is not repeated in the message; an error before the first batch gets no hint", async () => {
     const { list } = manyFiles(150);
     const failing = setServer({
       onCandidates: (_, attempt) =>
-        attempt === 2 ? json({ error: { code: "invalid", message: "Nein" } }, 422) : undefined,
+        attempt === 2 ? json({ error: { code: "invalid", message: "No" } }, 422) : undefined,
     });
     const given = await kiste(
-      ["set", "add", "space/lauf-1", ...list, "--idempotency-key", "mein-lauf"],
+      ["set", "add", "space/run-1", ...list, "--idempotency-key", "my-run"],
       {
         env,
         fetch: failing.fetch,
@@ -695,22 +692,22 @@ describe("set add", () => {
     );
     expect(given.code).toBe(1);
     expect(given.stderr).toContain(
-      `kiste: ${SERVER} answered HTTP 422: Nein. 100 of 150 files were already added to space/lauf-1. Run the same command again: the files already added are not added twice.\n`,
+      `kiste: ${SERVER} answered HTTP 422: No. 100 of 150 files were already added to space/run-1. Run the same command again: the files already added are not added twice.\n`,
     );
 
     const refusing = setServer({
-      onCandidates: () => json({ error: { code: "invalid", message: "Nein" } }, 422),
+      onCandidates: () => json({ error: { code: "invalid", message: "No" } }, 422),
     });
-    const first = await kiste(["set", "add", "space/lauf-1", ...list.slice(0, 2)], {
+    const first = await kiste(["set", "add", "space/run-1", ...list.slice(0, 2)], {
       env,
       fetch: refusing.fetch,
     });
     expect(first.code).toBe(1);
-    expect(first.stderr).toContain(`kiste: ${SERVER} answered HTTP 422: Nein\n`);
+    expect(first.stderr).toContain(`kiste: ${SERVER} answered HTTP 422: No\n`);
     expect(first.stderr).not.toContain("--idempotency-key");
   });
 
-  test("der Server ist dauerhaft weg: nach dem Budget Exit 1, der Hinweis nennt den Schlüssel; Strg+C ebenso", async () => {
+  test("the server is gone for good: after the budget exit 1, the hint names the key; Ctrl+C likewise", async () => {
     const { paths } = files({ "a.png": "a" });
     const gone = setServer({
       onCandidates: () => {
@@ -718,7 +715,7 @@ describe("set add", () => {
       },
     });
     const result = await withFakeTime(() =>
-      kiste(["set", "add", "space/lauf-1", paths["a.png"] ?? "", "--json"], {
+      kiste(["set", "add", "space/run-1", paths["a.png"] ?? "", "--json"], {
         env,
         fetch: gone.fetch,
       }),
@@ -732,7 +729,7 @@ describe("set add", () => {
       message: `Cannot connect to ${SERVER} (ECONNRESET). Run the same command again with --idempotency-key ${key} to be sure nothing is added twice.`,
     });
 
-    // Strg+C beim Hochladen: Ob ein Stapel schon angelegt wird, wenn das Signal kommt, weiß niemand.
+    // Ctrl+C while uploading: nobody knows whether a batch is already being created when the signal comes.
     const controller = new AbortController();
     const hanging = setServer({
       routes: {
@@ -742,7 +739,7 @@ describe("set add", () => {
         },
       },
     });
-    const cancelled = await kiste(["set", "add", "space/lauf-1", paths["a.png"] ?? ""], {
+    const cancelled = await kiste(["set", "add", "space/run-1", paths["a.png"] ?? ""], {
       env,
       fetch: hanging.fetch,
       signal: controller.signal,
@@ -755,7 +752,7 @@ describe("set add", () => {
   });
 
   describe("--provenance-from", () => {
-    /** Ein Aufruf mit einer JSONL-Datei; zurück kommt das Ergebnis und alles, was der Server sah. */
+    /** A call with a JSONL file; returns the result and everything the server saw. */
     async function withProvenance(lines: string, extraArgs: string[] = []) {
       const { dir, paths } = files({ "a.png": "a", "b.png": "b", "prov.jsonl": lines });
       const server = setServer();
@@ -763,7 +760,7 @@ describe("set add", () => {
         [
           "set",
           "add",
-          "space/lauf-1",
+          "space/run-1",
           paths["a.png"] ?? "",
           paths["b.png"] ?? "",
           "--provenance-from",
@@ -775,7 +772,7 @@ describe("set add", () => {
       return { ...result, dir, paths, requests: server.requests };
     }
 
-    test("eine Datei, die nicht auf der Kommandozeile steht, ist ein Aufruffehler (Exit 2) vor jedem Request", async () => {
+    test("a file that is not on the command line is a usage error (exit 2) before any request", async () => {
       const { dir } = files({});
       const unknown = join(dir, "fremd.png");
       const result = await withProvenance(`{"file": "${unknown}", "seed": 1}\n`);
@@ -783,28 +780,28 @@ describe("set add", () => {
       expect(result.stderr).toBe(
         `kiste: --provenance-from: "${unknown}" (line 1) is not one of the files given on the command line. Nothing was uploaded.\n`,
       );
-      // Nicht einmal das Set wurde nachgeschlagen.
+      // Not even the set was looked up.
       expect(result.requests).toEqual([]);
     });
 
     test.each([
-      ["kein JSON", '{"file": "a.png", "seed": \n', "line 1 is not valid JSON"],
-      ["kein Objekt", '["a.png"]\n', "line 1 must be a JSON object"],
-      ["Zahl", "7\n", "line 1 must be a JSON object"],
-      ["ohne file", '{"seed": 1}\n', 'line 1 has no "file"'],
-      ["file ist keine Zeichenkette", '{"file": 3}\n', 'line 1 has no "file"'],
-      ["file ist leer", '{"file": ""}\n', 'line 1 has no "file"'],
-      ["Fehler in Zeile 3", '{"file": "x"}\n\n{kaputt\n', "line 3 is not valid JSON"],
+      ["not JSON", '{"file": "a.png", "seed": \n', "line 1 is not valid JSON"],
+      ["not an object", '["a.png"]\n', "line 1 must be a JSON object"],
+      ["number", "7\n", "line 1 must be a JSON object"],
+      ["without file", '{"seed": 1}\n', 'line 1 has no "file"'],
+      ["file is not a string", '{"file": 3}\n', 'line 1 has no "file"'],
+      ["file is empty", '{"file": ""}\n', 'line 1 has no "file"'],
+      ["error in line 3", '{"file": "x"}\n\n{broken\n', "line 3 is not valid JSON"],
     ])("%s", async (_, lines, message) => {
       const result = await withProvenance(lines);
       expect(result.code).toBe(2);
       expect(result.stderr).toContain(message);
       expect(result.requests).toEqual([]);
-      // Die Meldung von JSON.parse zitiert die Eingabe und steht nie in der Ausgabe.
-      expect(result.stderr).not.toMatch(/Unexpected|position|kaputt/);
+      // The message of JSON.parse quotes the input and never appears in the output.
+      expect(result.stderr).not.toMatch(/Unexpected|position|broken/);
     });
 
-    test("dieselbe Datei in zwei Zeilen (auch anders geschrieben) und eine unlesbare Datei: Aufruffehler vor jedem Request", async () => {
+    test("the same file in two lines (also written differently) and an unreadable file: usage error before any request", async () => {
       const { dir, paths } = files({ "a.png": "a" });
       const a = paths["a.png"] ?? "";
       const lines = [
@@ -812,10 +809,10 @@ describe("set add", () => {
         "",
         JSON.stringify({ file: join(dir, ".", "a.png"), seed: 2 }),
       ];
-      writeFileSync(join(dir, "doppelt.jsonl"), lines.join("\n"));
+      writeFileSync(join(dir, "twice.jsonl"), lines.join("\n"));
       const server = setServer();
       const repeated = await kiste(
-        ["set", "add", "space/lauf-1", a, "--provenance-from", join(dir, "doppelt.jsonl")],
+        ["set", "add", "space/run-1", a, "--provenance-from", join(dir, "twice.jsonl")],
         { env, fetch: server.fetch },
       );
       expect(repeated.code).toBe(2);
@@ -823,7 +820,7 @@ describe("set add", () => {
         `line 3 repeats the file "${join(dir, ".", "a.png")}" of line 1`,
       );
       const missing = await kiste(
-        ["set", "add", "space/lauf-1", a, "--provenance-from", join(dir, "gibtsnicht.jsonl")],
+        ["set", "add", "space/run-1", a, "--provenance-from", join(dir, "does-not-exist.jsonl")],
         { env, fetch: server.fetch },
       );
       expect(missing.code).toBe(2);
@@ -832,7 +829,7 @@ describe("set add", () => {
       expect(server.requests).toEqual([]);
     });
 
-    test("eine ganze Zahl über 2^53 (ein Seed) ist ein Aufruffehler mit Zeilennummer vor jedem Request; als Zeichenkette geht sie durch", async () => {
+    test("an integer above 2^53 (a seed) is a usage error with the line number before any request; as a string it goes through", async () => {
       const { dir, paths } = files({ "a.png": "a", "b.png": "b", "prov.jsonl": "" });
       const a = paths["a.png"] ?? "";
       const b = paths["b.png"] ?? "";
@@ -842,7 +839,7 @@ describe("set add", () => {
       );
       const server = setServer();
       const refused = await kiste(
-        ["set", "add", "space/lauf-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
+        ["set", "add", "space/run-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
         { env, fetch: server.fetch },
       );
       expect(refused.code).toBe(2);
@@ -856,7 +853,7 @@ describe("set add", () => {
         `${JSON.stringify({ file: a, seed: 7 })}\n${JSON.stringify({ file: b, seed: "18446744073709551615" })}\n`,
       );
       const ok = await kiste(
-        ["set", "add", "space/lauf-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
+        ["set", "add", "space/run-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
         { env, fetch: server.fetch },
       );
       expect(ok.code).toBe(0);
@@ -867,17 +864,17 @@ describe("set add", () => {
       ).toEqual([7, "18446744073709551615"]);
     });
 
-    test("eine Zeile nur mit `file` und eine leere Datei: keine Herkunft, es wird trotzdem hochgeladen", async () => {
+    test("a line with only `file` and an empty file: no provenance, it is uploaded anyway", async () => {
       const { dir, paths } = files({ "a.png": "a", "b.png": "b" });
       writeFileSync(join(dir, "prov.jsonl"), `{"file": "${paths["a.png"]}"}\n`);
-      writeFileSync(join(dir, "leer.jsonl"), "\n\n");
-      for (const jsonl of ["prov.jsonl", "leer.jsonl"]) {
+      writeFileSync(join(dir, "empty.jsonl"), "\n\n");
+      for (const jsonl of ["prov.jsonl", "empty.jsonl"]) {
         const server = setServer();
         const result = await kiste(
           [
             "set",
             "add",
-            "space/lauf-1",
+            "space/run-1",
             paths["a.png"] ?? "",
             paths["b.png"] ?? "",
             "--provenance-from",
@@ -891,7 +888,7 @@ describe("set add", () => {
       }
     });
 
-    test("`metadata` einer Zeile sind die Metadaten des Kandidaten (z. B. ein Sprite-Sheet), nicht seine Herkunft", async () => {
+    test("a line's `metadata` is the candidate's metadata (e.g. a sprite sheet), not its provenance", async () => {
       const { dir, paths } = files({ "a.png": "a", "b.png": "b" });
       const a = paths["a.png"] ?? "";
       const b = paths["b.png"] ?? "";
@@ -902,7 +899,7 @@ describe("set add", () => {
       );
       const server = setServer();
       const ok = await kiste(
-        ["set", "add", "space/lauf-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
+        ["set", "add", "space/run-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
         { env, fetch: server.fetch },
       );
       expect(ok.code).toBe(0);
@@ -912,11 +909,11 @@ describe("set add", () => {
       expect(second).toMatchObject({ provenance: { seed: 8 } });
       expect(second).not.toHaveProperty("metadata");
 
-      // Kein Objekt: Fehler vor dem ersten Upload.
-      writeFileSync(join(dir, "kaputt.jsonl"), `${JSON.stringify({ file: a, metadata: [1] })}\n`);
+      // Not an object: error before the first upload.
+      writeFileSync(join(dir, "broken.jsonl"), `${JSON.stringify({ file: a, metadata: [1] })}\n`);
       const bad = setServer();
       const refused = await kiste(
-        ["set", "add", "space/lauf-1", a, "--provenance-from", join(dir, "kaputt.jsonl")],
+        ["set", "add", "space/run-1", a, "--provenance-from", join(dir, "broken.jsonl")],
         { env, fetch: bad.fetch },
       );
       expect(refused.code).toBe(2);
@@ -927,16 +924,16 @@ describe("set add", () => {
     });
   });
 
-  describe("Renditions über --provenance-from", () => {
-    /** Eine JSONL-Datei aus Objekten; Pfade gehen als JSON-Zeichenketten hinein (Backslashes unter Windows). */
+  describe("renditions via --provenance-from", () => {
+    /** A JSONL file from objects; paths go in as JSON strings (backslashes on Windows). */
     const jsonl = (...lines: object[]) => `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`;
 
-    test("lädt die Rendition vor dem Anlegen als Blob hoch; dieselbe Datei für zwei Kandidaten nur einmal; nicht in der Herkunft", async () => {
+    test("uploads the rendition as a blob before creating; the same file for two candidates only once; not in the provenance", async () => {
       const { dir, paths } = files({
         "a.blend": "blend a",
         "b.blend": "blend b",
-        "c.png": "bild c",
-        "vorschau.glb": "glb geteilt",
+        "c.png": "file c",
+        "preview.glb": "glb shared",
       });
       const a = paths["a.blend"] ?? "";
       const b = paths["b.blend"] ?? "";
@@ -944,14 +941,14 @@ describe("set add", () => {
       writeFileSync(
         join(dir, "prov.jsonl"),
         jsonl(
-          { file: a, seed: 1, renditions: { "preview-glb": paths["vorschau.glb"] } },
-          // Derselbe Pfad, anders geschrieben, und ein leeres Objekt: keine Rendition.
-          { file: b, renditions: { "preview-glb": join(dir, "x", "..", "vorschau.glb") } },
+          { file: a, seed: 1, renditions: { "preview-glb": paths["preview.glb"] } },
+          // The same path, written differently, and an empty object: no rendition.
+          { file: b, renditions: { "preview-glb": join(dir, "x", "..", "preview.glb") } },
           { file: c, renditions: {} },
         ),
       );
-      // Der Hash kommt aus der Antwort des Blob-Uploads, nicht aus der Datei.
-      const answered = (body: Buffer) => sha256Of(`antwort ${body.toString()}`);
+      // The hash comes from the answer of the blob upload, not from the file.
+      const answered = (body: Buffer) => sha256Of(`answer ${body.toString()}`);
       const server = setServer({
         routes: {
           [`PUT ${API}/blobs`]: (r) =>
@@ -959,14 +956,14 @@ describe("set add", () => {
         },
       });
       const result = await kiste(
-        ["set", "add", "space/lauf-1", a, b, c, "--provenance-from", join(dir, "prov.jsonl")],
+        ["set", "add", "space/run-1", a, b, c, "--provenance-from", join(dir, "prov.jsonl")],
         { env, fetch: server.fetch },
       );
       expect(result.code).toBe(0);
-      // Kleine Dateien bekommen keine Zeile, auch Renditions nicht.
-      expect(result.stderr).toBe("Adding 3 files to space/lauf-1…\n");
+      // Small files get no line, renditions neither.
+      expect(result.stderr).toBe("Adding 3 files to space/run-1…\n");
 
-      // Erst die Rendition (einmal), dann die drei Dateien und das Anlegen.
+      // First the rendition (once), then the three files and the creation.
       expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
         `GET ${API}/assets/by-ref`,
         `PUT ${API}/blobs`,
@@ -975,9 +972,9 @@ describe("set add", () => {
         `PUT ${API}/blobs`,
         `POST ${CANDIDATES}`,
       ]);
-      expect(server.requests[1]?.body.toString()).toBe("glb geteilt");
+      expect(server.requests[1]?.body.toString()).toBe("glb shared");
       expect(server.requests[1]?.headers.get("content-type")).toBe("model/gltf-binary");
-      const glb = answered(Buffer.from("glb geteilt"));
+      const glb = answered(Buffer.from("glb shared"));
       expect(jsonBody(server.requests.at(-1))).toEqual({
         candidates: [
           {
@@ -989,14 +986,14 @@ describe("set add", () => {
             files: [{ path: "b.blend", sha256: answered(Buffer.from("blend b")), role: "main" }],
             renditions: [{ kind: "preview-glb", sha256: glb }],
           },
-          { files: [{ path: "c.png", sha256: answered(Buffer.from("bild c")), role: "main" }] },
+          { files: [{ path: "c.png", sha256: answered(Buffer.from("file c")), role: "main" }] },
         ],
       });
     });
 
-    test("in Stapeln: eine Rendition, die Kandidaten in zwei Stapeln nennen, geht nur im ersten hoch", async () => {
+    test("in batches: a rendition named by candidates in two batches is uploaded only in the first", async () => {
       const made = manyFiles(101);
-      const glb = join(made.dir, "vorschau.glb");
+      const glb = join(made.dir, "preview.glb");
       writeFileSync(glb, "glb");
       const first = made.list[0] ?? "";
       const last = made.list[100] ?? "";
@@ -1012,7 +1009,7 @@ describe("set add", () => {
         [
           "set",
           "add",
-          "space/lauf-1",
+          "space/run-1",
           ...made.list,
           "--provenance-from",
           join(made.dir, "prov.jsonl"),
@@ -1033,48 +1030,48 @@ describe("set add", () => {
     });
 
     test.each([
-      ["kein Objekt (Zeichenkette)", (glb: string) => glb, '"renditions" must be a JSON object'],
-      ["kein Objekt (Liste)", (glb: string) => [glb], '"renditions" must be a JSON object'],
-      ["kein Objekt (null)", () => null, '"renditions" must be a JSON object'],
+      ["not an object (string)", (glb: string) => glb, '"renditions" must be a JSON object'],
+      ["not an object (list)", (glb: string) => [glb], '"renditions" must be a JSON object'],
+      ["not an object (null)", () => null, '"renditions" must be a JSON object'],
       [
-        "ungültige Art",
+        "invalid kind",
         (glb: string) => ({ Preview_GLB: glb }),
         '"Preview_GLB" is not a valid rendition kind (lowercase letters and digits, separated by single hyphens, e.g. preview-glb)',
       ],
       [
-        "leerer Pfad",
+        "empty path",
         () => ({ "preview-glb": "" }),
         'the rendition "preview-glb" needs the path of its file',
       ],
       [
-        "fehlender Pfad",
+        "missing path",
         () => ({ "preview-glb": null }),
         'the rendition "preview-glb" needs the path of its file',
       ],
       [
-        "fehlende Datei",
-        (glb: string) => ({ "preview-glb": `${glb}.weg` }),
+        "missing file",
+        (glb: string) => ({ "preview-glb": `${glb}.gone` }),
         "rendition preview-glb: ",
       ],
       [
-        "leere Datei",
+        "empty file",
         (_: string, empty: string) => ({ "preview-glb": empty }),
         "is empty; Kiste does not store empty files",
       ],
     ])(
-      "%s: Aufruffehler (Exit 2) mit Zeilennummer vor jedem Request",
+      "%s: usage error (exit 2) with the line number before any request",
       async (_, renditions, message) => {
         const { dir, paths } = files({
           "a.blend": "a",
           "b.blend": "b",
           "a.glb": "glb",
-          "leer.glb": "",
+          "empty.glb": "",
         });
         const glb = paths["a.glb"] ?? "";
         writeFileSync(
           join(dir, "prov.jsonl"),
           `${JSON.stringify({ file: paths["a.blend"], renditions: { "preview-glb": glb } })}\n\n${JSON.stringify(
-            { file: paths["b.blend"], renditions: renditions(glb, paths["leer.glb"] ?? "") },
+            { file: paths["b.blend"], renditions: renditions(glb, paths["empty.glb"] ?? "") },
           )}\n`,
         );
         const server = setServer();
@@ -1082,7 +1079,7 @@ describe("set add", () => {
           [
             "set",
             "add",
-            "space/lauf-1",
+            "space/run-1",
             paths["a.blend"] ?? "",
             paths["b.blend"] ?? "",
             "--provenance-from",
@@ -1099,8 +1096,8 @@ describe("set add", () => {
       },
     );
 
-    describe("große Renditions", { timeout: 60_000 }, () => {
-      /** Eine Sparse-Datei knapp über 50 MB: Das Anlegen kostet nichts, gelesen werden Nullen. */
+    describe("large renditions", { timeout: 60_000 }, () => {
+      /** A sparse file just over 50 MB: creating it costs nothing, reading it yields zeros. */
       function bigFile(dir: string, name: string) {
         const path = join(dir, name);
         writeFileSync(path, "");
@@ -1108,11 +1105,11 @@ describe("set add", () => {
         return path;
       }
 
-      test("eine Rendition über 50 MB geht fortsetzbar hoch (tus); nach Strg+C setzt derselbe Befehl fort", async () => {
+      test("a rendition over 50 MB is uploaded resumably (tus); after Ctrl+C the same command resumes", async () => {
         const dir = tempDir();
-        const blend = join(dir, "schiff.blend");
+        const blend = join(dir, "ship.blend");
         writeFileSync(blend, "blend");
-        const glb = bigFile(dir, "gross.glb");
+        const glb = bigFile(dir, "large.glb");
         writeFileSync(
           join(dir, "prov.jsonl"),
           jsonl({ file: blend, renditions: { "preview-glb": glb } }),
@@ -1126,12 +1123,12 @@ describe("set add", () => {
         const argv = [
           "set",
           "add",
-          "space/lauf-1",
+          "space/run-1",
           blend,
           "--provenance-from",
           join(dir, "prov.jsonl"),
           "--idempotency-key",
-          "lauf-9",
+          "run-9",
         ];
         const first = await kiste(argv, {
           dir,
@@ -1140,7 +1137,7 @@ describe("set add", () => {
           signal: controller.signal,
         });
         expect(first.code).toBe(1);
-        expect(first.stderr).toContain("Uploading preview-glb rendition gross.glb (50 MB)…");
+        expect(first.stderr).toContain("Uploading preview-glb rendition large.glb (50 MB)…");
         expect(first.stderr).toContain("kiste: Cancelled");
         expect(only(server.requests, "POST", CANDIDATES)).toHaveLength(0);
 
@@ -1149,12 +1146,12 @@ describe("set add", () => {
         const second = await kiste(argv, { dir, env, fetch: server.fetch });
         expect(second.code).toBe(0);
         expect(second.stderr).toBe(
-          "Adding 1 file to space/lauf-1…\nUploading preview-glb rendition gross.glb (50 MB)…\nResuming the earlier upload of gross.glb…\n",
+          "Adding 1 file to space/run-1…\nUploading preview-glb rendition large.glb (50 MB)…\nResuming the earlier upload of large.glb…\n",
         );
         const uploads = server.requests
           .slice(from)
           .filter((r) => r.path.startsWith(`${API}/uploads`));
-        // Kein neuer Upload, und es geht bei 16 MiB weiter (zwei Abschnitte zu 8 MiB hat der Server).
+        // No new upload, and it continues at 16 MiB (the server has two chunks of 8 MiB).
         expect(uploads.map((r) => r.method)).not.toContain("POST");
         expect(uploads[0]?.method).toBe("HEAD");
         expect(uploads.filter((r) => r.method === "PATCH")[0]?.headers.get("upload-offset")).toBe(
@@ -1168,14 +1165,14 @@ describe("set add", () => {
         expect(server.candidates.size).toBe(1);
       });
 
-      test("Zeilen nur für große Renditions, beim Beginn ihrer Übertragung", async () => {
+      test("lines only for large renditions, when their transfer begins", async () => {
         const dir = tempDir();
         const a = join(dir, "a.blend");
         const b = join(dir, "b.blend");
         writeFileSync(a, "blend a");
         writeFileSync(b, "blend b");
-        const small = join(dir, "klein.glb");
-        writeFileSync(small, "klein");
+        const small = join(dir, "small.glb");
+        writeFileSync(small, "small");
         const r1 = bigFile(dir, "r1.glb");
         const r2 = bigFile(dir, "r2.mp4");
         writeFileSync(
@@ -1188,26 +1185,26 @@ describe("set add", () => {
         const tus = tusRoutes();
         const server = setServer({ routes: tus.routes });
         const result = await kiste(
-          ["set", "add", "space/lauf-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
+          ["set", "add", "space/run-1", a, b, "--provenance-from", join(dir, "prov.jsonl")],
           { dir, env, fetch: server.fetch },
         );
         expect(result.code).toBe(0);
         expect(result.stderr).toBe(
-          "Adding 2 files to space/lauf-1…\nUploading preview-glb rendition r1.glb (50 MB)…\nUploading turntable-mp4 rendition r2.mp4 (50 MB)…\n",
+          "Adding 2 files to space/run-1…\nUploading preview-glb rendition r1.glb (50 MB)…\nUploading turntable-mp4 rendition r2.mp4 (50 MB)…\n",
         );
         const { timeline } = result;
         const at = (entry: string) => timeline.indexOf(entry);
         const lastOf = (entry: string) => timeline.lastIndexOf(entry);
         const line1 = at("stderr: Uploading preview-glb rendition r1.glb (50 MB)…");
         const line2 = at("stderr: Uploading turntable-mp4 rendition r2.mp4 (50 MB)…");
-        // r1.glb ist der Upload u1, r2.mp4 der Upload u2; klein.glb geht dazwischen in einem PUT.
-        expect(at("stderr: Adding 2 files to space/lauf-1…")).toBeLessThan(line1);
+        // r1.glb is upload u1, r2.mp4 upload u2; small.glb goes in between in a PUT.
+        expect(at("stderr: Adding 2 files to space/run-1…")).toBeLessThan(line1);
         expect(line1).toBeLessThan(at(`POST ${API}/uploads`));
         expect(line2).toBeGreaterThan(lastOf(`PATCH ${API}/uploads/u1`));
         expect(line2).toBeGreaterThan(at(`PUT ${API}/blobs`));
         expect(line2).toBeLessThan(lastOf(`POST ${API}/uploads`));
         expect(line2).toBeLessThan(at(`PATCH ${API}/uploads/u2`));
-        // Alle Renditions vor dem Anlegen.
+        // All renditions before the creation.
         expect(lastOf(`PATCH ${API}/uploads/u2`)).toBeLessThan(at(`POST ${CANDIDATES}`));
         const body = jsonBody(only(server.requests, "POST", CANDIDATES)[0]);
         expect(body.candidates.map((c: { renditions: unknown }) => c.renditions)).toEqual([
@@ -1221,22 +1218,22 @@ describe("set add", () => {
     });
   });
 
-  test("ein normales Asset statt eines Sets: Exit 1 mit Hinweis auf `kiste push`, nichts hochgeladen", async () => {
+  test("a normal asset instead of a set: exit 1 with a hint to `kiste push`, nothing uploaded", async () => {
     const { paths } = files({ "a.png": "a" });
     const server = setServer();
-    const result = await kiste(["set", "add", "space/anker", paths["a.png"] ?? ""], {
+    const result = await kiste(["set", "add", "space/anchor", paths["a.png"] ?? ""], {
       env,
       fetch: server.fetch,
     });
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe(
-      'kiste: space/anker is an asset, not a candidate set. "kiste set" works on candidate sets only; add a version to an asset with "kiste push".\n',
+      'kiste: space/anchor is an asset, not a candidate set. "kiste set" works on candidate sets only; add a version to an asset with "kiste push".\n',
     );
     expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `GET ${API}/assets/by-ref`,
     ]);
-    const machine = await kiste(["set", "add", "space/anker", paths["a.png"] ?? "", "--json"], {
+    const machine = await kiste(["set", "add", "space/anchor", paths["a.png"] ?? "", "--json"], {
       env,
       fetch: server.fetch,
     });
@@ -1244,37 +1241,37 @@ describe("set add", () => {
     expect(machine.stderr).toBe("");
   });
 
-  test("ein unbekanntes Set: Exit 1 mit klarer Meldung, nichts hochgeladen", async () => {
+  test("an unknown set: exit 1 with a clear message, nothing uploaded", async () => {
     const { paths } = files({ "a.png": "a" });
     const server = setServer();
-    const result = await kiste(["set", "add", "space/gibtsnicht", paths["a.png"] ?? ""], {
+    const result = await kiste(["set", "add", "space/does-not-exist", paths["a.png"] ?? ""], {
       env,
       fetch: server.fetch,
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("Asset space/gibtsnicht not found");
+    expect(result.stderr).toContain("Asset space/does-not-exist not found");
     expect(server.requests).toHaveLength(1);
   });
 
-  test("Aufruffehler (Exit 2) vor jedem Request: Referenz, keine Datei, fehlende, leere und doppelte Dateien, Schlüssel", async () => {
-    const { dir, paths } = files({ "a.png": "a", "leer.png": "" });
-    mkdirSync(join(dir, "ordner"));
+  test("usage errors (exit 2) before any request: reference, no file, missing, empty and duplicate files, key", async () => {
+    const { dir, paths } = files({ "a.png": "a", "empty.png": "" });
+    mkdirSync(join(dir, "folder"));
     const a = paths["a.png"] ?? "";
     const server = setServer();
     for (const [argv, message] of [
       [["set", "add"], "set add takes the candidate set"],
-      [["set", "add", "space/lauf-1"], "at least one file"],
-      [["set", "add", "lauf-1", a], 'Expected an asset reference like "project/asset"'],
-      [["set", "add", "space/lauf-1", join(dir, "fehlt.png")], "is not a file"],
-      [["set", "add", "space/lauf-1", join(dir, "ordner")], "is not a file"],
-      [["set", "add", "space/lauf-1", paths["leer.png"] ?? ""], "is empty"],
-      [["set", "add", "space/lauf-1", a, join(dir, ".", "a.png")], "is given twice"],
+      [["set", "add", "space/run-1"], "at least one file"],
+      [["set", "add", "run-1", a], 'Expected an asset reference like "project/asset"'],
+      [["set", "add", "space/run-1", join(dir, "missing.png")], "is not a file"],
+      [["set", "add", "space/run-1", join(dir, "folder")], "is not a file"],
+      [["set", "add", "space/run-1", paths["empty.png"] ?? ""], "is empty"],
+      [["set", "add", "space/run-1", a, join(dir, ".", "a.png")], "is given twice"],
       [
-        ["set", "add", "space/lauf-1", a, "--idempotency-key", "mit Leerzeichen"],
+        ["set", "add", "space/run-1", a, "--idempotency-key", "with spaces"],
         "--idempotency-key must be",
       ],
       [
-        ["set", "add", "space/lauf-1", a, "--idempotency-key", "x".repeat(250)],
+        ["set", "add", "space/run-1", a, "--idempotency-key", "x".repeat(250)],
         "--idempotency-key must be 1 to 249",
       ],
     ] as const) {
@@ -1285,14 +1282,14 @@ describe("set add", () => {
     expect(server.requests).toEqual([]);
   });
 
-  test("das Token steht in keiner Ausgabe, auch wenn der Server es zitiert", async () => {
+  test("the token appears in no output, even if the server quotes it", async () => {
     const { paths } = files({ "a.png": "a" });
     const server = setServer({
       onCandidates: () =>
-        json({ error: { code: "boom", message: `kaputt: Bearer ${TOKEN}` } }, 500),
+        json({ error: { code: "boom", message: `broken: Bearer ${TOKEN}` } }, 500),
     });
     for (const extra of [[], ["--json"]]) {
-      const result = await kiste(["set", "add", "space/lauf-1", paths["a.png"] ?? "", ...extra], {
+      const result = await kiste(["set", "add", "space/run-1", paths["a.png"] ?? "", ...extra], {
         env,
         fetch: server.fetch,
       });
@@ -1302,32 +1299,32 @@ describe("set add", () => {
     }
   });
 
-  // Windows lässt keine Steuerzeichen in Dateinamen zu.
+  // Windows does not allow control characters in file names.
   test.skipIf(process.platform === "win32")(
-    "Dateinamen mit Steuerzeichen erreichen die Ausgabe nur maskiert",
+    "file names with control characters reach the output only escaped",
     async () => {
       const esc = "\u001b";
       const { dir } = files({});
-      const name = `bild${esc}[2J.png`;
+      const name = `image${esc}[2J.png`;
       writeFileSync(join(dir, name), "x");
       const server = setServer();
-      const result = await kiste(["set", "add", "space/lauf-1", join(dir, name)], {
+      const result = await kiste(["set", "add", "space/run-1", join(dir, name)], {
         env,
         fetch: server.fetch,
       });
       expect(result.code).toBe(0);
       expect(result.stdout + result.stderr).not.toContain(esc);
-      expect(result.stdout).toContain("bild [2J.png");
+      expect(result.stdout).toContain("image [2J.png");
     },
   );
 
-  // Jeder Lauf schiebt rund 50 MB durch die Attrappe; 60 s statt der 5 s von Vitest, weil der CI-Runner (NAS) langsam ist.
-  test("eine Datei über 50 MB geht fortsetzbar hoch (tus); nach Strg+C setzt derselbe Befehl beim Stand des Servers fort", {
+  // Every run pushes about 50 MB through the fake; 60 s instead of Vitest's 5 s, because the CI runner is slow.
+  test("a file over 50 MB is uploaded resumably (tus); after Ctrl+C the same command continues at the server's offset", {
     timeout: 60_000,
   }, async () => {
     const dir = tempDir();
-    const big = join(dir, "gross.png");
-    // Eine Sparse-Datei knapp über der Grenze: Das Anlegen kostet nichts, gelesen werden Nullen.
+    const big = join(dir, "large.png");
+    // A sparse file just over the limit: creating it costs nothing, reading it yields zeros.
     writeFileSync(big, "");
     truncateSync(big, DIRECT_UPLOAD_LIMIT + 1);
     const tus = tusRoutes();
@@ -1336,7 +1333,7 @@ describe("set add", () => {
     tus.hooks.onPatch = (n) => {
       if (n === 2) controller.abort();
     };
-    const argv = ["set", "add", "space/lauf-1", big, "--idempotency-key", "lauf-3"];
+    const argv = ["set", "add", "space/run-1", big, "--idempotency-key", "run-3"];
     const first = await kiste(argv, { dir, env, fetch: server.fetch, signal: controller.signal });
     expect(first.code).toBe(1);
     expect(first.stderr).toContain("kiste: Cancelled");
@@ -1347,10 +1344,10 @@ describe("set add", () => {
     const second = await kiste(argv, { dir, env, fetch: server.fetch });
     expect(second.code).toBe(0);
     expect(second.stderr).toBe(
-      "Adding 1 file to space/lauf-1…\nUploading gross.png (50 MB)…\nResuming the earlier upload of gross.png…\n",
+      "Adding 1 file to space/run-1…\nUploading large.png (50 MB)…\nResuming the earlier upload of large.png…\n",
     );
     const uploads = server.requests.slice(from).filter((r) => r.path.startsWith(`${API}/uploads`));
-    // Kein neuer Upload, und es geht bei 16 MiB weiter (zwei Abschnitte zu 8 MiB hat der Server).
+    // No new upload, and it continues at 16 MiB (the server has two chunks of 8 MiB).
     expect(uploads.map((r) => r.method)).not.toContain("POST");
     expect(uploads[0]?.method).toBe("HEAD");
     expect(uploads.filter((r) => r.method === "PATCH")[0]?.headers.get("upload-offset")).toBe(
@@ -1360,10 +1357,10 @@ describe("set add", () => {
     expect(server.candidates.size).toBe(1);
   });
 
-  describe("große Dateien: Zeilen beim Beginn der Übertragung, Hinweis bei abgelehntem Stand", {
+  describe("large files: lines when the transfer begins, a hint for a rejected state", {
     timeout: 60_000,
   }, () => {
-    /** Eine Sparse-Datei knapp über 50 MB in `dir`. */
+    /** A sparse file just over 50 MB in `dir`. */
     function bigFile(dir: string, name: string) {
       const path = join(dir, name);
       writeFileSync(path, "");
@@ -1371,7 +1368,7 @@ describe("set add", () => {
       return path;
     }
 
-    /** Ein erster Lauf, der nach dem zweiten Abschnitt mit Strg+C endet (der Server hat dann 16 MiB). */
+    /** A first run that ends with Ctrl+C after the second chunk (the server then has 16 MiB). */
     async function interrupted(
       server: ReturnType<typeof setServer>,
       tus: ReturnType<typeof tusRoutes>,
@@ -1397,30 +1394,30 @@ describe("set add", () => {
 
     const HINT = "could not be continued; the next run starts it from the beginning";
 
-    test("zwei große Dateien: die Zeile der zweiten erst nach der letzten Anfrage der ersten; kleine Dateien ohne Zeile", async () => {
+    test("two large files: the second one's line only after the first one's last request; small files without a line", async () => {
       const dir = tempDir();
       const a = bigFile(dir, "a.bin");
       const b = bigFile(dir, "b.bin");
-      const small = join(dir, "klein.png");
-      writeFileSync(small, "klein");
+      const small = join(dir, "small.png");
+      writeFileSync(small, "small");
       const tus = tusRoutes();
       const server = setServer({ routes: tus.routes });
-      const result = await kiste(["set", "add", "space/lauf-1", a, small, b], {
+      const result = await kiste(["set", "add", "space/run-1", a, small, b], {
         dir,
         env,
         fetch: server.fetch,
       });
       expect(result.code).toBe(0);
       expect(result.stderr).toBe(
-        "Adding 3 files to space/lauf-1…\nUploading a.bin (50 MB)…\nUploading b.bin (50 MB)…\n",
+        "Adding 3 files to space/run-1…\nUploading a.bin (50 MB)…\nUploading b.bin (50 MB)…\n",
       );
       const { timeline } = result;
       const at = (entry: string) => timeline.indexOf(entry);
       const lastOf = (entry: string) => timeline.lastIndexOf(entry);
       const lineA = at("stderr: Uploading a.bin (50 MB)…");
       const lineB = at("stderr: Uploading b.bin (50 MB)…");
-      // a.bin ist der Upload u1, b.bin der Upload u2; die kleine Datei geht dazwischen in einem PUT.
-      expect(at("stderr: Adding 3 files to space/lauf-1…")).toBeLessThan(lineA);
+      // a.bin is upload u1, b.bin upload u2; the small file goes in between in a PUT.
+      expect(at("stderr: Adding 3 files to space/run-1…")).toBeLessThan(lineA);
       expect(lineA).toBeLessThan(at(`POST ${API}/uploads`));
       expect(lineB).toBeGreaterThan(lastOf(`PATCH ${API}/uploads/u1`));
       expect(lineB).toBeGreaterThan(at(`PUT ${API}/blobs`));
@@ -1429,12 +1426,12 @@ describe("set add", () => {
       expect(server.candidates.size).toBe(3);
     });
 
-    test("hat der Server den Upload vergessen (404 auf den HEAD), beginnt er neu; je Datei trotzdem genau eine Zeile", async () => {
+    test("if the server forgot the upload (404 on the HEAD), it starts anew; still exactly one line per file", async () => {
       const dir = tempDir();
-      const big = bigFile(dir, "gross.png");
+      const big = bigFile(dir, "large.png");
       const tus = tusRoutes();
       const server = setServer({ routes: tus.routes });
-      const argv = ["set", "add", "space/lauf-1", big];
+      const argv = ["set", "add", "space/run-1", big];
       await interrupted(server, tus, dir, argv);
       tus.uploads.clear();
       const from = server.requests.length;
@@ -1442,7 +1439,7 @@ describe("set add", () => {
       const result = await kiste(argv, { dir, env, fetch: server.fetch });
       expect(result.code).toBe(0);
       expect(result.stderr).toBe(
-        "Adding 1 file to space/lauf-1…\nUploading gross.png (50 MB)…\nResuming the earlier upload of gross.png…\n",
+        "Adding 1 file to space/run-1…\nUploading large.png (50 MB)…\nResuming the earlier upload of large.png…\n",
       );
       const uploads = server.requests
         .slice(from)
@@ -1451,23 +1448,23 @@ describe("set add", () => {
       expect(server.candidates.size).toBe(1);
     });
 
-    test("lehnt der Server die gespeicherte Adresse ab (403): Hinweis, Stand vergessen, der nächste Lauf beginnt von vorn", async () => {
+    test("if the server rejects the saved URL (403): hint, state forgotten, the next run starts from the beginning", async () => {
       const dir = tempDir();
-      const big = bigFile(dir, "gross.png");
+      const big = bigFile(dir, "large.png");
       const tus = tusRoutes();
       const server = setServer({ routes: tus.routes });
-      const argv = ["set", "add", "space/lauf-1", big, "--idempotency-key", "lauf-5"];
+      const argv = ["set", "add", "space/run-1", big, "--idempotency-key", "run-5"];
       await interrupted(server, tus, dir, argv);
       tus.hooks.headStatus = 403;
 
       const rejected = await kiste(argv, { dir, env, fetch: server.fetch });
       expect(rejected.code).toBe(1);
       expect(rejected.stderr).toContain(
-        "Not allowed (HTTP 403): Nein. The earlier upload of gross.png could not be continued; the next run starts it from the beginning.",
+        "Not allowed (HTTP 403): No. The earlier upload of large.png could not be continued; the next run starts it from the beginning.",
       );
       expect(existsSync(rejected.stateFile ?? "")).toBe(false);
 
-      // Mit --json steht der Satz in error.message; der Stand ist vergessen, also erst ein neuer abgebrochener Lauf.
+      // With --json the sentence is in error.message; the state is forgotten, so first a new cancelled run.
       tus.hooks.headStatus = undefined;
       await interrupted(server, tus, dir, argv);
       tus.hooks.headStatus = 403;
@@ -1487,18 +1484,17 @@ describe("set add", () => {
       expect(uploads.find((r) => r.method === "PATCH")?.headers.get("upload-offset")).toBe("0");
     });
 
-    test("kein Hinweis ohne gespeicherten Stand (403 auf POST /uploads)", async () => {
+    test("no hint without a saved state (403 on POST /uploads)", async () => {
       const dir = tempDir();
-      const big = bigFile(dir, "gross.png");
+      const big = bigFile(dir, "large.png");
       const tus = tusRoutes();
       const server = setServer({
         routes: {
           ...tus.routes,
-          [`POST ${API}/uploads`]: () =>
-            json({ error: { code: "forbidden", message: "Nein" } }, 403),
+          [`POST ${API}/uploads`]: () => json({ error: { code: "forbidden", message: "No" } }, 403),
         },
       });
-      const result = await kiste(["set", "add", "space/lauf-1", big], {
+      const result = await kiste(["set", "add", "space/run-1", big], {
         dir,
         env,
         fetch: server.fetch,
@@ -1508,22 +1504,21 @@ describe("set add", () => {
       expect(result.stderr).not.toContain(HINT);
     });
 
-    test("kein Hinweis, wenn der Fehler erst nach dem fortgesetzten, vollständigen Upload kommt (422 beim Anlegen)", async () => {
+    test("no hint if the error only comes after the resumed, complete upload (422 on creation)", async () => {
       const dir = tempDir();
-      const big = bigFile(dir, "gross.png");
+      const big = bigFile(dir, "large.png");
       const tus = tusRoutes();
       const server = setServer({
         routes: tus.routes,
-        onCandidates: () =>
-          json({ error: { code: "validation_failed", message: "Ungültig" } }, 422),
+        onCandidates: () => json({ error: { code: "validation_failed", message: "Invalid" } }, 422),
       });
-      const argv = ["set", "add", "space/lauf-1", big];
+      const argv = ["set", "add", "space/run-1", big];
       await interrupted(server, tus, dir, argv);
 
       const result = await kiste(argv, { dir, env, fetch: server.fetch });
       expect(result.code).toBe(1);
-      expect(result.stderr).toContain("Resuming the earlier upload of gross.png…");
-      expect(result.stderr).toContain("Ungültig");
+      expect(result.stderr).toContain("Resuming the earlier upload of large.png…");
+      expect(result.stderr).toContain("Invalid");
       expect(result.stderr).not.toContain(HINT);
       expect(tus.uploads.get("u1")?.offset).toBe(DIRECT_UPLOAD_LIMIT + 1);
       expect(existsSync(result.stateFile ?? "")).toBe(false);
@@ -1532,18 +1527,18 @@ describe("set add", () => {
 });
 
 describe("set promote", () => {
-  test("bildet Kandidatennummern über die Seiten des Sets auf IDs ab, in der Reihenfolge der Kommandozeile", async () => {
+  test("maps candidate numbers to IDs across the set's pages, in the order of the command line", async () => {
     const server = setServer({ existing: 450 });
     const result = await kiste(
       [
         "set",
         "promote",
-        "space/lauf-1",
+        "space/run-1",
         "450",
         "3",
         "250",
         "--new",
-        "Anker",
+        "Anchor",
         "--idempotency-key",
         "k-1",
       ],
@@ -1551,9 +1546,9 @@ describe("set promote", () => {
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(
-      "Kept candidates 450, 3, 250 of space/lauf-1 as space/neu, versions 1, 2, 3.\n",
+      "Kept candidates 450, 3, 250 of space/run-1 as space/new, versions 1, 2, 3.\n",
     );
-    // Drei Seiten zu 200, der Cursor ist die Nummer des letzten Kandidaten der Seite davor.
+    // Three pages of 200, the cursor is the number of the last candidate of the page before.
     const pages = only(server.requests, "GET", `${API}/candidate-sets/s1`).map((r) =>
       Object.fromEntries(r.query),
     );
@@ -1566,25 +1561,25 @@ describe("set promote", () => {
     expect(post?.headers.get("idempotency-key")).toBe("k-1");
     expect(jsonBody(post)).toEqual({
       ids: ["k450", "k3", "k250"],
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
   });
 
-  test("blättert nur so weit, wie es nötig ist", async () => {
+  test("pages only as far as necessary", async () => {
     const server = setServer({ existing: 450 });
-    const result = await kiste(["set", "promote", "space/lauf-1", "7", "--new", "Anker"], {
+    const result = await kiste(["set", "promote", "space/run-1", "7", "--new", "Anchor"], {
       env,
       fetch: server.fetch,
     });
     expect(result.code).toBe(0);
     expect(only(server.requests, "GET", `${API}/candidate-sets/s1`)).toHaveLength(1);
-    expect(result.stdout).toBe("Kept candidate 7 of space/lauf-1 as space/neu, version 1.\n");
+    expect(result.stdout).toBe("Kept candidate 7 of space/run-1 as space/new, version 1.\n");
   });
 
-  test("eine unbekannte Nummer: Exit 2, nichts behalten, alle bekannten und unbekannten Nummern geprüft", async () => {
+  test("an unknown number: exit 2, nothing kept, all known and unknown numbers checked", async () => {
     const server = setServer({ existing: 450 });
     const result = await kiste(
-      ["set", "promote", "space/lauf-1", "3", "451", "999", "--new", "Anker"],
+      ["set", "promote", "space/run-1", "3", "451", "999", "--new", "Anchor"],
       {
         env,
         fetch: server.fetch,
@@ -1592,10 +1587,10 @@ describe("set promote", () => {
     );
     expect(result.code).toBe(2);
     expect(result.stderr).toBe(
-      'kiste: space/lauf-1 has no candidate 451, 999. Nothing was kept. The numbers are in the output of "kiste show space/lauf-1".\n',
+      'kiste: space/run-1 has no candidate 451, 999. Nothing was kept. The numbers are in the output of "kiste show space/run-1".\n',
     );
     expect(only(server.requests, "POST", `${API}/candidate-sets/s1/promote`)).toHaveLength(0);
-    const machine = await kiste(["set", "promote", "space/lauf-1", "451", "--new", "x", "--json"], {
+    const machine = await kiste(["set", "promote", "space/run-1", "451", "--new", "x", "--json"], {
       env,
       fetch: server.fetch,
     });
@@ -1603,10 +1598,10 @@ describe("set promote", () => {
     expect(machine.stderr).toBe("");
   });
 
-  test("--json gibt {asset, versions} aus; das Ziel ist immer ein neues Asset", async () => {
+  test("--json prints {asset, versions}; the target is always a new asset", async () => {
     const server = setServer({ existing: 5 });
     const result = await kiste(
-      ["set", "promote", "space/lauf-1", "2", "4", "--new", "Anker", "--json"],
+      ["set", "promote", "space/run-1", "2", "4", "--new", "Anchor", "--json"],
       { env, fetch: server.fetch },
     );
     expect(result.code).toBe(0);
@@ -1614,17 +1609,17 @@ describe("set promote", () => {
     const parsed = JSON.parse(result.stdout);
     expect(Object.keys(parsed)).toEqual(["asset", "versions"]);
     const post = only(server.requests, "POST", `${API}/candidate-sets/s1/promote`)[0];
-    expect(jsonBody(post).target).toEqual({ kind: "new-asset", name: "Anker" });
+    expect(jsonBody(post).target).toEqual({ kind: "new-asset", name: "Anchor" });
     expect(post?.headers.get("idempotency-key")).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  test("--asset gibt es nicht mehr (ADR 0020): Exit 2 mit einer Meldung, was stattdessen gilt, vor jedem Request", async () => {
+  test("--asset no longer exists (ADR 0020): exit 2 with a message on what applies instead, before any request", async () => {
     const server = setServer({ existing: 5 });
     for (const argv of [
-      ["set", "promote", "space/lauf-1", "2", "--asset", "space/anker"],
-      // Auch zusammen mit --new und ohne Nummern: zuerst die Meldung zu --asset.
-      ["set", "promote", "space/lauf-1", "2", "--new", "x", "--asset", "space/anker"],
-      ["set", "promote", "--asset", "space/anker"],
+      ["set", "promote", "space/run-1", "2", "--asset", "space/anchor"],
+      // Also together with --new and without numbers: the message about --asset first.
+      ["set", "promote", "space/run-1", "2", "--new", "x", "--asset", "space/anchor"],
+      ["set", "promote", "--asset", "space/anchor"],
     ]) {
       const result = await kiste(argv, { env, fetch: server.fetch });
       expect(result.code, argv.join(" ")).toBe(2);
@@ -1634,21 +1629,21 @@ describe("set promote", () => {
       );
     }
     const machine = await kiste(
-      ["set", "promote", "space/lauf-1", "2", "--asset", "space/anker", "--json"],
+      ["set", "promote", "space/run-1", "2", "--asset", "space/anchor", "--json"],
       { env, fetch: server.fetch },
     );
     expect(JSON.parse(machine.stdout).error.code).toBe("usage");
     expect(server.requests).toEqual([]);
-    // Die Hilfe von set promote nennt es nicht mehr (set built hat ein eigenes --asset, ADR 0021).
+    // The help of set promote no longer names it (set built has its own --asset, ADR 0021).
     const help = await kiste(["set", "--help"]);
     const promoteHelp = help.stdout.slice(help.stdout.indexOf("\nset promote "));
     expect(promoteHelp).toContain("set promote <project/set> <number…> --new <name>");
     expect(promoteHelp).not.toContain("--asset");
   });
 
-  test("ein normales Asset statt eines Sets: Exit 1 mit Hinweis auf `kiste push`", async () => {
+  test("a normal asset instead of a set: exit 1 with a hint to `kiste push`", async () => {
     const server = setServer({ existing: 5 });
-    const result = await kiste(["set", "promote", "space/anker", "1", "--new", "x"], {
+    const result = await kiste(["set", "promote", "space/anchor", "1", "--new", "x"], {
       env,
       fetch: server.fetch,
     });
@@ -1660,26 +1655,23 @@ describe("set promote", () => {
     ]);
   });
 
-  test("Aufruffehler (Exit 2) vor jedem Request", async () => {
+  test("usage errors (exit 2) before any request", async () => {
     const server = setServer({ existing: 5 });
     const many = Array.from({ length: 101 }, (_, i) => String(i + 1));
     for (const [argv, message] of [
       [["set", "promote"], "takes the candidate set"],
-      [["set", "promote", "space/lauf-1", "--new", "x"], "at least one candidate number"],
-      [["set", "promote", "space/lauf-1", "1"], "Say how to name the new asset: --new <name>."],
+      [["set", "promote", "space/run-1", "--new", "x"], "at least one candidate number"],
+      [["set", "promote", "space/run-1", "1"], "Say how to name the new asset: --new <name>."],
+      [["set", "promote", "space/run-1", "one", "--new", "x"], 'whole numbers from 1, not "one"'],
+      [["set", "promote", "space/run-1", "0", "--new", "x"], 'not "0"'],
+      [["set", "promote", "space/run-1", "-1", "--new", "x"], "Unknown option"],
+      [["set", "promote", "space/run-1", "1.5", "--new", "x"], 'not "1.5"'],
+      [["set", "promote", "space/run-1", "2", "2", "--new", "x"], "Candidate 2 is given twice"],
+      [["set", "promote", "space/run-1", ...many, "--new", "x"], "At most 100 candidates"],
+      [["set", "promote", "space/run-1", "1", "--new", " "], "--new needs a name"],
+      [["set", "promote", "space/run-1", "1", "--asset", "anchor"], "has no --asset any more"],
       [
-        ["set", "promote", "space/lauf-1", "eins", "--new", "x"],
-        'whole numbers from 1, not "eins"',
-      ],
-      [["set", "promote", "space/lauf-1", "0", "--new", "x"], 'not "0"'],
-      [["set", "promote", "space/lauf-1", "-1", "--new", "x"], "Unknown option"],
-      [["set", "promote", "space/lauf-1", "1.5", "--new", "x"], 'not "1.5"'],
-      [["set", "promote", "space/lauf-1", "2", "2", "--new", "x"], "Candidate 2 is given twice"],
-      [["set", "promote", "space/lauf-1", ...many, "--new", "x"], "At most 100 candidates"],
-      [["set", "promote", "space/lauf-1", "1", "--new", " "], "--new needs a name"],
-      [["set", "promote", "space/lauf-1", "1", "--asset", "anker"], "has no --asset any more"],
-      [
-        ["set", "promote", "space/lauf-1", "1", "--new", "x", "--idempotency-key", "a b"],
+        ["set", "promote", "space/run-1", "1", "--new", "x", "--idempotency-key", "a b"],
         "--idempotency-key must be",
       ],
     ] as const) {
@@ -1690,18 +1682,18 @@ describe("set promote", () => {
     expect(server.requests).toEqual([]);
   });
 
-  test("Antwort geht verloren: derselbe Aufruf mit demselben Schlüssel, es entsteht nichts doppelt", async () => {
+  test("the answer gets lost: the same call with the same key, nothing is created twice", async () => {
     let promotes = 0;
     const server = setServer({
       existing: 3,
       onPromote: () => {
-        // Der Server hat übernommen, die Antwort kommt nie an: erster Versuch.
+        // The server has kept them, the answer never arrives: first attempt.
         if (++promotes === 1) throw new TypeError("fetch failed");
         return undefined;
       },
     });
     const result = await withFakeTime(() =>
-      kiste(["set", "promote", "space/lauf-1", "1", "--new", "Anker"], {
+      kiste(["set", "promote", "space/run-1", "1", "--new", "Anchor"], {
         env,
         fetch: server.fetch,
       }),
@@ -1713,7 +1705,7 @@ describe("set promote", () => {
     expect(posts[1]?.body.equals(posts[0]?.body ?? Buffer.alloc(0))).toBe(true);
   });
 
-  test("der Server ist dauerhaft weg: der Hinweis nennt den Schlüssel; mit eigenem Schlüssel nicht", async () => {
+  test("the server is gone for good: the hint names the key; not with a key of one's own", async () => {
     const server = setServer({
       existing: 3,
       onPromote: () => {
@@ -1721,7 +1713,7 @@ describe("set promote", () => {
       },
     });
     const result = await withFakeTime(() =>
-      kiste(["set", "promote", "space/lauf-1", "1", "--new", "Anker", "--json"], {
+      kiste(["set", "promote", "space/run-1", "1", "--new", "Anchor", "--json"], {
         env,
         fetch: server.fetch,
       }),
@@ -1735,14 +1727,14 @@ describe("set promote", () => {
     );
     const given = await withFakeTime(() =>
       kiste(
-        ["set", "promote", "space/lauf-1", "1", "--new", "Anker", "--idempotency-key", "mein-lauf"],
+        ["set", "promote", "space/run-1", "1", "--new", "Anchor", "--idempotency-key", "my-run"],
         { env, fetch: server.fetch },
       ),
     );
     expect(given.stderr).toBe(`kiste: Cannot connect to ${SERVER} (ECONNRESET)\n`);
   });
 
-  test("nach Strg+C oder einer Zeitüberschreitung steht der Hinweis auch: Ein neuer Lauf ohne den Schlüssel bekäme „schon behalten“", async () => {
+  test("after Ctrl+C or a timeout the hint is there too: a new run without the key would get “already kept”", async () => {
     const controller = new AbortController();
     const hanging = setServer({
       existing: 3,
@@ -1751,7 +1743,7 @@ describe("set promote", () => {
         return new Promise<Response>(() => {});
       },
     });
-    const cancelled = await kiste(["set", "promote", "space/lauf-1", "1", "--new", "Anker"], {
+    const cancelled = await kiste(["set", "promote", "space/run-1", "1", "--new", "Anchor"], {
       env,
       fetch: hanging.fetch,
       signal: controller.signal,
@@ -1761,14 +1753,14 @@ describe("set promote", () => {
       /^kiste: Cancelled\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure nothing is kept twice\.\n$/,
     );
 
-    // Die Frist eines Aufrufs (30 s) lässt sich im Test nicht abwarten; der Fehler, den `fetch` bei ihr wirft, genügt.
+    // A call's deadline (30 s) cannot be waited for in the test; the error `fetch` throws for it is enough.
     const timedOut = setServer({
       existing: 3,
       onPromote: () => {
         throw new DOMException("The operation timed out", "TimeoutError");
       },
     });
-    const late = await kiste(["set", "promote", "space/lauf-1", "1", "--new", "Anker"], {
+    const late = await kiste(["set", "promote", "space/run-1", "1", "--new", "Anchor"], {
       env,
       fetch: timedOut.fetch,
     });
@@ -1777,23 +1769,23 @@ describe("set promote", () => {
       /^kiste: .* did not answer in time\. Run the same command again with --idempotency-key [0-9a-f]{32} to be sure/,
     );
 
-    // Mit eigenem Schlüssel kennt der Aufrufer ihn schon.
+    // With a key of their own the caller already knows it.
     const given = await kiste(
-      ["set", "promote", "space/lauf-1", "1", "--new", "Anker", "--idempotency-key", "mein-lauf"],
+      ["set", "promote", "space/run-1", "1", "--new", "Anchor", "--idempotency-key", "my-run"],
       { env, fetch: timedOut.fetch },
     );
     expect(given.stderr).toMatch(/^kiste: .* did not answer in time\n$/);
   });
 
-  test("ein Server, der denselben Cursor wiederholt, lässt die Suche nach den Kandidatennummern nicht endlos blättern", async () => {
+  test("a server that repeats the same cursor does not make the search for candidate numbers page forever", async () => {
     const { fetch, requests } = setServer({
       existing: 3,
       routes: {
         [`GET ${API}/candidate-sets/s1`]: () =>
-          json({ ...SET, candidates: [candidate(1, "a.png")], nextCursor: "immer" }),
+          json({ ...SET, candidates: [candidate(1, "a.png")], nextCursor: "always" }),
       },
     });
-    const result = await kiste(["set", "promote", "space/lauf-1", "5", "--new", "Anker"], {
+    const result = await kiste(["set", "promote", "space/run-1", "5", "--new", "Anchor"], {
       env,
       fetch,
     });
@@ -1801,41 +1793,39 @@ describe("set promote", () => {
     expect(result.stderr).toBe(
       `kiste: ${SERVER} sent the same page cursor twice. Try again later.\n`,
     );
-    // Die erste Seite und die zweite mit dem Cursor; die dritte käme mit demselben und wird nicht geholt.
+    // The first page and the second with the cursor; the third would come with the same one and is not fetched.
     expect(only(requests, "GET", `${API}/candidate-sets/s1`)).toHaveLength(2);
     expect(only(requests, "POST", `${API}/candidate-sets/s1/promote`)).toHaveLength(0);
   });
 
-  test("ein schon behaltener Kandidat: die Meldung des Servers, Exit 1, kein Hinweis auf einen neuen Lauf", async () => {
+  test("a candidate already kept: the server's message, exit 1, no hint about a new run", async () => {
     const server = setServer({
       existing: 3,
       onPromote: () =>
-        json({ error: { code: "conflict", message: "Bereits behalten: Kandidat 1" } }, 409),
+        json({ error: { code: "conflict", message: "Already kept: candidate 1" } }, 409),
     });
-    const result = await kiste(["set", "promote", "space/lauf-1", "1", "--new", "Anker"], {
+    const result = await kiste(["set", "promote", "space/run-1", "1", "--new", "Anchor"], {
       env,
       fetch: server.fetch,
     });
     expect(result.code).toBe(1);
-    expect(result.stderr).toBe(
-      `kiste: ${SERVER} answered HTTP 409: Bereits behalten: Kandidat 1\n`,
-    );
+    expect(result.stderr).toBe(`kiste: ${SERVER} answered HTTP 409: Already kept: candidate 1\n`);
   });
 
   test.each([
     [
-      ["--new", "Anker"],
+      ["--new", "Anchor"],
       "set_archived",
       "The candidate set is archived. Restore it in the web UI first.",
     ],
   ])(
-    "archiviert (%j): verständliche Meldung statt des Satzes vom Server, der Code bleibt für --json",
+    "archived (%j): an understandable message instead of the server's sentence, the code stays for --json",
     async (target, code, text) => {
       const server = setServer({
         existing: 3,
-        onPromote: () => json({ error: { code, message: "Das ist archiviert" } }, 409),
+        onPromote: () => json({ error: { code, message: "This is archived" } }, 409),
       });
-      const args = ["set", "promote", "space/lauf-1", "1", ...target];
+      const args = ["set", "promote", "space/run-1", "1", ...target];
       const result = await kiste(args, { env, fetch: server.fetch });
       expect(result.code).toBe(1);
       expect(result.stderr).toBe(`kiste: ${text} (HTTP 409)\n`);
@@ -1844,13 +1834,13 @@ describe("set promote", () => {
     },
   );
 
-  test("das Token steht in keiner Ausgabe, auch wenn der Server es zitiert", async () => {
+  test("the token appears in no output, even if the server quotes it", async () => {
     const server = setServer({
       existing: 3,
-      onPromote: () => json({ error: { code: "boom", message: `kaputt: Bearer ${TOKEN}` } }, 500),
+      onPromote: () => json({ error: { code: "boom", message: `broken: Bearer ${TOKEN}` } }, 500),
     });
     for (const extra of [[], ["--json"]]) {
-      const result = await kiste(["set", "promote", "space/lauf-1", "1", "--new", "x", ...extra], {
+      const result = await kiste(["set", "promote", "space/run-1", "1", "--new", "x", ...extra], {
         env,
         fetch: server.fetch,
       });

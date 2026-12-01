@@ -1,5 +1,5 @@
-// OBJ und STL im 3D-Viewer (#286): direkt gezeigt, nach `metadata.model` gedreht und skaliert, Maße in mm, Nachtragen von
-// Achse und Einheit wirkt sofort und bleibt nach dem Speichern; auf dem Handy passt alles.
+// OBJ and STL in the 3D viewer: shown directly, rotated and scaled by `metadata.model`, dimensions in mm; setting axis
+// and unit afterwards applies at once and stays after saving; everything fits on the phone.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { unwrap } from "@kiste/api";
@@ -17,7 +17,7 @@ const stageOf = (page: Page, name: string) =>
   page.getByRole("application", { name: `3D view: ${name}` });
 const ASSUMED = /assuming Y up and meters/;
 
-/** Legt ein Modell-Asset mit Hauptdatei und Extras an; `metadata` wie vom Agenten mitgegeben. */
+/** Creates a model asset with a main file and extras; `metadata` as supplied by the agent. */
 async function createMesh(
   data: ReturnType<typeof seed>,
   name: string,
@@ -34,22 +34,22 @@ async function createMesh(
   );
   const asset = unwrap(
     await data.client.api.POST("/assets", {
-      body: { project: "dnd", name, version: { files: uploaded, metadata } },
+      body: { project: "minis", name, version: { files: uploaded, metadata } },
     }),
   );
-  // Polycount und Bounding Box liest ein Hintergrund-Job aus der Datei.
+  // A background job reads polycount and bounding box from the file.
   await expect
     .poll(async () => (await data.versions(asset.id))[0]?.metadata.auto)
     .toMatchObject({ model: { triangles: 12, unitAssumed: true } });
   return asset;
 }
 
-/** Zeichnet die Szene das Modell? Mit Drahtgitter sieht die Mitte der Ansicht anders aus, danach wieder wie vorher. */
+/** Does the scene draw the model? In wireframe the middle of the view looks different, afterwards as before again. */
 async function expectModelDrawn(page: Page, stage: Locator) {
   await expect(stage).toHaveAttribute("aria-busy", "false");
   const center = async () => {
     const box = await stage.boundingBox();
-    if (!box) throw new Error("Ansicht nicht sichtbar");
+    if (!box) throw new Error("View not visible");
     const clip = { x: box.x + box.width / 2 - 20, y: box.y + box.height / 2 - 20 };
     return page.screenshot({ clip: { ...clip, width: 40, height: 40 } });
   };
@@ -79,13 +79,13 @@ test("OBJ (Z up, mm) with MTL and texture: drawn upright, size in mm, everything
   page.on("pageerror", (error) => problems.push(error.message));
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("DnD");
+  await data.createProject("Minis");
   await createMesh(
     data,
-    "Nystral",
+    "Paladin",
     [
       {
-        path: "nystral_mini.obj",
+        path: "paladin_mini.obj",
         data: fixture("mini-zup-mm.obj"),
         mime: "application/octet-stream",
         role: "main",
@@ -101,9 +101,9 @@ test("OBJ (Z up, mm) with MTL and texture: drawn upright, size in mm, everything
     { model: { up: "z", unit: "mm" } },
   );
 
-  await page.goto("/p/dnd/a/nystral");
+  await page.goto("/p/minis/a/paladin");
   const viewer = viewerOf(page);
-  const stage = stageOf(page, "Nystral");
+  const stage = stageOf(page, "Paladin");
   await expect(stage.locator("canvas")).toBeVisible();
   await expect(viewer.getByText("12 triangles")).toBeVisible();
   await expect(viewer.getByText("20 × 41.3 × 16 mm")).toBeVisible();
@@ -125,12 +125,12 @@ test("STL without orientation: hint, orientation and unit apply at once, saving 
 }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("DnD");
+  await data.createProject("Minis");
   const asset = await createMesh(data, "Print", [
     { path: "mini.stl", data: fixture("mini.stl"), mime: "model/stl", role: "main" },
   ]);
 
-  await page.goto("/p/dnd/a/print");
+  await page.goto("/p/minis/a/print");
   const viewer = viewerOf(page);
   const stage = stageOf(page, "Print");
   await expect(stage).toHaveAttribute("aria-busy", "false");
@@ -142,7 +142,7 @@ test("STL without orientation: hint, orientation and unit apply at once, saving 
   const form = page.getByRole("form", { name: "Orientation and unit" });
   await form.getByRole("button", { name: "Z" }).click();
   await form.getByRole("button", { name: "mm" }).click();
-  // Sofort, noch ungespeichert: Maße in mm, das Modell steht.
+  // At once, still unsaved: dimensions in mm, the model stands upright.
   await expect(viewer.getByText("20 × 41.3 × 16 mm")).toBeVisible();
   await expectModelDrawn(page, stage);
   await form.getByRole("button", { name: "Save" }).click();
@@ -164,11 +164,11 @@ test.describe("on a phone", () => {
   }) => {
     await setupAdmin(page);
     const data = seed(baseURL);
-    await data.createProject("DnD");
+    await data.createProject("Minis");
     await createMesh(data, "Print", [
       { path: "mini.stl", data: fixture("mini.stl"), mime: "model/stl", role: "main" },
     ]);
-    await page.goto("/p/dnd/a/print");
+    await page.goto("/p/minis/a/print");
     await expect(stageOf(page, "Print")).toHaveAttribute("aria-busy", "false");
     await expect(viewerOf(page).getByText(ASSUMED)).toBeVisible();
     await expectPhoneFit(page, "3D viewer with an STL");

@@ -15,14 +15,14 @@ import {
   version,
 } from "./test-utils";
 
-// Der Durchgang (ADR 0025, Abschnitt 4, #352): die neuen Assets eines Projekts nacheinander, Urteile per Tastatur.
+// The pass (ADR 0025, section 4): a project's new assets one after another, verdicts by keyboard.
 
-/** Was `play()` abgespielt hat (die Adresse der Datei); jsdom spielt nichts. */
+/** What `play()` played (the file's URL); jsdom plays nothing. */
 let played: string[] = [];
 beforeEach(() => {
   played = [];
-  // Die Sperre der Urteilstasten (300 ms nach dem Erscheinen) und das Zeichnen vor dem Weiterschalten (0,4 s) prüfen eigene
-  // Tests; sonst urteilen und wechseln die Tests sofort.
+  // The verdict key lock (300 ms after appearing) and the drawing before moving on (0.4 s) have their own tests;
+  // otherwise the tests judge and move on at once.
   PASS_TIMING.verdictKeyDelayMs = 0;
   PASS_TIMING.markDrawMs = 0;
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -39,11 +39,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const SPACE = project("space-boys", { name: "Space Boys" });
+const SPACE = project("moonbase", { name: "Moonbase" });
 const RUN = {
   id: "set-boom",
-  ref: "space-boys/boom-lauf",
-  name: "Boom, Lauf",
+  ref: "moonbase/boom-run",
+  name: "Boom, run",
   candidates: 3,
   favorite: 1,
   pick: 1,
@@ -51,14 +51,14 @@ const RUN = {
   raw: false,
   note: "",
 };
-const BOOM = castEntry("space-boys", "Boom", {
+const BOOM = castEntry("moonbase", "Boom", {
   state: "new",
   type: "audio",
   currentVersion: 3,
   compareVersion: 2,
   currentRun: RUN,
   runs: 1,
-  note: "Explosion kürzer, weniger Hall.",
+  note: "Shorter explosion, less reverb.",
   usage: {
     state: "in_game",
     version: 2,
@@ -69,14 +69,14 @@ const BOOM = castEntry("space-boys", "Boom", {
     consumers: 1,
   },
 });
-const ZISCH = castEntry("space-boys", "Zisch", { state: "new", type: "audio", runs: 2 });
-const KNALL = castEntry("space-boys", "Knall", {
+const HISS = castEntry("moonbase", "Hiss", { state: "new", type: "audio", runs: 2 });
+const BANG = castEntry("moonbase", "Bang", {
   state: "new",
   type: "audio",
   currentVersion: 2,
   compareVersion: 1,
 });
-const HELD = castEntry("space-boys", "Held", { state: "new", type: "image" });
+const HERO = castEntry("moonbase", "Hero", { state: "new", type: "image" });
 
 const wav = (assetId: string, n: number, name: string) =>
   version(assetId, n, {
@@ -94,7 +94,7 @@ const wavCandidate = (n: number) =>
   candidate(RUN.id, n, {
     files: [
       {
-        path: `kandidat${n}.wav`,
+        path: `candidate${n}.wav`,
         sha256: "b".repeat(64),
         role: "main",
         size: 10,
@@ -103,24 +103,24 @@ const wavCandidate = (n: number) =>
     ],
   });
 
-// Der Server liefert Bild vor Ton; die Liste (und damit der Durchgang) ordnet nach Typ: „Audio“ vor „Image“.
-function server(items: CastEntry[] = [HELD, BOOM, ZISCH, KNALL], fields: Partial<FakeState> = {}) {
+// The server returns the image before the sounds; the list (and so the pass) sorts by type: 'Audio' before 'Image'.
+function server(items: CastEntry[] = [HERO, BOOM, HISS, BANG], fields: Partial<FakeState> = {}) {
   return fakeServer({
     loggedIn: true,
     projects: [SPACE],
-    cast: { "space-boys": { items, syncedAt: "2026-11-28T08:00:00.000Z" } },
+    cast: { moonbase: { items, syncedAt: "2026-11-28T08:00:00.000Z" } },
     assets: [
-      hit("space-boys", "Boom", { type: "audio", currentVersion: 3 }),
-      hit("space-boys", "Zisch", { type: "audio" }),
-      hit("space-boys", "Knall", { type: "audio", currentVersion: 2 }),
-      hit("space-boys", "Held"),
-      hit("space-boys", "Boom, Lauf", { id: RUN.id, kind: "candidate_set" }),
+      hit("moonbase", "Boom", { type: "audio", currentVersion: 3 }),
+      hit("moonbase", "Hiss", { type: "audio" }),
+      hit("moonbase", "Bang", { type: "audio", currentVersion: 2 }),
+      hit("moonbase", "Hero"),
+      hit("moonbase", "Boom, run", { id: RUN.id, kind: "candidate_set" }),
     ],
     versions: {
       [BOOM.assetId]: [1, 2, 3].map((n) => wav(BOOM.assetId, n, "boom")),
-      [ZISCH.assetId]: [wav(ZISCH.assetId, 1, "zisch")],
-      [KNALL.assetId]: [1, 2].map((n) => wav(KNALL.assetId, n, "knall")),
-      [HELD.assetId]: [version(HELD.assetId, 1)],
+      [HISS.assetId]: [wav(HISS.assetId, 1, "hiss")],
+      [BANG.assetId]: [1, 2].map((n) => wav(BANG.assetId, n, "bang")),
+      [HERO.assetId]: [version(HERO.assetId, 1)],
       [RUN.id]: [1, 2, 3].map(wavCandidate),
     },
     choices: { [RUN.id]: { favorite: 1, pick: 1 } },
@@ -131,9 +131,9 @@ function server(items: CastEntry[] = [HELD, BOOM, ZISCH, KNALL], fields: Partial
 const fakeTimers = () =>
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
 const elapse = (ms = HOLD_MS) => act(() => vi.advanceTimersByTimeAsync(ms));
-/** Eine Taste dort, wo der Fokus liegt (wie im Browser). */
+/** A key press where the focus is (as in the browser). */
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
-/** Ein Klick mit der Maus (`detail` 1; `fireEvent.click` allein klickt wie die Tastatur mit 0). */
+/** A mouse click (`detail` 1; `fireEvent.click` alone clicks like the keyboard, with 0). */
 const mouseClick = (element: HTMLElement) => fireEvent.click(element, { detail: 1 });
 const asset = (name: string) => screen.findByRole("heading", { level: 1, name });
 const variants = () => within(screen.getByRole("group", { name: "Variants" }));
@@ -141,9 +141,9 @@ const verdictCalls = (calls: Call[]) =>
   calls
     .filter((c) => /^(PUT \/candidate-sets|POST \/assets\/[^/]+\/versions)/.test(c.route))
     .map((c) => ({ route: c.route, body: c.body }));
-/** Der Zähler unter dem Fortschritt. */
+/** The counter below the progress. */
 const tally = () => document.querySelector("[data-slot=pass-tally]")?.textContent;
-/** Die Fettstift-Zeichen auf der Bühne: Art und ob gezogen. */
+/** The marker strokes on the stage: kind and whether drawn. */
 const stageMarks = () =>
   [...document.querySelectorAll("[data-slot=pass-marks] [data-slot=verdict-mark]")].map((mark) => ({
     kind: mark.getAttribute("data-kind"),
@@ -154,26 +154,26 @@ const progress = () =>
     .getAllByRole("button")
     .map((b) => b.getAttribute("aria-label"));
 
-test("Einstieg: „Durchgang starten · n“ im Kopf, mit dem Typfilter der Liste; daneben „… als gesehen markieren“", async () => {
+test("entry: 'Start pass · n' in the header, with the list's type filter; next to it '… mark as seen'", async () => {
   server();
-  renderApp("/p/space-boys?type=audio");
-  // Im Kopf und im Dock unter der Liste derselbe Name; beide nehmen den Typfilter mit.
+  renderApp("/p/moonbase?type=audio");
+  // The same name in the header and in the dock below the list; both carry the type filter.
   const starts = await screen.findAllByRole("link", { name: "Start pass, 3 new" });
   expect(starts.map((start) => start.getAttribute("href"))).toEqual([
-    "/p/space-boys/durchgang?type=audio",
-    "/p/space-boys/durchgang?type=audio",
+    "/p/moonbase/durchgang?type=audio",
+    "/p/moonbase/durchgang?type=audio",
   ]);
   expect(screen.getByRole("button", { name: "Mark 4 in the project as seen" })).toBeTruthy();
 });
 
-test("Je Asset: Fortschritt, Name, Pfad im Spiel, Notiz, Bisher und die Kandidaten des Laufs mit dem Favoriten", async () => {
+test("per asset: progress, name, in-game path, note, previous and the run's candidates with the favorite", async () => {
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   expect(screen.getByText("1 of 4")).toBeTruthy();
-  expect(progress()).toEqual(["Boom: open", "Zisch: open", "Knall: open", "Held: open"]);
+  expect(progress()).toEqual(["Boom: open", "Hiss: open", "Bang: open", "Hero: open"]);
   expect(screen.getByText("sfx/boom.wav")).toBeTruthy();
-  expect(screen.getByText("Explosion kürzer, weniger Hall.")).toBeTruthy();
+  expect(screen.getByText("Shorter explosion, less reverb.")).toBeTruthy();
   expect(variants().getByRole("button", { name: "Before · v2" })).toBeTruthy();
   await variants().findByRole("button", { name: "Candidate 1, favorite of Agent" });
   expect(variants().getByRole("button", { name: "Candidate 2" })).toBeTruthy();
@@ -182,29 +182,29 @@ test("Je Asset: Fortschritt, Name, Pfad im Spiel, Notiz, Bisher und die Kandidat
       .getAllByRole("button")
       .map((b) => b.dataset.item),
   ).toEqual(["old", "1", "2", "3"]);
-  // Ohne Geste auf der Seite spielt nichts von selbst; der Knopf bleibt.
+  // Without a gesture on the page nothing plays by itself; the button stays.
   expect(played).toEqual([]);
   expect(screen.getByRole("button", { name: "Play: Current · v3" })).toBeTruthy();
 });
 
-test("Der Verbraucher steht vor dem Pfad im Spiel, wenn er nicht `default` heißt (ADR 0026)", async () => {
-  server([{ ...BOOM, usage: { ...BOOM.usage, consumer: "kritzel-spiel" } }]);
-  renderApp("/p/space-boys/durchgang");
+test("the consumer precedes the in-game path unless it is called `default` (ADR 0026)", async () => {
+  server([{ ...BOOM, usage: { ...BOOM.usage, consumer: "sketchpad-spiel" } }]);
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
-  expect(screen.getByText("kritzel-spiel · sfx/boom.wav")).toBeTruthy();
+  expect(screen.getByText("sketchpad-spiel · sfx/boom.wav")).toBeTruthy();
 });
 
-test("`default` neben einem zweiten Verbraucher steht mit Namen da (ADR 0026, #379)", async () => {
+test("`default` next to a second consumer is shown by name (ADR 0026)", async () => {
   server([{ ...BOOM, usage: { ...BOOM.usage, morePaths: 1, consumers: 2 } }]);
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   expect(screen.getByText("default · sfx/boom.wav")).toBeTruthy();
 });
 
-test("Ohne Lauf der aktuellen Version: keine Kandidaten, „Aktuell“ und ein Link auf die Läufe; Bisher gesperrt ohne Vergleich", async () => {
+test("without a run for the current version: no candidates, 'Current' and a link to the runs; previous disabled without a comparison", async () => {
   server();
-  renderApp("/p/space-boys/durchgang?at=zisch");
-  await asset("Zisch");
+  renderApp("/p/moonbase/durchgang?at=hiss");
+  await asset("Hiss");
   expect(
     variants()
       .getAllByRole("button")
@@ -213,14 +213,14 @@ test("Ohne Lauf der aktuellen Version: keine Kandidaten, „Aktuell“ und ein L
   expect(variants().getByRole("button", { name: "Before" }).hasAttribute("disabled")).toBe(true);
   expect(variants().getByRole("button", { name: "Current · v1" })).toBeTruthy();
   expect(variants().getByRole("link", { name: "2 runs" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/zisch",
+    "/p/moonbase/a/hiss",
   );
 });
 
-test("Tastatur: 2 und Enter nimmt Kandidat 2, das nächste folgt und spielt; X verwirft; nach dem letzten Urteil die Zusammenfassung; nach 5 s gehen alle Urteile raus", async () => {
+test("keyboard: 2 and Enter take candidate 2, the next follows and plays; X rejects; after the last verdict the summary; after 5 s all verdicts go out", async () => {
   fakeTimers();
   const calls = server();
-  const router = renderApp("/p/space-boys/durchgang");
+  const router = renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   await variants().findByRole("button", { name: "Candidate 2" });
 
@@ -230,31 +230,31 @@ test("Tastatur: 2 und Enter nimmt Kandidat 2, das nächste folgt und spielt; X v
   );
   expect(screen.getByRole("button", { name: "Take #2" })).toBeTruthy();
   await waitFor(() =>
-    expect(played).toEqual([`/api/v1/assets/${RUN.id}/versions/2/files/kandidat2.wav`]),
+    expect(played).toEqual([`/api/v1/assets/${RUN.id}/versions/2/files/candidate2.wav`]),
   );
   press("Enter");
-  await asset("Zisch");
+  await asset("Hiss");
   expect(screen.getByText("2 of 4")).toBeTruthy();
-  await waitFor(() => expect(router.state.location.search).toEqual({ at: "zisch" }));
-  // Der Ton des nächsten spielt sofort (es gab eine Geste).
+  await waitFor(() => expect(router.state.location.search).toEqual({ at: "hiss" }));
+  // The next one's sound plays at once (there was a gesture).
   await waitFor(() =>
-    expect(played.at(-1)).toBe(`/api/v1/assets/${ZISCH.assetId}/versions/1/files/zisch1.wav`),
+    expect(played.at(-1)).toBe(`/api/v1/assets/${HISS.assetId}/versions/1/files/hiss1.wav`),
   );
 
   press("Enter");
-  await asset("Knall");
+  await asset("Bang");
   press("x");
   const reject = within(await screen.findByRole("dialog", { name: "Reject version 2" }));
   fireEvent.change(reject.getByRole("textbox"), { target: { value: "zu laut" } });
   fireEvent.click(reject.getByRole("button", { name: "Reject" }));
-  await asset("Held");
-  // Ein Bild zeigt der Bild-Viewer (#353).
+  await asset("Hero");
+  // An image is shown by the image viewer.
   await waitFor(() =>
     expect(
       [...document.querySelectorAll<HTMLImageElement>("[data-slot=pass-stage] img")].map(
         (img) => new URL(img.src).pathname,
       ),
-    ).toContain(`/api/v1/assets/${HELD.assetId}/versions/1/files/hull.png`),
+    ).toContain(`/api/v1/assets/${HERO.assetId}/versions/1/files/hull.png`),
   );
   press("Enter");
 
@@ -264,13 +264,13 @@ test("Tastatur: 2 und Enter nimmt Kandidat 2, das nächste folgt und spielt; X v
   const toAgent = document.querySelector("[data-slot=pass-to-agent]") as HTMLElement;
   expect([...toAgent.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
     "Boom: Picked: #2 instead of #1",
-    "Knall: None fits",
+    "Bang: None fits",
   ]);
   expect(progress()).toEqual([
     "Boom: Picked: #2",
-    "Zisch: Looks good",
-    "Knall: None fits",
-    "Held: Looks good",
+    "Hiss: Looks good",
+    "Bang: None fits",
+    "Hero: Looks good",
   ]);
   expect(verdictCalls(calls)).toEqual([]);
 
@@ -281,21 +281,21 @@ test("Tastatur: 2 und Enter nimmt Kandidat 2, das nächste folgt und spielt; X v
         route: `PUT /candidate-sets/${RUN.id}/decision`,
         body: { kind: "picked", number: 2, makeCurrent: true },
       },
-      { route: `POST /assets/${ZISCH.assetId}/versions/1/status`, body: { status: "approved" } },
+      { route: `POST /assets/${HISS.assetId}/versions/1/status`, body: { status: "approved" } },
       {
-        route: `POST /assets/${KNALL.assetId}/versions/2/status`,
+        route: `POST /assets/${BANG.assetId}/versions/2/status`,
         body: { status: "rejected", reason: "zu laut" },
       },
-      { route: `POST /assets/${HELD.assetId}/versions/1/status`, body: { status: "approved" } },
+      { route: `POST /assets/${HERO.assetId}/versions/1/status`, body: { status: "approved" } },
     ]),
   );
-  // Der Abzug bleibt: Die Zusammenfassung steht, obwohl der Server nichts Neues mehr hätte.
+  // The snapshot stays: the summary stands although the server would have nothing new any more.
   expect(screen.getByRole("heading", { level: 1, name: "4 assets judged" })).toBeTruthy();
 });
 
-test("B spielt die Vergleichsversion, Leertaste hält an und spielt weiter, Pfeile blättern", async () => {
+test("B plays the comparison version, Space pauses and resumes, arrows page through", async () => {
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   press("b");
   await waitFor(() =>
@@ -307,16 +307,16 @@ test("B spielt die Vergleichsversion, Leertaste hält an und spielt weiter, Pfei
   press(" ");
   await waitFor(() => expect(played).toHaveLength(2));
   press("ArrowRight");
-  await asset("Zisch");
+  await asset("Hiss");
   press("ArrowLeft");
   await asset("Boom");
-  // Zurück steht wieder die aktuelle Version.
+  // Going back shows the current version again.
   expect(screen.getByRole("button", { name: /^(Play|Pause): Current · v3$/ })).toBeTruthy();
 });
 
-test("Die Tastenhilfe (`?` und der Knopf in der Kopfzeile) nennt alle Kürzel des Durchgangs; die Ziffern der Kandidaten in einer Zeile", async () => {
+test("the keyboard help (`?` and the header button) lists all pass shortcuts; the candidate digits in one line", async () => {
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   await variants().findByRole("button", { name: "Candidate 3" });
   expect(await helpRows()).toEqual([
@@ -331,7 +331,7 @@ test("Die Tastenhilfe (`?` und der Knopf in der Kopfzeile) nennt alle Kürzel de
     ["→", "Next asset"],
     ["?", "Show this overview"],
   ]);
-  // Keine dauernd sichtbare Zeile der Tasten mehr unter der Bühne.
+  // No permanently visible row of keys below the stage any more.
   expect(document.querySelector("[data-slot=pass-keys]")).toBeNull();
   const button = screen.getByRole("button", { name: "Show keyboard shortcuts" });
   expect(button.getAttribute("aria-keyshortcuts")).toBe("?");
@@ -339,9 +339,9 @@ test("Die Tastenhilfe (`?` und der Knopf in der Kopfzeile) nennt alle Kürzel de
   expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
 });
 
-test("Der Filmstreifen: Favorit mit Marke, Kürzel je Bild, ein Tab-Halt je Bild; die Pfeile blättern weiter im Durchgang", async () => {
+test("the film strip: favorite with a badge, a shortcut per frame, one tab stop per frame; the arrows keep paging through the pass", async () => {
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   const favorite = await variants().findByRole("button", {
     name: "Candidate 1, favorite of Agent",
@@ -362,12 +362,12 @@ test("Der Filmstreifen: Favorit mit Marke, Kürzel je Bild, ein Tab-Halt je Bild
       ]),
   ).toEqual([
     ["b", "false", 0],
-    // Anfangs zeigt die Bühne die aktuelle Version, die Kopie der Wahl #1: Sie trägt den Rahmen.
+    // Initially the stage shows the current version, the copy of pick #1: it carries the frame.
     ["1", "true", 0],
     ["2", "false", 0],
     ["3", "false", 0],
   ]);
-  // Per Klick gewählt: weißer Rahmen (`aria-pressed`); ein Pfeil auf dem Bild blättert zum nächsten Asset.
+  // Selected by click: white frame (`aria-pressed`); an arrow on the image pages to the next asset.
   const second = variants().getByRole("button", { name: "Candidate 2" });
   second.focus();
   fireEvent.click(second, { detail: 0 });
@@ -378,17 +378,17 @@ test("Der Filmstreifen: Favorit mit Marke, Kürzel je Bild, ein Tab-Halt je Bild
   );
   expect(second.getAttribute("aria-pressed")).toBe("false");
   press("ArrowRight");
-  await asset("Zisch");
+  await asset("Hiss");
 });
 
-test("Mit einem Lauf ist anfangs das Stück gewählt, dessen Kopie die aktuelle Version ist: bei 41 Kandidaten der Favorit #3, beim Ton mit zwei Kandidaten #2", async () => {
+test("with a run, the candidate whose copy is the current version is selected first: with 41 candidates the favorite #3, for the sound with two candidates #2", async () => {
   const pressed = () =>
     variants()
       .getAllByRole("button")
       .filter((b) => b.getAttribute("aria-pressed") === "true")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent);
-  const bigRun = { ...BILD_RUN, candidates: 41, favorite: 3, pick: 3 };
-  const big = castEntry("space-boys", "Bild", {
+  const bigRun = { ...POSTER_RUN, candidates: 41, favorite: 3, pick: 3 };
+  const big = castEntry("moonbase", "Poster", {
     state: "new",
     type: "image",
     currentVersion: 2,
@@ -402,27 +402,27 @@ test("Mit einem Lauf ist anfangs das Stück gewählt, dessen Kopie die aktuelle 
     versions: {
       [BOOM.assetId]: [1, 2, 3].map((n) => wav(BOOM.assetId, n, "boom")),
       [RUN.id]: [1, 2].map(wavCandidate),
-      [BILD.assetId]: [1, 2].map((n) => png(BILD.assetId, n)),
-      [BILD_RUN.id]: Array.from({ length: 41 }, (_, i) => candidate(BILD_RUN.id, i + 1)),
+      [POSTER.assetId]: [1, 2].map((n) => png(POSTER.assetId, n)),
+      [POSTER_RUN.id]: Array.from({ length: 41 }, (_, i) => candidate(POSTER_RUN.id, i + 1)),
     },
-    choices: { [RUN.id]: { favorite: 2, pick: 2 }, [BILD_RUN.id]: { favorite: 3, pick: 3 } },
+    choices: { [RUN.id]: { favorite: 2, pick: 2 }, [POSTER_RUN.id]: { favorite: 3, pick: 3 } },
   });
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   await variants().findByRole("button", { name: /^Candidate 2/ });
   expect(pressed()).toEqual(["Candidate 2, favorite of Agent"]);
   press("ArrowRight");
-  await asset("Bild");
+  await asset("Poster");
   await variants().findByRole("button", { name: "Candidate 41" });
   expect(pressed()).toEqual(["Candidate 3, favorite of Agent"]);
-  // Eine andere Wahl nimmt den Rahmen mit; Enter hieße dann „#5 nehmen“.
+  // Another selection takes the frame along; Enter would then mean 'Take #5'.
   press("5");
   expect(pressed()).toEqual(["Candidate 5"]);
 });
 
-test("Wahl ≠ Favorit: Die aktuelle Version ist die Kopie der Wahl #5, nicht des Favoriten #3; #5 trägt den Rahmen", async () => {
-  const run = { ...BILD_RUN, candidates: 6, favorite: 3, pick: 5 };
-  const entry = castEntry("space-boys", "Bild", {
+test("pick ≠ favorite: the current version is the copy of pick #5, not of favorite #3; #5 carries the frame", async () => {
+  const run = { ...POSTER_RUN, candidates: 6, favorite: 3, pick: 5 };
+  const entry = castEntry("moonbase", "Poster", {
     state: "new",
     type: "image",
     currentVersion: 2,
@@ -432,20 +432,20 @@ test("Wahl ≠ Favorit: Die aktuelle Version ist die Kopie der Wahl #5, nicht de
   });
   typesServer([entry], {
     versions: {
-      [BILD.assetId]: [1, 2].map((n) => png(BILD.assetId, n)),
-      [BILD_RUN.id]: Array.from({ length: 6 }, (_, i) => candidate(BILD_RUN.id, i + 1)),
+      [POSTER.assetId]: [1, 2].map((n) => png(POSTER.assetId, n)),
+      [POSTER_RUN.id]: Array.from({ length: 6 }, (_, i) => candidate(POSTER_RUN.id, i + 1)),
     },
-    choices: { [BILD_RUN.id]: { favorite: 3, pick: 5 } },
+    choices: { [POSTER_RUN.id]: { favorite: 3, pick: 5 } },
   });
-  renderApp("/p/space-boys/durchgang");
-  await asset("Bild");
+  renderApp("/p/moonbase/durchgang");
+  await asset("Poster");
   await variants().findByRole("button", { name: "Candidate 6" });
   const pressed = variants()
     .getAllByRole("button")
     .filter((b) => b.getAttribute("aria-pressed") === "true")
     .map((b) => b.getAttribute("aria-label"));
   expect(pressed).toEqual(["Candidate 5"]);
-  // Der Favorit trägt weiter nur seine Marke.
+  // The favorite still carries only its badge.
   expect(
     variants()
       .getByRole("button", { name: "Candidate 3, favorite of Agent" })
@@ -453,41 +453,41 @@ test("Wahl ≠ Favorit: Die aktuelle Version ist die Kopie der Wahl #5, nicht de
   ).toBe("false");
 });
 
-test("Fettstift-Zeichen: Das Urteil wird 0,4 s auf seinem Asset gezogen, dann schaltet der Durchgang weiter, und über dem nächsten steht keins; zurückgeblättert steht es fertig; der Zähler zählt mit", async () => {
+test("marker stroke: the verdict is drawn on its asset for 0.4 s, then the pass moves on and the next one has none; paging back shows it finished; the counter keeps count", async () => {
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   expect(stageMarks()).toEqual([]);
   expect(tally()).toBe("4 open");
   press("Enter");
-  // Der Ring wird auf dem beurteilten Asset gezogen; solange ruhen die Urteilstasten.
+  // The ring is drawn on the judged asset; meanwhile the verdict keys are inactive.
   expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
   expect(tally()).toBe("1 confirmed · 3 open");
   press("x");
   expect(screen.queryByRole("dialog")).toBeNull();
   await elapse(400);
-  // Das nächste Asset ist da, ohne Zeichen des vorigen.
-  await asset("Zisch");
+  // The next asset is there, without the previous one's mark.
+  await asset("Hiss");
   expect(stageMarks()).toEqual([]);
 
   press("x");
   const reject = within(await screen.findByRole("dialog", { name: /^Reject/ }));
   fireEvent.click(reject.getByRole("button", { name: "Reject" }));
   await waitFor(() => expect(stageMarks()).toEqual([{ kind: "cross", draw: true }]));
-  expect(screen.getByRole("heading", { level: 1, name: "Zisch" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "Hiss" })).toBeTruthy();
   expect(tally()).toBe("1 confirmed · 1 none fits · 2 open");
-  // Blättern während des Zeichnens schaltet sofort und nimmt das Zeichen mit.
+  // Paging while drawing moves on at once and takes the mark along.
   press("ArrowRight");
-  await asset("Knall");
+  await asset("Bang");
   expect(stageMarks()).toEqual([]);
   await elapse(400);
-  expect(screen.getByRole("heading", { level: 1, name: "Knall" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "Bang" })).toBeTruthy();
 
-  // Zurückgeblättert steht das Zeichen des Assets fertig da, ohne Zeichnen.
+  // Paged back, the asset's mark is shown finished, without drawing.
   press("ArrowLeft");
-  await asset("Zisch");
+  await asset("Hiss");
   expect(stageMarks()).toEqual([{ kind: "cross", draw: false }]);
   press("ArrowLeft");
   await asset("Boom");
@@ -495,11 +495,11 @@ test("Fettstift-Zeichen: Das Urteil wird 0,4 s auf seinem Asset gezogen, dann sc
   expect(screen.getByText("Your verdict: Looks good")).toBeTruthy();
 });
 
-test("Fettstift-Zeichen: Ein zweiter Klick auf „Looks good“ während des Zeichnens bleibt ohne Wirkung; es bleibt bei einem Urteil", async () => {
+test("marker stroke: a second click on 'Looks good' while drawing has no effect; it stays one verdict", async () => {
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   const calls = server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   const looksGood = () =>
     within(screen.getByRole("group", { name: "Verdict on Boom" })).getByRole("button", {
@@ -509,17 +509,17 @@ test("Fettstift-Zeichen: Ein zweiter Klick auf „Looks good“ während des Zei
   expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
   mouseClick(looksGood());
   await elapse(400);
-  await asset("Zisch");
+  await asset("Hiss");
   expect(document.querySelectorAll("[data-slot=held-notice]")).toHaveLength(1);
   await elapse(HOLD_MS * 2);
   expect(verdictCalls(calls)).toHaveLength(1);
 });
 
-test("Fettstift-Zeichen: „Rückgängig“ während des Zeichnens lässt den Durchgang auf dem Asset und nimmt das Zeichen weg", async () => {
+test("marker stroke: 'Undo' while drawing keeps the pass on the asset and removes the mark", async () => {
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   press("Enter");
   expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
@@ -532,12 +532,12 @@ test("Fettstift-Zeichen: „Rückgängig“ während des Zeichnens lässt den Du
   expect(tally()).toBe("4 open");
 });
 
-test("Fettstift-Zeichen: Beim letzten Asset kommt die Zusammenfassung nach dem Zeichnen, ohne Zeichen", async () => {
+test("marker stroke: on the last asset the summary comes after the drawing, without a mark", async () => {
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
-  server([ZISCH]);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Zisch");
+  server([HISS]);
+  renderApp("/p/moonbase/durchgang");
+  await asset("Hiss");
   press("Enter");
   expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
   expect(screen.queryByRole("heading", { level: 1, name: "1 asset judged" })).toBeNull();
@@ -546,81 +546,81 @@ test("Fettstift-Zeichen: Beim letzten Asset kommt die Zusammenfassung nach dem Z
   expect(stageMarks()).toEqual([]);
 });
 
-test("?at= stellt die Stelle nach dem Neuladen wieder her; ein Slug, der nicht mehr neu ist, beginnt vorn", async () => {
+test("?at= restores the position after a reload; a slug that is no longer new starts at the beginning", async () => {
   server();
-  renderApp("/p/space-boys/durchgang?at=knall");
-  await asset("Knall");
+  renderApp("/p/moonbase/durchgang?at=bang");
+  await asset("Bang");
   expect(screen.getByText("3 of 4")).toBeTruthy();
   cleanup();
-  renderApp("/p/space-boys/durchgang?at=weg");
+  renderApp("/p/moonbase/durchgang?at=weg");
   await asset("Boom");
 });
 
-test("Rückgängig führt zum beurteilten Asset zurück; es ist wieder offen", async () => {
+test("Undo returns to the judged asset; it is open again", async () => {
   fakeTimers();
   const calls = server();
-  const router = renderApp("/p/space-boys/durchgang");
+  const router = renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   press("Enter");
-  await asset("Zisch");
+  await asset("Hiss");
   const notice = document.querySelector("[data-slot=held-notice]") as HTMLElement;
-  expect(notice.textContent).toContain("Looks good: #1 · Boom, Lauf");
+  expect(notice.textContent).toContain("Looks good: #1 · Boom, run");
   fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
   await asset("Boom");
   await waitFor(() => expect(router.state.location.search).toEqual({ at: "boom" }));
   expect(progress()[0]).toBe("Boom: open");
-  // Das Zeichen ist mit dem Urteil weg.
+  // The mark is gone with the verdict.
   expect(stageMarks()).toEqual([]);
   await elapse(HOLD_MS * 2);
   expect(verdictCalls(calls)).toEqual([]);
 });
 
-test("Esc führt zur Projektseite; ohne Neues sagt der Durchgang das", async () => {
-  server([castEntry("space-boys", "Alt", { state: "never" })]);
-  const router = renderApp("/p/space-boys/durchgang");
+test("Esc leads to the project page; with nothing new the pass says so", async () => {
+  server([castEntry("moonbase", "Alt", { state: "never" })]);
+  const router = renderApp("/p/moonbase/durchgang");
   expect(await screen.findByText("Nothing new in this project")).toBeTruthy();
   press("Escape");
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/space-boys"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/moonbase"));
 });
 
-test("C kommentiert die aktuelle Version; danach folgt die Zusammenfassung mit dem Kommentar", async () => {
-  const calls = server([KNALL]);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Knall");
+test("C comments on the current version; then the summary follows with the comment", async () => {
+  const calls = server([BANG]);
+  renderApp("/p/moonbase/durchgang");
+  await asset("Bang");
   press("c");
-  const dialog = within(await screen.findByRole("dialog", { name: "Comment on Knall v2" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Comment on Bang v2" }));
   fireEvent.change(dialog.getByRole("combobox", { name: "New comment" }), {
     target: { value: "Etwas leiser" },
   });
   fireEvent.click(dialog.getByRole("button", { name: "Comment" }));
   expect(await screen.findByRole("heading", { level: 1, name: "1 asset judged" })).toBeTruthy();
-  expect(calls.find((c) => c.route === `POST /assets/${KNALL.assetId}/comments`)?.body).toEqual({
+  expect(calls.find((c) => c.route === `POST /assets/${BANG.assetId}/comments`)?.body).toEqual({
     body: "Etwas leiser",
     version: 2,
   });
   expect(screen.getByText("0 confirmed, 0 repicked, 0 none fits, 1 commented.")).toBeTruthy();
   expect(document.querySelector("[data-slot=pass-to-agent]")?.textContent).toBe(
-    "Knall: Comment on the current version",
+    "Bang: Comment on the current version",
   );
 });
 
-test("Viele Assets: ein einziger Balken mit den Farben der Urteile statt eines Knopfes je Asset; „n von m“ bleibt", async () => {
+test("many assets: a single bar with the verdict colours instead of a button per asset; 'n of m' stays", async () => {
   const many = Array.from({ length: 60 }, (_, i) =>
-    castEntry("space-boys", `Ton ${i + 1}`, { state: "new", type: "audio" }),
+    castEntry("moonbase", `Beep ${i + 1}`, { state: "new", type: "audio" }),
   );
   server(many);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Ton 1");
+  renderApp("/p/moonbase/durchgang");
+  await asset("Beep 1");
   expect(screen.getByText("1 of 60")).toBeTruthy();
   expect(screen.queryByRole("navigation", { name: "Progress" })).toBeNull();
   expect(tally()).toBe("60 open");
   const bar = document.querySelector("[data-slot=pass-progress-bar]") as HTMLElement;
   expect(bar.querySelectorAll("button")).toHaveLength(0);
-  // Für Screenreader ausgeblendet: Der Zähler nennt die Zahlen. Das aktuelle Stück trägt die Projektfarbe.
+  // Hidden from screen readers: the counter states the numbers. The current segment carries the project colour.
   expect(bar.getAttribute("aria-hidden")).toBe("true");
   expect([...bar.children].findIndex((cell) => cell.hasAttribute("data-current"))).toBe(0);
   press("Enter");
-  await asset("Ton 2");
+  await asset("Beep 2");
   expect(tally()).toBe("1 confirmed · 59 open");
   expect([...bar.children].map((cell) => cell.getAttribute("data-mark")).slice(0, 3)).toEqual([
     "confirmed",
@@ -630,9 +630,9 @@ test("Viele Assets: ein einziger Balken mit den Farben der Urteile statt eines K
   expect([...bar.children].findIndex((cell) => cell.hasAttribute("data-current"))).toBe(1);
 });
 
-test("Nach einem Klick auf die Wellenform oder eine Variante gehören Enter und Leertaste wieder der Seite; nach dem Wechsel hat der Name den Fokus und der Wechsel wird angesagt", async () => {
+test("after a click on the waveform or a variant, Enter and Space belong to the page again; after moving on the name has focus and the change is announced", async () => {
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   const boom = await asset("Boom");
   mouseClick(screen.getByRole("button", { name: "Play: Current · v3" }));
   expect(document.activeElement).toBe(boom);
@@ -640,33 +640,33 @@ test("Nach einem Klick auf die Wellenform oder eine Variante gehören Enter und 
 
   mouseClick(await variants().findByRole("button", { name: "Candidate 2" }));
   expect(document.activeElement).toBe(boom);
-  // Leertaste ist „abspielen“ (die Seite), nicht noch einmal die Variante.
+  // Space is 'play' (the page), not the variant again.
   press(" ");
   await waitFor(() => expect(played).toHaveLength(3));
   expect(variants().getByRole("button", { name: "Candidate 2" }).getAttribute("aria-pressed")).toBe(
     "true",
   );
 
-  // Enter ist das Urteil (hier „#2 nehmen“), nicht die zuletzt geklickte Schaltfläche.
+  // Enter is the verdict (here 'Take #2'), not the last clicked button.
   press("Enter");
-  const zisch = await asset("Zisch");
+  const hiss = await asset("Hiss");
   expect(document.querySelector("[data-slot=held-notice]")?.textContent).toContain("Taken: #2");
-  await waitFor(() => expect(document.activeElement).toBe(zisch));
-  expect(screen.getByText("2 of 4: Zisch")).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(hiss));
+  expect(screen.getByText("2 of 4: Hiss")).toBeTruthy();
 
-  // Mit der Tastatur ausgelöst (Tab und Enter) bleibt der Fokus auf der Schaltfläche.
+  // Triggered by keyboard (Tab and Enter), focus stays on the button.
   const before = variants().getByRole("button", { name: "Current · v1" });
   before.focus();
   fireEvent.click(before, { detail: 0 });
   expect(document.activeElement).toBe(before);
 });
 
-test("Verweigert der Browser das Abspielen, bleibt der Knopf ohne Meldung; lässt sich die Datei nicht laden, sagt es ein Hinweis", async () => {
+test("if the browser refuses to play, the button stays without a message; if the file cannot be loaded, a notice says so", async () => {
   vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(() =>
     Promise.reject(new DOMException("no gesture", "NotAllowedError")),
   );
   server();
-  renderApp("/p/space-boys/durchgang");
+  renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   press("b");
   const button = await screen.findByRole("button", { name: "Play: Before · v2" });
@@ -678,29 +678,29 @@ test("Verweigert der Browser das Abspielen, bleibt der Knopf ohne Meldung; läss
   expect(button).toBeTruthy();
 });
 
-// --- #353: Bild, 3D, Video und Text, und das Handy ---
+// --- Image, 3D, video and text, and the phone ---
 
-const BILD_RUN = {
+const POSTER_RUN = {
   ...RUN,
-  id: "set-bild",
-  ref: "space-boys/bild-lauf",
-  name: "Bild, Lauf",
+  id: "set-poster",
+  ref: "moonbase/poster-run",
+  name: "Poster, run",
   candidates: 2,
 };
-const BILD = castEntry("space-boys", "Bild", {
+const POSTER = castEntry("moonbase", "Poster", {
   state: "new",
   type: "image",
   currentVersion: 2,
   compareVersion: 1,
-  currentRun: BILD_RUN,
+  currentRun: POSTER_RUN,
   runs: 1,
 });
-const CLIP = castEntry("space-boys", "Clip", { state: "new", type: "video" });
+const CLIP = castEntry("moonbase", "Clip", { state: "new", type: "video" });
 const png = (assetId: string, n: number) =>
   version(assetId, n, {
     metadata: { auto: { image: { width: 512, height: 512, format: "png" } } },
     files: [
-      { path: `bild${n}.png`, sha256: "c".repeat(64), role: "main", size: 10, mime: "image/png" },
+      { path: `poster${n}.png`, sha256: "c".repeat(64), role: "main", size: 10, mime: "image/png" },
     ],
   });
 const webm = (assetId: string) =>
@@ -713,44 +713,44 @@ const webm = (assetId: string) =>
 function typesServer(items: CastEntry[], fields: Partial<FakeState> = {}) {
   return server(items, {
     assets: [
-      hit("space-boys", "Boom", { type: "audio", currentVersion: 3 }),
-      hit("space-boys", "Zisch", { type: "audio" }),
-      hit("space-boys", "Knall", { type: "audio", currentVersion: 2 }),
-      hit("space-boys", "Bild", { currentVersion: 2 }),
-      hit("space-boys", "Clip", { type: "video" }),
-      hit("space-boys", "Boom, Lauf", { id: RUN.id, kind: "candidate_set" }),
-      hit("space-boys", "Bild, Lauf", { id: BILD_RUN.id, kind: "candidate_set" }),
+      hit("moonbase", "Boom", { type: "audio", currentVersion: 3 }),
+      hit("moonbase", "Hiss", { type: "audio" }),
+      hit("moonbase", "Bang", { type: "audio", currentVersion: 2 }),
+      hit("moonbase", "Poster", { currentVersion: 2 }),
+      hit("moonbase", "Clip", { type: "video" }),
+      hit("moonbase", "Boom, run", { id: RUN.id, kind: "candidate_set" }),
+      hit("moonbase", "Poster, run", { id: POSTER_RUN.id, kind: "candidate_set" }),
     ],
     versions: {
       [BOOM.assetId]: [1, 2, 3].map((n) => wav(BOOM.assetId, n, "boom")),
-      [ZISCH.assetId]: [wav(ZISCH.assetId, 1, "zisch")],
-      [KNALL.assetId]: [1, 2].map((n) => wav(KNALL.assetId, n, "knall")),
-      [BILD.assetId]: [1, 2].map((n) => png(BILD.assetId, n)),
+      [HISS.assetId]: [wav(HISS.assetId, 1, "hiss")],
+      [BANG.assetId]: [1, 2].map((n) => wav(BANG.assetId, n, "bang")),
+      [POSTER.assetId]: [1, 2].map((n) => png(POSTER.assetId, n)),
       [CLIP.assetId]: [webm(CLIP.assetId)],
       [RUN.id]: [1, 2, 3].map(wavCandidate),
-      [BILD_RUN.id]: [1, 2].map((n) =>
-        candidate(BILD_RUN.id, n, {
+      [POSTER_RUN.id]: [1, 2].map((n) =>
+        candidate(POSTER_RUN.id, n, {
           metadata: { auto: { image: { width: 512, height: 512, format: "png" } } },
         }),
       ),
     },
-    choices: { [RUN.id]: { favorite: 1, pick: 1 }, [BILD_RUN.id]: { favorite: 1, pick: 1 } },
+    choices: { [RUN.id]: { favorite: 1, pick: 1 }, [POSTER_RUN.id]: { favorite: 1, pick: 1 } },
     ...fields,
   });
 }
 
-/** Rahmen und Bild haben eine Größe (jsdom misst nicht); sonst gibt es keinen Schieberegler. */
+/** Frame and image have a size (jsdom does not measure); otherwise there is no slider. */
 function mockFrame(width = 800, height = 600) {
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(height);
 }
 
-/** Die Bilder in der großen Ansicht, als Pfad ihrer Adresse. */
+/** The images in the large view, as the path of their URL. */
 const stageImages = () =>
   [...document.querySelectorAll<HTMLImageElement>("[data-slot=pass-stage] img")].map(
     (img) => new URL(img.src).pathname,
   );
-/** Öffnet die Übersicht der Tasten (`?`), liest ihre Zeilen und schließt sie wieder (`Esc`). */
+/** Opens the keyboard overview (`?`), reads its rows and closes it again (`Esc`). */
 async function helpRows() {
   press("?");
   const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
@@ -764,16 +764,18 @@ async function helpRows() {
 }
 const helpKeys = async () => (await helpRows()).map(([key]) => key);
 
-test("Bild: der Viewer in der großen Ansicht; B schaltet den Schieberegler mit Bisher ein und aus; ein Kandidat zeigt sein Bild", async () => {
+test("image: the viewer in the large view; B toggles the slider with the previous version; a candidate shows its image", async () => {
   mockFrame();
   Element.prototype.setPointerCapture = vi.fn();
-  typesServer([BILD]);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Bild");
+  typesServer([POSTER]);
+  renderApp("/p/moonbase/durchgang");
+  await asset("Poster");
   await waitFor(() =>
-    expect(stageImages()).toContain(`/api/v1/assets/${BILD.assetId}/versions/2/files/bild2.png`),
+    expect(stageImages()).toContain(
+      `/api/v1/assets/${POSTER.assetId}/versions/2/files/poster2.png`,
+    ),
   );
-  // Keine Leertaste beim Bild: Hier spielt nichts.
+  // No Space for images: nothing plays here.
   expect(await helpKeys()).not.toContain("Space");
 
   press("b");
@@ -788,32 +790,32 @@ test("Bild: der Viewer in der großen Ansicht; B schaltet den Schieberegler mit 
   expect(variants().getByRole("button", { name: "Before · v1" }).getAttribute("aria-pressed")).toBe(
     "false",
   );
-  expect(stageImages()).toContain(`/api/v1/assets/${BILD.assetId}/versions/2/files/bild2.png`);
+  expect(stageImages()).toContain(`/api/v1/assets/${POSTER.assetId}/versions/2/files/poster2.png`);
 
   await variants().findByRole("button", { name: "Candidate 2" });
   press("2");
   await waitFor(() =>
-    expect(stageImages()).toContain(`/api/v1/assets/${BILD_RUN.id}/versions/2/files/2.png`),
+    expect(stageImages()).toContain(`/api/v1/assets/${POSTER_RUN.id}/versions/2/files/2.png`),
   );
   expect(screen.getByRole("button", { name: "Take #2" })).toBeTruthy();
-  // Mit einem Kandidaten gewählt schaltet B den Regler ein und danach zurück zum Kandidaten.
+  // With a candidate selected, B turns the slider on and then back to the candidate.
   press("b");
   await screen.findByRole("slider");
   press("b");
   await waitFor(() =>
-    expect(stageImages()).toContain(`/api/v1/assets/${BILD_RUN.id}/versions/2/files/2.png`),
+    expect(stageImages()).toContain(`/api/v1/assets/${POSTER_RUN.id}/versions/2/files/2.png`),
   );
-  // In der Übersicht der Tasten steht, was die Tasten beim Bild tun: `b` ist der Schieberegler, die Ziffern zeigen.
+  // The keyboard overview says what the keys do for images: `b` is the slider, the digits show.
   const rows = await helpRows();
   expect(rows).toContainEqual(["b", "Slider with the version before, on or off"]);
   expect(rows).toContainEqual(["1–2", "Show a candidate"]);
   expect(rows.map(([key]) => key)).not.toContain("Space");
 });
 
-test("Video: Leertaste spielt und hält an; nach einem Urteil spielt das Video nicht von selbst", async () => {
-  typesServer([KNALL, CLIP]);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Knall");
+test("video: Space plays and pauses; after a verdict the video does not play by itself", async () => {
+  typesServer([BANG, CLIP]);
+  renderApp("/p/moonbase/durchgang");
+  await asset("Bang");
   press("Enter");
   await asset("Clip");
   const video = (await waitFor(() => {
@@ -831,13 +833,13 @@ test("Video: Leertaste spielt und hält an; nach einem Urteil spielt das Video n
   press(" ");
   expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
 
-  // Kann der Browser die Datei nicht abspielen, zeigt der Viewer die Dateiinfo: Dann gibt es keine Leertaste.
+  // If the browser cannot play the file, the viewer shows the file info: then there is no Space.
   fireEvent.error(video);
   await waitFor(() => expect(document.querySelector("[data-slot=pass-stage] video")).toBeNull());
   expect(await helpKeys()).not.toContain("Space");
 });
 
-test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten in einem Blatt, darunter Kommentieren; „#2 nehmen“ urteilt", async () => {
+test("on the phone: Looks good, Others, None fits at the bottom; Others opens the candidates in a sheet, with Comment below; 'Take #2' judges", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -845,10 +847,10 @@ test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten
     removeEventListener: () => {},
   }));
   try {
-    typesServer([BOOM, ZISCH]);
-    const router = renderApp("/p/space-boys/durchgang");
+    typesServer([BOOM, HISS]);
+    const router = renderApp("/p/moonbase/durchgang");
     await asset("Boom");
-    // Der Fortschritt ist ein Streifen ohne Sprung: Striche von 8 px trifft kein Finger.
+    // The progress is a strip without jumping: no finger hits 8 px strokes.
     expect(tally()).toBe("2 open");
     expect(
       document.querySelector("[data-slot=pass-progress-bar]")?.getAttribute("aria-hidden"),
@@ -869,7 +871,7 @@ test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten
     expect(others.getAttribute("aria-controls")).toBe(
       screen.getByRole("group", { name: "Other candidates" }).id,
     );
-    // Solange das Blatt offen ist, ruhen die Tasten der Seite; Esc schließt es, der Fokus geht zurück auf „Andere“.
+    // While the sheet is open, the page keys are inactive; Esc closes it, focus returns to 'Others'.
     press("x");
     press("ArrowRight");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -878,7 +880,7 @@ test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten
     await waitFor(() =>
       expect(screen.queryByRole("group", { name: "Other candidates" })).toBeNull(),
     );
-    expect(router.state.location.pathname).toBe("/p/space-boys/durchgang");
+    expect(router.state.location.pathname).toBe("/p/moonbase/durchgang");
     await waitFor(() => expect(document.activeElement).toBe(others));
     expect(others.getAttribute("aria-expanded")).toBe("false");
 
@@ -897,121 +899,121 @@ test("Am Handy: unten Passt, Andere, Keiner passt; Andere öffnet die Kandidaten
         name: "Take #2",
       }),
     );
-    await asset("Zisch");
+    await asset("Hiss");
     expect(document.querySelector("[data-slot=held-notice]")?.textContent).toContain("Taken: #2");
 
-    // Ohne Lauf keine anderen Kandidaten, aber Kommentieren.
+    // Without a run no other candidates, but Comment.
     fireEvent.click(
-      within(screen.getByRole("group", { name: "Verdict on Zisch" })).getByRole("button", {
+      within(screen.getByRole("group", { name: "Verdict on Hiss" })).getByRole("button", {
         name: "Others",
       }),
     );
     const none = within(await screen.findByRole("group", { name: "Other candidates" }));
     expect(none.getByText("Without a run there are no other candidates.")).toBeTruthy();
     fireEvent.click(none.getByRole("button", { name: "Comment" }));
-    expect(await screen.findByRole("dialog", { name: "Comment on Zisch v1" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Comment on Hiss v1" })).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Other candidates" })).toBeNull();
   } finally {
     vi.unstubAllGlobals();
   }
 });
 
-test("Die Hinweise der Urteile verdecken den Namen nicht, auch nicht zwei (ein gescheiterter und der jüngste): Die Seite hält so viel Platz frei, wie sie hoch sind", async () => {
-  server([ZISCH, KNALL]);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Zisch");
+test("the verdict notices do not cover the name, not even two (a failed one and the latest): the page keeps as much space free as they are tall", async () => {
+  server([HISS, BANG]);
+  renderApp("/p/moonbase/durchgang");
+  await asset("Hiss");
   const page = document.querySelector("[data-slot=pass-page]") as HTMLElement;
   const notices = document.querySelector("[data-slot=held-notices]") as HTMLElement;
-  // Ohne Hinweis hält die Seite oben nichts frei.
+  // Without a notice the page keeps nothing free at the top.
   expect(page.style.paddingTop).toBe("");
   expect(page.className).not.toContain("pt-12");
-  // Zwei Hinweise reichen bis 150 px, die Seite beginnt bei 60 px: 150 + 8 − 60 = 98 px Platz.
+  // Two notices reach down to 150 px, the page starts at 60 px: 150 + 8 − 60 = 98 px of space.
   vi.spyOn(notices, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 8, 400, 142));
   vi.spyOn(page, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 60, 400, 600));
   press("Enter");
-  await asset("Knall");
+  await asset("Bang");
   await waitFor(() => expect(page.style.paddingTop).toBe("98px"));
 });
 
-test("Scheitert ein Urteil, während die Zusammenfassung steht, öffnet der Durchgang das gescheiterte Asset", async () => {
+test("if a verdict fails while the summary is shown, the pass opens the failed asset", async () => {
   fakeTimers();
-  server([HELD, ZISCH, KNALL], {
-    conflicts: { [`POST /assets/${ZISCH.assetId}/versions/1/status`]: "invalid_status" },
+  server([HERO, HISS, BANG], {
+    conflicts: { [`POST /assets/${HISS.assetId}/versions/1/status`]: "invalid_status" },
   });
-  renderApp("/p/space-boys/durchgang");
-  await asset("Zisch");
+  renderApp("/p/moonbase/durchgang");
+  await asset("Hiss");
   press("Enter");
-  await asset("Knall");
+  await asset("Bang");
   press("Enter");
-  await asset("Held");
+  await asset("Hero");
   press("Enter");
   await screen.findByRole("heading", { level: 1, name: "3 assets judged" });
   await elapse();
-  expect(await asset("Zisch")).toBeTruthy();
-  expect(progress()).toEqual(["Zisch: open", "Knall: Looks good", "Held: Looks good"]);
+  expect(await asset("Hiss")).toBeTruthy();
+  expect(progress()).toEqual(["Hiss: open", "Bang: Looks good", "Hero: Looks good"]);
 });
 
-// Nachtrag zu ADR 0025 (Gesamtprüfung, #369): das Ende ohne vollständiges Urteil, die Sperre der Urteilstasten, ohne Abgleich.
+// Addendum to ADR 0025: the end without a complete verdict, the verdict key lock, without reconciliation.
 
-test("Das Ende ist jederzeit erreichbar: → hinter dem letzten Asset und „End pass“; ← führt zurück zum letzten; das Ende nennt, was nicht beurteilt ist, und markiert genau den Rest des Abzugs; nichts wird dabei gesendet", async () => {
+test("the end is reachable at any time: → after the last asset and 'End pass'; ← leads back to the last; the end names what is not judged and marks exactly the rest of the snapshot; nothing is sent meanwhile", async () => {
   fakeTimers();
   const calls = server();
-  const router = renderApp("/p/space-boys/durchgang");
+  const router = renderApp("/p/moonbase/durchgang");
   await asset("Boom");
   press("ArrowRight");
-  await asset("Zisch");
-  press("Enter"); // Zisch: Passt
-  await asset("Knall");
+  await asset("Hiss");
+  press("Enter"); // Hiss: Looks good
+  await asset("Bang");
   press("ArrowRight");
-  await asset("Held");
+  await asset("Hero");
   press("ArrowRight");
   const end = await screen.findByRole("heading", { level: 1, name: "1 asset judged" });
   await waitFor(() => expect(document.activeElement).toBe(end));
   expect(screen.getByText("3 not judged.")).toBeTruthy();
-  // Die Zahl kommt aus dem Abzug (ohne Urteil), nicht aus den Zahlen des Servers (dort noch 4).
+  // The number comes from the snapshot (without a verdict), not from the server's numbers (still 4 there).
   expect(
     screen.getByRole("button", { name: "Mark the rest as seen (3 in the project)" }),
   ).toBeTruthy();
   expect(screen.queryByText(/new since/)).toBeNull();
-  // Kein Balken des Fortschritts ist der aktuelle.
+  // No progress bar segment is the current one.
   expect(document.querySelector("[aria-current=step]")).toBeNull();
 
   press("ArrowLeft");
-  await asset("Held");
+  await asset("Hero");
   expect(screen.getByText("4 of 4")).toBeTruthy();
-  // „End pass“ führt von jedem Asset zum Ende.
+  // 'End pass' leads from any asset to the end.
   press("ArrowLeft");
-  await asset("Knall");
+  await asset("Bang");
   fireEvent.click(screen.getByRole("button", { name: "End pass" }));
   await screen.findByRole("heading", { level: 1, name: "1 asset judged" });
-  expect(router.state.location.pathname).toBe("/p/space-boys/durchgang");
+  expect(router.state.location.pathname).toBe("/p/moonbase/durchgang");
   expect(verdictCalls(calls)).toEqual([]);
-  expect(calls.filter((c) => c.route === "PUT /projects/space-boys/seen")).toEqual([]);
+  expect(calls.filter((c) => c.route === "PUT /projects/moonbase/seen")).toEqual([]);
 
-  // Nur das eine Urteil geht nach 5 s raus; danach markiert der Knopf den Rest bis `asOf` des Abzugs.
+  // Only the one verdict goes out after 5 s; then the button marks the rest up to the snapshot's `asOf`.
   await elapse();
   await waitFor(() => expect(verdictCalls(calls)).toHaveLength(1));
   fireEvent.click(screen.getByRole("button", { name: "Mark the rest as seen (3 in the project)" }));
   await elapse();
   await waitFor(() =>
-    expect(calls.find((c) => c.route === "PUT /projects/space-boys/seen")?.body).toEqual({
+    expect(calls.find((c) => c.route === "PUT /projects/moonbase/seen")?.body).toEqual({
       until: "2026-01-01T00:00:00.000Z",
     }),
   );
 });
 
-test("Ist seit dem Abzug Neues dazugekommen, sagt das Ende es in einem Satz", async () => {
-  const later = castEntry("space-boys", "Spät", {
+test("if something new arrived since the snapshot, the end says so in one sentence", async () => {
+  const later = castEntry("moonbase", "Late", {
     state: "new",
     type: "audio",
     changedAt: "2026-01-02T00:00:00.000Z",
   });
-  const cast = { items: [ZISCH, KNALL], syncedAt: "2026-11-28T08:00:00.000Z" };
-  server([ZISCH, KNALL], { cast: { "space-boys": cast } });
-  renderApp("/p/space-boys/durchgang");
-  await asset("Zisch");
-  // Ein Asset kommt nach dem Abzug dazu.
-  cast.items = [later, ZISCH, KNALL];
+  const cast = { items: [HISS, BANG], syncedAt: "2026-11-28T08:00:00.000Z" };
+  server([HISS, BANG], { cast: { moonbase: cast } });
+  renderApp("/p/moonbase/durchgang");
+  await asset("Hiss");
+  // An asset arrives after the snapshot.
+  cast.items = [later, HISS, BANG];
   fireEvent.click(screen.getByRole("button", { name: "End pass" }));
   await screen.findByRole("heading", { level: 1, name: "0 assets judged" });
   expect(await screen.findByText("1 new since you started: it stays new.")).toBeTruthy();
@@ -1020,11 +1022,11 @@ test("Ist seit dem Abzug Neues dazugekommen, sagt das Ende es in einem Satz", as
   ).toBeTruthy();
 });
 
-test("Urteilstasten gelten erst 300 ms nach dem Erscheinen eines Assets: Ein zweites schnelles Enter beurteilt das nächste nicht", async () => {
+test("verdict keys apply only 300 ms after an asset appears: a second quick Enter does not judge the next one", async () => {
   PASS_TIMING.verdictKeyDelayMs = 300;
-  server([ZISCH, KNALL]);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Zisch");
+  server([HISS, BANG]);
+  renderApp("/p/moonbase/durchgang");
+  await asset("Hiss");
   const keysOn = () =>
     waitFor(() =>
       expect(document.querySelector("[data-slot=pass-asset]")?.getAttribute("data-keys")).toBe(
@@ -1033,24 +1035,24 @@ test("Urteilstasten gelten erst 300 ms nach dem Erscheinen eines Assets: Ein zwe
     );
   await keysOn();
   press("Enter");
-  await asset("Knall");
+  await asset("Bang");
   press("Enter");
   press("x");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(progress()).toEqual(["Zisch: Looks good", "Knall: open"]);
+  expect(progress()).toEqual(["Hiss: Looks good", "Bang: open"]);
   await keysOn();
   press("Enter");
   await screen.findByRole("heading", { level: 1, name: "2 assets judged" });
 });
 
-test("Ohne Abgleich steht im Durchgang kein „nicht im Spiel“", async () => {
-  server([ZISCH], { cast: { "space-boys": { items: [ZISCH], syncedAt: null } } });
-  renderApp("/p/space-boys/durchgang");
-  await asset("Zisch");
+test("without reconciliation the pass shows no 'not in game'", async () => {
+  server([HISS], { cast: { moonbase: { items: [HISS], syncedAt: null } } });
+  renderApp("/p/moonbase/durchgang");
+  await asset("Hiss");
   expect(screen.queryByText("Not in game")).toBeNull();
   cleanup();
-  server([ZISCH]);
-  renderApp("/p/space-boys/durchgang");
-  await asset("Zisch");
+  server([HISS]);
+  renderApp("/p/moonbase/durchgang");
+  await asset("Hiss");
   expect(screen.getByText("Not in game")).toBeTruthy();
 });

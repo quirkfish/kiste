@@ -1,16 +1,16 @@
-// remark-Plugin für Kommentare: hebt `@handle` im Text hervor. Es entsteht nur ein `<span class="mention">` mit dem
-// Text der Erwähnung, kein Link und nie HTML aus dem Text. Welche Stellen Erwähnungen sind, entscheidet derselbe Parser
-// wie auf dem Server (`mentionsInText`, `MENTION_FREE_NODES` in `@kiste/core/mentions`): Der Server merkt sich genau die
-// Erwähnungen, die hier hervorgehoben sind.
+// remark plugin for comments: highlights `@handle` in the text. It only produces a `<span class="mention">` with the
+// mention's text, no link and never HTML from the text. Which spots are mentions is decided by the same parser as on the
+// server (`mentionsInText`, `MENTION_FREE_NODES` in `@kiste/core/mentions`): the server records exactly the mentions
+// highlighted here.
 import { type MarkdownNode, MENTION_FREE_NODES, mentionsInText } from "@kiste/core/mentions";
 
-/** Ein Knoten des Markdown-Syntaxbaums (mdast) mit den Daten, aus denen mdast-util-to-hast ein Element baut. */
+/** A node of the Markdown syntax tree (mdast) with the data from which mdast-util-to-hast builds an element. */
 type MdNode = MarkdownNode & { data?: object; children?: MdNode[] };
 
 const mention = (value: string): MdNode => ({
   type: "mention",
   value,
-  // mdast-util-to-hast baut daraus ein `span`; ohne Handler für `mention` ist das der Weg für eigene Knoten.
+  // mdast-util-to-hast builds a `span` from this; without a handler for `mention` this is the way for custom nodes.
   data: {
     hName: "span",
     hProperties: { className: ["mention"] },
@@ -18,7 +18,7 @@ const mention = (value: string): MdNode => ({
   },
 });
 
-/** Der Text, zerlegt in Text- und Erwähnungsknoten; `allowed` (kleingeschriebene Handles) beschränkt die Erwähnungen. */
+/** The text split into text and mention nodes; `allowed` (lowercase handles) restricts the mentions. */
 function split(value: string, allowed?: ReadonlySet<string>): MdNode[] {
   const nodes: MdNode[] = [];
   let end = 0;
@@ -42,8 +42,8 @@ function visit(node: MdNode, allowed?: ReadonlySet<string>) {
 }
 
 /**
- * Plugin für `remarkPlugins`: `[remarkMentions, handles]`. Mit `handles` (die Handles, die der Server als Erwähnung
- * erkannt hat, Kleinbuchstaben) bleiben unbekannte Handles Text; ohne gilt jede Schreibweise einer Erwähnung.
+ * Plugin for `remarkPlugins`: `[remarkMentions, handles]`. With `handles` (the handles the server recognized as mentions,
+ * lowercase) unknown handles stay text; without it every spelling of a mention counts.
  */
 export function remarkMentions(handles?: readonly string[]) {
   const allowed = handles && new Set(handles.map((handle) => handle.toLowerCase()));

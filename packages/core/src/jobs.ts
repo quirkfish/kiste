@@ -1,4 +1,4 @@
-// Worker für die Job-Queue im Server-Prozess (F-80) und die Jobs rund um Versionen.
+// Worker for the job queue in the server process (F-80) and the jobs around versions.
 import {
   type Conn,
   claimJob,
@@ -26,8 +26,8 @@ import {
 } from "./thumbnails.ts";
 
 /**
- * Ein Job-Handler. `signal` wird ausgelöst, wenn der Job sein Zeitlimit überschreitet: Der Worker wartet dann nicht
- * länger, der Handler soll danach nichts mehr schreiben.
+ * A job handler. `signal` fires when the job exceeds its time limit: the worker then stops waiting, and the handler
+ * should write nothing more afterwards.
  */
 export type JobHandler = (
   payload: Record<string, unknown>,
@@ -46,18 +46,18 @@ function failureOf(err: unknown): JobFailure {
 export type WorkerOptions = {
   db: Conn;
   handlers: Record<string, JobHandler>;
-  /** Gleichzeitig laufende Jobs (Standard 1, passend zu N-2). */
+  /** Jobs running at the same time (default 1, in line with N-2). */
   concurrency?: number;
-  /** Wartezeit, wenn nichts zu tun ist. */
+  /** Wait time when there is nothing to do. */
   pollMs?: number;
-  /** Erste Wartezeit nach einem Fehler; verdoppelt sich pro Versuch. */
+  /** First wait time after an error; doubles with each attempt. */
   backoffMs?: number;
-  /** So lange gilt ein Job als in Arbeit, bevor ihn ein anderer Durchlauf übernimmt. */
+  /** How long a job counts as in progress before another run takes it over. */
   leaseMs?: number;
   /**
-   * Zeitlimit eines Jobs (Standard 5 Minuten), je Typ abweichend in `timeLimits`. Danach ist er endgültig gescheitert
-   * (`job_timeout`) und der Worker macht mit dem nächsten weiter. Jedes Limit muss kürzer sein als `leaseMs`, sonst
-   * könnte ein anderer Durchlauf einen Job übernehmen, der noch läuft.
+   * Time limit of a job (default 5 minutes), per type different in `timeLimits`. After it the job has failed for good
+   * (`job_timeout`) and the worker moves on to the next one. Every limit must be shorter than `leaseMs`, otherwise
+   * another run could take over a job that is still running.
    */
   timeLimitMs?: number;
   timeLimits?: Partial<Record<string, number>>;
@@ -78,7 +78,7 @@ export function createWorker({
   for (const [type, limit] of Object.entries({ default: timeLimitMs, ...timeLimits })) {
     if (limit !== undefined && limit >= leaseMs) {
       throw new Error(
-        `Zeitlimit für ${type} (${limit} ms) muss kürzer sein als leaseMs (${leaseMs} ms)`,
+        `Time limit for ${type} (${limit} ms) must be shorter than leaseMs (${leaseMs} ms)`,
       );
     }
   }
@@ -86,15 +86,15 @@ export function createWorker({
   let loops: Promise<void>[] = [];
 
   /**
-   * Führt den Handler aus, höchstens `limit` ms lang. Ein Handler lässt sich nicht abbrechen (sharp rechnet in einem
-   * eigenen Thread); nach dem Limit wartet der Worker nicht länger und löst `signal` aus, damit er nichts mehr schreibt.
+   * Runs the handler for at most `limit` ms. A handler cannot be aborted (sharp computes in its own thread); after the
+   * limit the worker stops waiting and fires `signal` so the handler writes nothing more.
    */
   async function runLimited(handler: JobHandler, job: Job, limit: number) {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        const err = new JobError("job_timeout", `Zeitlimit von ${limit} ms überschritten`, {
+        const err = new JobError("job_timeout", `Time limit of ${limit} ms exceeded`, {
           params: { seconds: Math.ceil(limit / 1000) },
           final: true,
         });
@@ -109,14 +109,14 @@ export function createWorker({
     }
   }
 
-  /** Arbeitet einen fälligen Job ab; `false`, wenn keiner da war. */
+  /** Processes one due job; `false` if there was none. */
   async function runOne(): Promise<boolean> {
     const job = claimJob(db, leaseMs);
     if (!job) return false;
     try {
       const handler = handlers[job.type];
       if (!handler) {
-        throw new JobError("unknown_job_type", `Unbekannter Job-Typ „${job.type}“`, {
+        throw new JobError("unknown_job_type", `Unknown job type "${job.type}"`, {
           params: { type: job.type },
           final: true,
         });
@@ -146,7 +146,7 @@ export function createWorker({
       running = false;
       await Promise.all(loops);
     },
-    /** Alles Fällige sofort abarbeiten (für Tests und Werkzeuge). */
+    /** Process everything due right away (for tests and tools). */
     async drain() {
       while (await runOne()) {}
     },
@@ -156,8 +156,8 @@ export function createWorker({
 export { JOB_TYPES };
 
 /**
- * Zeitlimits der Jobs rund um Versionen für `createWorker`. Metadaten begrenzt `applyAutoMetadata` selbst (ein
- * Zeitlimit dort ist ein Hinweis, kein Fehler); für sie gilt nur das allgemeine Limit des Workers.
+ * Time limits of the jobs around versions for `createWorker`. `applyAutoMetadata` limits metadata itself (a time
+ * limit there is a warning, not an error); only the worker's general limit applies to it.
  */
 export const VERSION_JOB_TIME_LIMITS = { [JOB_TYPES.thumbnail]: THUMBNAIL_TIME_LIMIT_MS };
 
@@ -171,7 +171,7 @@ export function versionJobHandlers(db: Conn, blobs: BlobStore): Record<string, J
   };
 }
 
-/** Nach dem Anlegen einer Version: Metadaten auslesen, fehlende Thumbnails erzeugen. */
+/** After a version is created: extract metadata, create missing thumbnails. */
 export function enqueueVersionJobs(db: Conn, versionId: string) {
   enqueueJob(db, { type: JOB_TYPES.metadata, ref: versionId, payload: { versionId } });
   const main = getVersionById(db, versionId).files.find((f) => f.role === "main");
@@ -182,9 +182,10 @@ export function enqueueVersionJobs(db: Conn, versionId: string) {
 }
 
 /**
- * Erzeugte Renditions verwerfen und neu erzeugen lassen (F-85), in einer Transaktion; mitgelieferte bleiben. Neben den
- * Thumbnails reiht sie den Metadaten-Job ein: Er holt nach, was beim ersten Auslesen fehlte (z. B. Dreiecke und Maße aus
- * `preview-glb`). Was schon in `metadata.auto` steht, bleibt, wie bei jedem Auslesen (`setAutoMetadata`).
+ * Discards generated renditions and has them generated again (F-85), in one transaction; supplied ones stay. Besides
+ * the thumbnails it queues the metadata job: it catches up on what was missing at the first extraction (e.g. triangles
+ * and dimensions from `preview-glb`). What is already in `metadata.auto` stays, as with every extraction
+ * (`setAutoMetadata`).
  */
 export function regenerateRenditions(db: Conn, versionId: string) {
   db.transaction((tx) => {
@@ -197,15 +198,15 @@ export function regenerateRenditions(db: Conn, versionId: string) {
 export type RenditionStatus = "none" | "pending" | "done" | "failed";
 
 /**
- * Fehler eines gescheiterten Jobs für die Anzeige: Code mit Parametern (ADR 0011), bei Zeilen von vor den Codes die
- * gespeicherte Meldung (Deutsch).
+ * Error of a failed job for display: code with parameters (ADR 0011); for rows from before the codes, the stored
+ * message (German).
  */
 export const jobErrorOf = (job: Job): Notice | string | undefined =>
   job.errorCode
     ? { code: job.errorCode, ...(job.errorParams ? { params: job.errorParams } : {}) }
     : (job.error ?? undefined);
 
-/** Renditions einer Version und der Stand ihrer Erzeugung. */
+/** Renditions of a version and the state of their generation. */
 export function renditionStatus(db: Conn, versionId: string) {
   const items = listRenditions(db, versionId);
   const [job] = latestJobs(db, versionId, [JOB_TYPES.thumbnail]);

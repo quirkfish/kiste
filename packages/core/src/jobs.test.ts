@@ -52,7 +52,7 @@ beforeEach(() => {
 const jobRows = () => db.select().from(schema.jobs).all();
 
 describe("Worker", () => {
-  test("erledigt Jobs und wiederholt Fehler mit Backoff bis zum Limit", async () => {
+  test("does jobs and retries errors with backoff up to the limit", async () => {
     const calls: string[] = [];
     const worker = createWorker({
       db,
@@ -61,42 +61,42 @@ describe("Worker", () => {
         ok: async (p) => {
           calls.push(`ok:${p.n}`);
         },
-        kaputt: async () => {
-          calls.push("kaputt");
-          throw new Error("geht nicht");
+        broken: async () => {
+          calls.push("broken");
+          throw new Error("does not work");
         },
       },
     });
     enqueueJob(db, { type: "ok", payload: { n: 1 } });
-    enqueueJob(db, { type: "kaputt", payload: {}, maxAttempts: 3 });
-    enqueueJob(db, { type: "unbekannt", payload: {}, maxAttempts: 1 });
+    enqueueJob(db, { type: "broken", payload: {}, maxAttempts: 3 });
+    enqueueJob(db, { type: "unknown", payload: {}, maxAttempts: 1 });
 
     await worker.drain();
 
-    expect(calls).toEqual(["ok:1", "kaputt", "kaputt", "kaputt"]);
+    expect(calls).toEqual(["ok:1", "broken", "broken", "broken"]);
     expect(
       jobRows().map((j) => [j.type, j.status, j.attempts, j.errorCode, j.errorParams, j.error]),
     ).toEqual([
       ["ok", "done", 1, null, null, null],
-      ["kaputt", "failed", 3, "job_failed", { detail: "geht nicht" }, "geht nicht"],
-      ["unbekannt", "failed", 1, "unknown_job_type", { type: "unbekannt" }, expect.any(String)],
+      ["broken", "failed", 3, "job_failed", { detail: "does not work" }, "does not work"],
+      ["unknown", "failed", 1, "unknown_job_type", { type: "unknown" }, expect.any(String)],
     ]);
   });
 
-  test("ein JobError mit `final` wird nicht wiederholt; ein unbekannter Typ auch nicht", async () => {
+  test("a JobError with `final` is not retried; neither is an unknown type", async () => {
     let runs = 0;
     const worker = createWorker({
       db,
       backoffMs: 0,
       handlers: {
-        zuGross: async () => {
+        tooLarge: async () => {
           runs++;
-          throw new JobError("image_too_large", "zu groß", { params: { maxMb: 1 }, final: true });
+          throw new JobError("image_too_large", "too large", { params: { maxMb: 1 }, final: true });
         },
       },
     });
-    enqueueJob(db, { type: "zuGross", payload: {} });
-    enqueueJob(db, { type: "unbekannt", payload: {} });
+    enqueueJob(db, { type: "tooLarge", payload: {} });
+    enqueueJob(db, { type: "unknown", payload: {} });
     await worker.drain();
     expect(runs).toBe(1);
     expect(jobRows().map((j) => [j.status, j.attempts, j.errorCode])).toEqual([
@@ -105,17 +105,17 @@ describe("Worker", () => {
     ]);
   });
 
-  test("Meldungen von Kiste selbst (DomainError, deutsch) kommen nicht als `detail` in den Fehler, nur ihr Code", async () => {
+  test("Kiste's own messages (DomainError) do not go into the error as `detail`, only their code", async () => {
     const worker = createWorker({
       db,
       backoffMs: 0,
       handlers: {
-        weg: async () => {
-          throw new DomainError("not_found", "Version nicht gefunden");
+        gone: async () => {
+          throw new DomainError("not_found", "Version not found");
         },
       },
     });
-    enqueueJob(db, { type: "weg", payload: {}, maxAttempts: 1 });
+    enqueueJob(db, { type: "gone", payload: {}, maxAttempts: 1 });
     await worker.drain();
     expect(jobRows()[0]).toMatchObject({
       status: "failed",
@@ -124,18 +124,18 @@ describe("Worker", () => {
     });
   });
 
-  test("ein erfolgreicher Versuch löscht den Fehler des vorigen", async () => {
+  test("a successful attempt clears the previous one's error", async () => {
     let runs = 0;
     const worker = createWorker({
       db,
       backoffMs: 0,
       handlers: {
-        wackelig: async () => {
-          if (++runs === 1) throw new Error("einmal");
+        flaky: async () => {
+          if (++runs === 1) throw new Error("once");
         },
       },
     });
-    enqueueJob(db, { type: "wackelig", payload: {} });
+    enqueueJob(db, { type: "flaky", payload: {} });
     await worker.drain();
     expect(jobRows()[0]).toMatchObject({
       status: "done",
@@ -146,64 +146,64 @@ describe("Worker", () => {
     });
   });
 
-  test("ein hängender Job endet nach seinem Zeitlimit als `failed`, die Warteschlange läuft weiter", async () => {
+  test("a hanging job ends as `failed` after its time limit, the queue keeps going", async () => {
     const order: string[] = [];
     const worker = createWorker({
       db,
       backoffMs: 0,
-      timeLimits: { haengt: 20 },
+      timeLimits: { hangs: 20 },
       handlers: {
-        haengt: () => {
-          order.push("haengt");
-          return new Promise(() => {}); // wird nie fertig
+        hangs: () => {
+          order.push("hangs");
+          return new Promise(() => {}); // never finishes
         },
         ok: async () => {
           order.push("ok");
         },
       },
     });
-    enqueueJob(db, { type: "haengt", payload: {} });
+    enqueueJob(db, { type: "hangs", payload: {} });
     enqueueJob(db, { type: "ok", payload: {} });
     await worker.drain();
-    expect(order).toEqual(["haengt", "ok"]);
+    expect(order).toEqual(["hangs", "ok"]);
     expect(
       jobRows().map((j) => [j.type, j.status, j.attempts, j.errorCode, j.errorParams]),
     ).toEqual([
-      // Ein Zeitlimit wird nicht wiederholt: Das Bild bleibt dasselbe.
-      ["haengt", "failed", 1, "job_timeout", { seconds: 1 }],
+      // A time limit is not retried: the image stays the same.
+      ["hangs", "failed", 1, "job_timeout", { seconds: 1 }],
       ["ok", "done", 1, null, null],
     ]);
   });
 
-  test("Zeitlimits müssen kürzer sein als die Sperre", () => {
+  test("time limits must be shorter than the lease", () => {
     expect(() => createWorker({ db, handlers: {}, leaseMs: 1000, timeLimitMs: 1000 })).toThrow(
-      /kürzer/,
+      /shorter/,
     );
     expect(() =>
       createWorker({ db, handlers: {}, leaseMs: 1000, timeLimitMs: 500, timeLimits: { x: 2000 } }),
     ).toThrow(/x/);
   });
 
-  test("Backoff verschiebt den nächsten Versuch in die Zukunft", async () => {
+  test("backoff moves the next attempt into the future", async () => {
     const worker = createWorker({
       db,
       backoffMs: 60_000,
       handlers: {
-        kaputt: async () => {
+        broken: async () => {
           throw new Error("x");
         },
       },
     });
-    enqueueJob(db, { type: "kaputt", payload: {} });
+    enqueueJob(db, { type: "broken", payload: {} });
     await worker.drain();
     const [job] = jobRows();
     expect(job?.status).toBe("pending");
     expect(job?.runAfter.getTime()).toBeGreaterThan(Date.now() + 50_000);
   });
 
-  test("Neustart während eines Jobs: der Job läuft erneut", async () => {
-    enqueueJob(db, { type: "lang", payload: {} });
-    claimJob(db, 10 * 60 * 1000); // ein Worker hat ihn genommen, dann ist der Prozess weg
+  test("restart during a job: the job runs again", async () => {
+    enqueueJob(db, { type: "long", payload: {} });
+    claimJob(db, 10 * 60 * 1000); // a worker took it, then the process is gone
     expect(jobRows()[0]?.status).toBe("running");
 
     let runs = 0;
@@ -211,7 +211,7 @@ describe("Worker", () => {
       db,
       pollMs: 5,
       handlers: {
-        lang: async () => {
+        long: async () => {
           runs++;
         },
       },
@@ -224,19 +224,19 @@ describe("Worker", () => {
     expect(jobRows()[0]).toMatchObject({ status: "done", attempts: 2 });
   });
 
-  test("abgelaufene Sperre gibt einen hängenden Job frei", () => {
+  test("an expired lease releases a hanging job", () => {
     enqueueJob(db, { type: "x", payload: {} });
     claimJob(db, 1000);
     expect(claimJob(db, 1000)).toBeUndefined();
     expect(claimJob(db, 1000, new Date(Date.now() + 2000))?.attempts).toBe(2);
   });
 
-  test("abgelaufene Sperre ohne Versuche mehr: gescheitert statt noch einmal vergeben", () => {
+  test("an expired lease without attempts left: failed instead of handed out again", () => {
     enqueueJob(db, { type: "x", payload: {}, maxAttempts: 2 });
     const later = (s: number) => new Date(Date.now() + s * 1000);
     expect(claimJob(db, 1000)?.attempts).toBe(1);
     expect(claimJob(db, 1000, later(2))?.attempts).toBe(2);
-    // Auch der zweite Worker ist weg: Der Job bringt ihn womöglich zum Absturz, ein dritter Versuch kommt nicht.
+    // The second worker is gone too: the job may be crashing it, a third attempt does not come.
     expect(claimJob(db, 1000, later(4))).toBeUndefined();
     expect(jobRows()[0]).toMatchObject({
       status: "failed",
@@ -246,11 +246,11 @@ describe("Worker", () => {
     });
   });
 
-  test("ein Durchlauf ohne Arbeit schreibt nicht: er geht auch, während eine andere Verbindung schreibt", () => {
-    enqueueJob(db, { type: "später", payload: {}, maxAttempts: 1 });
-    claimJob(db, 60_000); // läuft, Sperre noch gültig: nichts fällig, nichts aufzugeben
+  test("a run without work does not write: it works even while another connection is writing", () => {
+    enqueueJob(db, { type: "later", payload: {}, maxAttempts: 1 });
+    claimJob(db, 60_000); // running, lease still valid: nothing due, nothing to give up
     const other = new Database(join(dir, "kiste.db"));
-    db.$client.pragma("busy_timeout = 0"); // ein Schreibversuch scheiterte sofort mit SQLITE_BUSY
+    db.$client.pragma("busy_timeout = 0"); // a write attempt would fail at once with SQLITE_BUSY
     other.prepare("BEGIN IMMEDIATE").run();
     try {
       expect(claimJob(db, 60_000)).toBeUndefined();
@@ -260,23 +260,23 @@ describe("Worker", () => {
     }
   });
 
-  test("beim Start: laufende Jobs wieder freigeben, ohne Versuche mehr als gescheitert", () => {
-    enqueueJob(db, { type: "noch", payload: {}, maxAttempts: 2 });
-    enqueueJob(db, { type: "letzter", payload: {}, maxAttempts: 1 });
+  test("on start: release running jobs, those without attempts left as failed", () => {
+    enqueueJob(db, { type: "again", payload: {}, maxAttempts: 2 });
+    enqueueJob(db, { type: "last", payload: {}, maxAttempts: 1 });
     claimJob(db, 60_000);
     claimJob(db, 60_000);
     expect(releaseRunningJobs(db)).toBe(1);
     expect(jobRows().map((j) => [j.type, j.status, j.errorCode])).toEqual([
-      ["noch", "pending", null],
-      ["letzter", "failed", "job_interrupted"],
+      ["again", "pending", null],
+      ["last", "failed", "job_interrupted"],
     ]);
   });
 
-  test("Fehler für die Anzeige: Code mit Parametern, bei alten Zeilen der gespeicherte Text", () => {
+  test("error for display: code with parameters, the stored text for old rows", () => {
     const job = enqueueJob(db, { type: "x", payload: {} });
     expect(jobErrorOf(job)).toBeUndefined();
-    expect(jobErrorOf({ ...job, error: "Bild zu groß für Thumbnails" })).toBe(
-      "Bild zu groß für Thumbnails",
+    expect(jobErrorOf({ ...job, error: "Image too large for thumbnails" })).toBe(
+      "Image too large for thumbnails",
     );
     expect(
       jobErrorOf({ ...job, error: "x", errorCode: "job_timeout", errorParams: { seconds: 120 } }),
@@ -299,10 +299,10 @@ describe("Thumbnails", () => {
     const stored = await blobs.put(Readable.from([png]));
     registerBlob(db, { ...stored, mime: "image/png" });
     const project = createProject(db, { name: "P" });
-    const asset = createAsset(db, { project: project.id, name: "Bild" });
+    const asset = createAsset(db, { project: project.id, name: "Image" });
     return createVersion(db, {
       assetId: asset.id,
-      files: [{ path: "bild.png", sha256: stored.sha256, role: "main" }],
+      files: [{ path: "image.png", sha256: stored.sha256, role: "main" }],
       renditions,
     });
   }
@@ -312,11 +312,11 @@ describe("Thumbnails", () => {
     return [meta.format, meta.width, meta.height];
   };
 
-  test("erzeugt das Thumbnail, das Listen anzeigen", () => {
+  test("creates the thumbnail that lists show", () => {
     expect(thumbnailKinds).toContain(LIST_THUMBNAIL_KIND);
   });
 
-  test("erzeugt WebP mit 256 und 1024 px Kantenlänge und Metadaten", async () => {
+  test("creates WebP with 256 and 1024 px edge length and metadata", async () => {
     const version = await imageVersion(2000, 1000);
     enqueueVersionJobs(db, version.id);
     expect(renditionStatus(db, version.id).status).toBe("pending");
@@ -334,7 +334,7 @@ describe("Thumbnails", () => {
     expect(getVersionById(db, version.id).metadata.auto).toMatchObject({ image: { width: 2000 } });
   });
 
-  test("kleine Bilder werden nicht vergrößert", async () => {
+  test("small images are not enlarged", async () => {
     const version = await imageVersion(64, 48);
     enqueueVersionJobs(db, version.id);
     await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
@@ -342,8 +342,8 @@ describe("Thumbnails", () => {
     expect(await dimensions(items[0]?.sha256 ?? "")).toEqual(["webp", 64, 48]);
   });
 
-  test("mitgelieferte Thumbnails werden nicht überschrieben, auch nicht beim Neu-Erzeugen", async () => {
-    const own = await blobs.put(Readable.from(["mein thumbnail"]));
+  test("supplied thumbnails are not overwritten, not even on regeneration", async () => {
+    const own = await blobs.put(Readable.from(["my thumbnail"]));
     registerBlob(db, { ...own, mime: "image/webp" });
     const version = await imageVersion(800, 600, [{ kind: "thumb-256", sha256: own.sha256 }]);
     const worker = createWorker({ db, handlers: versionJobHandlers(db, blobs) });
@@ -361,24 +361,24 @@ describe("Thumbnails", () => {
     expect(items[1]?.sha256).toBe(own.sha256);
   });
 
-  test("hängender Thumbnail-Job: nach dem Zeitlimit `failed`, die Warteschlange läuft weiter", async () => {
+  test("hanging thumbnail job: `failed` after the time limit, the queue keeps going", async () => {
     expect(VERSION_JOB_TIME_LIMITS[JOB_TYPES.thumbnail]).toBe(THUMBNAIL_TIME_LIMIT_MS);
     const stuck = await imageVersion(32, 32);
     const next = await imageVersion(16, 16);
-    // Der Speicher liefert die Datei der ersten Version nie (hängt), die der zweiten sofort.
+    // Storage never delivers the first version's file (hangs), the second's at once.
     const stuckSha = getVersionById(db, stuck.id).files[0]?.sha256;
     const hanging: BlobStore = {
       ...blobs,
       get: (sha256) => (sha256 === stuckSha ? new Promise(() => {}) : blobs.get(sha256)),
     };
-    // Der Thumbnail-Job der ersten (ihr Metadaten-Job hinge mit), danach einer der zweiten Version, der nicht unter das
-    // kurze Limit fällt: So hängt das Ergebnis nicht davon ab, wie schnell sharp auf dem CI-Runner ist.
+    // The thumbnail job of the first one (its metadata job would hang too), then one of the second version that is not
+    // subject to the short limit: so the result does not depend on how fast sharp is on the CI runner.
     enqueueJob(db, { type: JOB_TYPES.thumbnail, ref: stuck.id, payload: { versionId: stuck.id } });
     enqueueJob(db, { type: JOB_TYPES.metadata, ref: next.id, payload: { versionId: next.id } });
     await createWorker({
       db,
       handlers: versionJobHandlers(db, hanging),
-      // Kurz statt der echten 2 Minuten; der Test misst nicht die Zeit, er wartet nur darauf.
+      // Short instead of the real 2 minutes; the test does not measure time, it only waits for it.
       timeLimits: { [JOB_TYPES.thumbnail]: 50 },
     }).drain();
 
@@ -394,31 +394,31 @@ describe("Thumbnails", () => {
     expect(getVersionById(db, next.id).metadata.auto).toMatchObject({ image: { width: 16 } });
   });
 
-  test("nach Ablauf des Zeitlimits schreibt der Thumbnail-Job nichts mehr", async () => {
+  test("after the time limit the thumbnail job writes nothing more", async () => {
     const version = await imageVersion(32, 32);
     const controller = new AbortController();
-    // Das Zeitlimit läuft ab, während die Datei gelesen wird.
+    // The time limit runs out while the file is being read.
     const late: BlobStore = {
       ...blobs,
       get: async (sha256) => {
-        controller.abort(new Error("Zeitlimit"));
+        controller.abort(new Error("Time limit"));
         return blobs.get(sha256);
       },
     };
     await expect(createThumbnails(db, late, version.id, controller.signal)).rejects.toThrow(
-      "Zeitlimit",
+      "Time limit",
     );
     expect(renditionStatus(db, version.id).items).toEqual([]);
   });
 
-  test("Datei fehlt im Speicher: Hinweis und Job-Fehler als `blob_missing`, kein deutscher Satz", async () => {
+  test("file missing from storage: warning and job error as `blob_missing`, no sentence", async () => {
     const gone = "d".repeat(64);
-    registerBlob(db, { sha256: gone, size: 10, mime: "image/png" }); // die Zeile gibt es, die Datei nicht
-    const project = createProject(db, { name: "Weg" });
-    const asset = createAsset(db, { project: project.id, name: "Verschwunden" });
+    registerBlob(db, { sha256: gone, size: 10, mime: "image/png" }); // the row exists, the file does not
+    const project = createProject(db, { name: "Gone" });
+    const asset = createAsset(db, { project: project.id, name: "Vanished" });
     const version = createVersion(db, {
       assetId: asset.id,
-      files: [{ path: "weg.png", sha256: gone, role: "main" }],
+      files: [{ path: "gone.png", sha256: gone, role: "main" }],
     });
     enqueueVersionJobs(db, version.id);
     await createWorker({ db, handlers: versionJobHandlers(db, blobs), backoffMs: 0 }).drain();
@@ -434,17 +434,17 @@ describe("Thumbnails", () => {
       getVersionById(db, version.id).metadata,
       renditionStatus(db, version.id).error,
     ]);
-    expect(shown).not.toMatch(/nicht gefunden|fehlt/);
+    expect(shown).not.toMatch(/not found|missing from storage/);
   });
 
-  test("zu großes Bild: endgültig gescheitert mit Code, ohne Wiederholen", async () => {
+  test("image too large: failed for good with a code, without retrying", async () => {
     const big = "e".repeat(64);
     registerBlob(db, { sha256: big, size: 200 * 1024 * 1024, mime: "image/png" });
-    const project = createProject(db, { name: "Groß" });
-    const asset = createAsset(db, { project: project.id, name: "Riesig" });
+    const project = createProject(db, { name: "Large" });
+    const asset = createAsset(db, { project: project.id, name: "Huge" });
     const version = createVersion(db, {
       assetId: asset.id,
-      files: [{ path: "riesig.png", sha256: big, role: "main" }],
+      files: [{ path: "huge.png", sha256: big, role: "main" }],
     });
     enqueueVersionJobs(db, version.id);
     await createWorker({ db, handlers: versionJobHandlers(db, blobs), backoffMs: 0 }).drain();
@@ -453,7 +453,7 @@ describe("Thumbnails", () => {
       error: { code: "image_too_large", params: { maxMb: 100 } },
     });
     expect(jobRows().find((j) => j.type === JOB_TYPES.thumbnail)?.attempts).toBe(1);
-    // Der Metadaten-Job meldet es als Hinweis, ebenfalls als Code.
+    // The metadata job reports it as a warning, also as a code.
     expect(getVersionById(db, version.id).metadata.auto).toEqual({
       warnings: [{ code: "file_too_large", params: { maxMb: 100 } }],
     });
@@ -467,11 +467,11 @@ describe("Thumbnails", () => {
     ["image/vnd.adobe.photoshop", false],
     ["application/octet-stream", false],
     ["", false],
-  ])("canThumbnail(%j) ist %s", (mime, expected) => {
+  ])("canThumbnail(%j) is %s", (mime, expected) => {
     expect(canThumbnail(mime)).toBe(expected);
   });
 
-  test("PNG mit `image/png; charset=binary`: gespeichert als `image/png`, mit Thumbnails", async () => {
+  test("PNG with `image/png; charset=binary`: stored as `image/png`, with thumbnails", async () => {
     const png = await sharp({
       create: { width: 300, height: 200, channels: 3, background: "#08f" },
     })
@@ -481,11 +481,11 @@ describe("Thumbnails", () => {
     registerBlob(db, { ...stored, mime: "image/png; charset=binary" });
     const asset = createAsset(db, {
       project: createProject(db, { name: "P" }).id,
-      name: "Bild",
+      name: "Image",
     });
     const version = createVersion(db, {
       assetId: asset.id,
-      files: [{ path: "bild.png", sha256: stored.sha256, role: "main" }],
+      files: [{ path: "image.png", sha256: stored.sha256, role: "main" }],
     });
     expect(getVersionById(db, version.id).files[0]?.mime).toBe("image/png");
 
@@ -498,16 +498,16 @@ describe("Thumbnails", () => {
     ]);
   });
 
-  test("auch eine Zeile mit altem MIME-Typ samt Parametern bekommt Thumbnails (z. B. vor der Migration)", async () => {
+  test("a row with an old MIME type including parameters also gets thumbnails (e.g. before the migration)", async () => {
     const version = await imageVersion(64, 48);
-    // Wie ein Blob von vor der Normalisierung: am Helfer vorbei geschrieben.
+    // Like a blob from before the normalization: written past the helper.
     db.update(schema.blobs).set({ mime: "image/png; charset=binary" }).run();
     enqueueVersionJobs(db, version.id);
     await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
     expect(renditionStatus(db, version.id).status).toBe("done");
   });
 
-  test("beide Thumbnails mitgeliefert → kein Thumbnail-Job", async () => {
+  test("both thumbnails supplied → no thumbnail job", async () => {
     const own = await blobs.put(Readable.from(["t"]));
     registerBlob(db, { ...own, mime: "image/webp" });
     const version = await imageVersion(10, 10, [
@@ -519,25 +519,25 @@ describe("Thumbnails", () => {
   });
 });
 
-describe("Renditions neu erzeugen und Metadaten", () => {
+describe("Regenerating renditions and metadata", () => {
   const fixture = (name: string) =>
     readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url));
 
-  /** Eine `.blend` mit mitgelieferter Vorschau `preview-glb` (box.glb), wie aus Blender; ohne Jobs. */
+  /** A `.blend` with a supplied preview `preview-glb` (box.glb), as from Blender; without jobs. */
   async function blendVersion() {
     const blend = await blobs.put(Readable.from(["BLENDER-v400 placeholder"]));
     registerBlob(db, { ...blend, mime: "application/x-blender" });
     const glb = await blobs.put(Readable.from([fixture("box.glb")]));
     registerBlob(db, { ...glb, mime: "model/gltf-binary" });
-    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "Schiff" });
+    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "Ship" });
     return createVersion(db, {
       assetId: asset.id,
-      files: [{ path: "schiff.blend", sha256: blend.sha256, role: "main" }],
+      files: [{ path: "ship.blend", sha256: blend.sha256, role: "main" }],
       renditions: [{ kind: PREVIEW_GLB_KIND, sha256: glb.sha256 }],
     });
   }
 
-  test("reiht Thumbnail- und Metadaten-Job ein, die Anzeige des Stands hängt am Thumbnail-Job", async () => {
+  test("queues thumbnail and metadata job; the status display follows the thumbnail job", async () => {
     const version = await blendVersion();
     regenerateRenditions(db, version.id);
     expect(jobRows().map((j) => [j.type, j.ref, j.status])).toEqual([
@@ -550,9 +550,9 @@ describe("Renditions neu erzeugen und Metadaten", () => {
     expect(renditionStatus(db, version.id)).toMatchObject({ status: "done", error: undefined });
   });
 
-  test("holt Maße und Polycount aus der Vorschau nach, wenn sie bisher fehlten", async () => {
+  test("catches up on dimensions and polycount from the preview if they were missing", async () => {
     const version = await blendVersion();
-    // So sieht eine Version von vor der Vorschau-Auswertung aus: Der Job lief und fand nichts.
+    // This is what a version from before preview evaluation looks like: the job ran and found nothing.
     expect(getVersionById(db, version.id).metadata).toEqual({});
 
     regenerateRenditions(db, version.id);
@@ -561,13 +561,13 @@ describe("Renditions neu erzeugen und Metadaten", () => {
     expect(getVersionById(db, version.id).metadata.auto).toMatchObject({
       model: { triangles: 12, boundingBox: { size: [2, 1, 0.5] }, source: "preview-glb" },
     });
-    // Die mitgelieferte Vorschau bleibt, wie jede mitgelieferte Rendition.
+    // The supplied preview stays, like every supplied rendition.
     expect(renditionStatus(db, version.id).items.map((r) => [r.kind, r.source])).toEqual([
       [PREVIEW_GLB_KIND, "uploaded"],
     ]);
   });
 
-  test("nach dem Anlegen liest der Metadaten-Job die Vorschau einer .blend", async () => {
+  test("after creation the metadata job reads a .blend's preview", async () => {
     const version = await blendVersion();
     enqueueVersionJobs(db, version.id);
     await createWorker({ db, handlers: versionJobHandlers(db, blobs) }).drain();
@@ -576,13 +576,13 @@ describe("Renditions neu erzeugen und Metadaten", () => {
     });
   });
 
-  test("beide Jobs in einer Transaktion: scheitert der zweite, bleibt auch das Verwerfen der erzeugten Renditions aus", async () => {
+  test("both jobs in one transaction: if the second fails, discarding the generated renditions does not happen either", async () => {
     const version = await imageVersionWithThumbnails();
     db.$client.exec(`
       CREATE TRIGGER no_metadata_job BEFORE INSERT ON jobs WHEN NEW.type = '${JOB_TYPES.metadata}'
-      BEGIN SELECT RAISE(ABORT, 'kein Metadaten-Job'); END`);
+      BEGIN SELECT RAISE(ABORT, 'no metadata job'); END`);
 
-    expect(() => regenerateRenditions(db, version.id)).toThrow("kein Metadaten-Job");
+    expect(() => regenerateRenditions(db, version.id)).toThrow("no metadata job");
     expect(jobRows()).toEqual([]);
     expect(renditionStatus(db, version.id).items.map((r) => r.kind)).toEqual([
       "thumb-1024",
@@ -590,17 +590,17 @@ describe("Renditions neu erzeugen und Metadaten", () => {
     ]);
   });
 
-  /** Ein Bild mit erzeugten Thumbnails, ohne offene Jobs. */
+  /** An image with generated thumbnails, without open jobs. */
   async function imageVersionWithThumbnails() {
     const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#f80" } })
       .png()
       .toBuffer();
     const stored = await blobs.put(Readable.from([png]));
     registerBlob(db, { ...stored, mime: "image/png" });
-    const asset = createAsset(db, { project: createProject(db, { name: "Q" }).id, name: "Bild" });
+    const asset = createAsset(db, { project: createProject(db, { name: "Q" }).id, name: "Image" });
     const version = createVersion(db, {
       assetId: asset.id,
-      files: [{ path: "bild.png", sha256: stored.sha256, role: "main" }],
+      files: [{ path: "image.png", sha256: stored.sha256, role: "main" }],
     });
     await createThumbnails(db, blobs, version.id);
     return version;

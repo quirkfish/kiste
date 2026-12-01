@@ -1,4 +1,4 @@
-// Inhaltsadressierter Dateispeicher (F-4, F-90, F-92). S3 folgt in M6 hinter derselben Schnittstelle.
+// Content-addressed file storage (F-4, F-90, F-92). S3 can follow behind the same interface.
 import { createHash, randomUUID } from "node:crypto";
 import {
   createReadStream,
@@ -15,13 +15,13 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { DomainError } from "./index.ts";
 
-/** Bytebereich wie bei HTTP-Range, `end` inklusive. */
+/** Byte range as in HTTP Range, `end` inclusive. */
 export type ByteRange = { start: number; end?: number };
 
 /**
- * Ein geschriebener, aber noch nicht abgelegter Blob (siehe `BlobStore.stage`). `commit` legt ihn in den Speicher; es ist
- * synchron, damit es als letzter Schritt in eine Datenbank-Transaktion passt: Scheitert die Transaktion davor, kommt der
- * Blob nie in den Speicher. `discard` verwirft ihn; nach `commit` tut es nichts mehr.
+ * A blob that was written but not yet stored (see `BlobStore.stage`). `commit` puts it into storage; it is synchronous
+ * so it fits as the last step of a database transaction: if the transaction fails before it, the blob never reaches
+ * storage. `discard` throws it away; after `commit` it does nothing.
  */
 export type StagedBlob = {
   sha256: string;
@@ -33,34 +33,34 @@ export type StagedBlob = {
 export interface BlobStore {
   put(source: Readable | AsyncIterable<Uint8Array>): Promise<{ sha256: string; size: number }>;
   /**
-   * Wie `put`, aber in zwei Schritten: schreibt die Daten und berechnet SHA-256 und Größe, legt sie aber erst mit `commit`
-   * ab. Für Uploads, die danach noch scheitern können (Hash, Rechte, Einmalnutzung): Ein abgelegter Blob ließe sich nicht
-   * sicher wieder löschen, weil gleiche Inhalte sich einen Blob teilen.
+   * Like `put`, but in two steps: writes the data and computes SHA-256 and size, but stores it only on `commit`. For
+   * uploads that can still fail afterwards (hash, permissions, single use): a stored blob could not safely be deleted
+   * again, because identical contents share a blob.
    */
   stage(source: Readable | AsyncIterable<Uint8Array>): Promise<StagedBlob>;
   get(sha256: string, range?: ByteRange): Promise<Readable>;
   has(sha256: string): Promise<boolean>;
   stat(sha256: string): Promise<{ size: number } | undefined>;
   /**
-   * Entfernt den Blob ohne Rücksicht auf Verweise – gleiche Inhalte teilen sich einen Blob.
-   * Nur für die Garbage Collection (M6, F-94), nachdem sie geprüft hat, dass nichts mehr darauf zeigt.
+   * Removes the blob regardless of references (identical contents share a blob).
+   * Only for garbage collection (F-94), after it has checked that nothing points to it anymore.
    */
   delete(sha256: string): Promise<void>;
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
-/** Ob `BlobStore.get` scheiterte, weil die Datei fehlt, obwohl es ihre Zeile in `blobs` gibt (`DomainError` `not_found`). */
+/** Whether `BlobStore.get` failed because the file is missing although its row in `blobs` exists (`DomainError` `not_found`). */
 export const isBlobMissing = (err: unknown) =>
   err instanceof DomainError && err.code === "not_found";
 
-/** Ablage unter `<root>/ab/cd/<sha256>`; Schreiben über eine temporäre Datei mit atomarem Umbenennen. */
+/** Stored at `<root>/ab/cd/<sha256>`; written via a temporary file with an atomic rename. */
 export function createLocalBlobStore(root: string): BlobStore {
   const tmpDir = join(root, ".tmp");
 
   const pathOf = (sha256: string) => {
-    // Schützt auch vor Pfad-Tricks, weil sha256 aus Requests kommen kann.
-    if (!SHA256.test(sha256)) throw new DomainError("invalid", `Ungültiger SHA-256 „${sha256}“`);
+    // Also guards against path tricks, because sha256 can come from requests.
+    if (!SHA256.test(sha256)) throw new DomainError("invalid", `Invalid SHA-256 "${sha256}"`);
     return join(root, sha256.slice(0, 2), sha256.slice(2, 4), sha256);
   };
 
@@ -73,12 +73,12 @@ export function createLocalBlobStore(root: string): BlobStore {
     }
   };
 
-  // Reste abgebrochener Schreibvorgänge eines früheren Laufs entfernen.
+  // Remove leftovers of aborted writes from an earlier run.
   const ready = rm(tmpDir, { recursive: true, force: true }).then(() =>
     mkdir(tmpDir, { recursive: true }),
   );
 
-  /** Schreibt in eine temporäre Datei und misst dabei; bei einem Fehler bleibt nichts liegen. */
+  /** Writes to a temporary file and measures along the way; on an error nothing is left behind. */
   async function write(source: Readable | AsyncIterable<Uint8Array>) {
     await ready;
     const tmp = join(tmpDir, randomUUID());
@@ -124,7 +124,7 @@ export function createLocalBlobStore(root: string): BlobStore {
         sha256,
         size,
         commit() {
-          // Synchron (siehe `StagedBlob`); Umbenennen innerhalb eines Dateisystems ist schnell.
+          // Synchronous (see `StagedBlob`); a rename within one file system is fast.
           if (existsSync(target)) {
             unlinkSync(tmp);
           } else {
@@ -136,9 +136,9 @@ export function createLocalBlobStore(root: string): BlobStore {
       };
     },
 
-    // Nur diesen `DomainError` wirft `get` (siehe `isBlobMissing`).
+    // `get` throws only this `DomainError` (see `isBlobMissing`).
     async get(sha256, range) {
-      if (!(await statOf(sha256))) throw new DomainError("not_found", "Blob nicht gefunden");
+      if (!(await statOf(sha256))) throw new DomainError("not_found", "Blob not found");
       return createReadStream(pathOf(sha256), range);
     },
 

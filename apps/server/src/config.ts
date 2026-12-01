@@ -1,10 +1,10 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 
-/** Höchstgröße einer Datei über eine vorsignierte Upload-URL, wenn KISTE_MAX_UPLOAD_BYTES fehlt (4 GiB). */
+/** Maximum size of a file uploaded through a presigned upload URL when KISTE_MAX_UPLOAD_BYTES is not set (4 GiB). */
 export const DEFAULT_MAX_UPLOAD_BYTES = 4 * 1024 ** 3;
 
-/** Höchste Aufbewahrung in Tagen (rund 100 Jahre); mehr ist ein Tippfehler, für unbegrenzt gibt es 0. */
+/** Maximum retention in days (about 100 years); more is a typo, 0 means unlimited. */
 export const MAX_RETENTION_DAYS = 36_500;
 
 const retentionDays = (fallback: number) =>
@@ -17,7 +17,7 @@ const envSchema = z.object({
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
   KISTE_PUBLIC_URL: z.url({ protocol: /^https?$/ }).optional(),
-  KISTE_ADMIN_TOKEN: z.string().min(16, "mindestens 16 Zeichen").optional(),
+  KISTE_ADMIN_TOKEN: z.string().min(16, "at least 16 characters").optional(),
   KISTE_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(1),
   KISTE_MAX_UPLOAD_BYTES: z.coerce
     .number()
@@ -25,20 +25,20 @@ const envSchema = z.object({
     .min(1)
     .max(Number.MAX_SAFE_INTEGER)
     .default(DEFAULT_MAX_UPLOAD_BYTES),
-  // Aufbewahrung im Audit-Log in Tagen, 0 heißt unbegrenzt (ADR 0018); wirkt nur auf neue Zeilen.
+  // Retention of the audit log in days, 0 means unlimited (ADR 0018); applies to new rows only.
   KISTE_AUDIT_RETENTION_DAYS: retentionDays(0),
   KISTE_AUDIT_ACCESS_RETENTION_DAYS: retentionDays(90),
-  // Frist im Papierkorb in Tagen, danach endgültig gelöscht; 0 heißt nie (ADR 0024).
+  // Days in the trash before final deletion; 0 means never (ADR 0024).
   KISTE_TRASH_DAYS: retentionDays(30),
 });
 
 export type Config = ReturnType<typeof loadConfig>;
 
-/** Liest die Konfiguration aus Umgebungsvariablen; wirft bei ungültigen Werten. */
+/** Reads the configuration from environment variables; throws on invalid values. */
 export function loadConfig(env: Record<string, string | undefined> = process.env) {
   const result = envSchema.safeParse(env);
   if (!result.success) {
-    throw new Error(`Ungültige Konfiguration:\n${z.prettifyError(result.error)}`);
+    throw new Error(`Invalid configuration:\n${z.prettifyError(result.error)}`);
   }
   const e = result.data;
   return {

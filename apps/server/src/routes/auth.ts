@@ -28,7 +28,7 @@ import { ProjectRole, TokenScope } from "../schemas.ts";
 export const UserSchema = z
   .object({
     id: z.string(),
-    handle: z.string().openapi({ example: "rainer" }),
+    handle: z.string().openapi({ example: "robin" }),
     name: z.string(),
     kind: z.enum(USER_KINDS),
     isAdmin: z.boolean(),
@@ -41,29 +41,29 @@ export const Handle = z
   .toLowerCase()
   .max(HANDLE_MAX_LENGTH)
   .regex(HANDLE_PATTERN)
-  .openapi({ description: "Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-`" });
-/** Neues Passwort (Setup, Passwortwechsel, später Einladung und Reset-Link); der Core prüft dieselben Grenzen. */
+  .openapi({ description: "For sign-in and @mentions; lowercase, `a-z`, `0-9`, `-`" });
+/** New password (setup, password change, invitation and reset link); core checks the same limits. */
 export const NewPassword = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
 
 const MeSchema = z
   .object({
     auth: z.enum(["session", "token", "admin"]).openapi({
       description:
-        "Wie der Request angemeldet ist: Session-Cookie (Web-UI), API-Token oder das Admin-Token (ohne Benutzer)",
+        "How the request is authenticated: session cookie (web UI), API token or the admin token (without a user)",
     }),
-    user: z.union([UserSchema, z.null()]).openapi({ description: "`null` beim Admin-Token" }),
+    user: z.union([UserSchema, z.null()]).openapi({ description: "`null` with the admin token" }),
     isAdmin: z.boolean().openapi({
       description:
-        "Admin-Rechte dieses Requests: Admin-Session oder Admin-Token; ein API-Token nie, auch nicht das eines Admins",
+        "Admin rights of this request: admin session or admin token; an API token never, not even an admin's",
     }),
-    scopes: z.array(TokenScope).openapi({ description: "Bei Session und Admin-Token alle" }),
+    scopes: z.array(TokenScope).openapi({ description: "All with session and admin token" }),
     allProjects: z.boolean().openapi({
       description:
-        "Ob der Akteur alle Projekte erreicht, auch später angelegte (Admin-Token, globaler Admin, Agenten-Token ohne Projektliste)",
+        "Whether the actor reaches all projects, including ones created later (admin token, global admin, agent token without a project list)",
     }),
     projects: z.array(z.object({ id: z.string(), slug: z.string(), role: ProjectRole })).openapi({
       description:
-        "Die erreichbaren Projekte (auch archivierte) mit der wirksamen Rolle, nach Slug; bei einem Token höchstens `editor`. Bei `allProjects` alle jetzt vorhandenen. Eine leere Liste heißt hier: kein Projekt, nie „alle“",
+        'The reachable projects (archived ones too) with the effective role, by slug; at most `editor` for a token. With `allProjects` all existing now. An empty list means here: no project, never "all"',
     }),
     token: z
       .object({
@@ -73,7 +73,7 @@ const MeSchema = z
         expiresAt: z.string().nullable(),
       })
       .nullable()
-      .openapi({ description: "Das benutzte API-Token; `null` bei Session und Admin-Token" }),
+      .openapi({ description: "The API token used; `null` with session and admin token" }),
   })
   .openapi("Me");
 
@@ -97,9 +97,10 @@ function toMe(db: Db, actor: Actor): z.infer<typeof MeSchema> {
   };
 }
 
-const tags = ["Anmeldung"];
-const userOnly = () => new ApiError(403, "forbidden", "Nur mit Anmeldung, nicht mit einem Token");
-const locked = () => new ApiError(429, "locked", "Zu viele Fehlversuche, bitte 15 Minuten warten");
+const tags = ["Sign-in"];
+const userOnly = () => new ApiError(403, "forbidden", "Only when signed in, not with a token");
+const locked = () =>
+  new ApiError(429, "locked", "Too many failed attempts, please wait 15 minutes");
 
 export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
   const router = createRouter();
@@ -111,7 +112,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/setup",
       tags,
       security: [],
-      summary: "Ob die Ersteinrichtung noch aussteht (es gibt noch keinen Menschen)",
+      summary: "Whether the initial setup is still pending (there is no human yet)",
       responses: {
         200: json(z.object({ required: z.boolean() }).openapi("SetupStatus"), "Status"),
       },
@@ -125,21 +126,19 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/setup",
       tags,
       security: [{ bearerAuth: [] }],
-      summary:
-        "Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token)",
+      summary: "Initial setup: create the first user as admin and sign in (admin token only)",
       description:
-        "Nach der Einrichtung 409 `conflict`. Trägt schon ein Agent den Handle: 409 `handle_taken`; reservierte Handles (z. B. `admin`, `team`): 422 `handle_reserved`.",
+        "After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.",
       request: jsonBody(
         z.object({ handle: Handle, name: Name, password: NewPassword }).openapi("SetupInput"),
       ),
       responses: {
-        201: json(UserSchema, "Angelegt; Session-Cookie gesetzt"),
+        201: json(UserSchema, "Created; session cookie set"),
         ...errorResponses(403, 409, 422),
       },
     }),
     async (c) => {
-      if (c.get("actor").kind !== "admin")
-        throw new ApiError(403, "forbidden", "Nur mit Admin-Token");
+      if (c.get("actor").kind !== "admin") throw new ApiError(403, "forbidden", "Admin token only");
       const user = await createFirstAdmin(db, c.req.valid("json"), auditContext(c));
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 201);
@@ -152,7 +151,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/auth/login",
       tags,
       security: [],
-      summary: "Mit Handle und Passwort anmelden; setzt das Session-Cookie",
+      summary: "Sign in with handle and password; sets the session cookie",
       request: jsonBody(
         z
           .object({
@@ -162,7 +161,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
           .openapi("LoginInput"),
       ),
       responses: {
-        200: json(UserSchema, "Angemeldet"),
+        200: json(UserSchema, "Signed in"),
         ...errorResponses(403, 429),
       },
     }),
@@ -170,7 +169,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       const { handle, password } = c.req.valid("json");
       const user = await guard.check(handle, password, c.get("requestId") ?? null);
       if (user === "locked") throw locked();
-      if (!user) throw new ApiError(401, "invalid_credentials", "Handle oder Passwort falsch");
+      if (!user) throw new ApiError(401, "invalid_credentials", "Wrong handle or password");
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 200);
     },
@@ -182,8 +181,8 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/auth/logout",
       tags,
       security: [],
-      summary: "Abmelden: beendet die Session und löscht das Cookie",
-      responses: { 204: { description: "Abgemeldet" }, ...errorResponses(403) },
+      summary: "Sign out: ends the session and deletes the cookie",
+      responses: { 204: { description: "Signed out" }, ...errorResponses(403) },
     }),
     (c) => {
       const token = getCookie(c, SESSION_COOKIE);
@@ -198,10 +197,10 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       method: "get",
       path: "/auth/me",
       tags,
-      summary: "Wer anfragt: Benutzer, Art der Anmeldung, Admin-Rechte, Scopes und Projekte",
+      summary: "Who is asking: user, kind of authentication, admin rights, scopes and projects",
       description:
-        "Geht mit jeder Anmeldung, auch mit einem API-Token ohne passenden Scope (z. B. für `kiste whoami`).",
-      responses: { 200: json(MeSchema, "Akteur") },
+        "Works with every kind of authentication, even with an API token without a matching scope (e.g. for `kiste whoami`).",
+      responses: { 200: json(MeSchema, "Actor") },
     }),
     (c) => c.json(toMe(db, c.get("actor")), 200),
   );
@@ -212,11 +211,11 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/auth/me",
       tags,
       security: [{ cookieAuth: [] }],
-      summary: "Eigenen Namen ändern; der Handle bleibt fest",
+      summary: "Change your own name; the handle stays fixed",
       description:
-        "Nur mit Anmeldung (Session), auch ohne Mitgliedschaft; das Admin-Token bekommt 403 `forbidden`, ein API-Token 403 `token_not_allowed`. Ein `handle` im Body ergibt 400.",
+        "Only when signed in (session), even without a membership; the admin token gets 403 `forbidden`, an API token 403 `token_not_allowed`. A `handle` in the body yields 400.",
       request: jsonBody(z.object({ name: Name }).strict().openapi("MeUpdate")),
-      responses: { 200: json(UserSchema, "Geändert"), ...errorResponses(403) },
+      responses: { 200: json(UserSchema, "Changed"), ...errorResponses(403) },
     }),
     (c) => {
       const actor = c.get("actor");
@@ -232,13 +231,13 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/auth/password",
       tags,
       security: [{ cookieAuth: [] }],
-      summary: "Eigenes Passwort ändern; beendet alle anderen Sessions",
+      summary: "Change your own password; ends all other sessions",
       request: jsonBody(
         z
           .object({ currentPassword: z.string().max(1000), newPassword: NewPassword })
           .openapi("PasswordChange"),
       ),
-      responses: { 204: { description: "Geändert" }, ...errorResponses(403, 422, 429) },
+      responses: { 204: { description: "Changed" }, ...errorResponses(403, 422, 429) },
     }),
     async (c) => {
       const actor = c.get("actor");
@@ -250,7 +249,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
         c.get("requestId") ?? null,
       );
       if (result === "locked") throw locked();
-      if (!result) throw new ApiError(422, "wrong_password", "Aktuelles Passwort ist falsch");
+      if (!result) throw new ApiError(422, "wrong_password", "The current password is wrong");
       await setPassword(
         db,
         actor.user.id,
