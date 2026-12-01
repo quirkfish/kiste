@@ -28,6 +28,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # The container runs as root, the checkout belongs to the runner user: without this git refuses the repository, and
+      # `git status`/`git diff` below would fail or, worse, pass silently.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: corepack enable
       - id: store
         run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
@@ -93,6 +96,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # The container runs as root, the checkout belongs to the runner user: without this git refuses the repository, and
+      # `git status`/`git diff` below would fail or, worse, pass silently.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: corepack enable
       - id: store
         run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
