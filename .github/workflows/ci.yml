@@ -99,9 +99,9 @@ jobs:
       # The container runs as root, the checkout belongs to the runner user: without this git refuses the repository, and
       # `git status`/`git diff` below would fail or, worse, pass silently.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      # The Playwright image has Node but no Corepack (the node image ships it).
-      - run: npm install --global corepack@0.36.0
-      - run: corepack enable
+      # The Playwright image has Node but no Corepack, and its global yarn blocks installing one. pnpm directly instead;
+      # keep the version equal to `packageManager` in package.json.
+      - run: npm install --global pnpm@12.14.0
       - id: store
         run: echo "dir=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
