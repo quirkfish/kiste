@@ -3,7 +3,7 @@
 - Status: angenommen (Entscheidung Rainer, 30.11.2026: „A mit B-Bühne“ aus drei Richtungen; den Text nach dem Gegenlesen nahm er am selben Tag an)
 - Datum: 30.11.2026
 - Umsetzung: Meilenstein M5.6 „Oberfläche Kasten“ (GitHub-Issues, Reihenfolge nach „Depends on“).
-- Ändert [ADR 0012](0012-web-ui-werkstatt-und-bibliothek.md) (Seitenleiste, Optik, Farben, Radien, Schriften), [ADR 0021](0021-eingang-nur-fuer-fragen.md) und [ADR 0025](0025-besetzung-und-durchgang.md) (der Eingang ist keine Seite mehr; Besetzung und Durchgang bleiben, ihre Optik ändert sich). [ADR 0015](0015-handy-fassung.md) gilt weiter.
+- Ändert [ADR 0012](0012-web-ui-workshop-and-library.md) (Seitenleiste, Optik, Farben, Radien, Schriften), [ADR 0021](0021-inbox-only-for-questions.md) und [ADR 0025](0025-cast-and-pass.md) (der Eingang ist keine Seite mehr; Besetzung und Durchgang bleiben, ihre Optik ändert sich). [ADR 0015](0015-phone-layout.md) gilt weiter.
 - Entwurf zum Anklicken: [0029-mockup.html](0029-mockup.html), Richtung „D · A mit Bühne“ (Hell/Dunkel, Handy-Breite). Die Schriften lädt nur der Mockup von Google Fonts; die App hostet sie selbst (Abschnitt 4).
 
 ## Kontext

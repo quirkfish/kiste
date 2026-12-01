@@ -2,7 +2,7 @@
 
 - Status: angenommen (Entscheidung Rainer, 29.11.2026: „Läufe mitnehmen“, „Projektseite“)
 - Datum: 29.11.2026
-- Ergänzt [ADR 0024](0024-papierkorb-und-loeschvorschlaege.md) (Papierkorb) und [ADR 0025](0025-besetzung-und-durchgang.md) (Projektseite)
+- Ergänzt [ADR 0024](0024-trash-and-deletion-suggestions.md) (Papierkorb) und [ADR 0025](0025-cast-and-pass.md) (Projektseite)
 
 ## Kontext
 

@@ -2,8 +2,8 @@
 
 - Status: angenommen (Entscheidung Rainer, 24.11.2026: Entwurf „Der Stapel“ aus vier bewerteten Konzepten)
 - Datum: 24.11.2026
-- Ändert [ADR 0021](0021-eingang-nur-fuer-fragen.md) (Prüfbitten fielen aus dem Eingang; ein Favorit nimmt ein Set heraus) und [ADR 0012](0012-web-ui-werkstatt-und-bibliothek.md) (die Werkstatt hat zwei Listen)
-- Aufgehoben durch [ADR 0025](0025-besetzung-und-durchgang.md): Die Liste „Vorgelegt“, die Sicht `pile` und die Gründe `set_open` und `review` entfallen; an ihre Stelle treten die Besetzung des Projekts und der Durchgang, und „Alles als gesehen“ wird ein Zeitstempel je Mensch und Projekt (`project_seen`).
+- Ändert [ADR 0021](0021-inbox-only-for-questions.md) (Prüfbitten fielen aus dem Eingang; ein Favorit nimmt ein Set heraus) und [ADR 0012](0012-web-ui-workshop-and-library.md) (die Werkstatt hat zwei Listen)
+- Aufgehoben durch [ADR 0025](0025-cast-and-pass.md): Die Liste „Vorgelegt“, die Sicht `pile` und die Gründe `set_open` und `review` entfallen; an ihre Stelle treten die Besetzung des Projekts und der Durchgang, und „Alles als gesehen“ wird ein Zeitstempel je Mensch und Projekt (`project_seen`).
 
 ## Kontext
 

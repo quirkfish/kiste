@@ -2,7 +2,7 @@
 
 - Status: angenommen (Entscheidung Rainer, 19.10.2026)
 - Datum: 19.10.2026
-- Geändert durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md): Markierungen (`mark`) entfallen; statt dessen Favorit des Agenten, Wahl, Ziel und Entscheidung. Übernehmen gibt es nur noch als „Behalten“ in ein neues Asset; in ein bestehendes Asset kommt ein Kandidat über Ziel und Wahl. Das Modell „Set als Asset, Kandidat als Version“ bleibt.
+- Geändert durch [ADR 0020](0020-choice-with-agent-favorite.md): Markierungen (`mark`) entfallen; statt dessen Favorit des Agenten, Wahl, Ziel und Entscheidung. Übernehmen gibt es nur noch als „Behalten“ in ein neues Asset; in ein bestehendes Asset kommt ein Kandidat über Ziel und Wahl. Das Modell „Set als Asset, Kandidat als Version“ bleibt.
 
 ## Kontext
 

@@ -1,6 +1,6 @@
 # ADR 0019: Gast-Links
 
-- Status: angenommen (M5, Freigabe Rainer 20.10.2026; Go für die Gast-Link-Spur am 21.10.2026, nach dem Ende der Spuren Konten und Audit, [ADR 0017](0017-konten-einladung-und-reset.md), [ADR 0018](0018-audit-log.md); siehe „Auslegungen der Planung“). **Umgesetzt in #212 bis #216** (Server: #212 Tabelle und Verwaltung, #213 Gast-Routen; Web: #214 `AssetSource`, #215 Gast-Seite, #216 Dialog und Liste); die Doku zog #217 nach.
+- Status: angenommen (M5, Freigabe Rainer 20.10.2026; Go für die Gast-Link-Spur am 21.10.2026, nach dem Ende der Spuren Konten und Audit, [ADR 0017](0017-accounts-invitation-and-reset.md), [ADR 0018](0018-audit-log.md); siehe „Auslegungen der Planung“). **Umgesetzt in #212 bis #216** (Server: #212 Tabelle und Verwaltung, #213 Gast-Routen; Web: #214 `AssetSource`, #215 Gast-Seite, #216 Dialog und Liste); die Doku zog #217 nach.
 - Datum: 20.10.2026
 
 ## Kontext

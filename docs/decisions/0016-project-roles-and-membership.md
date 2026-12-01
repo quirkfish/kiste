@@ -2,7 +2,7 @@
 
 - Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung #168, #170, #175 bis #178, #184, #186 bis #191, #193, #194, #197, #198)
 - Datum: 20.10.2026
-- Geändert durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md): Agenten-Tokens ohne Projektbeschränkung legen Projekte an (Abschnitt „Projekte anlegen, Verschieben, Moderation“).
+- Geändert durch [ADR 0020](0020-choice-with-agent-favorite.md): Agenten-Tokens ohne Projektbeschränkung legen Projekte an (Abschnitt „Projekte anlegen, Verschieben, Moderation“).
 
 ## Kontext
 

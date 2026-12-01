@@ -2,11 +2,11 @@
 
 - Status: angenommen (Entscheidung Rainer, 20.10.2026)
 - Datum: 20.10.2026
-- Der Ablauf eines Laufs (Sichten → Finale → Ausgang) und der Nachtrag #289 sind ersetzt durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md).
-- Was in „Wartet auf dich“ steht, ändert [ADR 0021](0021-eingang-nur-fuer-fragen.md): nur noch Sets ohne Favorit, Erwähnungen und gemeldete Korrekturen, keine Prüfbitten.
-- Die Werkstatt hat drei Listen statt zwei: [ADR 0022](0022-durchsicht.md) ergänzt „Durchsicht“ für alles, was ein Agent vorgelegt hat und noch niemand angesehen hat.
-- Die Liste „Vorgelegt“ entfällt wieder, die Projektseite ist wieder eine eigene Ansicht (die Besetzung), und der Reiter „Kandidaten-Sets“ entfällt: [ADR 0025](0025-besetzung-und-durchgang.md).
-- Geändert durch [ADR 0029](0029-oberflaeche-kasten-mit-buehne.md): Die Werkstatt mit dem Eingang und `/projekte` entfallen; die Startseite `/` ist der Start (Projektwand, „Fragen an dich“, „Bei Claude“), die Seitenleiste enthält Start, Bibliothek und die Projekte in ihrer Farbe, Farben, Radien und Schriften sind neu (Bricolage Grotesque und Hanken Grotesk statt Instrument Sans).
+- Der Ablauf eines Laufs (Sichten → Finale → Ausgang) und der Nachtrag #289 sind ersetzt durch [ADR 0020](0020-choice-with-agent-favorite.md).
+- Was in „Wartet auf dich“ steht, ändert [ADR 0021](0021-inbox-only-for-questions.md): nur noch Sets ohne Favorit, Erwähnungen und gemeldete Korrekturen, keine Prüfbitten.
+- Die Werkstatt hat drei Listen statt zwei: [ADR 0022](0022-review.md) ergänzt „Durchsicht“ für alles, was ein Agent vorgelegt hat und noch niemand angesehen hat.
+- Die Liste „Vorgelegt“ entfällt wieder, die Projektseite ist wieder eine eigene Ansicht (die Besetzung), und der Reiter „Kandidaten-Sets“ entfällt: [ADR 0025](0025-cast-and-pass.md).
+- Geändert durch [ADR 0029](0029-ui-kasten-with-stage.md): Die Werkstatt mit dem Eingang und `/projekte` entfallen; die Startseite `/` ist der Start (Projektwand, „Fragen an dich“, „Bei Claude“), die Seitenleiste enthält Start, Bibliothek und die Projekte in ihrer Farbe, Farben, Radien und Schriften sind neu (Bricolage Grotesque und Hanken Grotesk statt Instrument Sans).
 
 ## Kontext
 
@@ -50,7 +50,7 @@ Drei Konzepte wurden entworfen und verglichen (A „Leitstand“, B „Lichttisc
 
 ## Nachtrag (31.10.2026): Sets im Eingang (#289)
 
-> Ersetzt durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md): Ein Set wartet, solange es keine Entscheidung hat und nicht überholt ist. Das Finale, die Schrittleiste und die Markierungen entfallen; die Ansicht kennt Passt, Nehmen, + Behalten und Keiner passt.
+> Ersetzt durch [ADR 0020](0020-choice-with-agent-favorite.md): Ein Set wartet, solange es keine Entscheidung hat und nicht überholt ist. Das Finale, die Schrittleiste und die Markierungen entfallen; die Ansicht kennt Passt, Nehmen, + Behalten und Keiner passt.
 
 Auf dem NAS haben 95 % der Sets höchstens sechs Kandidaten; für sie war der Umweg über die Seite des Sets die meisten Klicks. Darum:
 

@@ -3,7 +3,7 @@
 - Status: angenommen (Entscheidung Rainer, 25.11.2026)
 - Datum: 25.11.2026
 - Setzt F-94 um; ändert die Festlegung aus ADR 0018/0019, dass es außer bei Kommentaren kein Löschen gibt
-- Ergänzt durch [ADR 0027](0027-aufraeumen-je-zustand.md): Aufräumen je Zustand, Läufe gehen mit in den Papierkorb
+- Ergänzt durch [ADR 0027](0027-cleanup-per-state.md): Aufräumen je Zustand, Läufe gehen mit in den Papierkorb
 
 ## Kontext
 

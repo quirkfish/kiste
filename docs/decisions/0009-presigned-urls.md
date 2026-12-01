@@ -1,6 +1,6 @@
 # ADR 0009: Vorsignierte Upload- und Download-URLs
 
-- Status: angenommen (Umsetzung #52; `url_used` mit Angaben seit #56); die Rechte des Ausstellers beim Einlösen (mit Rolle statt Projektzugriff) regelt [ADR 0016](0016-projektrollen-und-mitgliedschaft.md), das Protokoll von Downloads und Einlösungen [ADR 0018](0018-audit-log.md)
+- Status: angenommen (Umsetzung #52; `url_used` mit Angaben seit #56); die Rechte des Ausstellers beim Einlösen (mit Rolle statt Projektzugriff) regelt [ADR 0016](0016-project-roles-and-membership.md), das Protokoll von Downloads und Einlösungen [ADR 0018](0018-audit-log.md)
 - Datum: 19.10.2026
 
 ## Kontext

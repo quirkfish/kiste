@@ -2,8 +2,8 @@
 
 - Status: angenommen (Entscheidung Rainer, 28.11.2026: Entwurf „A mit Durchhören“ aus drei Konzepten)
 - Datum: 28.11.2026
-- Ändert [ADR 0022](0022-durchsicht.md) (die Liste „Vorgelegt“ entfällt), [ADR 0021](0021-eingang-nur-fuer-fragen.md) und [ADR 0020](0020-auswahl-mit-agenten-favorit.md) („Passt“ und „Nehmen“ geben frei) und [ADR 0012](0012-web-ui-werkstatt-und-bibliothek.md) (die Projektseite ist wieder eine eigene Ansicht; der Reiter „Kandidaten-Sets“ entfällt).
-- Geändert durch [ADR 0029](0029-oberflaeche-kasten-mit-buehne.md): Der Eingang, auf den sich dieser ADR stützt, ist keine Seite mehr (der Start zeigt „Fragen an dich“ und „Bei Claude“); Besetzung und Durchgang bleiben, ihre Optik ändert sich (Projektkopf, Bestandsstreifen, Bühne mit Filmstreifen und Fettstift-Zeichen).
+- Ändert [ADR 0022](0022-review.md) (die Liste „Vorgelegt“ entfällt), [ADR 0021](0021-inbox-only-for-questions.md) und [ADR 0020](0020-choice-with-agent-favorite.md) („Passt“ und „Nehmen“ geben frei) und [ADR 0012](0012-web-ui-workshop-and-library.md) (die Projektseite ist wieder eine eigene Ansicht; der Reiter „Kandidaten-Sets“ entfällt).
+- Geändert durch [ADR 0029](0029-ui-kasten-with-stage.md): Der Eingang, auf den sich dieser ADR stützt, ist keine Seite mehr (der Start zeigt „Fragen an dich“ und „Bei Claude“); Besetzung und Durchgang bleiben, ihre Optik ändert sich (Projektkopf, Bestandsstreifen, Bühne mit Filmstreifen und Fettstift-Zeichen).
 - Entwurf zum Anklicken: https://claude.ai/artifact/LaKzKjRoh3rKNHgLgEpzMZ (privat; Reiter „A · Besetzung“ und „Prototyp · Durchhören“).
 
 ## Kontext
@@ -18,7 +18,7 @@ Stand der Live-Daten (NAS, nur lesend, 28.11.2026):
 - Rainer hat in fünf Wochen 56 Läufe entschieden, an 10 Tagen.
 - In kritzel betreffen 119 der 128 offenen Läufe ein Asset, das im Spiel ist, 7 eines, das nicht mehr im Spiel ist. 25 offene Läufe haben einen neueren Lauf für dasselbe Ziel; bei 81 zeigt das Ziel inzwischen eine andere Version als den Favoriten.
 - Von 150 Assets im Spiel sind 148 „Entwurf“ oder „In Prüfung“, 2 „Freigegeben“.
-- „Im Spiel“ ([ADR 0023](0023-im-spiel.md)) meldet nur kritzel; die anderen Projekte haben nie `kiste sync` ausgeführt.
+- „Im Spiel“ ([ADR 0023](0023-in-game.md)) meldet nur kritzel; die anderen Projekte haben nie `kiste sync` ausgeführt.
 
 Der Eingang lief am 11.11. bei 403 Posten über (ADR 0021), „Vorgelegt“ steht heute bei 823 (ADR 0022). Beide Male wurde neu geschnitten, welche Ereignisse in welcher Liste stehen. Das Problem ist die Einheit: Die Listen zeigen **Ereignisse** (ein Lauf, eine Version in Prüfung), Rainer denkt in **Dingen** (dem Ton für die Raketen-Explosion), und Agenten erzeugen Ereignisse schneller, als ein Mensch sie öffnen kann. Was noch zählt, steht in den Daten (im Spiel, überholt, aktuelle Version), bestimmt aber weder Reihenfolge noch Gruppierung.
 
@@ -119,7 +119,7 @@ Was heute unbeurteilt in „Vorgelegt“ liegt, steht danach einfach in seinem Z
 
 ### 6. Agenten
 
-- `docs/agents.md`, die MCP-Anweisungen und der Skill `kiste` verlangen `kiste init` und `kiste sync` im Repo des Verbrauchers jedes Kiste-Projekts, genau einem je Projekt (steht in ADR 0023, geschieht aber nur in kritzel; zu mehreren Repos siehe Nachtrag). *Seit [ADR 0026](0026-verbraucher-je-projekt.md) gilt „genau einem je Projekt“ nicht mehr:* Jedes Repo, das Assets aus einem Projekt benutzt, meldet unter seinem eigenen Namen.
+- `docs/agents.md`, die MCP-Anweisungen und der Skill `kiste` verlangen `kiste init` und `kiste sync` im Repo des Verbrauchers jedes Kiste-Projekts, genau einem je Projekt (steht in ADR 0023, geschieht aber nur in kritzel; zu mehreren Repos siehe Nachtrag). *Seit [ADR 0026](0026-consumers-per-project.md) gilt „genau einem je Projekt“ nicht mehr:* Jedes Repo, das Assets aus einem Projekt benutzt, meldet unter seinem eigenen Namen.
 - Die Notiz eines Laufs (Beschreibung des Sets) beginnt mit einem Satz zum Anlass; die Besetzung zeigt den Anfang. Kein neues Feld.
 
 ### Dem Bau überlassen
@@ -161,7 +161,7 @@ Die Prüfung des ganzen Meilensteins (#369) fand Lücken, die dieser Abschnitt s
 1. **Der Durchgang hat ein Ende, auch ohne Urteil über jedes Asset.** `→` hinter dem letzten Asset und „Durchgang beenden“ führen jederzeit dorthin, `←` vom Ende zurück zum letzten Asset; das sendet und verwirft nichts. Das Ende nennt auch „n nicht beurteilt“. „Rest als gesehen markieren“ nennt die Zahl der Assets des Abzugs ohne Urteil, aller Typen: genau die markiert `until = asOf`. Was seit dem Abzug neu ist, bleibt neu; das Ende sagt es in einem Satz. Ein Asset ohne Version ist nie „Neu“: Es gibt nichts zu beurteilen.
 2. **Ein Agent nimmt kein Urteil eines Menschen zurück.** An einer Version mit Status `approved` oder `rejected` ergibt jeder Statuswechsel eines Agenten 403 `agent_status_forbidden`. Beide Status setzen nur Menschen; der Weg des Agenten ist eine neue Version. Bisher konnte ein Agent mit `review` ein „bestätigt“ still entfernen, und seit dem Wegfall von „Vorgelegt“ zeigte das nichts mehr.
 3. **Genau ein Repo meldet je Kiste-Projekt**, das seines Verbrauchers. Jeder `kiste sync` ersetzt die ganze Liste eines Projekts (ADR 0023, Nr. 4); ein zweites Repo schlösse die Einträge des ersten. Abschnitt 6 verlangte es „in jedem Repo“; das war falsch. Ein Repo, das nur einzelne Assets eines anderen Projekts benutzt, führt `kiste sync` nicht aus. Mehrere Verbraucher je Projekt entscheidet #368.
-   *Ersetzt durch [ADR 0026](0026-verbraucher-je-projekt.md):* Jedes Repo meldet wieder, unter seinem eigenen Namen; je Projekt und Verbraucher gibt es eine Liste, und Abschnitt 6 gilt wieder, wie er ursprünglich stand.
+   *Ersetzt durch [ADR 0026](0026-consumers-per-project.md):* Jedes Repo meldet wieder, unter seinem eigenen Namen; je Projekt und Verbraucher gibt es eine Liste, und Abschnitt 6 gilt wieder, wie er ursprünglich stand.
 4. **„Keiner passt“ nennt, was der Mensch sah.** `{kind: "none"}` nimmt wie `picked` ein `version`; weicht es von der Version ab, die verworfen würde: 409 `version_changed`, nichts wird geschrieben. Zeile und Durchgang schicken die angezeigte Version mit. „Passt“ an einem Lauf mit `none` schickt `picked` (es ersetzt `none`), nicht nur den Status.
 5. **Eine ungebaute Wahl gilt als beurteilt.** Zeigt die Entscheidung `picked` eines Menschen auf einen Kandidaten ohne Version im Ziel und fiel sie nach der aktuellen Version, ist der Agent dran, wie bei einem offenen Thread (Abschnitt 2): Das Ziel ist nicht „Neu“.
 

@@ -2,7 +2,7 @@
 
 - Status: angenommen (28.11.2026). Rainer hat die Wahl übertragen („da, wo du entscheiden kannst und einen Favoriten hast, nimm da den Favoriten“); gewählt ist Claudes Empfehlung aus Issue #368. Die Einzelheiten unten hat Claude festgelegt.
 - Datum: 28.11.2026
-- Ändert [ADR 0023](0023-im-spiel.md) (Nr. 4: genau eine Liste je Projekt) und den Nachtrag zu Abschnitt 6 in [ADR 0025](0025-besetzung-und-durchgang.md) (genau ein Repo meldet je Projekt).
+- Ändert [ADR 0023](0023-in-game.md) (Nr. 4: genau eine Liste je Projekt) und den Nachtrag zu Abschnitt 6 in [ADR 0025](0025-cast-and-pass.md) (genau ein Repo meldet je Projekt).
 
 ## Kontext
 

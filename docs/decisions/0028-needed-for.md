@@ -2,7 +2,7 @@
 
 - Status: angenommen (Entscheidung Rainer, 29.11.2026: „Ja, so umsetzen“ zu Weg A aus der Abwägung). Die Einzelheiten unten hat Claude festgelegt.
 - Datum: 29.11.2026
-- Ergänzt [ADR 0023](0023-im-spiel.md), [ADR 0024](0024-papierkorb-und-loeschvorschlaege.md), [ADR 0025](0025-besetzung-und-durchgang.md) und [ADR 0027](0027-aufraeumen-je-zustand.md)
+- Ergänzt [ADR 0023](0023-in-game.md), [ADR 0024](0024-trash-and-deletion-suggestions.md), [ADR 0025](0025-cast-and-pass.md) und [ADR 0027](0027-cleanup-per-state.md)
 
 ## Kontext
 

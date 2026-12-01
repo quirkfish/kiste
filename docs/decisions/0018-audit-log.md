@@ -2,7 +2,7 @@
 
 - Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung #179 bis #181, #185, #199, #205 bis #211)
 - Datum: 20.10.2026
-- Geändert durch [ADR 0020](0020-auswahl-mit-agenten-favorit.md): Markieren und den Ausgang eines Laufs gibt es nicht mehr (#295); `set.outcome_set` und `set.outcome_cleared` schreibt keine Route mehr, alte Zeilen bleiben lesbar und filterbar. Neu sind `set.favorite_set` und `set.decided`; `candidates.promoted` protokolliert das Behalten als neues Asset.
+- Geändert durch [ADR 0020](0020-choice-with-agent-favorite.md): Markieren und den Ausgang eines Laufs gibt es nicht mehr (#295); `set.outcome_set` und `set.outcome_cleared` schreibt keine Route mehr, alte Zeilen bleiben lesbar und filterbar. Neu sind `set.favorite_set` und `set.decided`; `candidates.promoted` protokolliert das Behalten als neues Asset.
 
 ## Kontext
 
