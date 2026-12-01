@@ -89,7 +89,12 @@ jobs:
   e2e:
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Four shards in parallel: on a shared runner Playwright gets one worker, all specs in one job would take ~25 min.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
     steps:
@@ -111,12 +116,12 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
       # Builds the web app and starts a server with an empty data directory per test.
-      - run: pnpm e2e
+      - run: pnpm e2e --shard=${{ matrix.shard }}/4
       # Trace (trace.zip) and screenshots of the failed tests: `pnpm exec playwright show-trace`.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-test-results
+          name: playwright-test-results-${{ matrix.shard }}
           path: apps/web/test-results/
           retention-days: 7
 
