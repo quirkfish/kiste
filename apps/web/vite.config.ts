@@ -3,9 +3,20 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
+import { licenseNotices } from "../../scripts/license-notices.ts";
+import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
+  plugins: [
+    tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    react(),
+    tailwindcss(),
+    licenseNotices({
+      file: "third-party-licenses.txt",
+      // The fonts come in through CSS `@import` (index.css), not as JavaScript modules.
+      extra: Object.keys(pkg.dependencies).filter((name) => name.startsWith("@fontsource")),
+    }),
+  ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
