@@ -1,118 +1,117 @@
-# ADR 0008: API-Tokens, Scopes und Projektbeschränkung
+# ADR 0008: API tokens, scopes and project restriction
 
-- Status: angenommen (Umsetzung #49; Abschnitt MCP mit #56); Projektrollen, die Projektprüfung für Sessions (Akteur-Tabelle, Blob-Routen) und die Mindestrolle je Route regelt [ADR 0016](0016-project-roles-and-membership.md), Konten und deaktivierte Benutzer [ADR 0017](0017-accounts-invitation-and-reset.md), das Protokoll der Änderungen [ADR 0018](0018-audit-log.md)
-- Datum: 19.10.2026
+- Status: accepted
+- Date: 2026-10-19
+- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (project roles, project checks for sessions, minimum role per route, floor rule for blob routes), [ADR 0017](0017-accounts-invitation-and-reset.md) (accounts, disabled users), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0020](0020-choice-with-agent-favorite.md) (agents create projects)
 
-## Kontext
+## Context
 
-Agenten brauchen eigene Identitäten mit eingeschränkten, widerrufbaren Tokens (F-73), Menschen persönliche Tokens für CLI und MCP (F-74). ADR 0004 hat dafür Bearer-Tokens „nach demselben Muster (nur Hash gespeichert)“ angekündigt; bis hierher gab es nur das Admin-Token und Sessions. N-4 verlangt, dass Tokens nur gehasht gespeichert werden.
+Agents need their own identities with restricted, revocable tokens (F-73); people need personal tokens for CLI and MCP (F-74). [ADR 0004](0004-sessions-for-web-tokens-for-agents.md) announced bearer tokens stored only as hashes; N-4 requires this.
 
-Die Rechteprüfung war verstreut: Drei Routendateien bildeten den Akteur je eigen auf die Domänenlogik ab, und nichts legte fest, welches Recht eine Route braucht. Die API hat rund 70 Operationen, dazu handregistrierte Routen (Dateien einer Version, tus-Uploads). Jede spätere Route soll ihr Recht nicht vergessen können. Projektrollen für Menschen kommen erst mit M5; bis dahin sehen angemeldete Menschen alles.
+Permission checks must not be scattered across route files, and nothing may let a route forget its permission. The API has many operations, plus hand-registered routes (files of a version, tus uploads).
 
-## Entscheidung
+## Decision
 
-### Identitäten und Tokens
+### Identities and tokens
 
-- **Agenten sind Benutzer** mit `kind = agent`: ohne Passwort, nie Admin, sie arbeiten nur mit Tokens. Anlegen (Name, Handle), umbenennen und deaktivieren dürfen nur Admin-Session und Admin-Token (`/agents`). **Umbenennen ändert nur den Namen**: Der Handle bleibt stabil, weil @Erwähnungen, der Verlauf und die Ersteller-Suche ihn verwenden.
-- **`users.disabled_at`**: Ein deaktivierter Benutzer kann sich nicht anmelden (gleiche Antwort wie ein falsches Passwort), seine Sessions gelten nicht (beim Deaktivieren eines Agenten werden sie gelöscht), keines seiner Tokens gilt, und er fehlt in `GET /users`. Als Autor und Ersteller bleibt er sichtbar. Wieder aktiviert gelten seine nicht widerrufenen, nicht abgelaufenen Tokens wieder.
-- **Tabelle `api_tokens`**: `user_id`, `name`, `token_sha256` (hex, eindeutig), `prefix`, `scopes` (JSON), `project_ids` (JSON, leer = alle), `expires_at` (leer = läuft nicht ab), `revoked_at`, `last_used_at`, `created_at`.
-- **Format** `kiste_` + 32 Zufallsbytes als base64url (43 Zeichen). Gespeichert werden nur der SHA-256 und als sichtbares Präfix die ersten acht Zeichen nach `kiste_`, damit man ein Token in Listen wiedererkennt. Das Token steht genau einmal im Klartext in einer Antwort, beim Anlegen.
-- **Widerrufen** setzt `revoked_at`; die Zeile bleibt, damit die Liste zeigt, was es gab. **`last_used_at`** wird höchstens einmal pro Minute geschrieben (N-2), wie `last_seen_at` bei Sessions einmal pro Stunde.
-- **Wer verwaltet**: Jeder Mensch verwaltet seine eigenen Tokens mit seiner Session (`/tokens`); das Admin-Token hat keinen Benutzer und damit keine eigenen. Admins (Session oder Admin-Token) verwalten die Tokens von Agenten (`/agents/{id}/tokens`), mit dem Admin-Token also auch per Skript. **Tokens verwalten nie Tokens oder Agenten**, auch das persönliche Token eines Admins nicht.
+- **Agents are users** with `kind = agent`: no password, never admin, they work only with tokens. Only an admin session or the admin token may create (name, handle), rename and disable them (`/agents`). **Renaming changes only the name**: the handle stays stable because @mentions, history and the creator search use it.
+- **`users.disabled_at`**: a disabled user cannot sign in (same answer as a wrong password), their sessions are not valid (disabling an agent deletes them), none of their tokens are valid, and they are missing from `GET /users`. They stay visible as author and creator. Re-enabled, their tokens that are neither revoked nor expired are valid again.
+- **Table `api_tokens`**: `user_id`, `name`, `token_sha256` (hex, unique), `prefix`, `scopes` (JSON), `project_ids` (JSON, empty = all), `expires_at` (empty = never), `revoked_at`, `last_used_at`, `created_at`.
+- **Format:** `kiste_` + 32 random bytes as base64url (43 characters). Only the SHA-256 is stored, plus the first eight characters after `kiste_` as a visible prefix so a token can be recognized in lists. The plain token appears exactly once in a response, at creation.
+- **Revoking** sets `revoked_at`; the row stays so the list shows what existed. **`last_used_at`** is written at most once per minute (N-2), like `last_seen_at` for sessions once per hour.
+- **Who manages tokens:** every person manages their own tokens with their session (`/tokens`); the admin token has no user and so no tokens of its own. Admins (session or admin token) manage agent tokens (`/agents/{id}/tokens`), so with the admin token also by script. **Tokens never manage tokens or agents**, not even an admin's personal token.
 
-### Prüfen eines Bearer-Tokens
+### Checking a bearer token
 
-- `authenticate` vergleicht jedes Bearer-Token zuerst in konstanter Zeit mit dem Admin-Token (wie bisher); jedes andere wird als API-Token über seinen SHA-256 gesucht, der Treffer noch einmal mit `timingSafeEqual` verglichen.
-- **Kein Orakel**: Unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert ergeben dieselbe Antwort, 401 `unauthorized` mit derselben Meldung. Die Suche über den Index verrät per Laufzeit höchstens, wie viele Zeichen eines Hashes übereinstimmen; das hilft nicht, ein Token mit 256 Zufallsbits zu finden.
+- `authenticate` first compares every bearer token in constant time with the admin token. Any other token is looked up as an API token by its SHA-256, and the hit is compared again with `timingSafeEqual`.
+- **No oracle:** unknown, revoked, expired, or user disabled all give the same answer: 401 `unauthorized` with the same message. The index lookup can at most reveal through timing how many characters of a hash match; that does not help to find a token with 256 random bits.
 
-### Akteur
+### Actor
 
-- Ein Akteur pro Request (ADR 0004), jetzt mit Herkunft, Rechten und Projekten:
+- One actor per request (ADR 0004), now with origin, rights and projects:
 
-  | `kind` | Herkunft | Scopes | Projekte | `isAdmin` |
+  | `kind` | Origin | Scopes | Projects | `isAdmin` |
   |---|---|---|---|---|
-  | `admin` | Admin-Token, ohne Benutzer | alle | alle | ja |
-  | `session` | Session-Cookie | alle | alle | wie das Konto |
-  | `token` | API-Token | die des Tokens | die des Tokens (leer = alle) | **nie** |
+  | `admin` | admin token, no user | all | all | yes |
+  | `session` | session cookie | all | by role (ADR 0016) | as the account |
+  | `token` | API token | the token's | the token's (empty = all), limited by role (ADR 0016) | **never** |
 
-- **Token-Akteure sind nie Admin**, auch nicht das persönliche Token eines Admins: Ein verlorenes CLI- oder MCP-Token soll weder Agenten anlegen noch neue Tokens ausstellen noch fremde Kommentare ändern können. Admin-Aktionen brauchen eine Admin-Session oder das Admin-Token. `user.isAdmin` bleibt das Merkmal des Kontos.
-- `actingUser(actor)` ist die einzige Abbildung auf die Domänenlogik (handelnder Benutzer, Admin-Rechte); sie ersetzt die drei früheren je Route.
-- **`GET /auth/me`** geht mit jedem Akteur, auch mit einem Token ohne passenden Scope (Grundlage für `kiste whoami`, #53): Art der Anmeldung (`auth`), Benutzer (`null` beim Admin-Token), `isAdmin` dieses Requests, Scopes, Projekte und das benutzte Token (Name, Präfix, Ablauf).
+- **Token actors are never admin**, not even an admin's personal token: a lost CLI or MCP token must not create agents, issue new tokens or edit other people's comments. Admin actions need an admin session or the admin token. `user.isAdmin` remains a property of the account.
+- `actingUser(actor)` is the single mapping to the domain logic (acting user, moderation rights).
+- **`GET /auth/me`** works with every actor, even with a token without a matching scope (the basis for `kiste whoami`): kind of sign-in (`auth`), user (`null` for the admin token), `isAdmin` of this request, scopes, projects and the token used (name, prefix, expiry).
 
 ### Scopes
 
-- Drei Scopes (F-73): **`read`** liest (auch Dateien, Renditions, Kommentare, Verlauf); **`write`** legt an, lädt hoch (`/blobs`, tus), ändert, archiviert, verschiebt, setzt Status und Tags, markiert, übernimmt und erzeugt Renditions neu; **`comment`** legt Kommentare an, ändert, löscht, erledigt und öffnet sie wieder.
-- **Eine zentrale Tabelle** `ROUTE_ACCESS` (`apps/server/src/scopes.ts`), Schlüssel: registrierte Methode und Pfad der Route, wie Hono ihn kennt (`GET /api/v1/assets/:id`, `ALL /api/v1/uploads/*`). Werte: `public` (ohne Anmeldung), `any` (jeder Akteur), `no-token` (nie mit API-Token) oder Scope plus Projektregel; verlangt eine Route mehrere Scopes (der Ausgang eines Laufs: `write` und `comment`, ADR 0014), braucht ein Token alle.
-- **Die Middleware `authorize`** läuft direkt nach `authenticate`. Session und Admin-Token gehen durch, ihre Rechte prüfen die Routen. Ein Token ohne Scope bekommt 403 `insufficient_scope` mit `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"` (RFC 6750), bevor der Handler oder die Validierung läuft. Bei `no-token` 403 `token_not_allowed`.
-- **Fail closed**: Hat eine registrierte API-Route keinen Eintrag, bekommt jedes Token 403 `token_not_allowed`. Ein Test zählt alle registrierten Routen auf, auch die handregistrierten, und schlägt fehl, wenn eine fehlt oder ein Eintrag zu keiner Route gehört. Welche Route einen Request beantwortet, ermittelt die Middleware aus den passenden Routen: die erste unter `/api/v1`, die keine der mit `apiMiddleware` markierten Middlewares ist. Auch ein späteres `router.all("/*")` wäre damit eine Route, die einen Eintrag braucht.
-- Die Tabelle legt auch die öffentlichen Routen fest (`PUBLIC_ROUTES` für `authenticate`).
+- Three scopes (F-73): **`read`** reads (including files, renditions, comments, history); **`write`** creates, uploads (`/blobs`, tus), changes, archives, moves, sets status and tags, and regenerates renditions; **`comment`** creates, edits, deletes, resolves and reopens comments.
+- **One central table** `ROUTE_ACCESS` (`apps/server/src/scopes.ts`). Key: the registered method and path of the route as Hono knows it (`GET /api/v1/assets/:id`, `ALL /api/v1/uploads/*`). Values: `public` (no sign-in), `any` (any actor), `no-token` (never with an API token), or scopes plus a project rule. If a route needs several scopes, a token needs all of them.
+- **The `authorize` middleware** runs right after `authenticate`. A token without the scope gets 403 `insufficient_scope` with `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"` (RFC 6750) before the handler or validation runs. For `no-token`: 403 `token_not_allowed`. How sessions are checked against the same table is defined in ADR 0016.
+- **Fail closed:** if a registered API route has no entry, every token gets 403 `token_not_allowed` (a session gets 403 `route_not_registered`). A test lists all registered routes, including the hand-registered ones, and fails if one is missing or an entry belongs to no route. The middleware finds the route that answers a request among the matching routes: the first one under `/api/v1` that is not a middleware marked with `apiMiddleware`. A later `router.all("/*")` would therefore also be a route that needs an entry.
+- The table also defines the public routes (`PUBLIC_ROUTES` for `authenticate`).
 
-### Projektbeschränkung
+### Project restriction
 
-- `project_ids` liegt als JSON-Array am Token, keine Verknüpfungstabelle. Beim Anlegen gehen IDs oder Slugs; gespeichert werden geprüfte IDs. Leer heißt: alle Projekte.
-- **Eine Prüfung** `mayAccessProject(actor, projectId)` (`apps/server/src/access.ts`); die Filter der Core-Funktionen nehmen dieselbe Liste erlaubter Projekte (`projectIds` bei `listAssets`, `searchAssets`, `suggestTags`, `listProjects`, `getProject`, `getAssetByRef`, nicht Teil der API).
-- **Fremd heißt 404, nicht 403**, mit genau der Antwort, die die Route für ein unbekanntes Objekt gibt: So verrät ein beschränktes Token nicht, ob es ein Projekt oder Asset gibt.
-- Die Tabelle nennt je Route die **Projektregel**:
-  - `path`: Der Pfad nennt das Objekt (`/projects/{project}`, `/assets/{id}`, `/candidate-sets/{id}`, `/comments/{id}`). `authorize` sucht dessen Projekt; fremd oder unbekannt ergibt 404 „Projekt/Asset/Kandidaten-Set/Kommentar nicht gefunden“, bevor der Handler läuft.
-  - `handler`: Projekt aus Query oder Body oder eine Liste. `GET /projects`, `GET /assets`, `GET /search` und `GET /tags` filtern; `?project=`, `POST /assets` und das Ziel von `POST /assets/{id}/move` (die Quelle prüft der Pfad) ergeben 404 wie ein unbekanntes Projekt; ein fremdes Ziel-Asset beim Übernehmen 422 wie ein unbekanntes. **Beschränkte Tokens legen keine Projekte an** (403 `token_not_allowed`): Sie kämen an das neue Projekt selbst nicht heran.
-  - `none`: Die Route hat kein Projekt (`/users`, `/blobs`, `/uploads`).
-- **Blob-Routen ohne Projekt**: `GET /blobs/{sha256}` braucht `read`, `PUT /blobs` und tus `write`, aber keine Projektprüfung. Blobs sind inhaltsadressiert und dedupliziert, gehören also oft zu Versionen mehrerer Projekte; ein frisch hochgeladener Blob gehört noch zu gar keiner Version, weil der Upload vor dem Anlegen der Version kommt. Den SHA-256 einer Datei kennt nur, wer die Datei hat oder ihn aus einer Antwort kennt, die er sehen durfte. Eine Prüfung über alle Versionen und Renditions je Download kostete eine Abfrage mit Joins und brächte wenig.
+- `project_ids` is a JSON array on the token, not a join table. At creation, IDs or slugs are accepted; checked IDs are stored. Empty means all projects.
+- **One check** `mayAccessProject(actor, projectId)` (`apps/server/src/access.ts`); the filters of the core functions take the same list of allowed projects (`projectIds` for `listAssets`, `searchAssets`, `suggestTags`, `listProjects`, `getProject`, `getAssetByRef`; not part of the API).
+- **Foreign means 404, not 403**, with exactly the answer the route gives for an unknown object. So a restricted token does not reveal whether a project or asset exists.
+- The table names the **project rule** per route:
+  - `path`: the path names the object (`/projects/{project}`, `/assets/{id}`, `/candidate-sets/{id}`, `/comments/{id}`). `authorize` looks up its project; foreign or unknown gives 404 "project/asset/candidate set/comment not found" before the handler runs.
+  - `handler`: the project comes from query or body, or the route returns a list. `GET /projects`, `GET /assets`, `GET /search` and `GET /tags` filter; `?project=`, `POST /assets` and the target of `POST /assets/{id}/move` (the path checks the source) give 404 like an unknown project. **Creating projects** is open only to agent tokens without project restriction ([ADR 0020](0020-choice-with-agent-favorite.md)); every other token gets 403 `token_not_allowed`.
+  - `none`: the route has no project (`/users`, `/blobs`, `/uploads`).
+- **Blob routes without a project:** `GET /blobs/{sha256}` needs `read`, `PUT /blobs` and tus need `write`, but there is no project check (ADR 0016 adds a floor rule: the role in at least one reachable project). Blobs are content-addressed and deduplicated, so they often belong to versions in several projects; a freshly uploaded blob belongs to no version yet, because the upload comes before the version is created. Only someone who has the file, or saw its SHA-256 in a response they were allowed to see, knows it. Checking all versions and renditions on every download would cost a query with joins and gain little.
 
-### Statusregel
+### Status rule
 
-- Akteure, deren Benutzer `kind = agent` hat, setzen nur `draft` und `review` (Entscheidung Rainer, 19.10.2026); `approved` und `rejected` ergeben 403 `agent_status_forbidden`, auch wenn die Version schon diesen Status hat. Die Regel liegt in `setVersionStatus` (Core) und gilt damit für jeden Weg, nicht nur für Tokens.
+- Actors whose user has `kind = agent` may only set `draft` and `review`; `approved` and `rejected` give 403 `agent_status_forbidden`, even if the version already has that status. The rule lives in `setVersionStatus` (core) and so applies to every path, not only to tokens.
 
-### Fehlercodes
+### Error codes
 
-Neu: `insufficient_scope`, `token_not_allowed`, `admin_required` (403 für Agenten-Verwaltung ohne Admin-Rechte; bisher hätte die Web-UI dafür die CSRF-Meldung von `forbidden` gezeigt) und `agent_status_forbidden`, mit Texten auf Deutsch und Englisch in der Web-UI. `DomainError` hat dafür einen optionalen genaueren Grund (`reason`), den die API statt `code` meldet.
+New: `insufficient_scope`, `token_not_allowed`, `admin_required` (403 for agent management without admin rights) and `agent_status_forbidden`, with German and English texts in the web UI. `DomainError` has an optional, more precise `reason` that the API reports instead of `code`.
 
-### MCP (#56)
+### MCP
 
-- **`/mcp`** (F-63, ADR 0001): Streamable HTTP im Server-Prozess, mit `@modelcontextprotocol/sdk`. **Zustandslos**: je Request ein neuer MCP-Server samt Transport, keine Sitzungs-ID, Antworten als JSON statt SSE. Nur `POST`; `GET` (SSE-Strom) und `DELETE` (Sitzung beenden) gibt es ohne Sitzung nicht, sie bekommen 405, wie es die Spezifikation erlaubt.
-- **MCP-Werkzeuge sind API-Aufrufe des Tokens.** Jedes Werkzeug ruft die REST-API der eigenen App auf (`app.request`, ohne Netzwerk) und schickt dabei genau den `Authorization`-Header des MCP-Requests mit, sonst nichts von ihm (keine Cookies, kein `Origin`). Damit gelten Scope-Tabelle, Projektbeschränkung, Statusregel, Validierung, Idempotenz (ADR 0011) und Fehlercodes der Routen unverändert; kein Werkzeug hat eine eigene Rechteprüfung oder greift an der API vorbei auf die Datenbank zu. Die Request-ID des MCP-Requests geht mit, das Log zeigt die Aufrufe eines Werkzeugs zusammen.
-- Ein Werkzeug darf so höchstens, was **alle seine Aufrufe zusammen** brauchen: Werkzeuge mit einer Referenz `projekt/asset` (oder einer ID) lösen sie über `GET /assets/by-ref` bzw. `GET /assets/{id}` auf und brauchen deshalb auch `read`, etwa `upload_version` (`read` und `write`) oder `add_comment` (`read` und `comment`). Nur `resolve_comment` ist ein einzelner Aufruf (`comment`). Die Beschreibungen nennen die Scopes.
-- **Anmeldung am Endpunkt** mit derselben Logik wie die API (`bearerActor`): ein gültiges Bearer-Token, sonst 401 mit `WWW-Authenticate`. **Cookies zählen nicht**, auch nicht mit passendem `Origin`: Ein Browser schickt das Token nie von selbst, CSRF ist damit ausgeschlossen, und ein Preflight (`OPTIONS`) bekommt ebenfalls 401 ohne CORS-Header.
-- **Das Admin-Token bekommt 403 `api_token_required`**. `GET /feedback/open` lehnt es aus demselben Grund ab, aber mit 403 `forbidden` („Offenes Feedback gibt es nur für Benutzer“); den Code `api_token_required` gibt es nur am MCP-Endpunkt. Es hat keinen Benutzer, dem Kiste Uploads, Kommentare und offenes Feedback zuordnen kann (Ersteller und Autor wären leer, `list_open_feedback` ginge nie), es könnte freigeben und verwerfen, und es gehört nicht in die Konfiguration eines Agenten, die oft als Klartext in einer Datei liegt (`.mcp.json`). Für MCP gibt es Agenten-Tokens mit Scopes und Projekten, für Menschen persönliche Tokens.
-- **Außerhalb der Scope-Tabelle**, wie `GET /cli/kiste.mjs` (ADR 0010): `/mcp` liegt nicht unter `/api/v1`, und die Rechte prüfen die API-Routen, die die Werkzeuge aufrufen. Registriert vor der Web-App, bekommt es weder die CSP der App-Shell noch den SPA-Fallback; jede Antwort ist JSON.
-- **Body-Limit** 2 MB wie das JSON-Limit der API (`JSON_BODY_LIMIT`); größer ergibt 413, bevor etwas geparst wird. Dateien gehen nie durch MCP, sondern über vorsignierte URLs (ADR 0009).
-- **Ausgaben** sind kompaktes JSON als Text: Referenzen und absolute Links in die Web-UI statt interner Felder, Benutzer als Handle, keine rohen Metadaten (`auto.raw`), freie Werte (Herkunft, eigene Metadaten) über 2000 Zeichen als Hinweis. **Fehler** sind Text mit Code und HTTP-Status der API (`Error insufficient_scope (HTTP 403): …`), bei bekannten Codes mit einem Hinweis auf Englisch, und `isError`. Beschreibungen und Hinweise sind Englisch wie die Ausgaben der CLI; die Meldungen des Servers bleiben Deutsch.
-- **Werkzeuge mit `idempotencyKey`** reichen ihn als `Idempotency-Key` an die Route weiter (`create_asset`, `create_candidate_set`, `upload_version` über `POST /upload-intents`), **je Werkzeug in eigenem Namensraum**: `<werkzeug>:<schlüssel>`, bei `add_candidates` (eine Anfrage je Datei) `add_candidates:<schlüssel>:<n>` mit der Position in der Liste ab 1. `upload_version` und `add_candidates` rufen dieselbe Route mit demselben Akteur auf; mit dem Schlüssel unverändert und nur einer angehängten Nummer wäre `x-1` bei `upload_version` der erste Eintrag von `x` bei `add_candidates` (422 `idempotency_key_reused` statt einer URL). Der Schlüssel eines Werkzeugs ist deshalb höchstens 200 Zeichen lang. Keine Werkzeuge für Agenten, Tokens oder andere Verwaltung.
-- **Teilerfolg bei `add_candidates`:** Lehnt die API einen Eintrag ab, gelten die URLs der Einträge davor. Der Fehler nennt den Eintrag, und als zweiter Inhalt kommen die schon ausgestellten URLs mit (JSON, samt Hinweis, wie es weitergeht), damit ein Agent ohne `idempotencyKey` sie nicht verliert; mit Schlüssel bekommt er sie nach dem Berichtigen mit demselben Schlüssel und derselben Liste unverändert wieder.
-- **`resolve_comment` gibt keinen Link und keine Referenz zurück**, nur ID, Asset-ID, Version und Zustand: Beides bräuchte einen weiteren Aufruf mit `read`, und das Werkzeug soll mit `comment` allein gehen.
-- **`/.well-known/*` antwortet mit 404 (JSON)** statt mit der Web-App: MCP-Clients wie Claude Code suchen nach einem 401 dort OAuth-Metadaten (`oauth-protected-resource`, `oauth-authorization-server`); die App-Shell (200, HTML) sähe aus wie kaputte Metadaten. Kiste bietet kein OAuth. Der 401 von `/mcp` bleibt deshalb eine schlichte Bearer-Aufforderung (`WWW-Authenticate: Bearer realm="kiste"`, wie die API), ohne `resource_metadata`: Dieser Parameter zeigte auf Metadaten, die es nicht gibt.
-- Eingaben der Werkzeuge kommen aus denselben Zod-Schemas wie die der Routen (`schemas.ts`); die Beschreibungen der Parameter sind eigene, für Agenten.
-- Neuer Fehlercode: `api_token_required` (403), nur am MCP-Endpunkt.
+- **`/mcp`** (F-63, [ADR 0001](0001-tech-stack.md)): Streamable HTTP inside the server process, using `@modelcontextprotocol/sdk`. **Stateless**: a new MCP server and transport per request, no session ID, responses as JSON instead of SSE. Only `POST`; `GET` (SSE stream) and `DELETE` (end session) do not exist without sessions and get 405, as the specification allows.
+- **MCP tools are API calls made with the caller's token.** Each tool calls the app's own REST API (`app.request`, no network) and passes exactly the `Authorization` header of the MCP request, nothing else from it (no cookies, no `Origin`). So the scope table, project restriction, status rule, validation, idempotency ([ADR 0011](0011-idempotency-and-robustness.md)) and error codes of the routes apply unchanged; no tool has its own permission check or reaches the database past the API. The request ID of the MCP request is passed on, so the log shows a tool's calls together.
+- A tool can therefore do at most what **all its calls together** need. Tools that take a reference `project/asset` (or an ID) resolve it via `GET /assets/by-ref` or `GET /assets/{id}` and so also need `read`, for example `upload_version` (`read` and `write`) or `add_comment` (`read` and `comment`). Tools without a reference need only their own scope, for example `create_asset` (`write`) or `resolve_comment` (`comment`). Each tool description names its scopes.
+- **Sign-in at the endpoint** uses the same logic as the API (`bearerActor`): a valid bearer token, otherwise 401 with `WWW-Authenticate`. **Cookies do not count**, not even with a matching `Origin`: a browser never sends the token by itself, so CSRF is ruled out, and a preflight (`OPTIONS`) also gets 401 without CORS headers.
+- **The admin token gets 403 `api_token_required`.** `GET /feedback/open` rejects it for the same reason, but with 403 `forbidden`; the code `api_token_required` exists only at the MCP endpoint. The admin token has no user to whom Kiste could attribute uploads, comments and open feedback (creator and author would be empty, `list_open_feedback` would never work), it could approve and reject, and it does not belong in an agent's configuration, which often sits as plain text in a file (`.mcp.json`). MCP uses agent tokens with scopes and projects, or personal tokens for people.
+- **Outside the scope table**, like `GET /cli/kiste.mjs` ([ADR 0010](0010-cli-as-bundle.md)): `/mcp` is not under `/api/v1`, and the API routes the tools call do the permission checks. It is registered before the web app, so it gets neither the app shell CSP nor the SPA fallback; every response is JSON.
+- **Body limit** 2 MB, like the API's JSON limit (`JSON_BODY_LIMIT`); larger gives 413 before anything is parsed. Files never go through MCP but through presigned URLs ([ADR 0009](0009-presigned-urls.md)).
+- **Output** is compact JSON as text: references and absolute links into the web UI instead of internal fields, users as handles, no raw metadata (`auto.raw`), free-form values (provenance, custom metadata) over 2000 characters replaced by a note. **Errors** are text with the API's code and HTTP status (`Error insufficient_scope (HTTP 403): …`), with an English hint for known codes, and `isError`. Descriptions and hints are in English, like the CLI's output; the server's own messages are German.
+- **Tools with `idempotencyKey`** pass it to the route as `Idempotency-Key`, **in a namespace per tool**: `<tool>:<key>`, and for `add_candidates` (one request per file) `add_candidates:<key>:<n>` with the position in the list starting at 1. `upload_version` and `add_candidates` call the same route with the same actor; with the key unchanged and only a number appended, `x-1` in `upload_version` would be the first entry of `x` in `add_candidates` (422 `idempotency_key_reused` instead of a URL). A tool's key is therefore at most 200 characters long. There are no tools for agents, tokens or other administration.
+- **Partial success in `add_candidates`:** if the API rejects an entry, the URLs of the entries before it are valid. The error names the entry, and the URLs already issued come along as a second content item (JSON, with a hint on how to continue), so an agent without `idempotencyKey` does not lose them. With a key, after fixing the list the agent gets them back unchanged with the same key and the same list.
+- **`resolve_comment` returns no link and no reference**, only ID, asset ID, version and state: both would need another call with `read`, and the tool should work with `comment` alone.
+- **`/.well-known/*` answers 404 (JSON)** instead of the web app: MCP clients such as Claude Code look for OAuth metadata there after a 401 (`oauth-protected-resource`, `oauth-authorization-server`); the app shell (200, HTML) would look like broken metadata. Kiste offers no OAuth. The 401 from `/mcp` is therefore a plain bearer challenge (`WWW-Authenticate: Bearer realm="kiste"`, like the API) without `resource_metadata`, which would point to metadata that does not exist.
+- Tool inputs come from the same Zod schemas as the routes' (`schemas.ts`); the parameter descriptions are written separately, for agents.
+- New error code: `api_token_required` (403), only at the MCP endpoint.
 
-## Begründung
+Reasons:
 
-- **Eine Tabelle statt Scopes an jeder Route:** Ein Ort, an dem man in einem Review alle Rechte auf einmal sieht; die handregistrierten Routen ohne `createRoute` gehören genauso dazu. Der Test erzwingt Vollständigkeit, die Laufzeit sperrt im Zweifel.
-- **Prüfung vor dem Handler:** Ein Token ohne Scope erfährt nichts über Objekte, nicht einmal, ob eine ID gültig ist. Die Pfadregel deckt die meisten projektbezogenen Routen ab, ohne dass ein Handler daran denken muss.
-- **404 für fremde Projekte:** Bei IDs, Slugs und Referenzen wäre 403 ein Hinweis, dass es das Objekt gibt.
-- **JSON statt Verknüpfungstabelle:** Ein Token hat wenige Projekte, gelesen wird die Liste nur zusammen mit dem Token; abgefragt wird nie „welche Tokens dürfen Projekt X“.
-- **Hash als Schlüssel:** Mit 256 Zufallsbits genügt der SHA-256 als eindeutiger Schlüssel; eine Token-ID im Token selbst bräuchte es nicht.
-- **MCP über die eigene API statt über Core-Funktionen:** Die Prüfungen stehen an einer Stelle; ein Werkzeug, das Logik nachbaut, vergäße früher oder später eine (Projekt eines Ziel-Assets, Idempotenz, Statusregel). F-60 verlangt die REST-API als einzige Schnittstelle, auch für MCP. Der Umweg kostet je Aufruf ein Routing in derselben App, kein Netzwerk.
-- **Zustandslos:** Kein Sitzungsspeicher im Prozess, der nach einem Neustart fehlt oder wächst; jede Anfrage trägt ihr Token. Benachrichtigungen vom Server an den Agenten, für die es Sitzungen bräuchte, gibt es nicht.
+- **One table instead of scopes on each route:** one place where a review sees all rights at once; the hand-registered routes without `createRoute` are included. The test enforces completeness, the runtime blocks when in doubt.
+- **Check before the handler:** a token without the scope learns nothing about objects, not even whether an ID is valid. The path rule covers most project-bound routes without the handler having to think about it.
+- **404 for foreign projects:** with IDs, slugs and references, 403 would hint that the object exists.
+- **JSON instead of a join table:** a token has few projects, the list is read only together with the token, and nobody ever asks "which tokens may access project X".
+- **Hash as key:** with 256 random bits the SHA-256 is a sufficient unique key; a token ID inside the token is not needed.
+- **MCP through the own API instead of core functions:** the checks live in one place; a tool that rebuilds logic would sooner or later forget one (project of a target asset, idempotency, status rule). F-60 requires the REST API as the only interface, MCP included. The detour costs one routing step per call in the same app, no network.
+- **Stateless:** no session store in the process that is lost on restart or grows; every request carries its token. Server-to-agent notifications, which would need sessions, do not exist.
 
-## Verworfen
+## Rejected
 
-- **Scope als Angabe an `createRoute`** (OpenAPI-Erweiterung): verteilt auf acht Dateien, und die handregistrierten Routen hätten sie nicht.
-- **403 statt 404 für fremde Projekte:** verrät die Existenz (siehe Begründung).
-- **Feinere Scopes** (`upload`, `status`, `admin`): F-73 nennt lesen, schreiben, kommentieren; feinere Rechte kommen, wenn ein Anwendungsfall sie braucht.
-- **Admin-Rechte für Tokens von Admins:** Rechteausweitung über ein verlorenes Token; Admin-Arbeit geht über die Web-UI oder das Admin-Token.
-- **Projektprüfung auch für Sessions:** Das sind Projektrollen (F-72, M5); `mayAccessProject` ist die Stelle, an der sie andocken.
-- **MCP mit Sitzungen und SSE:** brächte Zustand im Prozess für nichts, was die Werkzeuge brauchen.
-- **Admin-Token für MCP zulassen:** siehe oben; Skripte mit dem Admin-Token nehmen die API.
-- **Werkzeuge ohne `read` für Referenzen** (nur mit IDs arbeiten): Agenten kennen Assets als `projekt/asset`, und ein Agent ohne `read` kann sein Feedback ohnehin nicht lesen.
+- **Scope as a property on `createRoute`** (OpenAPI extension): spread over many files, and the hand-registered routes would not have it.
+- **403 instead of 404 for foreign projects:** reveals existence (see reasons).
+- **Finer scopes** (`upload`, `status`, `admin`): F-73 names read, write, comment; finer rights come when a use case needs them.
+- **Admin rights for admins' tokens:** privilege escalation through a lost token; admin work goes through the web UI or the admin token.
+- **MCP with sessions and SSE:** state in the process for nothing the tools need.
+- **Allowing the admin token for MCP:** see above; scripts with the admin token use the API.
+- **Tools without `read` for references** (IDs only): agents know assets as `project/asset`, and an agent without `read` cannot read its feedback anyway.
 
-## Konsequenzen
+## Consequences
 
-- **Jede neue Route braucht einen Eintrag in `ROUTE_ACCESS`**, sonst schlägt `access.test.ts` fehl und Tokens bekommen 403. Nimmt eine Route ihr Projekt aus Query oder Body, steht sie auf `handler` und muss selbst prüfen oder filtern (`accessibleProject`, `allowedProjects`, `mayAccessProject`).
-- Die OpenAPI-Beschreibung nennt den Scope einer Route nicht maschinenlesbar; die Tabelle ist die Quelle.
-- Ein Token ohne `read` kann nur, wofür es einen Scope hat, und `GET /auth/me`; Kommentare lesen braucht `read`.
-- Wer eine Datei besitzt, kann mit jedem Token mit `read` oder `write` prüfen, ob es sie in Kiste gibt (`GET /blobs/{sha256}`, `If-None-Match`); das ist der Preis der Deduplizierung über Projekte.
-- Lesende Requests schreiben höchstens einmal pro Minute und Token `last_used_at`.
-- Widerrufene und abgelaufene Tokens bleiben in der Tabelle; Aufräumen braucht es erst bei vielen Tokens.
-- Vorsignierte URLs (#52) prüfen beim Einlösen das Token des Ausstellers erneut: widerrufen, abgelaufen, Benutzer deaktiviert, Scope, Projekt.
-- ADR 0004 ist damit angenommen; sein Actor `{ kind: "admin" } | { kind: "user" }` ist durch die Tabelle oben ersetzt.
-- Ein neues MCP-Werkzeug braucht keinen Eintrag in `ROUTE_ACCESS`, aber jede Route, die es aufruft. Was eine Route prüft, gilt damit auch über MCP; was sie nicht prüft, auch nicht.
-- Für Claude Code: `claude mcp add --transport http kiste <KISTE_PUBLIC_URL>/mcp --header "Authorization: Bearer <token>"` (README).
+- **Every new route needs an entry in `ROUTE_ACCESS`**, otherwise `access.test.ts` fails and tokens get 403. If a route takes its project from query or body, it is marked `handler` and must check or filter itself (`accessibleProject`, `allowedProjects`, `mayAccessProject`).
+- The OpenAPI document does not state a route's scope in machine-readable form; the table is the source.
+- A token without `read` can only do what it has a scope for, plus `GET /auth/me`; reading comments needs `read`.
+- Anyone who has a file can check with any token with `read` or `write` whether it exists in Kiste (`GET /blobs/{sha256}`, `If-None-Match`); that is the price of deduplication across projects.
+- Reading requests write `last_used_at` at most once per minute and token.
+- Revoked and expired tokens stay in the table; cleanup only matters with many tokens.
+- Presigned URLs check the issuer's token again when they are used: revoked, expired, user disabled, scope, project ([ADR 0009](0009-presigned-urls.md)).
+- A new MCP tool needs no entry in `ROUTE_ACCESS`, but every route it calls does. What a route checks applies over MCP too; what it does not check, does not.
+- For Claude Code: `claude mcp add --transport http kiste <KISTE_PUBLIC_URL>/mcp --header "Authorization: Bearer <token>"` (see [docs/agents.md](../agents.md)).

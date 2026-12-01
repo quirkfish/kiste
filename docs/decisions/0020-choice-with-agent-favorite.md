@@ -1,100 +1,100 @@
-# ADR 0020: Auswahl mit Agenten-Favorit, Projekte von Agenten
+# ADR 0020: Choice with the agent's favorite, projects created by agents
 
-- Status: angenommen (Entscheidung Rainer, 04.11.2026)
-- Datum: 04.11.2026
-- Ersetzt [ADR 0014](0014-outcome-of-a-run.md) und den Nachtrag #289 in [ADR 0012](0012-web-ui-workshop-and-library.md), ändert [ADR 0006](0006-candidate-sets-as-special-assets.md) (Markierung, Übernahme) und [ADR 0016](0016-project-roles-and-membership.md) (Projekte anlegen). Ersetzt Issue #291.
-- Geändert durch [ADR 0021](0021-inbox-only-for-questions.md): Ein Set mit Favorit und Prüfbitten warten nicht mehr im Eingang; Rohmaterial-Sets mit gebauten Versionen; „Passt“ ändert die aktuelle Version nicht, „Nehmen“ geht auch an der Wahl, wenn ihre Version nicht die aktuelle ist; der Thread „Gewählt …“ hängt am Kandidaten; auf der Set-Seite bleibt man nach einer Entscheidung; „Gewählt“ erst nach einer Entscheidung eines Menschen.
-- Geändert durch [ADR 0025](0025-cast-and-pass.md): „Passt“ und „Nehmen“ geben die Version der Wahl frei (statt „Freigeben ist ein eigener Schritt“); der Reiter „Kandidaten-Sets“ entfällt, die Läufe stehen am Asset.
+- Status: accepted
+- Date: 2026-11-04
+- Supersedes [ADR 0014](0014-outcome-of-a-run.md) and the addendum on candidate tiles in [ADR 0012](0012-web-ui-workshop-and-library.md); amends [ADR 0006](0006-candidate-sets-as-special-assets.md) (marks, promotion) and [ADR 0016](0016-project-roles-and-membership.md) (creating projects).
+- Amended by [ADR 0021](0021-inbox-only-for-questions.md): a set with a favorite no longer waits for a human; raw sets; "Looks good" no longer changes the current version; the "Picked …" thread hangs on the candidate; "Picked" only after a human decision.
+- Amended by [ADR 0025](0025-cast-and-pass.md): every human `picked` decision approves the pick's version; the "Candidate sets" tab is gone, runs are shown on their asset.
 
-## Kontext
+## Context
 
-Rainer (04.11.2026): „Ich will ganz einfach aus mehreren Kandidaten einen auswählen können, eventuell aber auch mehrere behalten. Der Agent soll seinen Favoriten auch markieren können. Solange man nichts anderes wählt, kann er dann mit seinem Favoriten schon einmal weiter arbeiten. Oft kommt man nicht hinterher mit dem Auswählen. Das soll die Arbeit nicht behindern. Außerdem sollen Agenten selbst Projekte anlegen können.“
+Agents produce candidate sets faster than a human can review them. The human wants to pick one candidate quickly, sometimes keep more than one, and let the agent go on working with its own favorite as long as nobody picks otherwise. Agents should also be able to create projects themselves.
 
-Heute beantworten drei Mechanismen dieselbe Frage („welcher?“): die Markierung je Kandidat (`none`/`favorite`/`rejected`, ein gemeinsames Feld für Agent und Mensch), die Übernahme je Kandidat (Ziel wählen, unumkehrbar) und der Ausgang am Set (`refine`/`none` mit Gründen, Notiz, Basis und `rejectAll`). Dazu kommen im Web eine Häkchen-Auswahl, das Finale mit „Bester“, Punkten und „Übernehmen & verbessern“ und eine Schrittleiste. Der Agent liest die Wahl aus vier Signalen zusammen und hat keinen Stand, mit dem er weiterarbeiten darf; ein Folge-Set, das er vor der Entscheidung anlegt, schließt sie nicht. Auf dem NAS haben 95 % der Sets höchstens sechs Kandidaten, das Finale wurde nie erreicht (kein Set hat zwei Favoriten, #291).
+Before this ADR, three mechanisms answered the same question ("which one?"): a mark per candidate (`none`/`favorite`/`rejected`, one field shared by agent and human), promotion per candidate (choose a target, irreversible), and an outcome on the set (`refine`/`none` with reasons, note, basis and `rejectAll`). The web UI added a checkbox selection, a "finale" with "best" and points, and a step bar. The agent had to combine four signals and had no state it was allowed to keep working with. In practice almost all sets had at most six candidates, and the finale was never used.
 
-## Entscheidung
+## Decision
 
-### Begriffe
+### Terms
 
-- **Favorit:** der Kandidat, den der Agent empfiehlt; höchstens einer je Set.
-- **Wahl:** der Kandidat, der gilt. Zuerst der Favorit, dann der, den ein Mensch nimmt.
-- **Ziel:** das normale Asset (`kind = asset`), in dem die Wahl als Version liegt.
-- **Behalten:** ein weiterer Kandidat als eigenes, neues Asset.
-- **Entscheidung:** Ein Mensch schließt das Set ab, mit „Passt“, „Nehmen“ (beide `picked`) oder „Keiner passt“ (`none`).
-- **Überholt:** Es gibt ein neueres Set mit demselben Ziel, das entschieden ist oder selbst wartet (aktiv, mit mindestens einem Kandidaten). Ein leerer oder archivierter, unentschiedener Lauf überholt nicht, sonst wartete für das Ziel gar nichts mehr.
+- **Favorite:** the candidate the agent recommends; at most one per set.
+- **Pick:** the candidate that counts. First the favorite, then the one a human takes.
+- **Target:** the normal asset (`kind = asset`) in which the pick lives as a version.
+- **Keep:** another candidate saved as its own new asset.
+- **Decision:** a human closes the set with "Looks good" or "Take" (both `picked`) or "None fits" (`none`).
+- **Superseded:** a newer set with the same target exists that is decided or is itself waiting (active, with at least one candidate). An empty or archived undecided run does not supersede, otherwise nothing would wait for that target any more.
 
 ### Agent
 
-Gilt für Agenten-Tokens (Konten der Art `agent`); die Anleitung verlangt für diese Schleife ein eigenes Agenten-Token.
+This applies to agent tokens (accounts of kind `agent`); the agent instructions require an agent token for this loop.
 
-1. **Set anlegen** (`POST /projects/{project}/candidate-sets`, MCP `create_candidate_set`, `kiste set create --target`) nimmt optional `target`: Ref oder ID eines bestehenden Assets der Art `asset` im selben Projekt, nicht archiviert. Ein ungültiges Ziel ergibt 422, ein für das Token unsichtbares sieht aus wie ein unbekanntes, wie heute beim Übernehmen. Ohne `target` erbt ein Set mit `derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben; nennen sie verschiedene, ergibt es 422, und der Agent gibt `target` an. Das Ziel lässt sich danach nicht mehr ändern. `derivedFrom` bleibt sonst unverändert.
-2. **Favorit setzen:** `PUT /candidate-sets/{id}/favorite {number}`, MCP `set_favorite`, `kiste set favorite <projekt/set> <n>`, mit `Idempotency-Key`, Scope `write`, nur Agenten-Tokens (sonst 403 `agent_only`). In einer Transaktion:
-   - Der Kandidat wird wie beim heutigen Übernehmen eine neue, **aktuelle** Version des Ziels (gleiche Blobs, Renditions, Metadaten, Herkunft plus `candidate: { set, number }`, Ersteller bleibt der des Kandidaten, Status Entwurf). Liegt der Kandidat schon als Version im Ziel (ein früherer Favorit), wird diese wieder aktuell, statt eine zweite anzulegen.
-   - Ohne Ziel entsteht ein neues Asset im Projekt des Sets, benannt nach dem Set ohne Laufangabe (`suggestName` aus `apps/web/src/lib/promote.ts` wandert nach `packages/core`); es wird das Ziel des Sets.
-   - Favorit und Wahl zeigen auf den Kandidaten. Ein neuer Favorit vor der Entscheidung ersetzt den alten genauso.
-   - Nach einer Entscheidung: 409 `set_decided`.
-   - Die Antwort trägt das Set mit `favorite`, `pick` und `target` (Ref, Version, Link). Mit `projekt/asset` des Ziels arbeitet der Agent sofort weiter (`kiste pull`, `get_download_url`).
-3. **Ohne Favorit** entsteht nichts; das Set wartet auf einen Menschen, und der Agent hat noch nichts zum Weiterarbeiten.
-4. **Kandidaten hinzufügen** an ein entschiedenes Set ergibt 409 `set_decided` (auf allen drei Wegen: `add_candidates`, Upload-Absicht, `POST /assets/{id}/versions`); der Agent legt ein Folge-Set an.
-5. **Feedback** (`list_open_feedback`, `kiste feedback`): Die Gruppe eines Sets trägt statt `marks` und `outcome` nur noch `decision` {`kind`, `pick` (Nummer, Ref und Version im Ziel), `favorite` (Nummer oder `null`), `reasons`, `note`, `by`, `at`}.
-   - `picked` ist Information und erscheint wie bisher die Sichtung nur im `since`-Fenster (ohne `since` sieben Tage).
-   - `none` bleibt offen wie heute der Ausgang: bis zu einem Folge-Set mit `derivedFrom` auf dieses Set, das nach der Entscheidung angelegt wurde.
-   - Hat ein Mensch einen anderen als den Favoriten genommen, sieht der Agent dazu einen offenen **Thread** an der neuen Version (siehe „Nehmen“). Er erledigt ihn mit `resolve_comment`, wenn er nachgezogen hat. Kein neuer Feedback-Typ.
-   - Eine bei „Keiner passt“ verworfene Wahl erscheint als offene Verwerfung des Ziels, wie jede verworfene Version (offen, solange sie die aktuelle ist).
-6. Agenten setzen nie eine Entscheidung: `PUT /candidate-sets/{id}/decision` mit einem Agenten-Token ergibt 403 `agent_decision_forbidden`, wie `agent_status_forbidden` beim Status.
+1. **Create a set** (`POST /projects/{project}/candidate-sets`, MCP `create_candidate_set`, `kiste set create --target`) with an optional `target`: ref or ID of an existing asset of kind `asset` in the same project, not archived. An invalid target gives 422; one the token cannot see looks like an unknown one. Without `target`, a set with `derivedFrom` inherits the target of its predecessors if they have exactly one; if they name different targets, 422, and the agent passes `target`. The target cannot change later.
+2. **Set the favorite:** `PUT /candidate-sets/{id}/favorite {number}`, MCP `set_favorite`, `kiste set favorite <project/set> <n>`, with `Idempotency-Key`, scope `write`, agent accounts only (otherwise 403 `agent_only`, also for the admin token). In one transaction:
+   - The candidate becomes a new, **current** version of the target (same blobs, renditions, note, metadata; provenance plus `candidate: { set, number }`; creator stays the candidate's creator; status `draft`). If the candidate already is a version of the target (an earlier favorite), that version becomes current again instead of a second copy.
+   - Without a target, a new asset is created in the set's project, named after the set without the run suffix ("Anchor, run 1" becomes "Anchor"); it becomes the set's target.
+   - Favorite and pick point to the candidate. A new favorite before the decision replaces the old one the same way.
+   - After a decision: 409 `set_decided`.
+   - The response carries the set with `favorite`, `pick` and `target` (ref, version, link). With the target's `project/asset` the agent keeps working at once (`kiste pull`, `get_download_url`).
+3. **Without a favorite** nothing is created; the set waits for a human.
+4. **Adding candidates** to a decided set gives 409 `set_decided` on every path (`add_candidates`, upload intent, `POST /assets/{id}/versions`); the agent creates a follow-up set.
+5. **Feedback** (`list_open_feedback`, `kiste feedback`): the group of a set carries `decision` {`kind`, `pick` (number, ref and version in the target), `favorite` (number or `null`), `reasons`, `note`, `by`, `at`}.
+   - `picked` is information and appears only within the `since` window (seven days without `since`).
+   - `none` stays open until a follow-up set with `derivedFrom` on this set is created after the decision.
+   - If a human took a candidate other than the favorite, the agent sees an open **thread** about it (see "Take") and resolves it with `resolve_comment` once it has caught up. No new feedback type.
+   - A pick rejected by "None fits" appears as an open rejection of the target, like any rejected version (open as long as it is the current one).
+6. Agents never decide: `PUT /candidate-sets/{id}/decision` with an agent token gives 403 `agent_decision_forbidden`, like `agent_status_forbidden` for status changes.
 
-### Mensch
+### Human
 
-- **Eingang „Wartet auf dich“:** Ein Set wartet, solange es keine Entscheidung hat, mindestens einen Kandidaten hat und nicht überholt ist (dazu wie bisher: aktiv, Rolle ab Bearbeiter). Markierungen und Übernahmen spielen keine Rolle mehr. Überholte Sets bleiben über ihre Seite und die Suche erreichbar und lassen sich dort weiter entscheiden; die letzte Handlung bestimmt die aktuelle Version des Ziels. „Wartet auf Agenten“ zeigt wie bisher `none`-Entscheidungen ohne Folge-Set und offene Threads, dazu die Verwerfung des Ziels (zwei Einträge für ein „Keiner passt“ mit Wahl sind gewollt; ein Folge-Set mit Favorit im selben Ziel schließt beide).
-- **Ansicht:** Die Kandidaten liegen nebeneinander (bis sechs füllen die Breite, #289). Der Favorit trägt „Favorit des Agenten“, die Wahl „Gewählt“ mit Link aufs Ziel, behaltene Kandidaten „Behalten“ mit Link auf ihr Asset. Ein entschiedenes Set zeigt ein schlankes Band („Entschieden: Keiner passt · Rainer · 04.11. · Gründe · Notiz“, ohne Zurücknehmen). Dieselbe Ansicht gilt im Eingang und auf der Seite des Sets (`/p/<projekt>/sets/<set>`, bleibt für große Sets, die Einzelansicht, Umbenennen, Verschieben und Archivieren).
-- **Aktionen** (Rolle ab Bearbeiter, sonst unsichtbar; nach einer Entscheidung bleiben alle stehen):
-  - **Passt** (nur, wenn es eine Wahl gibt): `PUT /candidate-sets/{id}/decision {kind: "picked", number}` mit der Nummer der angezeigten Wahl. Der Server behandelt es wie „Nehmen“ dieses Kandidaten: Hat der Agent inzwischen einen anderen Favoriten gesetzt, gilt trotzdem der, den der Mensch gesehen hat. Das Ziel bleibt Entwurf; Freigeben ist ein eigener Schritt am Asset. Weiter zum nächsten wartenden Set.
-  - **Nehmen** an einer Kachel: `PUT /candidate-sets/{id}/decision {kind: "picked", number}`. Der Kandidat wird die Wahl, genauso wie beim Favoriten (neue aktuelle Version des Ziels oder seine schon vorhandene Version wird wieder aktuell; ohne Ziel ein neues Asset, das das Ziel wird). War diese Version verworfen (nach „Keiner passt“), setzt der Server sie auf Entwurf zurück. Weicht der Kandidat vom Favoriten ab, legt der Server in derselben Transaktion einen Thread an der Version an, Autor ist der Mensch, Text „Gewählt: #3 statt deines Favoriten #2.“; einen offenen Thread dieser Art aus einer früheren Wahl desselben Sets erledigt er dabei. Weiter zum nächsten wartenden Set.
-  - **+ Behalten** an einer Kachel: `POST /candidate-sets/{id}/promote` mit `new-asset`, Name ist der Dateiname der Hauptdatei ohne Endung. Keine Entscheidung, man bleibt im Set. Geht an jedem Kandidaten außer der Wahl und schon behaltenen, auch an einem verdrängten Favoriten.
-  - **Keiner passt …**: `PUT /candidate-sets/{id}/decision {kind: "none", reasons?, note?}`, die fünf Gründe und die Notiz (höchstens 2000 Zeichen) wie bisher. Gibt es eine Wahl, bekommt ihre Version im selben Zug den Status `rejected`, mit der Notiz als Begründung; spätere Versionen, die der Agent darauf gebaut hat, bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick` ist gefüllt). Weiter zum nächsten wartenden Set.
-  - **Rückgängig:** Jede der vier Aktionen wird 5 s zurückgehalten und lässt sich in dieser Zeit ohne Spuren abbrechen; der Server sieht bis dahin nichts. Wird die Seite in dieser Zeit verlassen oder neu geladen, geht die Aktion sofort raus (`fetch` mit `keepalive` bei `pagehide`); Abmelden sendet sie vorher. Scheitert sie (z. B. 403, weil die Rolle inzwischen fehlt, oder keine Verbindung), bleibt ein Hinweis stehen, bis man ihn schließt, mit „Zum Set“ und „Erneut versuchen“ (derselbe `Idempotency-Key`). Danach korrigiert man mit den normalen Mitteln: Eine erneute Entscheidung ersetzt die alte (z. B. erst „Keiner passt“, dann doch „Nehmen“; entscheiden zwei Menschen fast gleichzeitig, gilt die spätere), ein behaltenes Asset archiviert man. Ein Zurücknehmen der Entscheidung (`DELETE`) gibt es nicht mehr.
-- **Entfällt im Web:** Stern, ✕, Häkchen und Auswahlleiste, Filter nach Markierung, „Bester“, Schrittleiste, das Finale (Route, Seite, Punkte, „Übernehmen & verbessern“), der Übernehmen-Dialog mit Zielsuche, „Neuer Lauf“, das Band des Ausgangs mit „Zurücknehmen“, die Liste fehlgeschlagener Markierungen. Bibliothek, Suche und Set-Listen zeigen statt Markierungszählern „n Kandidaten“ und, wenn es eine gibt, die Wahl.
+The set page (`/p/<project>/sets/<set>`) shows the candidates side by side as a contact sheet. The favorite carries "Agent's favorite", the pick "Picked" with a link to the target, kept candidates "Kept" with a link to their asset. A decided set shows a slim band with the decision (kind, person, date, reasons, note).
 
-### Datenmodell und API
+Actions (role editor or higher, otherwise hidden; they stay available after a decision):
 
-- **Migrationen** (in den Schritten der Umsetzung, siehe Issues):
-  - `candidates`: `mark`, `marked_by`, `marked_at` und der Index `candidates_marked` entfallen. Neu `target_version_id` (die Version des Kandidaten im Ziel, falls er je Favorit oder Wahl war). `promoted_version_id` heißt fachlich „behalten als“ und gilt nur noch für eigene Assets.
-  - `assets` (nur Sets): neu `set_favorite_id` und `set_pick_id` (beide auf `versions.id`, ein Kandidat des Sets), `set_target_id` (auf `assets.id`) und `set_pick_thread_id` (auf `comments.id`, der zuletzt angelegte Thread „Gewählt: … statt …“). `set_outcome` heißt fachlich Entscheidung und nimmt `picked` | `none` statt `refine` | `none`; `set_outcome_basis` entfällt; Gründe, Notiz, `by` und `at` bleiben.
-  - **Altdaten:** `refine` wird `none` (Gründe und Notiz bleiben). Ein Set ohne Ausgang mit übernommenen Kandidaten wird `picked`: `by`/`at` der letzten Übernahme, Wahl ist der zuletzt übernommene Kandidat, Ziel dessen Asset; Kandidaten, deren Übernahme im Ziel liegt, tragen sie danach als `target_version_id` statt als `promoted_version_id`. Ein Set ohne Ausgang, dessen Kandidaten alle verworfen sind, wird `none` mit `by`/`at` der letzten Markierung. Alle anderen Sets warten wie neue ohne Favorit.
-- **Routen:** neu `PUT /candidate-sets/{id}/favorite` und `PUT /candidate-sets/{id}/decision` (beide idempotent; `decision` mit Scope `write`, bei `none` zusätzlich `comment`, wie heute der Ausgang). Es entfallen `PATCH /candidate-sets/{id}/candidates` (Markieren), `PUT` und `DELETE /candidate-sets/{id}/outcome` und der Filter `?mark=` an `GET /candidate-sets/{id}`. `POST /candidate-sets/{id}/promote` bleibt nur mit `new-asset` (Behalten, `kiste set promote --new`); das Ziel `new-version` und `kiste set promote --asset` entfallen, ein Kandidat kommt nur über Favorit oder Wahl in ein bestehendes Asset.
-- **Audit:** neu `set.favorite_set` und `set.decided` (Art, Nummer, ersetzte Entscheidung); `candidates.promoted` und `asset.created` bleiben. Alte Zeilen `set.outcome_set`/`set.outcome_cleared` bleiben lesbar, ihre Beschriftungen auch.
+- **Looks good** (only when there is a pick): `PUT /candidate-sets/{id}/decision {kind: "picked", number}` with the number of the pick the human saw. If the agent has set a different favorite in the meantime, the one the human saw still counts. Its effect on the current version was changed by [ADR 0021](0021-inbox-only-for-questions.md) (it only confirms) and [ADR 0025](0025-cast-and-pass.md) (it approves).
+- **Take** on a tile: `PUT /candidate-sets/{id}/decision {kind: "picked", number, makeCurrent: true}`. The candidate becomes the pick exactly like a favorite (a new current version of the target, or its existing version there becomes current again; without a target a new asset that becomes the target). If the candidate differs from the favorite, the server creates a thread on it in the same transaction, authored by the human: "Picked: #3 instead of your favorite #2." An open thread of this kind from an earlier pick of the same set is resolved.
+- **Keep** on a tile: `POST /candidate-sets/{id}/promote` with `new-asset`; the name is the main file's name without extension. Not a decision; the human stays on the set. Allowed on every candidate except the pick and already kept ones, including a displaced favorite.
+- **None fits …**: `PUT /candidate-sets/{id}/decision {kind: "none", reasons?, note?}`, with the fixed list of reasons and a note of at most 2000 characters. If there is a pick, its version in the target becomes `rejected` in the same step, with the note as reason; later versions the agent built on it stay as they are. The pick stays stored (`decision.pick`).
+- **Undo:** every decision is held back for 5 s and can be cancelled without trace; until then the server sees nothing. If the page is left or reloaded during that time, the action is sent at once (`fetch` with `keepalive`); signing out sends it first. If it fails (for example 403 because the role is gone, or no connection), a notice stays until closed, with "Retry" using the same `Idempotency-Key`. After that, a new decision replaces the old one (if two humans decide almost at once, the later one counts), and a kept asset is archived. There is no way to withdraw a decision (`DELETE`).
 
-### Projekte von Agenten
+The web UI dropped the star, ✕, checkbox selection, filters by mark, "best", the step bar, the finale, the promote dialog with target search and the outcome band. Library, search and set lists show "n candidates" and the pick, if any, instead of mark counters.
 
-- `POST /projects` erlaubt zusätzlich **Agenten-Tokens ohne Projektbeschränkung** (gespeicherte Projektliste leer) mit Scope `write`. Beschränkte Agenten-Tokens und persönliche Tokens von Menschen bekommen weiter 403 `token_not_allowed`, Sessions ohne globales Admin-Recht weiter 403 `admin_required`.
-- Die Route bekommt `Idempotency-Key`, damit ein wiederholter Aufruf kein zweites Projekt anlegt. Ist der Slug (angegeben oder aus dem Namen) schon vergeben, bekommt ein Agent 409 `slug_taken` mit dem vorhandenen Projekt, statt dass wie in der Web-UI eine Zahl angehängt wird. So erkennt ein Agent in einer neuen Sitzung, dass es das Projekt schon gibt.
-- Das neue Projekt hat keine Mitglieder. Globale Admins sehen es wie jedes Projekt, das anlegende Token sofort (es reicht in alle Projekte). Weitere Mitglieder trägt ein Admin bei Bedarf ein.
-- Neu: MCP `create_project` {`name`, `slug?`, `description?`, `idempotencyKey?`} und `kiste project create <name> [--slug] [--description]`. Audit wie bisher `project.created`, mit dem Agenten als Akteur.
+### Data model and API
 
-## Begründung
+- **Migrations:**
+  - `candidates`: `mark`, `marked_by`, `marked_at` and their index are removed. New `target_version_id` (the candidate's version in the target, if it ever was favorite or pick). `promoted_version_id` now means "kept as" and only refers to separate assets.
+  - `assets` (sets only): new `set_favorite_id` and `set_pick_id` (both on `versions.id`, a candidate of the set), `set_target_id` (on `assets.id`) and `set_pick_thread_id` (on `comments.id`, the last "Picked … instead of …" thread). `set_outcome` holds the decision with `picked` | `none` instead of `refine` | `none`; `set_outcome_basis` is removed; reasons, note, `by` and `at` stay.
+  - **Existing data:** `refine` becomes `none`. A set without outcome but with promoted candidates becomes `picked` (by and at of the last promotion; the last promoted candidate is the pick, its asset the target). A set without outcome whose candidates are all rejected becomes `none`. All other sets wait like new ones without a favorite.
+- **Routes:** new `PUT /candidate-sets/{id}/favorite` and `PUT /candidate-sets/{id}/decision` (both idempotent; `decision` needs scope `write`, and for `none` also `comment`). Removed: `PATCH /candidate-sets/{id}/candidates` (marking), `PUT` and `DELETE /candidate-sets/{id}/outcome`, and the `?mark=` filter. `POST /candidate-sets/{id}/promote` only accepts `new-asset` (keep, `kiste set promote --new`); a candidate reaches an existing asset only as favorite or pick.
+- **Audit:** new `set.favorite_set` and `set.decided` (kind, number, replaced decision). Old `set.outcome_set`/`set.outcome_cleared` rows stay readable.
 
-- Eine Frage, ein Wert: die **Wahl**. Der Agent wartet nie: Sein Favorit ist sofort ein echtes Asset mit stabiler Ref, und eine spätere Wahl des Menschen ist eine Version desselben Assets. Die Ref des Agenten bleibt gültig und zeigt auf die Wahl des Menschen.
-- Wer nicht hinterherkommt, sieht nur den neuesten Lauf je Ziel; ältere Läufe stehen nicht im Weg.
-- Fast alles gibt es schon: Übernehmen, aktuelle Version, Status `rejected` mit offener Verwerfung, Threads mit `resolve_comment`, die Schließung über `derivedFrom`. Neu sind wenige Spalten, zwei Routen und die Werkzeuge für Favorit und Projekt.
-- Unbeschränkte Tokens erreichen jedes neue Projekt ohnehin; für beschränkte bliebe die Frage, wie sie an ihr neues Projekt kommen (ADR 0008). Bis #232 durften unbeschränkte Tokens schon Projekte anlegen.
+### Projects created by agents
 
-## Verworfen
+- `POST /projects` also accepts **agent tokens without project restriction** (stored project list empty) with scope `write`. Restricted agent tokens and personal tokens get 403 `token_not_allowed`; sessions without global admin rights get 403 `admin_required`.
+- The route takes an `Idempotency-Key`. If the slug (given or derived from the name) is taken, an agent gets 409 `slug_taken` with the existing project in `error.details.project`, instead of a number being appended as for humans. So an agent in a new session sees that the project already exists.
+- The new project has no members. Global admins see it like any project; the creating token reaches it at once. An admin adds members when needed.
+- MCP `create_project` {`name`, `slug?`, `description?`, `idempotencyKey?`} and `kiste project create <name> [--slug] [--description]`. Audit `project.created` with the agent as actor.
 
-- **Wahl nur als Markierung im Set:** Der Agent arbeitete mit `projekt/set#2`; entscheidet der Mensch anders, zeigt diese Ref weiter auf den alten Kandidaten.
-- **Das Set wird selbst das Asset** (aktuelle Version = Wahl): Versionen eines Sets wären Alternativen statt Verlauf, das bräche Versionsliste, Vergleich und Feedback.
-- **Weitere behaltene Kandidaten als Versionen** desselben Assets: Serien und Alternativen sind eigene Dinge.
-- **Eigener Feedback-Typ „Auswahl geändert“** mit eigenem Quittieren: neuer Mechanismus, in den Kommentaren unsichtbar.
-- **Favorit mit persönlichem Token:** Ersteller der Kandidaten und wählender Mensch wären dieselbe Person; eigene Threads und eigene Entscheidungen erscheinen nicht im eigenen Feedback, der Agent erführe von der Umentscheidung nichts.
-- **„Passt“ ohne Nummer:** Setzt der Agent nach dem Ansehen einen neuen Favoriten, bestätigte der Mensch einen Kandidaten, den er nie gesehen hat.
-- **Ein eigener Scope „Projekte anlegen“** (ADR 0008 verwarf feinere Scopes), **Aussteller wird Projekt-Admin**, **Agent nennt Mitglieder**: mehr Regeln für einen Fall, in dem Rainer der einzige Admin ist.
-- **#291** (ein Klick, nur Web): ändert den Server nicht und gibt dem Agenten weder Favoriten noch Stand.
+## Rationale
 
-## Konsequenzen
+- One question, one value: the **pick**. The agent never waits: its favorite is at once a real asset with a stable ref, and a later human pick is a version of the same asset. The agent's ref stays valid and points to the human's pick.
+- Whoever cannot keep up sees only the newest run per target; older runs are not in the way.
+- Almost everything existed already: promotion, current version, status `rejected` with open rejection, threads with `resolve_comment`, closing via `derivedFrom`. New are a few columns, two routes and the tools for favorite and project.
+- Unrestricted tokens reach every new project anyway; for restricted ones it would be unclear how they get access to their new project ([ADR 0008](0008-api-tokens-scopes-and-project-restriction.md)).
 
-- In der Bibliothek stehen Entwürfe aus Agenten-Favoriten auch für Sets, die noch niemand gesehen hat. Das ist gewollt: „Solange man nichts anderes wählt“, gilt der Favorit.
-- Nennt der Agent ein bestehendes Ziel, wird sein Favorit sofort dessen aktuelle Version, auch über einer freigegebenen. Wer die freigegebene braucht, spricht sie mit ihrer Nummer an.
-- Entscheidet ein Mensch später ein überholtes Set, wird dessen Wahl die aktuelle Version des Ziels, auch über dem Favoriten eines neueren Laufs; der Agent sieht dazu den Thread.
-- Wer einem Agenten Projekte erlauben will, muss ihm ein Token für alle Projekte geben. Menschen ohne Admin-Recht sehen Projekte von Agenten erst, wenn ein Admin sie einträgt.
-- Mehrere Personen bewerten unabhängig (F-24, P2) entfällt mit der Markierung.
-- Anzupassen: Anforderungen (Glossar „Kandidaten-Set“, F-21, F-22, F-24, F-25, F-26, F-62, F-63, F-64, F-72, F-115), `docs/agents.md`, README, die Hinweise in ADR 0006, 0012, 0014 und 0016, MCP-Anweisungen (`SERVER_INSTRUCTIONS`, `HINTS`) und die Hilfe der CLI.
-- Grob 3.500 bis 4.000 Zeilen Quelltext und 4.500 Zeilen Tests fallen weg (Finale, Ausgang, Markierungen, Übernehmen-Dialog, Schrittleiste).
+## Rejected
+
+- **Pick only as a mark inside the set:** the agent would work with `project/set#2`; if the human decides otherwise, that ref still points to the old candidate.
+- **The set itself becomes the asset** (current version = pick): versions of a set would be alternatives instead of history, which breaks the version list, comparison and feedback.
+- **Further kept candidates as versions** of the same asset: series and alternatives are separate things.
+- **A separate feedback type "pick changed"** with its own acknowledgement: a new mechanism, invisible in the comments.
+- **Favorite with a personal token:** creator of the candidates and the deciding human would be the same person; own threads and decisions do not appear in one's own feedback, so the agent would never learn of the changed pick.
+- **"Looks good" without a number:** if the agent sets a new favorite after the human looked, the human would confirm a candidate they never saw.
+- **A separate scope "create projects"** ([ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) rejected finer scopes), **token issuer becomes project admin**, **agent names members:** more rules for a case with a single admin.
+- **A one-click shortcut in the web UI only:** does not change the server and gives the agent neither favorite nor state.
+
+## Consequences
+
+- The library shows drafts from agent favorites also for sets nobody has looked at. That is intended: as long as nobody picks otherwise, the favorite counts.
+- If the agent names an existing target, its favorite becomes its current version at once, even above an approved one. Whoever needs the approved one addresses it by its number.
+- If a human later decides a superseded set, its pick becomes the current version of the target, even above the favorite of a newer run; the agent sees the thread.
+- To let an agent create projects, give it a token for all projects. Humans without admin rights see projects created by agents only once an admin adds them.
+- Independent rating by several people (F-24) is dropped together with the marks.

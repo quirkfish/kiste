@@ -1,29 +1,28 @@
-# ADR 0028: „Gebraucht für …“ – Assets außerhalb des Spiels behalten
+# ADR 0028: "Needed for …": keeping assets outside the game
 
-- Status: angenommen (Entscheidung Rainer, 29.11.2026: „Ja, so umsetzen“ zu Weg A aus der Abwägung). Die Einzelheiten unten hat Claude festgelegt.
-- Datum: 29.11.2026
-- Ergänzt [ADR 0023](0023-in-game.md), [ADR 0024](0024-trash-and-deletion-suggestions.md), [ADR 0025](0025-cast-and-pass.md) und [ADR 0027](0027-cleanup-per-state.md)
+- Status: accepted
+- Date: 2026-11-29
+- Extends [ADR 0023](0023-in-game.md), [ADR 0024](0024-trash-and-deletion-suggestions.md), [ADR 0025](0025-cast-and-pass.md) and [ADR 0027](0027-cleanup-per-state.md)
 
-## Kontext
+## Context
 
-Rainer (29.11.2026): „nicht im Spiel“ reicht nicht. Screenshots für die Website, Videos und Social-Media-Material liegen ebenfalls in Kiste; sie sind nie im Spiel, werden aber gebraucht. In kritzel waren am 29.11. von 101 Assets „Nie im Spiel“ etwa 54 solches Material (`itch-*`, `website-*`, `clip-*`, `banner-*`, `capture-*`). Das Aufräumen aus ADR 0027 würde sie mitnehmen.
+"Not in game" is not enough. Screenshots for the website, videos and social media material also live in Kiste; they are never in the game but still needed. In a typical game project a large share of the assets that are "never in game" is such material (store page, website, clips, banners, captures). The cleanup from ADR 0027 would take them along.
 
-## Entscheidung
+## Decision
 
-1. **Markierung.** Ein Asset (nicht ein Kandidaten-Set) kann „gebraucht für“ einen kurzen Zweck sein (`needed_for`, 1 bis 40 Zeichen, freier Text, z. B. `itch`, `website`, `social`), mit Zeitpunkt und Person. `PUT /assets/{id}/needed` setzt oder ersetzt sie, `DELETE` nimmt sie weg. Agenten dürfen das (Token mit `write`, ab Bearbeiter): Die Markierung schützt nur, sie löscht nichts. Audit: `asset.needed_set` (mit Zweck), `asset.needed_cleared`.
-2. **Zustand „Gebraucht“.** Die Besetzung bekommt den Zustand `needed` zwischen `in_game` und `left_game`: Wartet auf dich, Neu, Im Spiel, **Gebraucht**, Nicht mehr im Spiel, Nie im Spiel. Ein markiertes Asset ist `needed`, solange es nicht wartet, neu oder im Spiel ist. Ohne Abgleich gibt es den Schalter auch („Bestand“ steht dann dahinter). Die Zeile zeigt den Zweck.
-3. **Schutz.** Ein markiertes Asset lässt sich weder in den Papierkorb legen noch zum Löschen vorschlagen: 409 `needed`. Das Aufräumen je Zustand (ADR 0027) trifft es nie, weil es dort nicht steht. Eine Markierung im Papierkorb gibt es nicht (409 `trashed`).
-4. **Bedienung.** Auf der Projektseite und auf der Seite des Assets „Gebraucht für …“ mit Vorschlägen aus den Zwecken, die im Projekt schon vorkommen, und „Nicht mehr gebraucht“. CLI `kiste needed <asset> <zweck>` und `kiste needed <asset> --clear`, MCP-Werkzeug `set_needed`. Die Anleitung der Agenten sagt: Material außerhalb des Spiels gleich beim Hochladen markieren.
+1. **Mark.** An asset (not a candidate set) can be "needed for" a short purpose (`needed_for`, 1 to 40 characters, free text, e.g. `itch`, `website`, `social`), with time and person. `PUT /assets/{id}/needed` sets or replaces it, `DELETE` removes it. Agents may do this too (token with `write`, role editor and above): the mark only protects, it deletes nothing. Audit: `asset.needed_set` (with purpose), `asset.needed_cleared`.
+2. **State "Needed".** The cast gets the state `needed` between `in_game` and `left_game`: Waiting for you, New, In game, **Needed**, Left the game, Never in game. A marked asset is `needed` as long as it is not waiting, new or in game. The switch exists without sync too ("Inventory" then follows it). The row shows the purpose.
+3. **Protection.** A marked asset can neither be moved to the trash nor suggested for deletion: 409 `needed`. The cleanup per state (ADR 0027) never hits it, because it is not listed there. An asset in the trash cannot be marked (409 `trashed`); a candidate set cannot be marked (422).
+4. **Controls.** On the project page and the asset page "Needed for …" with suggestions from the purposes already used in the project, and "No longer needed". CLI `kiste needed <project/asset> <purpose>` and `kiste needed <project/asset> --clear`, MCP tool `set_needed` (`withdraw: true` removes the mark). The agent guide says: mark material outside the game right when uploading it.
 
-## Verworfen
+## Rejected
 
-- **Weitere Verbraucher per `kiste sync` (ADR 0026) für alles:** Für die Website mit eigenem Repo geht das heute schon und bleibt möglich; für itch oder Social Media gibt es kein Repo, das melden könnte.
-- **Schutz über Tags (`einsatz/…`):** Ein Tippfehler nimmt den Schutz still weg.
-- **„Freigegeben“ als Schutz:** Freigegeben ist der Haken für eine geprüfte Version (ADR 0021), nicht „wird gebraucht“.
-- **Feste Liste der Zwecke:** passt selten aufs nächste Projekt; die Vorschläge aus dem Projekt halten die Schreibweise trotzdem einheitlich.
-- **Version je Zweck merken:** Kiste wüsste dann, ob itch eine veraltete Version zeigt. Nicht verlangt; kommt es, wird der Zweck zu einem Verbraucher mit Liste.
+- **More consumers via `kiste sync` ([ADR 0026](0026-consumers-per-project.md)) for everything:** works today for a website with its own repo and stays possible; for a store page or social media there is no repo that could report.
+- **Protection through tags:** a typo silently removes the protection.
+- **"Approved" as protection:** approved is the check mark for a reviewed version (ADR 0021), not "is needed".
+- **A fixed list of purposes:** rarely fits the next project; the suggestions from the project keep the spelling consistent anyway.
+- **Remember a version per purpose:** Kiste would then know whether the store page shows an outdated version. Not asked for; if it comes, the purpose becomes a consumer with a list.
 
-## Konsequenzen
+## Consequences
 
-- Migration 0035 (`assets.needed_for`, `needed_at`, `needed_by`); `CAST_STATES` wächst um `needed`, der Vertrag bekommt optionale Felder und zwei Routen.
-- Anzupassen: Anforderungen (F-15, F-94), `docs/agents.md`, CLI-Hilfe, MCP-Anweisungen.
+- Migration `0035_needed_for` (`assets.needed_for`, `needed_at`, `needed_by`); `CAST_STATES` gains `needed`; the contract gets optional fields and two routes.

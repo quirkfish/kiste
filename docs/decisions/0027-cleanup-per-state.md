@@ -1,29 +1,29 @@
-# ADR 0027: Aufräumen je Zustand, Läufe gehen mit in den Papierkorb
+# ADR 0027: Cleanup per state; runs go to the trash with their asset
 
-- Status: angenommen (Entscheidung Rainer, 29.11.2026: „Läufe mitnehmen“, „Projektseite“)
-- Datum: 29.11.2026
-- Ergänzt [ADR 0024](0024-trash-and-deletion-suggestions.md) (Papierkorb) und [ADR 0025](0025-cast-and-pass.md) (Projektseite)
+- Status: accepted
+- Date: 2026-11-29
+- Extends [ADR 0024](0024-trash-and-deletion-suggestions.md) (trash) and [ADR 0025](0025-cast-and-pass.md) (project page)
 
-## Kontext
+## Context
 
-Rainer (29.11.2026): „alles, was nicht mehr im Spiel ist zum Beispiel oder alles, was noch nie im Spiel war, löschen … ich würde gerne mal aufräumen“, in kritzel und später in den anderen Projekten. Bisher geht das nur Asset für Asset oder über eine Auswahl in der Bibliothek, die nur die geladene Seite erfasst.
+A project collects assets that are no longer in the game or never were. Cleaning them up was only possible asset by asset, or through a selection in the library that only covers the page loaded.
 
-Dazu kommt eine Lücke aus ADR 0024: Ein Asset im Papierkorb lässt seine Läufe (Kandidaten-Sets mit diesem Ziel) stehen. Nach dem endgültigen Löschen haben sie kein Ziel mehr, und ein offener Lauf ohne Ziel wartet laut ADR 0025 auf eine Entscheidung. Aufräumen würde so neue Arbeit erzeugen.
+ADR 0024 also left a gap: an asset in the trash left its runs (candidate sets with this target) behind. After the asset was purged they had no target, and according to ADR 0025 an open run without a target waits for a decision. Cleaning up would thus create new work.
 
-## Entscheidung
+## Decision
 
-1. **Aufräumen auf der Projektseite.** In den Zuständen „Nicht mehr im Spiel“ und „Nie im Spiel“ steht „Alle n in den Papierkorb“, mit Rückfrage, die die Zahl nennt. `POST /projects/{project}/cast/trash` mit `state` (`left_game` oder `never`) und optional `type` legt genau die Assets in den Papierkorb, die die Besetzung des Aufrufers in diesem Zustand (und Typ) gerade zeigt, in einer Transaktion, und antwortet mit der Zahl. Rechte wie beim einzelnen Papierkorb: Mensch ab Bearbeiter, nur per Session.
-2. **Nur mit Abgleich.** Hat das Projekt nie gemeldet (`usage_synced_at` leer), ist alles „Bestand“, nicht „Nie im Spiel“: 409 `not_synced`, und die Projektseite zeigt den Knopf nicht.
-3. **Läufe gehen mit.** Kommt ein Asset in den Papierkorb (einzeln oder beim Aufräumen), kommen seine Kandidaten-Sets mit, die noch nicht dort sind, mit demselben Zeitpunkt. Zurückholen des Assets holt die Sets mit, die mit ihm hineinkamen (gleicher Zeitpunkt); ein Set, das vorher schon archiviert war, bleibt archiviert. Jedes Set bekommt seine eigene Zeile `asset.trashed` bzw. `asset.restored` im Audit-Log. Die Frist läuft für jedes einzeln, also für alle gleich.
+1. **Cleanup on the project page.** The states "Left the game" and "Never in game" offer "Move all n to trash", with a confirmation that names the number. `POST /projects/{project}/cast/trash` with `state` (`left_game` or `never`) and optionally `type` moves exactly the assets the caller's cast currently shows in that state (and type) to the trash, in one transaction, and returns the number. Permissions as for trashing a single asset: a human from editor, session only.
+2. **Only with sync.** If the project has never reported (`usage_synced_at` empty), everything is "Inventory", not "Never in game": the route returns 409 `not_synced`, and the project page does not show the button.
+3. **Runs go along.** When an asset goes to the trash (singly or by cleanup), its candidate sets that are not there yet go along, with the same timestamp. Restoring the asset restores the sets that went in with it (same timestamp); a set that was archived before stays archived. Each set gets its own `asset.trashed` or `asset.restored` entry in the audit log. The retention period runs for each one separately, so for all alike.
 
-## Verworfen
+## Rejected
 
-- **Alle Treffer in der Bibliothek auswählen:** Der Filter „im Spiel“ ist dort, aber der Zustand der Projektseite (wartet, neu) nicht; „Nie im Spiel“ träfe dort auch Neues, das noch niemand angesehen hat.
-- **Endgültig löschen statt Papierkorb:** ADR 0024 gilt; 30 Tage Frist sind die Rückversicherung für einen Klick, der hunderte Assets trifft.
-- **Läufe stehen lassen:** siehe Kontext.
+- **Select all hits in the library:** the library has the "in game" filter, but not the cast states (waiting, new); "never in game" there would also hit new assets nobody has looked at yet.
+- **Purge instead of trash:** ADR 0024 applies; the retention period (30 days by default) is the safety net for a click that can hit hundreds of assets.
+- **Leave runs behind:** see Context.
 
-## Konsequenzen
+## Consequences
 
-- Neu: Route `POST /projects/{project}/cast/trash`, Fehlercode `not_synced`.
-- „Neu“ und „Wartet auf dich“ sind von dem Knopf nie betroffen, weil die Besetzung jedem Asset genau einen Zustand gibt.
-- In Projekten ohne `kiste sync` (#356) gibt es den Knopf erst, wenn dort gemeldet wird.
+- New: route `POST /projects/{project}/cast/trash`, error code `not_synced`.
+- "New" and "Waiting for you" are never affected by the button, because the cast gives every asset exactly one state. Assets marked as needed ([ADR 0028](0028-needed-for.md)) are not affected either.
+- Projects that have never run `kiste sync` get the button only once they report.

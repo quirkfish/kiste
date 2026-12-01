@@ -1,6 +1,6 @@
 # ADR 0030: License – AGPL-3.0 for the application, MIT for the API client
 
-- Status: accepted (decision Rainer, 2026-12-01)
+- Status: accepted
 - Date: 2026-12-01
 
 ## Context

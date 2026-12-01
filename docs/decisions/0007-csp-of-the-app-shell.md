@@ -1,20 +1,20 @@
-# ADR 0007: Content-Security-Policy und Sicherheits-Header der App-Shell
+# ADR 0007: Content Security Policy and security headers of the app shell
 
-- Status: angenommen (Umsetzung #76)
-- Datum: 19.10.2026
+- Status: accepted
+- Date: 2026-10-19
 
-## Kontext
+## Context
 
-N-4 verlangt eine Content-Security-Policy; bisher trägt nur `download.ts` eine (`sandbox; default-src 'none'`, für Dateiantworten). Die App-Shell, also `index.html` und alles unter `/assets/`, kam ohne CSP und ohne weitere Sicherheits-Header; ADR 0005 nennt das als bekannte Lücke. Die Oberfläche läuft im selben Ursprung wie die API und das Session-Cookie: Gelänge es, Skript einzuschleusen (z. B. über eine Abhängigkeit oder einen Fehler beim Rendern von Nutzerinhalt), hätte es alle Rechte der angemeldeten Person. Eine strikte CSP ist die zweite Verteidigungslinie hinter dem sicheren Rendern, und sie erzwingt N-5 im Browser: Was nicht vom eigenen Server kommt, wird gar nicht erst angefragt.
+N-4 requires a Content Security Policy. File responses (`download.ts`) carry their own strict one (`sandbox; default-src 'none'`); the app shell, that is `index.html` and everything under `/assets/`, needs one too. The UI runs on the same origin as the API and the session cookie: if script were injected (through a dependency, or a bug when rendering user content), it would have all the rights of the signed-in person. A strict CSP is the second line of defense behind safe rendering ([ADR 0005](0005-text-viewer.md)), and it enforces N-5 in the browser: whatever does not come from the own server is never requested.
 
-Die Oberfläche braucht dafür schon heute nichts Fremdes: kein Inline-Skript (`public/theme.js` ist bewusst eine externe Datei), Schriften aus `@fontsource-variable/geist` im Build, Shiki mit der JavaScript-Regex-Engine (ADR 0005, kein WebAssembly), React setzt `style`-Props über das CSSOM, das keine CSP betrifft.
+The UI needs nothing from third parties for this: no inline script (`public/theme.js` is deliberately an external file), fonts from `@fontsource-variable/*` packages inside the build, Shiki with the JavaScript regex engine (no WebAssembly), and React sets `style` props through the CSSOM, which CSP does not affect.
 
-## Entscheidung
+## Decision
 
-- **Wo:** `createApp` (`apps/server/src/app.ts`) setzt die Header auf jede Antwort der App-Shell und der statischen Dateien, also `index.html`, den SPA-Fallback, `/assets/…` und `theme.js`, in derselben Middleware wie `Cache-Control`. **API-Antworten bleiben unverändert**, ebenso die Dateiantworten (`/api/v1/blobs/…`, `…/files/…`): Sie behalten ihre eigene, strengere CSP aus `download.ts`.
-- **Der Vite-Dev-Server bleibt unberührt** (`pnpm dev`): Er braucht für Hot Reload Inline-Skripte; die CSP gilt nur für den gebauten Server, und genau gegen ihn läuft die E2E-Suite.
-- **Weitere Header:** `X-Content-Type-Options: nosniff` (ein Skript-MIME-Typ wird nie erraten) und `Referrer-Policy: same-origin` (die Adresse von Projekt und Asset geht nie an Fremde, auch nicht über einen Link in Nutzer-Markdown). Ein `X-Frame-Options` ist neben `frame-ancestors 'none'` nicht nötig.
-- **Die Policy** (`APP_SHELL_CSP`):
+- **Where:** `createApp` (`apps/server/src/app.ts`) sets the headers on every response of the app shell and the static files, that is `index.html`, the SPA fallback, `/assets/…` and `theme.js`, in the same middleware that sets `Cache-Control`. **API responses stay unchanged**, as do file responses (`/api/v1/blobs/…`, `…/files/…`): they keep their own stricter CSP from `download.ts`.
+- **The Vite dev server is not affected** (`pnpm dev`): it needs inline scripts for hot reload. The CSP applies only to the built server, which is what the E2E suite runs against.
+- **Further headers:** `X-Content-Type-Options: nosniff` (a script MIME type is never guessed) and `Referrer-Policy: same-origin` (project and asset addresses never go to third parties, not even through a link in user Markdown). `X-Frame-Options` is not needed next to `frame-ancestors 'none'`.
+- **The policy** (`APP_SHELL_CSP`):
 
   ```
   default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self' 'unsafe-inline';
@@ -22,46 +22,45 @@ Die Oberfläche braucht dafür schon heute nichts Fremdes: kein Inline-Skript (`
   frame-ancestors 'none'; base-uri 'none'; form-action 'self'
   ```
 
-  | Direktive | Wert | Grund |
+  | Directive | Value | Reason |
   |---|---|---|
-  | `default-src` | `'self'` | Rückfall für alles Nicht-Genannte (Schriften, Medien, Manifest): nur der eigene Server. Die Schrift kommt aus `/assets/`. |
-  | `script-src` | `'self'` | Nur gebündelte Skripte vom eigenen Server: kein Inline-Skript, kein `eval`, kein `wasm-unsafe-eval` (Shiki läuft mit der JS-Engine). |
-  | `style-src` | `'self'` | Stylesheets nur vom eigenen Server; `style="…"`-Attribute im HTML bleiben gesperrt (kein `style-src-attr`). |
-  | `style-src-elem` | `'self' 'unsafe-inline'` | **Lockerung 1**, siehe unten. |
-  | `img-src` | `'self' data: blob:` | Vorschau und Originale kommen vom eigenen Server. `data:` und `blob:` für Texturen, die der glTF-Loader in Browsern ohne ImageBitmap-Pfad (Safari vor 17, Firefox vor 98) als `<img>` lädt; Chromium geht über `connect-src`. Die E2E-Suite (nur Chromium) belegt das nicht; die Werte stammen aus der Ausgangsfassung. |
-  | `connect-src` | `'self' data: blob:` | `fetch`/XHR nur zum eigenen Server (API, tus-Uploads). **Lockerung 2** um `data:` und `blob:`, siehe unten. |
-  | `worker-src` | `'self' blob:` | Ausgangsfassung, heute nutzt die App keine Worker (Draco- und KTX2-Decoder, die welche anlegen, sind ausgeschlossen, siehe `load-model.ts`). Vorhalt, von der Suite nicht belegt. |
-  | `object-src` | `'none'` | Keine Plugins (`<object>`, `<embed>`). |
-  | `frame-ancestors` | `'none'` | Die App lässt sich nicht einbetten (Clickjacking). |
-  | `base-uri` | `'none'` | Ein eingeschleustes `<base>` kann relative Adressen nicht umbiegen. |
-  | `form-action` | `'self'` | Formulare gehen nur an den eigenen Server. |
+  | `default-src` | `'self'` | Fallback for everything not listed (fonts, media, manifest): own server only. Fonts come from `/assets/`. |
+  | `script-src` | `'self'` | Only bundled scripts from the own server: no inline script, no `eval`, no `wasm-unsafe-eval`. |
+  | `style-src` | `'self'` | Stylesheets only from the own server; `style="…"` attributes in HTML stay blocked (no `style-src-attr`). |
+  | `style-src-elem` | `'self' 'unsafe-inline'` | **Relaxation 1**, see below. |
+  | `img-src` | `'self' data: blob:` | Previews and originals come from the own server. `data:` and `blob:` for textures that the glTF loader loads as `<img>` in browsers without the ImageBitmap path (Safari before 17, Firefox before 98); Chromium uses `connect-src`. Not covered by the E2E suite (Chromium only). |
+  | `connect-src` | `'self' data: blob:` | `fetch`/XHR only to the own server (API, tus uploads). **Relaxation 2** for `data:` and `blob:`, see below. |
+  | `worker-src` | `'self' blob:` | Kept in reserve; the app starts no workers today (Draco and KTX2 decoders, which would, are excluded, see `load-model.ts`). Not covered by the suite. |
+  | `object-src` | `'none'` | No plugins (`<object>`, `<embed>`). |
+  | `frame-ancestors` | `'none'` | The app cannot be embedded (clickjacking). |
+  | `base-uri` | `'none'` | An injected `<base>` cannot redirect relative addresses. |
+  | `form-action` | `'self'` | Forms only go to the own server. |
 
-- **Gelockert wurde nur, was die E2E-Suite nachweislich brauchte**; beide Stellen sind in `web.test.ts` festgeschrieben, damit nicht unbemerkt mehr dazukommt:
-  1. **`style-src-elem 'self' 'unsafe-inline'`.** Die modalen Dialoge (Radix `Dialog`/`AlertDialog`, über `react-remove-scroll-bar` und `react-style-singleton`) hängen beim Öffnen ein `<style>` an `<head>`, das den Seiten-Scroll sperrt. Der Inhalt enthält die gemessene Breite der Scrollbar (`margin-right: 15px !important` o. ä.) und wechselt damit je Gerät; ein Hash der Policy ist nicht möglich. Ein Nonce müsste der Server in jede Antwort einsetzen (`index.html` pro Anfrage umschreiben) und die Bibliothek über `setNonce` aus `get-nonce` bekommen. Ohne diese Lockerung schlugen elf der 47 Specs fehl, alle, in denen ein Dialog aufgeht (Ablehnen mit Grund, Asset verschieben, Übernehmen im Kontaktabzug, Tastenkürzel-Hilfe, Abmelden mit laufendem Upload). Die Lockerung gilt nur für `<style>`-Elemente, nicht für `style="…"`-Attribute und nicht für Skripte; `img-src`, `font-src` (über `default-src`) und `connect-src` bleiben eigene Quellen, so dass eingeschleustes CSS nichts nach außen schicken kann.
-  2. **`connect-src 'self' data: blob:`.** `GLTFLoader` liest einen `data:`-Buffer eines eingebetteten `.gltf` (so schreibt Blender „glTF Embedded“) und Texturen aus Buffer-Views (der Loader erzeugt daraus eine `blob:`-Adresse und holt sie mit `fetch`) über `fetch`. Ohne die Lockerung zeigt der Viewer solche Modelle nicht, mit „Refused to connect to `data:…`“ beziehungsweise `blob:…`. Der Viewer erlaubt beides ausdrücklich (`allowedUrl` in `model-source.ts`); beide Schemata tragen nur Daten, die schon im Modell stehen, und keinen Zugriff auf Fremdes. Bisher fehlte der Test dafür: Der neue E2E-Spec lädt ein `.gltf` mit eingebettetem Buffer und eingebetteter Textur (`embeddedBoxGltf` in `e2e/data.ts`).
-- **E2E-Wache:** Die Fixture `test` (`e2e/fixtures.ts`) hat eine Auto-Fixture, die in jedem Test auf jeder Seite des Kontexts `securitypolicyviolation` sammelt (ein Init-Skript meldet sie sofort an den Test, damit eine Navigation oder ein geschlossener Tab sie nicht verschluckt) und Konsolenfehler mit „Content Security Policy“ mitliest, auch aus Workern. Eine einzige Verletzung lässt den Test fehlschlagen, ohne dass die Specs davon wissen. Geprüft: Ein absichtlich in `index.html` eingefügtes Inline-Skript wird blockiert (`script-src-elem blocked inline`) und lässt den Test fehlschlagen.
+- **Only what the E2E suite proved necessary was relaxed.** Both places are pinned in `web.test.ts` so that nothing more slips in unnoticed:
+  1. **`style-src-elem 'self' 'unsafe-inline'`.** Modal dialogs (Radix `Dialog`/`AlertDialog`, via `react-remove-scroll-bar` and `react-style-singleton`) append a `<style>` to `<head>` on open that locks page scrolling. Its content contains the measured scrollbar width (`margin-right: 15px !important` or similar) and so differs per device; a hash in the policy is impossible. A nonce would require the server to rewrite `index.html` on every request and pass it to the library via `setNonce` from `get-nonce`. Without this relaxation every spec that opens a dialog failed. It applies only to `<style>` elements, not to `style="…"` attributes and not to scripts; `img-src`, `font-src` (via `default-src`) and `connect-src` stay on the own origin, so injected CSS cannot send anything out.
+  2. **`connect-src 'self' data: blob:`.** `GLTFLoader` reads the `data:` buffer of an embedded `.gltf` (what Blender's "glTF Embedded" writes) and textures from buffer views (the loader turns them into a `blob:` address) with `fetch`. Without the relaxation the viewer cannot show such models ("Refused to connect to `data:…`" or `blob:…`). The viewer explicitly allows both (`allowedUrl` in `model-source.ts`); both schemes carry only data already inside the model, with no access to third parties. An E2E spec loads a `.gltf` with an embedded buffer and texture (`embeddedBoxGltf` in `e2e/data.ts`).
+- **E2E guard:** the `test` fixture (`e2e/fixtures.ts`) has an auto fixture that collects `securitypolicyviolation` events on every page of the context in every test (an init script reports them to the test at once, so a navigation or a closed tab cannot swallow them) and also watches console errors mentioning "Content Security Policy", including from workers. A single violation fails the test without the specs knowing about it. Verified: an inline script deliberately added to `index.html` is blocked and fails the test.
 
-## Begründung
+Reasons:
 
-- **Eine Quelle, ein Ort:** Die Header stehen als Konstante neben der Middleware, die schon `Cache-Control` für die Shell setzt; Tests und E2E prüfen dieselbe Zeichenkette gegen einen echten Browser.
-- **Lockerungen so eng wie möglich:** `style-src-elem` statt `style-src` hält `style="…"` gesperrt; `data:`/`blob:` stehen nur in `connect-src` und `img-src`, nicht in `default-src` oder `script-src`. `unsafe-inline` kommt nirgends bei Skripten vor.
-- **Die E2E-Wache statt Einzelprüfungen:** Eine CSP bricht still, nur in der Browser-Konsole. Weil jede Spec sie nebenbei prüft, fällt jede künftige Abhängigkeit oder jedes neue Feature auf, das etwas Fremdes oder Inline-Skript braucht, in dem Test, der es einführt.
+- **One source, one place:** the headers are a constant next to the middleware that already sets `Cache-Control` for the shell; unit tests and E2E check the same string against a real browser.
+- **Relaxations as narrow as possible:** `style-src-elem` instead of `style-src` keeps `style="…"` blocked; `data:`/`blob:` appear only in `connect-src` and `img-src`, not in `default-src` or `script-src`. `unsafe-inline` never applies to scripts.
+- **The E2E guard instead of single checks:** a CSP breaks silently, only in the browser console. Because every spec checks it on the side, any future dependency or feature that needs something foreign or an inline script shows up in the test that introduces it.
 
-## Verworfen
+## Rejected
 
-- **Nonce für `style-src`:** Ein Nonce je Antwort heißt `index.html` bei jeder Anfrage umschreiben (statt es über `serveStatic` auszuliefern) und `get-nonce` als eigene Abhängigkeit führen, nur um ein einzelnes `<style>` der Dialogbibliothek zu erlauben. Das Risiko von `unsafe-inline` ist hier gering, weil CSS ohne Zugriff auf fremde Hosts nichts abfließen lassen kann und Skript gesperrt bleibt.
-- **Hash des `<style>` der Dialoge:** Der Inhalt hängt von der gemessenen Scrollbar-Breite ab und wechselt je Gerät.
-- **Dialoge ohne Scroll-Sperre (`modal={false}`)** oder eigene Dialoge: Das ändert Verhalten und Barrierefreiheit (Fokusfalle, `inert`) der gesamten Oberfläche für eine Zeile in der Policy.
-- **`connect-src` ohne `data:`/`blob:` und eingebettete glTF verbieten:** Blender exportiert „glTF Embedded“ als übliche Variante; der Viewer soll sie zeigen (F-31).
-- **CSP im `<meta>`-Tag von `index.html`:** Es gäbe weder `frame-ancestors` noch Header für `/assets/`, und der Dev-Server bekäme die Policy mit.
-- **Report-Only-Phase und Berichtsendpunkt** (`report-to`): Die E2E-Suite fängt Verletzungen vor dem Release ab; ein Endpunkt, der Berichte sammelt, ist nicht Teil dieses Issues.
+- **Nonce for `style-src`:** a nonce per response means rewriting `index.html` on every request (instead of serving it via `serveStatic`) and carrying `get-nonce` as a dependency, only to allow a single `<style>` of the dialog library. The risk of `unsafe-inline` is low here because CSS without access to foreign hosts cannot leak anything and script stays blocked.
+- **Hash of the dialogs' `<style>`:** its content depends on the measured scrollbar width and differs per device.
+- **Dialogs without scroll lock (`modal={false}`)** or custom dialogs: changes behavior and accessibility (focus trap, `inert`) of the whole UI for one line in the policy.
+- **`connect-src` without `data:`/`blob:` and forbidding embedded glTF:** Blender exports "glTF Embedded" as a common variant; the viewer should show it (F-31).
+- **CSP in a `<meta>` tag of `index.html`:** no `frame-ancestors`, no headers for `/assets/`, and the dev server would get the policy as well.
+- **Report-only phase and report endpoint** (`report-to`): the E2E suite catches violations before a release; a report endpoint is not needed.
 
-## Konsequenzen
+## Consequences
 
-- **Neue Abhängigkeit oder Funktion mit Inline-Skript, `eval`, WebAssembly, Fremd-Host oder `style="…"`-Attribut im HTML bricht den E2E-Test, der sie zuerst zeigt.** Dann entscheidet ein ADR-Nachtrag, ob die Policy gelockert wird oder die Funktion anders gebaut wird; ein stilles `unsafe-*` ist nicht vorgesehen.
-- **`style-src-elem 'unsafe-inline'` bleibt eine Schwäche:** Eingeschleustes HTML könnte die Oberfläche umgestalten (UI-Täuschung), aber weder Skript ausführen noch Daten an Fremde schicken. Entfällt, sobald die Dialoge einen Nonce bekommen oder die Bibliothek ihn nicht mehr braucht.
-- **`img-src blob:`, `img-src data:` und `worker-src blob:` sind nicht durch die Suite belegt** (Chromium geht über `connect-src`, die App legt keine Worker an); sie stammen aus der Ausgangsfassung. Wer sie entfernen will, prüft Safari und Firefox mit einem texturierten Modell.
-- **Der Dev-Server (`pnpm dev`) prüft die CSP nicht:** Verletzungen zeigt erst `pnpm e2e` gegen den gebauten Server, in CI und lokal.
-- Läuft die App hinter einem Reverse-Proxy, darf er die Header nicht überschreiben; setzt er eigene (z. B. HSTS), ergänzt er sie nur.
-- Die Dateiantworten behalten `sandbox; default-src 'none'`; die Shell-CSP gilt nicht für sie und umgekehrt.
-- ADR 0005 nannte die fehlende CSP der App-Shell als bekannte Lücke; sie ist damit geschlossen.
+- **A new dependency or feature that needs inline script, `eval`, WebAssembly, a foreign host or a `style="…"` attribute in HTML breaks the E2E test that first shows it.** An ADR then decides whether to relax the policy or build the feature differently; a silent `unsafe-*` is not an option.
+- **`style-src-elem 'unsafe-inline'` remains a weakness:** injected HTML could restyle the UI (UI spoofing) but neither run script nor send data to third parties. It goes away once the dialogs get a nonce or the library no longer needs it.
+- **`img-src blob:`, `img-src data:` and `worker-src blob:` are not covered by the suite** (Chromium uses `connect-src`, the app starts no workers). Before removing them, test Safari and Firefox with a textured model.
+- **The dev server (`pnpm dev`) does not check the CSP:** violations only show in `pnpm e2e` against the built server, in CI and locally.
+- A reverse proxy in front of Kiste must not overwrite these headers; if it sets its own (for example HSTS), it only adds them.
+- File responses keep `sandbox; default-src 'none'`; the shell CSP does not apply to them, and vice versa.

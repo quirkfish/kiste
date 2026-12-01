@@ -1,22 +1,26 @@
-# ADR 0002: TypeScript ohne Build-Schritt für Node-Pakete
+# ADR 0002: TypeScript without a build step for Node packages
 
-- Status: angenommen (18.10.2026, im Rahmen von #1)
-- Datum: 18.10.2026
+- Status: accepted
+- Date: 2026-10-18
 
-## Kontext
+## Context
 
-Server, Core, API-Paket und CLI laufen auf Node.js 24. Node entfernt TypeScript-Typen seit 22.18/23.6 standardmäßig selbst („Type Stripping“). Ein eigener Build (tsc-Ausgabe, Bundler) für jedes Paket brächte Konfiguration, `dist`-Ordner und eine Build-Reihenfolge im Monorepo.
+Server, core, API package and CLI run on Node.js 24. Since 22.18/23.6, Node strips TypeScript types itself by default ("type stripping"). A separate build per package (tsc output or a bundler) would add configuration, `dist` folders and a build order inside the monorepo.
 
-## Entscheidung
+## Decision
 
-- Node-Pakete werden nicht übersetzt: `node src/index.ts` im Betrieb, `node --watch src/index.ts` in der Entwicklung.
-- Workspace-Pakete exportieren ihren Quelltext (`"exports": "./src/index.ts"`).
-- `tsc` prüft nur Typen (`noEmit`). Pflicht-Optionen: `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`.
-- Folge für den Code: relative Imports mit `.ts`-Endung; keine `enum`, `namespace` oder Parameter-Properties.
-- Die Web-App wird weiterhin von Vite gebaut.
-- Ausnahme: Die CLI wird zu einer Datei gebündelt, die der Server ausliefert (ADR 0010).
+- Node packages are not compiled: `node src/index.ts` in production, `node --watch src/index.ts` in development.
+- Workspace packages export their source (`"exports": "./src/index.ts"`).
+- `tsc` only checks types (`noEmit`). Required options: `erasableSyntaxOnly`, `verbatimModuleSyntax`, `allowImportingTsExtensions`.
+- For the code this means: relative imports with the `.ts` extension; no `enum`, `namespace` or parameter properties.
+- The web app is still built by Vite.
+- Exception: the CLI is bundled into one file that the server serves ([ADR 0010](0010-cli-as-bundle.md)).
 
-## Konsequenzen
+## Rejected
 
-- Keine Build-Reihenfolge, kein `dist` für Node-Pakete; Stacktraces zeigen die Quellzeilen.
-- Node führt keine `.ts`-Dateien unterhalb von `node_modules` aus. Wird `@kiste/cli` später auf npm veröffentlicht (M7), braucht es dafür einen eigenen Build.
+- A `tsc` or bundler build for every Node package: build order, `dist` folders and source maps for no gain at runtime.
+
+## Consequences
+
+- No build order and no `dist` for Node packages; stack traces show the source lines.
+- Node does not run `.ts` files below `node_modules`. Publishing `@kiste/cli` on npm would need its own build.

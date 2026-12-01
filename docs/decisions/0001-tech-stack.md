@@ -1,46 +1,51 @@
-# ADR 0001: Tech-Stack
+# ADR 0001: Tech stack
 
-- Status: angenommen (Web-Framework: Entscheidung Rainer, 18.10.2026); übrige Bibliotheken als Vorschlag, Änderungen per neuem ADR
-- Datum: 18.10.2026
+- Status: accepted (libraries other than the web framework may be changed by a new ADR)
+- Date: 2026-10-18
 
-## Kontext
+## Context
 
-Kiste soll durchgehend in TypeScript entstehen, als ein Container laufen, auf einem Heim-NAS mit wenig Ressourcen auskommen und gut mit KI-Agenten (Claude Code) entwickelbar sein. Die Web-UI ist der Ort, an dem Menschen Assets sichten und kommentieren.
+Kiste is written in TypeScript throughout, runs as a single container, has to get by on a small home server or NAS with few resources, and should be easy to develop with AI coding agents. The web UI is where people review and comment on assets.
 
-## Entscheidung
+## Decision
 
-| Bereich | Wahl |
+| Area | Choice |
 |---|---|
-| Laufzeit | Node.js (aktuelle LTS), pnpm-Workspaces als Monorepo |
-| Sprache | TypeScript, `strict` |
-| Server | Hono mit `@hono/node-server`, `@hono/zod-openapi` (Zod-Schemas → Validierung und OpenAPI aus einer Quelle) |
-| Datenbank | Drizzle ORM; Standard SQLite (`better-sqlite3`), später Postgres |
+| Runtime | Node.js (current LTS), pnpm workspaces as a monorepo |
+| Language | TypeScript, `strict` |
+| Server | Hono with `@hono/node-server`, `@hono/zod-openapi` (Zod schemas give validation and OpenAPI from one source) |
+| Database | Drizzle ORM; SQLite (`better-sqlite3`) by default, PostgreSQL later |
 | Logs | pino (JSON) |
-| Passwörter | Argon2id (`@node-rs/argon2`) |
-| Bilder | sharp |
-| 3D-Metadaten | `@gltf-transform/core` |
+| Passwords | Argon2id (`@node-rs/argon2`) |
+| Images | sharp |
+| 3D metadata | `@gltf-transform/core` |
 | Web | **React** + Vite, TanStack Router, TanStack Query |
 | UI | Tailwind CSS + shadcn/ui (Radix) |
-| 3D-Viewer | three.js über `@react-three/fiber` und `@react-three/drei` |
+| 3D viewer | three.js via `@react-three/fiber` and `@react-three/drei` |
 | i18n | i18next / react-i18next (de, en) |
-| CLI | eigenes Paket `@kiste/cli`, Befehl `kiste` |
-| MCP | `@modelcontextprotocol/sdk`, Streamable HTTP im Server-Prozess |
-| Lint/Format | Biome |
-| Tests | Vitest (Unit/Integration), Playwright (E2E) |
+| CLI | own package `@kiste/cli`, command `kiste` |
+| MCP | `@modelcontextprotocol/sdk`, Streamable HTTP inside the server process |
+| Lint/format | Biome |
+| Tests | Vitest (unit/integration), Playwright (E2E) |
 | CI | GitHub Actions |
-| Auslieferung | Ein Docker-Image; der Server liefert die gebaute Web-App als statische Dateien aus |
+| Delivery | One Docker image; the server serves the built web app as static files |
 
-Versionen werden beim Einrichten auf den jeweils aktuellen stabilen Stand gesetzt und im Lockfile festgehalten.
+Versions are set to the current stable release when a dependency is added and pinned in the lockfile.
 
-## Begründung
+Reasons:
 
-- **React** (statt SvelteKit): größtes Ökosystem, insbesondere für 3D (`react-three-fiber`), Audio und UI-Komponenten; KI-Werkzeuge kennen es am besten. Eine reine SPA (Vite) passt, weil der Server die API stellt und kein SSR nötig ist.
-- **Hono + zod-openapi**: leichtgewichtig, eine Quelle für Validierung, Typen und OpenAPI; aus der OpenAPI-Spezifikation wird der Client für Web, CLI und MCP erzeugt.
-- **Drizzle**: typsicher, unterstützt SQLite und Postgres, Migrationen als SQL-Dateien im Repo.
-- **Biome**: ein Werkzeug statt ESLint + Prettier, schnell.
+- **React**: the largest ecosystem, especially for 3D (`react-three-fiber`), audio and UI components, and the framework AI tools know best. A plain SPA (Vite) fits because the server provides the API and no SSR is needed.
+- **Hono + zod-openapi**: lightweight, one source for validation, types and OpenAPI. The client for web, CLI and MCP is generated from the OpenAPI document.
+- **Drizzle**: type-safe, supports SQLite and PostgreSQL, migrations as SQL files in the repo.
+- **Biome**: one fast tool instead of ESLint + Prettier.
 
-## Verworfen
+## Rejected
 
-- SvelteKit: kleineres Ökosystem für 3D/Audio-Komponenten.
-- Next.js: SSR und Server-Komponenten bringen hier nur Komplexität.
-- Go-Backend: zwei Sprachen im Projekt (Wunsch: durchgehend TypeScript).
+- SvelteKit: smaller ecosystem for 3D and audio components.
+- Next.js: SSR and server components only add complexity here.
+- Go backend: two languages in one project; the goal is TypeScript throughout.
+
+## Consequences
+
+- Node packages run TypeScript directly, without a build step ([ADR 0002](0002-typescript-without-build.md)).
+- The runtime image is distroless ([ADR 0003](0003-distroless-runtime-image.md)).

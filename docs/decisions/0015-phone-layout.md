@@ -1,30 +1,36 @@
-# ADR 0015: Handy-Fassung der Web-UI
+# ADR 0015: Phone layout of the web UI
 
-- Status: angenommen (Umsetzung #136, 20.10.2026)
-- Datum: 20.10.2026
+- Status: accepted
+- Date: 2026-10-20
+- The pages these rules were first applied to (inbox, finale) no longer exist; [ADR 0020](0020-choice-with-agent-favorite.md), [ADR 0025](0025-cast-and-pass.md) and [ADR 0029](0029-ui-kasten-with-stage.md) replaced them. The rules below still apply to all pages, and ADR 0029 confirms them.
 
-## Kontext
+## Context
 
-F-110 verlangt, dass Sichten, Kommentieren und Freigeben auf dem Handy gehen. Die Oberflächen aus ADR 0012 (Eingang, Bibliothek, Kontaktabzug und Finale, Punkte) liefen nach ihren Issues einspaltig, aber ohne Feinschliff: Die Schublade statt der Seitenleiste galt erst unter `md` (768 px), Schaltflächen waren am Handy 40 px hoch, und ein langer Text oder Codeblock im Textviewer weitete die Seite auf 1800 px.
+F-110 requires that reviewing, commenting and approving work on a phone. The first pages became single-column, but without polish: the drawer instead of the sidebar only applied below `md` (768 px), buttons were 40 px high on a phone, and a long line or code block in the text viewer widened the page to 1800 px.
 
-## Entscheidung
+## Decision
 
-- **Schwelle `lg`:** Die Handy-Fassung gilt unter 1024 px, auch quer gehalten: Schublade statt Seitenleiste, Listen vor Details in zwei Schritten.
-- **44 px:** Jedes Bedienelement unter `lg` misst mindestens 44 px (eine Regel im Button-Baustein, `max-lg:min-h-11 max-lg:min-w-11`; Felder, Chips, Kästchen mit Beschriftung und Links in den Abläufen folgen). Die drei Hauptaktionen unten messen 56 px: *Verwerfen | Kommentar | Freigeben* im Eingang, *Entscheiden* im Finale. Marker haben eine unsichtbare Tippfläche von 44 px, der Punkt bleibt klein.
-- **Eingaben:** Felder haben unter `lg` 16 px Schrift, sonst zoomt iOS hinein. Kein Doppeltipp-Zoom (`touch-action: manipulation`); der Zwei-Finger-Zoom bleibt.
-- **Blätter von unten** (`PhoneSheet`) für alles, was sonst eine Spalte oder ein Dialog wäre: der Kommentar-Editor (auch für Punkte), die Entscheidung im Finale, die Vorschau der Bibliothek. Esc und Kreuz schließen, Eingaben bleiben erhalten. Das System zeichnet die Tastatur und die Statusleiste; Kiste malt keine (`interactive-widget=resizes-content`, wo der Browser es kennt).
-- **Ränder:** `viewport-fit=cover` mit `env(safe-area-inset-*)` an Leisten, Blättern und Schublade.
-- **Bühnen:** Auf einer Bühne (gezoomtes Bild, 3D) gehört der Finger dem Zoomen und Drehen. Darum hat das Finale als wischbare Reihe zusätzlich Pfeile, und Punkte setzt man, nachdem man das Werkzeug eingeschaltet hat, mit einem Tipp.
-- **Prüfung als Regel:** `e2e/phone.spec.ts` lässt jede Seite der Abläufe durch `expectPhoneFit` laufen (Viewport 390×844, dazu 360×740, 430×932 und quer): Nichts ragt über den Rand, jedes Bedienelement misst über seine Bounding Box mindestens 44 px, kein Feld hat unter 16 px Schrift. Ein absichtlicher Überlauf macht den Test rot.
+- **Breakpoint `lg`:** the phone layout applies below 1024 px, also in landscape: a drawer instead of the sidebar, and lists before details in two steps.
+- **44 px:** every control below `lg` measures at least 44 px. This is one rule in the `Button` component (`max-lg:min-h-11 max-lg:min-w-11`); fields, chips, labelled checkboxes and links in the main flows follow it. The verdict keys at the bottom of the pass measure 56 px. Markers have an invisible 44 px tap area while the dot stays small.
+- **Inputs:** fields have 16 px text below `lg`, otherwise iOS zooms in. No double-tap zoom (`touch-action: manipulation`); pinch zoom stays.
+- **Sheets from below** (`PhoneSheet`) for anything that would otherwise be a side column or a dialog, such as the comment editor (also for points) and the library filters. `Esc` closes a sheet; its content keeps its state when the device rotates. The system draws the keyboard and the status bar; Kiste paints neither (`interactive-widget=resizes-content` where the browser supports it).
+- **Edges:** `viewport-fit=cover` with `env(safe-area-inset-*)` on bars, sheets and the drawer.
+- **Stages:** on a stage (zoomed image, 3D) the finger belongs to zooming and rotating. So a swipeable row also has arrows, and points are placed with a tap after switching the tool on.
+- **The check is the rule:** `apps/web/e2e/phone.spec.ts` runs the pages of the main flows through `expectPhoneFit` (viewport 390×844, plus 360×740, 430×932 and two landscape sizes): nothing sticks out sideways, every control measures at least 44 px by its bounding box, and no field has text under 16 px. A deliberate overflow turns the test red.
 
-## Begründung
+### Reasons
 
-- Eine Regel im Baustein statt vieler Ausnahmen an einzelnen Schaltflächen: Neue Schaltflächen sind von selbst groß genug. Als Nebenwirkung werden auch Verwaltung und Tokens unter `lg` etwas höher.
-- `lg` statt `md`: Auch ein quer gehaltenes Handy (rund 740 bis 850 px breit) soll die Handy-Fassung bekommen; dabei fallen Tablets im Hochformat (768 bis 1023 px) mit hinein.
-- Der Test ist die Regel: Wer eine Seite ergänzt, die waagerecht scrollt oder zu kleine Ziele hat, bemerkt es in der CI.
+- One rule in the component instead of many exceptions on single buttons: new buttons are large enough by themselves. As a side effect, administration and token pages also get slightly taller below `lg`.
+- `lg` instead of `md`: a phone in landscape (about 740 to 850 px wide) should get the phone layout too; tablets in portrait (768 to 1023 px) fall into it as well.
+- The test is the rule: whoever adds a page that scrolls sideways or has targets that are too small notices it in the test run.
 
-## Konsequenzen
+## Rejected
 
-- Nicht geprüft werden konnte, was Playwright nicht kann: eine echte Tastatur und ein echtes Gerät. iOS Safari ignoriert `interactive-widget=resizes-content`; dort liegt ein Blatt hinter der Tastatur, bis iOS das fokussierte Feld selbst ins Bild bringt. Die Kerbe und der Home-Balken sind per CDP nachgestellt, Safari wurde nicht gesehen.
-- Nicht Teil: eine eigene App, Offline-Betrieb und Push-Benachrichtigungen (F-54).
-- Eigens für das Handy gestaltet sind die Abläufe aus #136 (Eingang, Entscheidung, Punkte, Finale, Bibliothek); die übrigen Seiten bekommen nur die allgemeinen Regeln (Schublade, 44 px, 16 px).
+- **Exceptions per button** instead of one rule in the component: easy to forget on every new button.
+- **Breakpoint `md`:** a phone in landscape would get the desktop layout.
+
+## Consequences
+
+- What Playwright cannot do was not checked: a real keyboard and a real device. iOS Safari ignores `interactive-widget=resizes-content`; there a sheet sits behind the keyboard until iOS scrolls the focused field into view itself. Notch and home indicator are emulated through CDP; Safari itself was not tested.
+- Not included: a native app, offline mode and push notifications (F-54).
+- The main flows (start, pass, asset page, set page, library, points) are designed for the phone; all other pages get only the general rules (drawer, 44 px, 16 px).

@@ -1,52 +1,42 @@
-# ADR 0026: Benannte Listen je Verbraucher für „im Spiel“
+# ADR 0026: Named lists per consumer for "in game"
 
-- Status: angenommen (28.11.2026). Rainer hat die Wahl übertragen („da, wo du entscheiden kannst und einen Favoriten hast, nimm da den Favoriten“); gewählt ist Claudes Empfehlung aus Issue #368. Die Einzelheiten unten hat Claude festgelegt.
-- Datum: 28.11.2026
-- Ändert [ADR 0023](0023-in-game.md) (Nr. 4: genau eine Liste je Projekt) und den Nachtrag zu Abschnitt 6 in [ADR 0025](0025-cast-and-pass.md) (genau ein Repo meldet je Projekt).
+- Status: accepted
+- Date: 2026-11-28
+- Amends [ADR 0023](0023-in-game.md) (no. 4: exactly one list per project) and [ADR 0025](0025-cast-and-pass.md) (exactly one repo reports per project).
 
-## Kontext
+## Context
 
-ADR 0023 führt je Projekt genau eine Liste „im Spiel“; jeder `kiste sync` ersetzt sie. `kiste sync` meldet für jedes Kiste-Projekt, aus dem die `kiste.json` des Repos Dateien enthält. Die Gesamtprüfung von M5.5 hat am 28.11.2026 nachgestellt, was daraus folgt: Meldet erst Repo A und dann Repo B für dasselbe Projekt, schließt B die Zeilen von A, und die Assets von A stehen als „Nicht mehr im Spiel“ da. Das trifft schon ein Spiel, das nur einen einzelnen Ton aus dem Projekt eines anderen Spiels holt, also genau die Wiederverwendung, für die es die Bibliothek gibt (ADR 0012). Mit einem auf sein Projekt beschränkten Token scheitert der Sync stattdessen am fremden Projekt, nachdem frühere Projekte der Schleife schon geschrieben sind.
+ADR 0023 keeps exactly one "in game" list per project; every `kiste sync` replaces it. `kiste sync` reports for every Kiste project the repo's `kiste.json` has files from. So if repo A reports and then repo B reports for the same project, B closes A's rows, and A's assets show as "Left the game". This already happens when a game takes a single sound from another game's project, which is exactly the reuse the library exists for (ADR 0012). With a token restricted to its own project, the sync instead fails on the other project after the earlier projects of the loop have already been written.
 
-ADR 0023 hat „mehrere Listen pro Projekt“ verworfen, weil sie nicht in Sicht waren, und den Weg genannt: „Kommt es, erhält die Liste einen Namen.“ Seit ADR 0025 ordnet „im Spiel“ die Projektseite, und der Abgleich soll in jedem Projekt laufen. Bis zu diesem ADR gilt als Notbehelf die Regel „genau ein Repo meldet je Projekt“; sie verbietet die Wiederverwendung über Projekte hinweg, statt sie zu zeigen.
+ADR 0023 rejected "several lists per project" because they were not in sight, and named the way forward: if it comes, the list gets a name. Since ADR 0025 "in game" orders the project page, and sync should run in every project. The stopgap rule "exactly one repo reports per project" forbade reuse across projects instead of showing it.
 
-## Entscheidung
+## Decision
 
-1. **Verbraucher.** Jede `kiste.json` trägt einen Namen `consumer`: klein, `[a-z0-9-]`, 1 bis 64 Zeichen. `kiste init` setzt ihn beim Anlegen auf den Namen des Repositorys (in diese Form gebracht; siehe Nachtrag, bis dahin der Name des Verzeichnisses), `--name <name>` gibt ihn vor. Eine `kiste.json` ohne Namen (vor diesem ADR angelegt) meldet als `default`; sie wird nicht stillschweigend umgeschrieben.
-2. **Eine Liste je Projekt und Verbraucher.** Die Tabelle `usage` bekommt `consumer` (bestehende Zeilen: `default`). `PUT /projects/{project}/usage` nimmt optional `consumer` (ohne Angabe `default`) und ersetzt nur die Liste dieses Verbrauchers in diesem Projekt. Ein Pfad zeigt je Projekt und Verbraucher auf höchstens eine Version. `usage.synced` im Audit-Log nennt den Verbraucher.
-3. **Zustand je Asset.** *Im Spiel* ist ein Asset, solange es in der Liste irgendeines Verbrauchers eine offene Zeile hat; *nicht mehr im Spiel*, wenn es Zeilen hat und keine offen ist; *nie im Spiel* ohne Zeilen. Der Schutz vor dem Papierkorb (ADR 0024) folgt demselben Zustand.
-4. **Anzeige.** Wo Kiste den Pfad im Spiel zeigt (Projektseite, Durchgang, Seite des Assets), steht der Verbraucher davor, wenn er nicht `default` heißt oder das Asset Zeilen mehrerer Verbraucher hat. `GET /assets/{id}/usage` nennt ihn je Zeile, die Besetzung (`usage.consumer`) für die gezeigte Zeile. „Abgleich mit dem Spiel: vor …“ bleibt der jüngste Abgleich irgendeines Verbrauchers des Projekts.
-5. **`kiste sync`** schickt den Namen aus der `kiste.json` mit, für jedes Projekt der Datei. Ein Projekt, das das Token nicht erreicht, wird mit einer Meldung übersprungen; die übrigen werden gemeldet, und der Befehl endet am Schluss mit einem Fehlercode.
-6. **Umbenennen und Abmelden.**
-   - `kiste init --name <neu>` in einem Repo mit `kiste.json` meldet den alten Namen ab (leere Liste für jedes Projekt der Datei) und schreibt den neuen; der nächste `kiste sync` meldet unter dem neuen Namen. *Geändert im Nachtrag:* erst unter dem neuen Namen melden, dann den alten abmelden.
-   - Die Einstellungen eines Projekts zeigen seine Verbraucher (Name, Zahl der Dateien im Spiel, seit wann) und für Projekt-Admins „Abmelden“: Die offenen Zeilen dieses Verbrauchers werden geschlossen. So verschwindet die Liste eines gelöschten Repos, ohne dass jemand die API von Hand aufruft.
-7. **Anleitung der Agenten.** Es gilt wieder, was ADR 0025 ursprünglich wollte: In jedem Repo, das Assets aus Kiste benutzt, einmal `kiste init`, Assets nur mit `kiste pull`, nach jedem Ein- oder Ausbau `kiste sync`. Ein Repo meldet für jedes Projekt, aus dem es Dateien hat, unter seinem eigenen Namen; das Token braucht dafür Schreibrecht in diesen Projekten.
+1. **Consumer.** Every `kiste.json` carries a name `consumer`: lowercase, `[a-z0-9-]`, 1 to 64 characters. `kiste init` derives it from the repository: the last part of the `origin` URL (without `.git`), else the directory of the main worktree, else the current directory, and prints the name it chose. So every checkout and worktree of a repo reports under the same name. `--name <name>` sets it explicitly; the guide recommends `kiste init --name <repo>`. If a `kiste.json` exists here or above, `init` does not create a second one. A `kiste.json` without a name (created before this ADR) reports as `default`; it is not rewritten silently, and `kiste sync` and `kiste pull` say so on stderr.
+2. **One list per project and consumer.** The table `usage` has a column `consumer` (existing rows: `default`). `PUT /projects/{project}/usage` takes an optional `consumer` (default `default`) and replaces only that consumer's list in that project. A path points to at most one version per project and consumer. `usage.synced` in the audit log names the consumer.
+3. **State per asset.** An asset is *in game* while it has an open row in any consumer's list; *left the game* if it has rows and none is open; *never in game* without rows. Protection from the trash (ADR 0024) follows the same state.
+4. **Display.** Where Kiste shows the path in the game (project page, pass, asset page), the consumer is shown in front of it when it is not `default` or when the asset has open rows from two or more consumers (`usage.consumers` counts them). `GET /assets/{id}/usage` names the consumer per row; the cast names it for the row shown (`usage.consumer`). For `in_game` the cast shows the first open row whose version is not the current one, and only then orders by consumer and path. So "Game uses v2, current is v3" appears as soon as any consumer lags behind, whatever the consumers are called; the library badge follows the same rule. "Synced with the game" shows the most recent sync of any consumer of the project.
+5. **`kiste sync`** sends the name from `kiste.json` for every project in the file. A project the token cannot reach (404 or 403) is skipped with a message; the others are reported, and the command exits with an error code at the end.
+6. **Renaming and signing off.**
+   - `kiste init --name <new>` in a repo with a `kiste.json` renames without a gap: for each project, it first reports the checked list under the new name and only then reports an empty list under the old name. If reporting fails for a project, that project keeps the old name's list (message, error code); the file gets the new name as soon as at least one project has moved.
+   - A project's settings list its consumers (name, number of files in the game, since when) with "Sign off" for project admins (`GET /projects/{project}/consumers`, `DELETE /projects/{project}/consumers/{consumer}`, audit `usage.consumer_removed`). Signing off closes that consumer's open rows. So the list of a deleted repo disappears without anyone calling the API by hand.
+7. **Agent guide.** In every repo that uses assets from Kiste: run `kiste init` once, fetch assets only with `kiste pull`, and run `kiste sync` after every change. A repo reports under its own name for every project it has files from; the token needs write access in those projects.
 
-## Begründung
+### Reasons
 
-- Die Wiederverwendung über Projekte hinweg ist die erste der beiden Aufgaben von Kiste. Eine Regel, die sie für „im Spiel“ unsichtbar macht oder Listen überschreibt, arbeitet dagegen.
-- Der Name kostet eine Spalte und ein Feld; alles andere (ersetzen statt addieren, `since`/`until`, abgeleiteter Zustand) bleibt, wie ADR 0023 es gebaut hat.
-- `default` für bestehende Zeilen und Dateien ohne Namen heißt: kritzel meldet nach dem Deploy unverändert weiter.
+- Reuse across projects is one of Kiste's two jobs. A rule that hides it from "in game" or overwrites lists works against it.
+- The name costs one column and one field; everything else (replace instead of add, `since`/`until`, derived state) stays as ADR 0023 built it.
+- `default` for existing rows and files without a name means existing repos keep reporting unchanged.
 
-## Verworfen
+## Rejected
 
-- **`kiste sync` meldet nur für das eigene Projekt** (Weg 2 aus #368): kleiner, aber ein Ton, den ein zweites Spiel aus der Bibliothek holt, erschiene nirgends als benutzt und ließe sich löschen.
-- **Der Verbraucher ist das Token oder der Agent:** Mehrere Repos teilen sich einen Agenten, und ein Mensch meldet mit seinem persönlichen Token.
-- **Eine eigene Tabelle der Verbraucher mit Zeitpunkt des letzten Abgleichs:** Die Zeilen selbst sagen, wer meldet und seit wann; ein Verbraucher ohne offene Zeile braucht keine Anzeige.
-- **Automatisches Abmelden nach einer Frist ohne Abgleich:** Ein Spiel, an dem ein Jahr niemand arbeitet, benutzt seine Assets weiter.
+- **`kiste sync` reports only for the repo's own project:** smaller, but a sound a second game takes from the library would show as used nowhere and could be deleted.
+- **The consumer is the token or the agent:** several repos share one agent, and a human reports with a personal token.
+- **A separate table of consumers with the time of the last sync:** the rows themselves say who reports and since when; a consumer without open rows needs no display.
+- **Automatic sign-off after a period without sync:** a game nobody works on for a year still uses its assets.
 
-## Konsequenzen
+## Consequences
 
-- Migration 0034 (`usage.consumer`); der Vertrag wächst nur (optionale Felder, zwei Routen für die Verbraucher eines Projekts).
-- Ein gelöschtes oder umbenanntes Repo hinterlässt seine Liste, bis sie jemand abmeldet; die Einstellungen des Projekts zeigen sie.
-- Issue #356 (Abgleich in den anderen Projekten) ist danach ohne Vorsicht möglich.
-- Anzupassen: Anforderungen (F-15), Hinweise in ADR 0023 und 0025, `docs/agents.md`, README, die MCP-Anweisungen, die Hilfe der CLI, der Skill `kiste`.
-
-## Nachtrag 28.11.2026 (Gesamtprüfung)
-
-Die Gesamtprüfung über #372 bis #374 fand keinen kritischen Befund, aber Lücken, die erst mit weiteren Repos auffallen (#379):
-
-- **Wer zurückliegt, ist die gezeigte Zeile** (zu Nr. 4). Bei `in_game` zeigt die Besetzung die erste offene Zeile, deren Version nicht die aktuelle ist, erst danach nach Verbraucher und Pfad. So steht „Spiel nutzt v2, aktuell ist v3“ da, sobald irgendein Verbraucher zurückliegt, gleich wie die Verbraucher heißen; die Marke der Bibliothek folgt derselben Regel. `usage.consumers` zählt die Verbraucher mit offener Zeile; ab zwei steht der Verbraucher vor dem Pfad, auch wenn er `default` heißt.
-- **Der Name kommt vom Repository** (zu Nr. 1). In einem Git-Worktree oder einem Checkout unter anderem Namen hieß der Verbraucher bisher wie das Verzeichnis, und zwei Sitzungen im selben Repo legten zwei Listen an. `kiste init` nimmt jetzt den letzten Teil der Adresse von `origin` (ohne `.git`), sonst das Verzeichnis des Haupt-Worktrees, sonst das aktuelle Verzeichnis, und nennt den gewählten Namen. Liegt hier oder darüber schon eine `kiste.json`, legt `init` keine zweite an; `--name` benennt diese um. Die Anleitung empfiehlt `kiste init --name <repo>`.
-- **Umbenennen ohne Lücke** (zu Nr. 6). `kiste init --name <neu>` meldet je Projekt erst die geprüfte Liste unter dem neuen Namen und meldet danach den alten ab. Scheitert das Melden für ein Projekt, bleibt dort die Liste des alten Namens (Meldung, Fehlercode); die Datei bekommt den neuen Namen, sobald ein Projekt umgezogen ist. Bisher war jedes Asset bis zum nächsten `kiste sync` „Nicht mehr im Spiel“.
-- `default` bleibt die Liste aller Dateien ohne Namen; `kiste sync` und `kiste pull` sagen das jetzt auf stderr, die Einstellungen erklären es.
+- Migration `0034_usage_consumer` (`usage.consumer`); the contract only grows (optional fields, two routes for a project's consumers).
+- A deleted or renamed repo leaves its list behind until someone signs it off; the project settings show it.
+- Two repos without a name both report as `default` and overwrite each other's list; the settings and the CLI explain this.

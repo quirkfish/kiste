@@ -1,47 +1,31 @@
-# ADR 0024: Papierkorb mit Frist, Löschvorschläge von Agenten, Schutz für „im Spiel“
+# ADR 0024: Trash with a deadline, deletion suggestions from agents, protection for "in game"
 
-- Status: angenommen (Entscheidung Rainer, 25.11.2026)
-- Datum: 25.11.2026
-- Setzt F-94 um; ändert die Festlegung aus ADR 0018/0019, dass es außer bei Kommentaren kein Löschen gibt
-- Ergänzt durch [ADR 0027](0027-cleanup-per-state.md): Aufräumen je Zustand, Läufe gehen mit in den Papierkorb
+- Status: accepted
+- Date: 2026-11-25
+- Implements F-94; changes the rule from [ADR 0018](0018-audit-log.md) and [ADR 0019](0019-guest-links.md) that nothing except comments can be deleted.
+- Extended by [ADR 0027](0027-cleanup-per-state.md): cleanup per state, runs go into the trash with their target.
+- Extended by [ADR 0028](0028-needed-for.md): an asset that is needed for something is protected like one in game (409 `needed`).
 
-## Kontext
+## Context
 
-Rainer (25.11.2026): Assets, gegen die man sich aktiv entschieden hat (nicht mehr im Spiel, ADR 0023), will man
-löschen können, um Speicher zu sparen – nie automatisch. „Papierkorb ist gut.“ Agenten sollen „höchstens etwas
-markieren können, was dem Nutzer dann das Löschen vereinfacht“. „Assets, die im Spiel sind, sollen nicht gelöscht
-werden können.“
+Assets that were actively dropped (no longer in game, [ADR 0023](0023-in-game.md)) should be deletable to save storage, but never automatically. Agents may at most flag something to make deleting easier for the human. Assets that are in game must not be deletable.
 
-## Entscheidung
+## Decision
 
-1. **Papierkorb.** „Löschen“ legt ein Asset oder Kandidaten-Set in den Papierkorb (`assets.deleted_at`,
-   `deleted_by`). Es gilt dabei zugleich als archiviert: Alles, was Archiviertes ausblendet (Eingang, Suche, Feedback,
-   Gast-Links), blendet es aus. Archiviert-Listen zeigen es nicht; dafür gibt es die eigene Sicht „Papierkorb“
-   (`archive=trash`). Wiederherstellen ist kein Dearchivieren, sondern eine eigene Aktion; danach ist es aktiv.
-2. **Frist.** Nach `KISTE_TRASH_DAYS` Tagen (Standard 30; 0 = nie automatisch) räumt Kiste das Asset endgültig weg:
-   Versionen, Dateien der Versionen, Renditions, Kommentare, Tags, Statusverlauf, „im Spiel“-Zeilen, Gast-Links. Ein
-   Blob wird nur gelöscht, wenn keine Version und keine Rendition mehr auf ihn verweist (Deduplizierung). Verweise
-   anderer Assets werden gelöst (ein Set, dessen Ziel weg ist, hat kein Ziel mehr). Das Audit-Log behält die Zeilen
-   (Schnappschuss ohne Fremdschlüssel) und bekommt `asset.purged`. Angestoßen wird das wie beim Audit-Log nach einer
-   API-Antwort, höchstens einmal je Stunde, in kleinen Blöcken.
-3. **Wer.** In den Papierkorb legen und wiederherstellen: Mensch ab Bearbeiter, **nur per Session** (nie mit einem
-   API-Token, auch nicht dem persönlichen; das Admin-Token darf). Vorzeitig endgültig löschen: Projekt-Admin, nur für
-   Assets im Papierkorb.
-4. **Löschvorschläge.** Agenten (und Menschen) können ein Asset mit kurzer Begründung zum Löschen vorschlagen
-   (`assets.deletion_suggested_at`, `_by`, `_reason`); per Token, ab Bearbeiter (`suggest_deletion`,
-   `kiste suggest-delete`). Ein Mensch verwirft den Vorschlag oder löscht. Die Bibliothek filtert danach
-   (`deletionSuggested`) und löscht ausgewählte in einem Schritt.
-5. **Schutz für „im Spiel“.** Ein Asset, das laut ADR 0023 im Spiel ist, lässt sich weder in den Papierkorb legen noch
-   vorschlagen: 409 `in_game`. Kandidaten-Sets sind nie im Spiel.
+1. **Trash.** "Move to trash" puts an asset or candidate set into the trash (`assets.deleted_at`, `deleted_by`). It then also counts as archived: everything that hides archived items (inbox, search, feedback, guest links) hides it. Archived lists do not show it; the trash has its own view (`archive=trash`). Restoring is a separate action, not unarchiving; afterwards the asset is active.
+2. **Deadline.** After `KISTE_TRASH_DAYS` days (default 30; 0 = never automatically) Kiste deletes the asset permanently: versions, version files, renditions, comments, tags, status history, "in game" rows, guest links. A blob is only deleted when no version and no rendition refers to it any more (deduplication). References from other assets are cleared (a set whose target is gone has no target). The audit log keeps its rows (snapshot without foreign keys) and gets `asset.purged`. Like audit log pruning, this runs after an API response, at most once per hour, in small batches.
+3. **Who.** Moving to trash and restoring: humans with role editor or higher, **by session only** (never with an API token, not even a personal one; the admin token may). Deleting permanently before the deadline (`DELETE /assets/{id}`): project admins, by session, only for assets in the trash (otherwise 409 `not_trashed`).
+4. **Deletion suggestions.** Agents and humans with role editor or higher can suggest deleting an asset with a short reason (`assets.deletion_suggested_at`, `deletion_suggested_by`, `deletion_suggestion_reason`), also with a token (`PUT /assets/{id}/deletion-suggestion`, MCP `suggest_deletion`, `kiste suggest-delete`). A new suggestion replaces the old one. A human dismisses the suggestion or moves the asset to the trash, which settles the suggestion. The library filters by it (`deletionSuggested`) and moves selected assets to the trash in one step.
+5. **Protection for "in game".** An asset that is in game according to [ADR 0023](0023-in-game.md) can neither be moved to the trash nor suggested for deletion: 409 `in_game`. Candidate sets are never in game.
 
-## Verworfen
+## Rejected
 
-- **Sofort endgültig löschen** ohne Papierkorb: ein Fehlklick wäre nicht umkehrbar.
-- **Löschen per Token für Agenten:** widerspricht Rainers Vorgabe; der Vorschlag reicht, der Mensch entscheidet.
-- **Automatische Vorschläge für alles, was „nicht mehr im Spiel“ ist:** Das entscheidet der Agent im Einzelfall.
-- **Einzelne Versionen löschen:** nicht verlangt; nur ganze Assets und Sets.
+- **Delete permanently at once** without a trash: a misclick could not be undone.
+- **Deleting by token for agents:** the suggestion is enough; the human decides.
+- **Automatic suggestions for everything "no longer in game":** the agent decides case by case.
+- **Deleting single versions:** not needed; only whole assets and sets.
 
-## Konsequenzen
+## Consequences
 
-- Nach dem endgültigen Löschen ist ein Asset auch für Admins weg; nur das Audit-Log weiß noch davon.
-- Backups (F-92) enthalten gelöschte Dateien weiterhin, bis sie rotieren.
+- After permanent deletion an asset is gone, also for admins; only the audit log still knows about it.
+- Backups (F-92) keep deleted files until they rotate.

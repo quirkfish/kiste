@@ -1,32 +1,37 @@
-# ADR 0003: Distroless als Laufzeit-Image
+# ADR 0003: Distroless runtime image
 
-- Status: vorgeschlagen
-- Datum: 18.10.2026
+- Status: accepted
+- Date: 2026-10-18
 
-## Kontext
+## Context
 
-M0 setzt als Ziel ein Docker-Image unter 300 MB; #5 legte `node:24-slim` als Basis fest. Mit sharp/libvips (M1) wuchs das Image auf 311 MB (linux/arm64). Davon entfallen rund 255 MB auf das Basis-Image (Debian ~100 MB, Node ~118 MB, npm/Corepack/Yarn ~25 MB), die Anwendung selbst braucht ~56 MB. Im Betrieb wird nur `node` gebraucht, keine Shell und kein Paketmanager.
+The Docker image should stay below 300 MB. With `node:24-slim` as the base and sharp/libvips added, it grew to 311 MB (linux/arm64). About 255 MB of that is the base image (Debian ~100 MB, Node ~118 MB, npm/Corepack/Yarn ~25 MB); the application itself needs ~56 MB. At runtime only `node` is needed, no shell and no package manager.
 
-Gemessen (linux/arm64, inkl. Wegfall der Redis-Clients, siehe unten):
+Measured (linux/arm64, including dropping the Redis clients, see below):
 
-| Laufzeit-Basis | Image |
+| Runtime base | Image |
 |---|---|
-| `node:24-slim` (bisher) | 311 MB |
+| `node:24-slim` | 311 MB |
 | `node:24-alpine` | 221 MB |
 | `gcr.io/distroless/nodejs24-debian13` | 214 MB |
 
-sharp und better-sqlite3 laden in beiden Kandidaten (Prebuilds für glibc und musl vorhanden).
+sharp and better-sqlite3 load in both candidates (prebuilt binaries exist for glibc and musl).
 
-## Entscheidung
+## Decision
 
-- Die Laufzeit-Stufe nutzt `gcr.io/distroless/nodejs24-debian13`. Build-Stufen bleiben auf `node:24-slim`.
-- Gründe gegenüber Alpine: kleiner, gleiche glibc und gleicher offizieller Node-Build wie in den Build-Stufen (keine musl-Sonderfälle), keine Shell als Angriffsfläche.
-- Der Prozess läuft weiter als UID/GID 1000 (wie der `node`-Nutzer im Slim-Image), damit bestehende `/data`-Volumes beschreibbar bleiben.
-- Die optionalen Abhängigkeiten `@redis/client` und `ioredis` von `@tus/server` werden per `ignoredOptionalDependencies` nicht installiert (~10 MB). tus importiert sie nur bei Nutzung eines Redis-KV-Stores, Kiste nutzt keinen.
+- The runtime stage uses `gcr.io/distroless/nodejs24-debian13`. Build stages stay on `node:24-slim`.
+- Reasons over Alpine: smaller, the same glibc and the same official Node build as the build stages (no musl special cases), and no shell as attack surface.
+- The process runs as UID/GID 1000 (like the `node` user in the slim image), so existing `/data` volumes stay writable.
+- The optional dependencies `@redis/client` and `ioredis` of `@tus/server` are not installed (`ignoredOptionalDependencies` in `pnpm-workspace.yaml`, ~10 MB). tus imports them only when a Redis KV store is used; Kiste uses none.
 
-## Konsequenzen
+## Rejected
 
-- Im Container gibt es keine Shell: `docker exec … sh` geht nicht. Zur Fehlersuche gibt es die Variante `:debug` mit BusyBox-Shell.
-- `HEALTHCHECK` und `CMD` müssen in Exec-Form stehen; Node liegt unter `/nodejs/bin/node` und ist `ENTRYPOINT` des Basis-Images.
-- Node-Updates kommen mit neuen Distroless-Images; das Tag ist nicht auf eine Patch-Version festgelegt (wie bisher `node:24-slim`).
-- Braucht Kiste später Redis (z. B. mehrere Server-Instanzen hinter tus), muss der Eintrag in `pnpm-workspace.yaml` wieder raus.
+- `node:24-slim`: over the size limit, and ships a shell and package managers that are never used at runtime.
+- `node:24-alpine`: slightly larger, and musl differs from the glibc used in the build stages.
+
+## Consequences
+
+- There is no shell in the container: `docker exec … sh` does not work. For debugging, the base image has a `:debug` variant with a BusyBox shell.
+- `HEALTHCHECK` and `CMD` must use exec form; Node is at `/nodejs/bin/node` and is the `ENTRYPOINT` of the base image.
+- Node updates come with new distroless images; the tag is not pinned to a patch version.
+- If Kiste ever needs Redis (for example several server instances behind tus), the entry in `pnpm-workspace.yaml` has to go.

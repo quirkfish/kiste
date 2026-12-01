@@ -1,48 +1,41 @@
-# ADR 0006: Kandidaten-Sets als Sonder-Assets
+# ADR 0006: Candidate sets as special assets
 
-- Status: angenommen (Entscheidung Rainer, 19.10.2026)
-- Datum: 19.10.2026
-- Geändert durch [ADR 0020](0020-choice-with-agent-favorite.md): Markierungen (`mark`) entfallen; statt dessen Favorit des Agenten, Wahl, Ziel und Entscheidung. Übernehmen gibt es nur noch als „Behalten“ in ein neues Asset; in ein bestehendes Asset kommt ein Kandidat über Ziel und Wahl. Das Modell „Set als Asset, Kandidat als Version“ bleibt.
+- Status: accepted
+- Date: 2026-10-19
+- Amended by: [ADR 0020](0020-choice-with-agent-favorite.md) replaced marks and promotion with the agent's favorite, the choice, the target asset and the decision. The model "set as asset, candidate as version" stays.
 
-## Kontext
+## Context
 
-Ein Agent legt die Varianten eines Laufs als Kandidaten-Set ab, z. B. 41 ComfyUI-Bilder mit verschiedenen Seeds (F-20). Menschen sichten sie im Kontaktabzug, markieren sie (Favorit, verworfen) und übernehmen einzelne als neues Asset oder als neue Version eines bestehenden Assets (F-21, F-22); Kommentare gibt es auch an Kandidaten (F-23). Nicht übernommene Kandidaten bleiben archiviert und durchsuchbar (Abschnitt 3 der Anforderungen).
+An agent stores the variants of a run as a candidate set, for example 41 ComfyUI images with different seeds (F-20). People review them in the contact sheet and choose one or more (F-21, F-22); candidates can be commented on as well (F-23). Candidates that are not kept stay archived and searchable.
 
-Ein Kandidat braucht damit alles, was eine Version schon hat: Dateien als Blobs, automatische Metadaten (der Prompt aus dem PNG), Thumbnails, mitgelieferte Renditions, Kommentare und Volltext. Diese Pipeline ist fest an Versionen gebunden: `renditions.version_id` und `comments.version_id` verweisen auf eine Version, die Jobs (`createThumbnails`, `applyAutoMetadata`, `versionJobHandlers`, `enqueueVersionJobs`) arbeiten mit einer Versions-ID, und der Volltextindex hat eine Zeile je Asset.
+A candidate therefore needs everything a version already has: files as blobs, automatic metadata (the prompt from the PNG), thumbnails, uploaded renditions, comments and full-text search. That pipeline is bound to versions: `renditions.version_id` and `comments.version_id` point to a version, the jobs (thumbnails, auto metadata) work with a version ID, and the full-text index has one row per asset.
 
-## Entscheidung
+## Decision
 
-- **Ein Set ist ein Asset der Art `candidate_set`.** Neue Spalte `assets.kind` (`asset` | `candidate_set`, Standard `asset`, Migration 0010). **Jeder Kandidat ist eine Version des Sets**: Kandidaten-ID ist die Versions-ID, Kandidaten-Nummer die Versionsnummer.
-- **Tabelle `candidates`** (`version_id` als Schlüssel, `mark` = `none`/`favorite`/`rejected`, `promoted_version_id`, `marked_by`, `marked_at`): zu jeder Version eines Sets genau eine Zeile. Sie entsteht beim Anlegen der Version (`insertVersion`), auch über die allgemeine Route `POST /assets/{id}/versions`.
-- **Gemeinsame Herkunft** (z. B. Werkzeug, Workflow) steht in `assets.shared_provenance` (nur bei Sets) und geht beim Anlegen in die Herkunft jedes Kandidaten ein; dessen eigene Werte (Seed, Prompt) gewinnen. Eine eigene Set-Tabelle gibt es nicht.
-- **API:** `POST`/`GET /projects/{project}/candidate-sets` (Liste mit Anzahl je Markierung), `GET /candidate-sets/{id}` (mit Kandidaten, Filter nach Markierung, Cursor), `POST /candidate-sets/{id}/candidates` (bis zu 100 je Request, alle oder keiner, Blobs vorher hochgeladen), `PATCH /candidate-sets/{id}/candidates` (Markierung für einen oder mehrere), `POST /candidate-sets/{id}/promote`.
-- **Übernehmen** legt im Ziel (neues Asset im Projekt des Sets oder ein bestehendes Asset der Art `asset` im selben Projekt) je Kandidat eine neue Version an, in der angegebenen Reihenfolge. Sie verweist auf dieselben Blobs, bekommt Kopien der Rendition-Zeilen (gleiche Blobs, Quelle `generated`/`uploaded` bleibt), Notiz und Metadaten samt `auto`. Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`, Ersteller bleibt, wer den Kandidaten angelegt hat. `promoted_version_id` wird gesetzt; ein schon übernommener Kandidat ergibt 409. Danach läuft der Metadaten-Job wie bei jeder Version, ein Thumbnail-Job nur, wenn dem Kandidaten noch Thumbnails fehlten.
-- **Volltext:** Ein Set hat wie jedes Asset eine Zeile; die Spalte `prompt` enthält die Prompts aller Kandidaten (gleiche nur einmal) statt nur den der aktuellen Version. `searchAssets` sucht standardmäßig nur `kind = asset`, mit `kind=candidate_set` nur Sets; Treffer tragen `kind`.
-- **Allgemeine Routen** für Details, Versionen, Dateien, Renditions, Status und Kommentare gelten für beide Arten. „Als aktuell markieren“ ist bei Sets nicht sinnvoll und ergibt 422. `current_version_id` eines Sets zeigt auf den neuesten Kandidaten; das liefert Typ und Vorschaubild, hat aber keine fachliche Bedeutung.
+- **A set is an asset of kind `candidate_set`.** Column `assets.kind` (`asset` | `candidate_set`, default `asset`). **Each candidate is a version of the set**: the candidate ID is the version ID, the candidate number is the version number.
+- **Table `candidates`** (`version_id` as key) holds what only candidates have, one row per version of a set. Today that is what [ADR 0020](0020-choice-with-agent-favorite.md) needs (target version, keep-as).
+- **Shared provenance** (for example tool and workflow) is stored in `assets.shared_provenance` (sets only) and merged into each candidate's provenance when it is created; the candidate's own values (seed, prompt) win. There is no separate set table.
+- **API:** `POST`/`GET /projects/{project}/candidate-sets`, `GET /candidate-sets/{id}` (with candidates, cursor), `POST /candidate-sets/{id}/candidates` (up to 100 per request, all or nothing, blobs uploaded beforehand). Choosing and keeping are described in ADR 0020.
+- **Full-text search:** a set has one row like any asset; its `prompt` column holds the prompts of all candidates (duplicates once) instead of only the current version's. `searchAssets` searches `kind = asset` by default, and only sets with `kind=candidate_set`; hits carry `kind`.
+- **Generic routes** for details, versions, files, renditions, status and comments work for both kinds. "Set as current" makes no sense for a set and returns 422. A set's `current_version_id` points to the newest candidate; that provides type and preview image but has no meaning in the domain.
 
-## Begründung
+Reasons:
 
-- **Kein Umbau der Pipeline:** Metadaten-Extraktion, Thumbnails, Renditions, Kommentare (#44), Datei-Downloads und Volltext laufen für Kandidaten ohne eine Zeile neuen Pipeline-Code.
-- **Übernehmen ist billig:** Blobs sind per SHA-256 adressiert und Renditions verweisen auf Blobs; die übernommene Version besteht nur aus neuen Zeilen, hat sofort Thumbnails und legt keinen neuen Blob an.
-- Ein Kandidat ist fachlich ein unveränderlicher Stand mit Hauptdatei, Herkunft und Metadaten, also eine Version. Die Unterschiede (Markierung, Übernahme) passen in eine schmale Zusatztabelle.
+- **No rework of the pipeline:** metadata extraction, thumbnails, renditions, comments, file downloads and full-text search work for candidates without new pipeline code.
+- **Copying a candidate into an asset is cheap:** blobs are addressed by SHA-256 and renditions point to blobs. The new version consists only of new rows, has thumbnails at once and creates no new blob.
+- In the domain, a candidate is an immutable state with a main file, provenance and metadata, which is a version. The differences fit into a narrow extra table.
 
-## Verworfen
+## Rejected
 
-- **Eigene Tabellen** (`candidate_sets`, `candidates` mit eigenen Dateien, Renditions und Kommentaren): Renditions, Kommentare und Jobs hängen an `version_id`. Eigene Tabellen hätten polymorphe Verweise (`owner_type`/`owner_id`) oder doppelte Tabellen, eigene Job-Handler, eine zweite Kommentar-Zuordnung und einen zweiten Volltextindex gebraucht, oder einen Umbau aller Versions-Funktionen. Der Gewinn wäre nur, dass Sets in Asset-Listen nicht herausgefiltert werden müssen.
-- **Kandidaten als normale Assets mit gemeinsamem Tag:** 41 Assets je Lauf würden Listen und Suche fluten; Markierung und Übernahme hätten keinen Ort.
+- **Separate tables** (`candidate_sets`, `candidates` with their own files, renditions and comments): renditions, comments and jobs hang off `version_id`. Separate tables would have needed polymorphic references (`owner_type`/`owner_id`) or duplicated tables, their own job handlers, a second comment mapping and a second full-text index, or a rework of every version function. The only gain would be not having to filter sets out of asset lists.
+- **Candidates as normal assets with a shared tag:** 41 assets per run would flood lists and search, and the choice would have no place.
 
-## Konsequenzen
+## Consequences
 
-- **Wo Sets herausgefiltert werden** (Standard `kind = asset`):
-  - `searchAssets` (`GET /search`, damit Asset-Liste und Projektansicht der Web-App und der Filter „offene Kommentare“),
-  - `listAssets` (`GET /assets`, Parameter `kind`),
-  - Tag-Vorschläge mit Zählern (`suggestTags`, `GET /tags`): nur Tags normaler Assets,
-  - offene Verwerfungen (`openRejections`): Ein Set hat keine fachlich aktuelle Version; verworfene Kandidaten sind Markierungen.
-- **Bewusst nicht gefiltert:** `GET /assets/{id}` und `GET /assets/by-ref` (die Antwort trägt `kind`), Versions-, Datei-, Rendition-, Status- und Kommentar-Routen sowie Archivieren, Umbenennen, Tags und Verschieben. Eine Version über `POST /assets/{id}/versions` an ein Set ist ein neuer Kandidat.
-- **Jede neue Liste, jeder Zähler und jeder Feed über Assets muss `kind` beachten**, z. B. Boards, `list_open_feedback` (#51, dort gehören Kommentare an Kandidaten dazu) und Exporte.
-- Sets und Assets teilen sich die Slugs eines Projekts: Ein Set „Anker“ belegt `anker`.
-- `status` und `currentVersion` eines Sets beschreiben nur den neuesten Kandidaten; Oberflächen zeigen bei `kind = candidate_set` die Zähler. Den Status eines Kandidaten zu setzen ist technisch möglich, wirkt aber nirgends.
-- Ändert sich ein Kandidat (z. B. der Metadaten-Job bringt den Prompt), wird das Set neu indiziert. Eine Neuindizierung ist linear in der Zahl seiner Kandidaten; da jeder Kandidat seinen eigenen Job hat und jeder Job neu indiziert, ist die Neuindizierung eines Sets über alle Kandidaten-Jobs insgesamt quadratisch (bei 100 Kandidaten rund 100 × 100 gelesene Prompts), nicht linear. Ein Stapel von bis zu 100 Kandidaten indiziert beim Anlegen einmal. N-3 bleibt im Lasttest (100.000 Versionen, davon 2.000 in 50 Sets) deutlich unter 300 ms.
-- Wer übernommen hat, wird nicht gespeichert, nur das Ergebnis (`promoted_version_id`); bei Bedarf kommt `promoted_by` dazu.
-- Bewertungen mehrerer Personen (F-24, P2) brauchen eine Tabelle Markierung je Person; `candidates.mark` bleibt die gemeinsame Markierung.
-- Wird ein Set verschoben, bleiben schon übernommene Versionen im alten Projekt; neue Übernahmen gehen ins neue.
+- **Where sets are filtered out** (default `kind = asset`): `searchAssets` (`GET /search`, which feeds the asset lists of the web app), `listAssets` (`GET /assets`, parameter `kind`), tag suggestions with counts (`suggestTags`, `GET /tags`), and open rejections (`openRejections`; a set has no current version in the domain sense).
+- **Deliberately not filtered:** `GET /assets/{id}` and `GET /assets/by-ref` (the response carries `kind`), the version, file, rendition, status and comment routes, and archive, rename, tags and move. A version posted to a set via `POST /assets/{id}/versions` is a new candidate.
+- **Every new list, counter or feed over assets must respect `kind`**, for example `list_open_feedback` (where comments on candidates belong) and exports.
+- Sets and assets share the slugs of a project: a set "Anchor" takes `anchor`.
+- `status` and `currentVersion` of a set describe only the newest candidate; UIs show the set's own information for `kind = candidate_set`. Setting the status of a candidate is technically possible but has no effect.
+- When a candidate changes (for example the metadata job finds the prompt), the set is reindexed only if its set of distinct prompts changes. A run with one prompt and 100 seeds is indexed once, not 100 times.
+- If a set is moved, versions already copied into other assets stay where they are.

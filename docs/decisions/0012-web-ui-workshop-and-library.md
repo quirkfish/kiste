@@ -1,59 +1,50 @@
-# ADR 0012: Web-UI mit Werkstatt und Bibliothek (Konzept „Leitstand“)
+# ADR 0012: Web UI with workshop and library (concept "control room")
 
-- Status: angenommen (Entscheidung Rainer, 20.10.2026)
-- Datum: 20.10.2026
-- Der Ablauf eines Laufs (Sichten → Finale → Ausgang) und der Nachtrag #289 sind ersetzt durch [ADR 0020](0020-choice-with-agent-favorite.md).
-- Was in „Wartet auf dich“ steht, ändert [ADR 0021](0021-inbox-only-for-questions.md): nur noch Sets ohne Favorit, Erwähnungen und gemeldete Korrekturen, keine Prüfbitten.
-- Die Werkstatt hat drei Listen statt zwei: [ADR 0022](0022-review.md) ergänzt „Durchsicht“ für alles, was ein Agent vorgelegt hat und noch niemand angesehen hat.
-- Die Liste „Vorgelegt“ entfällt wieder, die Projektseite ist wieder eine eigene Ansicht (die Besetzung), und der Reiter „Kandidaten-Sets“ entfällt: [ADR 0025](0025-cast-and-pass.md).
-- Geändert durch [ADR 0029](0029-ui-kasten-with-stage.md): Die Werkstatt mit dem Eingang und `/projekte` entfallen; die Startseite `/` ist der Start (Projektwand, „Fragen an dich“, „Bei Claude“), die Seitenleiste enthält Start, Bibliothek und die Projekte in ihrer Farbe, Farben, Radien und Schriften sind neu (Bricolage Grotesque und Hanken Grotesk statt Instrument Sans).
+- Status: accepted; large parts replaced by later ADRs (see below)
+- Date: 2026-10-20
+- Replaced by [ADR 0020](0020-choice-with-agent-favorite.md): the flow of a run (review → finale → outcome) and the inline decision on sets.
+- Amended by [ADR 0021](0021-inbox-only-for-questions.md): what waits for a human (only sets without a favorite, mentions and reported fixes).
+- Amended by [ADR 0022](0022-review.md) and [ADR 0025](0025-cast-and-pass.md): the project page is its own view again (the cast), and the "Candidate sets" tab is gone.
+- Replaced by [ADR 0029](0029-ui-kasten-with-stage.md): the workshop with the inbox, the sidebar, colours, radii and fonts. The start page `/` (project wall, "Questions for you", "With Claude") takes the inbox's place.
 
-## Kontext
+## Context
 
-Die Web-UI aus M2–M4 ist ein Standardlayout in Grau: Kopfleiste, Projektliste links, je Projekt die Reiter „Assets“ und „Kandidaten-Sets“. Sets und Assets sind getrennte Welten, obwohl „Übernehmen“ das eine zum anderen macht. Wer am Zug ist, Mensch oder Agent, steht nirgends. Agenten finden sich nur unter Verwaltung. Rainer nennt das Ergebnis langweilig, unübersichtlich und verwirrend.
+The first web UI was a standard grey layout: header, project list on the left, and per project the tabs "Assets" and "Candidate sets". Sets and assets were separate worlds, although promoting turns one into the other. Nothing showed whose turn it was, human or agent. Agents could only be found under administration. The result was dull and confusing.
 
-Kiste erfüllt zwei Aufgaben, die nur indirekt zusammenhängen (Vorgabe Rainer, 20.10.2026):
+Kiste does two jobs that are only loosely connected:
 
-1. **Bibliothek:** alle Assets verwalten, schnell ansehen und auswählen. „Habe ich schon etwas Passendes?“, „Wie sah das aus?“, „Welche Hintergrundmusik passt, oder muss etwas Neues entstehen?“, für Menschen und für Agenten.
-2. **Erzeugen:** Agenten liefern Entwürfe (Kandidaten-Sets). Rainer wählt einen aus und verbessert ihn weiter oder übernimmt ihn direkt. Auch „keiner passt“ muss möglich sein. Kommentare lassen sich an eine Stelle des Assets heften (ADR 0013).
+1. **Library:** manage all assets, look at them quickly and pick one. "Do I already have something that fits?", "What did that look like?", "Which background music fits, or does something new have to be made?", for humans and agents.
+2. **Generation:** agents deliver drafts (candidate sets). A human picks one and refines it further or takes it as is. "None fits" must be possible too. Comments can be pinned to a spot of the asset (ADR 0013).
 
-Drei Konzepte wurden entworfen und verglichen (A „Leitstand“, B „Lichttisch“, C „Zwei Spuren“). Rainer wählte A.
+Three concepts were designed and compared: A "control room", B "light table" and C "two tracks". A was chosen.
 
-## Entscheidung
+## Decision
 
-- **Zwei Bereiche** in der Seitenleiste: **Werkstatt** (Eingang, Wartet auf Agenten) und **Bibliothek** (alle Assets, Suche). Projekte sind Filter und Gruppen, keine eigene Ansicht. Assets und Sets stehen in einer Liste (die Art ist eine Spalte), die Reiter entfallen. Adressen unter `/p/<projekt>/…` bleiben für Links gültig.
-- **Eingang ist abgeleitet, nicht zugewiesen.** Ein Eintrag entsteht aus (a) einer Version oder einem Set eines Agenten, das auf Urteil wartet (Status `review`, Set mit unmarkierten Kandidaten), (b) einem Thread, den ein Agent als erledigt gemeldet hat, (c) einer Erwähnung. **Wartet auf Agenten** ist die Spiegelsicht (offene Threads, Verwerfungen und Lauf-Ausgänge nach ADR 0014; dasselbe, was `list_open_feedback` dem Agenten zeigt). Gespeichert wird nur, was es schon gibt; es gibt keine Zuweisung (Anforderungen, Abschnitt 7).
-- **Ablauf eines Laufs:** Sichten (Kontaktabzug) → **Finale** (Favoriten nebeneinander, 3D und Bild gekoppelt, Punkte setzen) → Ausgang: **Übernehmen**, **Übernehmen & verbessern** (Punkte gehen als Feedback an die neue Version), **Neuer Lauf** (Richtung aus den Favoriten) oder **Keiner passt** (mit Grund). Favorit und Verworfen bleiben Markierungen am Kandidaten, Freigeben und Verwerfen bleiben der Status am Asset.
-- **Bibliothek:** Suche nach Bedarf mit Facetten (Typ, Status, Projekt, Tag, Ersteller, Dauer, Loop) und den Sortierungen Relevanz und „Freigegebene zuerst“. Treffer zeigen eine Vorschau (Bild, 3D-Turntable, Textausschnitt, Hörprobe ab F-35). Quick Look mit Leertaste. Auswahl: Referenz kopieren (`projekt/asset`), Vergleichen, Herunterladen. Eine Zeile „Agent-Sicht“ zeigt den gleichwertigen `kiste search`-Befehl. „Nichts dabei?“ erzeugt nur einen kopierbaren Brief; Kiste startet nichts und weist nichts zu.
-- **Agenten sichtbar:** Agenten sind abgerundete Quadrate mit Roboter-Symbol, Menschen Kreise (die Form trägt die Unterscheidung, nicht die Farbe). „Aktiv vor …“ kommt aus der letzten Token-Nutzung (F-73).
-- **Optik (hell):** Grund `#ECEEF2`, Fläche `#FFFFFF`, Linie `#E2E5EA`, Text `#12151C`, gedämpft `#5B6372`, Signal `#2A4BEF` (Auswahl, „Du bist dran“). Status (Fläche/Text): Entwurf `#EEF0F4`/`#3A4252`, In Prüfung `#FFF1CC`/`#7A4F00`, Freigegeben `#DDF3E6`/`#0E6B40`, Verworfen `#FDE3E0`/`#A3281C`. Radien: Panels 12, Schaltflächen 8, Chips voll. Schriften **Instrument Sans** und **JetBrains Mono** (Zahlen, Seeds, Befehle), selbst gehostet über `@fontsource`, wie Geist heute (N-5). Der Dunkelmodus (F-111) leitet sich aus der Palette des Konzepts B ab.
-- **Tastatur:** `J`/`K` Eintrag, `F` freigeben, `X` verwerfen, `C` kommentieren, `P` Punkt setzen, `V` Favoriten vergleichen, `␣` Quick Look, `⌘K` Suche.
+What still holds today:
 
-## Begründung
+- **Library as its own area** next to the generation work, reachable from the sidebar at `/bibliothek`. Search by need, with filters and the sort orders relevance and "approved first" (`approved`, F-46). Hits show a preview (image, 3D, text excerpt, audio). Quick Look with the space bar. Selection: copy the reference (`project/asset`), compare, download (F-47). An "Agent view" line shows the equivalent `kiste search` command. "Nothing suitable?" only produces a brief to copy; Kiste starts nothing and assigns nothing. The current filter set and layout of the library are in ADR 0029, section 6.
+- **What waits for whom is derived, not assigned.** Lists of what waits for a human and what waits for agents are computed from data that exists anyway (status, decisions on sets, threads, mentions). The view for agents mirrors what `list_open_feedback` shows them. There is no assignment and no due date (requirements, section 7). The queries are `GET /inbox` and `GET /inbox/counts`; since ADR 0029 they feed "Questions for you" and "With Claude" on the start page.
+- **Agents are visible:** agents are rounded squares with a robot icon, humans are circles. The shape carries the difference, not the colour. "Active … ago" comes from the last token use (F-73); since ADR 0029 only global admins see it, under administration.
+- **Keyboard first:** the main actions have single-key shortcuts and a help overlay. The concrete keys have changed since: approve and reject on the asset page are `A` and `R`, the library uses `J`/`K`, `X` and the space bar, and `⌘K` focuses the library search (ADR 0029). The pass and the set page have their own keys (ADR 0025, ADR 0029).
 
-- A beantwortet „unübersichtlich“ am direktesten: Der Einstieg sagt, was jetzt dran ist, und der Kreislauf (Anforderungen, Abschnitt 1) wird zur Struktur.
-- Beide Aufgaben bekommen einen eigenen Raum, statt sich Reiter zu teilen.
+What was decided here and is replaced:
 
-## Verworfen
+- Two sidebar areas "Workshop" (inbox, waiting for agents) and "Library", with projects only as filters: replaced by the start page, the project pages of ADR 0025 and the sidebar of ADR 0029. Addresses under `/p/<project>/…` stayed valid throughout.
+- The flow of a run (contact sheet → finale with favourites side by side → outcome "take", "take & refine", "new run" or "none fits"): replaced by ADR 0020.
+- Light palette, radii and the font Instrument Sans: replaced by the tokens and fonts of ADR 0029. JetBrains Mono for numbers, seeds and commands stays. Fonts are self-hosted via `@fontsource` (N-5). Dark mode (F-111) exists.
 
-- **B „Lichttisch“** (dunkle Bildwand): beste Bildbeurteilung, aber wer am Zug ist, zeigen nur kleine Marker, und Text, Audio und JSON passen schlecht zur Wand. Übernommen: der Dunkelmodus und später eine Vollbühne zum Setzen von Punkten.
-- **C „Zwei Spuren“** (Verlauf als Dialog): macht den Kreislauf selbst sichtbar, braucht aber lange Seiten und zeigt Bilder klein; höchster Aufwand. Übernommen (später): der Verlauf als Reiter im Asset.
+### Reasons
 
-## Konsequenzen
+- Concept A answered "confusing" most directly: the entry point says what needs attention now, and the cycle of generating and judging (requirements, section 1) becomes the structure.
+- Both jobs get their own space instead of sharing tabs.
 
-- „Wartet auf dich“ darf nie zur Aufgabenverwaltung werden: kein Feld „zugewiesen an“, keine Fälligkeit.
-- Neue Abfrage für den Eingang und die Zähler (`GET /inbox`), abgeleitet aus Status, Markierungen, Threads und Erwähnungen.
-- Die Suche muss „Bedarf“ können: heute müssen alle Wörter vorkommen, nötig sind ODER mit Rangfolge und „Freigegebene zuerst“. Agenten brauchen Tags und Beschreibung beim Anlegen (CLI und MCP).
-- Anforderungen (`docs/requirements.md`): F-53 ist MVP; neu sind F-25 (Ausgang eines Laufs), F-26 (Finale), F-46 (Suche nach Bedarf), F-47 (Auswahl in der Bibliothek) und F-115 (Eingang).
-- Die bestehenden Viewer, Komponenten (Radix) und Adressen bleiben; ersetzt werden Tokens, App-Shell, Projektseite, Kontaktabzug-Fußleiste und Promote-Dialog.
-- Der Entwurf liegt als Artifact vor („Kiste – Drei Designkonzepte“, privat); die Werte oben sind die verbindliche Fassung.
+## Rejected
 
-## Nachtrag (31.10.2026): Sets im Eingang (#289)
+- **B "light table"** (dark wall of images): best for judging images, but whose turn it is only showed as small markers, and text, audio and JSON fit poorly on a wall. Taken over later: dark mode and a dark, neutral stage for judging (ADR 0029).
+- **C "two tracks"** (history as a dialogue): makes the cycle itself visible, but needs long pages and shows images small; the highest effort. Taken over later: the history of an asset.
 
-> Ersetzt durch [ADR 0020](0020-choice-with-agent-favorite.md): Ein Set wartet, solange es keine Entscheidung hat und nicht überholt ist. Das Finale, die Schrittleiste und die Markierungen entfallen; die Ansicht kennt Passt, Nehmen, + Behalten und Keiner passt.
+## Consequences
 
-Auf dem NAS haben 95 % der Sets höchstens sechs Kandidaten; für sie war der Umweg über die Seite des Sets die meisten Klicks. Darum:
-
-- Das Detail eines Sets im Eingang zeigt die Kandidaten selbst, mit Filter und Entscheidungsleiste. Die Seite des Sets bleibt für die Einzelansicht, Name, Verschieben und Archivieren.
-- Ein Set wartet auch, wenn nur noch Favoriten ohne Entscheidung da sind (nicht mehr nur bei unmarkierten Kandidaten). Sonst fiele es beim letzten Klick aus dem Eingang, bevor man den Favoriten übernehmen kann. Sind alle verworfen, wartet es nicht mehr.
-- Nach einer Entscheidung geht es zum nächsten wartenden Set; ein Hinweis nennt, was geschehen ist, und verlinkt das neue Asset und das Set. Am Ablauf (Sichten, Finale, Ausgang) ändert das nichts.
+- The lists of what waits for a human must never become task management: no "assigned to" field, no due date.
+- Search must handle "need": partial word matches (OR) with ranking and "approved first" (F-46); the API default stays AND. Agents need tags and a description when they create assets (CLI and MCP).
+- Requirements touched: F-46 (search by need), F-47 (selection in the library), F-53 (anchored comments), F-115 (lists of what waits). F-25 and F-26 were changed later by ADR 0020.

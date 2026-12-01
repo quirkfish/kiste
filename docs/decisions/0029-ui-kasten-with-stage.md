@@ -1,80 +1,73 @@
-# ADR 0029: Oberfläche „Kasten“ mit Bühne: Start statt Eingang, eigener Stil
+# ADR 0029: "Kasten" UI with a stage: Start instead of the inbox, a style of its own
 
-- Status: angenommen (Entscheidung Rainer, 30.11.2026: „A mit B-Bühne“ aus drei Richtungen; den Text nach dem Gegenlesen nahm er am selben Tag an)
-- Datum: 30.11.2026
-- Umsetzung: Meilenstein M5.6 „Oberfläche Kasten“ (GitHub-Issues, Reihenfolge nach „Depends on“).
-- Ändert [ADR 0012](0012-web-ui-workshop-and-library.md) (Seitenleiste, Optik, Farben, Radien, Schriften), [ADR 0021](0021-inbox-only-for-questions.md) und [ADR 0025](0025-cast-and-pass.md) (der Eingang ist keine Seite mehr; Besetzung und Durchgang bleiben, ihre Optik ändert sich). [ADR 0015](0015-phone-layout.md) gilt weiter.
-- Entwurf zum Anklicken: [0029-mockup.html](0029-mockup.html), Richtung „D · A mit Bühne“ (Hell/Dunkel, Handy-Breite). Die Schriften lädt nur der Mockup von Google Fonts; die App hostet sie selbst (Abschnitt 4).
+- Status: accepted
+- Date: 2026-11-30
+- Amends [ADR 0012](0012-web-ui-workshop-and-library.md) (sidebar, look, colours, radii, fonts), [ADR 0021](0021-inbox-only-for-questions.md) and [ADR 0025](0025-cast-and-pass.md) (the inbox is no longer a page; cast and pass stay, their look changes). [ADR 0015](0015-phone-layout.md) still applies.
+- Clickable mockup: [0029-mockup.html](0029-mockup.html), direction "D · A with stage" (light/dark, phone width). Only the mockup loads its fonts from Google Fonts; the app hosts them itself (section 4).
 
-## Kontext
+## Context
 
-Rainer (30.11.2026): Kiste sei „von der Funktionsweise her gut, wirklich gut“, die UI habe sich aber nicht mitentwickelt, viele Dinge ergäben keinen Sinn mehr, etwa der Eingang, „wenn alles projektbezogen ist“; Kiste brauche vielleicht einen eigenen Stil statt des Standards aus React und shadcn. Er wollte erst Mockups sehen.
+Kiste worked well, but its interface had not kept up with it. A review of the running instance on desktop and phone width found:
 
-Stand der Live-Instanz (30.11.2026, nur lesend, Desktop und Handy-Breite):
+- **The inbox was empty and still the home page.** "Waiting for you" stood at 0. The only information on the page was in the empty state: a list of projects with new assets, an overview dressed up as an inbox. The right half of the page showed nothing.
+- **The sidebar carried too much.** Four groups; "All assets" and "Search" opened the same page; counts were cut off; the bar scrolled sideways; agents and "Manage" sat below the fold. Letter avatars did not tell projects apart when several started with the same letter.
+- **Each project row had four equally weighted buttons** plus "History", across hundreds of rows in state "New", although judging happens in the pass. The notice "Not synced with the game yet" sat permanently in front of the content.
+- **On the asset page the content came last:** title, description, six actions, status, approve/reject, tags and tag field came before the image; trash and guest link weighed as much as approve.
+- **The pass** (ADR 0025), the best idea in the UI, looked like a form: a narrow middle column on an empty surface, variants as mini tabs.
+- **The library started with 15 controls** (native select and date fields) before the first hit. `/projekte` showed Markdown raw.
+- Everything was built from standard blocks (Radix/shadcn) in grey and blue; nothing told you it was Kiste.
 
-- **Der Eingang ist leer und trotzdem die Startseite.** „Wartet auf dich“ steht bei 0, „Wartet auf Agenten“ bei 5. Die einzige Information der Seite steht im Leerzustand: vier Projekte mit 16, 66, 106 und 280 neuen Assets. Das ist eine Projektübersicht im Kostüm eines Eingangs; die rechte Hälfte der Seite zeigt nichts.
-- **Die Seitenleiste trägt zu viel.** Vier Gruppen, „Alle Assets“ und „Suche“ öffnen dieselbe Seite, Zähler werden abgeschnitten („16 ne“), die Leiste scrollt waagerecht, Agenten und „Verwalten“ liegen unter der Kante. Die Buchstaben-Avatare unterscheiden die neun Projekte nicht (drei „D“, zwei „E“).
-- **Die Projektzeile hat vier gleich gewichtete Schaltflächen** plus „Verlauf“ (280 Zeilen im Zustand „Neu“). Beurteilt wird im Durchgang. Der Hinweis „Noch kein Abgleich mit dem Spiel“ steht dauerhaft vor dem Inhalt.
-- **Auf der Asset-Seite kommt der Inhalt zuletzt:** Titel, Beschreibung, sechs Aktionen, Status, Freigeben/Verwerfen, Tags und Tag-Feld liegen vor dem Bild; Papierkorb und Gast-Link wiegen so viel wie Freigeben.
-- **Der Durchgang** (ADR 0025) ist die beste Idee der Oberfläche und sieht aus wie ein Formular: schmale Mittelspalte auf leerer Fläche, Varianten als Mini-Reiter.
-- **Die Bibliothek beginnt mit 15 Bedienelementen** (native Auswahl- und Datumsfelder) vor dem ersten Treffer. `/projekte` zeigt Markdown roh (`**Drohnenmine**`).
-- Alles besteht aus Standardbausteinen (Radix/shadcn) in Grau und Blau; man erkennt nicht, dass es Kiste ist.
+The features were not the problem: states, pass, verdicts, roles and API hold up.
 
-Die Funktionen sind davon nicht betroffen: Zustände, Durchgang, Urteile, Rollen und API tragen.
+Goals:
 
-## Ziele
+- Start shows at a glance where something is new and leads into the pass with one click.
+- Every project has a face (shape and colour) you recognise in the sidebar, on Start and in the project.
+- Judging happens on a calm, neutral surface where only the content has colour.
+- One action per row instead of four; rare actions behind a menu.
+- A style of its own, made of few, reusable building blocks.
 
-- Der Start sagt auf einen Blick, wo etwas neu ist, und führt mit einem Klick in den Durchgang.
-- Jedes Projekt hat ein Gesicht (Form und Farbe), das man in der Seitenleiste, auf dem Start und im Projekt wiedererkennt.
-- Beurteilt wird auf einer ruhigen, neutralen Fläche, auf der nur der Inhalt Farbe hat.
-- Eine Handlung je Zeile statt vier; Seltenes hinter einem Menü.
-- Ein eigener Stil aus wenigen, wiederverwendbaren Bausteinen.
+Not goals: changing the feature set; redesigning the admin, invitation, guest and sign-in pages (they inherit colours, fonts and building blocks); rebuilding the 3D, video and text viewers; a command palette (⌘K keeps jumping to the library's search field); a design system as a separate package. Never: losing a feature (whatever worked in the inbox, on the asset page or in the library still works afterwards); contrast below 4.5:1; inline `style` attributes in the HTML or external sources (ADR 0007, N-5); a task manager (requirements, section 7).
 
-Nicht Ziel: den Funktionsumfang zu ändern; die Seiten der Verwaltung, der Einladung, der Gäste und der Anmeldung neu zu entwerfen (sie erben Farben, Schriften und Bausteine); die 3D-, Video- und Text-Viewer neu zu bauen; eine Schnellsuche als Palette (⌘K springt weiter zum Suchfeld der Bibliothek); ein Design-System als eigenes Paket.
+Three directions were shown on the same pages (Start, project, pass, asset, library, components):
 
-Auf keinen Fall: eine Funktion verlieren (was heute im Eingang, auf der Asset-Seite oder in der Bibliothek geht, geht danach auch); Kontrast unter 4,5:1; Inline-`style`-Attribute im HTML oder fremde Quellen (ADR 0007, N-5); eine Aufgabenverwaltung (Anforderungen, Abschnitt 7).
+- **A "Kasten":** Kiste ("crate") taken literally. Every project is a crate in its own colour, every asset a compartment in it; states are hang tags, verdicts keys with an edge. Light first, colourful, key-friendly on the phone.
+- **B "Sichtung" (viewing):** grey, a top bar instead of a sidebar, variants as a film strip, verdicts as grease pencil marks. The best judging, but little identity (reminiscent of Lightroom) and projects only as a line.
+- **C "Pult" (console):** indicator lights, level meters, dot-matrix digits, built for sound. The most character, the hardest to maintain (glow, font service, cramped on the phone).
 
-## Wege, die zur Wahl standen
+The choice is A with the stage of B ("D"). The shell gives orientation and identity; the dark, neutral stage is fit for judging. One rule holds the mix together: **the stage is everything that judges content; marks sit on the content, hang tags on the asset.**
 
-Drei Richtungen, gezeigt auf denselben Seiten (Start, Projekt, Durchgang, Asset, Bibliothek, Bauteile):
+## Decision
 
-- **A „Kasten“:** Kiste wörtlich genommen. Jedes Projekt ist eine Kiste in eigener Farbe, jedes Asset ein Fach darin; Zustände sind Anhänger, Urteile Tasten mit Kante. Hell zuerst, farbig, tastenfreundlich auf dem Handy.
-- **B „Sichtung“:** Grau, Kopfleiste statt Seitenleiste, Varianten als Filmstreifen, Urteile als Fettstift-Zeichen. Das beste Urteilen, aber wenig eigenes Gesicht (erinnert an Lightroom) und die Projekte nur als Strich.
-- **C „Pult“:** Leuchtmelder, Pegelanzeigen, Punktmatrix-Ziffern, für Ton gebaut. Am charaktervollsten, am schwersten zu pflegen (Glühen, Schriftdienst, Handy eng).
+### 1. Places
 
-Rainer wählte A mit der Bühne von B („D“). Die Hülle gibt Orientierung und Identität, die dunkle neutrale Bühne taugt zum Beurteilen. Eine Regel hält die Mischung zusammen: **Bühne ist alles, was Inhalt beurteilt; Zeichen stehen auf dem Inhalt, Anhänger am Asset.**
-
-## Entscheidung
-
-### 1. Orte
-
-| Ort | Adresse | Inhalt |
+| Place | Address | Content |
 |---|---|---|
-| Start | `/` | Projektwand, „Fragen an dich“, „Bei Claude“ |
-| Projekt | `/p/<projekt>` und darunter | unverändert (Besetzung, Durchgang, Asset, Set, Einstellungen) |
-| Bibliothek | `/bibliothek` | ein Eintrag der Seitenleiste; Suchfeld zuerst, Filter im Popover |
-| Verwaltung | im Benutzermenü | Agenten, Benutzer, Audit-Log (`/admin/…`), Tokens, Konto; Adressen unverändert |
+| Start | `/` | project wall, "Questions for you", "With Claude" |
+| Project | `/p/<project>` and below | unchanged (cast, pass, asset, set, settings) |
+| Library | `/bibliothek` | one sidebar entry; search field first, filters in a popover |
+| Administration | in the user menu | users, agents, audit log as tabs under `/admin/…`; tokens, account |
 
-**Es entfallen:** der Eingang als Seite und als Eintrag der Seitenleiste, `/projekte`, der Eintrag „Suche“ (⌘K bleibt), die Gruppen „Werkstatt“ und „Agenten“ der Seitenleiste. Alte Adressen leiten weiter: `/projekte` auf `/`, `/?side=…` auf `/`, `/?entry=<projekt>/<asset>` auf die Seite dieses Assets. Die Abfragen `GET /inbox` und `GET /inbox/counts` bleiben; sie speisen den Start.
+**Removed:** the inbox as a page and as a sidebar entry, `/projekte`, the "Search" entry (⌘K stays), the sidebar groups "Workshop" and "Agents". Old addresses redirect: `/projekte` to `/`, `/?side=…` to `/`, `/?entry=<project>/<asset>` to that asset's page, `/search` to the library. The queries `GET /inbox` and `GET /inbox/counts` stay; they feed Start. Leaving the inbox also removed its type filter, the "new" dot per entry, working through it with `F` or `J`/`K`, and the "your turn" band on the asset page.
 
-Die **Seitenleiste** enthält: Kiste (Marke), Start (mit dunklem Zähler für „Fragen an dich“, solange er über 0 steht; er ersetzt den Zähler des Eingangs und hält die Fragen auf jeder Seite sichtbar), Bibliothek (mit ⌘K-Hinweis), die aktiven Projekte (Kiste in Projektfarbe, Name, ruhig „n neu“), „n leere Projekte“, unten Benutzer, Sprache (F-112) und Hell/Dunkel (F-111) wie heute. Für „Bei Claude“ gibt es keinen Zähler. Die Agenten finden sich als Ersteller-Filter der Bibliothek und in „Bei Claude“; die Zeit ihrer letzten Aktivität sehen weiter nur globale Admins (Verwaltung).
+The **sidebar** contains: Kiste (brand), Start (with a dark count of "Questions for you" while it is above 0; it replaces the inbox count and keeps questions visible on every page), Library (with the ⌘K hint), the active projects (crate in the project colour, name, a quiet "n new"), "n empty projects", and at the bottom user, language (F-112) and light/dark (F-111). "With Claude" has no count. Agents can be found as the creator filter of the library and in "With Claude". The time of an agent's last activity is shown to global admins on its card under `/admin/agents` (`GET /agents` returns `lastActiveAt`).
 
 ### 2. Start (`/`)
 
-- **Kopf:** „Start“, Datum, „n neu in m Projekten“, rechts ein Suchfeld, das mit ↵ zur Bibliothek springt (wie ⌘K).
-- **Projektwand:** je Projekt mit Assets eine Kachel, sortiert nach Zahl der neuen Assets, dann nach Größe. Kachel: Kiste, Name, Bestandsstreifen, Legende (nur Zustände mit Zahl; „kein Spiel-Abgleich“, solange `usage_synced_at` fehlt) und „Durchgang starten · n“ (bei n = 0 „Öffnen“). Der **Bestandsstreifen** ist die Kiste voller Zellen, eine je Asset in der Farbe seines Zustands (ab 400 Assets proportional). Ein Klick auf die Kachel öffnet das Projekt. Projekte ohne Assets stehen als Chips in einer Zeile „Leer“, dahinter „Neues Projekt“ (globale Admins).
-- **Randspalte:** **„Fragen an dich“** ist der frühere Eingang „Wartet auf dich“ (ADR 0021): leer ein ruhiger Satz („Nichts wartet auf dich“), sonst die Einträge nach Projekt gruppiert (Titel, Grund), jeder verlinkt auf die Seite des Assets oder Sets, wo wie bisher entschieden wird. **„Bei Claude“** ist „Wartet auf Agenten“: Liste mit Agenten-Avatar (abgerundetes Quadrat, ADR 0012), Titel, Projekt, Grund, Datum; verlinkt auf die Seite des Sets. Beide Listen scrollen in der Karte, es gibt kein „alle anzeigen“.
-- **Archivierte Projekte:** unter der Wand ein zugeklappter Abschnitt „Archiviert (n)“ (nur wenn n > 0) mit „Wiederherstellen“ für Projekt-Admins; das ersetzt den Schalter von `/projekte`.
-- **Bearbeiten und Archivieren** eines Projekts wandern in den Reiter „Einstellungen“ der Projektseite (Projekt-Admins, ADR 0016), dort kommt die Farbe (Abschnitt 3) dazu. Die Beschreibung wird als Markdown gerendert, in Listen als Klartext gekürzt.
-- **Handy:** eine Spalte, die Randspalte unter der Wand.
+- **Header:** "Start", date, "n new in m projects", on the right a search field that jumps to the library on ↵ (like ⌘K).
+- **Project wall:** one tile per project with assets, ordered by number of new assets, then by size, then by name. Tile: crate, name, inventory strip, legend (only states with a count; "no game sync" while `usage_synced_at` is missing) and "Start pass · n" (with n = 0 "Open"). The **inventory strip** is the crate full of cells, one per asset in the colour of its state (proportional from 400 assets). Clicking the tile opens the project. Projects without assets appear as chips in a row "Empty", followed by "New project" (global admins).
+- **Side column:** **"Questions for you"** is the former inbox side "Waiting for you" (ADR 0021): when empty a quiet sentence ("Nothing is waiting for you"), otherwise the entries grouped by project (title, reason), each linking to the page of the asset or set, where the decision is made as before. **"With Claude"** is the former "Waiting for agents": a list with agent avatar (rounded square, ADR 0012), title, project, reason, date; linking to the set's page. Both lists scroll inside their card; there is no "show all".
+- **Archived projects:** below the wall a collapsed section "Archived (n)" (only if n > 0) with "Restore" for project admins and global admins. Restoring needs no confirmation.
+- **Editing and archiving** a project live in the "Settings" tab of the project page (project admins, ADR 0016), together with the colour (section 3). Archiving asks for confirmation, because the project's guest links pause too. The slug is shown there but never changed (ADR 0016). The description is rendered as Markdown and shortened to plain text in lists.
+- **Phone:** one column, the side column below the wall.
 
-Ein „Durchgang fortsetzen“ gibt es nicht: Beurteilte Assets verlassen „Neu“, der nächste Durchgang beginnt von selbst beim ersten Neuen (ADR 0025).
+There is no "continue pass": judged assets leave "New", so the next pass starts at the first new asset by itself (ADR 0025).
 
-### 3. Projektfarbe („Kiste“)
+### 3. Project colour ("crate")
 
-- **Palette** (zehn Farben; `ink` ist die Schrift auf der Fläche, jeweils ≥ 4,5:1):
+- **Palette** (ten colours; `ink` is the text on the colour, each ≥ 4.5:1):
 
-  | Schlüssel | Farbe | ink | Schlüssel | Farbe | ink |
+  | Key | Colour | ink | Key | Colour | ink |
   |---|---|---|---|---|---|
   | `amber` | `#E8912D` | `#2A1600` | `rose` | `#CC3D68` | `#FFFFFF` |
   | `teal` | `#2A9D8F` | `#04201C` | `sky` | `#19A7C9` | `#021D25` |
@@ -82,152 +75,94 @@ Ein „Durchgang fortsetzen“ gibt es nicht: Beurteilte Assets verlassen „Neu
   | `cobalt` | `#2F6AD0` | `#FFFFFF` | `moss` | `#5FA23A` | `#08200A` |
   | `olive` | `#9AA12C` | `#1B1D02` | `brick` | `#D2603A` | `#1F0A03` |
 
-- **Vergabe und Speicherung:** Neue Spalte `projects.color` (Schlüssel der Palette). Beim Anlegen bekommt ein Projekt die nächste freie Farbe in der Reihenfolge `amber`, `teal`, `violet`, `cobalt`, `rose`, `sky`, `orchid`, `moss`, `olive`, `brick` (sind alle vergeben, die am seltensten verwendete); Projekt-Admins ändern sie in den Einstellungen. Die Migration vergibt den bestehenden Projekten Farben nach Anlegedatum; nach dem Deploy werden die neun Projekte der Live-Instanz einmalig über die API auf die Farben des Mockups gesetzt (Zwergen-Idler `amber`, Drohnenmine `teal`, D&D-Begleiter `violet`, 3d Prototyp `cobalt`, kritzel `rose`, Space Boys `sky`, dnd `orchid`, erbgang `moss`, erbgang-lokal `olive`); Rainer ändert sie danach in den Einstellungen, wenn er will. `Project.color` steht in der API, `ProjectCreate.color` und `ProjectUpdate.color` sind optional (damit auch bei `create_project` im MCP und in der CLI).
-- **Verwendung:** Kiste (Seitenleiste, Kachel, Projektkopf), Rand der Bestandskiste, Fläche des aktiven Eintrags der Seitenleiste und der primären Schaltfläche der Projektseiten, aktuelle Marke im Fortschrittsstreifen. Die Farbe trägt nie allein eine Bedeutung: Der Name steht daneben, die Kiste ist Wegweiser, nicht Information.
-- Gesetzt wird sie als CSS-Variable über die `style`-Property von React (CSSOM), nicht als `style`-Attribut im HTML (ADR 0007). Umgesetzt wurde sie stattdessen über `data-crate`-Regeln im CSS (siehe Nachträge).
+- **Assignment and storage:** column `projects.color` (a palette key, `PROJECT_COLORS`). A new project gets the next free colour in the order `amber`, `teal`, `violet`, `cobalt`, `rose`, `sky`, `orchid`, `moss`, `olive`, `brick` (if all are taken, the least used one). The migration assigns colours to existing projects by creation date. Project admins change the colour in the settings; it is stored with "Save", not on click, otherwise every arrow key would cause a change and an audit entry. `Project.color` is part of the API; `ProjectCreate.color` and `ProjectUpdate.color` are optional (so also for `create_project` in MCP and the CLI). An invalid colour gets 400 `validation_failed` like any other schema violation.
+- **Use:** crate (sidebar, tile, project header), border of the inventory crate, background of the active sidebar entry and of the primary buttons of the project pages (including "Save" and "Add member" in the settings), current mark in the progress strip. Colour never carries meaning on its own: the name is next to it; the crate is a signpost, not information.
+- **Technique:** the palette is a set of `[data-crate="<key>"]` rules in `index.css` (background `--crate`, text `--crate-ink`). So every hex value exists exactly once, `colors.test.ts` reads it from there, and no `style` attribute is created (ADR 0007).
+- A number on the project colour ("Start pass · n", "n new" on the current project in the sidebar) is an inverted pill: background `crate-ink`, text `crate` (`CRATE_COUNT` in `crate.tsx`). Its contrast is that of the base colour (≥ 4.53:1); darkening the background with black instead fell below 4.5:1 for several colours.
+- The primary button in the project colour has a focus outline in `foreground` with a 2 px offset, because `ring` would fall below 3:1 on some project colours.
 
-### 4. Hülle
+### 4. Shell
 
-- **Schriften** (selbst gehostet über `@fontsource-variable/*`, Lizenz OFL-1.1, N-5): **Bricolage Grotesque** für Titel und große Zahlen (Breite 90 %), **Hanken Grotesk** für die Oberfläche, **JetBrains Mono** für Pfade, Seeds und Befehle (bleibt). Instrument Sans entfällt. Skala: Seitentitel 34/700, Kacheltitel 21/700, Zeilentitel 16/600, Text 14, Meta 12–13, große Zahl 36/700.
-- **Farben** (Namen wie in `index.css`; ersetzen die Werte aus ADR 0012; `colors.test.ts` zieht nach). Gerechnet gegen die Regeln des Tests: jede Textfarbe auf jeder Fläche ≥ 4,5:1, Fokusring ≥ 3:1.
+- **Fonts** (self-hosted via `@fontsource-variable/*`, licence OFL-1.1, N-5): **Bricolage Grotesque** for titles and large numbers (width 90 %), **Hanken Grotesk** for the interface, **JetBrains Mono** for paths, seeds and commands. Instrument Sans is gone. Scale: page title 34/700, tile title 21/700, row title 16/600, text 14, meta 12–13, large number 36/700.
+- **Colours** (names as in `index.css`; they replace the values of ADR 0012; `colors.test.ts` checks them). Computed against the test's rules: every text colour on every surface ≥ 4.5:1, focus ring ≥ 3:1.
 
-  | Token | hell | dunkel |
+  | Token | light | dark |
   |---|---|---|
   | `background`, `sidebar` | `#E2E8EE` | `#0E1318` |
-  | `muted` (Arbeitsfläche) | `#F4F6F9` | `#171E25` |
+  | `muted` (work surface) | `#F4F6F9` | `#171E25` |
   | `card`, `popover` | `#FFFFFF` | `#202933` |
   | `border` | `#D3DBE3` | `#2A3541` |
   | `foreground` | `#14212D` | `#EAF0F5` |
-  | `muted-foreground` (einziger gedämpfter Ton für Text) | `#4A5D70` | `#A8B7C5` |
+  | `muted-foreground` (the only muted text tone) | `#4A5D70` | `#A8B7C5` |
   | `primary` / `primary-foreground` | `#14212D` / `#FFFFFF` | `#EAF0F5` / `#0E1318` |
-  | `secondary`, `accent` (Hover) | `#E8EDF2` | `#26313C` / `#2B3744` |
+  | `secondary`, `accent` (hover) | `#E8EDF2` | `#26313C` / `#2B3744` |
   | `signal`, `ring` / `signal-foreground` | `#2C52C4` / `#FFFFFF` | `#93ABFF` / `#0E1318` |
   | `destructive` | `#B3392A` | `#FF8E7B` |
-  | `edge` (Kante, kein Text) | `#CDD6DF` | `#0B0F13` |
+  | `edge` (edge, not text) | `#CDD6DF` | `#0B0F13` |
 
-  Die Status-Tokens (Entwurf, In Prüfung, Freigegeben, Verworfen) bleiben wie in `index.css`. **Neue Tokens `state-*`** für die Zustände der Besetzung (Schrift auf Fläche, hell | dunkel): `attn` `#8F5B00` auf `#FCEBC2` | `#F2B92E` auf `#3A2F12`; `new` `#2C52C4` auf `#DBE4FB` | `#93ABFF` auf `#1D2A50`; `game` `#17704F` auf `#CFEADD` | `#5FD3A2` auf `#163A2C`; `need` `#85378A` auf `#EFD9F0` | `#DC9FDF` auf `#3B2441`; `left` `#AD3825` auf `#F7D9D2` | `#FF8E7B` auf `#41201A`; `never` `#4F6070` auf `#DFE6ED` | `#9BAAB9` auf `#26313C`; `stock` `#46688A` auf `#D9E5F0` | `#8FB0D1` auf `#22313F`.
-- **Formen:** Bühne und Kachel 26–28 px, Panel 22–24, Zeile 20, Taste 15 (klein 12), Feld 16, Pille 999; ein Anhänger hat links eine Spitze (11 px) und ein Loch. Statt weicher Schatten eine **Kante** (3 px `edge` unter Taste, Zeile, Kachel). Eine Taste gibt beim Drücken 2 px nach.
-- **Bausteine:** vorhandene Radix-Bausteine (`Button`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Skeleton`, `Textarea`) bekommen die neue Optik; neu sind **Kiste**, **Anhänger** (Zustand), **Taste** (Urteil mit eingeprägtem Kürzel: Passt, Keiner passt, Kommentieren), **Umschalter** (statt nativer Auswahl für Typ, Ansicht, Status), **Filter-Popover**, **Bestandsstreifen** und **Fortschrittsstreifen**. Die 44-px-Regel des Buttons (ADR 0015) gilt für alle.
+  The status tokens (draft, in review, approved, rejected) stay as in `index.css`. **`state-*` tokens** for the cast states (text on background, light | dark): `attn` `#8F5B00` on `#FCEBC2` | `#F2B92E` on `#3A2F12`; `new` `#2C52C4` on `#DBE4FB` | `#93ABFF` on `#1D2A50`; `game` `#17704F` on `#CFEADD` | `#5FD3A2` on `#163A2C`; `need` `#85378A` on `#EFD9F0` | `#DC9FDF` on `#3B2441`; `left` `#AD3825` on `#F7D9D2` | `#FF8E7B` on `#41201A`; `never` `#4F6070` on `#DFE6ED` | `#9BAAB9` on `#26313C`; `stock` `#46688A` on `#D9E5F0` | `#8FB0D1` on `#22313F`.
 
-### 5. Bühne
+  Further tokens: `verdict-pass` and `verdict-pass-foreground` (the solid green "Looks good" key), `input` (field border, 3:1 against card and work surface) and the `sidebar-*` tokens, derived from the table.
+- **Surfaces:** `bg-muted` is only the work surface (`main`); other fills use `secondary`, hover `accent`, skeletons `foreground/8`. Fields have their own `card` background and stand only on `card`, `popover` and `muted`, where `input` reaches ≥ 3:1. On `background`, `secondary` and `accent` it would not (2.75 to 2.89:1), so a field there needs a `card` surface below it or a darker `input`. Disabled fields (`secondary`) are exempt under WCAG 1.4.11. The `destructive` button is tinted (light 10 % at rest and 12 % on hover, dark 15 % and 20 %) so its text keeps ≥ 4.5:1. The focus ring is fully opaque app-wide (≥ 3:1); a test searches the source for translucent rings.
+- **Shapes:** stage and tile 26–28 px, panel 22–24, row 20, key 15 (small 12), field 16, pill 999. The radii are a separate `@theme` block (`rounded-tile|panel|row|button|button-sm|field|pill`), because an entry in `@theme inline` would produce self-referencing variables; `rounded-2xl` to `rounded-4xl` are not smaller than `rounded-xl`. A hang tag has a point (11 px) and a hole on the left. Instead of soft shadows, an **edge** (3 px `edge` below key, row, tile: colour `edge` plus shadow `shadow-edge`; `cn` from `@/lib/utils` knows both). A key gives way by 2 px when pressed.
+- **Heights on desktop:** key and field 36 px; below `lg` the 44 px rule still applies.
+- **Building blocks:** the existing Radix blocks (`Button`, `Badge`, `Input`, `Dialog`, `DropdownMenu`, `Skeleton`, `Textarea`) get the new look. New are **Crate**, **HangTag** (state), **VerdictKey** (verdict with embossed shortcut: Looks good, None fits, Comment; "Comment" is yellow, `state-attn`), **SegmentedControl** (instead of native selects for type, view, status; a radio group with `role="radiogroup"`/`radio`, `aria-checked`, one tab stop and arrow keys), **filter popover**, **inventory strip** and **progress strip**. The 44 px rule of the button (ADR 0015) applies to all of them.
 
-- **Was Bühne ist:** der Durchgang, die Viewer für Bild, 3D, Video und Ton einschließlich Vergleich (Schieberegler), die Kandidatenansicht der Set-Seite und die Vorschau der Bibliothek. Text, Markdown, JSON und Datei-Info bleiben in der Hülle (Lesefläche).
-- **Immer dunkel und neutral, in beiden Themes:** Fläche `#0D0D0F`, Text `#ECECEE` (16,5:1) und `#A9A9B1` (8,3:1), Linie `#2E2E33`, Filmstreifen `#0A0A0B`. Fokusring auf der Bühne: `stage-ring` `#93ABFF` (8,8:1; der `ring` der Hülle hätte hell nur 2,9:1). Kein Farbstich; der Inhalt wird nie getönt. Wellenform weiß (nicht in Projektfarbe), Schachbrett dunkel. Die Bühne trägt eigene Tokens (`stage-*`); ein Baustein `Stage` setzt sie, damit keine dunkle Fläche ad hoc entsteht.
-- **Varianten als Filmstreifen:** dunkle Leiste mit Lochreihe oben und unten, je Variante Vorschau und Nummer in schmaler Schrift (Breite 75 %), der Favorit des Agenten mit gelber Marke, die gewählte mit weißem Rahmen.
-- **Urteil als Fettstift-Zeichen auf dem Inhalt:** „Passt“ ein gelber Ring (`#FFD23F`), „Keiner passt“ ein rotes Kreuz (`#FF6B57`), in 0,5 s gezeichnet (SVG-Strich mit leichter Unruhe); „Nehmen“ einer anderen Variante trägt den Ring wie „Passt“, „kommentiert“ kein Zeichen. Das Zeichen ist Rückmeldung und bremst nicht: Der Durchgang schaltet wie heute sofort weiter (die Urteilstasten ruhen weiter 300 ms nach dem Erscheinen eines Assets, `PASS_TIMING`), das Zeichen läuft auf dem verlassenen Asset aus. Blättert man mit `←` zu einem beurteilten Asset zurück, steht dessen Zeichen ohne Zeichnen auf der Bühne. Mit `prefers-reduced-motion` erscheinen Zeichen ohne Zeichnen. Der Anhänger am Asset bleibt der Zustand in der Hülle.
-- **Fortschritt wie heute (`PROGRESS_BUTTONS`), neu gestaltet:** Bis 40 Assets und in breiter Ansicht ein Strich je Asset mit Sprung (das aktuelle umrandet); darüber und auf dem Handy ein Streifen aus gleich breiten Stücken ohne Sprung (das aktuelle in Projektfarbe). Die Farben folgen den vier Urteilen von heute: bestätigt grün, umgewählt Signalblau, keiner passt rot, kommentiert gelb, offen neutral. Der Zähler darunter nennt sie („27 bestätigt · 1 umgewählt · 4 verworfen · 8 kommentiert · 240 offen“).
-- **Tasten unter der Bühne** sind Tasten der Hülle: Passt, `#n nehmen`/Andere, Keiner passt, Kommentieren mit ihren Kürzeln (F-113, ADR 0025). Tastenhilfe: das Fragezeichen öffnet sie, statt dass die Zeile dauerhaft unter der Bühne steht.
-- **Handy:** wie ADR 0015 (drei große Tasten unten, Varianten als Leiste darüber, Fortschritt als Balken).
+### 5. Stage
 
-### 6. Projektseite, Asset-Seite, Bibliothek
+- **What the stage is:** the pass, the viewers for image, 3D, video and sound including comparison (slider), the candidate view of the set page and the preview of the library. Text, Markdown, JSON and file info stay in the shell (reading surface).
+- **Always dark and neutral, in both themes:** surface `#0D0D0F`, text `#ECECEE` (16.5:1) and `#A9A9B1` (8.3:1), line `#2E2E33`, film strip `#0A0A0B`. Focus ring on the stage: `stage-ring` `#93ABFF` (8.8:1; the shell's `ring` would only reach 2.9:1 in light mode). No tint; the content is never tinted. Waveform white (not in the project colour), checkerboard dark (a switch makes it light). The stage has its own tokens (`stage-*`, plus `stage-favorite` `#FFD23F` for the favorite mark and the "Looks good" ring, `stage-favorite-foreground`, `stage-mark-none` `#FF6B57` for the "None fits" cross, and the utility `film-perforation`). A building block `Stage` sets them, so no dark surface is created ad hoc. `.stage` redefines all tokens the blocks in `components/ui/*` read, and `@custom-variant dark` also applies inside the stage, so keys, fields and menus work on the stage without their own variants. A `StageSkeleton` keeps the stage size while loading.
+- **Stage height:** on desktop, pass, asset page and set page are one column of window height; the stage takes the rest via flex, and `useStageFit` derives `--stage-height` from it (area minus the viewer's toolbar and buttons). The stage is at least 10 rem high (asset page 18 rem); below that the page scrolls. Video follows the viewer's fixed height on desktop and the video's aspect ratio on the phone.
+- **Variants as a film strip:** a dark bar with a row of perforations above and below, per variant a preview and number in a narrow font (width 75 %), the agent's favorite with a yellow mark, the selected one with a white frame. Each entry is a toggle with `aria-pressed`; the arrow keys stay with the pass.
+- **Verdict as a grease pencil mark on the content:** "Looks good" a yellow ring, "None fits" a red cross (an SVG stroke with slight jitter); "Take" on another variant carries the ring like "Looks good"; "Comment" has no mark. The mark is drawn in 0.4 s on the judged asset, and the pass stays there for that time; the verdict keys rest meanwhile (and on the next asset for another 300 ms after it appears, `PASS_TIMING`). A mark of the previous asset never appears over the next one, where it would read as that asset's verdict. Commenting moves on without a pause; browsing, "Undo" and the end remove the mark at once. Going back with `←` to a judged asset shows its mark without drawing. With `prefers-reduced-motion` the mark appears at once; the pause stays. Setting `PASS_TIMING.markDrawMs` to 0 trades the feedback for speed: the pass moves on immediately and no mark is drawn when going forward. The paths are scaled to the measured stage, because the mockup's technique makes the line fall apart in Chrome. The hang tag on the asset remains the state in the shell.
+- **Progress** (`PROGRESS_BUTTONS`): up to 40 assets and in a wide view, one tick per asset with a jump (the current one outlined); beyond that and on the phone a strip of equal pieces without a jump (the current one in the project colour). The colours follow the four verdicts: confirmed green, repicked signal blue, none fits red, commented yellow, open neutral, using existing strong tones. The strip is hidden from screen readers; the count below it names the numbers ("27 confirmed · 1 repicked · 4 rejected · 8 commented · 240 open"). On desktop the progress sits below the keys, on the phone below the header, because the keys stick to the bottom there.
+- **Keys below the stage** are shell keys: Looks good, None fits, Comment with their shortcuts (F-113, ADR 0025). On desktop there is no separate "Take #n" key: as in F-113, ↵ switches between "Looks good" and "Take #n", and the candidate is chosen in the film strip or by digit. "Others" exists only on the phone. The question mark opens the keyboard help instead of a permanent line below the stage.
+- **Phone:** as in ADR 0015 (three large keys at the bottom, variants as a bar above them, progress as a bar).
 
-- **Projektseite:** Kopf mit Kiste, Name, Beschreibung (zwei Zeilen), „Durchgang starten · n“, „Hochladen“, Einstellungen. Darunter die **Zustandsschalter** (Zahlen wie in ADR 0025) und der Bestandsstreifen, der Hinweis „Noch kein Abgleich“ als schmale Zeile mit „Einrichten“ und „Ausblenden“ (im Browser je Benutzer und Projekt gemerkt), der **Typ als Umschalter** (ohne Zahlen), ein Suchfeld, das mit ↵ zur Bibliothek dieses Projekts springt (`/bibliothek?project=<projekt>&q=…`, ersetzt den Link „In der Bibliothek suchen“), **Liste oder Raster**, „n als gesehen markieren“. Die **Zeile** zeigt Vorschau, Name, Pfad, Anhänger mit dem Satz zum Stand; bei Zeiger oder Fokus (auf dem Handy immer) erscheinen **Passt** und **Keiner passt** (mit der Haltezeit von 5 s und Rückgängig, ADR 0025) und ein Menü „…“ mit Kommentieren, Gebraucht für … und Verlauf, und zwar nur dort, wo `verdictPlace` die Zeile nennt (Zustand „Neu“, gemeldete Korrektur); in den übrigen Zuständen stehen die Urteile wie heute im Aufgeklappten. Im Zustand „Neu“ bleibt „Durchgang starten · n“ unter der Liste am unteren Rand haften. Eine Tastaturauswahl der Zeilen (`J`/`K`) ist nicht Teil dieses ADR. Raster (Standard für Bild, 3D, Video): Karte mit Vorschau, Nummer, Name, Anhänger.
-- **Asset-Seite, Inhalt zuerst:** schlanker Kopf (Zurück, Titel, Anhänger für Typ und Maße, **Status** (Entwurf, In Prüfung, Freigegeben, Verworfen, mit den Status-Tokens), Zustand im Spiel aus `usage` und `needed`, wenn bekannt, und Version; rechts Freigeben und Verwerfen mit ihren Kürzeln `A` und `R` und „…“ mit Neue Version, Gast-Link, Verschieben, Gebraucht für …, Archivieren, Papierkorb). Die Besetzungszustände (Neu, Wartet auf dich) gibt es nur in der Besetzung, nicht am Asset. Links die Bühne mit Werkzeugen darüber (Zoom, Hintergrund, Marker) und der Versionsleiste darunter; rechts Reiter **Details** (Beschreibung, Tags, Im Spiel, Herkunft und Läufe, Dateien, Metadaten, Selbstprüfung, Gast-Links mit Widerruf), **Versionen** (Liste, Vergleich, Statusverlauf), **Kommentare**. Nichts davon entfällt; es wandert in die Reiter.
-- **Bibliothek:** Suchfeld zuerst; aktive Filter als Chips; ein Knopf „Filter“ öffnet das Popover (Art: Assets oder Kandidaten-Sets, Typ, Status, Im Spiel, Projekt, Tag, Ersteller, Zeitraum, Schalter für alle Wörter, offene Kommentare, Verworfene ausblenden, Archivierte, Löschvorschläge, Papierkorb); Sortierung als Menü; Liste oder Raster. Die Karten tragen Status und Zustand im Spiel wie heute. Beibehalten: die Zeile „So sucht ein Agent dasselbe“ mit Kopieren, der Brief „Nichts Passendes dabei?“ (F-47) unter den Treffern, die Auswahl (Referenz kopieren, Vergleichen, Herunterladen) als Leiste am unteren Rand, „Zuletzt angesehen“ bei leerem Suchfeld.
+### 6. Project page, asset page, library
 
-### 7. Bewegung, Barrierefreiheit, Handy
+- **Project page:** header with crate, name, description (two lines), "Start pass · n", "Upload". Below it a tab bar "Assets | Settings". Then the **state switches** (counts as in ADR 0025) and the inventory strip; the notice "Not synced with the game yet" as a slim line with "Set up" and "Hide" (remembered in the browser per user and project); the **type as a switch** (always all six types, without counts, because the API has no types per project); a search field that jumps on ↵ to this project's library (`/bibliothek?project=<project>&q=…`); **list or grid**; "Mark n in the project as seen".
+  - A **row** (`RowActions`) and a grid card (`CastCard`) show preview, name, path and hang tag with the sentence on where things stand. Where `verdictPlace` names the row (state "New", reported fix), **Looks good** and **None fits** appear on hover or focus (always on the phone), with the 5 s hold and undo (ADR 0025), plus a "…" menu with Comment, "Needed for …" and History. Otherwise the menu has only "Needed for …" and History, and the verdicts are in the expanded row. `?open=<slug>` expands a row.
+  - In state "Waiting for you" the way to the question is the row's action: in the list a button that stays visible; in the grid the first reason is on the card and "Open the question" is the first item of the "…" menu.
+  - The grid is the default for image, 3D and video; the browser remembers list/grid per type filter (`kiste.castLayout.<type|all>`). In state "New", "Start pass · n" sticks to the bottom of the list (`PassDock`). Keyboard selection of rows (`J`/`K`) is not part of this ADR.
+  - "Start pass · n" is one building block on tile, header and dock (`StartPassLink`) with an accessible name ("Start pass, n new"). Whoever may neither comment nor judge sees "View · n", because they can only browse in the pass.
+- **Asset page, content first:** a slim header (back, title, tags for type and size, **status** with the status tokens, the in-game state from `usage` and `needed` if known, and the version; on the right Approve and Reject with their shortcuts `A` and `R`, and "…" with new version, guest link, move, "Needed for …", archive, trash). The cast states (New, Waiting for you) exist only in the cast, not on the asset. On the left the stage with tools above (zoom, background, marker) and a version bar below; on the right the tabs **Details** (description, tags, in game, provenance and runs, files, metadata, self-check, guest links with revoke), **Versions** (list, comparison, status history) and **Comments**. Nothing is lost; it moves into the tabs. The tabs have addresses (`?tab=versions|comments`), and `?thread=<id>` opens the comments at that thread; the feedback threads from `kiste feedback` and `list_open_feedback` link there (`?v=<n>&thread=<id>`). The version comparison chooses "Side by side | Slider" with the `SegmentedControl`.
+- **Set page:** the contact sheet is on the stage. The large view (`?c=n`) has the film strip with digits `1`–`9` and, first, "Before" (the target's current version) on `V`, because `B` stays "Keep" here (in the pass `B` is "Before"); the previous/next links are gone, the arrows stay. "Before" shows the slider for two images (Before left, candidate right), otherwise the target's version alone and without markers, so no comment anchored in the target lands on the candidate. The bar with Looks good, Take, Keep and None fits sticks to the bottom (a card on desktop, full width on the phone).
+- **Library:** search field first; active filters as chips; a "Filter" button opens the popover (kind: assets or candidate sets, type, status, in game, project, tag, creator, period, all-words switch, open comments, hide rejected, archived, deletion suggestions, trash). Type, kind, status and "in game" use the `SegmentedControl`; project is a native `<select>` and the period native date fields. The count on the filter button counts the chips except the project (the period once; "all words" counts), and "Reset filters" follows the same count and also resets "all words". Sorting as a menu; list or grid. Cards carry status (`StatusBadge` with the status tokens) and in-game state (`InGameTag`). Kept: the line "This is how an agent searches the same" with copy, the brief "Nothing suitable?" (F-47) below the hits, the selection (copy reference, compare, download) as a bar at the bottom, "Recently viewed" with an empty search field.
 
-- Bewegung nur als Antwort auf eine Handlung: Taste gibt 80 ms nach, Zeilenaktionen blenden in 120 ms ein, Fettstift 0,5 s, Meldung 0,22 s. `prefers-reduced-motion` nimmt alles außer Zustandswechseln.
-- Aktionen, die am Zeiger erscheinen, erscheinen auch bei Fokus (`:focus-within`). Zustände tragen immer Text, nie nur Farbe. Kiste und Streifen sind für Screenreader ausgeblendet; die Legende nennt die Zahlen.
-- Handy: die Regeln aus ADR 0015 (Schwelle `lg`, 44 px, `PhoneSheet`, `expectPhoneFit`) bleiben; die Seitenleiste ist weiter die Schublade, die Kopfzeile bleibt wie heute (Menü, Marke); der Mockup in Handy-Breite zeigt sie so. `expectPhoneFit` läuft auch über den Start.
+### 7. Motion, accessibility, phone
 
-## Begründung
+- Motion only in response to an action: a key gives way in 80 ms, row actions fade in within 120 ms, grease pencil 0.4 s, notice 0.22 s. `prefers-reduced-motion` removes everything except state changes.
+- Actions that appear on hover also appear on focus (`:focus-within`). States always carry text, never colour alone. Crate and strips are hidden from screen readers; the legend names the numbers.
+- Phone: the rules from ADR 0015 (threshold `lg`, 44 px, `PhoneSheet`, `expectPhoneFit`) stay; the sidebar remains the drawer, the header stays as before (menu, brand). `expectPhoneFit` also runs over Start. `PhoneSheet` deliberately does not trap focus: its content is a form that takes focus itself when opened; `Esc` closes it and returns focus to the trigger. Only the library's filter sheet is a modal dialog with a tab loop; its header with "Done" stays in place while scrolling.
 
-- Der Start beantwortet Rainers Frage aus ADR 0025 („in welchem Projekt ist was interessant und top aktuell“) an einer Stelle; der Eingang war seit ADR 0021 und 0025 meist leer, seine Handlungen stehen in der Besetzung (Zustand „Wartet auf dich“) und auf den Seiten von Asset und Set.
-- Eine Kiste in Projektfarbe löst das Wiederfinden der Projekte (Form und Farbe statt Buchstabe) und gibt Kiste ein Gesicht, ohne Daten zu erfinden: Der Streifen zeigt die Zahlen, die es schon gibt.
-- Die Bühne trennt Hülle und Inhalt: Auf der dunklen neutralen Fläche hat nur das Asset Farbe; so ist das Urteil über Bild, Ton und Modell nicht von der Farbe des Rahmens abhängig. Ein neutrales Dunkel ohne Farbstich ist die gewohnte Umgebung, wenn man Bilder kritisch ansieht; dass es im hellen Theme als dunkles Fenster in hellem Rahmen steht, ist ein Preis, den die Mischung zahlt (siehe Konsequenzen).
-- Eine Handlung je Zeile macht 280 Zeilen lesbar; das Beurteilen bleibt im Durchgang.
-- Alles bleibt in Radix und Tailwind; neu sind Tokens und wenige Bausteine, keine neue Abhängigkeit außer zwei Schriften (OFL).
+### Reasons
 
-## Verworfen
+- Start answers "in which project is what new and relevant" in one place; the inbox had mostly been empty since ADR 0021 and 0025, and its actions live in the cast (state "Waiting for you") and on the asset and set pages.
+- A crate in the project colour solves finding projects again (shape and colour instead of a letter) and gives Kiste a face without inventing data: the strip shows numbers that already exist.
+- The stage separates shell and content: on the dark, neutral surface only the asset has colour, so judging image, sound and model does not depend on the frame's colour. Neutral dark without a tint is the usual environment for looking at images critically. That it stands as a dark window in a light frame in the light theme is a price the mix pays (see Consequences).
+- One action per row makes hundreds of rows readable; judging stays in the pass.
+- Everything stays in Radix and Tailwind; new are tokens and a few building blocks, no new dependency except two fonts (OFL).
 
-- **B oder C als Ganzes:** siehe oben (B ohne Gesicht, C mit höchstem Pflegeaufwand und engem Handy).
-- **A ohne Bühne:** Bild, Wellenform und Modell stünden auf hellen, getönten Flächen. Das blendet in langen Sitzungen und färbt das Urteil (Projektfarbe, weißer Rahmen); die neutrale dunkle Fläche ist der Grund für die Bühne.
-- **Den Eingang behalten und seinen Leerzustand verbessern:** Er bliebe ein Ort mit meist leerer Hälfte und dopplte die Besetzung.
-- **Eine reine Zahlenübersicht auf dem Start** (ohne Kiste): Die Zahlen gibt es auch in der Seitenleiste; der Streifen ist die Übersicht, die dort fehlt.
-- **Projektfarbe aus dem Slug berechnen:** Bei neun Projekten und zehn Farben kollidieren sie. **Freie Farbwahl:** Kontrast der Schrift darauf wäre nicht gesichert.
-- **Schriften von Google Fonts:** verbietet ADR 0007 (`default-src 'self'`) und N-5.
-- **Schnellsuche als Palette (⌘K):** gezeigt im Mockup, aber neue Funktion und neuer Baustein; später.
-- **„Durchgang fortsetzen“ mit gespeicherter Position:** unnötig, siehe Abschnitt 2.
+## Rejected
 
-## Konsequenzen
+- **B or C as a whole:** see Context (B without identity, C with the highest maintenance cost and a cramped phone layout).
+- **A without a stage:** image, waveform and model would sit on light, tinted surfaces. That dazzles in long sessions and colours the verdict (project colour, white frame); the neutral dark surface is the reason for the stage.
+- **Keeping the inbox and improving its empty state:** it would remain a place with a mostly empty half and duplicate the cast.
+- **A plain number overview on Start** (without crates): the numbers are already in the sidebar; the strip is the overview missing there.
+- **Project colour computed from the slug:** with many projects and ten colours they collide. **Free colour choice:** the contrast of the text on it would not be guaranteed.
+- **Setting the project colour as a CSS variable via React's `style` property:** it would spread the hex values over the code; the `data-crate` rules keep each value in one place.
+- **Fonts from Google Fonts:** forbidden by ADR 0007 (`default-src 'self'`) and N-5.
+- **Command palette (⌘K):** shown in the mockup, but a new feature and a new building block; later.
+- **"Continue pass" with a stored position:** unnecessary, see section 2.
+- **A line "Claude · 6 days ago" per tile:** the Start query does not provide it.
 
-- **Anforderungen** (`docs/requirements.md`) anpassen: F-115 (Eingang → „Fragen an dich“ und „Bei Claude“ auf dem Start, der Leerzustand-Satz entfällt), F-116 (Satz zur Seitenleiste), Abschnitt 4.12 (neu F-118: Start; F-111 und F-110 bleiben), N-5 (Schriften). Hinweise in ADR 0012, 0021, 0025.
-- **Tests:** `colors.test.ts` prüft die Werte dieses ADR statt der aus ADR 0012 und ergänzt `state-*` und `stage-*`; E2E-Specs, die den Eingang oder `/projekte` nennen (`shell`, `inbox`, `seen`, `cast`, `first-run`, `invitations`, `roles`, `projects-roles`, `phone-project-list`), ziehen nach; der Eingang-Spec wird ein Start-Spec; `expectPhoneFit` für den Start.
-- **Vertrag:** `Project.color` und `ProjectCreate/Update.color`; der Start braucht die Zahlen je Zustand für **alle** Projekte: `GET /cast/counts` liefert dafür je Projekt `counts` (alle sechs Zustände) und `syncedAt` (bis dahin nur `new`; #390). Zahlen je Typ gibt es nicht (der Typ-Umschalter hat keine). OpenAPI und Client werden neu erzeugt (`api:generate` ohne Diff).
-- **Datenbank:** eine Migration für `projects.color`.
-- **Abhängigkeiten:** `@fontsource-variable/bricolage-grotesque` und `@fontsource-variable/hanken-grotesk` kommen, `@fontsource-variable/instrument-sans` geht (alle OFL-1.1, selbst gehostet).
-- **Links:** `/projekte` in `states.tsx` (NotFound), `member-card.tsx` (Projekt verlassen) und `project-nav.tsx` fällt weg bzw. zeigt auf `/`.
-- Wer im Eingang inline entschied, öffnet jetzt die Seite des Assets oder Sets: ein Klick mehr, dafür ein Ort weniger. Läuft „Fragen an dich“ wieder voll (11.11.: 403 Einträge), tragen die Gruppierung nach Projekt und die Urteile in der Zeile der Besetzung.
-- Die Mischung braucht Disziplin: Dunkle Flächen entstehen nur über `Stage`; neue Viewer laufen darüber.
-- Im hellen Theme steht die Bühne als dunkles Fenster im hellen Rahmen (Kontrast gewollt). Wirkt das auf Dauer zu hart, ist ein dunklerer Rahmen um die Bühne im hellen Theme die erste Stellschraube, nicht eine hellere Bühne.
+## Consequences
 
-## Dem Bau überlassen
-
-Die Form der Abfrage für den Start (entschieden: erweitertes `/cast/counts`, eine Abfrage für alle Projekte, gemessen 124 bis 131 ms über 50 Projekte bei 100 000 Versionen, Grenze N-3 300 ms; #390), eine Zeile „Claude · vor 6 Tagen“ je Kachel (nur, wenn die Abfrage sie liefert), die Zellgröße des Streifens, die Texte (de/en), die technische Umsetzung des Fettstifts (SVG mit `feTurbulence` oder vorgezeichnete Striche, beides ohne `style`-Attribut), die Reihenfolge der Issues in einem Meilenstein (Vorschlag: Tokens, Schriften, Bausteine; Projektfarbe mit den Einstellungen für Bearbeiten, Archivieren und Farbe; Start mit Weiterleitungen, Seitenleiste und Benutzermenü; Projektseite mit Streifen; Bühne mit Durchgang und Viewern; Asset-Seite und Set-Seite; Bibliothek; Handy-Prüfung und Anforderungen).
-
-## Nachträge der Umsetzung (30.11.2026)
-
-Was die Umsetzung (M5.6, #388 bis #402) gegenüber dem Text oben geändert oder ergänzt hat; der Status bleibt „angenommen“.
-
-**Orte und Start (Abschnitte 1 und 2)**
-
-- Die Abfrage für den Start ist das erweiterte `GET /cast/counts`: je Projekt `counts` (alle sechs Zustände, dieselbe Rechnung wie die Besetzung ohne Typ) und `syncedAt`; das Feld `new` entfiel. Eine Abfrage für alle Projekte, gemessen 124 bis 131 ms über 50 Projekte bei 100 000 Versionen (Grenze N-3 300 ms); Start und Seitenleiste teilen sich denselben Abruf (#390, #393).
-- „Ein Klick mehr“ heißt konkret: Mit dem Eingang entfielen sein Typfilter, der Punkt „neu“ je Eintrag, das Abarbeiten am Stück mit `F` bzw. `J`/`K` und das Band „Du bist dran“ auf der Asset-Seite (#393).
-- Eine Zeile „Claude · vor 6 Tagen“ je Kachel gibt es nicht, weil die Abfrage sie nicht liefert (#393).
-- Archivieren hat in den Einstellungen eine Rückfrage (auf `/projekte` gab es keine), weil dabei auch die Gast-Links ruhen; Wiederherstellen geht ohne (#392).
-- Die Farbe wird mit „Speichern“ gespeichert, nicht schon beim Klick, sonst gäbe jeder Pfeiltastendruck eine Änderung samt Eintrag im Audit-Log (#392).
-- Der Slug wird in den Einstellungen nur angezeigt, nie geändert: ADR 0016 gilt unverändert (#392).
-- Eine ungültige Farbe beantwortet die API mit 400 `validation_failed` wie jeden anderen Schemaverstoß (#388).
-
-**Projektfarbe (Abschnitt 3)**
-
-- Die Palette steht als Regeln `[data-crate="<key>"]` in `index.css` (Fläche `--crate`, Schrift `--crate-ink`), nicht als CSS-Variable über die `style`-Property: So steht jeder Hex-Wert genau einmal, `colors.test.ts` liest ihn von dort, und es entsteht kein `style`-Attribut (#389, #391).
-- Eine Zahl auf der Projektfarbe (in „Durchgang starten · n“ und „n neu“ am aktuellen Projekt der Seitenleiste) ist eine umgekehrte Pille: Fläche `crate-ink`, Schrift `crate` (`CRATE_COUNT` in `crate.tsx`). Ihr Kontrast ist so der Grundwert der Farbe (≥ 4,53:1); die vorher mit Schwarz abgedunkelte Fläche fiel bei teal, brick, moss, sky und olive unter 4,5:1 (#423).
-- „Durchgang starten · n“ ist an Kachel, Kopf und Dock ein Baustein (`StartPassLink`) mit einem zugänglichen Namen („Durchgang starten, n neu“); wer weder kommentieren noch urteilen darf, sieht „Ansehen · n“, weil er im Durchgang nur blättern kann (#423).
-- Auch „Mitglied hinzufügen“ in den Einstellungen ist eine Taste in Projektfarbe (`crate`), wie „Speichern“ darüber: Beide sind primäre Tasten der Projektseite (#423).
-
-**Hülle (Abschnitt 4)**
-
-- Zusätzliche Tokens, die der Abschnitt nicht nennt: `verdict-pass` und `verdict-pass-foreground` (die volle grüne Taste „Passt“), `input` (Feldrand, 3:1 gegen Karte und Arbeitsfläche) und die `sidebar-*`-Tokens, aus den Werten der Tabelle abgeleitet (#389, #391).
-- Felder haben eine eigene Fläche `card`; gemessen (#423) stehen sie nur auf `card`, `popover` und der Arbeitsfläche `muted`, wo `input` ≥ 3:1 hat. Auf `background`, `secondary` und `accent` (2,75 bis 2,89:1) steht keins; ein Feld dort bräuchte eine Fläche `card` darunter oder ein dunkleres `input`. Gesperrte Felder (`secondary`) sind von WCAG 1.4.11 ausgenommen.
-- Die Schaltfläche `destructive` ist getönt: hell 10 % in Ruhe und 12 % bei Hover, dunkel 15 % und 20 %, damit die Schrift ≥ 4,5:1 behält; der Test liest die Werte aus den Klassen (`button.tsx`).
-- `bg-muted` ist nur die Arbeitsfläche (`main`); andere Füllflächen nehmen `secondary`, Hover `accent`, Skeletons `foreground/8`.
-- Die Radien stehen in einem eigenen `@theme`-Block (`rounded-tile|panel|row|button|button-sm|field|pill`), weil ein Eintrag in `@theme inline` selbstbezügliche Variablen ergäbe; `rounded-2xl` bis `rounded-4xl` sind nicht kleiner als `rounded-xl`. Die Kante ist die Farbe `edge` plus der Schatten `shadow-edge`, und `cn` aus `@/lib/utils` kennt beide (#389, #391).
-- Höhen am Rechner: Taste und Feld 36 px (der Mockup hat 40 und 44 px); unter `lg` gilt weiter die 44-px-Regel (#391).
-- Der Umschalter (`SegmentedControl`) ist eine Radiogruppe (`role="radiogroup"`/`radio`, `aria-checked`, ein Tab-Halt, Pfeiltasten) und ersetzt den Umschalter der Set-Seite (#391).
-- Der Fokusring ist app-weit voll deckend (≥ 3:1); ein Test sucht den Quelltext nach durchscheinenden Ringen ab (#391).
-- Die Urteilstaste „Kommentieren“ ist gelb (`state-attn`), der Mockup zeigt sie neutral (#391).
-
-**Bühne (Abschnitt 5)**
-
-- `.stage` belegt alle Tokens neu, die die Bausteine in `components/ui/*` lesen, und `@custom-variant dark` gilt auch im Teilbaum der Bühne; so stehen Tasten, Felder und Menüs auf der Bühne ohne eigene Varianten (#397).
-- Neue Tokens `stage-favorite` (`#FFD23F`, Favoritenmarke und Ring „Passt“), `stage-favorite-foreground` und `stage-mark-none` (`#FF6B57`, Kreuz „Keiner passt“), dazu die Utility `film-perforation` für die Lochreihe (#398, #399).
-- Das Schachbrett startet dunkel, der Schalter macht es hell; Video richtet sich am Rechner nach der festen Höhe des Viewers, am Handy nach dem Seitenverhältnis des Videos; ein `StageSkeleton` hält beim Laden die Größe der Bühne (#397).
-- Im Filmstreifen ist jeder Eintrag ein Schalter mit `aria-pressed`; die Pfeiltasten gehören weiter dem Durchgang (#398).
-- Am Rechner hat der Durchgang keine eigene Taste „#n nehmen / Andere“: ↵ wechselt wie in F-113 zwischen „Passt“ und „#n nehmen“, gewählt wird über den Filmstreifen oder die Ziffer; „Andere“ gab es auch vorher nur am Handy (#398).
-- Der Fortschritt steht am Rechner unter den Tasten, am Handy unter der Kopfzeile, weil dort unten die Tasten kleben (#398, #399).
-- Das Fettstift-Zeichen wird in 0,4 s auf dem beurteilten Asset gezogen, und so lange bleibt der Durchgang dort; die Urteilstasten ruhen dabei (am nächsten Asset ruhen sie danach weiter 300 ms nach dem Erscheinen). Über dem nächsten Asset steht nie ein Zeichen des vorigen, weil es dort wie dessen Urteil wirkte. Kommentieren schaltet ohne Pause weiter; Blättern, „Rückgängig“ und das Ende nehmen das Zeichen sofort weg. Mit `prefers-reduced-motion` steht das Zeichen sofort, die Pause bleibt. Wer Tempo vor der Rückmeldung will, setzt `PASS_TIMING.markDrawMs` auf 0: Dann schaltet der Durchgang sofort weiter, und beim Vorwärtsgehen wird kein Zeichen gezogen. Die Pfade werden auf die gemessene Bühne umgerechnet, weil die Technik des Mockups die Linie in Chrome zerfallen lässt (#399, #419; ersetzt „bremst nicht“ aus Abschnitt 5).
-- Die Höhe der Bühne kommt am Rechner aus dem Layout statt aus festen `100dvh − …rem`-Abzügen: Durchgang, Asset-Seite und Set-Seite sind eine Spalte in Fensterhöhe, die Fläche der Bühne nimmt per Flex den Rest, und `useStageFit` speist daraus `--stage-height` (Fläche abzüglich Werkzeugleiste und Knöpfen des Viewers). Die Bühne ist dort mindestens 10 rem hoch (Asset-Seite 18 rem), darunter scrollt die Seite (#419).
-- Der Fortschrittsstreifen nimmt vorhandene kräftige Töne, ist für Screenreader ausgeblendet, und der Zähler darunter nennt die Zahlen (#399).
-
-**Projektseite, Asset-Seite, Bibliothek (Abschnitt 6)**
-
-- Der Typ-Umschalter der Projektseite zeigt immer alle sechs Typen, weil die API keine Typen je Projekt kennt (#395).
-- Zeilen und Raster (`RowActions`, `CastCard`): Wo `verdictPlace` die Zeile nennt („Neu“, gemeldete Korrektur), erscheinen Passt und Keiner passt bei Zeiger oder Fokus (am Handy immer), dazu „…“ mit Kommentieren, „Gebraucht für …“ und Verlauf; sonst hat das Menü nur „Gebraucht für …“ und Verlauf, die Urteile stehen im Aufgeklappten. Abweichend vom Mockup stehen Verlauf und Kommentieren nur im Menü (der Mockup zeigt eigene Knöpfe; Issue und Abschnitt 6 nennen das Menü); `?open=<slug>` klappt weiter auf. Das Raster ist Standard für Bild, 3D und Video, die Wahl Liste/Raster merkt sich der Browser je Typfilter (`kiste.castLayout.<typ|all>`); „Durchgang starten · n“ haftet im Zustand „Neu“ unten (`PassDock`) (#396).
-- Set-Seite: Der Kontaktabzug steht auf der Bühne; die große Ansicht (`?c=n`) hat den Filmstreifen mit den Ziffern `1`–`9` und vorn „Bisher“ (die aktuelle Version des Ziels) auf `V`, weil `B` hier „+ Behalten“ bleibt (im Durchgang ist `B` Bisher); die Vor-/Zurück-Links entfallen, die Pfeile bleiben. „Bisher“ zeigt bei zwei Bildern den Schieberegler (Bisher links, Kandidat rechts), sonst die Version des Ziels allein und ohne Punkte, damit kein Kommentar mit einem Ort im Ziel am Kandidaten landet. Die Leiste mit Passt, Nehmen, + Behalten und Keiner passt klebt unten (am Rechner als Karte, am Handy über die ganze Breite) (#401).
-- Die primäre Taste in Projektfarbe (`crate`) hat als Fokus einen Rahmen in `foreground` mit 2 px Abstand, denn `ring` hätte auf mancher Projektfarbe unter 3:1 (#395).
-- Die Asset-Seite hat Adressen für ihre Reiter, `?tab=versions|comments`, und `?thread=<id>` öffnet die Kommentare bei diesem Thread; die Feedback-Threads aus `kiste feedback` und `list_open_feedback` verlinken so (`?v=<n>&thread=<id>`). Unter der Bühne steht eine Versionsleiste (#400).
-- Die Zahl am Filterknopf der Bibliothek zählt die Chips ohne das Projekt (der Zeitraum einmal, „alle Wörter“ zählt mit); „Im Spiel“ ist ein eigener Anhänger (`InGameTag`), der Status bleibt ein `StatusBadge` mit den Status-Tokens (#402). „Filter zurücksetzen“ folgt derselben Zahl und nimmt „alle Wörter“ mit zurück (#423).
-- Die Einstellungen eines Projekts sind ein Reiter „Assets | Einstellungen“ unter dem Kopf, nicht ein Element im Kopf neben „Hochladen“ (#395).
-- Das Filter-Popover der Bibliothek nimmt für das Projekt ein natives `<select>` und für den Zeitraum native Datumsfelder; den Umschalter gibt es für Typ, Art, Status und „Im Spiel“ (#402).
-- Im Zustand „Wartet auf dich“ ist der Weg zur Frage die Handlung der Zeile: in der Liste ein Knopf, der immer sichtbar bleibt; im Raster steht der erste Grund auf der Karte und „Zur Frage“ als erster Eintrag im Menü „…“ (#423).
-- Der Versionsvergleich wählt „Nebeneinander | Schieberegler“ mit dem `SegmentedControl` (#423).
-
-**Handy (ADR 0015)**
-
-- `PhoneSheet` fängt den Fokus bewusst nicht ein (ADR 0015): Sein Inhalt ist ein Formular, das den Fokus beim Öffnen selbst nimmt; `Esc` schließt und gibt den Fokus an den Auslöser zurück. Nur das Filter-Blatt der Bibliothek ist ein modaler Dialog mit Tab-Umlauf, sein Kopf mit „Fertig“ bleibt beim Scrollen stehen (#402, #423).
-
-**Seitenleiste und Verwaltung (Abschnitt 1)**
-
-- Das Benutzermenü hat einen Eintrag „Administration“; Benutzer, Agenten und Audit-Log sind dort Reiter (`/admin/…`). Die Zeit der letzten Aktivität eines Agenten steht in seiner Karte unter `/admin/agents` (`GET /agents` liefert `lastActiveAt`), weil sie vorher nur in der entfallenen Agenten-Gruppe der Seitenleiste stand. Die Seitenleiste ist breiter, damit Name und „n neu“ Platz haben (#394).
+- **Contract:** `Project.color` and `ProjectCreate/Update.color`. Start needs the counts per state for **all** projects: `GET /cast/counts` returns per project `counts` (all six states, the same computation as the cast without type) and `syncedAt`. It is one query for all projects; Start and sidebar share the same fetch. Measured at 124 to 131 ms over 50 projects with 100,000 versions (limit N-3: 300 ms). There are no counts per type. OpenAPI and client are regenerated (`api:generate` without diff).
+- **Database:** migration `0036_project_color`.
+- **Dependencies:** `@fontsource-variable/bricolage-grotesque` and `@fontsource-variable/hanken-grotesk` were added, `@fontsource-variable/instrument-sans` removed (all OFL-1.1, self-hosted).
+- **Tests:** `colors.test.ts` checks the values of this ADR, including `state-*`, `stage-*`, the `data-crate` palette and the tinted `destructive` button (read from `button.tsx`).
+- Whoever decided inline in the inbox now opens the asset or set page: one click more, one place less. If "Questions for you" fills up again, the grouping by project and the verdicts in the cast rows carry the load.
+- The mix needs discipline: dark surfaces are only created through `Stage`; new viewers run on it.
+- In the light theme the stage stands as a dark window in a light frame (contrast intended). If that feels too harsh over time, the first adjustment is a darker frame around the stage in the light theme, not a lighter stage.

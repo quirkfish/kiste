@@ -1,50 +1,49 @@
-# ADR 0013: Verortete Kommentare
+# ADR 0013: Anchored comments
 
-- Status: angenommen (Entscheidung Rainer, 20.10.2026)
-- Datum: 20.10.2026
+- Status: accepted
+- Date: 2026-10-20
 
-## Kontext
+## Context
 
-Ein Kommentar hängt heute an einer Version (`comments.version_id`; Kandidaten sind Versionen, ADR 0006) und ist reiner Text. Wer auf eine Stelle zeigen will („Rost am Schaft“, „Heck zu schmal“, „0:42 Übergang zu hart“), muss sie beschreiben. Das kostet Menschen Zeit, und Agenten können „unten rechts“ nicht sicher auf eine Bildkoordinate oder ein Mesh abbilden. F-53 (P2) und F-55 (Später) sehen verortete Kommentare vor. Mit dem Entwurf aus ADR 0012 rücken sie nach vorn: Im Finale setzt man Punkte am Modell, die als Feedback an den Agenten gehen.
+A comment belongs to a version (`comments.version_id`; candidates are versions, ADR 0006) and used to be plain text. To point at a spot ("rust on the shaft", "stern too narrow", "0:42 transition too hard"), one had to describe it. That costs humans time, and agents cannot reliably map "bottom right" to an image coordinate or a mesh. F-53 asks for anchored comments.
 
-Versionen sind unveränderlich (F-10): Eine Stelle in der Hauptdatei einer Version bleibt für immer gültig.
+Versions are immutable (F-10): a spot in the main file of a version stays valid forever.
 
-## Entscheidung
+## Decision
 
-- **Neue Spalte `comments.anchor`** (JSON, nullable, Migration 0019). `NULL` heißt „ohne Ort“, so sind alle bisherigen Kommentare gültig. Nur **Wurzelkommentare** tragen einen Anker, Antworten gehören zum Thread (wie `state`).
-- **Form** (Zod-Union nach `kind`, in `packages/core`; OpenAPI und Client entstehen daraus):
+- **New column `comments.anchor`** (JSON, nullable). `NULL` means "no spot", so all existing comments stay valid. Only **root comments** carry an anchor; replies belong to the thread (like `state`).
+- **Shape** (a Zod union by `kind` in `packages/core/src/anchors.ts`; OpenAPI and client are generated from it):
 
-  | kind | Felder | Gilt für |
+  | kind | Fields | Applies to |
   |---|---|---|
-  | `point` | `x`, `y` (0–1, Ursprung links oben); bei Video zusätzlich `t` (Sekunden) | Bild, Video |
-  | `rect` | `x`, `y`, `w`, `h` (0–1) | Bild |
-  | `time` | `from`, `to?` (Sekunden) | Audio, Video |
-  | `lines` | `from`, `to?` (1-basiert), `quote?` (der markierte Text) | Text, Markdown, JSON |
-  | `surface` | `position` [x, y, z] in Metern, `normal?`, `node?` (glTF-Knotenname), `camera` {`position`, `target`, `fov`} | 3D |
+  | `point` | `x`, `y` (0–1, origin top left); for video also `t` (seconds) | image, video |
+  | `rect` | `x`, `y`, `w`, `h` (0–1) | image |
+  | `time` | `from`, `to?` (seconds) | audio, video |
+  | `lines` | `from`, `to?` (1-based), `quote?` (the selected text) | text, Markdown, JSON |
+  | `surface` | `position` [x, y, z] in metres, `normal?`, `node?` (glTF node name), `camera` {`position`, `target`, `fov`} | 3D (glTF, OBJ, STL) |
 
-  Gemeinsam: `on?` nennt die Datei, auf die sich der Anker bezieht (Standard: die Hauptdatei; bei `.blend` die Rendition `preview-glb`). Bildkoordinaten sind normiert und damit unabhängig von Zoom und Vorschaugröße; der Server liefert zusätzlich `anchorPx` (aus `metadata.width`/`height`), damit ein Agent Pixel bekommt.
-- **Prüfung** beim Anlegen: die Art des Ankers muss zum Dateityp passen (`point`/`rect` nur Bild, `time` nur Audio/Video, `lines` nur Text, `surface` nur 3D), Werte im Bereich, JSON höchstens 2 KiB. Sonst 422 `anchor_invalid`.
-- **API:** `POST /assets/{id}/comments` nimmt `anchor` an, `Comment` liefert `anchor` und `anchorPx`. `kiste feedback` und `list_open_feedback` geben den Ort aus, etwa `x 0,61 · y 0,56 (px 624/573)`, `0:42–0:48`, `Zeilen 12–14`, `Knoten Hull_Aft · x 1,24 y 0,31 z −0,40 m`. `kiste comment --at x,y | --at-time von-bis | --at-line von-bis` und MCP `add_comment.anchor`: Agenten dürfen ebenfalls verorten, etwa ein prüfender Agent.
-- **Folgeversionen:** Der Anker gehört zur kommentierten Version. Die Oberfläche zeigt offene und gerade erledigte Punkte früherer Versionen auf der neuen als gestrichelte Geisterpunkte (nur lesbar), bis der Thread bestätigt ist. Ob die Stelle noch dieselbe ist, entscheidet der Mensch.
-- **Snapshot für Agenten (zweite Stufe, später):** Der Browser rendert beim Setzen einen Ausschnitt (Bild) bzw. ein Bild der Kamera mit Markierung (3D) und lädt ihn als PNG über eine vorsignierte URL hoch (`comments.snapshot_sha256`, nullable, Verweis auf `blobs`). Der Server kann kein 3D rendern (Blender-Worker erst P2, F-84). Ohne Snapshot bleibt der Kommentar gültig; der Agent hat die Koordinaten. Entscheidung Rainer (20.10.2026): Der Snapshot ist nicht Teil von M4.5.
+  Common to all: `on?` names the file the anchor refers to (default: the main file; for a 3D asset without a glTF main file, such as `.blend`, the rendition `preview-glb`). Image coordinates are normalised and therefore independent of zoom and preview size; the server also returns `anchorPx` (from `metadata.width`/`height`) so an agent gets pixels.
+- **Validation** on create: the anchor kind must fit the file type of the version (table above), values must be in range, and the JSON is at most 2 KiB. Otherwise 422 `anchor_invalid`.
+- **API:** `POST /assets/{id}/comments` accepts `anchor`; `Comment` returns `anchor` and `anchorPx`. `kiste feedback` and `list_open_feedback` show the spot, for example `x 0.61 · y 0.56 (px 624/573)`. `kiste comment --at x,y | --at-time from-to | --at-line from-to` and the MCP tool `add_comment` (`anchor`) let agents anchor too, for example a reviewing agent. See `docs/agents.md`, section 10, for the coordinate systems and examples.
+- **Later versions:** the anchor belongs to the commented version. The UI shows open and just-resolved points of earlier versions on the new one as dashed ghost points (read only) until the thread is settled. Whether the spot is still the same is for a human to decide.
+- **Snapshot for agents (not implemented):** a possible second step is for the browser to render a crop (image) or a camera view with a marker (3D) when the point is set, and upload it as a PNG (a nullable `comments.snapshot_sha256` referencing `blobs`). The server cannot render 3D (the Blender worker is P2, F-84). Without a snapshot the comment is still complete; the agent has the coordinates.
 
-## Begründung
+### Reasons
 
-- Eine nullable Spalte ist die kleinste Änderung: keine neue Tabelle, kein Backfill, alte Clients bleiben gültig, der Anker reist mit dem Kommentar durch API, Feedback und MCP.
-- Normierte Koordinaten und Knotennamen sind für Agenten eindeutig und für Menschen unsichtbar; niemand muss eine Position beschreiben.
+- A nullable column is the smallest change: no new table, no backfill, old clients stay valid, and the anchor travels with the comment through the API, feedback and MCP.
+- Normalised coordinates and node names are unambiguous for agents and invisible to humans; nobody has to describe a position.
 
-## Verworfen
+## Rejected
 
-- **Eigene Tabelle `comment_anchors`**: Der Anker gehört 1:1 zum Wurzelkommentar und wird nie einzeln gelesen; ein Join ohne Gewinn.
-- **Koordinaten im Kommentartext** (`@x0.61,y0.56`): nicht prüfbar, nicht typisiert, jeder Agent müsste parsen.
-- **Anker am Asset statt an der Version:** wäre nach der nächsten Version falsch.
-- **Pixelkoordinaten statt normiert:** brechen bei Renditions anderer Größe.
-- **Snapshot auf dem Server:** kein Renderer vorhanden.
+- **Separate table `comment_anchors`**: the anchor belongs 1:1 to the root comment and is never read on its own; a join with no gain.
+- **Coordinates in the comment text** (`@x0.61,y0.56`): not checkable, not typed, every agent would have to parse it.
+- **Anchor on the asset instead of the version:** would be wrong after the next version.
+- **Pixel coordinates instead of normalised ones:** break on renditions of a different size.
+- **Snapshot on the server:** there is no renderer.
 
-## Konsequenzen
+## Consequences
 
-- Migration 0019 ist additiv. `FeedbackThread` und die MCP-Ausgabe bekommen `anchor` und `anchorPx` (kompakt, ohne Rohdaten).
-- Je Dateityp braucht es einen Viewer, der „Punkt setzen“ kann. Bild, 3D und Text gibt es; Audio und Video kommen mit M6.
-- Für 3D gilt als Konvention: Die Vorschau (`preview-glb`) behält die Objektnamen aus Blender, damit `node` für den Agenten ein Objekt benennt. `docs/agents.md` bekommt einen Abschnitt „Verortete Kommentare“ (Koordinatensystem, Beispiele).
-- Snapshot-Blobs sind normale Blobs (SHA-256, dedupliziert; Aufräumen mit F-94). Nach N-4 prüft der Server den Typ am Inhalt (nur PNG) und liefert nie HTML aus.
-- Der erste Schnitt umfasst `point`, `lines` und `surface`. `rect` und `time` stehen im Schema; ihre Bedienung kommt mit Audio und Video (M6).
+- The migration is additive. `FeedbackThread` and the MCP output carry `anchor` and `anchorPx` (compact, without raw data).
+- Each file type needs a viewer that can place an anchor. The web UI places points on images, lines in text and surfaces on 3D models; `rect` and `time` are in the schema and can be set through the API, CLI and MCP.
+- Convention for 3D: the preview (`preview-glb`) keeps the object names from Blender, so that `node` names an object for the agent.
+- If snapshots come, snapshot blobs are normal blobs (SHA-256, deduplicated). Following N-4, the server would check the type by content (PNG only) and never serve HTML.

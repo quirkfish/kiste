@@ -1,71 +1,72 @@
-# ADR 0017: Konten, Einladungen und Passwort-Reset
+# ADR 0017: Accounts, invitations and password reset
 
-- Status: angenommen (M5, Freigabe Rainer 20.10.2026; Umsetzung #195, #196, #200 bis #204)
-- Datum: 20.10.2026
+- Status: accepted
+- Date: 2026-10-20
+- Amends [ADR 0004](0004-sessions-for-web-tokens-for-agents.md) (checks at first setup; the login lock can be reset from outside) and [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) (disabled users, token revocation).
 
-## Kontext
+## Context
 
-F-70 und F-71 verlangen Konten für mehrere Menschen: Einladung per Link durch Admins, Passwort-Reset durch Admin. Heute entsteht genau ein Mensch per API, der erste Admin über `POST /setup` (ADR 0004); Agenten legt `POST /agents` an (ADR 0008). Weitere Menschen gibt es nur als direkten Insert in Tests (`testing.ts`, `createMember` im E2E). Es gibt kein Anlegen, Bearbeiten, Deaktivieren oder Herabstufen von Menschen und keinen Weg, das Passwort eines anderen zu setzen; das Admin-Token darf nicht einmal `POST /auth/password`. Verliert der einzige Admin sein Passwort, hilft nur ein Eingriff in die Datenbank. Die Projektrollen (ADR 0016) machen weitere Konten erst nötig.
+F-70 and F-71 ask for accounts for several humans: invitation by link from admins, password reset by an admin. Until this ADR exactly one human came into being through the API, the first admin via `POST /setup` (ADR 0004); agents are created with `POST /agents` (ADR 0008). There was no way to create, edit, disable or demote humans, and none to set someone else's password. If the only admin lost their password, only a database edit helped. Project roles ([ADR 0016](0016-project-roles-and-membership.md)) make further accounts necessary.
 
-Dazu kommen Lücken im Bestehenden, die ein zweiter Anlegeweg sonst vervielfacht: Die Mindestlänge des Passworts (`PASSWORD_MIN_LENGTH`, 8) prüft nur die Route (`NewPassword` in `routes/auth.ts`), nicht der Core: `createFirstAdmin` und `setPassword` prüfen nichts. `createFirstAdmin` prüft anders als `createAgent` nicht, ob der Handle vergeben ist: Legt das Admin-Token vor dem Setup einen Agenten an (`setupRequired` zählt nur Menschen) und der Setup wählt denselben Handle, wirft SQLite einen UNIQUE-Fehler, den `onError` nicht kennt (500 `internal_error`; über HTTP nachgestellt: `POST /agents`, dann `POST /setup` mit demselben Handle). Reservierte Handles gibt es nicht. Der Fehlversuchs-Guard entsteht in `authRoutes` und ist von außen nicht rücksetzbar. Der Request-Logger schreibt bei jedem Request den Pfad (nie Query, Body oder Fragment); ein Token im Pfad stünde im Log, auch in jedem Reverse-Proxy-Log.
+Some gaps in the existing code would have multiplied with a second way to create accounts: the minimum password length was checked only in the route, not in core; first setup did not check whether an agent already had the chosen handle (500 on the UNIQUE violation); there were no reserved handles; the login lock could not be reset from outside. The request logger writes the path of every request (never query, body or fragment), so a token in the path would end up in every log, including reverse-proxy logs.
 
-Dieses ADR ergänzt ADR 0004 (Ersteinrichtung, Sessions, Sperre) und ADR 0008 (Akteure, deaktivierte Benutzer, Widerruf von Tokens) und ersetzt keine ihrer Entscheidungen; geändert werden nur zwei Einzelheiten von ADR 0004: die Prüfungen bei der Ersteinrichtung (Handle, Passwortlänge) und dass die Sperre von außen rücksetzbar ist. N-4 gilt unverändert; N-5 verlangt, dass es ohne externe Dienste geht, und E-Mail-Versand bleibt P2 (F-71): Den Link gibt der Admin über einen Kanal seiner Wahl weiter.
+N-5 requires that Kiste works without external services, and sending email is P2 (F-71): the admin passes the link on through a channel of their choice.
 
-## Entscheidung
+## Decision
 
-### Wege zu einem Konto
+### Ways to get an account
 
-| Konto | Weg | Wer |
+| Account | Way | Who |
 |---|---|---|
-| erster Mensch | `POST /setup` (ADR 0004; Handle- und Passwortregeln wie unten) | Admin-Token, einmalig |
-| weitere Menschen | Einladung (`account_links.kind = invite`) | globale Admins: Admin-Session oder Admin-Token (`adminOnly`) |
-| Agenten | `POST /agents` (ADR 0008) | globale Admins |
+| first human | `POST /setup` (ADR 0004; handle and password rules as below) | admin token, once |
+| further humans | invitation (`account_links.kind = invite`) | global admins: admin session or admin token (`adminOnly`) |
+| agents | `POST /agents` (ADR 0008) | global admins |
 
-- Kein Startpasswort, keine Selbstregistrierung, keine Links für mehrere Personen. Einladen dürfen nur globale Admins. Projekt-Admins tragen Menschen ein, die sie über `GET /users` sehen (also aus einem anderen ihrer Projekte, ADR 0016); alle anderen, vor allem neue Konten, trägt ein globaler Admin ein: mit der Einladung samt Mitgliedschaften oder über `POST /projects/{project}/members` (ADR 0016).
-- **Agenten werden nicht eingeladen**, haben kein Passwort und deshalb keinen Reset-Link; ein Agent als Ziel einer `/accounts`-Route ist 404, spiegelbildlich dazu, dass `getAgent` Menschen ablehnt. Agenten haben keine Mitgliedschaften (ADR 0016).
-- **Die Einladung ist einmalig und nie mit Admin-Flag.** Befördert wird danach per `PATCH /accounts/{id}`. Optional trägt sie Mitgliedschaften `[{ project, role }]` (Projekt als ID oder Slug, Rolle eine der vier Projektrollen aus ADR 0016, höchstens 100, ein Projekt höchstens einmal); beim Ausstellen gilt: unbekanntes oder doppeltes Projekt 422 `invalid`, eine Rolle außerhalb der vier und mehr als 100 Einträge 400, ein archiviertes Projekt ist gültig. Die Mitgliedschaften entstehen in der Transaktion der Kontoanlage über `setMember` (ADR 0016), das dafür eine Verbindung oder Transaktion (`Conn`) nimmt. Ohne Mitgliedschaft sieht das neue Konto nichts. Ein Projekt, das es bei der Annahme nicht mehr gibt, wird übersprungen statt die Annahme scheitern zu lassen (heute unmöglich: Projekte werden nur archiviert, Löschen kommt mit F-94).
-- **Der Eingeladene wählt Handle und Name bei der Annahme.** Der Admin kann einen Namen vorschlagen (`suggestedName`), keinen Handle reservieren; eine Reservierung bräuchte einen zweiten Namensraum aus offenen Einladungen. Die Web-UI belegt den Handle mit `suggestHandle(name)` vor.
-- **Passwort-Reset ist ein einmaliger Link** aus derselben Tabelle (`kind = reset`), kein Zwischenpasswort: Kein Admin kennt je ein Passwort, und es braucht kein Flag „beim ersten Login ändern“.
+- No initial password, no self-registration, no links for several people. Only global admins invite. Project admins can add humans they see in `GET /users` to their projects (ADR 0016); everyone else, especially new accounts, is added by a global admin, either with the invitation's memberships or with `POST /projects/{project}/members`.
+- **Agents are not invited,** have no password and therefore no reset link. An agent as the target of an `/accounts` route is 404, mirroring how agent routes reject humans. Agents have no memberships (ADR 0016).
+- **An invitation is single-use and never carries the admin flag.** Promotion happens afterwards with `PATCH /accounts/{id}`. Optionally it carries memberships `[{ project, role }]` (project as ID or slug, role one of the four project roles, at most 100 entries, each project at most once). When issuing: unknown or duplicate project 422 `invalid`; an unknown role or more than 100 entries 400; an archived project is valid. The memberships are created in the account's transaction via `setMember` (ADR 0016). Without memberships the new account sees nothing. A project that no longer exists at acceptance is skipped instead of failing the acceptance.
+- **The invited person picks handle and name when accepting.** The admin can suggest a name (`suggestedName`) but cannot reserve a handle; a reservation would need a second namespace made of open invitations. The web UI pre-fills the handle from the name.
+- **A password reset is a single-use link** from the same table (`kind = reset`), not a temporary password: no admin ever knows a password, and no "change on first login" flag is needed.
 
-### Tabelle `account_links` (Migration `account_links`, nächste freie Nummer)
+### Table `account_links`
 
-| Spalte | Typ | Bedeutung |
+| Column | Type | Meaning |
 |---|---|---|
-| `id` | text, PK | UUIDv7 (`newId`) |
-| `kind` | text, not null | `invite` oder `reset` |
-| `token_sha256` | text, not null, unique | SHA-256 des Tokens, hex (wie `api_tokens`) |
-| `user_id` | text → `users`, null | nur `reset`: das Konto |
-| `created_by` | text → `users`, null | Aussteller; `null` = Admin-Token |
-| `note` | text, not null, Standard `''` | Notiz für die Admin-Liste, höchstens 200 Zeichen; der Empfänger sieht sie nie |
-| `suggested_name` | text, null | nur `invite`: Vorbelegung des Namens |
-| `memberships` | json, not null, Standard `[]` | nur `invite`: `[{ projectId, role }]`, gespeichert sind geprüfte IDs |
+| `id` | text, PK | UUIDv7 |
+| `kind` | text, not null | `invite` or `reset` |
+| `token_sha256` | text, not null, unique | SHA-256 of the token, hex (like `api_tokens`) |
+| `user_id` | text → `users`, null | `reset` only: the account |
+| `created_by` | text → `users`, null | issuer; `null` = admin token |
+| `note` | text, not null, default `''` | note for the admin list, at most 200 characters; the recipient never sees it |
+| `suggested_name` | text, null | `invite` only: pre-filled name |
+| `memberships` | json, not null, default `[]` | `invite` only: `[{ projectId, role }]`, stored as checked IDs |
 | `expires_at` | integer (ms), not null | |
 | `used_at` | integer (ms), null | |
-| `used_by` | text → `users`, null | `invite`: der neue Benutzer; `reset`: dasselbe Konto |
+| `used_by` | text → `users`, null | `invite`: the new user; `reset`: the same account |
 | `revoked_at` | integer (ms), null | |
 | `created_at` | integer (ms), not null | |
 
-Indizes `account_links_user` (`user_id`) und `account_links_expires` (`expires_at`); `CHECK ((kind = 'reset') = (user_id IS NOT NULL))` (die erste CHECK-Bedingung im Schema: Erzeugt `drizzle-kit` sie nicht, steht sie von Hand in der SQL-Datei, und ein Test belegt sie). **Absichtlich kein `is_admin` und kein `handle` in der Tabelle:** Ein Link kann weder ein Admin-Konto noch einen vorab vergebenen Namen tragen. Eine Tabelle statt zwei, weil Erzeugung, Hash-Suche, Einmaligkeit, Ablauf und Widerruf gleich sind; nur die Annahme verzweigt (die Admin-Liste zeigt `invite` unter `/invitations`, einen offenen `reset` am Konto). Die Migration legt nur die Tabelle an; Daten sind nicht zu übertragen (heute gibt es nur den ersten Admin). Die Tabelle `project_members` (ADR 0016, Migration 0021) liegt vor ihr, die Annahme kann also von Anfang an Mitgliedschaften schreiben. Die Nummer der eigenen Migration vergibt `drizzle-kit` beim Erzeugen.
+Indexes on `user_id` and `expires_at`; `CHECK ((kind = 'reset') = (user_id IS NOT NULL))`. **Deliberately no `is_admin` and no `handle`:** a link can carry neither an admin account nor a pre-assigned name. One table instead of two, because creation, hash lookup, single use, expiry and revocation are the same; only acceptance branches.
 
-### Token und Link
+### Token and link
 
-- **Format**: `inv_` (Einladung) bzw. `rst_` (Reset) plus 32 Zufallsbytes als base64url (43 Zeichen), also 256 Bit. Nicht `kiste_`: Ein Link-Token soll nie wie ein API-Token aussehen, und ein verwechseltes gilt nirgends.
-- **Gespeichert wird nur der SHA-256** (hex); gesucht wird über den Unique-Index, der Treffer mit `timingSafeEqual` bestätigt (wie bei API-Tokens, ADR 0008). Kein Argon2: Das Geheimnis hat 256 Bit. Das Token steht **genau einmal im Klartext** in der Antwort der Ausstellung (`token` und `url`); „Link erneut anzeigen“ gibt es nicht, der Admin widerruft und stellt neu aus.
-- **Link**: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, für beide Arten (die Seite richtet sich nach der Art, die `lookup` meldet). Er entsteht aus `KISTE_PUBLIC_URL`, nie aus dem `Host`-Header. Die Seite `/einladung` hat **keinen Pfadparameter**: Eine Route mit dem Token im Pfad legte es in das Request-Log und in jedes Proxy-Log.
-- **Token im Fragment, Annahme per `POST` mit Token im Body.** Ein Fragment geht nie an den Server; die Seite liest es einmal (unabhängig vom Rendern), entfernt es aus der Adresse und hält es nur im Speicher der Komponente: nie im Query-Cache, nie in `localStorage` oder `sessionStorage`, nie in einer Adresse. Ein Neuladen danach zeigt den Fehlerzustand; der Link aus der Nachricht öffnet erneut, er verbraucht sich erst bei der Annahme. Weder der Request-Logger noch ein Proxy sehen das Token; die App-Shell setzt außerdem `Referrer-Policy: same-origin`. Ein Test hängt einen Logger-Spy an und verlangt, dass das Token in keiner Logzeile und in keiner Antwort außer der Ausstellung steht, auch nicht in den `details` eines `validation_failed` (zum Beispiel bei einem Token über 200 Zeichen).
-- **Kein `Idempotency-Key`** an diesen Routen: ADR 0011 speichert die Antwort, und die enthielte das Token im Klartext. Ging die Antwort verloren, widerruft der Admin und stellt neu aus.
+- **Format:** `inv_` (invitation) or `rst_` (reset) plus 32 random bytes as base64url (43 characters), i.e. 256 bits. Not `kiste_`: a link token must never look like an API token, and a mixed-up one works nowhere.
+- **Only the SHA-256 is stored** (hex); lookup goes through the unique index and is confirmed with `timingSafeEqual` (as for API tokens, ADR 0008). No Argon2: the secret has 256 bits. The token appears **in plain text exactly once**, in the response that issues it (`token` and `url`). There is no "show link again"; the admin revokes and issues a new one.
+- **Link:** `<KISTE_PUBLIC_URL>/einladung#t=<token>` for both kinds (the page adapts to the kind that `lookup` reports). It is built from `KISTE_PUBLIC_URL`, never from the `Host` header. The page `/einladung` has **no path parameter**: a token in the path would land in the request log and in every proxy log.
+- **Token in the fragment, acceptance by `POST` with the token in the body.** A fragment never reaches the server. The page reads it once, removes it from the address bar and keeps it only in component memory: never in the query cache, `localStorage`, `sessionStorage` or any URL. A reload afterwards shows the error state; the link from the message opens again, because only acceptance consumes it. The app shell also sets `Referrer-Policy: same-origin`. A test asserts that the token appears in no log line and in no response other than the issuing one, including the `details` of a `validation_failed`.
+- **No `Idempotency-Key`** on these routes: ADR 0011 stores the response, and it would contain the token. If the response was lost, the admin revokes and issues again.
 
-### Lebenszyklus
+### Lifecycle
 
-| Status (abgeleitet, nie gespeichert) | Bedingung, in dieser Reihenfolge geprüft |
+| Status (derived, never stored) | Condition, checked in this order |
 |---|---|
-| `used` | `used_at` gesetzt |
-| `revoked` | `revoked_at` gesetzt |
-| `expired` | `expires_at <= jetzt` |
-| `pending` | sonst |
+| `used` | `used_at` set |
+| `revoked` | `revoked_at` set |
+| `expired` | `expires_at <= now` |
+| `pending` | otherwise |
 
-- **Ablauf, nie unbegrenzt**: Einladung `expiresInDays` ∈ {1, 7, 30}, Standard 7; Reset `expiresInHours` 1 bis 168, Standard 24.
-- **Einmaligkeit durch einen atomaren Claim** mit allen Bedingungen im `WHERE` (Muster `claimUploadIntent`, bei dem der Ablauf aber nicht im `WHERE` steht):
+- **Expiry, never unlimited:** invitation `expiresInDays` ∈ {1, 7, 30}, default 7; reset `expiresInHours` 1 to 168, default 24.
+- **Single use through an atomic claim** with all conditions in the `WHERE`:
 
   ```sql
   UPDATE account_links SET used_at = :now
@@ -73,146 +74,141 @@ Indizes `account_links_user` (`user_id`) und `account_links_expires` (`expires_a
   RETURNING *
   ```
 
-  Ein Link, der zwischen `lookup` und Annahme abläuft oder widerrufen wird, löst so nicht mehr ein; `expires_at = jetzt` gilt als abgelaufen.
-- **Ein neuer Reset-Link widerruft offene Reset-Links desselben Kontos** in derselben Transaktion (höchstens einer offen). Deaktivieren des Kontos widerruft sie ebenfalls.
-- **Widerruf** setzt `revoked_at`, ist idempotent wie `revokeApiToken` und lässt einen benutzten Link benutzt.
-- **Aufräumen beim Ausstellen** (kein Job, Muster der Sessions): Jedes Ausstellen löscht Zeilen mit `expires_at` vor mehr als 30 Tagen. Wer wann was tat, steht im Audit-Log (ADR 0018), nicht in dieser Tabelle.
+  A link that expires or is revoked between `lookup` and acceptance no longer redeems.
+- **A new reset link revokes open reset links of the same account** in the same transaction (at most one is open). Disabling the account revokes them too.
+- **Revocation** sets `revoked_at`, is idempotent and leaves a used link used.
+- **Cleanup on issue** (no job, like sessions): each issue deletes rows that expired more than 30 days ago. Who did what and when is in the audit log (ADR 0018), not in this table.
 
-### Routen und `ROUTE_ACCESS`
+### Routes
 
-Alle unter `/api/v1`. „Admin“ heißt `adminOnly`: Admin-Session oder Admin-Token, nie ein API-Token (ADR 0008); `no-token` und `public` wie in `scopes.ts`.
+All under `/api/v1`. "Admin" means `adminOnly`: admin session or admin token, never an API token (ADR 0008).
 
-| Route | `ROUTE_ACCESS` | Wer | Zweck |
+| Route | `ROUTE_ACCESS` | Who | Purpose |
 |---|---|---|---|
-| `POST /invitations` | `no-token` | Admin | Einladung ausstellen. Body `{ note?, suggestedName?, expiresInDays?, memberships? }`; 201 `{ id, url, token, expiresAt, … }`; **409 `setup_required`, solange es keinen Menschen gibt** (sonst könnte die Annahme den ersten Menschen ohne Admin-Recht anlegen und `/setup` schlösse sich) |
-| `GET /invitations` | `no-token` | Admin | Einladungen, neueste zuerst, mit `status`, Aussteller, Benutzer und Mitgliedschaften (mit Projektnamen); nie Token oder Hash |
-| `POST /invitations/{id}/revoke` | `no-token` | Admin | widerrufen |
-| `GET /accounts` | `no-token` | Admin | `{ items }`: alle Menschen, auch deaktivierte, nach Handle: `id, handle, name, isAdmin, disabledAt, createdAt, lastActiveAt` und `resetLink` (`{ expiresAt }` für einen offenen Reset-Link, sonst `null`; nie das Token) |
-| `PATCH /accounts/{id}` | `no-token` | Admin | `{ name?, isAdmin? }`, mindestens ein Feld, `.strict()`: Ein `handle` oder `email` im Body ergibt 400; beide Felder in einer Transaktion (siehe „Verwaltung der Konten“) |
-| `POST /accounts/{id}/disable`, `…/enable` | `no-token` | Admin | deaktivieren, aktivieren; idempotent (200) |
-| `POST /accounts/{id}/password-reset` | `no-token` | Admin | Reset-Link ausstellen. Body `{ revokeTokens?, expiresInHours? }`, `.strict()`; 201 `{ id, url, token, expiresAt, revokedTokens }`; 409 `account_disabled` bei einem deaktivierten Konto |
-| `PATCH /auth/me` | `no-token` | nur Session | `{ name }`, `.strict()`: eigener Name; Handle bleibt fest, `email` bleibt ungenutzt; das Admin-Token bekommt 403 `forbidden` (`userOnly` in `routes/auth.ts`, wie bei `POST /auth/password`) |
-| `POST /account-links/lookup` | **`public`** | jeder | Body `{ token }`; 200 `{ kind, expiresAt, suggestedName?, invitedBy?, account? }`, sonst 404 |
-| `POST /account-links/redeem` | **`public`** | jeder | Annahme (unten); setzt das Session-Cookie |
+| `POST /invitations` | `no-token` | admin | Issue an invitation. Body `{ note?, suggestedName?, expiresInDays?, memberships? }`; 201 `{ id, url, token, expiresAt, … }`. **409 `setup_required` while no human exists** (otherwise acceptance could create the first human without admin rights, and `/setup` would close) |
+| `GET /invitations` | `no-token` | admin | Invitations, newest first, with `status`, issuer, user and memberships (with project names); never token or hash |
+| `POST /invitations/{id}/revoke` | `no-token` | admin | Revoke |
+| `GET /accounts` | `no-token` | admin | `{ items }`: all humans, disabled ones included, by handle: `id, handle, name, isAdmin, disabledAt, createdAt, lastActiveAt` and `resetLink` (`{ expiresAt }` for an open reset link, else `null`; never the token) |
+| `PATCH /accounts/{id}` | `no-token` | admin | `{ name?, isAdmin? }`, at least one field, strict (a `handle` or `email` in the body gives 400); both fields in one transaction |
+| `POST /accounts/{id}/disable`, `…/enable` | `no-token` | admin | Disable, enable; idempotent (200) |
+| `POST /accounts/{id}/password-reset` | `no-token` | admin | Issue a reset link. Body `{ revokeTokens?, expiresInHours? }`, strict; 201 `{ id, url, token, expiresAt, revokedTokens }`; 409 `account_disabled` for a disabled account |
+| `PATCH /auth/me` | `no-token` | session only | `{ name }`, strict: own name; the handle stays fixed; the admin token gets 403 `forbidden` |
+| `POST /account-links/lookup` | **`public`** | anyone | Body `{ token }`; 200 `{ kind, expiresAt, suggestedName?, invitedBy?, account? }`, otherwise 404 |
+| `POST /account-links/redeem` | **`public`** | anyone | Acceptance (below); sets the session cookie |
 
-- `lookup` verbraucht nichts und prüft die Gültigkeit wie die Annahme (Status `pending`, bei `reset` Konto nicht deaktiviert). Es nennt bei `invite` den Namensvorschlag und den Aussteller (`invitedBy`: Handle und Name, `null` beim Admin-Token), bei `reset` das Konto (`account`: Handle und Name), **nie Projekte, Notiz oder Rolle**: Ein geleakter Link soll nichts über die Projekte verraten.
-- `lastActiveAt` ist der jüngste Wert aus `sessions.last_seen_at` (höchstens stündlich geschrieben) und `api_tokens.last_used_at` (höchstens minütlich), `null` ohne Nutzung. Wer sich abgemeldet hat und kein Token benutzt, hat keine Sitzung mehr und erscheint als `null`.
-- Die beiden öffentlichen Routen stehen in `ROUTE_ACCESS` als `public`; `PUBLIC_ROUTES` (`scopes.ts`) leitet sich daraus ab. Dazu kommen sie in die hartkodierte Liste von `access.test.ts` und in dessen Nachbarprobe (`POST /account-links/lookup/x`, `GET /account-links/redeem`, `PUT /account-links/lookup` brauchen eine Anmeldung). Alle anderen Routen dieses ADR sind Einträge der Tabelle; ohne Eintrag gilt Fail closed (ADR 0008, ADR 0016).
-- **Die Origin-Prüfung gilt von selbst für beide öffentlichen POST-Routen:** `authenticate` prüft sie vor dem `isPublic`-Test (bei `POST /auth/login` ebenso). Ein POST mit Cookie oder `Origin`, aber nicht vom Origin von `KISTE_PUBLIC_URL`, ergibt 403 `forbidden`; ohne Cookie und ohne `Origin` (curl) wird er bearbeitet. Requests mit `Authorization`-Header sind von der Prüfung ausgenommen (ADR 0004), ein ungültiges Bearer-Token ergibt dort auch an öffentlichen Routen 401. Die Prüfung ist hier wichtig, weil die Annahme ein Cookie setzt: Ohne sie könnte eine fremde Seite einen Browser in das Konto des Angreifers einloggen (Login-CSRF, ADR 0004).
+- `lookup` consumes nothing and checks validity like acceptance (status `pending`; for `reset`, account not disabled). For `invite` it returns the suggested name and the issuer (`invitedBy`: handle and name, `null` for the admin token); for `reset` the account (handle and name). **Never projects, note or role:** a leaked link must reveal nothing about projects.
+- `lastActiveAt` is the latest of `sessions.last_seen_at` (written at most hourly) and `api_tokens.last_used_at` (at most every minute), `null` without use.
+- **The origin check applies to both public POST routes:** `authenticate` runs it before the public-route test, as for `POST /auth/login`. A POST with a cookie or `Origin` that does not match the origin of `KISTE_PUBLIC_URL` gives 403 `forbidden`; without both (curl) it is processed. Requests with an `Authorization` header are exempt (ADR 0004). This matters because acceptance sets a cookie: without the check, a foreign page could sign a browser into the attacker's account (login CSRF, ADR 0004).
 
-### Annahme (`redeem`), Reihenfolge: billig vor teuer
+### Acceptance (`redeem`): cheap before expensive
 
-Body `{ token, password, handle?, name? }`; `handle` und `name` nur bei `invite`.
+Body `{ token, password, handle?, name? }`; `handle` and `name` only for `invite`.
 
-1. **Zod (400)**: `token` höchstens 200 Zeichen, `handle` als `Handle` (trim, lower, Muster, 32), `name` als `Name`, `password` als `NewPassword` (12 bis 1000 Zeichen).
-2. **Token prüfen**: SHA-256, Zeile suchen, Status `pending`, bei `reset` zusätzlich Konto nicht deaktiviert. Sonst **404 `link_invalid`**, immer mit demselben Body. Noch kein Argon2. Fehlt bei `invite` `handle` oder `name`, oder steht bei `reset` eines davon im Body, folgt 422 `invalid`, erst jetzt.
-3. **Handle prüfen** (nur `invite`): reserviert 422 `handle_reserved`, vergeben 409 `handle_taken`, beides **vor** dem Hashen.
-4. **`await hash(password)`** außerhalb der Transaktion (wie `createFirstAdmin`).
-5. **Transaktion** (`db.transaction` ist synchron): Bei `invite` darf `setupRequired` nicht mehr wahr sein (es muss schon einen Menschen geben), sonst 404 `link_invalid` (zweite Sicherung neben dem 409 von `POST /invitations`). Dann der Claim; kein Treffer heißt 404 `link_invalid` (ein Gleichzeitiger war schneller). `invite`: Handle erneut prüfen, `users`-Zeile (`kind human`, `isAdmin false`), Mitgliedschaften (`setMember`), `used_by`, Audit-Ereignisse. `reset`: Passwort-Hash setzen, **alle Sessions des Kontos löschen** (das Verhalten von `setPassword` ohne `keepSessionToken`; `setPassword` selbst ist `async` und hasht, kann also nicht in der synchronen Transaktion laufen), `used_by`, Audit (`reset.redeemed`, nicht `password.changed`). **Wirft etwas, rollt alles zurück, und der Link bleibt gültig:** Eine Handle-Kollision verbrennt die Einladung nicht.
-6. **Route**: Hat der Request ein Session-Cookie, wird diese Session gelöscht (wie Logout). Neue Session, Cookie (`sessionCookie(publicUrl)`, wie beim Login), 201 mit `User` (`invite`) bzw. 200 (`reset`); bei `reset` setzt `guard.reset(handle)` den Fehlversuchs-Zähler zurück.
+1. **Schema (400):** `token` at most 200 characters, `handle` (trimmed, lower-cased, pattern, at most 32), `name`, `password` (12 to 1000 characters).
+2. **Check the token:** SHA-256, find the row, status `pending`, for `reset` the account must not be disabled. Otherwise **404 `link_invalid`**, always with the same body. No Argon2 yet. Only now: for `invite` a missing `handle` or `name`, or for `reset` either one present, gives 422 `invalid`.
+3. **Check the handle** (`invite` only): reserved 422 `handle_reserved`, taken 409 `handle_taken`, both **before** hashing.
+4. **Hash the password** outside the transaction.
+5. **Transaction** (synchronous): for `invite` there must already be a human, otherwise 404 `link_invalid` (second safeguard next to the 409 of `POST /invitations`). Then the claim; no hit means 404 `link_invalid` (a concurrent request was faster). `invite`: check the handle again, insert the `users` row (`kind human`, not admin), memberships, `used_by`, audit events. `reset`: set the password hash, **delete all sessions of the account**, `used_by`, audit. **If anything throws, everything rolls back and the link stays valid:** a handle collision does not burn the invitation.
+6. **Route:** if the request has a session cookie, that session is deleted (like logout). New session and cookie as at login; 201 with `User` (`invite`) or 200 (`reset`). For `reset`, the login lock for the handle is reset.
 
-Zwei gleichzeitige Annahmen hashen beide, die zweite verliert im Claim: Eine synchrone Transaktion unterbricht der Event-Loop nicht, die Transaktionen laufen auf der einen SQLite-Verbindung (`better-sqlite3`) hintereinander, und der Claim braucht keine weitere Sperre. Der Parallelitätstest (zwei Annahmen mit `Promise.all`) steht vor der Umsetzung; wird er rot, ist der Claim anzupassen und dieses ADR zu korrigieren.
+Two concurrent acceptances both hash, and the second loses the claim: transactions run one after another on the single SQLite connection (`better-sqlite3`), and the event loop does not interrupt a synchronous transaction. A test runs two acceptances in parallel.
 
-### Handle und Passwort (Regeln im Core, nicht nur in der Route)
+### Handle and password (rules in core, not only in the route)
 
-- **Sperrliste `RESERVED_HANDLES`** im Core (`packages/core/src/index.ts`, browsertauglich wie `HANDLE_PATTERN`): `admin`, `root`, `system`, `kiste`, `me`, `all`, `everyone`, `here`, `channel`, `team`, `anonymous`. Gründe: `admin` ist die Anzeige für Aktionen mit dem Admin-Token (die CLI schreibt so, `commands/feedback.ts`), `root`, `system` und `kiste` sind verwechselbar, `me` und `anonymous` sind Platzhalter, und `all`, `everyone`, `here`, `channel`, `team` dürfen später nicht an einem Menschen hängen, wenn Gruppenerwähnungen kommen. `checkHandle` (heute privat in `db/users.ts`, künftig exportiert) prüft Muster (`HANDLE_PATTERN`), Länge (`HANDLE_MAX_LENGTH`, 32) und diese Liste für **jedes neue Konto**: Setup, Annahme, `POST /agents` (422 `handle_reserved`). Bestehende Handles bleiben unberührt: Ein per Insert angelegter Mensch mit Handle `admin` meldet sich weiter an. Das gilt auch für den Setup: `admin` als Handle des ersten Admins geht nicht mehr.
-- **`assertHandleFree`** in der Transaktion für Setup, Annahme und Agenten (409 `handle_taken`); sie behebt nebenbei den 500 bei der Kollision Setup/Agent. Im Setup kommt sie nach `setupRequired`: Ein zweiter Setup nach Erfolg meldet weiter 409 `conflict` („bereits eingerichtet“), kein `handle_taken`. Der Fehlercode der Agenten-Anlage wechselt von `conflict` auf `handle_taken` (`DomainError.code` bleibt `conflict`, neu ist der `reason`; Status bleibt 409). Zeilen in `users` werden nie gelöscht, ein Handle bleibt für immer vergeben, auch bei Deaktivierung; der Handle ist unveränderlich (Erwähnungen, `?creator=`, CLI, MCP), auch für Menschen. Kein Mindestmaß: `@a` bleibt gültig.
-- **Passwort**: `PASSWORD_MIN_LENGTH = 12` (vorher 8) und `PASSWORD_MAX_LENGTH = 1000` (der Wert steht heute nur in der Route) als Konstanten in `@kiste/core`, **keine Zusammensetzungsregeln und keine Sperrliste häufiger Passwörter**. Es gilt für neue Passwörter: Setup, Annahme (Einladung und Reset) und `POST /auth/password`. Das Login-Schema prüft keine Mindestlänge, ältere kürzere Passwörter gelten bis zur nächsten Änderung. Der Core prüft die Länge mit `checkNewPassword` in `createFirstAdmin`, `setPassword` und der Annahme (`invalid` mit zwei Gründen: `password_too_short` unter 12 und `password_too_long` über 1000 Zeichen; getrennt, damit die Meldung bei 1001 Zeichen nicht „zu kurz“ sagt); über HTTP kommt davor die Route mit Zod (`NewPassword`, 400 `validation_failed`, wie bisher), keiner der beiden Gründe erreicht einen HTTP-Aufrufer deshalb. Die Web-UI liest dieselbe Konstante.
+- **Reserved handles `RESERVED_HANDLES`** in `@kiste/core` (browser-safe): `admin`, `root`, `system`, `kiste`, `me`, `all`, `everyone`, `here`, `channel`, `team`, `anonymous`. `admin` is the display name for actions with the admin token; `root`, `system` and `kiste` are confusing; `me` and `anonymous` are placeholders; `all`, `everyone`, `here`, `channel`, `team` must stay free for future group mentions. Pattern, length (32) and this list are checked for **every new account**: setup, acceptance, `POST /agents` (422 `handle_reserved`). Existing handles are not affected.
+- **`assertHandleFree`** runs in the transaction for setup, acceptance and agents (409 `handle_taken`); this also fixes the 500 on a setup/agent collision. In setup it comes after the "already set up" check: a second setup still answers 409 `conflict`. Rows in `users` are never deleted, so a handle stays taken forever, also after disabling. The handle is immutable (mentions, `?creator=`, CLI, MCP), for humans too. No minimum length: `@a` is valid.
+- **Password:** `PASSWORD_MIN_LENGTH = 12` and `PASSWORD_MAX_LENGTH = 1000` in `@kiste/core`; **no composition rules and no list of common passwords.** This applies to new passwords: setup, acceptance (invitation and reset) and `POST /auth/password`. Login checks no minimum length, so older shorter passwords keep working until the next change. Core checks the length with `checkNewPassword` (`invalid` with reason `password_too_short` or `password_too_long`); over HTTP the route schema rejects it first with 400 `validation_failed`. The web UI reads the same constants.
 
-### Passwort-Reset durch Admin
+### Password reset by an admin
 
-- `POST /accounts/{id}/password-reset` stellt für einen Menschen (nicht deaktiviert, sonst 409 `account_disabled`) einen Reset-Link aus; offene Reset-Links dieses Kontos werden widerrufen.
-- **Schalter `revokeTokens`, Standard `false`**: Mit `true` werden beim Ausstellen **sofort** alle nicht widerrufenen persönlichen Tokens des Kontos widerrufen (`revoked_at`), nicht erst bei der Annahme; die Antwort nennt die Zahl (`revokedTokens`). Wirkt auf vorsignierte URLs mit (ADR 0009: Beim Einlösen gilt das Token des Ausstellers erneut). Standard aus, weil ein vergessenes Passwort die CLI und MCP-Anbindung nicht stoppen soll.
-- Die Annahme beendet **alle Sessions des Kontos** und meldet den Einlösenden mit einer neuen an. Persönliche Tokens bleiben, soweit nicht per Schalter widerrufen.
+- `POST /accounts/{id}/password-reset` issues a reset link for a human (not disabled, otherwise 409 `account_disabled`); open reset links of the account are revoked.
+- **Switch `revokeTokens`, default `false`:** with `true`, all non-revoked personal tokens of the account are revoked **immediately** at issue, not at acceptance; the response gives the count (`revokedTokens`). This also kills presigned URLs issued with those tokens (ADR 0009 re-checks the issuer's token at redemption). Off by default, because a forgotten password should not stop the CLI and MCP setup.
+- Acceptance ends **all sessions of the account** and signs the redeemer in with a new one. Personal tokens stay unless revoked by the switch.
 
-### Verwaltung der Konten
+### Account management
 
-- **Deaktivieren** (`setAgentDisabled` wird zu `setUserDisabled`, das Menschen und Agenten bedient; die Agenten-Routen übergeben `agent`, die Konten-Routen `human`, jede andere Art ist `not_found`) setzt `disabled_at`, **löscht alle Sessions** (ADR 0008 tat das nur bei Agenten; sonst gälten sie nach dem Aktivieren wieder) und widerruft bei Menschen offene Reset-Links des Kontos. Persönliche Tokens gelten während der Deaktivierung nicht, kommen aber bei Aktivierung zurück (wie bei Agenten, ADR 0008): Deaktivieren lässt sie nur ruhen und widerruft keines. Ausdrücklich widerrufen werden Tokens über `POST /tokens/{id}/revoke` (nur eigene, nur per Session; `revokeApiToken` sucht nach `userId`), bei Agenten über `POST /agents/{id}/tokens/{tokenId}/revoke` (Admin) und für die Tokens eines Menschen durch einen Admin über den Schalter `revokeTokens` am Reset-Link (siehe oben). Aktivieren setzt `disabled_at` zurück, sonst nichts. Doppeltes Deaktivieren oder Aktivieren ändert nichts. Autorenschaft bleibt sichtbar. Alles geschieht in **einer** Transaktion: Scheitert eine Prüfung (`self_change`, `last_admin`), bleiben Sessions, Reset-Links und Konto unverändert.
-- **Gast-Links (ADR 0019):** Werden sie gebaut, widerruft `setUserDisabled` beim Deaktivieren eines Menschen in derselben Transaktion außerdem alle noch aktiven Gast-Links, die er angelegt hat (`revoked_at` gesetzt; die Zahl steht als `revokedShareLinks` in `user.disabled.details`, ADR 0018). Wer wieder aktiviert wird, stellt neu aus: Sonst brächte die Aktivierung öffentliche Zugänge zurück, die bis zu 90 Tage alt sind und die keine Gesamtliste zeigt. Die Erweiterung liefert das Issue, das `share_links` anlegt; ohne Gast-Links bleibt es bei dem, was dieses ADR sagt.
-- **Letzter Admin**: Die Änderung geschieht in der Transaktion und wird danach gezählt: `kind = 'human' AND is_admin AND disabled_at IS NULL AND password_hash IS NOT NULL` muss mindestens ein Konto treffen, sonst 409 `last_admin` und die Transaktion rollt zurück. Gilt für `isAdmin: false` und Deaktivieren. Weil Transaktionen auf der einen Verbindung hintereinander laufen, sehen zwei gleichzeitige Änderungen nie beide den alten Stand.
-- **Selbständerungssperre**: Niemand deaktiviert oder stuft sich selbst herab (409 `self_change`), auch wenn es weitere Admins gibt; sie kommt vor `last_admin`, ein einziger Admin sieht bei sich also `self_change`. Namensänderung und Beförderung des eigenen Kontos gehen. Das ist Politik, nicht Korrektheit: Die Zählung schützt vor dem Verlust, die Sperre vor dem Versehen. Wer abtreten will, bittet einen anderen Admin. Greifen kann sie nur dort, wo der handelnde Benutzer bekannt ist: `setUserDisabled` und `setUserAdmin` bekommen ihn als Parameter (`actingUser(actor).userId`, `auth.ts`) und vergleichen ihn mit dem Ziel. Das Admin-Token hat keinen Benutzer (`userId` ist `null`) und unterliegt nur der Zählung. Rechte eines herabgestuften Admins enden sofort: `isAdmin` kommt je Request frisch aus dem Join von `sessions` und `users` (`getSession`), es braucht keine Session-Invalidierung.
-- `PATCH /accounts/{id}` ändert nur Name und `isAdmin`, beides **in einer Transaktion**: `renameUser` und `setUserAdmin` nehmen dafür eine Verbindung oder Transaktion (`Conn`, wie `revokeApiToken` und `setMember`) und laufen in einer gemeinsamen Transaktion, die eine Core-Funktion öffnet, nicht der Handler. Scheitert eine Prüfung (`self_change`, `last_admin`), bleibt auch der Name unverändert; sonst hätte ein `last_admin` nach dem Umbenennen eine Teiländerung stehen gelassen. Je geändertem Feld entsteht in derselben Transaktion eine Audit-Zeile (`user.renamed`, `user.admin_granted` oder `user.admin_revoked`, ADR 0018); scheitert eine Prüfung, gibt es keine. Die Namen sind nicht eindeutig; wo Urheberschaft zählt, zeigt die Web-UI den Handle neben dem Namen.
+- **Disabling** (`setUserDisabled`, shared by humans and agents) sets `disabled_at`, **deletes all sessions** (otherwise they would apply again after re-enabling), and for humans revokes open reset links and all active guest links they created (ADR 0019). Personal tokens do not work while the account is disabled but come back on enabling (as for agents, ADR 0008); disabling revokes none. Explicit revocation: the owner via `POST /tokens/{id}/revoke`, an admin for an agent via `POST /agents/{id}/tokens/{tokenId}/revoke`, and an admin for a human's tokens via `revokeTokens` on the reset link. Enabling only clears `disabled_at`. Disabling or enabling twice changes nothing. Authorship stays visible. Everything happens in **one** transaction: if a check fails (`self_change`, `last_admin`), sessions, links and account stay unchanged.
+- **Guest links are revoked for good on disabling:** re-enabling would otherwise bring back public access up to 90 days old that no overall list shows.
+- **Last admin:** the change is applied in the transaction and counted afterwards: `kind = 'human' AND is_admin AND disabled_at IS NULL AND password_hash IS NOT NULL` must match at least one account, otherwise 409 `last_admin` and rollback. Applies to `isAdmin: false` and to disabling. Since transactions run one after another on the one connection, two concurrent changes never both see the old state.
+- **No self-change:** nobody disables or demotes themselves (409 `self_change`), even if other admins exist; this check comes before `last_admin`, so a sole admin sees `self_change`. Renaming and promoting oneself are fine. This is policy, not correctness: the count protects against loss, the lock against accidents. It needs a known acting user; the admin token has none and is subject only to the count. A demoted admin loses rights at once, because `isAdmin` is read fresh on every request.
+- **`PATCH /accounts/{id}`** changes only name and `isAdmin`, both **in one transaction** opened by a core function, not the handler. If a check fails, the name stays unchanged too. Each changed field writes one audit row in the same transaction (`user.renamed`, `user.admin_granted`, `user.admin_revoked`); a failed check writes none. Names are not unique; where authorship matters, the web UI shows the handle next to the name.
 
-### Admin-Token als Rückfall
+### Admin token as fallback
 
-Das Admin-Token besteht `adminOnly` und ist damit der dokumentierte Weg zurück, wenn alle Admins ihr Passwort verloren haben: `GET /accounts`, dann `POST /accounts/{id}/password-reset` für einen Admin, den Link im Browser öffnen. Ist das Token selbst weg, genügt ein neues `KISTE_ADMIN_TOKEN` (`adminTokenHash` in `auth.ts`: es hat Vorrang vor dem gespeicherten Hash) und ein Neustart; kein Datenbankeingriff. Die README bekommt den Ablauf beim Absatz zur Einrichtung (#217; heute steht dort nur, dass der Setup das Admin-Token braucht). Das Token hat dafür Übernahmerechte für jedes Konto; die README soll mindestens 32 zufällige Zeichen empfehlen (`openssl rand -base64 32`, #217), das Mindestmaß der Konfiguration (`KISTE_ADMIN_TOKEN`, `config.ts`: 16) bleibt.
+The admin token passes `adminOnly` and is the documented way back if all admins lost their password: `GET /accounts`, then `POST /accounts/{id}/password-reset` for an admin, open the link in the browser. If the token itself is lost, a new `KISTE_ADMIN_TOKEN` (it takes precedence over the stored hash) and a restart suffice; no database edit. The token can therefore take over any account; the [configuration docs](../features.md#configuration-and-operations) recommend at least 32 random characters (e.g. `openssl rand -hex 32`). The configured minimum stays 16.
 
-### Fehlversuchs-Guard
+### Login lock
 
-`createPasswordGuard` (`auth.ts`) liefert `{ check, reset }` statt einer Funktion und wird **einmal in `createApp`** gebaut und an `authRoutes` und die Link-Routen gegeben. `check(handle, password)` ist die bisherige Funktion unverändert: Login und `POST /auth/password` benutzen sie und teilen einen Zähler je Handle (Zählung vor der Prüfung, Erfolg setzt zurück). `reset(handle)` löscht den Zähler eines Handles und lässt andere unberührt; die Annahme eines Resets ruft es, damit ein durch Fremdversuche gesperrter Benutzer nach dem Admin-Reset nicht weiter wartet. Grenzen (10 Fehlversuche, 15 Minuten, im Speicher) bleiben (ADR 0004). Die Annahme selbst hat **keine Sperre**: Raten ist bei 256 Bit sinnlos, der teure Schritt (Argon2) läuft erst nach gültigem Token und freiem Handle, und der Server kennt keine IP (kein `Forwarded`, keine Proxy-Konfiguration). Das Admin-Token bekommt ebenfalls keine Sperre (siehe Konsequenzen).
+`createPasswordGuard` returns `{ check, reset }` and is built **once** in `createApp`, shared by `authRoutes` and the link routes. `check(handle, password)` is used by login and `POST /auth/password`, which share one counter per handle. `reset(handle)` clears the counter of one handle; accepting a reset calls it, so a user locked out by someone else's attempts does not keep waiting after the admin reset. The limits (10 failures, 15 minutes, in memory) stay (ADR 0004). Acceptance itself has **no lock:** guessing 256 bits is pointless, the expensive step (Argon2) runs only after a valid token and a free handle, and the server knows no client IP (no `Forwarded`, no proxy configuration). The admin token has no lock either (see Consequences).
 
-### Fehlercodes
+### Error codes
 
-Als `DomainError` mit `reason` (`ApiError` kennt weder 404 noch 409); neue Codes bekommen Texte in beiden Sprachen unter `errors.*`, weil das generische `errors.conflict` der Web-UI „Kiste ist bereits eingerichtet“ sagt.
+As `DomainError` with `reason`. New codes have texts in both web UI languages under `errors.*`, because the generic `errors.conflict` says "Kiste is already set up".
 
-| Code | Status | Wann |
+| Code | Status | When |
 |---|---|---|
-| `link_invalid` | 404 | `lookup`, `redeem`: unbekannt, benutzt, abgelaufen oder widerrufen, **ein** Body für alle vier |
-| `handle_taken` | 409 | Handle vergeben (Setup, Annahme, `POST /agents`; `DomainError` `conflict` mit diesem `reason`) |
-| `handle_reserved` | 422 | Handle auf der Sperrliste (`DomainError` `invalid` mit diesem `reason`) |
-| `password_too_short` | 422 | Core (`DomainError` `invalid` mit diesem `reason`): Passwort unter 12 Zeichen; über HTTP fängt Zod es vorher mit 400 `validation_failed` ab |
-| `password_too_long` | 422 | Core (`DomainError` `invalid` mit diesem `reason`): Passwort über 1000 Zeichen; über HTTP ebenso von Zod abgefangen |
-| `setup_required` | 409 | `POST /invitations`, solange es keinen Menschen gibt |
-| `account_disabled` | 409 | Reset-Link für ein deaktiviertes Konto |
-| `last_admin` | 409 | die Änderung ließe keinen aktiven Admin übrig |
-| `self_change` | 409 | Admin deaktiviert oder stuft sich selbst herab |
+| `link_invalid` | 404 | `lookup`, `redeem`: unknown, used, expired or revoked; **one** body for all four |
+| `handle_taken` | 409 | handle taken (setup, acceptance, `POST /agents`) |
+| `handle_reserved` | 422 | handle on the reserved list |
+| `password_too_short` | 422 | core: password under 12 characters; over HTTP the schema catches it first (400 `validation_failed`) |
+| `password_too_long` | 422 | core: password over 1000 characters; likewise caught by the schema over HTTP |
+| `setup_required` | 409 | `POST /invitations` while no human exists |
+| `account_disabled` | 409 | reset link for a disabled account |
+| `last_admin` | 409 | the change would leave no active admin |
+| `self_change` | 409 | an admin disables or demotes themselves |
 
-Unverändert: `admin_required` und `token_not_allowed` (403) für Nicht-Admins und API-Tokens, `locked` (429), `conflict` (409) für den zweiten Setup („Kiste ist bereits eingerichtet“), `invalid` (422) für einen fehlenden `handle` oder `name` bei der Annahme einer Einladung und für ein `handle` oder `name` bei einem Reset-Link.
+Unchanged: `admin_required` and `token_not_allowed` (403) for non-admins and API tokens, `locked` (429), `conflict` (409) for a second setup, `invalid` (422) for a missing `handle` or `name` when accepting an invitation and for `handle` or `name` on a reset link.
 
-### Audit-Log
+### Audit log
 
-Jede Schreibfunktion dieses ADR nimmt den optionalen `AuditContext` (ADR 0018) und schreibt ihr Ereignis in der Transaktion der Änderung; scheitert die Annahme (etwa an einer Handle-Kollision), gibt es auch keine Zeile. Vorgesehen: `invitation.created`, `invitation.revoked`, `invitation.redeemed` (zusammen mit `user.created` und je Mitgliedschaft `member.added`), `reset.issued` (mit der Zahl widerrufener Tokens), `reset.redeemed`, `user.disabled` und `user.enabled` (für Menschen und Agenten, `kind` in den Details; `user.disabled` nennt die Zahl der beendeten Sessions (`endedSessions`) und der widerrufenen Reset-Links (`revokedLinks`, nicht Gast-Links), mit Gast-Links dazu `revokedShareLinks`, und je widerrufenem Gast-Link folgt eine Zeile `share_link.revoked`), `user.admin_granted`, `user.admin_revoked`, `user.renamed` (bei `PATCH /accounts/{id}` je geändertem Feld, in der gemeinsamen Transaktion; `user.renamed` auch bei `PATCH /auth/me`), `password.changed` (nur `POST /auth/password`), `setup.completed`; `login.locked` schreibt der Guard. Namen und Umfang legt ADR 0018 fest. Das Token steht nie in einem Ereignis. Die Annahme eines Resets schreibt `reset.redeemed` mit der Zahl der beendeten Sessions und kein `password.changed`: eine Änderung, eine Zeile. Den Akteur der Annahme gibt es nicht vorab: Er ist das neue bzw. zurückgesetzte Konto selbst (`via = account_link`, `auth = session`); wer einen Reset-Link einlöste, belegt das Protokoll deshalb nicht.
+Every write function of this ADR takes the optional audit context (ADR 0018) and writes its event in the transaction of the change; if acceptance fails, there is no row either. Events: `invitation.created`, `invitation.revoked`, `invitation.redeemed` (with `user.created` and one `member.added` per membership), `reset.issued` (with the number of revoked tokens), `reset.redeemed` (with the number of ended sessions; no `password.changed`: one change, one row), `user.disabled` and `user.enabled` (humans and agents, `kind` in the details; `user.disabled` counts ended sessions, revoked reset links and revoked guest links, each revoked guest link also writes `share_link.revoked`), `user.admin_granted`, `user.admin_revoked`, `user.renamed` (also from `PATCH /auth/me`), `password.changed` (only `POST /auth/password`), `setup.completed`; the guard writes `login.locked`. ADR 0018 defines names and scope. The token never appears in an event. The actor of an acceptance is the new or reset account itself.
 
-## Begründung
+### Reasons
 
-- **Einladung statt Startpasswort:** Der Admin kennt nie ein Passwort; weniger Code als ein Konto mit Startpasswort, das ein Zwangswechsel-Flag bräuchte. Mehrfach nutzbare Teamlinks wären ein Recht, Konten zu erzeugen, das im Chatverlauf liegt.
-- **Reset-Link statt Zwischenpasswort:** gleiche Maschine wie die Einladung, kein Passwort im Chat, kein Zwangswechsel.
-- **Fragment und Body statt Pfad:** Der Request-Logger schreibt den Pfad; ein Token dort wäre in Log und Proxy-Log lesbar. Nebenbei verbrauchen Link-Vorschauen von Messengern nichts: Sie rufen die Seite ab, aber nur die Annahme verbraucht, und die braucht Formulareingaben. **Gast-Links (ADR 0019) tragen ihr Token dagegen im Pfad**, weil sie als `GET` ohne Skript funktionieren müssen und nur Ansicht gewähren; dieser Link erzeugt ein Konto.
-- **Hash und 256 Bit:** wie API-Tokens und Sessions; wer die Datenbank liest, findet keinen nutzbaren Link.
-- **Einheitliches 404:** Unbekannt, benutzt, abgelaufen und widerrufen unterscheidbar zu machen, wäre ein Orakel (Prinzip von ADR 0008). Der Preis: Die Seite kann „abgelaufen“ nicht von „schon benutzt“ trennen; sie nennt die möglichen Gründe und rät, einen neuen Link anzufordern.
-- **Claim mit allen Bedingungen:** Ablauf und Widerruf im `WHERE` statt vorab, sonst löste ein zwischen Prüfung und Annahme widerrufener Link noch ein.
-- **Handle bei der Annahme:** Der Eingeladene kennt seinen Namen am besten, und die Kollision verbrennt den Link nicht, weil Claim und Insert in einer Transaktion zurückrollen.
-- **Kein Admin-Flag in Links:** Ein geleakter Link darf nie ein Admin-Konto erzeugen. Die Zusatzstufe „danach befördern“ kostet einen Klick.
-- **Nur globale Admins laden ein:** Wortlaut von F-71. Projekt-Admins tragen nur Menschen ein, die `GET /users` ihnen zeigt (ADR 0016: Menschen aus gemeinsamen Projekten); neue Mitglieder trägt ein globaler Admin ein, mit der Einladung oder über `POST /projects/{project}/members`. Erweiterbar, wenn ein Anwendungsfall es braucht.
-- **12 Zeichen:** Die Sperre erlaubt je Handle rund 960 Versuche am Tag (10 je 15 Minuten, 96 Fenster), und die aktiven Handles sind für jeden mit `read` auflistbar (`GET /users`; ADR 0016 schränkt das für Menschen auf gemeinsame Projekte ein, Agenten bleiben global sichtbar). Dafür sind 8 Zeichen aus Kleinbuchstaben zu schwach. 12 ist eine Untergrenze, kein Stärkemaß (`passwort1234` geht durch); eine Sperrliste häufiger Passwörter bräuchte eine Abhängigkeit oder Daten und lohnt für ein kleines Team nicht.
-- **Billig vor teuer, keine Sperre an der Annahme:** Eine globale Sperre wäre ein Hebel, legitime Eingeladene auszusperren; eine IP-Sperre geht ohne IP nicht.
-- **`revokeTokens` sofort und als Schalter:** Bei Missbrauchsverdacht soll der Widerruf nicht auf die Annahme warten; bei einem schlicht vergessenen Passwort soll er die CLI nicht stoppen.
-- **Zählung in der Transaktion:** Nur dort überholt keine gleichzeitige Änderung die Zählung; eine Zählung davor wäre ein Wettlauf.
-- **Sessions beim Deaktivieren immer löschen:** Sonst gälten sie bei der Aktivierung wieder, ein Wiederaufleben, das niemand erwartet. Persönliche Tokens kommen zurück, wie bei Agenten.
-- **Gast-Links beim Deaktivieren endgültig widerrufen:** Wer einen Menschen wegen eines Lecks deaktiviert und später wieder aktiviert, brächte sonst öffentliche Zugänge zurück, die bis zu 90 Tage alt sind; es gibt keine Gesamtliste, in der man sie vorher fände. Das gilt nur, wenn die Gast-Links gebaut werden (ADR 0019, abtrennbar).
+- **Invitation instead of an initial password:** the admin never knows a password, and there is no forced-change flag. Multi-use team links would be a right to create accounts lying around in a chat history.
+- **Reset link instead of a temporary password:** same machinery as the invitation, no password in a chat, no forced change.
+- **Fragment and body instead of path:** the request logger writes the path. As a side effect, messenger link previews consume nothing: they fetch the page, but only acceptance consumes, and it needs form input. **Guest links (ADR 0019) do carry their token in the path,** because they must work as a plain `GET` without script and only grant viewing; this link creates an account.
+- **Hash and 256 bits:** like API tokens and sessions; reading the database yields no usable link.
+- **One 404 for all states:** distinguishing unknown, used, expired and revoked would be an oracle (ADR 0008). The price: the page cannot tell "expired" from "already used"; it lists the possible reasons and suggests asking for a new link.
+- **Claim with all conditions:** expiry and revocation in the `WHERE`, not checked beforehand, otherwise a link revoked between check and acceptance would still redeem.
+- **Handle chosen at acceptance:** the invited person knows their name best, and a collision does not burn the link because claim and insert roll back together.
+- **No admin flag in links:** a leaked link must never create an admin account. Promoting afterwards costs one click.
+- **Only global admins invite:** as F-71 says; creating accounts is an operator task. Can be extended if a use case needs it.
+- **12 characters:** the lock allows about 960 attempts per handle and day (10 per 15 minutes), and handles are listable (`GET /users`). Eight lower-case characters are too weak for that. 12 is a floor, not a strength measure; a list of common passwords would need a dependency or data and is not worth it for a small team.
+- **Cheap before expensive, no lock on acceptance:** a global lock would let anyone lock out legitimate invitees; an IP lock is impossible without the IP.
+- **`revokeTokens` immediately and as a switch:** on suspected abuse, revocation should not wait for acceptance; for a simply forgotten password it should not stop the CLI.
+- **Count inside the transaction:** only there can no concurrent change overtake the count.
+- **Always delete sessions on disabling:** otherwise they would come back on enabling, which nobody expects. Personal tokens come back, as for agents.
 
-## Verworfen
+## Rejected
 
-- **Konto mit Startpasswort durch den Admin** (auch als Zusatz): der Admin kennt ein Passwort, und es bräuchte ein Zwangswechsel-Flag.
-- **Zwischenpasswort beim Reset:** siehe oben.
-- **Handle durch den Admin festlegen oder reservieren:** zweiter Namensraum, der Admin gewinnt nichts, was er braucht.
-- **Admin-Flag in der Einladung:** siehe Begründung.
-- **Mehrfach nutzbare Links** (Anzahl oder unbegrenzt): siehe Begründung.
-- **Token im Pfad** (`GET /invitations/{token}` oder eine Seite `/einladung/<token>` mit dem Token als Pfadparameter der Route): Request-Log und jedes Proxy-Log.
-- **Zwei Tabellen** (`invitations`, `password_resets`): doppelter Code für Hash, Claim, Ablauf, Widerruf und Liste.
-- **Unterschiedliche Antworten je Zustand** (404/410/409): Orakel.
-- **Einladen durch Projekt-Admins:** F-71 nennt globale Admins; Konten zu erzeugen ist Sache des Betriebs. Ein Projekt-Admin trägt Menschen ein, die er über `GET /users` sieht, nicht aber neue Konten oder Menschen aus fremden Projekten; die trägt ein globaler Admin ein. Der Preis: Wen ein Projekt-Admin nicht sieht, kann er nicht selbst hinzufügen. Das Eintragen per Handle für Unsichtbare wäre ein Handle-Orakel (ADR 0016: ein Mensch, den der Akteur nicht sieht, ergibt 404).
-- **E-Mail-Versand:** P2 (F-71), und N-5 verlangt, dass es ohne externe Dienste geht; `users.email` bleibt ungenutzt, eine Adresse ohne Verwendung ist nur zusätzliche personenbezogene Information.
-- **`Idempotency-Key` an den Link-Routen:** die gespeicherte Antwort enthielte das Token.
-- **Gast-Links beim Deaktivieren nur ruhen lassen** (beim Aktivieren wieder gültig): siehe Begründung.
-- **Löschen von Konten:** Zehn Spalten in neun Tabellen verweisen per Fremdschlüssel auf `users` (`ON DELETE no action` bei `foreign_keys = ON`); in M5 gibt es nur Deaktivieren (F-94 entscheidet über Löschen).
-- **Handle nachträglich änderbar:** Erwähnungen stehen als Text in Kommentaren; ein neuer Handle bräuchte Umschreiben oder verwaiste Erwähnungen.
-- **Reset widerruft Tokens immer oder nie:** siehe Begründung.
-- **Passwort-Mindestlänge 8 beibehalten oder 10:** siehe Begründung; 10 wäre der Kompromiss, wenn 12 stört.
-- **Sperre oder Rate-Limit an `redeem`:** siehe Begründung.
+- **Account with an initial password set by the admin** (also as an option): the admin knows a password, and a forced-change flag is needed.
+- **Temporary password on reset:** see Reasons.
+- **Admin sets or reserves the handle:** a second namespace, for no gain the admin needs.
+- **Admin flag in the invitation:** see Reasons.
+- **Multi-use links** (with a count or unlimited): see Reasons.
+- **Token in the path** (`GET /invitations/{token}` or a page `/einladung/<token>`): request log and every proxy log.
+- **Two tables** (`invitations`, `password_resets`): duplicated code for hash, claim, expiry, revocation and listing.
+- **Different responses per state** (404/410/409): oracle.
+- **Invitations by project admins:** F-71 names global admins; creating accounts is an operator task. A project admin adds humans they see in `GET /users`, but not new accounts or humans from foreign projects. Adding invisible humans by handle would be a handle oracle (ADR 0016).
+- **Sending email:** P2 (F-71), and N-5 requires no external services; `users.email` stays unused, since an address without a use is just extra personal data.
+- **`Idempotency-Key` on the link routes:** the stored response would contain the token.
+- **Only suspending guest links on disabling** (valid again after enabling): see "Account management".
+- **Deleting accounts:** many tables reference `users` by foreign key; only disabling exists. Deletion is decided under F-94.
+- **Changeable handles:** mentions are stored as text in comments; a new handle would need rewriting or leave orphaned mentions.
+- **Reset always or never revokes tokens:** see Reasons.
+- **Keeping the minimum password length at 8, or 10:** see Reasons; 10 would be the compromise if 12 proves a burden.
+- **A lock or rate limit on `redeem`:** see Reasons.
 
-## Konsequenzen
+## Consequences
 
-- **Neu:** Tabelle `account_links` (Migration `account_links`, nächste freie Nummer: `drizzle-kit` vergibt sie beim Erzeugen, nach einem Rebase wird neu erzeugt, `_journal.json` nie von Hand), die Routen oben, die Fehlercodes oben (darunter `password_too_short` und `password_too_long`), `PASSWORD_MIN_LENGTH = 12`, `PASSWORD_MAX_LENGTH`, `RESERVED_HANDLES`, `checkNewPassword`, `assertHandleFree`, `getHuman`, `listAccounts`, `setUserDisabled`, `setUserAdmin`, `renameUser`, der Guard `{ check, reset }`. Zufallsgeheimnis und SHA-256 stehen mit den Links zum vierten Mal im Code (Sessions in `db/users.ts`, API-Tokens in `db/tokens.ts` dazu mit `timingSafeEqual`, das erzeugte Admin-Token in `auth.ts`); die Links legen dafür einen kleinen Helfer im Core an (`packages/core/src/secrets.ts`: `newSecret(prefix)`, `hashSecret`), den die Gast-Links (ADR 0019) mitnutzen; das Präfix darf leer sein, denn Gast-Links tragen keines. Bestehende Stellen bleiben unberührt.
-- **Sichtbare Änderungen für Bestehendes:** Neue Passwörter brauchen 12 Zeichen (Setup, Ändern); `admin` und die anderen reservierten Handles gehen für neue Konten nicht mehr, auch nicht als erster Admin; die Kollision von Setup und Agent ergibt 409 `handle_taken` statt 500; die Agenten-Anlage meldet `handle_taken` statt `conflict` (Text im Agenten-Formular und Tests anpassen). Die Passwörter, mit denen die Tests Konten anlegen oder ändern, haben mindestens 12 Zeichen.
-- **Web:** Wurzelroute `/einladung` wie `/login` (außerhalb von `_app`, ohne Pfadparameter); die Annahme, `login.tsx` und `setup.tsx` rufen `queryClient.clear()`, damit im selben Browser kein Cache des Vorgängers bleibt (heute leert nur Abmelden; `login.tsx` und `setup.tsx` gehören zu #172, die Annahme zu #202); ist schon jemand angemeldet, nennt die Seite, dass die Annahme das Konto wechselt. Verwaltungsbereich `/admin` mit Reitern (Benutzer unter `/admin/users`, Agenten; das Gate steht einmal im Layout, der Server prüft ohnehin), Einladungsdialog mit einmaliger Link-Anzeige nach dem Muster der Token-Anzeige, Konto-Seite `/account` für Name und Passwort (`/password` leitet dorthin um). Bei `KISTE_PUBLIC_URL` ohne HTTPS und nicht `localhost` warnt die Oberfläche beim Ausstellen: Das Cookie ist dann nicht `Secure`, und das Passwort ginge im Klartext; zeigt der Link auf `localhost`, warnt sie anders, dass andere ihn nicht erreichen. Maßgeblich ist die vom Server gelieferte `url`, nicht `window.location`. Generierte Dateien (`routeTree.gen.ts`, `openapi.json`, `schema.ts`) werden mit eingecheckt; der Handy-Audit `expectPhoneFit` gilt auch für die neuen Seiten.
-- **Tests:** Core: nur der Hash in der Datenbank; Claim genau einmal bei zwei parallelen Aufrufen; Ablaufgrenze; Widerruf; Kollision rollt zurück und der Link bleibt gültig, auch bei einem Fehler nach dem Claim (Trigger auf `project_members`); ein Zähler um `hash` aus `@node-rs/argon2` (ungültige Eingaben rufen ihn nie auf, die gültige Annahme einmal); Sperrliste; Passwortlänge an den Grenzen (11 und 12, 1000 und 1001 Zeichen, je mit dem passenden Grund); Mitgliedschaften atomar; Zählung des letzten Admins und Selbständerung; `PATCH` mit Name und `isAdmin`, das an `self_change` oder `last_admin` scheitert, lässt auch den Namen unverändert und schreibt keine Zeile; Reset löscht alle Sessions (`setPassword` ohne `keepSessionToken` ist bisher nur mit `keep` getestet); Setup/Agent-Kollision ergibt 409 statt 500. Server: fremder Origin, Cookie ohne Origin und ohne beides an `lookup` und `redeem`; vier Zustände, ein Body; Logger-Spy; alte Session wird gelöscht; Admin-Routen mit Nicht-Admin (`admin_required`) und Token (`token_not_allowed`); `access.test.ts` (öffentliche Routen, Nachbarn, Sweep). E2E: `inviteMember` (#197) legt Menschen über die Einladung an und löst `createMember` ab (#198); `invite.spec.ts` (#202) öffnet den Link in einem anonymen zweiten Browserkontext.
-- **Preis: Ein Admin kann jedes Konto übernehmen**, indem er einen Reset-Link ausstellt und selbst einlöst (so auch das Admin-Token). Das Audit-Log zeigt `reset.issued`, aber nicht, wer einlöste: Es gibt keine IP und keinen User-Agent. Admins sind vertraut; das gilt auch für ein Zwischenpasswort.
-- **Lücke: Sessions leben bis zur Annahme.** Ein Reset-Link beendet fremde Sessions erst, wenn er eingelöst wird, `revokeTokens` betrifft nur Tokens. Bei Missbrauchsverdacht erst deaktivieren (beendet Sessions sofort und widerruft Gast-Links, soweit es sie gibt), dann aktivieren und sofort einen Link mit `revokeTokens` ausstellen; zwischen Aktivieren und Ausstellen gelten die Tokens kurz wieder. Falls das stört: `revokeTokens` auch an `enable`.
-- **Lücke: Offene Einladungen eines deaktivierten Admins bleiben gültig**; sie gehören dem Betrieb, nicht dem Aussteller. Widerrufen geht einzeln.
-- **Lücke: Das Admin-Token hat keine Sperre bei Fehlversuchen** (Bearer-Versuche werden nirgends gezählt), und mit Reset-Links übernimmt es jedes Konto. Eine Sperre unter einem festen Schlüssel sperrte ohne IP mit zehn Anfragen alle 15 Minuten jeden Unangemeldeten, auch das richtige Token und damit den Rückfall. Das Mindestmaß bleibt 16 Zeichen; das erzeugte Token hat 43; die README soll mindestens 32 empfehlen (#217).
-- **Bekannter Preis der Sperre** (ADR 0004): Zehn Fehlversuche sperren einen bekannten Handle 15 Minuten; mit mehr Konten wird das wahrscheinlicher. Der Reset hebt die Sperre auf; sie bleibt im Speicher und ist nach einem Neustart leer.
-- Ein Link ist nur einmal sichtbar und ohne Mailversand nur so zuverlässig wie der Kanal des Admins; Ablauf und Widerruf begrenzen den Schaden.
-- Der Handle-Namensraum bleibt global: `handle_taken` verrät dem Inhaber eines gültigen Links, dass es einen Handle gibt, auch von Menschen aus fremden Projekten und von Deaktivierten (ADR 0016 begrenzt nur, wen `GET /users` zeigt).
-- **Nicht geprüft:** ob viele parallele Annahmen oder Logins den libuv-Threadpool mit Argon2 (je 19 MiB) so belegen, dass andere asynchrone Arbeit stockt; ein kleiner Semaphor um `hash` und `verify` wäre die Gegenmaßnahme, falls es sich zeigt.
-- **Dokumentation:** README (Rückfall mit dem Admin-Token, Länge des Tokens, Konten und Einladung; #217), `docs/requirements.md` (F-70, F-71), `docs/agents.md` (Agenten werden nicht eingeladen; #217).
+- **Visible changes to existing behaviour:** new passwords need 12 characters (setup, change); `admin` and the other reserved handles are no longer possible for new accounts, also not for the first admin; the setup/agent collision gives 409 `handle_taken` instead of 500; creating an agent with a taken handle reports `handle_taken` instead of `conflict`.
+- **Web:** a root route `/einladung` like `/login` (outside the app layout, without path parameter). Acceptance, login and setup clear the query cache, so nothing of the previous user stays in the same browser; if someone is already signed in, the page says that acceptance switches the account. Admin area `/admin` with tabs (users, agents), an invitation dialog that shows the link once (like the token display), account page `/account` for name and password. If `KISTE_PUBLIC_URL` is not HTTPS and not `localhost`, the UI warns when issuing a link (the cookie is then not `Secure`, and the password would travel in clear text); if it points to `localhost`, it warns that others cannot reach it. The `url` returned by the server counts, not `window.location`.
+- **Price: an admin can take over any account** by issuing a reset link and redeeming it themselves (the admin token too). The audit log shows `reset.issued`, but not who redeemed it: there is no IP and no user agent. Admins are trusted; the same would hold for a temporary password.
+- **Gap: sessions live until acceptance.** A reset link ends other sessions only when redeemed; `revokeTokens` affects only tokens. On suspected abuse, first disable (ends sessions at once and revokes guest links), then enable and immediately issue a link with `revokeTokens`; between enabling and issuing, the tokens are briefly valid again. If that is a problem: add `revokeTokens` to `enable` as well.
+- **Gap: open invitations of a disabled admin stay valid;** they belong to the operation, not the issuer. They can be revoked one by one.
+- **Gap: the admin token has no lock on failed attempts** (bearer attempts are not counted), and with reset links it can take over any account. A lock under a fixed key would, without an IP, let anyone lock out every unauthenticated request with ten attempts per 15 minutes, including the correct token and thus the fallback. The configured minimum stays 16 characters; a generated token has 43.
+- **Known cost of the lock** (ADR 0004): ten failures lock a known handle for 15 minutes; with more accounts this gets more likely. A reset lifts the lock; it lives in memory and is empty after a restart.
+- A link is shown only once and, without email, is only as reliable as the admin's channel; expiry and revocation limit the damage.
+- The handle namespace stays global: `handle_taken` tells the holder of a valid link that a handle exists, including handles of humans in foreign projects and of disabled accounts (ADR 0016 only limits whom `GET /users` shows).
+- **Not verified:** whether many parallel acceptances or logins fill the libuv thread pool with Argon2 (19 MiB each) enough to stall other async work; a small semaphore around `hash` and `verify` would be the remedy if it shows up.
