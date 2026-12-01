@@ -5,9 +5,9 @@ import { useRole } from "@/lib/can";
 import { cn } from "@/lib/utils";
 
 /**
- * Ruhiger Hinweis, was die angemeldete Person im Projekt (Slug oder ID) nur kann: ansehen (Betrachter) oder ansehen und
- * kommentieren (Kommentator). Bearbeiter, Projekt-Admins, globale Admins und der Ladezustand sehen nichts. Kein
- * `role="alert"`: Er erklärt fehlende Knöpfe, er meldet keinen Fehler.
+ * Quiet notice of what the signed-in person can only do in the project (slug or ID): view (viewer) or view and comment
+ * (commenter). Editors, project admins, global admins and the loading state see nothing. No `role="alert"`: it explains
+ * missing buttons, it does not report an error.
  */
 export function RoleNotice({ project, className }: { project: string; className?: string }) {
   const { t } = useTranslation();

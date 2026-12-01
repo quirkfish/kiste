@@ -1,24 +1,23 @@
-// Wann eine Mutation ohne Verbindung pausieren darf (#173). Der Query-Client lässt den Standard von TanStack Query stehen,
-// `networkMode: "online"`: Offline pausiert eine Mutation und läuft nach der Verbindung nach. Die Oberfläche zeigt das
-// Pausieren nicht an (`isPaused`); sie bliebe in „läuft“ hängen, und die Anfrage ginge später unbemerkt raus.
+// When a mutation may pause without a connection. The query client keeps TanStack Query's default,
+// `networkMode: "online"`: offline, a mutation pauses and runs once the connection is back. The UI does not show the
+// pause (`isPaused`); it would stay stuck in "running", and the request would go out later unnoticed.
 
 /**
- * Für Mutationen, die offline nie pausieren dürfen: Sie schicken ihre Anfrage sofort, scheitern ohne Verbindung mit der
- * Meldung `errors.network`, und nach der Verbindung holt nichts sie nach. Das gilt für
+ * For mutations that must never pause offline: they send their request right away, fail without a connection with the
+ * message `errors.network`, and nothing replays them once the connection is back. This applies to
  *
- * - (a) Entscheidungen über Inhalt und Status: Freigeben, Verwerfen. Wer entscheidet, soll wissen, ob es angekommen ist,
- *   und eine Entscheidung soll nicht Minuten später ankommen, wenn die Lage eine andere ist. Die Aktionen an
- *   Kandidaten-Sets (Passt, Nehmen, Behalten, Keiner passt) sind keine Mutationen: Sie gehen nach 5 s Rückhalt über
- *   `components/sets/held.ts` raus und melden einen Fehler sofort, mit „Erneut versuchen“.
- * - (b) Mutationen, deren Antwort ein Geheimnis trägt: Token, Einladungs-, Reset- und Gast-Link. Ein pausiertes Anlegen
- *   schickte seine Anfrage erst, wenn der Dialog längst zu ist; das Geheimnis in der Antwort ginge verloren, gültig wäre es
- *   trotzdem.
- * - (c) Aktionen aus einem Dialog mit Bestätigung, die sonst nach dem Schließen liefen: Tokens widerrufen, Agenten anlegen,
- *   ändern, aktivieren und deaktivieren. Ein abgebrochener Dialog darf nichts mehr auslösen.
+ * - (a) Decisions about content and status: approve, reject. Whoever decides should know whether it arrived, and a
+ *   decision should not arrive minutes later when the situation is different. The actions on candidate sets (Fits, Take,
+ *   Keep, None fits) are not mutations: they go out after a 5 s hold via `components/sets/held.ts` and report an error
+ *   right away, with "Try again".
+ * - (b) Mutations whose response carries a secret: token, invitation, reset and guest link. A paused create would only
+ *   send its request long after the dialog closed; the secret in the response would be lost, yet still valid.
+ * - (c) Actions from a dialog with confirmation that would otherwise run after it closed: revoking tokens, creating,
+ *   editing, activating and deactivating agents. A cancelled dialog must not trigger anything anymore.
  *
- * Pausieren dürfen Mutationen, die man nebenbei abschickt und die nach der Verbindung nachkommen dürfen.
+ * Mutations one sends in passing and that may arrive once the connection is back are allowed to pause.
  *
- * Gebrauch: `useMutation({ ...NEVER_PAUSE, mutationFn })`. Neue Mutationen der Gruppen (a) bis (c) nehmen diese Konstante,
- * nicht `networkMode` selbst.
+ * Usage: `useMutation({ ...NEVER_PAUSE, mutationFn })`. New mutations of groups (a) to (c) use this constant, not
+ * `networkMode` itself.
  */
 export const NEVER_PAUSE = { networkMode: "always" } as const;

@@ -1,6 +1,6 @@
-// Mitglieder eines Projekts (F-72, ADR 0016): auflisten, hinzufügen, Rolle ändern, entfernen. Alle vier Routen ab
-// Projekt-Admin und nie mit einem API-Token (`noToken` in `scopes.ts`); Pfadregel und Mindestrolle prüft `authorize`
-// vor Validierung und Handler. Nur Menschen; die Regeln (Sichtbarkeit, letzter Projekt-Admin) stehen in `members.ts`.
+// Members of a project (F-72, ADR 0016): list, add, change role, remove. All four routes from project admin and never
+// with an API token (`noToken` in `scopes.ts`); `authorize` checks the path rule and minimum role before validation
+// and handler. Humans only; the rules (visibility, last project admin) are in core's `members.ts`.
 import { createRoute, z } from "@hono/zod-openapi";
 import { DomainError } from "@kiste/core";
 import {
@@ -24,8 +24,8 @@ const MemberSchema = z
     disabledAt: z
       .string()
       .nullable()
-      .openapi({ description: "Gesetzt, solange das Konto deaktiviert ist" }),
-    createdAt: z.string().openapi({ description: "Seit wann die Person Mitglied ist" }),
+      .openapi({ description: "Set as long as the account is disabled" }),
+    createdAt: z.string().openapi({ description: "Since when the person has been a member" }),
   })
   .openapi("Member");
 
@@ -38,7 +38,7 @@ const toMemberDto = (m: Member): z.infer<typeof MemberSchema> => ({
 
 const MemberCreate = z
   .object({
-    userId: z.string().openapi({ description: "ID eines Menschen, wie `GET /users` sie liefert" }),
+    userId: z.string().openapi({ description: "ID of a human, as returned by `GET /users`" }),
     role: ProjectRole,
   })
   .strict()
@@ -49,19 +49,19 @@ const MemberUpdate = z.object({ role: ProjectRole }).strict().openapi("MemberUpd
 const ProjectParam = z.object({
   project: z
     .string()
-    .openapi({ param: { name: "project", in: "path" }, description: "ID oder Slug" }),
+    .openapi({ param: { name: "project", in: "path" }, description: "ID or slug" }),
 });
 const MemberParam = ProjectParam.extend({
   userId: z
     .string()
-    .openapi({ param: { name: "userId", in: "path" }, description: "ID des Mitglieds" }),
+    .openapi({ param: { name: "userId", in: "path" }, description: "ID of the member" }),
 });
 
-const tags = ["Mitglieder"];
+const tags = ["Members"];
 const WHO =
-  "Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`, auch das eines Admins. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes.";
+  "From project admin (global admins in every project), only when signed in or with the admin token: any API token gets 403 `token_not_allowed`, even an admin's. A project the actor does not see yields 404 like an unknown one.";
 const LAST_ADMIN =
-  "Der einzige aktive Projekt-Admin lässt sich nicht herabstufen oder entfernen (409 `last_project_admin`), auch nicht von einem globalen Admin; ein Deaktivierter zählt nicht mit.";
+  "The only active project admin cannot be demoted or removed (409 `last_project_admin`), not even by a global admin; a disabled one does not count.";
 
 export function memberRoutes(db: Db) {
   const router = createRouter();
@@ -71,11 +71,11 @@ export function memberRoutes(db: Db) {
       method: "get",
       path: "/projects/{project}/members",
       tags,
-      summary: "Mitglieder des Projekts nach Handle, auch deaktivierte",
+      summary: "Members of the project by handle, including disabled ones",
       description: WHO,
       request: { params: ProjectParam },
       responses: {
-        200: json(z.object({ items: z.array(MemberSchema) }).openapi("MemberList"), "Mitglieder"),
+        200: json(z.object({ items: z.array(MemberSchema) }).openapi("MemberList"), "Members"),
         ...errorResponses(404),
       },
     }),
@@ -90,10 +90,10 @@ export function memberRoutes(db: Db) {
       method: "post",
       path: "/projects/{project}/members",
       tags,
-      summary: "Einen Menschen mit einer Rolle hinzufügen",
-      description: `${WHO} Ein Projekt-Admin kann nur Menschen eintragen, die er in \`GET /users\` sieht (Mitglieder seiner anderen Projekte); globale Admins jeden aktiven Menschen. Ein Mensch, den der Akteur nicht sieht, ein unbekannter und ein deaktivierter ergeben dieselbe 404 „Benutzer nicht gefunden“; ein Agent 422 \`invalid\`; wer schon Mitglied ist, 409 \`already_member\`.`,
+      summary: "Add a human with a role",
+      description: `${WHO} A project admin can only add humans they see in \`GET /users\` (members of their other projects); global admins any active human. A human the actor does not see, an unknown one and a disabled one yield the same 404 "User not found"; an agent 422 \`invalid\`; someone who is already a member 409 \`already_member\`.`,
       request: { params: ProjectParam, ...jsonBody(MemberCreate) },
-      responses: { 201: json(MemberSchema, "Hinzugefügt"), ...errorResponses(404, 409, 422) },
+      responses: { 201: json(MemberSchema, "Added"), ...errorResponses(404, 409, 422) },
     }),
     (c) => {
       const project = getProject(db, c.req.valid("param").project);
@@ -112,10 +112,10 @@ export function memberRoutes(db: Db) {
       method: "patch",
       path: "/projects/{project}/members/{userId}",
       tags,
-      summary: "Rolle eines Mitglieds ändern, auch eines deaktivierten",
-      description: `${WHO} Dieselbe Rolle ändert nichts (200). Kein Mitglied: 404 „Mitglied nicht gefunden“. ${LAST_ADMIN}`,
+      summary: "Change the role of a member, including a disabled one",
+      description: `${WHO} The same role changes nothing (200). Not a member: 404 "Member not found". ${LAST_ADMIN}`,
       request: { params: MemberParam, ...jsonBody(MemberUpdate) },
-      responses: { 200: json(MemberSchema, "Geändert"), ...errorResponses(404, 409) },
+      responses: { 200: json(MemberSchema, "Changed"), ...errorResponses(404, 409) },
     }),
     (c) => {
       const { project: idOrSlug, userId } = c.req.valid("param");
@@ -134,16 +134,16 @@ export function memberRoutes(db: Db) {
       method: "delete",
       path: "/projects/{project}/members/{userId}",
       tags,
-      summary: "Mitglied entfernen, auch ein deaktiviertes",
-      description: `${WHO} Kein Mitglied: 404 „Mitglied nicht gefunden“. ${LAST_ADMIN} Die Tokens der Person bleiben gültig, reichen aber nicht mehr in dieses Projekt.`,
+      summary: "Remove a member, including a disabled one",
+      description: `${WHO} Not a member: 404 "Member not found". ${LAST_ADMIN} The person's tokens stay valid but no longer reach into this project.`,
       request: { params: MemberParam },
-      responses: { 204: { description: "Entfernt" }, ...errorResponses(404, 409) },
+      responses: { 204: { description: "Removed" }, ...errorResponses(404, 409) },
     }),
     (c) => {
       const { project: idOrSlug, userId } = c.req.valid("param");
       const project = getProject(db, idOrSlug);
       if (!removeMember(db, project.id, userId, auditContext(c))) {
-        throw new DomainError("not_found", "Mitglied nicht gefunden");
+        throw new DomainError("not_found", "Member not found");
       }
       return c.body(null, 204);
     },

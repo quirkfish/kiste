@@ -1,7 +1,7 @@
 import { type ReactNode, useId } from "react";
 import { cn } from "@/lib/utils";
 
-/** Abschnitt neben dem Viewer: Überschrift und Inhalt in einem Rahmen. */
+/** Section next to the viewer: heading and content in a frame. */
 export function Panel({
   title,
   className,

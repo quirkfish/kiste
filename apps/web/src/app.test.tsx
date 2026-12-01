@@ -12,15 +12,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("ohne Anmeldung zum Login, danach zurück zur gewünschten Seite", async () => {
+test("without a session to the login, then back to the requested page", async () => {
   const calls = fakeServer({ loggedIn: false });
   const router = renderApp("/account");
 
   await screen.findByRole("heading", { name: "Sign in" });
   expect(router.state.location.search).toEqual({ redirect: "/account" });
 
-  type("Handle", "rainer");
-  type("Password", "falsch");
+  type("Handle", "alex");
+  type("Password", "wrong");
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Wrong handle or password");
 
@@ -28,21 +28,21 @@ test("ohne Anmeldung zum Login, danach zurück zur gewünschten Seite", async ()
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("heading", { name: "Change password" });
   expect(calls.filter((c) => c.route === "POST /auth/login").map((c) => c.body)).toEqual([
-    { handle: "rainer", password: "falsch" },
-    { handle: "rainer", password: PASSWORD },
+    { handle: "alex", password: "wrong" },
+    { handle: "alex", password: PASSWORD },
   ]);
 });
 
-test("Einrichtung, solange es keinen Benutzer gibt; schickt das Admin-Token", async () => {
+test("setup while there is no user; sends the admin token", async () => {
   const calls = fakeServer({ loggedIn: false, setupRequired: true });
   renderApp("/");
 
   await screen.findByRole("heading", { name: "Setup" });
   type("Admin token", "admin-token-123");
-  type("Name", "Rainer");
-  type("Handle", "rainer");
+  type("Name", "Alex");
+  type("Handle", "alex");
   type("Password", PASSWORD);
-  type("Repeat password", "anders");
+  type("Repeat password", "different");
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
   expect((await screen.findByRole("alert")).textContent).toBe("The passwords do not match");
 
@@ -51,32 +51,32 @@ test("Einrichtung, solange es keinen Benutzer gibt; schickt das Admin-Token", as
   await screen.findByRole("heading", { name: "Start", level: 1 });
   const setup = calls.find((c) => c.route === "POST /setup");
   expect(setup?.headers.get("authorization")).toBe("Bearer admin-token-123");
-  expect(setup?.body).toEqual({ name: "Rainer", handle: "rainer", password: PASSWORD });
+  expect(setup?.body).toEqual({ name: "Alex", handle: "alex", password: PASSWORD });
 });
 
-test("Einrichtung mit falschem Admin-Token: Meldung zum Token, nicht die zur Sitzung", async () => {
-  fakeServer({ loggedIn: false, setupRequired: true, adminToken: "richtig" });
+test("setup with a wrong admin token: message about the token, not about the session", async () => {
+  fakeServer({ loggedIn: false, setupRequired: true, adminToken: "right" });
   renderApp("/");
 
   await screen.findByRole("heading", { name: "Setup" });
-  type("Admin token", "falsch");
-  type("Name", "Rainer");
-  type("Handle", "rainer");
+  type("Admin token", "wrong");
+  type("Name", "Alex");
+  type("Handle", "alex");
   type("Password", PASSWORD);
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Invalid admin token");
 });
 
-test("der Login leert den Query-Cache: Zwischengespeicherte Daten des Vorgängers sind danach weg", async () => {
-  // Die Sitzung des Vorgängers lief ab; seine Daten liegen noch im Cache.
+test("login clears the query cache: cached data of the previous user is gone afterwards", async () => {
+  // The previous user's session expired; their data is still in the cache.
   fakeServer({ loggedIn: false });
   const router = renderApp("/login");
   await screen.findByRole("heading", { name: "Sign in" });
   const { queryClient } = router.options.context;
-  queryClient.setQueryData(["projects"], [{ slug: "geheim" }]);
-  queryClient.setQueryData(["assets", "fremd"], { name: "Plan" });
-  // Was im Cache steht, sobald der neue Benutzer hineinkommt (vor den ersten Abfragen der Seiten).
+  queryClient.setQueryData(["projects"], [{ slug: "secret" }]);
+  queryClient.setQueryData(["assets", "other"], { name: "Plan" });
+  // What is in the cache as soon as the new user gets in (before the pages' first queries).
   let atLogin: unknown[] | undefined;
   const cache = queryClient.getQueryCache();
   cache.subscribe((event) => {
@@ -85,17 +85,17 @@ test("der Login leert den Query-Cache: Zwischengespeicherte Daten des Vorgänger
     }
   });
 
-  type("Handle", "rainer");
+  type("Handle", "alex");
   type("Password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await waitFor(() => expect(atLogin).toEqual([["me"]]));
   await screen.findByRole("heading", { name: "Start", level: 1 });
-  expect(queryClient.getQueryData(["projects"])).not.toEqual([{ slug: "geheim" }]);
-  expect(queryClient.getQueryData(["assets", "fremd"])).toBeUndefined();
+  expect(queryClient.getQueryData(["projects"])).not.toEqual([{ slug: "secret" }]);
+  expect(queryClient.getQueryData(["assets", "other"])).toBeUndefined();
 });
 
-test("der Login vergisst zurückgehaltene Aktionen an Sets, die einer anderen Person gehören, ohne sie zu senden", async () => {
-  // Annas Sitzung lief ab, während sie über Sets entschied; im selben Tab meldet sich Rainer an.
+test("login forgets held actions on sets that belong to another person, without sending them", async () => {
+  // Anna's session expired while she was deciding on sets; Alex signs in in the same tab.
   const calls = fakeServer({ loggedIn: false });
   renderApp("/login");
   await screen.findByRole("heading", { name: "Sign in" });
@@ -105,16 +105,16 @@ test("der Login vergisst zurückgehaltene Aktionen an Sets, die einer anderen Pe
     target: {
       kind: "set",
       id: "set1",
-      projectSlug: "space-boys",
-      slug: "anker-lauf",
-      name: "Anker-Lauf",
+      projectSlug: "moonbase",
+      slug: "anchor-run",
+      name: "Anchor run",
     },
     number: 3,
     body: { kind: "picked", number: 3 },
     from: "/",
   });
 
-  type("Handle", "rainer");
+  type("Handle", "alex");
   type("Password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("heading", { name: "Start", level: 1 });
@@ -124,40 +124,40 @@ test("der Login vergisst zurückgehaltene Aktionen an Sets, die einer anderen Pe
   expect(calls.map((c) => c.route)).not.toContain("PUT /candidate-sets/set1/decision");
 });
 
-test("die Einrichtung leert den Query-Cache ebenso", async () => {
+test("setup clears the query cache as well", async () => {
   fakeServer({ loggedIn: false, setupRequired: true });
   const router = renderApp("/");
   await screen.findByRole("heading", { name: "Setup" });
   const { queryClient } = router.options.context;
-  queryClient.setQueryData(["assets", "fremd"], { name: "Plan" });
+  queryClient.setQueryData(["assets", "other"], { name: "Plan" });
 
   type("Admin token", "admin-token-123");
-  type("Name", "Rainer");
-  type("Handle", "rainer");
+  type("Name", "Alex");
+  type("Handle", "alex");
   type("Password", PASSWORD);
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
   await screen.findByRole("heading", { name: "Start", level: 1 });
-  expect(queryClient.getQueryData(["assets", "fremd"])).toBeUndefined();
+  expect(queryClient.getQueryData(["assets", "other"])).toBeUndefined();
 });
 
-test("401 während der Arbeit führt zum Login mit Rücksprung", async () => {
+test("401 while working leads to the login with a redirect back", async () => {
   const state = { loggedIn: true };
   fakeServer(state);
   const router = renderApp("/account");
   await screen.findByRole("heading", { name: "Change password" });
 
-  state.loggedIn = false; // Session abgelaufen
+  state.loggedIn = false; // session expired
   type("Current password", PASSWORD);
-  type("New password", "neues-passwort");
-  type("Repeat new password", "neues-passwort");
+  type("New password", "new-password");
+  type("Repeat new password", "new-password");
   fireEvent.click(screen.getByRole("button", { name: "Change password" }));
 
   await screen.findByRole("heading", { name: "Sign in" });
   expect(router.state.location.search).toEqual({ redirect: "/account" });
 });
 
-test("Benutzermenü meldet ab", async () => {
+test("the user menu signs out", async () => {
   const calls = fakeServer({ loggedIn: true });
   renderApp("/");
   const trigger = await screen.findByRole("button", { name: "User menu" });
@@ -168,17 +168,17 @@ test("Benutzermenü meldet ab", async () => {
   expect(calls.map((c) => c.route)).toContain("POST /auth/logout");
 });
 
-test("GET /auth/me mit 500: übersetzte Fehlerseite des Routers, „Try again“ lädt neu", async () => {
+test("GET /auth/me with 500: translated router error page, “Try again” reloads", async () => {
   const state = { loggedIn: true, failing: ["GET /auth/me"] };
   const calls = fakeServer(state);
   renderApp("/");
 
-  // Erst nach dem Wiederholen der Abfrage (1 s Pause) gibt sie auf; dann die Seite statt der Standardseite des Routers.
+  // The query gives up only after retrying (1 s pause); then this page instead of the router's default page.
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toBe("Internal server errorTry again");
   expect(screen.getByRole("heading", { name: "Something went wrong", level: 1 })).toBeTruthy();
 
-  // Auch auf Deutsch.
+  // In German too.
   try {
     await i18n.changeLanguage("de");
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -199,9 +199,9 @@ test("GET /auth/me mit 500: übersetzte Fehlerseite des Routers, „Try again“
   await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(screen.queryByRole("alert")).toBeNull();
   expect(calls.filter((c) => c.route === "GET /auth/me").length).toBe(before + 1);
-}, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt
+}, 15_000); // retrying the query waits a second before giving up
 
-/** Die Fehlerseite des Routers mit einem Fehler, wie sie der Router aufruft (Router-Kontext, `reset`). */
+/** The router's error page with an error, as the router calls it (router context, `reset`). */
 function renderRouterError(error: unknown) {
   const { router } = createAppRouter(createMemoryHistory({ initialEntries: ["/"] }));
   const invalidate = vi.spyOn(router, "invalidate").mockResolvedValue(undefined);
@@ -214,8 +214,8 @@ function renderRouterError(error: unknown) {
   return { reset, invalidate };
 }
 
-test("Fehlerseite: „Try again“ setzt die Fehlergrenze zurück und lädt die Routen neu", () => {
-  const { reset, invalidate } = renderRouterError(new Error("kaputt"));
+test("error page: “Try again” resets the error boundary and reloads the routes", () => {
+  const { reset, invalidate } = renderRouterError(new Error("broken"));
   expect(screen.getByRole("alert").textContent).toBe("Unknown errorTry again");
   expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
 
@@ -224,10 +224,10 @@ test("Fehlerseite: „Try again“ setzt die Fehlergrenze zurück und lädt die 
   expect(invalidate).toHaveBeenCalledTimes(1);
 });
 
-test("Fehlerseite: Ließ sich ein Teil der App nicht laden, lädt sie einmal selbst neu und rät sonst dazu", () => {
+test("error page: if part of the app failed to load, it reloads once by itself and otherwise advises to", () => {
   const reload = vi.fn();
   vi.stubGlobal("location", { ...window.location, reload });
-  // So meldet Chrome ein fehlendes Chunk: als `TypeError` mit einer Meldung, die wie ein Netzfehler beginnt.
+  // This is how Chrome reports a missing chunk: as a `TypeError` with a message that starts like a network error.
   renderRouterError(
     new TypeError(
       "Failed to fetch dynamically imported module: https://kiste/assets/viewer-3f2a.js",
@@ -237,7 +237,7 @@ test("Fehlerseite: Ließ sich ein Teil der App nicht laden, lädt sie einmal sel
     "Part of the page could not be loaded, maybe there is a newer version of Kiste. Please reload the page.",
   );
 
-  // Einmal von selbst (ein Tab von vor dem Deploy), ein zweites Mal so bald nicht: kein Kreislauf.
+  // Once by itself (a tab from before the deploy), not a second time so soon: no loop.
   expect(reload).toHaveBeenCalledTimes(1);
   cleanup();
   renderRouterError(new TypeError("Failed to fetch dynamically imported module: x.js"));
@@ -249,7 +249,7 @@ test("Fehlerseite: Ließ sich ein Teil der App nicht laden, lädt sie einmal sel
   sessionStorage.clear();
 });
 
-test("Fehlerseite: Ist der Server nicht erreichbar, steht das da statt „Unknown error“", () => {
+test("error page: if the server is unreachable, that is shown instead of “Unknown error”", () => {
   renderRouterError(new TypeError("Failed to fetch"));
   expect(screen.getByRole("alert").textContent).toContain("No connection to the server.");
   expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();

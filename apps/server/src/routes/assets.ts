@@ -35,19 +35,19 @@ import {
 } from "../schemas.ts";
 import { purgeWithBlobs } from "../trash.ts";
 
-// Die Tags ändert nur `PUT /assets/{id}/tags`; ein `tags` am PATCH wäre sonst ein stillschweigend ignoriertes Feld.
+// Only `PUT /assets/{id}/tags` changes the tags; a `tags` on PATCH would otherwise be a silently ignored field.
 const AssetUpdate = AssetCreate.omit({ project: true, tags: true })
   .partial()
   .openapi("AssetUpdate");
 const AssetCreateWithVersion = AssetCreate.extend({
   version: VersionCreate.optional().openapi({
-    description: "Legt gleich die erste Version an (Kurzweg)",
+    description: "Creates the first version right away (shortcut)",
   }),
 }).openapi("AssetCreateWithVersion");
 const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
 
 const tags = ["Assets"];
-const PROJECT_NOT_FOUND = "Projekt nicht gefunden";
+const PROJECT_NOT_FOUND = "Project not found";
 
 export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
   const router = createRouter();
@@ -59,21 +59,24 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       tags,
       request: {
         query: z.object({
-          project: z.string().optional().openapi({ description: "ID oder Slug" }),
+          project: z.string().optional().openapi({ description: "ID or slug" }),
           kind: AssetKind.default("asset").openapi({
-            description: "Standard `asset`; Kandidaten-Sets nur mit `candidate_set`",
+            description: "Default `asset`; candidate sets only with `candidate_set`",
           }),
           type: AssetType.optional(),
           status: VersionStatus.optional(),
           archive: AssetArchive,
-          cursor: z.string().optional().openapi({ description: "`nextCursor` der vorigen Seite" }),
+          cursor: z
+            .string()
+            .optional()
+            .openapi({ description: "`nextCursor` of the previous page" }),
           limit: z.coerce.number().int().min(1).max(200).default(50),
         }),
       },
       responses: {
         200: json(
           z.object({ items: z.array(AssetSchema), nextCursor: z.string().optional() }),
-          "Assets, neueste zuerst",
+          "Assets, newest first",
         ),
         ...errorResponses(404),
       },
@@ -94,8 +97,8 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       path: "/assets",
       tags,
       description:
-        "Ab Bearbeiter im Projekt. Wer nirgends Bearbeiter ist, bekommt 403 `insufficient_role` vor allem anderen; ein unsichtbares Projekt ergibt dasselbe 404 wie ein unbekanntes. Eine Wiederholung mit `Idempotency-Key` prüft die Rolle neu.",
-      // Die Wiederholung prüft die Rolle im Projekt der gespeicherten Antwort, wie der Handler beim ersten Mal.
+        "From editor in the project. Whoever is editor nowhere gets 403 `insufficient_role` before anything else; an invisible project yields the same 404 as an unknown one. A repetition with `Idempotency-Key` checks the role again.",
+      // The repetition checks the role in the project of the stored response, as the handler did the first time.
       middleware: [
         idempotent(db, {
           replayed: (stored, actor) => {
@@ -107,9 +110,9 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       ] as const,
       request: { ...jsonBody(AssetCreateWithVersion), headers: IdempotencyHeaders },
       responses: {
-        201: replayable(json(AssetSchema, "Angelegt")),
+        201: replayable(json(AssetSchema, "Created")),
         ...errorResponses(404),
-        ...idempotencyErrors("Slug vergeben"),
+        ...idempotencyErrors("Slug taken"),
       },
     }),
     (c) => {
@@ -134,7 +137,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       path: "/assets/by-ref",
       tags,
       request: {
-        query: z.object({ ref: z.string().openapi({ example: "space-boys/anker" }) }),
+        query: z.object({ ref: z.string().openapi({ example: "moonbase/anchor" }) }),
       },
       responses: { 200: json(AssetSchema, "Asset"), ...errorResponses(404) },
     }),
@@ -164,7 +167,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       path: "/assets/{id}",
       tags,
       request: { params: AssetParam, ...jsonBody(AssetUpdate) },
-      responses: { 200: json(AssetSchema, "Geändert"), ...errorResponses(404, 409, 422) },
+      responses: { 200: json(AssetSchema, "Changed"), ...errorResponses(404, 409, 422) },
     }),
     (c) =>
       c.json(
@@ -184,7 +187,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
         tags,
         request: { params: AssetParam },
         responses: {
-          200: json(AssetSchema, action === "archive" ? "Archiviert" : "Wiederhergestellt"),
+          200: json(AssetSchema, action === "archive" ? "Archived" : "Restored"),
           ...errorResponses(404),
         },
       }),
@@ -199,17 +202,17 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
     );
   }
 
-  // Papierkorb (ADR 0024): Ablegen und Zurückholen nur Menschen per Session ab Bearbeiter, nie ein API-Token.
+  // Trash (ADR 0024): only humans via session from editor move to and restore from the trash, never an API token.
   router.openapi(
     createRoute({
       method: "post",
       path: "/assets/{id}/trash",
       tags,
-      summary: "In den Papierkorb legen",
+      summary: "Move to the trash",
       description:
-        "Archiviert das Asset mit; nach `KISTE_TRASH_DAYS` (Standard 30) löscht Kiste es endgültig. Ein Löschvorschlag ist damit erledigt. Ein Asset im Spiel (ADR 0023) ergibt 409 `in_game`. Nur per Session, nie mit einem API-Token.",
+        "Archives the asset as well; after `KISTE_TRASH_DAYS` (default 30) Kiste deletes it permanently. A deletion suggestion is thereby resolved. An asset in game (ADR 0023) yields 409 `in_game`. Only via session, never with an API token.",
       request: { params: AssetParam },
-      responses: { 200: json(AssetSchema, "Im Papierkorb"), ...errorResponses(404, 409) },
+      responses: { 200: json(AssetSchema, "In the trash"), ...errorResponses(404, 409) },
     }),
     (c) =>
       c.json(
@@ -231,10 +234,10 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       method: "post",
       path: "/assets/{id}/restore",
       tags,
-      summary: "Aus dem Papierkorb zurückholen",
-      description: "Das Asset ist danach aktiv, nicht archiviert. Nur per Session.",
+      summary: "Restore from the trash",
+      description: "The asset is active afterwards, not archived. Only via session.",
       request: { params: AssetParam },
-      responses: { 200: json(AssetSchema, "Zurückgeholt"), ...errorResponses(404) },
+      responses: { 200: json(AssetSchema, "Restored"), ...errorResponses(404) },
     }),
     (c) =>
       c.json(
@@ -248,12 +251,12 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       method: "delete",
       path: "/assets/{id}",
       tags,
-      summary: "Endgültig löschen (vor Ablauf der Frist)",
+      summary: "Delete permanently (before the period ends)",
       description:
-        "Nur Assets im Papierkorb (sonst 409 `not_trashed`) und nur Projekt-Admins per Session. Löscht Versionen, Dateien, Kommentare und Verlauf; Dateien, auf die nichts mehr zeigt, verschwinden aus dem Speicher.",
+        "Only assets in the trash (otherwise 409 `not_trashed`) and only project admins via session. Deletes versions, files, comments and history; files nothing points to anymore disappear from the store.",
       request: { params: AssetParam },
       responses: {
-        200: json(z.object({ blobs: z.number().int() }), "Gelöscht; `blobs`: freigegebene Dateien"),
+        200: json(z.object({ blobs: z.number().int() }), "Deleted; `blobs`: freed files"),
         ...errorResponses(404, 409),
       },
     }),
@@ -269,9 +272,9 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       method: "put",
       path: "/assets/{id}/deletion-suggestion",
       tags,
-      summary: "Löschen vorschlagen",
+      summary: "Suggest deletion",
       description:
-        "Agenten und Menschen ab Bearbeiter schlagen vor, ein Asset zu löschen; löschen tut ein Mensch. Ein neuer Vorschlag ersetzt den alten. Ein Asset im Spiel ergibt 409 `in_game`, eines im Papierkorb 409 `trashed`.",
+        "Agents and humans from editor suggest deleting an asset; a human does the deleting. A new suggestion replaces the old one. An asset in game yields 409 `in_game`, one in the trash 409 `trashed`.",
       request: {
         params: AssetParam,
         ...jsonBody(
@@ -281,7 +284,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
             .openapi("DeletionSuggestionInput"),
         ),
       },
-      responses: { 200: json(AssetSchema, "Vorgeschlagen"), ...errorResponses(404, 409, 422) },
+      responses: { 200: json(AssetSchema, "Suggested"), ...errorResponses(404, 409, 422) },
     }),
     (c) =>
       c.json(
@@ -303,9 +306,9 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       method: "delete",
       path: "/assets/{id}/deletion-suggestion",
       tags,
-      summary: "Löschvorschlag verwerfen",
+      summary: "Dismiss a deletion suggestion",
       request: { params: AssetParam },
-      responses: { 200: json(AssetSchema, "Verworfen"), ...errorResponses(404) },
+      responses: { 200: json(AssetSchema, "Dismissed"), ...errorResponses(404) },
     }),
     (c) =>
       c.json(
@@ -317,17 +320,17 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       ),
   );
 
-  // „Gebraucht für“ (ADR 0028): auch Agenten per Token; die Markierung schützt nur.
+  // "Needed for" (ADR 0028): agents via token too; the mark only protects.
   router.openapi(
     createRoute({
       method: "put",
       path: "/assets/{id}/needed",
       tags,
-      summary: "Als gebraucht markieren",
+      summary: "Mark as needed",
       description:
-        "Markiert ein Asset als außerhalb des Spiels gebraucht (Website, itch, Social Media …) oder ersetzt den Zweck. Solange die Markierung steht, lässt es sich weder in den Papierkorb legen noch zum Löschen vorschlagen (409 `needed`), und die Projektseite zeigt es unter „Gebraucht“. Nur Assets, keine Kandidaten-Sets (422); im Papierkorb 409 `trashed`; ein leerer Zweck 400. Ab Bearbeiter, auch per Token.",
+        'Marks an asset as needed outside the game (website, itch, social media …) or replaces the purpose. As long as the mark stands, it can neither be moved to the trash nor suggested for deletion (409 `needed`), and the project page shows it under "Needed". Assets only, no candidate sets (422); in the trash 409 `trashed`; an empty purpose 400. From editor, via token too.',
       request: { params: AssetParam, ...jsonBody(NeededInput) },
-      responses: { 200: json(AssetSchema, "Markiert"), ...errorResponses(400, 404, 409, 422) },
+      responses: { 200: json(AssetSchema, "Marked"), ...errorResponses(400, 404, 409, 422) },
     }),
     (c) =>
       c.json(
@@ -349,9 +352,9 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       method: "delete",
       path: "/assets/{id}/needed",
       tags,
-      summary: "Nicht mehr gebraucht",
+      summary: "No longer needed",
       request: { params: AssetParam },
-      responses: { 200: json(AssetSchema, "Markierung entfernt"), ...errorResponses(404) },
+      responses: { 200: json(AssetSchema, "Mark removed"), ...errorResponses(404) },
     }),
     (c) =>
       c.json(toAssetDto(clearNeeded(db, c.req.valid("param").id, auditContext(c)), publicUrl), 200),
@@ -363,19 +366,19 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       path: "/assets/{id}/move",
       tags,
       description:
-        "Ab Projekt-Admin im bisherigen Projekt und Bearbeiter im Zielprojekt, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Ein unsichtbares Zielprojekt ergibt dasselbe 404 wie ein unbekanntes.",
+        "From project admin in the current project and editor in the target project, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`). An invisible target project yields the same 404 as an unknown one.",
       request: {
         params: AssetParam,
         ...jsonBody(
           z.object({
-            project: z.string().openapi({ description: "ID oder Slug des Zielprojekts" }),
+            project: z.string().openapi({ description: "ID or slug of the target project" }),
           }),
         ),
       },
-      responses: { 200: json(AssetSchema, "Verschoben"), ...errorResponses(404) },
+      responses: { 200: json(AssetSchema, "Moved"), ...errorResponses(404) },
     }),
     (c) => {
-      // Die Quelle prüft `authorize` (Pfad, Projekt-Admin), im Ziel genügt Bearbeiter.
+      // `authorize` checks the source (path, project admin); editor suffices in the target.
       const target = accessibleProject(db, c.get("actor"), c.req.valid("json").project, "editor");
       const moved = moveAsset(db, c.req.valid("param").id, target.id, auditContext(c));
       return c.json(toAssetDto(moved, publicUrl), 200);

@@ -1,23 +1,22 @@
-// Wellenform von Audiodateien (F-35), im Browser berechnet: Die Datei kommt aus der Quelle der Version, Web Audio
-// (`decodeAudioData`) dekodiert sie, `peaks` fasst die Samples zu Eimern zusammen. Keine Serverarbeit, keine Abhängigkeit;
-// es gilt für jedes Format, das der Browser dekodieren kann. Ohne React (die Komponenten stehen in
-// `components/audio-waveform.tsx`).
+// Waveform of audio files (F-35), computed in the browser: the file comes from the version's source, Web Audio
+// (`decodeAudioData`) decodes it, `peaks` combines the samples into buckets. No server work, no dependency; it works for
+// every format the browser can decode. No React (the components live in `components/audio-waveform.tsx`).
 
-/** Min/Max je Eimer, normiert auf den lautesten Wert der Datei (-1 … 1); Stille bleibt 0. */
+/** Min/max per bucket, normalized to the loudest value of the file (-1 … 1); silence stays 0. */
 export type Peaks = { min: Float32Array; max: Float32Array };
 
-/** Größere Dateien bekommen keine Wellenform (nur den Abspielknopf): Laden und Dekodieren kosten zu viel Speicher. */
+/** Larger files get no waveform (only the play button): loading and decoding cost too much memory. */
 export const WAVEFORM_MAX_BYTES = 20 * 1024 * 1024;
 
-/** So viele Eimer berechnet der Lader je Datei; Kachel und Player fassen sie beim Zeichnen auf ihre Breite zusammen. */
+/** The loader computes this many buckets per file; tile and player combine them to their width when drawing. */
 export const PEAK_BUCKETS = 1024;
 
-/** Höchstens so viele Dateien laden und dekodieren gleichzeitig. */
+/** At most this many files load and decode at the same time. */
 export const MAX_PARALLEL_DECODES = 2;
 
 /**
- * Min/Max der Samples je Eimer, über alle Kanäle gemittelt (Mono-Mix) und auf den lautesten Wert normiert. Gibt es mehr
- * Eimer als Samples, bekommt jeder Eimer das Sample an seiner Stelle (keine leeren Lücken).
+ * Min/max of the samples per bucket, averaged over all channels (mono mix) and normalized to the loudest value. If there
+ * are more buckets than samples, each bucket gets the sample at its position (no empty gaps).
  */
 export function peaks(channelData: readonly Float32Array[], buckets: number): Peaks {
   const min = new Float32Array(buckets);
@@ -53,9 +52,9 @@ export function peaks(channelData: readonly Float32Array[], buckets: number): Pe
   return { min, max };
 }
 
-/** Fertige Ergebnisse je Datei (`sha256`, sonst Adresse), für die Sitzung; `null`: keine Wellenform (Fehler). */
+/** Finished results per file (`sha256`, otherwise URL), for the session; `null`: no waveform (error). */
 const done = new Map<string, Peaks | null>();
-/** Laufende Berechnungen: Mehrere Kacheln derselben Datei teilen sich eine; sie bricht ab, wenn keine sie mehr will. */
+/** Running computations: several tiles of the same file share one; it aborts when nobody wants it anymore. */
 const jobs = new Map<
   string,
   { controller: AbortController; users: number; result: Promise<Peaks | null> }
@@ -64,7 +63,7 @@ const jobs = new Map<
 let running = 0;
 const waiting: (() => void)[] = [];
 
-/** Wartet auf einen der `MAX_PARALLEL_DECODES` Plätze; ein Abbruch nimmt den Wartenden aus der Schlange. */
+/** Waits for one of the `MAX_PARALLEL_DECODES` slots; an abort removes the waiter from the queue. */
 function acquire(signal: AbortSignal): Promise<void> {
   if (running < MAX_PARALLEL_DECODES) {
     running++;
@@ -90,7 +89,7 @@ function release() {
   waiting.shift()?.();
 }
 
-/** Ein Kontext nur zum Dekodieren (ohne Ausgabe, braucht keine Geste); 22,05 kHz genügen für die Form und sparen Speicher. */
+/** A context for decoding only (no output, needs no gesture); 22.05 kHz is enough for the shape and saves memory. */
 let decoder: OfflineAudioContext | undefined;
 
 async function compute(url: string, signal: AbortSignal): Promise<Peaks | null> {
@@ -113,9 +112,9 @@ async function compute(url: string, signal: AbortSignal): Promise<Peaks | null> 
 }
 
 /**
- * Die Peaks der Datei unter `url`; `key` ist ihr Cache-Schlüssel (`sha256`). Ein zweiter Aufruf mit demselben Schlüssel
- * lädt nicht noch einmal. Fehler (Laden, Dekodieren, kein Web Audio) ergeben still `null`. Bricht `signal` ab und will
- * sonst niemand die Datei, bricht das Laden ab; dann merkt sich der Cache nichts.
+ * The peaks of the file at `url`; `key` is its cache key (`sha256`). A second call with the same key does not load
+ * again. Errors (loading, decoding, no Web Audio) silently yield `null`. If `signal` aborts and nobody else wants the
+ * file, loading aborts; then the cache remembers nothing.
  */
 export function loadPeaks(key: string, url: string, signal: AbortSignal): Promise<Peaks | null> {
   const known = done.get(key);
@@ -157,12 +156,12 @@ export function loadPeaks(key: string, url: string, signal: AbortSignal): Promis
   return shared.result;
 }
 
-/** Schon berechnete Peaks (für das erste Zeichnen ohne Warten); `undefined`, solange nichts da ist. */
+/** Peaks already computed (for the first draw without waiting); `undefined` while there are none. */
 export function cachedPeaks(key: string): Peaks | null | undefined {
   return done.get(key);
 }
 
-/** Leert Cache und Schlange (Tests). */
+/** Clears cache and queue (tests). */
 export function resetWaveforms() {
   done.clear();
   for (const job of jobs.values()) job.controller.abort();
@@ -173,8 +172,8 @@ export function resetWaveforms() {
 }
 
 /**
- * Zeichnet die Peaks über die ganze Fläche des Canvas (in Gerätepixeln), je Spalte ein Strich von Min bis Max um die
- * Mitte. Links von `progress` (0 … 1) in `played`, rechts in `color`.
+ * Draws the peaks over the whole canvas area (in device pixels), per column a stroke from min to max around the centre.
+ * Left of `progress` (0 … 1) in `played`, right in `color`.
  */
 export function drawWaveform(
   canvas: HTMLCanvasElement,
@@ -203,7 +202,7 @@ export function drawWaveform(
     }
     const top = middle - high * middle;
     const bottom = middle - low * middle;
-    // Mindestens ein Pixel: Stille bleibt als Mittellinie sichtbar.
+    // At least one pixel: silence stays visible as a centre line.
     const size = Math.max(ratio, bottom - top);
     context.fillStyle = played && x < split ? played : color;
     context.fillRect(x, (top + bottom - size) / 2, 1, size);

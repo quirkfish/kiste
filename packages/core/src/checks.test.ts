@@ -24,31 +24,31 @@ describe("ChecksSchema", () => {
     ],
     [many(CHECKS_MAX)],
     [[{ name: "x".repeat(200), pass: false, detail: "d".repeat(2000), value: "" }]],
-  ])("gültig: %j", (checks) => {
+  ])("valid: %j", (checks) => {
     expect(parseChecks(checks)).toEqual(checks);
   });
 
   test.each([
-    [[{ pass: true }], "[0] name muss ein Text mit 1 bis 200 Zeichen sein"],
-    [[{ name: "", pass: true }], "[0] name muss"],
-    [[{ name: "x".repeat(201), pass: true }], "[0] name muss"],
-    [[{ name: "a", pass: "yes" }], "[0] pass muss true oder false sein"],
-    [[{ name: "a", pass: true, value: { n: 1 } }], "value muss eine Zahl oder ein Text"],
-    [[{ name: "a", pass: true, value: "v".repeat(201) }], "value muss"],
-    [[{ name: "a", pass: true, detail: "d".repeat(2001) }], "detail muss"],
-    [[{ name: "a", pass: true, rendition: "Preview GLB" }], "rendition muss"],
-    [[{ name: "a", pass: true, ok: 1 }], "[0] kennt ok nicht"],
+    [[{ pass: true }], "[0] name must be a text of 1 to 200 characters"],
+    [[{ name: "", pass: true }], "[0] name must"],
+    [[{ name: "x".repeat(201), pass: true }], "[0] name must"],
+    [[{ name: "a", pass: "yes" }], "[0] pass must be true or false"],
+    [[{ name: "a", pass: true, value: { n: 1 } }], "value must be a number or a text"],
+    [[{ name: "a", pass: true, value: "v".repeat(201) }], "value must"],
+    [[{ name: "a", pass: true, detail: "d".repeat(2001) }], "detail must"],
+    [[{ name: "a", pass: true, rendition: "Preview GLB" }], "rendition must"],
+    [[{ name: "a", pass: true, ok: 1 }], "[0] does not know ok"],
     [
       [
         { name: "a", pass: true },
         { name: "a", pass: false },
       ],
-      "[1] name „a“ kommt mehrfach vor",
+      '[1] name "a" occurs more than once',
     ],
-    [many(CHECKS_MAX + 1), "höchstens 100 Checks"],
-    [{ name: "a", pass: true }, "muss eine Liste sein"],
-    [null, "Ungültiges metadata.checks"],
-  ])("ungültig: %j", (checks, message) => {
+    [many(CHECKS_MAX + 1), "at most 100 checks"],
+    [{ name: "a", pass: true }, "must be a list"],
+    [null, "Invalid metadata.checks"],
+  ])("invalid: %j", (checks, message) => {
     let error: unknown;
     try {
       parseChecks(checks);
@@ -57,12 +57,12 @@ describe("ChecksSchema", () => {
     }
     expect(error).toBeInstanceOf(DomainError);
     expect((error as DomainError).code).toBe("invalid");
-    expect((error as DomainError).message).toMatch(/^Ungültiges metadata\.checks: /);
+    expect((error as DomainError).message).toMatch(/^Invalid metadata\.checks: /);
     expect((error as DomainError).message).toContain(message);
   });
 });
 
-test("isCheck und isCheckList (ohne Zod, für den Browser) urteilen wie die Schemas", () => {
+test("isCheck and isCheckList (without Zod, for the browser) judge like the schemas", () => {
   const checks: unknown[] = [
     { name: "a", pass: true },
     { name: "a", pass: false, value: 0, detail: "", rendition: "thumb-256" },
@@ -107,14 +107,14 @@ test("isCheck und isCheckList (ohne Zod, für den Browser) urteilen wie die Sche
   }
 });
 
-test("checkChecks prüft nur, wenn checks da ist", () => {
+test("checkChecks only checks when checks is present", () => {
   expect(() => checkChecks(undefined)).not.toThrow();
   expect(() => checkChecks({ farbe: "rot" })).not.toThrow();
   expect(() => checkChecks({ checks: [{ name: "a", pass: true }] })).not.toThrow();
   expect(() => checkChecks({ checks: "alles gut" })).toThrow(DomainError);
 });
 
-test("checksOf: nur gültige, nicht leere Listen", () => {
+test("checksOf: only valid, non-empty lists", () => {
   const list = [{ name: "a", pass: true }];
   expect(checksOf({ checks: list })).toEqual(list);
   expect(checksOf({ checks: [] })).toBeUndefined();
@@ -123,7 +123,7 @@ test("checksOf: nur gültige, nicht leere Listen", () => {
   expect(checksOf(null)).toBeUndefined();
 });
 
-test("checksSummary zählt bestandene", () => {
+test("checksSummary counts passed ones", () => {
   expect(
     checksSummary([
       { name: "a", pass: true },
@@ -133,7 +133,7 @@ test("checksSummary zählt bestandene", () => {
   ).toEqual({ passed: 2, total: 3 });
 });
 
-test("compareChecks: neu bestanden, neu gescheitert, neu, entfallen, gleich", () => {
+test("compareChecks: newly passed, newly failed, new, dropped, same", () => {
   const before = [
     { name: "fixed", pass: false },
     { name: "broken", pass: true },

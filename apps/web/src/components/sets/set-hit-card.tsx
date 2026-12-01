@@ -19,10 +19,10 @@ import { SetPick } from "@/components/sets/set-pick";
 import { Badge } from "@/components/ui/badge";
 
 /**
- * Karte eines Kandidaten-Sets als Suchtreffer: Vorschau des neuesten Kandidaten, Name (der Link deckt die ganze Karte ab und
- * führt zur Seite des Sets), der Ersteller (der des ersten Kandidaten), die Marke „Kandidaten-Set“ mit der Zahl der
- * Kandidaten, die Zahl offener Kommentare, die Wahl (ADR 0020) und die Fundstellen (der Prompt eines beliebigen Kandidaten findet das Set). Status und Typ
- * gibt es bei einem Set nicht.
+ * Card of a candidate set as a search hit: preview of the newest candidate, name (the link covers the whole card and
+ * leads to the set's page), the creator (that of the first candidate), the "Candidate set" badge with the number of
+ * candidates, the number of open comments, the pick (ADR 0020) and the matches (any candidate's prompt finds the set).
+ * Sets have no status or type.
  */
 export const SetHitCard = memo(function SetHitCard({
   hit,
@@ -52,7 +52,7 @@ export const SetHitCard = memo(function SetHitCard({
       {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
         <h2 className="line-clamp-2 break-words font-medium text-sm">
-          {/* Der Link deckt per ::after die ganze Karte ab; der Projektlink liegt darüber. */}
+          {/* The link covers the whole card via ::after; the project link sits above it. */}
           <Link
             to="/p/$project/sets/$set"
             params={{ project: hit.projectSlug, set: hit.slug }}
@@ -67,7 +67,7 @@ export const SetHitCard = memo(function SetHitCard({
         <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">
           <SetBadge />
-          {/* Die Nummern der Kandidaten zählen lückenlos, die neueste ist also die Anzahl. */}
+          {/* Candidate numbers have no gaps, so the newest one is the count. */}
           {hit.currentVersion !== null && (
             <Badge>{t("sets.count", { count: hit.currentVersion })}</Badge>
           )}

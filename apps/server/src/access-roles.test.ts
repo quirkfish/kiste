@@ -1,6 +1,6 @@
-// Mindestrollen je Route (F-72, ADR 0016, #177): jede Route der Scope-Tabelle gegen jeden Akteur, geprüft an einem
-// Orakel, das die Tabelle nicht benutzt; dazu die Ausnahmen der Leiter (Projektverwaltung, Verschieben, Moderation,
-// Projekte anlegen), die Handler-Stellen mit Projekt im Body und die Wiederholung mit `Idempotency-Key`.
+// Minimum roles per route (F-72, ADR 0016): every route of the scope table against every actor, checked against an
+// oracle that does not use the table; plus the exceptions to the ladder (project administration, moving, moderation,
+// creating projects), the handler places with the project in the body and the repetition with `Idempotency-Key`.
 import { minRole, type ProjectRole, type TokenScope } from "@kiste/core";
 import { getProject, owningProjectId, removeMember, schema } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
@@ -10,16 +10,16 @@ import { ROUTE_ACCESS } from "./scopes.ts";
 import { requestFor, TEST_PUBLIC_URL, testApp } from "./testing.ts";
 
 type Client = {
-  // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+  // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
   request: (method: string, path: string, body?: unknown) => Promise<any>;
 };
 type App = ReturnType<typeof testApp>;
 
-// ---------------------------------------------------------------- Orakel
+// ---------------------------------------------------------------- Oracle
 
 /**
- * Das Orakel: Mindestrolle aus dem Scope als Literal (die Rollenleiter ist die Scope-Leiter) und eine kleine, bewusst
- * gepflegte Liste der Abweichungen. Es benutzt weder `minRole` noch das Feld `role` der Tabelle.
+ * The oracle: minimum role from the scope as a literal (the role ladder is the scope ladder) and a small, deliberately
+ * maintained list of deviations. It uses neither `minRole` nor the table's `role` field.
  */
 const RANK = { viewer: 0, commenter: 1, editor: 2, project_admin: 3 } as const;
 const SCOPE_ROLE = { read: "viewer", comment: "commenter", write: "editor" } as const;
@@ -27,21 +27,21 @@ const EXCEPTIONS: Record<string, ProjectRole> = {
   "PATCH /api/v1/projects/:project": "project_admin",
   "POST /api/v1/projects/:project/archive": "project_admin",
   "POST /api/v1/projects/:project/unarchive": "project_admin",
-  // Mitglieder verwalten, auch die Liste (#186).
+  // Managing members, the list too.
   "GET /api/v1/projects/:project/members": "project_admin",
   "POST /api/v1/projects/:project/members": "project_admin",
   "PATCH /api/v1/projects/:project/members/:userId": "project_admin",
   "DELETE /api/v1/projects/:project/members/:userId": "project_admin",
-  // Die Quelle; im Ziel genügt Bearbeiter (Handler).
+  // The source; in the target editor suffices (handler).
   "POST /api/v1/assets/:id/move": "project_admin",
-  // Vorzeitig endgültig löschen (ADR 0024).
+  // Deleting permanently ahead of time (ADR 0024).
   "DELETE /api/v1/assets/:id": "project_admin",
-  // Einen Verbraucher abmelden (ADR 0026).
+  // Unregistering a consumer (ADR 0026).
   "DELETE /api/v1/projects/:project/consumers/:consumer": "project_admin",
-  // Eigene ab Kommentator; ob ein fremder geht, entscheidet die Moderation im Core.
+  // Your own from commenter; whether someone else's works is decided by moderation in core.
   "PATCH /api/v1/comments/:id": "commenter",
   "DELETE /api/v1/comments/:id": "commenter",
-  // Die Gast-Links eines Assets: lesend, aber nur für die, die sie auch anlegen dürfen (ADR 0019).
+  // The guest links of an asset: read-only, but only for those who may also create them (ADR 0019).
   "GET /api/v1/assets/:id/share-links": "editor",
 };
 const atLeast = (role: ProjectRole, required: ProjectRole) => RANK[role] >= RANK[required];
@@ -55,71 +55,71 @@ function oracle(key: string, scopes: readonly TokenScope[]): ProjectRole {
 }
 
 /**
- * Lesend heißt hier `GET`. Bewusst gepflegte Ausnahmen (lesend über Betrachter, nicht-lesend unter Kommentator), je
- * mit Grund.
+ * Read-only means `GET` here. Deliberately maintained exceptions (read-only above viewer, not read-only below
+ * commenter), each with a reason.
  */
 const PLAUSIBLE_EXCEPTIONS: string[] = [
-  // Ein POST, der nur eine Download-URL ausstellt: lesend, also Betrachter.
+  // A POST that only issues a download URL: read-only, so viewer.
   "POST /api/v1/download-urls",
-  // Die Mitgliederliste nennt Rolle und Deaktivierung der anderen: Verwaltung, also Projekt-Admin.
+  // The member list names the others' role and deactivation: administration, so project admin.
   "GET /api/v1/projects/:project/members",
-  // Die Gast-Links eines Assets nennen öffentliche Zugänge: wer sie anlegen darf, also Bearbeiter (ADR 0019).
+  // The guest links of an asset name public accesses: whoever may create them, so editor (ADR 0019).
   "GET /api/v1/assets/:id/share-links",
-  // Die Marke „gesehen bis“ schreibt nur den eigenen Anzeigezustand: jede Rolle ab Betrachter (ADR 0025).
+  // The "seen until" mark only writes one's own display state: any role from viewer (ADR 0025).
   "PUT /api/v1/projects/:project/seen",
 ];
 
-/** Routen mit Projektregel, die nie mit einem Token gehen (`noToken`), unabhängig von der Tabelle gepflegt. */
+/** Routes with a project rule that never work with a token (`noToken`), maintained independently of the table. */
 const NO_TOKEN_PATH = [
   "GET /api/v1/projects/:project/members",
   "POST /api/v1/projects/:project/members",
   "PATCH /api/v1/projects/:project/members/:userId",
   "DELETE /api/v1/projects/:project/members/:userId",
-  // Gast-Links (ADR 0019): die Liste mit Pfadregel, Anlegen und Widerrufen mit Projekt aus Body bzw. Link-Zeile.
+  // Guest links (ADR 0019): the list with the path rule, creating and revoking with the project from body or link row.
   "GET /api/v1/assets/:id/share-links",
   "POST /api/v1/share-links",
   "POST /api/v1/share-links/:id/revoke",
-  // Papierkorb (ADR 0024): Agenten schlagen nur vor.
+  // Trash (ADR 0024): agents only suggest.
   "POST /api/v1/assets/:id/trash",
   "POST /api/v1/assets/:id/restore",
   "DELETE /api/v1/assets/:id",
-  // Aufräumen je Zustand (ADR 0027): wie der Papierkorb.
+  // Cleaning up per state (ADR 0027): like the trash.
   "POST /api/v1/projects/:project/cast/trash",
-  // Einen Verbraucher abmelden (ADR 0026): Projekt-Admin per Anmeldung.
+  // Unregistering a consumer (ADR 0026): project admin when signed in.
   "DELETE /api/v1/projects/:project/consumers/:consumer",
-  // Marke „gesehen bis“ (ADR 0025): persönlicher Anzeigezustand, nur mit Anmeldung.
+  // "Seen until" mark (ADR 0025): personal display state, only when signed in.
   "PUT /api/v1/projects/:project/seen",
 ];
-/** Token-Akteure der Matrix, die nicht das Admin-Token sind; keines ist ein Agenten-Token ohne Projektbeschränkung. */
+/** Token actors of the matrix that are not the admin token; none is an agent token without project restriction. */
 const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];
 
 /**
- * Routen, die von den API-Tokens nur die von Agenten ohne Projektbeschränkung nehmen (`tokens: "unrestricted-agent"`,
- * ADR 0020), unabhängig von der Tabelle gepflegt. Sie haben kein Projekt und keine Boden-Regel: Von Sessions und
- * Admin-Token lässt die Route nur globale Admins durch (jede andere Session 403 `admin_required`).
+ * Routes that, of the API tokens, only take those of agents without project restriction (`tokens:
+ * "unrestricted-agent"`, ADR 0020), maintained independently of the table. They have no project and no floor rule: of
+ * sessions and admin token, the route only lets global admins through (any other session 403 `admin_required`).
  */
 const UNRESTRICTED_AGENT_ONLY = ["POST /api/v1/projects"];
 
 /**
- * Routen ohne Projekt im Pfad, die keine Boden-Regel tragen, mit Grund. `ANY_ACTOR`: dauerhaft; was ein Akteur sieht,
- * bestimmt die Domänenlogik (#184), abgewiesen wird keiner.
+ * Routes without a project in the path that carry no floor rule, with a reason. `ANY_ACTOR`: permanently; the domain
+ * logic determines what an actor sees, nobody is rejected.
  */
 const ANY_ACTOR = ["GET /api/v1/users"];
 
 /**
- * Wer durch eine `no-token`-Route kommt: `admin` (globaler Admin per Session und Admin-Token; jede andere Session 403
- * `admin_required`), `session` (jede Session, auch ohne Mitgliedschaft; das Admin-Token 403 `forbidden`), `admin-token`
- * (nur das Admin-Token; jede Session 403 `forbidden`). Sitzt die Prüfung im Handler (`session`, `admin-token`), also
- * nach der Validierung, trägt der Eintrag einen minimal gültigen Body.
+ * Who gets through a `no-token` route: `admin` (global admin via session and admin token; any other session 403
+ * `admin_required`), `session` (any session, even without membership; the admin token 403 `forbidden`), `admin-token`
+ * (only the admin token; any session 403 `forbidden`). If the check sits in the handler (`session`, `admin-token`),
+ * i.e. after validation, the entry carries a minimally valid body.
  */
 const NO_TOKEN_WHO: Record<string, { who: "admin" | "session" | "admin-token"; body?: unknown }> = {
   "POST /api/v1/setup": {
     who: "admin-token",
-    body: { handle: "erste", name: "Erste", password: "ein-langes-passwort-123" },
+    body: { handle: "first", name: "First", password: "a-long-password-123" },
   },
   "POST /api/v1/auth/password": {
     who: "session",
-    body: { currentPassword: "falsch", newPassword: "ein-langes-passwort-123" },
+    body: { currentPassword: "wrong", newPassword: "a-long-password-123" },
   },
   "GET /api/v1/tokens": { who: "session" },
   "POST /api/v1/tokens": { who: "session", body: { name: "Laptop", scopes: ["read"] } },
@@ -138,7 +138,7 @@ const NO_TOKEN_WHO: Record<string, { who: "admin" | "session" | "admin-token"; b
   "POST /api/v1/accounts/:id/disable": { who: "admin" },
   "POST /api/v1/accounts/:id/enable": { who: "admin" },
   "POST /api/v1/accounts/:id/password-reset": { who: "admin" },
-  "PATCH /api/v1/auth/me": { who: "session", body: { name: "Neuer Name" } },
+  "PATCH /api/v1/auth/me": { who: "session", body: { name: "New name" } },
   "GET /api/v1/invitations": { who: "admin" },
   "POST /api/v1/invitations": { who: "admin" },
   "POST /api/v1/invitations/:id/revoke": { who: "admin" },
@@ -150,8 +150,8 @@ const entries = [...ROUTE_ACCESS].flatMap(([key, access]) =>
 const noTokenRoutes = [...ROUTE_ACCESS].filter(([, a]) => a === "no-token").map(([key]) => key);
 const isReading = (key: string) => key.startsWith("GET ");
 
-describe("Tabelle und Orakel", () => {
-  test("jede Zeile der Tabelle hat die Mindestrolle des Orakels", () => {
+describe("table and oracle", () => {
+  test("every row of the table has the oracle's minimum role", () => {
     const differ = entries
       .map(({ key, access }) => ({
         key,
@@ -161,13 +161,13 @@ describe("Tabelle und Orakel", () => {
       .filter((row) => row.table !== row.oracle);
     expect(
       differ,
-      "Eintrag in ROUTE_ACCESS falsch gesetzt oder EXCEPTIONS in access-roles.test.ts nicht nachgezogen",
+      "Entry in ROUTE_ACCESS set wrongly or EXCEPTIONS in access-roles.test.ts not updated",
     ).toEqual([]);
-    // Jede Abweichung des Orakels gibt es als Route.
+    // Every deviation of the oracle exists as a route.
     for (const key of Object.keys(EXCEPTIONS)) expect(ROUTE_ACCESS.has(key), key).toBe(true);
   });
 
-  test("plausibel: kein nicht-lesender Eintrag unter Kommentator, kein lesender über Betrachter", () => {
+  test("plausible: no non-read entry below commenter, no read entry above viewer", () => {
     const odd = entries
       .filter(({ key, access }) => {
         const role = access.role ?? minRole(access.scopes);
@@ -177,7 +177,7 @@ describe("Tabelle und Orakel", () => {
     expect(odd.sort()).toEqual([...PLAUSIBLE_EXCEPTIONS].sort());
   });
 
-  test("Routen ohne Projekt: jede steht in ANY_ACTOR oder trägt `floor`, und umgekehrt", () => {
+  test("routes without a project: each is in ANY_ACTOR or carries `floor`, and vice versa", () => {
     const none = entries.filter(({ access }) => access.project === "none");
     const unlisted = none
       .filter(
@@ -187,7 +187,7 @@ describe("Tabelle und Orakel", () => {
       .map(({ key }) => key);
     expect(
       unlisted,
-      "Neue Route mit Projektregel `none`: `floor: true` setzen oder mit Grund in ANY_ACTOR (access-roles.test.ts) eintragen",
+      "New route with project rule `none`: set `floor: true` or add it with a reason to ANY_ACTOR (access-roles.test.ts)",
     ).toEqual([]);
     for (const key of UNRESTRICTED_AGENT_ONLY) {
       const access = ROUTE_ACCESS.get(key);
@@ -201,8 +201,8 @@ describe("Tabelle und Orakel", () => {
         true,
       );
     }
-    // Die Boden-Regel tragen die Routen mit Projekt im Body oder in der Link-Zeile und die Dateien und Uploads ohne
-    // Projekt (#178).
+    // The floor rule is carried by the routes with the project in the body or in the link row and by the files and
+    // uploads without a project.
     expect(
       entries
         .filter(({ access }) => access.floor)
@@ -222,36 +222,36 @@ describe("Tabelle und Orakel", () => {
     );
   });
 
-  test("`tokens: unrestricted-agent` steht genau an den Routen in UNRESTRICTED_AGENT_ONLY", () => {
+  test("`tokens: unrestricted-agent` is exactly on the routes in UNRESTRICTED_AGENT_ONLY", () => {
     expect(
       entries
         .filter(({ access }) => access.tokens === "unrestricted-agent")
         .map(({ key }) => key)
         .sort(),
-      "Neue Route mit `tokens`: in UNRESTRICTED_AGENT_ONLY (access-roles.test.ts) eintragen",
+      "New route with `tokens`: add it to UNRESTRICTED_AGENT_ONLY (access-roles.test.ts)",
     ).toEqual([...UNRESTRICTED_AGENT_ONLY].sort());
   });
 
-  test("`noToken` steht genau an den Routen in NO_TOKEN_PATH", () => {
+  test("`noToken` is exactly on the routes in NO_TOKEN_PATH", () => {
     expect(
       entries
         .filter(({ access }) => access.noToken)
         .map(({ key }) => key)
         .sort(),
-      "Neue Route mit `noToken`: in NO_TOKEN_PATH (access-roles.test.ts) eintragen",
+      "New route with `noToken`: add it to NO_TOKEN_PATH (access-roles.test.ts)",
     ).toEqual([...NO_TOKEN_PATH].sort());
   });
 
-  test("jede `no-token`-Route steht in NO_TOKEN_WHO und umgekehrt", () => {
+  test("every `no-token` route is in NO_TOKEN_WHO and vice versa", () => {
     expect(
       noTokenRoutes.filter((key) => !(key in NO_TOKEN_WHO)),
-      "Neue `no-token`-Route: in NO_TOKEN_WHO (access-roles.test.ts) mit `admin`, `session` oder `admin-token` eintragen, bei einer Prüfung im Handler mit minimal gültigem Body",
+      "New `no-token` route: add it to NO_TOKEN_WHO (access-roles.test.ts) with `admin`, `session` or `admin-token`, with a minimally valid body if the check is in the handler",
     ).toEqual([]);
     expect(Object.keys(NO_TOKEN_WHO).filter((key) => !noTokenRoutes.includes(key))).toEqual([]);
   });
 });
 
-// ---------------------------------------------------------------- Akteure
+// ---------------------------------------------------------------- Actors
 
 const ACTORS = [
   "none",
@@ -269,8 +269,8 @@ const ACTORS = [
 type ActorName = (typeof ACTORS)[number];
 
 /**
- * Was ein Akteur in A ist (die Erwartung, ohne Tabelle): unsichtbar, alles, oder eine wirksame Rolle samt der Rolle
- * vor der Obergrenze eines Tokens. Ein Token wirkt höchstens als Bearbeiter.
+ * What an actor is in A (the expectation, without the table): invisible, everything, or an effective role including
+ * the role before a token's ceiling. A token acts at most as editor.
  */
 const IN_A: Record<ActorName, "invisible" | "all" | { role: ProjectRole; uncapped: ProjectRole }> =
   {
@@ -287,8 +287,8 @@ const IN_A: Record<ActorName, "invisible" | "all" | { role: ProjectRole; uncappe
     agentToken: { role: "editor", uncapped: "editor" },
   };
 /**
- * Die beste Rolle eines Akteurs über alle Projekte (Boden-Regel, nicht je Projekt): keine, alles, oder die wirksame
- * Rolle samt der vor der Obergrenze eines Tokens. `adminB` ist nur in B etwas.
+ * The best role of an actor across all projects (floor rule, not per project): none, everything, or the effective
+ * role including the one before a token's ceiling. `adminB` is only something in B.
  */
 const ANYWHERE: Record<ActorName, "none" | "all" | { role: ProjectRole; uncapped: ProjectRole }> = {
   none: "none",
@@ -315,7 +315,7 @@ async function seed() {
   const t = testApp();
   const a = (await t.api("POST", "/projects", { name: "A" })).body;
   const b = (await t.api("POST", "/projects", { name: "B" })).body;
-  const sha = await t.upload("hallo", "text/plain");
+  const sha = await t.upload("hello", "text/plain");
   const files = [{ path: "a.txt", sha256: sha, role: "main" }];
   const humans = {
     none: t.user("nora"),
@@ -324,7 +324,7 @@ async function seed() {
     editor: t.user("ed", { projects: { [a.id]: "editor" } }),
     projectAdmin: t.user("pia", { projects: { [a.id]: "project_admin" } }),
     adminB: t.user("bea", { projects: { [b.id]: "project_admin" } }),
-    globalAdmin: t.user("rainer", { isAdmin: true }),
+    globalAdmin: t.user("robin", { isAdmin: true }),
   };
   const bot = t.agent("comfy-bot");
   const actors: Record<ActorName, Client> = {
@@ -335,19 +335,19 @@ async function seed() {
     agentToken: t.token(bot.id, { projects: [a.id] }),
   };
   let n = 0;
-  /** Neue Objekte in A; ein Kommentar von `author`, wenn er kommentieren darf, sonst vom Admin-Token. */
+  /** New objects in A; a comment by `author` if they may comment, otherwise by the admin token. */
   async function objects(author: Client = actors.adminToken) {
     n++;
     const asset = (
       await t.api("POST", "/assets", { project: a.slug, name: `Asset ${n}`, version: { files } })
     ).body;
-    const set = (await t.api("POST", `/projects/${a.slug}/candidate-sets`, { name: `Lauf ${n}` }))
+    const set = (await t.api("POST", `/projects/${a.slug}/candidate-sets`, { name: `Run ${n}` }))
       .body;
     await t.api("POST", `/candidate-sets/${set.id}/candidates`, { candidates: [{ files }] });
     const comment = (
-      await author.request("POST", `/assets/${asset.id}/comments`, { body: `Hallo ${n}` })
+      await author.request("POST", `/assets/${asset.id}/comments`, { body: `Hello ${n}` })
     ).body;
-    if (!comment?.id) throw new Error(`Kommentar nicht angelegt: ${JSON.stringify(comment)}`);
+    if (!comment?.id) throw new Error(`comment not created: ${JSON.stringify(comment)}`);
     return {
       project: a.slug,
       asset: asset.id,
@@ -358,7 +358,7 @@ async function seed() {
   return { ...t, a, b, files, humans, actors, objects };
 }
 
-/** Alle Tabellen außer denen, die jede Anfrage berührt (Sessions verlängern sich, Tokens merken die letzte Nutzung). */
+/** All tables except those every request touches (sessions extend themselves, tokens record their last use). */
 function snapshot(t: App) {
   const tables = t.db.$client
     .prepare(
@@ -372,7 +372,7 @@ function snapshot(t: App) {
 
 // ---------------------------------------------------------------- Matrix
 
-describe("Matrix: Route mal Akteur", () => {
+describe("matrix: route times actor", () => {
   const pathRoutes = entries.filter(({ access }) => access.project === "path");
 
   test.each(pathRoutes.map(({ key }) => [key]))("%s", async (key) => {
@@ -387,11 +387,11 @@ describe("Matrix: Route mal Akteur", () => {
     for (const name of ACTORS) {
       const expected = IN_A[name];
       const client = s.actors[name];
-      const label = `${key} als ${name}`;
+      const label = `${key} as ${name}`;
       if (expected === "invisible") {
-        // Dieselbe Antwort wie für ein unbekanntes Objekt.
+        // The same response as for an unknown object.
         const probe = requestFor(key, shared[kind]);
-        const unknown = requestFor(key, "gibts-nicht");
+        const unknown = requestFor(key, "does-not-exist");
         const res = await client.request(probe.method, probe.path, probe.body);
         const other = await client.request(unknown.method, unknown.path, unknown.body);
         expect([res.status, res.body], label).toEqual([404, other.body]);
@@ -400,17 +400,17 @@ describe("Matrix: Route mal Akteur", () => {
         continue;
       }
       if (NO_TOKEN_PATH.includes(key) && TOKENS.includes(name)) {
-        // Nie mit einem Token: 403 vor Scope und Rolle, ohne Nebenwirkung.
+        // Never with a token: 403 before scope and role, without a side effect.
         const probe = requestFor(key, shared[kind]);
         const before = snapshot(s);
         const res = await client.request(probe.method, probe.path, probe.body);
         expect([res.status, res.body?.error?.code], label).toEqual([403, "token_not_allowed"]);
-        expect(snapshot(s), `${label}: Nebenwirkung trotz 403`).toBe(before);
+        expect(snapshot(s), `${label}: side effect despite 403`).toBe(before);
         passed[name] = false;
         continue;
       }
       if (expected !== "all" && !atLeast(expected.role, required)) {
-        // Unter der Mindestrolle: 403 ohne Nebenwirkung, mit der nötigen Rolle (und der Obergrenze eines Tokens).
+        // Below the minimum role: 403 without a side effect, with the required role (and a token's ceiling).
         const probe = requestFor(key, shared[kind]);
         const before = snapshot(s);
         const res = await client.request(probe.method, probe.path, probe.body);
@@ -420,11 +420,11 @@ describe("Matrix: Route mal Akteur", () => {
           role: expected.role,
           ...(atLeast(expected.uncapped, required) ? { limitedBy: "token" } : {}),
         });
-        expect(snapshot(s), `${label}: Nebenwirkung trotz 403`).toBe(before);
+        expect(snapshot(s), `${label}: side effect despite 403`).toBe(before);
         passed[name] = false;
         continue;
       }
-      // Mindestrolle oder mehr: keine Abweisung, mit eigenen Objekten (ein eigener Kommentar, wo er kommentieren darf).
+      // Minimum role or more: no rejection, with own objects (an own comment where they may comment).
       const author = expected === "all" || atLeast(expected.role, "commenter") ? client : undefined;
       const own = await s.objects(author);
       const probe = requestFor(key, own[kind]);
@@ -434,21 +434,21 @@ describe("Matrix: Route mal Akteur", () => {
       passed[name] = true;
     }
 
-    // Monotonie: Besteht eine Rolle, bestehen alle höheren.
+    // Monotony: if one role passes, all higher ones pass.
     const ladder = (["viewer", "commenter", "editor", "projectAdmin"] as const).map(
       (name) => passed[name],
     );
     expect(ladder.indexOf(true) === -1 || ladder.slice(ladder.indexOf(true)).every(Boolean)).toBe(
       true,
     );
-    // Ein Token mit allen Scopes verhält sich wie die Session derselben Rolle bis Bearbeiter, darüber nicht; an
-    // `noToken`-Routen kommt es nie durch.
+    // A token with all scopes behaves like the session of the same role up to editor, above not; on `noToken`
+    // routes it never gets through.
     const tokenPasses = NO_TOKEN_PATH.includes(key) ? false : passed.editor;
     expect(passed.editorToken).toBe(tokenPasses);
     expect(passed.projectAdminToken).toBe(tokenPasses);
   });
 
-  test("Routen ohne Projekt im Pfad: die Boden-Regel, wo sie steht; sonst weist niemand ab", async () => {
+  test("routes without a project in the path: the floor rule where it is; otherwise nobody is rejected", async () => {
     const s = await seed();
     const others = entries.filter(({ access }) => access.project !== "path");
     for (const { key, access } of others) {
@@ -457,20 +457,20 @@ describe("Matrix: Route mal Akteur", () => {
       for (const name of ACTORS) {
         const res = await s.actors[name].request(probe.method, probe.path, probe.body);
         const code = res.body?.error?.code;
-        const label = `${key} als ${name}`;
+        const label = `${key} as ${name}`;
         const best = ANYWHERE[name];
         const below = best === "none" || (best !== "all" && !atLeast(best.role, required));
         if (NO_TOKEN_PATH.includes(key) && TOKENS.includes(name)) {
-          // Nie mit einem Token: 403 vor Scope und Boden-Regel (Gast-Links, ADR 0019).
+          // Never with a token: 403 before scope and floor rule (guest links, ADR 0019).
           expect([res.status, code], label).toEqual([403, "token_not_allowed"]);
         } else if (UNRESTRICTED_AGENT_ONLY.includes(key)) {
-          // Kein Token der Matrix reicht in alle Projekte: 403 vor dem Scope. Von den Sessions nur globale Admins.
+          // No token of the matrix reaches all projects: 403 before the scope. Of the sessions only global admins.
           const want = TOKENS.includes(name)
             ? "token_not_allowed"
             : name === "globalAdmin" || name === "adminToken"
-              ? "durch"
+              ? "passes"
               : "admin_required";
-          expect(res.status === 403 ? code : "durch", label).toBe(want);
+          expect(res.status === 403 ? code : "passes", label).toBe(want);
         } else if (access.floor && below) {
           expect([res.status, code], label).toEqual([403, "insufficient_role"]);
           expect(res.body.error.details, label).toEqual({
@@ -485,9 +485,9 @@ describe("Matrix: Route mal Akteur", () => {
     }
   });
 
-  test("no-token-Routen: wer durchkommt, nach NO_TOKEN_WHO; kein Token kommt durch", async () => {
+  test("no-token routes: who gets through, according to NO_TOKEN_WHO; no token gets through", async () => {
     const s = await seed();
-    const rainerToken = s.token(s.humans.globalAdmin.id);
+    const robinToken = s.token(s.humans.globalAdmin.id);
     for (const key of noTokenRoutes) {
       const { who, body } = NO_TOKEN_WHO[key] ?? { who: "admin" };
       const probe = requestFor(key);
@@ -495,33 +495,33 @@ describe("Matrix: Route mal Akteur", () => {
         client.request(probe.method, probe.path, probe.method === "GET" ? undefined : (body ?? {}));
       const code = async (client: Client) => {
         const res = await send(client);
-        return res.status === 403 ? res.body.error.code : "durch";
+        return res.status === 403 ? res.body.error.code : "passes";
       };
       for (const token of [
         s.actors.editorToken,
         s.actors.projectAdminToken,
         s.actors.agentToken,
-        rainerToken,
+        robinToken,
       ]) {
-        expect(await code(token), `${key} mit Token`).toBe("token_not_allowed");
+        expect(await code(token), `${key} with a token`).toBe("token_not_allowed");
       }
       const expected: Record<string, string> = {
-        viewer: who === "admin" ? "admin_required" : who === "admin-token" ? "forbidden" : "durch",
+        viewer: who === "admin" ? "admin_required" : who === "admin-token" ? "forbidden" : "passes",
         projectAdmin:
-          who === "admin" ? "admin_required" : who === "admin-token" ? "forbidden" : "durch",
-        globalAdmin: who === "admin-token" ? "forbidden" : "durch",
-        adminToken: who === "session" ? "forbidden" : "durch",
+          who === "admin" ? "admin_required" : who === "admin-token" ? "forbidden" : "passes",
+        globalAdmin: who === "admin-token" ? "forbidden" : "passes",
+        adminToken: who === "session" ? "forbidden" : "passes",
       };
       for (const [name, want] of Object.entries(expected)) {
-        expect(await code(s.actors[name as ActorName]), `${key} als ${name}`).toBe(want);
+        expect(await code(s.actors[name as ActorName]), `${key} as ${name}`).toBe(want);
       }
     }
   });
 });
 
-// ---------------------------------------------------------------- Ausnahmen der Leiter
+// ---------------------------------------------------------------- Exceptions to the ladder
 
-/** Ein Request mit `Idempotency-Key`, als Session (Cookie) oder mit Bearer-Token; liefert auch die Header. */
+/** A request with `Idempotency-Key`, as a session (cookie) or with a bearer token; also returns the headers. */
 async function keyed(
   t: App,
   who: { cookie: string } | { token: string },
@@ -541,7 +541,7 @@ async function keyed(
   });
   return {
     status: res.status,
-    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+    // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
     body: (await res.json()) as any,
     replayed: res.headers.get("idempotent-replayed"),
   };
@@ -550,12 +550,12 @@ async function keyed(
 const count = (t: App, table: string) =>
   (t.db.$client.prepare(`SELECT count(*) AS n FROM "${table}"`).get() as { n: number }).n;
 
-describe("Entscheidungen ab Bearbeiter (E1)", () => {
-  test("Status, Entscheidung über ein Set und Behalten: Bearbeiter und höher ja, Kommentator 403, Agent nur draft und review", async () => {
+describe("decisions from editor", () => {
+  test("status, decision on a set and keeping: editor and higher yes, commenter 403, agent only draft and review", async () => {
     const s = await seed();
     const decide = async (client: Client) => {
       const own = await s.objects();
-      // Behalten geht an jedem Kandidaten außer der Wahl (ADR 0020): Nummer 1 wird die Wahl, Nummer 2 wird behalten.
+      // Keeping works on every candidate except the pick (ADR 0020): number 1 becomes the pick, number 2 is kept.
       const candidate = (
         await s.api("POST", `/candidate-sets/${own.candidate_set}/candidates`, {
           candidates: [{ files: s.files }],
@@ -579,7 +579,7 @@ describe("Entscheidungen ab Bearbeiter (E1)", () => {
       results.push(
         await client.request("POST", `${set}/promote`, {
           ids: [candidate.id],
-          target: { kind: "new-asset", name: `Behalten ${Math.random()}` },
+          target: { kind: "new-asset", name: `Kept ${Math.random()}` },
         }),
       );
       return results.map((r) => [r.status, r.body?.error?.code ?? null]);
@@ -603,19 +603,19 @@ describe("Entscheidungen ab Bearbeiter (E1)", () => {
       [200, null],
       [403, "agent_status_forbidden"],
       [403, "agent_status_forbidden"],
-      // Agenten entscheiden nie über ein Set (ADR 0020); sie setzen ihren Favoriten.
+      // Agents never decide on a set (ADR 0020); they set their favorite.
       [403, "agent_decision_forbidden"],
       [403, "agent_decision_forbidden"],
     ]);
   });
 });
 
-describe("Projekte ändern, archivieren, anlegen", () => {
-  test("ändern, archivieren, wiederherstellen: ab Projekt-Admin per Session oder Admin-Token, nie per Token", async () => {
+describe("changing, archiving, creating projects", () => {
+  test("change, archive, restore: from project admin via session or admin token, never via token", async () => {
     const s = await seed();
     const calls = (slug: string) =>
       [
-        ["PATCH", `/projects/${slug}`, { name: "A neu" }],
+        ["PATCH", `/projects/${slug}`, { name: "A new" }],
         ["POST", `/projects/${slug}/archive`, undefined],
         ["POST", `/projects/${slug}/unarchive`, undefined],
       ] as const;
@@ -637,14 +637,14 @@ describe("Projekte ändern, archivieren, anlegen", () => {
     }
   });
 
-  test("Slug: Projekt-Admins ändern Name und Beschreibung, den Slug nur globale Admins", async () => {
+  test("slug: project admins change name and description, only global admins the slug", async () => {
     const s = await seed();
     const pia = s.actors.projectAdmin;
     const named = await pia.request("PATCH", `/projects/${s.a.slug}`, {
-      name: "Neu",
+      name: "New",
       description: "D",
     });
-    expect([named.status, named.body.name, named.body.description]).toEqual([200, "Neu", "D"]);
+    expect([named.status, named.body.name, named.body.description]).toEqual([200, "New", "D"]);
     const slugged = await pia.request("PATCH", `/projects/${s.a.slug}`, {
       name: "X",
       slug: "anders",
@@ -652,39 +652,39 @@ describe("Projekte ändern, archivieren, anlegen", () => {
     expect([slugged.status, slugged.body.error.code]).toEqual([403, "admin_required"]);
     expect((await s.api("GET", `/projects/${s.a.id}`)).body).toMatchObject({
       slug: "a",
-      name: "Neu",
+      name: "New",
     });
-    // Derselbe Slug wie bisher ist ein No-op: Ein Formular darf das Objekt zurückschicken.
-    const same = await pia.request("PATCH", `/projects/${s.a.slug}`, { name: "Neu 2", slug: "a" });
-    expect([same.status, same.body.slug, same.body.name]).toEqual([200, "a", "Neu 2"]);
+    // The same slug as before is a no-op: a form may send the object back.
+    const same = await pia.request("PATCH", `/projects/${s.a.slug}`, { name: "New 2", slug: "a" });
+    expect([same.status, same.body.slug, same.body.name]).toEqual([200, "a", "New 2"]);
     expect(
       (await s.actors.globalAdmin.request("PATCH", "/projects/a", { slug: "a2" })).body.slug,
     ).toBe("a2");
     expect((await s.api("PATCH", "/projects/a2", { slug: "a3" })).body.slug).toBe("a3");
   });
 
-  test("Slug gleich der ID eines Projekts ist vergeben; eine ID gewinnt gegen einen Slug", async () => {
+  test("a slug equal to the ID of a project is taken; an ID wins over a slug", async () => {
     const s = await seed();
     const created = await s.api("POST", "/projects", { name: "X", slug: s.b.id });
     expect([created.status, created.body.error.code]).toEqual([409, "conflict"]);
     const patched = await s.api("PATCH", `/projects/${s.a.slug}`, { slug: s.b.id });
     expect([patched.status, patched.body.error.code]).toEqual([409, "conflict"]);
-    // Früher möglich: ein Projekt, dessen Slug die ID von A ist (direkt eingefügt). A gewinnt überall.
+    // Possible in the past: a project whose slug is the ID of A (inserted directly). A wins everywhere.
     s.db.insert(schema.projects).values({ id: "c-id", slug: s.a.id, name: "C" }).run();
     expect(getProject(s.db, s.a.id).id).toBe(s.a.id);
     expect(owningProjectId(s.db, "project", s.a.id)).toBe(s.a.id);
-    // Wer nur in C ist, trifft mit der ID von A in `authorize` und im Handler dasselbe Projekt: A, also unsichtbar.
+    // Whoever is only in C hits the same project with the ID of A in `authorize` and in the handler: A, so invisible.
     const cara = s.user("cara", { projects: { "c-id": "project_admin" } });
-    const unknown = await cara.request("PATCH", "/projects/gibts-nicht", { name: "Y" });
+    const unknown = await cara.request("PATCH", "/projects/does-not-exist", { name: "Y" });
     const res = await cara.request("PATCH", `/projects/${s.a.id}`, { name: "Y" });
     expect([res.status, res.body]).toEqual([404, unknown.body]);
     expect((await s.api("GET", `/projects/${s.a.id}`)).body.name).toBe("A");
   });
 
-  test("POST /projects: globale Admins und Agenten-Tokens ohne Projektbeschränkung, kein anderes Token (ADR 0020)", async () => {
+  test("POST /projects: global admins and agent tokens without project restriction, no other token (ADR 0020)", async () => {
     const s = await seed();
     for (const name of ["viewer", "projectAdmin", "adminB"] as const) {
-      const res = await s.actors[name].request("POST", "/projects", { name: "Neu" });
+      const res = await s.actors[name].request("POST", "/projects", { name: "New" });
       expect([res.status, res.body.error.code], name).toEqual([403, "admin_required"]);
     }
     for (const token of [
@@ -693,48 +693,48 @@ describe("Projekte ändern, archivieren, anlegen", () => {
       s.actors.agentToken,
       s.token(s.humans.globalAdmin.id),
     ]) {
-      const res = await token.request("POST", "/projects", { name: "Neu" });
+      const res = await token.request("POST", "/projects", { name: "New" });
       expect([res.status, res.body.error.code]).toEqual([403, "token_not_allowed"]);
     }
     expect(count(s, "projects")).toBe(2);
-    const bot = s.agent("unbeschraenkt");
-    const byAgent = await s.token(bot.id).request("POST", "/projects", { name: "Vom Agenten" });
+    const bot = s.agent("unrestricted");
+    const byAgent = await s.token(bot.id).request("POST", "/projects", { name: "By the agent" });
     expect([byAgent.status, byAgent.body.role]).toEqual([201, "editor"]);
-    expect((await s.actors.globalAdmin.request("POST", "/projects", { name: "Neu" })).status).toBe(
+    expect((await s.actors.globalAdmin.request("POST", "/projects", { name: "New" })).status).toBe(
       201,
     );
-    expect((await s.api("POST", "/projects", { name: "Neu" })).status).toBe(201);
+    expect((await s.api("POST", "/projects", { name: "New" })).status).toBe(201);
     expect(count(s, "projects")).toBe(5);
   });
 });
 
-describe("Verschieben", () => {
-  test("Projekt-Admin der Quelle und Bearbeiter im Ziel; sonst 403 oder 404, und das Asset bleibt", async () => {
+describe("moving", () => {
+  test("project admin of the source and editor in the target; otherwise 403 or 404, and the asset stays", async () => {
     const s = await seed();
     const own = await s.objects();
     const move = (client: Client, project: string) =>
       client.request("POST", `/assets/${own.asset}/move`, { project });
     const where = async () => (await s.api("GET", `/assets/${own.asset}`)).body.projectId;
 
-    // Bearbeiter in der Quelle, auch wenn er im Ziel Bearbeiter ist.
+    // Editor in the source, even if they are editor in the target.
     s.join(s.humans.editor.id, s.b.id, "editor");
     expect((await move(s.actors.editor, s.b.slug)).body.error.code).toBe("insufficient_role");
-    // Projekt-Admin der Quelle mit zu kleiner Rolle im Ziel.
+    // Project admin of the source with too small a role in the target.
     for (const role of ["viewer", "commenter"] as const) {
       s.join(s.humans.projectAdmin.id, s.b.id, role);
       const res = await move(s.actors.projectAdmin, s.b.slug);
       expect([res.status, res.body.error.code], role).toEqual([403, "insufficient_role"]);
     }
-    // Ziel ohne Rolle oder unbekannt: dieselbe 404-Antwort.
+    // Target without a role or unknown: the same 404 response.
     removeMember(s.db, s.b.id, s.humans.projectAdmin.id);
     const invisible = await move(s.actors.projectAdmin, s.b.slug);
-    const unknown = await move(s.actors.projectAdmin, "gibts-nicht");
+    const unknown = await move(s.actors.projectAdmin, "does-not-exist");
     expect([invisible.status, invisible.body]).toEqual([
       404,
-      { error: { code: "not_found", message: "Projekt nicht gefunden" } },
+      { error: { code: "not_found", message: "Project not found" } },
     ]);
     expect(unknown.body).toEqual(invisible.body);
-    // Ein Token nie, auch nicht das eines Projekt-Admins.
+    // A token never, not even a project admin's.
     s.join(s.humans.projectAdmin.id, s.b.id, "editor");
     expect((await move(s.actors.projectAdminToken, s.b.slug)).status).toBe(403);
     expect(await where()).toBe(s.a.id);
@@ -746,25 +746,25 @@ describe("Verschieben", () => {
   });
 });
 
-describe("Handler-Stellen mit Projekt im Body", () => {
-  test("POST /assets: ab Bearbeiter; Fremdes wie Unbekanntes; Boden-Regel vor der Validierung", async () => {
+describe("handler places with the project in the body", () => {
+  test("POST /assets: from editor; someone else's like unknown; floor rule before validation", async () => {
     const s = await seed();
     const create = (client: Client, project: string) =>
-      client.request("POST", "/assets", { project, name: "Neu" });
-    // Betrachter und Kommentator in A, die in B Bearbeiter sind: Die Boden-Regel lässt sie durch, A nicht.
+      client.request("POST", "/assets", { project, name: "New" });
+    // Viewer and commenter in A who are editors in B: the floor rule lets them through, A does not.
     for (const name of ["viewer", "commenter"] as const) {
       s.join(s.humans[name].id, s.b.id, "editor");
       const res = await create(s.actors[name], s.a.slug);
       expect([res.status, res.body.error.code], name).toEqual([403, "insufficient_role"]);
       expect(res.body.error.details).toEqual({ required: "editor", role: name });
-      // Ungültiger Body: 400 für jede Rolle.
+      // Invalid body: 400 for every role.
       expect((await s.actors[name].request("POST", "/assets", {})).status, name).toBe(400);
     }
     expect((await create(s.actors.editor, s.a.slug)).status).toBe(201);
     const foreign = await create(s.actors.editor, s.b.slug);
-    const unknown = await create(s.actors.editor, "gibts-nicht");
+    const unknown = await create(s.actors.editor, "does-not-exist");
     expect([foreign.status, foreign.body]).toEqual([404, unknown.body]);
-    // Nirgends Bearbeiter: 403 auch bei ungültigem Body.
+    // Editor nowhere: 403 even with an invalid body.
     const nobody = s.user("nils", { projects: { [s.a.id]: "commenter" } });
     for (const body of [{}, { project: s.a.slug, name: "X" }]) {
       const res = await nobody.request("POST", "/assets", body);
@@ -772,28 +772,28 @@ describe("Handler-Stellen mit Projekt im Body", () => {
     }
   });
 
-  test("POST /upload-intents für alle drei Ziele: ab Bearbeiter, sonst keine Absicht; Unsichtbares wie Unbekanntes", async () => {
+  test("POST /upload-intents for all three targets: from editor, otherwise no intent; invisible like unknown", async () => {
     const s = await seed();
     const own = await s.objects();
     const c = (await s.api("POST", "/projects", { name: "C" })).body;
-    const hidden = (await s.api("POST", "/assets", { project: c.slug, name: "Versteckt" })).body;
+    const hidden = (await s.api("POST", "/assets", { project: c.slug, name: "Hidden" })).body;
     const hiddenSet = (await s.api("POST", `/projects/${c.slug}/candidate-sets`, { name: "L" }))
       .body;
     const targets = [
       {
-        own: { kind: "asset", project: s.a.slug, name: "Neu" },
-        hidden: { kind: "asset", project: c.slug, name: "Neu" },
-        unknown: { kind: "asset", project: "gibts-nicht", name: "Neu" },
+        own: { kind: "asset", project: s.a.slug, name: "New" },
+        hidden: { kind: "asset", project: c.slug, name: "New" },
+        unknown: { kind: "asset", project: "does-not-exist", name: "New" },
       },
       {
         own: { kind: "version", assetId: own.asset },
         hidden: { kind: "version", assetId: hidden.id },
-        unknown: { kind: "version", assetId: "gibts-nicht" },
+        unknown: { kind: "version", assetId: "does-not-exist" },
       },
       {
         own: { kind: "candidate", setId: own.candidate_set },
         hidden: { kind: "candidate", setId: hiddenSet.id },
-        unknown: { kind: "candidate", setId: "gibts-nicht" },
+        unknown: { kind: "candidate", setId: "does-not-exist" },
       },
     ];
     const intent = (client: Client, target: unknown) =>
@@ -819,16 +819,16 @@ describe("Handler-Stellen mit Projekt im Body", () => {
     expect(count(s, "upload_intents")).toBe(3);
   });
 
-  test("Rolle als zweite Achse: Betrachter, Kommentator, Bearbeiter an jeder Handler-Stelle", async () => {
+  test("role as the second axis: viewer, commenter, editor at every handler place", async () => {
     const s = await seed();
     const own = await s.objects();
-    // Alle drei sind in B Bearbeiter (Boden-Regel erfüllt) und dort Projekt-Admin der Quelle beim Verschieben.
+    // All three are editors in B (floor rule met) and project admin of the source there when moving.
     const probes: [
       string,
       (o: Record<string, string>) => [string, string, unknown],
       ProjectRole,
     ][] = [
-      ["POST /assets", () => ["POST", "/assets", { project: s.a.slug, name: "Neu" }], "editor"],
+      ["POST /assets", () => ["POST", "/assets", { project: s.a.slug, name: "New" }], "editor"],
       [
         "Absicht asset",
         () => [
@@ -857,7 +857,7 @@ describe("Handler-Stellen mit Projekt im Body", () => {
         "editor",
       ],
       [
-        "move ins Ziel A",
+        "move into target A",
         (o) => ["POST", `/assets/${o.moveable}/move`, { project: s.a.slug }],
         "editor",
       ],
@@ -877,9 +877,9 @@ describe("Handler-Stellen mit Projekt im Body", () => {
         ).body.id;
         const res = await human.request(...build({ ...own, moveable }));
         if (atLeast(role, required)) {
-          expect(res.status, `${label} als ${role}: ${JSON.stringify(res.body)}`).toBeLessThan(300);
+          expect(res.status, `${label} as ${role}: ${JSON.stringify(res.body)}`).toBeLessThan(300);
         } else {
-          expect([res.status, res.body.error.code], `${label} als ${role}`).toEqual([
+          expect([res.status, res.body.error.code], `${label} as ${role}`).toEqual([
             403,
             "insufficient_role",
           ]);
@@ -889,8 +889,8 @@ describe("Handler-Stellen mit Projekt im Body", () => {
   });
 });
 
-describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
-  test("Pfadroute: Rolle gesenkt 403, Mitgliedschaft entzogen 404", async () => {
+describe("repeating with Idempotency-Key checks the role anew", () => {
+  test("path route: role lowered 403, membership withdrawn 404", async () => {
     const s = await seed();
     const own = await s.objects();
     const ed = s.humans.editor;
@@ -905,11 +905,11 @@ describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
     expect((await send()).status).toBe(404);
   });
 
-  test("Handler-Routen, nirgends mehr Bearbeiter: 403 vor der gespeicherten Antwort", async () => {
+  test("handler routes, editor nowhere anymore: 403 before the stored response", async () => {
     const s = await seed();
     const own = await s.objects();
     const ed = s.humans.editor;
-    const asset = () => keyed(s, ed, "POST", "/assets", { project: s.a.slug, name: "Neu" }, "k-a");
+    const asset = () => keyed(s, ed, "POST", "/assets", { project: s.a.slug, name: "New" }, "k-a");
     const intent = () =>
       keyed(
         s,
@@ -931,7 +931,7 @@ describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
     }
   });
 
-  test("Rolle nur in diesem Projekt verloren: 404 oder 403 statt der gespeicherten Antwort, mit Rolle wieder sie", async () => {
+  test("role lost only in this project: 404 or 403 instead of the stored response, with the role back the response", async () => {
     const s = await seed();
     const ed = s.humans.editor;
     s.join(ed.id, s.b.id, "editor");
@@ -939,7 +939,7 @@ describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
     const own = await s.objects();
     const moved = await s.objects();
     const sends = {
-      asset: () => keyed(s, ed, "POST", "/assets", { project: s.a.slug, name: "Neu" }, "k-asset"),
+      asset: () => keyed(s, ed, "POST", "/assets", { project: s.a.slug, name: "New" }, "k-asset"),
       version: () =>
         keyed(
           s,
@@ -972,7 +972,7 @@ describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
     const totals = () => [count(s, "assets"), count(s, "upload_intents")];
     const before = totals();
 
-    // Das Asset zieht in ein Projekt ohne Rolle: Die Absicht dorthin wiederholt sich nicht mehr.
+    // The asset moves into a project without a role: the intent there no longer repeats.
     await s.api("POST", `/assets/${moved.asset}/move`, { project: c.slug });
     const gone = await sends.moved();
     expect([gone.status, gone.body.error.code]).toEqual([404, "not_found"]);
@@ -980,7 +980,7 @@ describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
     s.join(ed.id, s.a.id, "commenter");
     for (const name of ["asset", "version", "candidate"] as const) {
       const res = await sends[name]();
-      expect([res.status, res.body.error.code, res.replayed], `${name} mit Kommentator`).toEqual([
+      expect([res.status, res.body.error.code, res.replayed], `${name} with commenter`).toEqual([
         403,
         "insufficient_role",
         null,
@@ -989,7 +989,7 @@ describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
     removeMember(s.db, s.a.id, ed.id);
     for (const name of ["asset", "version", "candidate"] as const) {
       const res = await sends[name]();
-      expect([res.status, res.body.error.code], `${name} ohne Mitgliedschaft`).toEqual([
+      expect([res.status, res.body.error.code], `${name} without membership`).toEqual([
         404,
         "not_found",
       ]);
@@ -1005,7 +1005,7 @@ describe("Wiederholung mit Idempotency-Key prüft die Rolle neu", () => {
   });
 });
 
-describe("Moderation je Projekt", () => {
+describe("moderation per project", () => {
   async function thread() {
     const s = await seed();
     const own = await s.objects();
@@ -1014,31 +1014,31 @@ describe("Moderation je Projekt", () => {
     return { ...s, own, comment };
   }
 
-  test("Projekt-Admin moderiert im eigenen Projekt; Bearbeiter, fremde Projekt-Admins und Tokens nicht", async () => {
+  test("a project admin moderates in their own project; editors, other projects' admins and tokens do not", async () => {
     const s = await thread();
     const foreign = await s.comment(s.actors.commenter, "Von Conny");
     const path = `/comments/${foreign.id}`;
-    // Bearbeiter: fremd ist fremd.
+    // Editor: someone else's is someone else's.
     expect((await s.actors.editor.request("PATCH", path, { body: "X" })).body.error.code).toBe(
       "forbidden",
     );
     expect((await s.actors.editor.request("DELETE", path)).body.error.code).toBe("forbidden");
-    // Projekt-Admin nur in B: unsichtbar.
+    // Project admin only in B: invisible.
     expect((await s.actors.adminB.request("DELETE", path)).status).toBe(404);
-    // Das Token eines Projekt-Admins moderiert nie.
+    // A project admin's token never moderates.
     expect(
       (await s.actors.projectAdminToken.request("PATCH", path, { body: "X" })).body.error.code,
     ).toBe("forbidden");
-    // Wer in B Projekt-Admin und in A Bearbeiter ist, moderiert in A nicht.
+    // Whoever is project admin in B and editor in A does not moderate in A.
     const mixed = s.user("mia", { projects: { [s.a.id]: "editor", [s.b.id]: "project_admin" } });
     expect((await mixed.request("DELETE", path)).body.error.code).toBe("forbidden");
 
-    expect((await s.actors.projectAdmin.request("PATCH", path, { body: "Moderiert" })).status).toBe(
+    expect((await s.actors.projectAdmin.request("PATCH", path, { body: "Moderated" })).status).toBe(
       200,
     );
     expect((await s.actors.projectAdmin.request("DELETE", path)).status).toBe(204);
     for (const name of ["globalAdmin", "adminToken"] as const) {
-      const other = await s.comment(s.actors.commenter, `Für ${name}`);
+      const other = await s.comment(s.actors.commenter, `For ${name}`);
       expect(
         (await s.actors[name].request("PATCH", `/comments/${other.id}`, { body: "M" })).status,
       ).toBe(200);
@@ -1048,10 +1048,10 @@ describe("Moderation je Projekt", () => {
     }
   });
 
-  test("eine Wurzel mit Antworten anderer löscht nur, wer moderiert", async () => {
+  test("a root with replies by others is deleted only by a moderator", async () => {
     const s = await thread();
-    const root = await s.comment(s.actors.editor, "Wurzel");
-    await s.comment(s.actors.commenter, "Antwort", root.id);
+    const root = await s.comment(s.actors.editor, "Root");
+    await s.comment(s.actors.commenter, "Reply", root.id);
     const denied = await s.actors.editor.request("DELETE", `/comments/${root.id}`);
     expect([denied.status, denied.body.error.code]).toEqual([409, "conflict"]);
     expect((await s.actors.projectAdmin.request("DELETE", `/comments/${root.id}`)).status).toBe(
@@ -1059,9 +1059,9 @@ describe("Moderation je Projekt", () => {
     );
   });
 
-  test("eigener Kommentar nach Verlust der Rolle Kommentator: lesbar, aber nicht mehr änderbar; erledigen darf jeder Kommentator", async () => {
+  test("own comment after losing the commenter role: readable but no longer changeable; any commenter may resolve", async () => {
     const s = await thread();
-    const mine = await s.comment(s.actors.commenter, "Meins");
+    const mine = await s.comment(s.actors.commenter, "Mine");
     s.join(s.humans.commenter.id, s.a.id, "viewer");
     expect((await s.actors.commenter.request("GET", `/comments/${mine.id}`)).status).toBe(200);
     for (const [method, body] of [
@@ -1071,7 +1071,7 @@ describe("Moderation je Projekt", () => {
       const res = await s.actors.commenter.request(method, `/comments/${mine.id}`, body);
       expect([res.status, res.body.error.code], method).toEqual([403, "insufficient_role"]);
     }
-    // Erledigen und wieder öffnen: jeder Kommentator an jedem Thread (F-51).
+    // Resolving and reopening: any commenter on any thread (F-51).
     const other = s.user("kim", { projects: { [s.a.id]: "commenter" } });
     expect((await s.actors.editor.request("POST", `/comments/${mine.id}/resolve`, {})).status).toBe(
       200,
@@ -1080,14 +1080,14 @@ describe("Moderation je Projekt", () => {
   });
 });
 
-describe("Fehlertexte", () => {
-  test("die OpenAPI-Beschreibung nennt insufficient_role und Unsichtbares, die MCP-Hinweise die neuen Fälle", async () => {
+describe("error texts", () => {
+  test("the OpenAPI description names insufficient_role and the invisible, the MCP hints the new cases", async () => {
     const { api } = testApp();
     const doc = JSON.stringify((await api("GET", "/openapi.json")).body);
     expect(doc).toContain("insufficient_role");
-    expect(doc).toContain("in einem Projekt, das der Akteur nicht sehen darf");
+    expect(doc).toContain("in a project the actor may not see");
     expect(HINTS.insufficient_role).toContain("required");
-    // Projekte anlegen geht mit einem Agenten-Token für alle Projekte (ADR 0020); der Hinweis sagt, mit welchem.
+    // Creating projects works with an agent token for all projects (ADR 0020); the hint says with which one.
     expect(HINTS.token_not_allowed).toContain("create_project");
     expect(HINTS.token_not_allowed).toContain("agent token without a project list");
     expect(HINTS.slug_taken).toContain("error.details.project");

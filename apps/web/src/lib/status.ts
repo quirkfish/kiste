@@ -1,12 +1,12 @@
-// Status von Versionen in der Oberfläche: welche Aktionen es gibt, Nachbarversionen, die Zeitleiste aus
-// Threads und Statuswechseln und die bestehende Verwerfung nach einem 409 `already_rejected`.
+// Version status in the UI: which actions exist, neighbouring versions, the timeline of threads and status changes, and
+// the existing rejection after a 409 `already_rejected`.
 import { KisteApiError, type StatusChange, type UserRef, type Version } from "@kiste/api";
 import type { VersionStatus } from "@kiste/core";
 import type { Thread } from "@/lib/comments";
 
 /**
- * Die Ziele der Aktionen am Kopf der Seite („Zur Prüfung“, „Freigeben“, „Verwerfen“) in dieser Reihenfolge.
- * Die API lässt jeden Wechsel zu, auch zurück zu `draft`; die Oberfläche bietet diesen nicht an.
+ * The targets of the actions in the page header ("To review", "Approve", "Reject") in this order. The API allows every
+ * change, also back to `draft`; the UI does not offer that one.
  */
 export const STATUS_TARGETS = [
   "review",
@@ -16,14 +16,14 @@ export const STATUS_TARGETS = [
 export type StatusTarget = (typeof STATUS_TARGETS)[number];
 
 /**
- * Die Aktionen einer Version mit diesem Status: alle Ziele außer dem Status selbst (der wäre keine Änderung). Ohne
- * Schreibrecht im Projekt (`mayWrite`, ab Bearbeiter) keine: Den Status setzen ist Inhalt ändern (ADR 0016, E1). Der
- * Parameter hat keine Vorgabe, damit kein Aufrufer ihn still vergisst.
+ * The actions for a version with this status: all targets except the status itself (that would be no change). Without
+ * write permission in the project (`mayWrite`, from editor up) none: setting the status is changing content (ADR 0016).
+ * The parameter has no default so no caller forgets it silently.
  */
 export const statusTargets = (current: VersionStatus, mayWrite: boolean): StatusTarget[] =>
   mayWrite ? STATUS_TARGETS.filter((target) => target !== current) : [];
 
-/** Nummer der Version vor (`-1`) oder nach (`1`) `shown`; `undefined`, wenn es keine gibt. */
+/** Number of the version before (`-1`) or after (`1`) `shown`; `undefined` if there is none. */
 export function neighbour(
   versions: readonly Pick<Version, "number">[],
   shown: number,
@@ -41,8 +41,8 @@ export type TimelineEntry =
   | { kind: "status"; change: StatusChange; at: string };
 
 /**
- * Die Zeitleiste der Kommentare: die Threads und die Statuswechsel mit Begründung, nach Zeit geordnet (die ältesten
- * zuerst, ein Thread nach seinem Wurzelkommentar). Wechsel ohne Begründung stehen nur im Verlauf der Version.
+ * The comment timeline: the threads and the status changes with a reason, ordered by time (oldest first, a thread by its
+ * root comment). Changes without a reason only appear in the version's history.
  */
 export function timeline(
   threads: readonly Thread[],
@@ -54,17 +54,17 @@ export function timeline(
       .filter((change) => change.reason !== null)
       .map((change) => ({ kind: "status" as const, change, at: change.createdAt })),
   ];
-  // Zeitstempel sind UTC im selben ISO-Format, also ordnet der Textvergleich richtig; `sort` ist stabil.
+  // Timestamps are UTC in the same ISO format, so string comparison orders correctly; `sort` is stable.
   return entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
-/** Die bestehende Verwerfung, die der Server bei 409 `already_rejected` in `error.details` mitschickt. */
+/** The existing rejection the server sends in `error.details` with 409 `already_rejected`. */
 export type ExistingRejection = {
-  /** Begründung der bestehenden Verwerfung; `null`, wenn sie keine hat. */
+  /** Reason of the existing rejection; `null` if it has none. */
   reason: string | null;
-  /** Wer verworfen hat; `null` beim Admin-Token (oder ohne Verlaufszeile). */
+  /** Who rejected; `null` for the admin token (or without a history row). */
   by: UserRef | null;
-  /** Zeitpunkt (ISO); `null` ohne Verlaufszeile. */
+  /** Point in time (ISO); `null` without a history row. */
   at: string | null;
 };
 
@@ -80,9 +80,9 @@ const isUserRef = (value: unknown): value is UserRef =>
   (value.kind === "human" || value.kind === "agent");
 
 /**
- * Die bestehende Verwerfung aus einem Fehler der Statusänderung: nur bei 409 `already_rejected` mit `details` der
- * erwarteten Form (`reason`, `by`, `at`, jeweils auch `null`); sonst (anderer Fehler, fehlende oder unbekannte Form)
- * `undefined`. Eine leere Begründung gilt als keine.
+ * The existing rejection from a status change error: only for 409 `already_rejected` with `details` of the expected shape
+ * (`reason`, `by`, `at`, each possibly `null`); otherwise (another error, missing or unknown shape) `undefined`. An empty
+ * reason counts as none.
  */
 export function alreadyRejectedOf(error: Error | null | undefined): ExistingRejection | undefined {
   if (!(error instanceof KisteApiError) || error.code !== "already_rejected") return undefined;

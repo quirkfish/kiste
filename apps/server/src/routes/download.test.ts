@@ -14,7 +14,7 @@ async function setup() {
 }
 
 describe("GET /blobs/{sha256}", () => {
-  test("ganze Datei mit ETag und unveränderlichem Caching", async () => {
+  test("whole file with ETag and immutable caching", async () => {
     const { upload, get } = await setup();
     const sha = await upload("0123456789", "text/plain");
     const res = await get(`/blobs/${sha}`);
@@ -26,7 +26,7 @@ describe("GET /blobs/{sha256}", () => {
     expect(res.headers.get("content-length")).toBe("10");
   });
 
-  test("Range-Requests liefern 206 mit den richtigen Bytes", async () => {
+  test("range requests return 206 with the right bytes", async () => {
     const { upload, get } = await setup();
     const sha = await upload("0123456789");
 
@@ -44,7 +44,7 @@ describe("GET /blobs/{sha256}", () => {
     expect(outside.headers.get("content-range")).toBe("bytes */10");
   });
 
-  test("If-None-Match → 304, HEAD ohne Body", async () => {
+  test("If-None-Match → 304, HEAD without body", async () => {
     const { upload, get } = await setup();
     const sha = await upload("abc");
     expect((await get(`/blobs/${sha}`, { "If-None-Match": `"${sha}"` })).status).toBe(304);
@@ -54,7 +54,7 @@ describe("GET /blobs/{sha256}", () => {
     expect(await head.text()).toBe("");
   });
 
-  test("serveBlob: ohne Option unveränderlich, mit `cacheControl` nur dieser Header anders", async () => {
+  test("serveBlob: without the option immutable, with `cacheControl` only this header differs", async () => {
     const { blobs, upload } = await setup();
     const sha = await upload("0123456789", "text/plain");
     const blob = { sha256: sha, size: 10, mime: "text/plain" };
@@ -76,38 +76,39 @@ describe("GET /blobs/{sha256}", () => {
     }
   });
 
-  test("unbekannt 404, kein Hash 400, ohne Token 401", async () => {
+  test("unknown 404, not a hash 400, without a token 401", async () => {
     const { app, get } = await setup();
     expect((await get(`/blobs/${"a".repeat(64)}`)).status).toBe(404);
-    expect((await get("/blobs/nicht-hex")).status).toBe(400);
+    expect((await get("/blobs/not-hex")).status).toBe(400);
     expect((await app.request(`/api/v1/blobs/${"a".repeat(64)}`)).status).toBe(401);
   });
 });
 
 describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
-  test("liefert Dateien mit Unterpfad, Dateiname und Range", async () => {
+  test("serves files with a subpath, file name and range", async () => {
     const { api, upload, get } = await setup();
     await api("POST", "/projects", { name: "P" });
-    const main = await upload("glb-daten", "model/gltf-binary");
-    const tex = await upload("textur-daten", "image/png");
+    const main = await upload("glb-data", "model/gltf-binary");
+    const tex = await upload("texture-data", "image/png");
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
-      name: "Rumpf",
+      name: "Hull",
       version: {
+        // "hüll.png" is deliberately non-ASCII: the path is percent-encoded in the URL.
         files: [
-          { path: "rumpf v2.glb", sha256: main, role: "main" },
+          { path: "hull v2.glb", sha256: main, role: "main" },
           { path: "textures/hüll.png", sha256: tex, role: "extra" },
         ],
       },
     });
 
     const glb = await get(
-      `/assets/${asset.id}/versions/1/files/${encodeURIComponent("rumpf v2.glb")}`,
+      `/assets/${asset.id}/versions/1/files/${encodeURIComponent("hull v2.glb")}`,
     );
     expect(glb.status).toBe(200);
     expect(glb.headers.get("content-type")).toBe("model/gltf-binary");
     expect(glb.headers.get("content-disposition")).toBe(
-      `inline; filename="rumpf v2.glb"; filename*=UTF-8''rumpf%20v2.glb`,
+      `inline; filename="hull v2.glb"; filename*=UTF-8''hull%20v2.glb`,
     );
 
     const png = await get(
@@ -122,34 +123,34 @@ describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
       `filename="h_ll.png"; filename*=UTF-8''h%C3%BCll.png`,
     );
 
-    expect((await get(`/assets/${asset.id}/versions/1/files/gibts.nicht`)).status).toBe(404);
-    expect((await get(`/assets/${asset.id}/versions/2/files/rumpf.glb`)).status).toBe(404);
+    expect((await get(`/assets/${asset.id}/versions/1/files/nope.not`)).status).toBe(404);
+    expect((await get(`/assets/${asset.id}/versions/2/files/hull.glb`)).status).toBe(404);
   });
 
-  test("Text kommt als UTF-8 aus, aktive Typen und andere Dateien behalten ihren Typ", async () => {
+  test("text is served as UTF-8, active types and other files keep their type", async () => {
     const { api, upload, get } = await setup();
     await api("POST", "/projects", { name: "P" });
     const types = [
-      ["notiz.txt", "text/plain", "text/plain; charset=utf-8"],
-      // Parameter fallen beim Speichern weg; Kiste liefert Text als UTF-8.
+      ["note.txt", "text/plain", "text/plain; charset=utf-8"],
+      // Parameters are dropped on storing; Kiste serves text as UTF-8.
       ["README.markdown", "text/markdown; charset=ISO-8859-1", "text/markdown; charset=utf-8"],
-      ["daten.csv", "TEXT/CSV", "text/csv; charset=utf-8"],
-      ["daten.json", "application/json", "application/json"],
-      ["bild.png", "image/png", "image/png"],
-      ["rumpf.glb", "model/gltf-binary", "model/gltf-binary"],
-      ["seite.html", "text/html", "text/html"],
+      ["data.csv", "TEXT/CSV", "text/csv; charset=utf-8"],
+      ["data.json", "application/json", "application/json"],
+      ["image.png", "image/png", "image/png"],
+      ["hull.glb", "model/gltf-binary", "model/gltf-binary"],
+      ["page.html", "text/html", "text/html"],
       ["logo.svg", "image/svg+xml", "image/svg+xml"],
     ] as const;
     const files = await Promise.all(
       types.map(async ([path, mime]) => ({
         path,
         sha256: await upload(`inhalt von ${path}`, mime),
-        role: path === "notiz.txt" ? ("main" as const) : ("extra" as const),
+        role: path === "note.txt" ? ("main" as const) : ("extra" as const),
       })),
     );
     const { body: asset } = await api("POST", "/assets", {
       project: "p",
-      name: "Dateien",
+      name: "Files",
       version: { files },
     });
 
@@ -157,17 +158,17 @@ describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
       const res = await get(`/assets/${asset.id}/versions/1/files/${path}`);
       expect([path, res.headers.get("content-type")]).toEqual([path, served]);
     }
-    // Der Blob selbst wird genauso ausgeliefert.
-    const text = files.find((f) => f.path === "notiz.txt");
+    // The blob itself is served the same way.
+    const text = files.find((f) => f.path === "note.txt");
     expect((await get(`/blobs/${text?.sha256}`)).headers.get("content-type")).toBe(
       "text/plain; charset=utf-8",
     );
-    // HTML bleibt ein Download, ohne Zusatz zum Typ.
-    const html = await get(`/assets/${asset.id}/versions/1/files/seite.html`);
+    // HTML stays a download, without an addition to the type.
+    const html = await get(`/assets/${asset.id}/versions/1/files/page.html`);
     expect(html.headers.get("content-disposition")).toMatch(/^attachment;/);
   });
 
-  test("eine Zeile von früher mit eigenem `charset` behält ihn", async () => {
+  test("an old row with its own `charset` keeps it", async () => {
     const { db, upload, get } = await setup();
     const sha = await upload("Gr\u00fc\u00dfe", "text/plain");
     db.update(schema.blobs).set({ mime: "text/plain; charset=iso-8859-1" }).run();
@@ -176,7 +177,7 @@ describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
     );
   });
 
-  test("SVG mit Skript wird nicht als Dokument ausgeführt", async () => {
+  test("SVG with a script is not executed as a document", async () => {
     const { api, upload, get } = await setup();
     await api("POST", "/projects", { name: "P" });
     const svg = await upload(

@@ -20,7 +20,7 @@ export const set: Command = {
     ...SUBCOMMANDS.flatMap((sub) => [sub.help, ""]),
     "Sets are referenced like assets (project/set). Their options go after the subcommand name.",
   ].join("\n"),
-  // `parseArgs` kennt eine Liste je Befehl; `run` lässt nur zu, was zum gewählten Unterbefehl gehört.
+  // `parseArgs` knows one list per command; `run` accepts only what belongs to the chosen subcommand.
   options: Object.fromEntries(SUBCOMMANDS.flatMap((sub) => Object.entries(sub.options))),
   async run(ctx, { values, positionals }) {
     const [name, ...rest] = positionals;

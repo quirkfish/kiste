@@ -1,7 +1,7 @@
-// Der eine Speicher der zurückgehaltenen Aktionen (Kandidaten-Sets, Status einer Version, „Alles gesehen“) für die ganze App (`lib/held-actions.ts`): Die
-// Ansicht, die gehandelt hat, ist beim Senden oft schon weg (man hat die Seite verlassen). Gesendet wird mit dem Client der
-// App, immer mit `keepalive`: Die Anfrage läuft auch dann zu Ende, wenn die Seite gerade geht, ob `flush` sie beim
-// Verlassen losschickte oder die Frist kurz davor.
+// The single app-wide store of held actions (candidate sets, a version's status, "mark all seen"; `lib/held-actions.ts`):
+// the view that acted is often gone by the time of sending (the page was left). Sending uses the app's client, always
+// with `keepalive`: the request completes even while the page is going away, whether `flush` sent it on leaving or the
+// timer fired just before.
 import { type CandidatesPromote, type components, type SetDecisionInput, unwrap } from "@kiste/api";
 import { useSyncExternalStore } from "react";
 import { client } from "@/api";
@@ -15,13 +15,13 @@ import {
   unknownTarget,
 } from "@/lib/held-actions";
 
-/** `projekt/asset` als Slugs. */
+/** `project/asset` as slugs. */
 function slugsOf(ref: string) {
   const [projectSlug = "", slug = ""] = ref.split("/");
   return { projectSlug, slug };
 }
 
-/** Eine Aktion an einem Set: „+ Behalten“ oder eine Entscheidung. */
+/** An action on a set: "+ Keep" or a decision. */
 async function sendSet(action: HeldAction, setId: string): Promise<HeldResult | undefined> {
   const params = { path: { id: setId }, header: { "idempotency-key": action.key } };
   const keepalive = true;
@@ -42,14 +42,14 @@ async function sendSet(action: HeldAction, setId: string): Promise<HeldResult | 
       keepalive,
     }),
   );
-  // Rohmaterial-Set (ADR 0021): Eine nicht gebaute Wahl ändert am Ziel nichts, der Agent baut sie erst.
+  // Raw set (ADR 0021): an unbuilt pick changes nothing on the target; the agent builds it first.
   if (awaitsBuild(set)) return { unbuilt: true };
   return set.target
     ? { ...slugsOf(set.target.ref), version: set.target.version ?? undefined }
     : undefined;
 }
 
-/** „Alles gesehen“ (ADR 0025): ein Zeitpunkt je Mensch und Projekt, der Wiederholen verträgt; kein `Idempotency-Key`. */
+/** "Mark all seen" (ADR 0025): one timestamp per person and project, safe to repeat; no `Idempotency-Key`. */
 async function sendSeen(action: HeldAction, project: string): Promise<undefined> {
   unwrap(
     await client.api.PUT("/projects/{project}/seen", {
@@ -61,8 +61,8 @@ async function sendSeen(action: HeldAction, project: string): Promise<undefined>
 }
 
 /**
- * Freigeben oder Verwerfen genau der Version `target.version` (ADR 0025: „Passt“ und „Keiner passt“ ohne Lauf). Gleicher
- * Status ist am Server ein sicheres Wiederholen; einen `Idempotency-Key` kennt die Route nicht.
+ * Approve or reject exactly the version `target.version` (ADR 0025: "Looks good" and "None fits" without a run). The
+ * same status is a safe repeat on the server; the route does not support an `Idempotency-Key`.
  */
 async function sendStatus(action: HeldAction, target: HeldAsset): Promise<HeldResult> {
   unwrap(
@@ -75,7 +75,7 @@ async function sendStatus(action: HeldAction, target: HeldAsset): Promise<HeldRe
   return { projectSlug: target.projectSlug, slug: target.slug, version: target.version };
 }
 
-/** Wohin eine Aktion geht, richtet sich nach ihrem Ziel; eine neue Art Ziel muss hier eine Antwort bekommen. */
+/** Where an action goes depends on its target; a new kind of target must get an answer here. */
 function send(action: HeldAction): Promise<HeldResult | undefined> {
   const { target } = action;
   switch (target.kind) {
@@ -92,9 +92,9 @@ function send(action: HeldAction): Promise<HeldResult | undefined> {
 
 export const heldActions = createHeldStore({ send });
 
-/** Die zurückgehaltenen, laufenden, gescheiterten und eben angekommenen Aktionen, älteste zuerst. */
+/** The held, running, failed and just-arrived actions, oldest first. */
 export const useHeldActions = () =>
   useSyncExternalStore(heldActions.subscribe, heldActions.getSnapshot);
 
-/** Hält eine Aktion zurück (siehe `createHeldStore`). */
+/** Holds an action back (see `createHeldStore`). */
 export const holdAction = (input: HeldInput) => heldActions.hold(input);

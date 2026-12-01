@@ -16,8 +16,8 @@ import { entrySearch, groupByProject } from "@/lib/start";
 import { cn } from "@/lib/utils";
 
 /**
- * Link auf die Seite, wo über den Eintrag entschieden wird: das Set bzw. das Asset (ADR 0029, Abschnitt 2), bei einem
- * Kommentar im Reiter „Kommentare“.
+ * Link to the page where the entry is decided: the set or the asset (ADR 0029, section 2), for a comment on the
+ * "Comments" tab.
  */
 function EntryLink({
   entry,
@@ -52,7 +52,7 @@ function EntryLink({
 const ROW_LINK =
   "grid min-w-0 gap-0.5 rounded-row px-2.5 py-2 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring max-lg:min-h-11";
 
-/** Die Gründe eines Eintrags als Text („Behebt dein Feedback · Erwähnt dich“). */
+/** An entry's reasons as text ("Fixes your feedback · Mentions you"). */
 function useReasons() {
   const { t } = useTranslation();
   return (entry: InboxEntry) =>
@@ -62,9 +62,9 @@ function useReasons() {
 }
 
 /**
- * Eine Liste von `GET /inbox` in einer Karte: lädt, scheitert mit „Erneut versuchen“, ist leer oder zeigt `children`
- * (die Einträge). Sie scrollt in der Karte; liegt ihr Ende im Blick, lädt sie die nächste Seite (`cursor`), bis keine mehr
- * kommt. Fällt sie aus, bleibt der Rest des Starts, wie er ist.
+ * A list from `GET /inbox` in a card: loading, failing with "Try again", empty, or showing `children` (the entries). It
+ * scrolls inside the card; when its end comes into view it loads the next page (`cursor`) until none is left. If it
+ * fails, the rest of the start page stays as it is.
  */
 function ListCard({
   side,
@@ -81,7 +81,7 @@ function ListCard({
   const list = useInfiniteQuery(inboxQuery(side));
   const total = useQuery(inboxCountsQuery).data?.[side];
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = list;
-  // Sets, über die gerade eine Entscheidung zurückgehalten wird (ADR 0020), sind für den Menschen schon erledigt.
+  // Sets with a decision currently held back (ADR 0020) are already done for the human.
   const held = useHeldActions();
   const entries = useMemo(() => {
     const deciding = side === "me" ? decidingSetIds(held) : new Set<string>();
@@ -130,8 +130,8 @@ function ListCard({
 }
 
 /**
- * „Fragen an dich“ (ADR 0029, früher „Wartet auf dich“, ADR 0021): die Einträge nach Projekt gruppiert (Kiste und Name),
- * je Titel und Grund, verlinkt auf die Seite des Assets bzw. Sets. Leer ein ruhiger Satz.
+ * "Questions for you" (ADR 0029, formerly "Waiting for you", ADR 0021): entries grouped by project (crate and name),
+ * each with title and reason, linking to the asset's or set's page. When empty, a calm sentence.
  */
 export function QuestionsCard() {
   const { t } = useTranslation();
@@ -186,8 +186,8 @@ export function QuestionsCard() {
 }
 
 /**
- * „Bei Claude“ (früher „Wartet auf Agenten“): je Eintrag der Agent als abgerundetes Quadrat (ADR 0012), Titel, Projekt,
- * Grund und Datum, verlinkt auf die Seite des Sets bzw. Assets.
+ * "With Claude" (formerly "Waiting for agents"): per entry the agent as a rounded square (ADR 0012), title, project,
+ * reason and date, linking to the set's or asset's page.
  */
 export function ClaudeCard() {
   const { t, i18n } = useTranslation();

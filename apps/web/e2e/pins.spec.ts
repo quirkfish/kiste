@@ -5,12 +5,12 @@ import { expect, test } from "./fixtures.ts";
 import { box } from "./helpers.ts";
 import { png } from "./png.ts";
 
-// Verortete Kommentare (F-53, ADR 0013): Punkt im Bild, Zeilen im Text, Marker, Geisterpunkte früherer Versionen.
+// Anchored comments (F-53, ADR 0013): a point in the image, lines in text, markers, ghost points of earlier versions.
 
-/** 1200 × 800, einfarbig: groß genug für Stellen auf ein Zweihundertstel genau, aber eine kleine Datei. */
+/** 1200 × 800, one color: large enough for spots accurate to a two-hundredth, but a small file. */
 const BIG = png(1200, 800, () => [60, 110, 170, 255]);
 const blob = (data: Uint8Array<ArrayBuffer>) => new Blob([data], { type: "image/png" });
-/** So genau muss ein Punkt an derselben relativen Stelle des Bildes bleiben. */
+/** How precisely a point must stay at the same relative spot of the image. */
 const TOLERANCE = 0.005;
 
 const stageOf = (page: Page, name: string) =>
@@ -19,7 +19,7 @@ const imageOf = (page: Page, name: string) => page.getByRole("img", { name, exac
 const commentsOf = (page: Page) => page.getByRole("region", { name: "Comments", exact: true });
 const tool = (page: Page) => page.getByRole("button", { name: "Place a point" });
 
-/** Die Mitte eines Elements als Anteil der Fläche des Bildes (0 bis 1, von links und oben). */
+/** The middle of an element as a fraction of the image area (0 to 1, from the left and top). */
 async function relativeTo(image: Locator, element: Locator) {
   const [outer, inner] = [await box(image), await box(element)];
   return {
@@ -27,7 +27,7 @@ async function relativeTo(image: Locator, element: Locator) {
     y: (inner.y + inner.height / 2 - outer.y) / outer.height,
   };
 }
-/** Die Stelle auf der Seite, an der der Anteil (`x`, `y`) des Bildes gerade liegt. */
+/** The spot on the page where the fraction (`x`, `y`) of the image currently lies. */
 async function spotOn(image: Locator, x: number, y: number) {
   const rect = await box(image);
   return { x: rect.x + x * rect.width, y: rect.y + y * rect.height };
@@ -35,7 +35,7 @@ async function spotOn(image: Locator, x: number, y: number) {
 const near = (actual: number, wanted: number) =>
   expect(Math.abs(actual - wanted)).toBeLessThanOrEqual(TOLERANCE);
 
-/** Schreibt den Kommentar im offenen Editor und schickt ihn ab. */
+/** Writes the comment in the open editor and submits it. */
 async function submit(page: Page, text: string) {
   const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
   await expect(editor).toBeFocused();
@@ -58,7 +58,7 @@ test("pins: a point set with the tool stays at the same place of the image at 1�
   await expect(image).toHaveJSProperty("naturalWidth", 1200);
   const stage = stageOf(page, "Hull");
 
-  // (Anteil des Bildes, wie der Zoom gewählt wird): nahe der Mitte, denn dort liegt die Stelle bei jedem Zoom im Bild.
+  // (Fraction of the image, how the zoom is chosen): near the middle, because there the spot is in view at every zoom.
   const wanted = [
     { x: 0.55, y: 0.52, zoom: async () => {} },
     {
@@ -80,13 +80,13 @@ test("pins: a point set with the tool stays at the same place of the image at 1�
     await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
     const at = await spotOn(image, spot.x, spot.y);
     await page.mouse.click(at.x, at.y);
-    // Das Werkzeug ruht danach; der Marker steht vorläufig da, der Editor ist offen.
+    // The tool rests afterwards; the marker stands provisionally, the editor is open.
     await expect(tool(page)).toHaveAttribute("aria-pressed", "false");
     await expect(stage.getByRole("img", { name: `New Point ${i + 1}` })).toBeVisible();
-    await submit(page, `Stelle ${i + 1}`);
-    const marker = stage.getByRole("button", { name: `Point ${i + 1}: Stelle ${i + 1}` });
+    await submit(page, `Spot ${i + 1}`);
+    const marker = stage.getByRole("button", { name: `Point ${i + 1}: Spot ${i + 1}` });
     await expect(marker).toBeVisible();
-    // Der Marker sitzt dort, wo der Punkt gesetzt wurde, und der Server hat denselben Anteil gespeichert.
+    // The marker sits where the point was placed, and the server stored the same fraction.
     const placed = await relativeTo(image, marker);
     near(placed.x, spot.x);
     near(placed.y, spot.y);
@@ -100,23 +100,23 @@ test("pins: a point set with the tool stays at the same place of the image at 1�
     near(anchor.y, wanted[i]?.y ?? 0);
   }
 
-  // Nach dem Neuladen (eingepasst) steht jeder Marker an seiner Stelle, und Marker und Thread verweisen aufeinander.
+  // After reloading (fitted) every marker is in its place, and marker and thread refer to each other.
   await page.reload();
   await expect(imageOf(page, "Hull")).toHaveJSProperty("naturalWidth", 1200);
   for (const [i, spot] of wanted.entries()) {
-    const marker = stage.getByRole("button", { name: `Point ${i + 1}: Stelle ${i + 1}` });
+    const marker = stage.getByRole("button", { name: `Point ${i + 1}: Spot ${i + 1}` });
     await expect(marker).toBeVisible();
     const placed = await relativeTo(imageOf(page, "Hull"), marker);
     near(placed.x, spot.x);
     near(placed.y, spot.y);
   }
-  const second = stage.getByRole("button", { name: "Point 2: Stelle 2" });
+  const second = stage.getByRole("button", { name: "Point 2: Spot 2" });
   await second.click();
-  const thread = commentsOf(page).getByRole("listitem").filter({ hasText: "Stelle 2" });
+  const thread = commentsOf(page).getByRole("listitem").filter({ hasText: "Spot 2" });
   await expect(thread).toBeFocused();
   await expect(thread).toHaveAttribute("aria-current", "true");
   await expect(second).toHaveAttribute("aria-pressed", "true");
-  // Der Ausschnitt zeigt die Stelle (56 px) und der Ort steht in Mono.
+  // The snippet shows the spot (56 px) and the location is in mono.
   await expect(thread.locator("[data-slot=pin-snippet]")).toBeVisible();
   expect((await box(thread.locator("[data-slot=pin-snippet]"))).width).toBe(56);
   await expect(thread.getByText(/^x 0\.4\d · y 0\.4\d$/)).toBeVisible();
@@ -124,9 +124,9 @@ test("pins: a point set with the tool stays at the same place of the image at 1�
     "font-family",
     /JetBrains Mono/,
   );
-  // Ein anderer Thread hebt beim Überfahren seinen Marker hervor.
-  await commentsOf(page).getByRole("listitem").filter({ hasText: "Stelle 3" }).hover();
-  await expect(stage.getByRole("button", { name: "Point 3: Stelle 3" })).toHaveAttribute(
+  // Another thread highlights its marker on hover.
+  await commentsOf(page).getByRole("listitem").filter({ hasText: "Spot 3" }).hover();
+  await expect(stage.getByRole("button", { name: "Point 3: Spot 3" })).toHaveAttribute(
     "data-active",
     "true",
   );
@@ -147,7 +147,7 @@ test("pins: setting a point works with the keyboard alone; Esc cancels and the a
   const stage = stageOf(page, "Hull");
   await expect(stage).toHaveAttribute("aria-keyshortcuts", /\bP\b/);
 
-  // Esc bricht ab; ohne Werkzeug passiert auf der Bühne nichts mit P und Esc.
+  // Esc cancels; without the tool nothing happens on the stage with P and Esc.
   await stage.focus();
   await page.keyboard.press("p");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
@@ -157,7 +157,7 @@ test("pins: setting a point works with the keyboard alone; Esc cancels and the a
   await page.keyboard.press("Escape");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "false");
 
-  // P, Pfeile (Umschalt: größere Schritte), Eingabe.
+  // P, arrows (Shift: larger steps), Enter.
   await page.keyboard.press("p");
   await expect(page.getByText("Crosshair at x 0.50 · y 0.50")).toBeAttached();
   await page.keyboard.press("Shift+ArrowRight");
@@ -165,24 +165,24 @@ test("pins: setting a point works with the keyboard alone; Esc cancels and the a
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(stage.getByRole("img", { name: "New Point 1" })).toBeVisible();
-  // Der Fokus ging in den Editor; der Kommentar wird abgeschickt.
-  await submit(page, "Per Tastatur gesetzt");
+  // The focus went into the editor; the comment is submitted.
+  await submit(page, "Placed with the keyboard");
 
   const anchor = (await data.comments(asset.id))[0]?.anchor;
   expect(anchor?.kind).toBe("point");
   const width = (await box(image)).width;
   const height = (await box(image)).height;
   if (anchor?.kind === "point") {
-    // Zweimal 32 px nach rechts, einmal 4 px nach unten, von der Mitte aus.
+    // Twice 32 px to the right, once 4 px down, from the middle.
     near(anchor.x, 0.5 + 64 / width);
     near(anchor.y, 0.5 + 4 / height);
   }
-  // Marker sind per Tab erreichbar und per Tastatur zu wählen.
-  const marker = stage.getByRole("button", { name: "Point 1: Per Tastatur gesetzt" });
+  // Markers are reachable with Tab and selectable with the keyboard.
+  const marker = stage.getByRole("button", { name: "Point 1: Placed with the keyboard" });
   await marker.focus();
   await page.keyboard.press("Enter");
   await expect(
-    commentsOf(page).getByRole("listitem").filter({ hasText: "Per Tastatur gesetzt" }),
+    commentsOf(page).getByRole("listitem").filter({ hasText: "Placed with the keyboard" }),
   ).toBeFocused();
 });
 
@@ -194,26 +194,26 @@ test("pins: resolving the thread turns its marker green with a check mark; reope
   const data = seed(baseURL);
   await data.createProject("Ships");
   const asset = await data.createFile("ships", "Hull", { path: "hull.png", data: blob(BIG) });
-  await data.createComment(asset.id, "Rost zu orange", {
+  await data.createComment(asset.id, "Rust too orange", {
     anchor: { kind: "point", x: 0.3, y: 0.4 },
   });
 
-  // Im Reiter „Kommentare“ (ADR 0029) stehen die Threads neben der Bühne.
+  // In the "Comments" tab (ADR 0029) the threads are next to the stage.
   await page.goto("/p/ships/a/hull?tab=comments");
   await expect(imageOf(page, "Hull")).toHaveJSProperty("naturalWidth", 1200);
   const stage = stageOf(page, "Hull");
-  const open = stage.getByRole("button", { name: "Point 1: Rost zu orange" });
+  const open = stage.getByRole("button", { name: "Point 1: Rust too orange" });
   await expect(open).toBeVisible();
   await expect(open).toHaveAttribute("data-state", "open");
   const openColor = await open.evaluate((el) => getComputedStyle(el).backgroundColor);
 
   await commentsOf(page).getByRole("button", { name: "Resolve" }).click();
-  const done = stage.getByRole("button", { name: "Point 1 (resolved): Rost zu orange" });
+  const done = stage.getByRole("button", { name: "Point 1 (resolved): Rust too orange" });
   await expect(done).toBeVisible();
   await expect(done).toHaveAttribute("data-state", "resolved");
-  await expect(done.locator("svg")).toBeVisible(); // der Haken
-  // Grün heißt: die Fläche des Status „freigegeben“ aus den Tokens, nicht die Signalfarbe; gemessen auf der Bühne, die die
-  // Tokens neu belegt (ADR 0029).
+  await expect(done.locator("svg")).toBeVisible(); // the check mark
+  // Green means: the surface of the "approved" status from the tokens, not the signal color; measured on the stage,
+  // which redefines the tokens (ADR 0029).
   const approved = await stage.evaluate((element) => {
     const probe = document.createElement("span");
     probe.className = "bg-status-approved";
@@ -229,7 +229,7 @@ test("pins: resolving the thread turns its marker green with a check mark; reope
     .getByRole("button", { name: /1 resolved thread/ })
     .click();
   await commentsOf(page).getByRole("button", { name: "Reopen" }).click();
-  await expect(stage.getByRole("button", { name: "Point 1: Rost zu orange" })).toHaveAttribute(
+  await expect(stage.getByRole("button", { name: "Point 1: Rust too orange" })).toHaveAttribute(
     "data-state",
     "open",
   );
@@ -243,12 +243,12 @@ test("pins: a new version shows the open point of the earlier one as a dashed gh
   const data = seed(baseURL);
   await data.createProject("Ships");
   const asset = await data.createFile("ships", "Hull", { path: "hull.png", data: blob(BIG) });
-  await data.createComment(asset.id, "Rost zu orange", {
+  await data.createComment(asset.id, "Rust too orange", {
     anchor: { kind: "point", x: 0.3, y: 0.4 },
   });
-  await data.createComment(asset.id, "Logo fehlt", { anchor: { kind: "point", x: 0.7, y: 0.2 } });
-  await data.addImageVersion(asset.id, "hull-2.png", "mehr Blau");
-  // Der Agent meldet, den ersten Punkt in Version 2 behoben zu haben (die Version muss dafür schon da sein).
+  await data.createComment(asset.id, "Logo missing", { anchor: { kind: "point", x: 0.7, y: 0.2 } });
+  await data.addImageVersion(asset.id, "hull-2.png", "more blue");
+  // The agent reports having fixed the first point in version 2 (the version must already exist for that).
   const first = (await data.comments(asset.id))[0];
   unwrap(
     await data.client.api.POST("/comments/{id}/resolve", {
@@ -259,20 +259,20 @@ test("pins: a new version shows the open point of the earlier one as a dashed gh
 
   await page.goto("/p/ships/a/hull");
   const stage = stageOf(page, "Hull");
-  // Auf Version 2 (die Datei der neuen Version ist das ComfyUI-Bild) stehen beide Punkte als Geister aus v1.
-  const ghost = stage.getByRole("button", { name: "Point 2 from v1: Logo fehlt" });
+  // On version 2 (the new version's file is the ComfyUI image) both points show as ghosts from v1.
+  const ghost = stage.getByRole("button", { name: "Point 2 from v1: Logo missing" });
   await expect(ghost).toBeVisible();
   await expect(ghost).toHaveCSS("border-top-style", "dashed");
   await expect(ghost).toContainText("v1");
   await expect(
     stage.getByRole("button", {
-      name: "Point 1 from v1, resolved in this version: Rost zu orange",
+      name: "Point 1 from v1, resolved in this version: Rust too orange",
     }),
   ).toBeVisible();
-  // Nur lesbar: Die Karte zeigt den Kommentar und führt zur Version 1.
+  // Read only: the card shows the comment and leads to version 1.
   await ghost.click();
   await expect(stage.getByText("From version 1, read only.")).toBeVisible();
-  // Der Link öffnet dort die Kommentare (ADR 0029).
+  // The link opens the comments there (ADR 0029).
   await expect(stage.getByRole("link", { name: "Version 1" })).toHaveAttribute(
     "href",
     /\?v=1&tab=comments$/,
@@ -280,14 +280,14 @@ test("pins: a new version shows the open point of the earlier one as a dashed gh
   await page.keyboard.press("Escape");
   await expect(stage.getByText("From version 1, read only.")).toBeHidden();
 
-  // Der Schalter blendet alle Geister aus und wieder ein.
+  // The toggle hides all ghosts and shows them again.
   const toggle = page.getByRole("button", { name: "Points from earlier versions" });
   await toggle.click();
   await expect(stage.getByRole("button", { name: /from v1/ })).toHaveCount(0);
   await toggle.click();
   await expect(stage.getByRole("button", { name: /from v1/ })).toHaveCount(2);
 
-  // Auf Version 1 sind es echte Marker, ohne Schalter.
+  // On version 1 they are real markers, without the toggle.
   await page.goto("/p/ships/a/hull?v=1");
   await expect(stageOf(page, "Hull").getByRole("button", { name: /^Point \d/ })).toHaveCount(2);
   await expect(toggle).toBeHidden();
@@ -326,8 +326,8 @@ test("pins: lines of a text are commented with a click on the line number, Shift
     .click({ modifiers: ["Shift"] });
   await expect(line(4)).toHaveAttribute("data-tint", "selection");
   await page.getByRole("button", { name: "Comment on Lines 3–5" }).click();
-  await submit(page, "Diese Funktion ist zu lang");
-  const marker = line(3).getByRole("button", { name: "Lines 3–5: Diese Funktion ist zu lang" });
+  await submit(page, "This function is too long");
+  const marker = line(3).getByRole("button", { name: "Lines 3–5: This function is too long" });
   await expect(marker).toBeVisible();
 
   const anchor = (await data.comments(asset.id))[0]?.anchor;
@@ -341,12 +341,12 @@ test("pins: lines of a text are commented with a click on the line number, Shift
   await page.reload();
   await expect(marker).toBeVisible();
   await marker.click();
-  const thread = commentsOf(page).getByRole("listitem").filter({ hasText: "zu lang" });
+  const thread = commentsOf(page).getByRole("listitem").filter({ hasText: "too long" });
   await expect(thread).toBeFocused();
   await expect(line(4)).toHaveAttribute("data-tint", "thread");
   await expect(thread.getByText("func _ready():")).toBeVisible();
 
-  // Die Zeilennummern bleiben beim Kopieren aus dem Text heraus.
+  // The line numbers stay out of the text when copying.
   const copied = await code.evaluate(async () => {
     const selection = getSelection();
     const body = document.querySelector("pre code");
@@ -378,14 +378,14 @@ test.describe("on a phone", () => {
     const at = await spotOn(image, 0.4, 0.6);
     await page.touchscreen.tap(at.x, at.y);
 
-    // Der Editor ist offen, im sichtbaren Bereich und hat den Fokus; nichts läuft über den Rand.
+    // The editor is open, in the visible area and has the focus; nothing overflows the edge.
     const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
     await expect(editor).toBeFocused();
     await expect(editor).toBeInViewport();
-    await editor.fill("Mit dem Finger gesetzt");
+    await editor.fill("Placed with a finger");
     await commentsOf(page).getByRole("button", { name: "Comment", exact: true }).tap();
     await expect(
-      stageOf(page, "Hull").getByRole("button", { name: "Point 1: Mit dem Finger gesetzt" }),
+      stageOf(page, "Hull").getByRole("button", { name: "Point 1: Placed with a finger" }),
     ).toBeAttached();
     const anchor = (await data.comments(asset.id))[0]?.anchor;
     expect(anchor?.kind).toBe("point");

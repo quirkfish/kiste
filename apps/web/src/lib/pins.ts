@@ -1,6 +1,6 @@
-// Verortete Kommentare als Marker (F-53, ADR 0013): welche Threads eine Stelle haben, wie sie nummeriert sind und
-// welche Punkte früherer Versionen als Geister auf der angezeigten stehen. Ohne DOM; die Anzeige liegt unter
-// `components/pins/`. Nur Typen kommen aus dem Kern (`import type`): Zod gehört nicht in das Bündel der Seite.
+// Anchored comments as markers (F-53, ADR 0013): which threads have a location, how they are numbered, and which points
+// of earlier versions appear as ghosts on the one shown. No DOM; the display lives in `components/pins/`. Only types come
+// from core (`import type`): Zod does not belong in the page bundle.
 import type { Comment } from "@kiste/api";
 import type { TFunction } from "i18next";
 import type { Thread } from "@/lib/comments";
@@ -10,16 +10,16 @@ export type PointAnchor = Extract<Anchor, { kind: "point" }>;
 export type LinesAnchor = Extract<Anchor, { kind: "lines" }>;
 export type SurfaceAnchor = Extract<Anchor, { kind: "surface" }>;
 
-/** Ein verorteter Thread mit seiner Nummer: je Version von 1 an, in der Reihenfolge der Threads. */
+/** An anchored thread with its number: per version from 1, in the order of the threads. */
 export type Pin = { thread: Thread; anchor: Anchor; number: number };
 
 /**
- * Die Arten von Ankern, die die Oberfläche als Marker zeigt und nummeriert. `rect` und `time` haben noch keine
- * Bedienung (Audio und Video kommen mit M6) und würden Lücken in die Nummern reißen.
+ * The anchor kinds the UI shows and numbers as markers. `rect` and `time` have no UI yet (audio and video) and would tear
+ * gaps into the numbers.
  */
 const MARKED: readonly Anchor["kind"][] = ["point", "lines", "surface"];
 
-/** Die verorteten Threads, nummeriert je Version (die Nummer eines Markers und seines Threads im Panel). */
+/** The anchored threads, numbered per version (the number of a marker and of its thread in the panel). */
 export function pinsOf(threads: readonly Thread[]): Pin[] {
   const counts = new Map<number, number>();
   return threads.flatMap((thread) => {
@@ -32,9 +32,9 @@ export function pinsOf(threads: readonly Thread[]): Pin[] {
 }
 
 /**
- * Die Punkte früherer Versionen, die auf `shown` als Geisterpunkte erscheinen (ADR 0013): offene und die erst in
- * dieser Version erledigten, bis jemand den Thread bestätigt. Ob die Stelle noch dieselbe ist, entscheidet der
- * Mensch. Nur Bildpunkte: Eine Zeilennummer sagt in der nächsten Fassung eines Textes nichts mehr.
+ * The points of earlier versions that appear on `shown` as ghost points (ADR 0013): open ones and those resolved only in
+ * this version, until someone confirms the thread. Whether the spot is still the same is for a human to decide. Image
+ * points only: a line number says nothing anymore in the next revision of a text.
  */
 export const ghostsOf = (pins: readonly Pin[], shown: number): Pin[] =>
   pins.filter(({ anchor, thread: { root } }) => {
@@ -43,20 +43,20 @@ export const ghostsOf = (pins: readonly Pin[], shown: number): Pin[] =>
   });
 
 /**
- * Der Anfang eines Kommentars als einzeiliger Text, ohne Markdown-Zeichen und auf `max` Zeichen gekürzt: der Name
- * eines Markers für Screenreader, die sonst nur eine Zahl läsen.
+ * The beginning of a comment as single-line text, without Markdown characters and shortened to `max` characters: a
+ * marker's accessible name, which screen readers would otherwise read as just a number.
  */
 export function excerpt(body: string, max = 60): string {
   const text = body
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // Link und Bild: ihr Text
-    .replace(/[`*~]+/g, "") // Betonung und Code
-    .replace(/^(?:\s*(?:#{1,6}|>|[-+]|\d+\.)\s+)+/gm, "") // Überschrift, Zitat, Liste (auch ineinander)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // link and image: their text
+    .replace(/[`*~]+/g, "") // emphasis and code
+    .replace(/^(?:\s*(?:#{1,6}|>|[-+]|\d+\.)\s+)+/gm, "") // heading, quote, list (also nested)
     .replace(/\s+/g, " ")
     .trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** `x 0,61 · y 0,56`: der Ort eines Punktes für Menschen, die Zahlen in der Schreibweise der Sprache. */
+/** `x 0.61 · y 0.56`: a point's location for humans, the numbers in the language's notation. */
 export function pointText({ x, y }: Pick<PointAnchor, "x" | "y">, locale?: string) {
   const number = new Intl.NumberFormat(locale, {
     minimumFractionDigits: 2,
@@ -66,8 +66,8 @@ export function pointText({ x, y }: Pick<PointAnchor, "x" | "y">, locale?: strin
 }
 
 /**
- * `Hull_Aft · x 1,24 y 0,31 z −0,40 m`: der Ort auf der Oberfläche eines Modells für Menschen, Meter auf zwei Stellen in der
- * Schreibweise der Sprache, ohne Tausendertrennung und mit echtem Minuszeichen. Ohne Knoten stehen nur die Meter da.
+ * `Hull_Aft · x 1.24 y 0.31 z −0.40 m`: the location on a model's surface for humans, metres to two places in the
+ * language's notation, without thousands separators and with a real minus sign. Without a node only the metres appear.
  */
 export function surfaceText(
   { position, node }: Pick<SurfaceAnchor, "position" | "node">,
@@ -78,7 +78,7 @@ export function surfaceText(
     maximumFractionDigits: 2,
     useGrouping: false,
   });
-  // Vorher runden: Aus −0,001 würde sonst „−0,00“.
+  // Round first: otherwise −0.001 would become "−0.00".
   const [x, y, z] = position.map((value) =>
     number.format(Math.round(value * 100) / 100 + 0).replace("-", "−"),
   );
@@ -86,10 +86,10 @@ export function surfaceText(
   return node ? `${node} · ${meters}` : meters;
 }
 
-/** Von und bis eines Zeilen-Ankers; bei einer Zeile ist `to` gleich `from`. */
+/** From and to of a line anchor; for one line `to` equals `from`. */
 export const lineSpan = ({ from, to }: LinesAnchor) => ({ from, to: to ?? from });
 
-/** Wovon ein Marker spricht: „Punkt 1“ oder „Zeilen 12–14“. */
+/** What a marker refers to: "Point 1" or "Lines 12–14". */
 export function pinPlace(t: TFunction, { anchor, number }: Pick<Pin, "anchor" | "number">) {
   if (anchor.kind !== "lines") return t("pins.point", { number });
   const { from, to } = lineSpan(anchor);
@@ -97,8 +97,8 @@ export function pinPlace(t: TFunction, { anchor, number }: Pick<Pin, "anchor" | 
 }
 
 /**
- * Der Name eines Markers: Ort, Zustand und der Anfang des Kommentars, damit Screenreader nicht nur eine Zahl lesen.
- * Ein Geisterpunkt (`ghost`) nennt dazu die Version, aus der er stammt.
+ * A marker's name: location, state and the beginning of the comment, so screen readers do not just read a number. A
+ * ghost point (`ghost`) also names the version it comes from.
  */
 export function pinLabel(t: TFunction, pin: Pin, ghost = false) {
   const { root } = pin.thread;
@@ -111,8 +111,8 @@ export function pinLabel(t: TFunction, pin: Pin, ghost = false) {
 }
 
 /**
- * Der Ort für Menschen: die Koordinaten eines Punktes (`x 0,61 · y 0,56`), die Zeilen („Zeilen 12–14“) oder Knoten und
- * Meter am Modell (`Hull_Aft · x 1,24 y 0,31 z −0,40 m`).
+ * The location for humans: a point's coordinates (`x 0.61 · y 0.56`), the lines ("Lines 12–14") or node and metres on
+ * the model (`Hull_Aft · x 1.24 y 0.31 z −0.40 m`).
  */
 export function anchorWhere(t: TFunction, anchor: Anchor, locale?: string) {
   if (anchor.kind === "point") return pointText(anchor, locale);

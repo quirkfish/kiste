@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { useCan, useRole } from "@/lib/can";
 
 /**
- * „Durchgang starten · n“ in Projektfarbe (Taste `crate`, ADR 0029, Abschnitte 2 und 6): an der Kachel des Starts, im Kopf
- * der Projektseite und im Dock unter der Liste derselbe Baustein mit demselben Namen („Start pass, n new“), damit ein
- * Screenreader zum selben Ziel nicht zwei Namen liest. Die Orte trennt `data-slot` am Umfeld. Wer weder kommentieren noch
- * urteilen darf (Betrachter), kann im Durchgang nur blättern; für ihn heißt die Taste „Ansehen · n“. Solange die Rolle
- * lädt, steht „Durchgang starten“ da (kein Flackern für die Mehrheit).
+ * "Start pass · n" in the project color (`crate` button, ADR 0029, sections 2 and 6): on the start page tile, in the
+ * project page header and in the dock below the list, the same building block with the same name ("Start pass, n
+ * new"), so a screen reader does not read two names for the same target. `data-slot` on the surroundings tells the
+ * places apart. Someone who may neither comment nor judge (viewer) can only browse in the pass; for them the button
+ * says "View · n". While the role loads, "Start pass" is shown (no flicker for the majority).
  */
 export function StartPassLink({
   project,
@@ -22,7 +22,7 @@ export function StartPassLink({
 }: {
   project: string;
   count: number;
-  /** Der Typfilter der Liste, den der Durchgang mitnimmt. */
+  /** The list's type filter, which the pass carries along. */
   type?: AssetType;
   size?: "default" | "lg";
   className?: string;

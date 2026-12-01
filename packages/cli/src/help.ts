@@ -12,8 +12,8 @@ const GLOBAL_OPTION_ROWS: [string, string][] = [
 ];
 
 /**
- * Eine Liste von Optionen für die Hilfe: Option links, Beschreibung rechts ausgerichtet; Zeilenumbrüche in der
- * Beschreibung rücken auf dieselbe Spalte ein.
+ * A list of options for the help: option on the left, description aligned on the right; line breaks in the description
+ * are indented to the same column.
  */
 export function optionsHelp(rows: readonly (readonly [string, string])[]): string {
   const width = Math.max(...rows.map(([option]) => option.length));
@@ -28,8 +28,8 @@ export function optionsHelp(rows: readonly (readonly [string, string])[]): strin
 }
 
 /**
- * Die globalen Optionen; ein Befehl mit eigenem `--version` (`pull`, `status`) verdeckt das globale. In der Hilfe eines
- * Befehls heißen sie „Global options“, denn dort stehen darüber die eigenen.
+ * The global options; a command with its own `--version` (`pull`, `status`) hides the global one. In a command's help
+ * they are called "Global options", because the command's own options are listed above them.
  */
 const globalOptions = (command?: Command) =>
   `${command ? "Global options" : "Options"}:\n${optionsHelp(

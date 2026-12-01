@@ -24,11 +24,11 @@ describe("API", () => {
     expect(doc.paths["/health"]?.get).toBeDefined();
   });
 
-  test("unbekannter Pfad liefert Fehlerformat", async () => {
-    const res = await app.request("/api/v1/gibt-es-nicht", {
+  test("unknown path returns the error format", async () => {
+    const res = await app.request("/api/v1/does-not-exist", {
       headers: { Authorization: "Bearer test-token-0123456789" },
     });
     expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: { code: "not_found", message: "Nicht gefunden" } });
+    expect(await res.json()).toEqual({ error: { code: "not_found", message: "Not found" } });
   });
 });

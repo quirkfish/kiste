@@ -1,6 +1,6 @@
-// Audit-Log für Konten, Mitglieder, Tokens, Agenten, Einladungen, Reset-Links und die Sperre der Anmeldung (#206,
-// F-75, ADR 0018): je Route eine Szenario-Zeile mit Vorbereitung, Request und den erwarteten Zeilen, gelaufen mit jeder
-// Anmeldung, mit der die Route gelingt. Die Sperre über mehrere Tage steht in `audit-login-lock.test.ts`.
+// Audit log for accounts, members, tokens, agents, invitations, reset links and the sign-in lock (F-75, ADR 0018):
+// one scenario row per route with preparation, request and the expected rows, run with every kind of authentication
+// with which the route succeeds. The lock over several days is in `audit-login-lock.test.ts`.
 import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
@@ -20,9 +20,9 @@ afterEach(() => {
   }
 });
 
-/** `public`: ohne Anmeldung (Annahme eines Links, Anmelden). */
+/** `public`: without sign-in (accepting a link, signing in). */
 type Auth = "admin" | "session" | "public";
-// biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+// biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
 type Body = any;
 type Reply = { status: number; body: Body; res: Response };
 type Send = (
@@ -32,7 +32,7 @@ type Send = (
   headers?: Record<string, string>,
 ) => Promise<Reply>;
 
-/** Eine Zeile von `audit_events`, wie SQLite sie liefert (`details` geparst). */
+/** A row of `audit_events` as SQLite returns it (`details` parsed). */
 type Row = {
   id: string;
   created_at: number;
@@ -55,33 +55,33 @@ type Row = {
 };
 
 const sha256 = (data: string) => createHash("sha256").update(data).digest("hex");
-const PASSWORD = "altes-passwort-1";
+const PASSWORD = "old-password-1";
 /**
- * Argon2id-Hash von `PASSWORD`, vorab berechnet (`@node-rs/argon2` ist keine Abhängigkeit des Servers): `last_admin`
- * zählt nur Admins mit Passwort, `t.user()` setzt keines; und der Passwortwechsel braucht ein echtes.
+ * Argon2id hash of `PASSWORD`, computed in advance (`@node-rs/argon2` is not a dependency of the server): `last_admin`
+ * only counts admins with a password, `t.user()` sets none; and the password change needs a real one.
  */
 const PASSWORD_HASH =
-  "$argon2id$v=19$m=19456,t=2,p=1$HO7uSWCV6bZ7HM7vdvKkuQ$v9s2Oysv01OTLXHzSHvpLmabspzJHUgubh4camXoLAU";
-const NEW_PASSWORD = "neues-passwort-2";
+  "$argon2id$v=19$m=19456,t=2,p=1$xPRyGGI9iP812dNeUiXfeA$yddFuMq+NXCB2mC6Sl92C8DI4jDod8F7E99ahG5XeUg";
+const NEW_PASSWORD = "new-password-2";
 
 /**
- * App mit den Projekten `space-boys` und `ziel`, dem globalen Admin `rainer` (Session, Passwort `PASSWORD`), dem Menschen `anna`
- * (Bearbeiterin in `space-boys`) und dem Agenten `comfy-bot`; je ein Client für Admin-Token, Session und ohne
- * Anmeldung. Ohne Menschen (`humans: false`) für den Setup.
+ * App with the projects `moonbase` and `target`, the global admin `robin` (session, password `PASSWORD`), the human
+ * `anna` (editor in `moonbase`) and the agent `comfy-bot`; one client each for admin token, session and without
+ * sign-in. Without humans (`humans: false`) for the setup.
  */
 async function fixture(options: { humans?: boolean } = {}) {
   const t = testApp();
   apps.push(t);
-  const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
-  const target = (await t.api("POST", "/projects", { name: "Ziel" })).body;
+  const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
+  const target = (await t.api("POST", "/projects", { name: "Target" })).body;
   const bot = t.agent("comfy-bot");
   const humans = options.humans ?? true;
-  const rainer = humans ? t.user("rainer", { isAdmin: true }) : undefined;
-  const anna = humans ? t.user("anna", { projects: { "space-boys": "editor" } }) : undefined;
-  if (rainer) {
+  const robin = humans ? t.user("robin", { isAdmin: true }) : undefined;
+  const anna = humans ? t.user("anna", { projects: { moonbase: "editor" } }) : undefined;
+  if (robin) {
     t.db.$client
       .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
-      .run(PASSWORD_HASH, rainer.id);
+      .run(PASSWORD_HASH, robin.id);
   }
 
   const send =
@@ -97,10 +97,10 @@ async function fixture(options: { humans?: boolean } = {}) {
     };
   const clients: Record<Auth, Send> = {
     admin: send({ Authorization: `Bearer ${TEST_TOKEN}` }),
-    session: send(rainer ? { Cookie: rainer.cookie, Origin: TEST_PUBLIC_URL } : {}),
+    session: send(robin ? { Cookie: robin.cookie, Origin: TEST_PUBLIC_URL } : {}),
     public: send({}),
   };
-  /** Wer in den Zeilen stehen muss, je Anmeldung; ohne Anmeldung gibt das Szenario den Akteur an. */
+  /** Who must be in the rows, per kind of authentication; without sign-in the scenario names the actor. */
   const actors: Record<Auth, Partial<Row>> = {
     admin: {
       auth: "admin",
@@ -111,8 +111,8 @@ async function fixture(options: { humans?: boolean } = {}) {
     },
     session: {
       auth: "session",
-      actor_id: rainer?.id ?? null,
-      actor_handle: "rainer",
+      actor_id: robin?.id ?? null,
+      actor_handle: "robin",
       token_id: null,
       token_prefix: null,
     },
@@ -138,21 +138,21 @@ async function fixture(options: { humans?: boolean } = {}) {
         n: number;
       }
     ).n;
-  /** Einladung über das Admin-Token. */
+  /** Invitation via the admin token. */
   const invite = async (memberships: { project: string; role: string }[] = []) =>
     ok(await clients.admin("POST", "/invitations", { memberships })) as {
       id: string;
       token: string;
       expiresAt: string;
     };
-  /** Zehn falsche Passwörter für `handle`; liefert die Status. */
+  /** Ten wrong passwords for `handle`; returns the statuses. */
   const failLogins = async (handle: string, times = 10, headers: Record<string, string> = {}) => {
     const statuses: number[] = [];
     for (let i = 0; i < times; i++) {
       const reply = await clients.public(
         "POST",
         "/auth/login",
-        { handle, password: `falsch-${i}` },
+        { handle, password: `wrong-${i}` },
         headers,
       );
       statuses.push(reply.status);
@@ -165,7 +165,7 @@ async function fixture(options: { humans?: boolean } = {}) {
     project,
     target,
     bot,
-    rainer: rainer as NonNullable<typeof rainer>,
+    robin: robin as NonNullable<typeof robin>,
     anna: anna as NonNullable<typeof anna>,
     clients,
     actors,
@@ -180,7 +180,7 @@ async function fixture(options: { humans?: boolean } = {}) {
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-/** Erwartete Zeile: Aktion und Ziel, dazu `details` (genau, ohne Angabe `{}`) und Abweichungen beim Akteur. */
+/** Expected row: action and target, plus `details` (exact, `{}` if not given) and deviations in the actor. */
 type Expected = {
   action: AuditAction;
   project_id?: string | null;
@@ -188,43 +188,43 @@ type Expected = {
   target_id?: string;
   details?: Record<string, unknown>;
   via?: "direct" | "account_link";
-  /** Akteur, wenn nicht der Client handelt (Annahme eines Links, Sperre). */
+  /** Actor if the client does not act (accepting a link, lock). */
   actor?: Partial<Row>;
 };
 
 type Scenario = {
-  /** Schlüssel in `ROUTE_AUDIT`. */
+  /** Key in `ROUTE_AUDIT`. */
   route: string;
   name: string;
-  /** Anmeldungen, mit denen die Route gelingt. */
+  /** Kinds of authentication with which the route succeeds. */
   auth: readonly Auth[];
-  /** Ohne Menschen anlegen (Setup). */
+  /** Create without humans (setup). */
   fresh?: true;
-  // biome-ignore lint/suspicious/noExplicitAny: Jedes Szenario reicht seine eigene Vorbereitung an `run` und `expect`.
+  // biome-ignore lint/suspicious/noExplicitAny: every scenario passes its own preparation to `run` and `expect`.
   setup?: (f: Fixture) => Promise<any>;
-  // biome-ignore lint/suspicious/noExplicitAny: siehe `setup`.
+  // biome-ignore lint/suspicious/noExplicitAny: see `setup`.
   run: (f: Fixture, send: Send, ctx: any) => Promise<Reply>;
-  // biome-ignore lint/suspicious/noExplicitAny: siehe `setup`.
+  // biome-ignore lint/suspicious/noExplicitAny: see `setup`.
   expect: (f: Fixture, ctx: any, reply: Reply) => Expected[];
-  /** Erwarteter Status des letzten Requests, wenn nicht 2xx (Sperre: 401 bzw. 422). */
+  /** Expected status of the last request if not 2xx (lock: 401 or 422). */
   status?: number;
 };
 
 const ADMINS: readonly Auth[] = ["admin", "session"];
 
-/** Prüft, dass ein Vorbereitungsschritt gelang, und liefert den Body. */
+/** Checks that a preparation step succeeded and returns the body. */
 function ok(reply: Reply): Body {
   expect(reply.status, JSON.stringify(reply.body)).toBeLessThan(300);
   return reply.body;
 }
 
-/** Ein Asset „Anker“ mit einer Version in `space-boys` und ein Gast-Link darauf, angelegt von `anna` (Bearbeiterin). */
+/** An asset "Anchor" with one version in `moonbase` and a guest link to it, created by `anna` (editor). */
 async function annasShareLink(f: Fixture) {
-  const sha256 = await f.upload("hallo", "text/plain");
+  const sha256 = await f.upload("hello", "text/plain");
   const asset = ok(
     await f.clients.admin("POST", "/assets", {
       project: f.project.id,
-      name: "Anker",
+      name: "Anchor",
       version: { files: [{ path: "a.txt", sha256, role: "main" }] },
     }),
   );
@@ -244,27 +244,27 @@ const systemActor: Partial<Row> = {
 const SCENARIOS: Scenario[] = [
   {
     route: "POST /api/v1/setup",
-    name: "Ersteinrichtung",
+    name: "initial setup",
     auth: ["admin"],
     fresh: true,
     run: (_f, send) =>
-      send("POST", "/setup", { handle: "erste", name: "Erste", password: "geheim-geheim-12" }),
+      send("POST", "/setup", { handle: "first", name: "First", password: "secret-secret-12" }),
     expect: (_f, _ctx, reply) => [
-      { action: "setup.completed", target_ref: "@erste", target_id: reply.body.id },
+      { action: "setup.completed", target_ref: "@first", target_id: reply.body.id },
     ],
   },
   {
     route: "POST /api/v1/auth/login",
-    name: "zehn Fehlversuche sperren einen bestehenden Handle",
+    name: "ten failed attempts lock an existing handle",
     auth: ["public"],
     status: 401,
     run: async (_f, send) => {
       for (let i = 0; i < 9; i++) {
         expect(
-          (await send("POST", "/auth/login", { handle: "anna", password: "falsch" })).status,
+          (await send("POST", "/auth/login", { handle: "anna", password: "wrong" })).status,
         ).toBe(401);
       }
-      return send("POST", "/auth/login", { handle: "anna", password: "falsch" });
+      return send("POST", "/auth/login", { handle: "anna", password: "wrong" });
     },
     expect: (f) => [
       {
@@ -278,30 +278,30 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/auth/password",
-    name: "Passwort ändern beendet die anderen Sessions",
+    name: "changing the password ends the other sessions",
     auth: ["session"],
     setup: async (f) => {
-      createSession(f.db, f.rainer.id);
-      createSession(f.db, f.rainer.id);
+      createSession(f.db, f.robin.id);
+      createSession(f.db, f.robin.id);
     },
     run: (_f, send) =>
       send("POST", "/auth/password", { currentPassword: PASSWORD, newPassword: NEW_PASSWORD }),
     expect: (f) => [
       {
         action: "password.changed",
-        target_ref: "@rainer",
-        target_id: f.rainer.id,
+        target_ref: "@robin",
+        target_id: f.robin.id,
         details: { endedSessions: 2 },
       },
     ],
   },
   {
     route: "POST /api/v1/auth/password",
-    name: "zehn falsche aktuelle Passwörter sperren (derselbe Guard)",
+    name: "ten wrong current passwords lock (the same guard)",
     auth: ["session"],
     status: 422,
     run: async (_f, send) => {
-      const change = { currentPassword: "falsch", newPassword: NEW_PASSWORD };
+      const change = { currentPassword: "wrong", newPassword: NEW_PASSWORD };
       for (let i = 0; i < 9; i++) {
         expect((await send("POST", "/auth/password", change)).status).toBe(422);
       }
@@ -310,8 +310,8 @@ const SCENARIOS: Scenario[] = [
     expect: (f) => [
       {
         action: "login.locked",
-        target_ref: "@rainer",
-        target_id: f.rainer.id,
+        target_ref: "@robin",
+        target_id: f.robin.id,
         details: { lockedUntil: expect.any(String) },
         actor: systemActor,
       },
@@ -319,7 +319,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/tokens",
-    name: "eigenes Token: Akteur gleich Besitzer",
+    name: "own token: actor equals owner",
     auth: ["session"],
     run: (f, send) =>
       send("POST", "/tokens", {
@@ -338,44 +338,44 @@ const SCENARIOS: Scenario[] = [
           projectCount: 1,
           projectIds: [f.project.id],
           expiresAt: null,
-          ownerHandle: "rainer",
+          ownerHandle: "robin",
         },
       },
     ],
   },
   {
     route: "POST /api/v1/tokens/:id/revoke",
-    name: "eigenes Token widerrufen",
+    name: "revoke own token",
     auth: ["session"],
     setup: async (f) =>
-      ok(await f.clients.session("POST", "/tokens", { name: "Alt", scopes: ["read"] })),
+      ok(await f.clients.session("POST", "/tokens", { name: "Old", scopes: ["read"] })),
     run: (_f, send, token) => send("POST", `/tokens/${token.id}/revoke`),
     expect: (f, token) => [
       {
         action: "token.revoked",
         target_ref: f.prefixOf(token.id),
         target_id: token.id,
-        details: { name: "Alt", ownerHandle: "rainer" },
+        details: { name: "Old", ownerHandle: "robin" },
       },
     ],
   },
   {
     route: "POST /api/v1/agents",
-    name: "Agent anlegen",
+    name: "create an agent",
     auth: ADMINS,
-    run: (_f, send) => send("POST", "/agents", { handle: "neu-bot", name: "Neu" }),
+    run: (_f, send) => send("POST", "/agents", { handle: "new-bot", name: "New" }),
     expect: (_f, _ctx, reply) => [
       {
         action: "agent.created",
-        target_ref: "@neu-bot",
+        target_ref: "@new-bot",
         target_id: reply.body.id,
-        details: { name: "Neu" },
+        details: { name: "New" },
       },
     ],
   },
   {
     route: "PATCH /api/v1/agents/:id",
-    name: "Agent umbenennen",
+    name: "rename an agent",
     auth: ADMINS,
     run: (f, send) => send("PATCH", `/agents/${f.bot.id}`, { name: "ComfyUI" }),
     expect: (f) => [
@@ -389,7 +389,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/agents/:id/disable",
-    name: "Agent deaktivieren: `user.disabled` mit `kind: agent`",
+    name: "disable an agent: `user.disabled` with `kind: agent`",
     auth: ADMINS,
     run: (f, send) => send("POST", `/agents/${f.bot.id}/disable`),
     expect: (f) => [
@@ -403,7 +403,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/agents/:id/enable",
-    name: "Agent aktivieren",
+    name: "enable an agent",
     auth: ADMINS,
     setup: async (f) => ok(await f.clients.admin("POST", `/agents/${f.bot.id}/disable`)),
     run: (f, send) => send("POST", `/agents/${f.bot.id}/enable`),
@@ -418,7 +418,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/agents/:id/tokens",
-    name: "Token für einen Agenten: Akteur der Admin, Besitzer der Agent",
+    name: "token for an agent: the admin is the actor, the agent the owner",
     auth: ADMINS,
     run: (f, send) =>
       send("POST", `/agents/${f.bot.id}/tokens`, {
@@ -444,22 +444,22 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/agents/:id/tokens/:tokenId/revoke",
-    name: "Token eines Agenten widerrufen",
+    name: "revoke an agent's token",
     auth: ADMINS,
-    setup: async (f) => f.token(f.bot.id, { name: "Alt" }),
+    setup: async (f) => f.token(f.bot.id, { name: "Old" }),
     run: (f, send, token) => send("POST", `/agents/${f.bot.id}/tokens/${token.id}/revoke`),
     expect: (f, token) => [
       {
         action: "token.revoked",
         target_ref: f.prefixOf(token.id),
         target_id: token.id,
-        details: { name: "Alt", ownerHandle: "comfy-bot" },
+        details: { name: "Old", ownerHandle: "comfy-bot" },
       },
     ],
   },
   {
     route: "PATCH /api/v1/accounts/:id",
-    name: "Name und Admin-Recht: zwei Zeilen",
+    name: "name and admin rights: two rows",
     auth: ADMINS,
     run: (f, send) => send("PATCH", `/accounts/${f.anna.id}`, { name: "Anna B.", isAdmin: true }),
     expect: (f) => [
@@ -474,7 +474,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PATCH /api/v1/accounts/:id",
-    name: "Admin-Recht entziehen",
+    name: "revoke admin rights",
     auth: ADMINS,
     setup: async (f) => {
       const otto = f.user("otto", { isAdmin: true });
@@ -490,7 +490,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/accounts/:id/disable",
-    name: "Mensch deaktivieren: Sessions, Reset-Links und je Gast-Link eine Zeile",
+    name: "disable a human: sessions, reset links and one row per guest link",
     auth: ADMINS,
     setup: async (f) => {
       createSession(f.db, f.anna.id);
@@ -502,7 +502,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "share_link.revoked",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: link.id,
       },
       {
@@ -515,7 +515,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/accounts/:id/enable",
-    name: "Mensch aktivieren",
+    name: "enable a human",
     auth: ADMINS,
     setup: async (f) => ok(await f.clients.admin("POST", `/accounts/${f.anna.id}/disable`)),
     run: (f, send) => send("POST", `/accounts/${f.anna.id}/enable`),
@@ -530,7 +530,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/accounts/:id/password-reset",
-    name: "Reset-Link: widerrufene Tokens und ersetzter Link",
+    name: "reset link: revoked tokens and replaced link",
     auth: ADMINS,
     setup: async (f) => {
       f.token(f.anna.id);
@@ -560,28 +560,28 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PATCH /api/v1/auth/me",
-    name: "eigenen Namen ändern",
+    name: "change own name",
     auth: ["session"],
-    run: (_f, send) => send("PATCH", "/auth/me", { name: "Rainer W." }),
+    run: (_f, send) => send("PATCH", "/auth/me", { name: "Robin W." }),
     expect: (f) => [
       {
         action: "user.renamed",
-        target_ref: "@rainer",
-        target_id: f.rainer.id,
-        details: { from: "rainer", to: "Rainer W." },
+        target_ref: "@robin",
+        target_id: f.robin.id,
+        details: { from: "robin", to: "Robin W." },
       },
     ],
   },
   {
     route: "POST /api/v1/invitations",
-    name: "Einladung ausstellen",
+    name: "issue an invitation",
     auth: ADMINS,
     run: (_f, send) =>
       send("POST", "/invitations", {
-        note: "Notiz",
+        note: "Note",
         memberships: [
-          { project: "space-boys", role: "editor" },
-          { project: "ziel", role: "viewer" },
+          { project: "moonbase", role: "editor" },
+          { project: "target", role: "viewer" },
         ],
       }),
     expect: (f, _ctx, reply) => [
@@ -602,7 +602,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/invitations/:id/revoke",
-    name: "offene Einladung widerrufen",
+    name: "revoke an open invitation",
     auth: ADMINS,
     setup: (f) => f.invite(),
     run: (_f, send, invitation) => send("POST", `/invitations/${invitation.id}/revoke`),
@@ -612,14 +612,14 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/share-links",
-    name: "Gast-Link anlegen: Version und Ablauf, nie Token oder Etikett",
+    name: "create a guest link: version and expiry, never token or label",
     auth: ["session"],
     setup: async (f) => {
-      const sha256 = await f.upload("hallo", "text/plain");
+      const sha256 = await f.upload("hello", "text/plain");
       return ok(
         await f.clients.admin("POST", "/assets", {
           project: f.project.id,
-          name: "Anker",
+          name: "Anchor",
           version: { files: [{ path: "a.txt", sha256, role: "main" }] },
         }),
       );
@@ -630,7 +630,7 @@ const SCENARIOS: Scenario[] = [
       {
         action: "share_link.created",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: reply.body.id,
         details: { versionNumber: 1, expiresAt: reply.body.expiresAt },
       },
@@ -638,7 +638,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/share-links/:id/revoke",
-    name: "fremden Gast-Link widerrufen (globaler Admin)",
+    name: "revoke someone else's guest link (global admin)",
     auth: ["session"],
     setup: (f) => annasShareLink(f),
     run: (_f, send, { link }) => send("POST", `/share-links/${link.id}/revoke`),
@@ -646,19 +646,19 @@ const SCENARIOS: Scenario[] = [
       {
         action: "share_link.revoked",
         project_id: f.project.id,
-        target_ref: "space-boys/anker",
+        target_ref: "moonbase/anchor",
         target_id: link.id,
       },
     ],
   },
   {
     route: "POST /api/v1/account-links/redeem",
-    name: "Einladung annehmen: Konto, Einladung, Mitgliedschaften",
+    name: "accept an invitation: account, invitation, memberships",
     auth: ["public"],
     setup: (f) =>
       f.invite([
-        { project: "space-boys", role: "editor" },
-        { project: "ziel", role: "viewer" },
+        { project: "moonbase", role: "editor" },
+        { project: "target", role: "viewer" },
       ]),
     run: (_f, send, invitation) =>
       send("POST", "/account-links/redeem", {
@@ -708,7 +708,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/account-links/redeem",
-    name: "Reset-Link einlösen: das Konto handelt",
+    name: "redeem a reset link: the account acts",
     auth: ["public"],
     setup: async (f) =>
       ok(await f.clients.admin("POST", `/accounts/${f.anna.id}/password-reset`, {})),
@@ -727,9 +727,9 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/projects/:project/members",
-    name: "Mitglied hinzufügen",
+    name: "add a member",
     auth: ADMINS,
-    setup: async (f) => f.user("mia", { projects: { ziel: "viewer" } }),
+    setup: async (f) => f.user("mia", { projects: { target: "viewer" } }),
     run: (f, send, mia) =>
       send("POST", `/projects/${f.project.id}/members`, { userId: mia.id, role: "commenter" }),
     expect: (f, mia) => [
@@ -744,10 +744,9 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PATCH /api/v1/projects/:project/members/:userId",
-    name: "Rolle ändern",
+    name: "change role",
     auth: ADMINS,
-    run: (f, send) =>
-      send("PATCH", `/projects/space-boys/members/${f.anna.id}`, { role: "viewer" }),
+    run: (f, send) => send("PATCH", `/projects/moonbase/members/${f.anna.id}`, { role: "viewer" }),
     expect: (f) => [
       {
         action: "member.role_changed",
@@ -760,7 +759,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "DELETE /api/v1/projects/:project/members/:userId",
-    name: "Mitglied entfernen",
+    name: "remove a member",
     auth: ADMINS,
     run: (f, send) => send("DELETE", `/projects/${f.project.id}/members/${f.anna.id}`),
     expect: (f) => [
@@ -777,7 +776,7 @@ const SCENARIOS: Scenario[] = [
 
 const HEADERS = { "X-Request-Id": "req-206" };
 
-/** Ein Lauf: frische Fixture, Vorbereitung, Request mit Request-ID; liefert die neuen Zeilen. */
+/** One run: fresh fixture, preparation, request with request ID; returns the new rows. */
 async function play(scenario: Scenario, auth: Auth) {
   const f = await fixture({ humans: !scenario.fresh });
   const send: Send = (method, path, body, extra = {}) =>
@@ -793,10 +792,10 @@ async function play(scenario: Scenario, auth: Auth) {
 const actionsOf = (entry: RouteAudit | undefined): readonly AuditAction[] =>
   Array.isArray(entry) ? entry : [];
 
-describe("Szenarien je Route", () => {
+describe("scenarios per route", () => {
   for (const scenario of SCENARIOS) {
     for (const auth of scenario.auth) {
-      test(`${scenario.route} (${scenario.name}) mit ${auth}`, async () => {
+      test(`${scenario.route} (${scenario.name}) with ${auth}`, async () => {
         const { f, rows, expected } = await play(scenario, auth);
         expect(rows.map((r) => r.action)).toEqual(expected.map((e) => e.action));
         rows.forEach((row, i) => {
@@ -813,7 +812,7 @@ describe("Szenarien je Route", () => {
             request_id: "req-206",
           });
           expect(row.details).toEqual(want.details ?? {});
-          // Ereignisse ohne Aufbewahrungsgrenze (Standard), Zugriffe (`login.locked`) mit.
+          // Events without a retention limit (default), accesses (`login.locked`) with one.
           if (auditClassOf(want.action) === "access") expect(row.expires_at).not.toBeNull();
           else expect(row.expires_at).toBeNull();
         });
@@ -824,7 +823,7 @@ describe("Szenarien je Route", () => {
     }
   }
 
-  test("zu jeder Route mit Aktionen der Klasse Sicherheit und zu `login.locked` gibt es ein Szenario", () => {
+  test("for every route with actions of the class security and for `login.locked` there is a scenario", () => {
     const covered = new Set(SCENARIOS.map((s) => s.route));
     const routes = [...ROUTE_AUDIT]
       .filter(([, entry]) =>
@@ -841,10 +840,10 @@ describe("Szenarien je Route", () => {
   });
 });
 
-describe("No-ops schweigen", () => {
-  test("widerrufenes Token, Zustand schon erreicht, gleicher Name, gleiche Rolle, Admin-Flag unverändert", async () => {
+describe("no-ops stay silent", () => {
+  test("revoked token, state already reached, same name, same role, admin flag unchanged", async () => {
     const f = await fixture();
-    const own = ok(await f.clients.session("POST", "/tokens", { name: "Alt", scopes: ["read"] }));
+    const own = ok(await f.clients.session("POST", "/tokens", { name: "Old", scopes: ["read"] }));
     ok(await f.clients.session("POST", `/tokens/${own.id}/revoke`));
     const botToken = f.token(f.bot.id);
     ok(await f.clients.admin("POST", `/agents/${f.bot.id}/tokens/${botToken.id}/revoke`));
@@ -852,28 +851,27 @@ describe("No-ops schweigen", () => {
     ok(await f.clients.admin("POST", `/accounts/${f.anna.id}/disable`));
     const before = f.count();
     const steps: [string, () => Promise<Reply>][] = [
-      ["Token nochmals widerrufen", () => f.clients.session("POST", `/tokens/${own.id}/revoke`)],
+      ["revoke token again", () => f.clients.session("POST", `/tokens/${own.id}/revoke`)],
       [
-        "Agenten-Token nochmals widerrufen",
+        "revoke agent token again",
         () => f.clients.admin("POST", `/agents/${f.bot.id}/tokens/${botToken.id}/revoke`),
       ],
-      ["Agent schon deaktiviert", () => f.clients.admin("POST", `/agents/${f.bot.id}/disable`)],
-      ["Mensch schon deaktiviert", () => f.clients.admin("POST", `/accounts/${f.anna.id}/disable`)],
-      ["Mensch schon aktiv", () => f.clients.admin("POST", `/accounts/${f.rainer.id}/enable`)],
+      ["agent already disabled", () => f.clients.admin("POST", `/agents/${f.bot.id}/disable`)],
+      ["human already disabled", () => f.clients.admin("POST", `/accounts/${f.anna.id}/disable`)],
+      ["human already active", () => f.clients.admin("POST", `/accounts/${f.robin.id}/enable`)],
       [
-        "Agent: gleicher Name",
+        "agent: same name",
         () => f.clients.admin("PATCH", `/agents/${f.bot.id}`, { name: "comfy-bot" }),
       ],
-      ["eigener Name gleich", () => f.clients.session("PATCH", "/auth/me", { name: "rainer" })],
+      ["own name the same", () => f.clients.session("PATCH", "/auth/me", { name: "robin" })],
       [
-        "Konto: gleicher Name, Admin-Flag unverändert",
-        () =>
-          f.clients.admin("PATCH", `/accounts/${f.rainer.id}`, { name: "rainer", isAdmin: true }),
+        "account: same name, admin flag unchanged",
+        () => f.clients.admin("PATCH", `/accounts/${f.robin.id}`, { name: "robin", isAdmin: true }),
       ],
       [
-        "gleiche Rolle",
+        "same role",
         () =>
-          f.clients.admin("PATCH", `/projects/space-boys/members/${f.anna.id}`, { role: "editor" }),
+          f.clients.admin("PATCH", `/projects/moonbase/members/${f.anna.id}`, { role: "editor" }),
       ],
     ];
     for (const [name, step] of steps) {
@@ -881,7 +879,7 @@ describe("No-ops schweigen", () => {
       expect(reply.status, `${name}: ${JSON.stringify(reply.body)}`).toBe(200);
     }
     expect(f.count()).toBe(before);
-    // Der Agent ist noch deaktiviert, also auch nach dem zweiten Aktivieren genau eine Zeile.
+    // The agent is still disabled, so exactly one row even after the second enabling.
     ok(await f.clients.admin("POST", `/agents/${f.bot.id}/enable`));
     ok(await f.clients.admin("POST", `/agents/${f.bot.id}/enable`));
     expect(
@@ -892,7 +890,7 @@ describe("No-ops schweigen", () => {
     ).toEqual(["user.enabled"]);
   });
 
-  test("abgelaufene, benutzte und widerrufene Einladung widerrufen schreibt nichts", async () => {
+  test("revoking an expired, used or revoked invitation writes nothing", async () => {
     const f = await fixture();
     const expired = await f.invite();
     f.db.$client
@@ -921,14 +919,14 @@ describe("No-ops schweigen", () => {
   });
 });
 
-describe("Sicherheit: Geheimnisse", () => {
-  test("weder Token noch SHA-256, Link-Token oder Passwort stehen in einer Spalte; Präfix genau 8 Zeichen", async () => {
+describe("security: secrets", () => {
+  test("neither token nor SHA-256, link token or password are in any column; prefix exactly 8 characters", async () => {
     const f = await fixture({ humans: false });
     const before = f.count();
-    const setupPassword = "setup-passwort-123";
+    const setupPassword = "setup-password-123";
     const setup = await f.clients.admin("POST", "/setup", {
-      handle: "erste",
-      name: "Erste",
+      handle: "first",
+      name: "First",
       password: setupPassword,
     });
     expect(setup.status).toBe(201);
@@ -941,15 +939,15 @@ describe("Sicherheit: Geheimnisse", () => {
         newPassword: NEW_PASSWORD,
       }),
     );
-    const own = ok(await session("POST", "/tokens", { name: "Eigen", scopes: ["read"] }));
+    const own = ok(await session("POST", "/tokens", { name: "Own", scopes: ["read"] }));
     const agentToken = ok(
       await f.clients.admin("POST", `/agents/${f.bot.id}/tokens`, {
         name: "Bot",
         scopes: ["read"],
       }),
     );
-    const invitation = await f.invite([{ project: "space-boys", role: "viewer" }]);
-    const invitePassword = "einladung-passwort-1";
+    const invitation = await f.invite([{ project: "moonbase", role: "viewer" }]);
+    const invitePassword = "invitation-password-1";
     const nina = ok(
       await f.clients.public("POST", "/account-links/redeem", {
         token: invitation.token,
@@ -961,7 +959,7 @@ describe("Sicherheit: Geheimnisse", () => {
     const reset = ok(
       await f.clients.admin("POST", `/accounts/${nina.id}/password-reset`, { revokeTokens: true }),
     );
-    const resetPassword = "reset-passwort-12345";
+    const resetPassword = "reset-password-12345";
     ok(
       await f.clients.public("POST", "/account-links/redeem", {
         token: reset.token,
@@ -1009,8 +1007,8 @@ describe("Sicherheit: Geheimnisse", () => {
   });
 });
 
-describe("Sicherheit: fail closed", () => {
-  /** Inhalt aller Tabellen außer Schlüsseln und Jobs, Sessions eingeschlossen. */
+describe("security: fail closed", () => {
+  /** Content of all tables except keys and jobs, sessions included. */
   function snapshot(f: Fixture) {
     const tables = (
       f.db.$client
@@ -1035,7 +1033,7 @@ describe("Sicherheit: fail closed", () => {
   const breakTable = (f: Fixture) =>
     f.db.$client.exec("ALTER TABLE audit_events RENAME TO audit_events_weg");
 
-  test("POST /tokens: 500, kein Token", async () => {
+  test("POST /tokens: 500, no token", async () => {
     const f = await fixture();
     breakTable(f);
     const before = snapshot(f);
@@ -1044,9 +1042,9 @@ describe("Sicherheit: fail closed", () => {
     expect(snapshot(f)).toEqual(before);
   });
 
-  test("Annahme einer Einladung: 500, kein Konto, keine Mitgliedschaft, der Link bleibt gültig", async () => {
+  test("accepting an invitation: 500, no account, no membership, the link stays valid", async () => {
     const f = await fixture();
-    const invitation = await f.invite([{ project: "space-boys", role: "editor" }]);
+    const invitation = await f.invite([{ project: "moonbase", role: "editor" }]);
     breakTable(f);
     const before = snapshot(f);
     const reply = await f.clients.public("POST", "/account-links/redeem", {
@@ -1063,7 +1061,7 @@ describe("Sicherheit: fail closed", () => {
     ).toBe(200);
   });
 
-  test("POST /accounts/{id}/disable: 500, aktiv, Sessions bestehen", async () => {
+  test("POST /accounts/{id}/disable: 500, active, sessions remain", async () => {
     const f = await fixture();
     createSession(f.db, f.anna.id);
     breakTable(f);
@@ -1075,10 +1073,10 @@ describe("Sicherheit: fail closed", () => {
   });
 });
 
-describe("Annahme einer Einladung", () => {
-  test("vergebener Handle: keine Zeile, der Link bleibt gültig; danach alles in einem Request mit dem Konto als Akteur", async () => {
+describe("accepting an invitation", () => {
+  test("taken handle: no row, the link stays valid; afterwards everything in one request with the account as actor", async () => {
     const f = await fixture();
-    const invitation = await f.invite([{ project: "space-boys", role: "viewer" }]);
+    const invitation = await f.invite([{ project: "moonbase", role: "viewer" }]);
     const before = f.count();
     const taken = await f.clients.public("POST", "/account-links/redeem", {
       token: invitation.token,
@@ -1108,35 +1106,35 @@ describe("Annahme einer Einladung", () => {
   });
 });
 
-describe("Sicherheit: Fehlversuche und Müll", () => {
-  test("ein falsches Passwort, 403, ungültige Signatur und ungültige Links schreiben nichts", async () => {
+describe("security: failed attempts and garbage", () => {
+  test("a wrong password, 403, invalid signature and invalid links write nothing", async () => {
     const f = await fixture();
     const agentToken = f.token(f.bot.id);
     const before = f.count();
     const checks: [string, () => Promise<Reply>, number][] = [
       [
-        "falsches Passwort",
+        "wrong password",
         () => f.clients.public("POST", "/auth/login", { handle: "anna", password: "x" }),
         401,
       ],
       [
-        "Token verwaltet keine Tokens",
+        "a token manages no tokens",
         () => agentToken.request("POST", "/tokens", { name: "X", scopes: ["read"] }),
         403,
       ],
       [
-        "Agent ist kein Admin",
+        "an agent is not an admin",
         () => agentToken.request("POST", `/accounts/${f.anna.id}/disable`),
         403,
       ],
       [
-        "Bearbeiterin ist keine Projekt-Admin",
-        () => f.anna.request("DELETE", `/projects/space-boys/members/${f.anna.id}`),
+        "an editor is not a project admin",
+        () => f.anna.request("DELETE", `/projects/moonbase/members/${f.anna.id}`),
         403,
       ],
-      ["ungültige Signatur", () => f.clients.public("GET", "/downloads/x?sig=x&exp=1"), 403],
+      ["invalid signature", () => f.clients.public("GET", "/downloads/x?sig=x&exp=1"), 403],
       [
-        "ungültiger Link",
+        "invalid link",
         () =>
           f.clients.public("POST", "/account-links/redeem", {
             token: "inv_x",
@@ -1145,13 +1143,13 @@ describe("Sicherheit: Fehlversuche und Müll", () => {
         404,
       ],
       [
-        "falsches Admin-Token",
+        "wrong admin token",
         () =>
           f.clients.public(
             "POST",
             "/agents",
             { handle: "x", name: "x" },
-            { Authorization: "Bearer falsch" },
+            { Authorization: "Bearer wrong" },
           ),
         401,
       ],
@@ -1162,15 +1160,15 @@ describe("Sicherheit: Fehlversuche und Müll", () => {
     expect(f.count()).toBe(before);
   });
 
-  test("elf Fehlversuche mit einem unbekannten Handle schreiben nichts, die Antworten bleiben 401 und dann 429", async () => {
+  test("eleven failed attempts with an unknown handle write nothing, the responses stay 401 and then 429", async () => {
     const f = await fixture();
     const before = f.count();
-    const statuses = await f.failLogins("niemand", 11);
+    const statuses = await f.failLogins("nobody", 11);
     expect(statuses).toEqual([...Array(10).fill(401), 429]);
     expect(f.count()).toBe(before);
   });
 
-  test("die Sperre eines deaktivierten Menschen kommt ins Protokoll; der elfte Versuch schreibt nichts", async () => {
+  test("the lock of a disabled human goes into the audit log; the eleventh attempt writes nothing", async () => {
     const f = await fixture();
     ok(await f.clients.admin("POST", `/accounts/${f.anna.id}/disable`));
     const before = f.count();
@@ -1181,28 +1179,28 @@ describe("Sicherheit: Fehlversuche und Müll", () => {
     ]);
   });
 
-  test("Login und Passwortwechsel zählen zum selben Guard: eine Sperre, eine Zeile", async () => {
+  test("sign-in and password change count toward the same guard: one lock, one row", async () => {
     const f = await fixture();
     const before = f.count();
-    expect(await f.failLogins("rainer", 5)).toEqual(Array(5).fill(401));
-    const change = { currentPassword: "falsch", newPassword: NEW_PASSWORD };
+    expect(await f.failLogins("robin", 5)).toEqual(Array(5).fill(401));
+    const change = { currentPassword: "wrong", newPassword: NEW_PASSWORD };
     for (let i = 0; i < 5; i++) {
       expect((await f.clients.session("POST", "/auth/password", change)).status).toBe(422);
     }
     expect((await f.clients.session("POST", "/auth/password", change)).status).toBe(429);
-    expect(await f.failLogins("rainer", 1)).toEqual([429]);
+    expect(await f.failLogins("robin", 1)).toEqual([429]);
     expect(
       f
         .rows()
         .slice(before)
         .map((r) => [r.action, r.auth, r.target_id]),
-    ).toEqual([["login.locked", "system", f.rainer.id]]);
+    ).toEqual([["login.locked", "system", f.robin.id]]);
   });
 
-  test("scheitert `last_admin`, bleibt auch der Name und es entsteht keine Zeile", async () => {
+  test("if `last_admin` fails, the name stays too and no row is created", async () => {
     const f = await fixture();
     const before = f.count();
-    const reply = await f.clients.admin("PATCH", `/accounts/${f.rainer.id}`, {
+    const reply = await f.clients.admin("PATCH", `/accounts/${f.robin.id}`, {
       name: "X",
       isAdmin: false,
     });
@@ -1211,7 +1209,7 @@ describe("Sicherheit: Fehlversuche und Müll", () => {
     expect(f.count()).toBe(before);
   });
 
-  test("schlägt das Schreiben der Sperre fehl, wird gewarnt und die Antworten bleiben", async () => {
+  test("if writing the lock fails, a warning is logged and the responses stay", async () => {
     const lines: string[] = [];
     const t = testApp({
       logger: pino({ level: "warn" }, { write: (line: string) => lines.push(line) }),
@@ -1224,7 +1222,7 @@ describe("Sicherheit: Fehlversuche und Müll", () => {
       const res = await t.app.request("/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Request-Id": "sperre" },
-        body: JSON.stringify({ handle: "lena", password: "falsch" }),
+        body: JSON.stringify({ handle: "lena", password: "wrong" }),
       });
       statuses.push(res.status);
     }

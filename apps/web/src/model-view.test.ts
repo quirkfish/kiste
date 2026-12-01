@@ -7,48 +7,48 @@ import {
   type KeyControls,
 } from "@/lib/model-view";
 
-/** Die Box aus `packages/core/test/fixtures/box.glb`: 2 m × 1 m × 0,5 m um den Ursprung. */
+/** The box from `packages/core/test/fixtures/box.glb`: 2 m × 1 m × 0.5 m around the origin. */
 const BOX: Bounds = {
   min: [-1, -0.5, -0.25],
   max: [1, 0.5, 0.25],
 };
 const length = (v: number[]) => Math.hypot(...v);
-/** Abstand der Kamera von ihrem Ziel. */
+/** Distance of the camera from its target. */
 const distanceOf = (frame: ReturnType<typeof frameBounds>) =>
   length(frame.position.map((v, i) => v - (frame.target[i] ?? 0)));
 
 describe("frameBounds", () => {
-  test("blickt auf die Mitte, mit Abstand für die ganze Box; das Gitter liegt an ihrer Unterkante", () => {
+  test("looks at the centre, far enough away for the whole box; the grid lies at its bottom edge", () => {
     const frame = frameBounds(BOX, 16 / 9);
     const radius = Math.hypot(2, 1, 0.5) / 2;
     expect(frame.target).toEqual([0, 0, 0]);
     expect(frame.radius).toBeCloseTo(radius);
     expect(frame.floor).toBe(-0.5);
-    // Die umschließende Kugel passt in den senkrechten Öffnungswinkel (45°), mit etwas Luft.
+    // The bounding sphere fits into the vertical field of view (45°), with some margin.
     const distance = length(frame.position);
     expect(Math.asin(radius / distance)).toBeLessThan((22.5 * Math.PI) / 180);
     expect(distance).toBeLessThan(radius * 4);
-    // Von vorn rechts oben: positive X-, Y- und Z-Anteile.
+    // From the front, right and above: positive X, Y and Z components.
     expect(frame.position.every((v) => v > 0)).toBe(true);
     expect(frame.near).toBeLessThan(distance - radius);
     expect(frame.far).toBeGreaterThan(frame.maxDistance + radius);
     expect(frame.minDistance).toBeLessThan(frame.maxDistance);
   });
 
-  test("im Hochformat bestimmt die schmale Seite den Abstand", () => {
+  test("in portrait, the narrow side determines the distance", () => {
     const wide = length(frameBounds(BOX, 2).position);
     const tall = length(frameBounds(BOX, 0.5).position);
     expect(tall).toBeGreaterThan(wide * 1.5);
   });
 
-  test("der Abstand wächst mit der Größe; die Mitte folgt der Box", () => {
+  test("the distance grows with the size; the centre follows the box", () => {
     const big = frameBounds({ min: [10, 0, 10], max: [30, 20, 30] }, 1);
     expect(big.target).toEqual([20, 10, 20]);
     expect(big.floor).toBe(0);
     expect(distanceOf(big)).toBeGreaterThan(distanceOf(frameBounds(BOX, 1)) * 10);
   });
 
-  test("leere oder ungültige Box: ein Würfel von 1 m als Ersatz, kein NaN", () => {
+  test("empty or invalid box: a 1 m cube as a fallback, no NaN", () => {
     const empty: Bounds = {
       min: [Infinity, Infinity, Infinity],
       max: [-Infinity, -Infinity, -Infinity],
@@ -62,22 +62,22 @@ describe("frameBounds", () => {
       expect(frame.target).toEqual([0, 0.5, 0]);
       expect(Object.values(frame).flat().every(Number.isFinite)).toBe(true);
     }
-    // Ein einzelner Punkt hat keine Ausdehnung, bekommt aber trotzdem Abstand.
+    // A single point has no extent but still gets a distance.
     const point = frameBounds({ min: [1, 1, 1], max: [1, 1, 1] }, 1);
     expect(distanceOf(point)).toBeGreaterThan(0);
   });
 });
 
-test("gridSpacing: Meter-Raster, bei kleinen Modellen dazu 10 cm", () => {
+test("gridSpacing: metre grid, plus 10 cm for small models", () => {
   expect(gridSpacing(1.15)).toEqual({ cell: 0.1, section: 1 });
   expect(gridSpacing(5)).toEqual({ cell: 0.1, section: 1 });
   expect(gridSpacing(50)).toEqual({ cell: 1, section: 1 });
 });
 
-test("gridSpacing: kleine Modelle bekommen ein feineres Raster (10 cm/1 cm, 1 cm/1 mm)", () => {
+test("gridSpacing: small models get a finer grid (10 cm/1 cm, 1 cm/1 mm)", () => {
   expect(gridSpacing(0.5)).toEqual({ cell: 0.01, section: 0.1 });
   expect(gridSpacing(0.2)).toEqual({ cell: 0.01, section: 0.1 });
-  // Die Miniatur aus #286: 20 × 41,3 × 16 mm, Radius etwa 2,4 cm.
+  // A miniature of 20 × 41.3 × 16 mm, radius about 2.4 cm.
   expect(gridSpacing(0.024)).toEqual({ cell: 0.001, section: 0.01 });
 });
 
@@ -95,7 +95,7 @@ describe("applyViewKey", () => {
   }
   const STEP = Math.PI / 12;
 
-  test("Pfeile drehen um 15°, + und - zoomen, 0 setzt zurück", () => {
+  test("arrows rotate by 15°, + and - zoom, 0 resets", () => {
     const c = controls();
     expect(applyViewKey("ArrowLeft", c)).toBe(true);
     expect(c.setAzimuthalAngle).toHaveBeenLastCalledWith(1 - STEP);
@@ -105,7 +105,7 @@ describe("applyViewKey", () => {
     expect(c.setPolarAngle).toHaveBeenLastCalledWith(1 - STEP);
     applyViewKey("ArrowDown", c);
     expect(c.setPolarAngle).toHaveBeenLastCalledWith(1 + STEP);
-    // Wie beim Mausrad der OrbitControls: ein Faktor unter 1.
+    // As with the mouse wheel of the OrbitControls: a factor below 1.
     applyViewKey("+", c);
     expect(c.dollyIn).toHaveBeenCalledWith(0.8);
     applyViewKey("-", c);
@@ -114,7 +114,7 @@ describe("applyViewKey", () => {
     expect(c.reset).toHaveBeenCalledOnce();
   });
 
-  test("andere Tasten gehören nicht zur Ansicht", () => {
+  test("other keys do not belong to the view", () => {
     const c = controls();
     expect(applyViewKey("Tab", c)).toBe(false);
     expect(applyViewKey("a", c)).toBe(false);

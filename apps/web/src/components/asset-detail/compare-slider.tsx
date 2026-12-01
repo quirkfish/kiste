@@ -11,16 +11,16 @@ import { STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import { sessionSource } from "@/lib/asset-source";
 import { positionAt, type Rect, splitX, stepPosition } from "@/lib/compare-slider";
 
-/** Eine Seite des Vergleichs für den Regler. */
+/** One side of the comparison for the slider. */
 type Side = { number: number; name?: string };
 
 /**
- * Die Trennlinie über dem Bildrahmen: ein Regler (`role="slider"`), den Maus, Finger und Tasten verschieben
- * (Pfeile ±1 %, Bild auf/ab ±10 %, Pos1/Ende). `position` ist der Anteil der sichtbaren Bildfläche `rect` (Pixel
- * des Rahmens): Die Linie wandert nur über das Bild, nicht über den leeren Rand daneben, und jeder Schritt
- * ändert, was zu sehen ist. Ragt das Bild über den Rahmen hinaus, ist `rect` der ganze Rahmen. Links der Linie
- * ist Version `a` zu sehen. Ohne `rect` (Rahmen noch nicht gemessen) gibt es noch nichts zu bedienen. Auf dem
- * Handy gehört dem Griff nur das waagerechte Wischen (`touch-pan-y`); senkrecht scrollt die Seite, auch über ihm.
+ * The divider over the image frame: a slider (`role="slider"`) moved by mouse, finger and keys (arrows ±1 %, Page
+ * Up/Down ±10 %, Home/End). `position` is the fraction of the visible image area `rect` (frame pixels): the line moves
+ * only across the image, not across the empty margin beside it, so every step changes what is visible. If the image
+ * overflows the frame, `rect` is the whole frame. Version `a` is visible left of the line. Without `rect` (frame not
+ * measured yet) there is nothing to operate. On phones the handle owns only horizontal swipes (`touch-pan-y`);
+ * vertical swipes scroll the page, even over it.
  */
 function Divider({
   position,
@@ -32,7 +32,7 @@ function Divider({
   position: number;
   rect: Rect | undefined;
   onChange: (position: number) => void;
-  /** Die beiden Seiten: Nummer der Version und, wo es nicht „Version n“ ist, ein eigener Name („Bisher · v2“, „#3“). */
+  /** The two sides: version number and, where it is not "Version n", a name of its own ("Before · v2", "#3"). */
   a: Side;
   b: Side;
 }) {
@@ -42,12 +42,12 @@ function Divider({
   const named = a.name !== undefined || b.name !== undefined;
   const spoken = { a: named ? chip(a) : a.number, b: named ? chip(b) : b.number };
   const frame = useRef<HTMLDivElement>(null);
-  // Abstand zwischen Zeiger und Linie beim Greifen, solange gezogen wird; sonst springt die Linie unter den Zeiger.
+  // Offset between pointer and line when grabbed, kept while dragging; otherwise the line would jump under the pointer.
   const grab = useRef<number | null>(null);
   const percent = Math.round(position * 100);
   if (!rect) return null;
 
-  /** Die Stelle des Zeigers im Rahmen, in Pixeln von dessen linker Kante. */
+  /** The pointer's position in the frame, in pixels from its left edge. */
   const xOf = (clientX: number) => clientX - (frame.current?.getBoundingClientRect().left ?? 0);
   const move = (clientX: number) => {
     const next = positionAt(xOf(clientX) - (grab.current ?? 0), rect);
@@ -71,7 +71,7 @@ function Divider({
       >
         {chip(b)}
       </span>
-      {/* Die Trefferfläche ist breiter als die Linie, damit ein Finger sie trifft. */}
+      {/* The hit area is wider than the line so a finger can hit it. */}
       <div
         role="slider"
         tabIndex={0}
@@ -88,9 +88,9 @@ function Divider({
         className="group pointer-events-auto absolute inset-y-0 w-11 -translate-x-1/2 cursor-ew-resize touch-pan-y outline-none"
         style={{ left: splitX(position, rect) }}
         onPointerDown={(event) => {
-          // Maus: nur die linke Taste; Touch und Stift haben keine „falsche“ Taste.
+          // Mouse: left button only; touch and pen have no "wrong" button.
           if (event.pointerType === "mouse" && event.button !== 0) return;
-          // Der Rahmen würde sonst das Bild verschieben.
+          // Otherwise the frame would pan the image.
           event.stopPropagation();
           event.currentTarget.setPointerCapture(event.pointerId);
           grab.current = xOf(event.clientX) - splitX(position, rect);
@@ -101,11 +101,11 @@ function Divider({
         onPointerUp={release}
         onPointerCancel={release}
         onKeyDown={(event) => {
-          // Browser-Kürzel bleiben dem Browser.
+          // Browser shortcuts stay with the browser.
           if (event.ctrlKey || event.metaKey || event.altKey) return;
           const next = stepPosition(position, event.key);
           if (next === undefined) return;
-          // Die Pfeile würden sonst auch das Bild im Rahmen verschieben.
+          // Otherwise the arrows would also pan the image in the frame.
           event.preventDefault();
           event.stopPropagation();
           onChange(next);
@@ -126,16 +126,16 @@ function Divider({
   );
 }
 
-/** Das Asset, so weit der Vergleich es liest (die Seite des Assets und der Durchgang geben es so). */
+/** The asset, as far as the comparison reads it (as the asset page and the pass provide it). */
 type CompareAsset = Pick<Asset, "id" | "name">;
 
-/** Eine Version im Vergleich: eine des Assets oder ein Kandidat eines Sets (dessen Dateien unter der ID des Sets liegen). */
+/** A version in the comparison: one of the asset's or a candidate of a set (whose files live under the set's ID). */
 type CompareVersion = Pick<Version, "number"> & ViewerVersion;
 
 /**
- * Die Seiten des Vergleichs: `b` liegt unter `bAsset` (ohne: unter `asset`), etwa ein Kandidat neben der aktuellen Version
- * des Ziels auf der Seite eines Sets. `names` ersetzt die Namen der Seiten („Version 2“) am Regler und, ohne `bAlt`, den
- * Alt-Text der rechten Seite; `bAlt` gibt ihr einen eigenen, wenn der kurze Name allein nichts sagt („#3“).
+ * The sides of the comparison: `b` belongs to `bAsset` (default: `asset`), e.g. a candidate next to the target's
+ * current version on a set's page. `names` replaces the side names ("Version 2") on the slider and, without `bAlt`, the
+ * right side's alt text; `bAlt` gives it its own when the short name alone says nothing ("#3").
  */
 type CompareProps = {
   asset: CompareAsset;
@@ -157,7 +157,7 @@ function Images({
 }: CompareProps & { previews: [string | undefined, string | undefined] }) {
   const { t } = useTranslation();
   const [position, setPosition] = useState(0.5);
-  // Wie im Bild-Viewer: Ein später erzeugtes Thumbnail würde das laufende Laden des Originals abbrechen.
+  // As in the image viewer: a thumbnail generated later would abort the ongoing load of the original.
   const [[previewA, previewB]] = useState(previews);
   const alt = (owner: CompareAsset, version: CompareVersion) =>
     t("compare.versionName", { name: owner.name, number: version.number });
@@ -187,10 +187,10 @@ function Images({
 }
 
 /**
- * Schieberegler-Vergleich zweier Bild-Versionen (F-13): beide Bilder liegen übereinander, links der Trennlinie
- * ist `a` zu sehen, rechts `b`. Sie teilen Zoom und Lage und haben dieselbe Anzeigegröße. Wartet wie der
- * Bild-Viewer auf die Renditions, damit kein großes Original vor seinem Thumbnail geladen wird. Beginnt mit
- * `key` neu, wenn sich eine der Versionen ändert.
+ * Slider comparison of two image versions (F-13): both images lie on top of each other, `a` is visible left of the
+ * divider, `b` to the right. They share zoom and position and have the same display size. Like the image viewer it
+ * waits for the renditions so no large original loads before its thumbnail. Restarts via `key` when either version
+ * changes.
  */
 export function CompareSlider(props: CompareProps) {
   const { asset, a, b, bAsset = asset } = props;

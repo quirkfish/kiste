@@ -1,24 +1,24 @@
-// Menschen mit Rollen auf dem echten Weg: über die Einladung (F-71, F-72, ADR 0016, ADR 0017, #196). Die einzige Stelle
-// der E2E-Tests, die Einladungen anlegt (`POST /invitations`) und einlöst (`POST /account-links/redeem`); Nutzer sind die
-// Annahme-Seite (#202), die Verwaltung (#203, #204), der anonyme Besucher (#215), die Rollenmatrix (`roles.spec.ts`, #198)
-// und jede andere Spec, die einen Menschen ohne Admin-Rechte braucht. Kein zweiter Helfer mit denselben Aufrufen.
+// Humans with roles the real way: through an invitation (F-71, F-72, ADR 0016, ADR 0017). The only place in the E2E
+// tests that creates invitations (`POST /invitations`) and redeems them (`POST /account-links/redeem`); used by the
+// accept page, the admin area, the anonymous visitor, the role matrix (`roles.spec.ts`) and every other spec that needs
+// a human without admin rights. No second helper with the same calls.
 //
-// Kosten: Jede Annahme rechnet einen Argon2-Hash, jede Anmeldung (`openAs`) einen weiteren. Je Test höchstens ein Mensch
-// mit Rolle und zwei Kontexte.
+// Cost: every acceptance computes an Argon2 hash, every sign-in (`openAs`) another one. At most one human with a role
+// and two contexts per test.
 import { createKisteClient, unwrap } from "@kiste/api";
 import type { ProjectRole } from "@kiste/core";
 import type { APIResponse, BrowserContext } from "@playwright/test";
 import { ADMIN_TOKEN, originOf } from "./fixtures.ts";
 
-/** Zugangsdaten eines eingeladenen Menschen. */
+/** Credentials of an invited human. */
 export type Person = { handle: string; name: string; password: string };
 
-/** Eine Mitgliedschaft der Einladung: Projekt per ID oder Slug, Rolle darin. */
+/** A membership of the invitation: project by ID or slug, role in it. */
 export type Membership = { project: string; role: ProjectRole };
 
 /**
- * Feste Zugangsdaten je Projektrolle, nur für den Wegwerf-Server eines Tests (wie `ADMIN` in `data.ts`). Passwörter mit
- * mindestens 12 Zeichen (F-71).
+ * Fixed credentials per project role, only for a test's throwaway server (like `ADMIN` in `data.ts`). Passwords with
+ * at least 12 characters (F-71).
  */
 export const ROLE_USERS: Record<ProjectRole, Person> = {
   viewer: { handle: "e2e-viewer", name: "E2E Viewer", password: "e2e-viewer-pass-1234" },
@@ -35,7 +35,7 @@ export const ROLE_USERS: Record<ProjectRole, Person> = {
   },
 };
 
-/** Ein Mensch, der (zunächst) in keinem Projekt Mitglied ist; Zugangsdaten wie bei `ROLE_USERS`. */
+/** A human who is (at first) a member of no project; credentials as with `ROLE_USERS`. */
 export const OUTSIDER: Person = {
   handle: "e2e-outsider",
   name: "E2E Outsider",
@@ -43,8 +43,8 @@ export const OUTSIDER: Person = {
 };
 
 /**
- * Stellt eine Einladung mit dem Admin-Token aus, optional mit Mitgliedschaften (Projekt per ID oder Slug), und liefert
- * ihr Token (`inv_…`) und den Link. Erst nach `setupAdmin`: Solange die Einrichtung offen ist, antwortet der Server 409
+ * Issues an invitation with the admin token, optionally with memberships (project by ID or slug), and returns its
+ * token (`inv_…`) and the link. Only after `setupAdmin`: while setup is open, the server answers 409
  * `setup_required`.
  */
 export async function createInvitation(
@@ -57,8 +57,8 @@ export async function createInvitation(
 }
 
 /**
- * Löst die Einladung `token` ein, wie die Annahme-Seite es täte: öffentlich, ohne Cookie und ohne `Origin`. Das neue
- * Konto bekommt die Mitgliedschaften der Einladung; das Session-Cookie der Antwort wird verworfen (angemeldet wird mit
+ * Redeems the invitation `token` the way the accept page would: publicly, without a cookie and without `Origin`. The
+ * new account gets the invitation's memberships; the session cookie of the response is discarded (sign in with
  * `openAs`).
  */
 export async function acceptInvitation(baseURL: string, token: string, person: Person) {
@@ -66,7 +66,7 @@ export async function acceptInvitation(baseURL: string, token: string, person: P
   return unwrap(await client.api.POST("/account-links/redeem", { body: { token, ...person } }));
 }
 
-/** Legt einen Menschen mit Mitgliedschaften über die Einladung an, wie ein Admin es täte; liefert den `User`. */
+/** Creates a human with memberships through an invitation, as an admin would; returns the `User`. */
 export async function inviteMember(
   baseURL: string,
   { memberships = [], ...person }: Person & { memberships?: Membership[] },
@@ -76,8 +76,8 @@ export async function inviteMember(
 }
 
 /**
- * Stellt mit dem Admin-Token einen Reset-Link für das Konto `accountId` aus (`POST /accounts/{id}/password-reset`, #201)
- * und liefert sein Token und den Link (`<KISTE_PUBLIC_URL>/einladung#t=…`).
+ * Issues a reset link for the account `accountId` with the admin token (`POST /accounts/{id}/password-reset`) and
+ * returns its token and the link (`<KISTE_PUBLIC_URL>/einladung#t=…`).
  */
 export async function createPasswordReset(
   baseURL: string,
@@ -95,9 +95,9 @@ export async function createPasswordReset(
 }
 
 /**
- * Ein Request mit der Session von `context` und dem Header `Origin` des Test-Servers. Ohne ihn lehnt der Server jeden
- * ändernden Request mit Cookie als 403 `forbidden` ab (CSRF-Schutz, `authenticate` im Server); lesende Requests
- * brauchen ihn nicht, schaden aber nicht. `context` stammt aus `context`, `openAs` oder `visitor` (siehe `originOf`).
+ * A request with the session of `context` and the test server's `Origin` header. Without it the server rejects every
+ * mutating request with a cookie as 403 `forbidden` (CSRF protection, `authenticate` in the server); reading requests
+ * do not need it, but it does no harm. `context` comes from `context`, `openAs` or `visitor` (see `originOf`).
  */
 export async function apiAs(
   context: BrowserContext,

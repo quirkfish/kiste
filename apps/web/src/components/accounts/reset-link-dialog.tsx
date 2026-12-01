@@ -19,13 +19,13 @@ import { formatDateTime } from "@/lib/format";
 import { RESET_HOURS, type ResetHours } from "@/lib/invitations";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
-/** Der neue Reset-Link samt der Zahl widerrufener Tokens; lebt nur im Zustand des Dialogs. */
+/** The new reset link plus the number of revoked tokens; lives only in the dialog's state. */
 type CreatedReset = CreatedLink & { revokedTokens: number; revoked: boolean };
 
 /**
- * Dialog „Reset-Link“ für ein Konto (F-71, ADR 0017): Tokens widerrufen (Standard aus) und Gültigkeit (1 Stunde, 24
- * Stunden, 7 Tage), danach die einmalige Anzeige des Links. Der Aufrufer steuert `open`. Ein offener Link des Kontos gilt
- * danach nicht mehr (der Server widerruft ihn).
+ * "Reset link" dialog for an account (F-71, ADR 0017): revoke tokens (off by default) and validity (1 hour, 24 hours,
+ * 7 days), then the one-time display of the link. The caller controls `open`. An open link of the account stops working
+ * afterwards (the server revokes it).
  */
 export function ResetLinkDialog({
   account,
@@ -55,7 +55,7 @@ function ResetLinkBody({
   const [created, setCreated] = useState<CreatedReset>();
   const [revokeTokens, setRevokeTokens] = useState(false);
   const [hours, setHours] = useState<ResetHours>(RESET_DEFAULT_HOURS);
-  // Was beim Öffnen offen war; nach dem Ausstellen zeigt die Karte schon den neuen Link.
+  // What was open when the dialog opened; after issuing, the card already shows the new link.
   const [open] = useState(account.resetLink);
 
   const issue = useMutation({
@@ -69,7 +69,7 @@ function ResetLinkBody({
             body: { revokeTokens, expiresInHours: hours },
           }),
         );
-        // Token und Link gehen nur an den Dialog; die Mutation behält, was nicht geheim ist.
+        // Token and link go only to the dialog; the mutation keeps only what is not secret.
         const { token: _token, url, ...rest } = response;
         setCreated({
           url,

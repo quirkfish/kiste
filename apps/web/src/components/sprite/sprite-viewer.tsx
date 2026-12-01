@@ -20,7 +20,7 @@ import {
 
 type Mode = "flipbook" | "sheet" | "edit";
 
-/** Ein Zahlenfeld des Formulars; leer gelassene optionale Felder nennen ihren Standard als Platzhalter. */
+/** A number field of the form; optional fields left empty show their default as placeholder. */
 function NumberField({
   label,
   value,
@@ -59,9 +59,9 @@ function NumberField({
 }
 
 /**
- * „Als Sprite-Sheet abspielen“: Spalten, Zeilen, Frames und Bildrate eintragen; über dem Formular läuft die Vorschau live
- * mit (`onDraft`). Speichern schreibt `metadata.spritesheet` der Version bzw. des Kandidaten (Rolle Bearbeiter), im
- * Kandidaten-Set auch für alle Kandidaten. Ohne Recht zum Speichern lässt sich das Raster nur ausprobieren.
+ * "Play as sprite sheet": enter columns, rows, frames and frame rate; the preview runs live above the form (`onDraft`).
+ * Saving writes `metadata.spritesheet` of the version or candidate (editor role), in a candidate set optionally for all
+ * candidates. Without permission to save, the grid can only be tried out.
  */
 function SheetForm({
   fields,
@@ -71,10 +71,10 @@ function SheetForm({
   onCancel,
 }: {
   fields: SheetFields;
-  /** Das gespeicherte Raster, falls es eins gibt (dann lässt es sich entfernen). */
+  /** The saved grid, if any (then it can be removed). */
   saved: boolean;
   onFields: (fields: SheetFields) => void;
-  /** Nach dem Speichern: das gespeicherte Raster (`null`: entfernt) und die Meldung dazu. */
+  /** After saving: the saved grid (`null`: removed) and the message for it. */
   onDone: (sheet: SpriteSheet | null, message: string) => void;
   onCancel: () => void;
 }) {
@@ -187,10 +187,10 @@ function SheetForm({
 }
 
 /**
- * Bild-Version mit Sprite-Sheet-Funktion: Hat sie ein gültiges `metadata.spritesheet`, zeigt sie das Flipbook, „Ganzes
- * Sheet“ wechselt zum normalen Bild (mit Zoom und Punkten) und zurück. Ohne Raster steht das Bild da und, wo der Viewer
- * nachtragen darf (`SpriteEditProvider`), „Als Sprite-Sheet abspielen“. Ein gerade gespeichertes Raster gilt sofort,
- * auch bevor die Version neu geladen ist.
+ * Image version with sprite sheet support: if it has a valid `metadata.spritesheet`, it shows the flipbook; "Whole
+ * sheet" switches to the normal image (with zoom and points) and back. Without a grid the image is shown and, where the
+ * viewer may edit (`SpriteEditProvider`), "Play as sprite sheet". A just-saved grid applies immediately, even before the
+ * version has reloaded.
  */
 export function SpriteViewer({
   asset,
@@ -200,20 +200,20 @@ export function SpriteViewer({
 }: {
   asset: ViewerAsset;
   version: ViewerVersion;
-  /** Adresse der Hauptdatei (Original). */
+  /** URL of the main file (original). */
   src: string;
-  /** Das normale Bild (Bild-Viewer). */
+  /** The normal image (image viewer). */
   image: ReactNode;
 }) {
   const { t } = useTranslation();
   const editing = useSpriteEdit();
-  // `undefined`: nichts gespeichert, es gilt die Version; `null`: gerade entfernt.
+  // `undefined`: nothing saved, the version's grid applies; `null`: just removed.
   const [saved, setSaved] = useState<SpriteSheet | null | undefined>(undefined);
   const stored = saved === undefined ? version.metadata.spritesheet : saved;
   const sheet = spriteSheetOf({ spritesheet: stored });
   const [mode, setMode] = useState<Mode>(sheet ? "flipbook" : "sheet");
   const [fields, setFields] = useState<SheetFields>(() => sheetFields());
-  // Was das letzte Speichern ergab („Raster gespeichert.“); steht unter dem Viewer, bis wieder bearbeitet wird.
+  // Result of the last save ("Grid saved."); shown below the viewer until editing resumes.
   const [notice, setNotice] = useState("");
   const draft = sheetFromFields(fields);
   const preview = mode === "edit" ? spriteSheetOf({ spritesheet: draft }) : sheet;

@@ -20,10 +20,10 @@ import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import { InvalidLink, SignedInNotice } from "./link-states";
 
 /**
- * Das Formular zu einem gültigen Link: bei einer Einladung Name, Handle und Passwort, beim Reset nur das Passwort. Das
- * Einlösen meldet an (der Server setzt das Session-Cookie und beendet eine vorhandene Session dieses Browsers); danach
- * geht es auf den Start. Ein vergebener oder reservierter Handle bleibt am Formular, der Link bleibt gültig; ist er
- * inzwischen ungültig (404), erscheint der Fehlerzustand.
+ * The form for a valid link: for an invitation name, handle and password, for a reset only the password. Redeeming
+ * signs in (the server sets the session cookie and ends any existing session of this browser); then it goes to Start.
+ * A taken or reserved handle keeps the person on the form and the link stays valid; if the link has become invalid
+ * meanwhile (404), the error state appears.
  */
 export function LinkForm({ token, link }: { token: string; link: AccountLinkLookup }) {
   const { t } = useTranslation();
@@ -32,12 +32,12 @@ export function LinkForm({ token, link }: { token: string; link: AccountLinkLook
   const me = useQuery(meQuery).data;
   const invite = link.kind === "invite";
   const [name, setName] = useState(invite ? (link.suggestedName ?? "") : "");
-  // Der Handle folgt dem Namen, bis er von Hand geändert wird (wie beim Anlegen eines Agenten).
+  // The handle follows the name until edited by hand (as when creating an agent).
   const [handleEdit, setHandleEdit] = useState<string>();
   const handle = handleEdit ?? suggestHandle(name);
 
   const redeem = useMutation({
-    // Geheimnistragend (Einladungs- und Reset-Link): offline sofort scheitern statt später unbemerkt einlösen.
+    // Carries a secret (invitation and reset link): fail immediately when offline instead of redeeming unnoticed later.
     ...NEVER_PAUSE,
     mutationFn: async (form: FormData) => {
       const password = field(form, "password");
@@ -48,8 +48,8 @@ export function LinkForm({ token, link }: { token: string; link: AccountLinkLook
       return unwrap(await client.api.POST("/account-links/redeem", { body }));
     },
     onSuccess: async (user) => {
-      // Der Link ist verbraucht; nichts aus dem Cache gehört dem neuen Konto (wie bei Login und Einrichtung), auch keine
-      // zurückgehaltene Aktion an einem Set.
+      // The link is used up; nothing in the cache belongs to the new account (as with sign-in and setup), not even a
+      // held action on a set.
       forgetInviteToken();
       heldActions.claim(user.id);
       queryClient.clear();

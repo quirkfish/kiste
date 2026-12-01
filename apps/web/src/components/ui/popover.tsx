@@ -19,10 +19,9 @@ function PopoverClose({ ...props }: React.ComponentProps<typeof PopoverPrimitive
 }
 
 /**
- * Das Panel eines Popovers (ADR 0029, etwa die Filter der Bibliothek): Panel-Radius, Kante statt Schatten, blendet in
- * 120 ms ein. Fokus, `Esc` und Klick daneben regelt Radix: Beim Öffnen springt der Fokus hinein, beim Schließen zurück
- * auf den Auslöser. Radix gibt dem Panel `role="dialog"`, aber keinen Namen; den verlangt deshalb der Typ (`aria-label`
- * oder `aria-labelledby`).
+ * A popover's panel (ADR 0029, e.g. the library filters): panel radius, edge instead of shadow, fades in over 120 ms.
+ * Radix handles focus, `Esc` and outside clicks: focus moves in on open and back to the trigger on close. Radix gives
+ * the panel `role="dialog"` but no name, so the type requires one (`aria-label` or `aria-labelledby`).
  */
 function PopoverContent({
   className,

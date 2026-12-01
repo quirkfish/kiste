@@ -1,5 +1,5 @@
-// Die Handy-Fassung (F-110): Wann gilt sie (`useWide`), wie heißt das Blatt von unten (`PhoneSheet`), und wie bleibt ein
-// gesetzter Punkt über ihm (`liftAboveSheet`)?
+// The phone layout (F-110): when does it apply (`useWide`), what is the bottom sheet called (`PhoneSheet`), and how does a
+// placed pin stay above it (`liftAboveSheet`)?
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { PhoneSheet } from "@/components/phone-sheet";
@@ -11,7 +11,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** `matchMedia` mit einem Zustand, den der Test ändern kann: `matches` und die Zuhörer, die ihn melden. */
+/** `matchMedia` with state the test can change: `matches` and the listeners that report it. */
 function stubWidth(wide: boolean) {
   const listeners = new Set<() => void>();
   const query = {
@@ -29,7 +29,7 @@ function stubWidth(wide: boolean) {
   };
 }
 
-test("useWide: ohne matchMedia gilt der Rechner; sonst folgt es der Breite, auch beim Drehen des Geräts", () => {
+test("useWide: without matchMedia the desktop applies; otherwise it follows the width, also when the device rotates", () => {
   expect(renderHook(() => useWide()).result.current).toBe(true);
 
   const width = stubWidth(false);
@@ -39,12 +39,12 @@ test("useWide: ohne matchMedia gilt der Rechner; sonst folgt es der Breite, auch
   expect(result.current).toBe(true);
   act(() => width.set(false));
   expect(result.current).toBe(false);
-  // Wer geht, hört nicht mehr zu.
+  // Unmounting removes the listener.
   unmount();
   expect(width.listeners.size).toBe(0);
 });
 
-/** Eine Bühne an `top` im Fenster (800 hoch), in einem Container, der scrollt. */
+/** A stage at `top` in the window (800 high), inside a scrolling container. */
 function stage(top: number) {
   const scroller = document.createElement("div");
   scroller.style.overflowY = "auto";
@@ -58,16 +58,16 @@ function stage(top: number) {
   return { element, scrollBy: scroller.scrollBy as ReturnType<typeof vi.fn> };
 }
 
-test("liftAboveSheet: am Handy rückt ein tief gesetzter Punkt in die obere Hälfte (40 % der Höhe)", () => {
-  // Schmal (nicht breit), und die Person wünscht wenig Bewegung: Die Seite springt, statt zu gleiten.
+test("liftAboveSheet: on a phone a pin placed low moves into the upper half (40 % of the height)", () => {
+  // Narrow (not wide), and the person prefers reduced motion: the page jumps instead of gliding.
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
   const { element, scrollBy } = stage(500);
-  // Der Punkt liegt 200 unter der Oberkante der Bühne, also bei 700; die Marke ist 0,4 · 800 = 320.
+  // The pin is 200 below the top of the stage, i.e. at 700; the mark is 0.4 · 800 = 320.
   liftAboveSheet(element, 200);
   expect(scrollBy).toHaveBeenCalledWith({ top: 380, behavior: "auto" });
 });
 
-test("liftAboveSheet: ein Punkt im oberen Teil, am Rechner und ohne matchMedia lassen die Seite in Ruhe", () => {
+test("liftAboveSheet: a pin in the upper part, the desktop and a missing matchMedia leave the page alone", () => {
   stubWidth(false);
   const high = stage(100);
   liftAboveSheet(high.element, 50);
@@ -85,25 +85,25 @@ test("liftAboveSheet: ein Punkt im oberen Teil, am Rechner und ohne matchMedia l
   expect(() => liftAboveSheet(null, 0)).not.toThrow();
 });
 
-test("PhoneSheet: am Handy ein benanntes Blatt, am Rechner nur der Inhalt an seiner Stelle ohne zweiten Namen", () => {
-  // Am Rechner (und in jsdom) ist der Inhalt da, aber das Blatt heißt nicht: Das Formular darin hat seinen eigenen Namen.
+test("PhoneSheet: on a phone a named sheet, on the desktop just the content in place without a second name", () => {
+  // On the desktop (and in jsdom) the content is there but the sheet has no name: the form inside has its own.
   stubWidth(true);
   const { unmount } = render(
     <PhoneSheet label="New comment">
-      <button type="button">Inhalt</button>
+      <button type="button">Content</button>
     </PhoneSheet>,
   );
-  expect(screen.getByRole("button", { name: "Inhalt" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Content" })).toBeTruthy();
   expect(screen.queryByRole("group", { name: "New comment" })).toBeNull();
   unmount();
 
   stubWidth(false);
   render(
     <PhoneSheet label="New comment">
-      <button type="button">Inhalt</button>
+      <button type="button">Content</button>
     </PhoneSheet>,
   );
   expect(
-    screen.getByRole("group", { name: "New comment" }).contains(screen.getByText("Inhalt")),
+    screen.getByRole("group", { name: "New comment" }).contains(screen.getByText("Content")),
   ).toBe(true);
 });

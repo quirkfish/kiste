@@ -11,12 +11,12 @@ import {
 } from "./helpers.ts";
 import { png, type Rgba } from "./png.ts";
 
-// Das Handy (F-110, ADR 0012, ADR 0015): Sichten, Kommentieren und Freigeben mit dem Daumen, ohne Zoomen und ohne
-// seitliches Scrollen. Jede Seite der Abläufe geht durch `expectPhoneFit`: Nichts ragt über den Rand, und jedes
-// Bedienelement ist mindestens 44 px groß. Die Maße kommen aus den Bounding Boxes. Die Fragen stehen auf dem Start
-// (ADR 0029), entschieden wird auf der Seite des Assets bzw. Sets.
+// The phone (F-110, ADR 0012, ADR 0015): reviewing, commenting and approving with a thumb, without zooming and without
+// horizontal scrolling. Every page of the flows goes through `expectPhoneFit`: nothing sticks out over the edge, and
+// every control is at least 44 px. The measurements come from the bounding boxes. The questions are on the start page
+// (ADR 0029); decisions are made on the asset or set page.
 
-/** 640 × 480 mit Verlauf: groß genug, dass ein Bild die Breite eines Handys füllt. */
+/** 640 × 480 with a gradient: large enough for an image to fill the width of a phone. */
 const picture = (from: Rgba, to: Rgba) =>
   new Blob(
     [
@@ -32,27 +32,27 @@ const TEAL: Rgba = [30, 140, 150, 255];
 const NAVY: Rgba = [20, 40, 110, 255];
 const SAND: Rgba = [220, 200, 150, 255];
 
-/** Ein Wischen, das Rasten der Reihe und das Scrollen der Seite dauern auf dem langsamen Runner Sekunden. */
+/** A swipe, the row snapping into place and the page scrolling take seconds on the slow runner. */
 const SCROLLED = { timeout: 20_000 };
 
 /**
- * Die Fragen eines Morgens: Ein Agent meldet zwei Threads des angemeldeten Menschen (`human`) als erledigt, beim Tor in
- * dessen erster Version, beim Anker in einer neuen, und legt ein Kandidaten-Set ohne Favoriten an. Das sind drei Fragen,
- * jüngste Änderung zuerst: das Set, der Anker, das Tor. Eine Version nur in Prüfung wäre keine Frage (ADR 0021).
- * Mit `fixes: false` gibt es die Threads nicht, die Assets haben dann keine Kommentare.
+ * The questions of a morning: an agent reports two threads of the signed-in human (`human`) as resolved, for the gate in
+ * its first version, for the anchor in a new one, and creates a candidate set without a favorite. That makes three
+ * questions, most recent change first: the set, the anchor, the gate. A version that is only in review would not be a
+ * question (ADR 0021). With `fixes: false` there are no threads, and the assets have no comments.
  */
 async function seedMorning(page: Page, baseURL: string, { fixes = true } = {}) {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
+  await data.createProject("Space Crew");
   const human = await seedAsHuman(page, baseURL);
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  const gate = await comfy.createFile("space-boys", "Hangar Gate", {
+  const gate = await comfy.createFile("space-crew", "Hangar Gate", {
     path: "gate.png",
     data: picture(SAND, NAVY),
   });
   if (fixes) await reportFix(human, comfy, gate.id, 1);
-  const anchor = await comfy.createFile("space-boys", "Anchor", {
+  const anchor = await comfy.createFile("space-crew", "Anchor", {
     path: "anchor.png",
     data: picture(RUST, SAND),
   });
@@ -62,11 +62,11 @@ async function seedMorning(page: Page, baseURL: string, { fixes = true } = {}) {
     { note: "more blue", provenance: { prompt: "a rusty anchor, teal patina" } },
   );
   if (fixes) await reportFix(human, comfy, anchor.id, 2, { on: 1 });
-  const { set } = await comfy.createCandidateSet("space-boys", "Wing, run 1", 5);
+  const { set } = await comfy.createCandidateSet("space-crew", "Wing, run 1", 5);
   return { data, human, comfy, gate, anchor, set };
 }
 
-/** „Fragen an dich“ auf dem Start und ein Link darin nach dem Anfang seines Namens. */
+/** “Questions for you” on the start page, and a link in it by the beginning of its name. */
 const questions = (page: Page) => page.getByRole("region", { name: /^Questions for you/ });
 const question = (page: Page, name: string) =>
   questions(page).getByRole("link", { name: new RegExp(`^${name}`) });
@@ -80,11 +80,11 @@ test.describe("phone, 390 × 844", () => {
     await page.goto("/login");
     const meta = await page.locator('meta[name="viewport"]').getAttribute("content");
     expect(meta).toContain("width=device-width");
-    // Kein Zoomverbot: Wer die Schrift vergrößern muss, darf es.
+    // No zoom ban: whoever needs larger text may zoom.
     expect(meta).not.toMatch(/maximum-scale|user-scalable/);
     expect(meta).toContain("viewport-fit=cover");
     expect(meta).toContain("interactive-widget=resizes-content");
-    // Ein Doppeltipp zoomt nicht (Pfeile und Knöpfe werden schnell hintereinander getippt); Zwei-Finger-Zoom bleibt erlaubt.
+    // A double tap does not zoom (arrows and buttons get tapped in quick succession); pinch zoom stays allowed.
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)).toBe(
       "manipulation",
     );
@@ -101,15 +101,15 @@ test.describe("phone, 390 × 844", () => {
     await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
     await expect(questions(page).getByRole("link")).toHaveCount(3);
     await expectPhoneFit(page, "start");
-    // Eine Spalte: die Wand, darunter die Randspalte.
+    // One column: the wall, the side column below it.
     const wall = await box(page.getByRole("list", { name: "Projects" }));
     const side = await box(questions(page));
     expect(wall.y + wall.height).toBeLessThanOrEqual(side.y);
     expect(side.x + side.width).toBeLessThanOrEqual(390);
 
-    // Die Frage führt auf die Seite des Assets; dort sind Kommentieren und Freigeben Ziele von 44 px.
+    // The question leads to the asset page; there commenting and approving are 44 px targets.
     await question(page, "Hangar Gate").tap();
-    await expect(page).toHaveURL(/\/p\/space-boys\/a\/hangar-gate\?tab=comments$/);
+    await expect(page).toHaveURL(/\/p\/space-crew\/a\/hangar-gate\?tab=comments$/);
     await expect(page.getByRole("heading", { name: "Hangar Gate", level: 1 })).toBeVisible();
     await expectPhoneFit(page, "asset page from the start");
     const approve = page
@@ -121,15 +121,15 @@ test.describe("phone, 390 × 844", () => {
     const hits = await data.search({ q: "Hangar" });
     expect(hits.map((hit) => [hit.id, hit.status])).toEqual([[gate.id, "approved"]]);
 
-    // Zurück auf den Start: Die Frage ist weg.
+    // Back on the start page: the question is gone.
     await page.goBack();
     await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
     await expect(questions(page).getByRole("link")).toHaveCount(2);
     await expect(question(page, "Hangar Gate")).toHaveCount(0);
 
-    // Das Set: Die Frage führt auf seine Seite.
+    // The set: the question leads to its page.
     await question(page, "Wing, run 1").tap();
-    await expect(page).toHaveURL(/\/p\/space-boys\/sets\/wing-run-1$/);
+    await expect(page).toHaveURL(/\/p\/space-crew\/sets\/wing-run-1$/);
     await expect(page.getByRole("list", { name: "Candidates" }).getByRole("listitem")).toHaveCount(
       5,
     );
@@ -166,7 +166,7 @@ test.describe("phone, 390 × 844", () => {
         path,
         data: new Blob([content], { type }),
       });
-      // Jede Datei ist eine Frage „Behebt dein Feedback“.
+      // Each file is a “Fixes your feedback” question.
       await reportFix(human, comfy, asset.id, 1);
     }
 
@@ -176,7 +176,7 @@ test.describe("phone, 390 × 844", () => {
     for (const [name] of files) {
       await question(page, name).tap();
       await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-      // Der Text lädt nach (Datei und Darstellung): Gemessen wird, wenn die lange Zeile da ist.
+      // The text loads later (file and rendering): measure once the long line is there.
       await expect(page.getByText("a-very-long-unbreakable").first()).toBeVisible();
       await expectPhoneFit(page, `asset page, ${name}`);
       await page.goBack();
@@ -190,20 +190,20 @@ test.describe("phone, 390 × 844", () => {
   }) => {
     test.slow();
     const { human, anchor } = await seedMorning(page, baseURL);
-    // Dein neuer Kommentar an der aktuellen Version legt den Ball zum Agenten: Die Frage steht unter „With Claude“.
-    await human.createComment(anchor.id, "Rost zu orange, bitte mehr Blau.", { version: 2 });
+    // Your new comment on the current version puts the ball in the agent's court: the question is under “With Claude”.
+    await human.createComment(anchor.id, "Rust too orange, please more blue.", { version: 2 });
 
     await page.goto("/");
     const claude = page.getByRole("region", { name: /^With Claude/ });
     const waiting = claude.getByRole("link", { name: /^Anchor/ });
-    await expect(waiting).toContainText("Space Boys · Open thread");
+    await expect(waiting).toContainText("Space Crew · Open thread");
     await expectPhoneFit(page, "start with “With Claude”");
     await waiting.tap();
     await expect(page.getByRole("heading", { name: "Anchor", level: 1 })).toBeVisible();
     const thread = page
       .getByRole("region", { name: "Comments" })
       .getByRole("listitem")
-      .filter({ hasText: "Rost zu orange, bitte mehr Blau." });
+      .filter({ hasText: "Rust too orange, please more blue." });
     await expect(thread).toBeVisible();
     const reply = thread.getByRole("button", { name: "Reply", exact: true });
     expect((await box(reply)).height).toBeGreaterThanOrEqual(44);
@@ -216,13 +216,13 @@ test.describe("phone, 390 × 844", () => {
   }) => {
     test.slow();
     const { data, anchor } = await seedMorning(page, baseURL, { fixes: false });
-    await page.goto("/p/space-boys/a/anchor");
+    await page.goto("/p/space-crew/a/anchor");
     const image = page.getByRole("img", { name: "Anchor", exact: true });
     await expect(image).toHaveJSProperty("naturalWidth", 640, { timeout: 15_000 });
     const stage = page.getByRole("application", { name: "Image view: Anchor" });
     await expectPhoneFit(page, "asset page");
 
-    // Das Werkzeug zuerst: Ein Tipp ohne es setzt nichts. Der Hinweis sagt, was zu tun ist.
+    // The tool first: a tap without it places nothing. The hint says what to do.
     await stage.scrollIntoViewIfNeeded();
     const rect = await box(stage);
     await page.touchscreen.tap(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
@@ -233,7 +233,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(tool).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText(/Click or tap the image to place a point/)).toBeVisible();
 
-    // Ein Tipp in die untere Hälfte der Bühne: Das Blatt deckt den unteren Rand, der Punkt bleibt darüber zu sehen.
+    // A tap in the lower half of the stage: the sheet covers the bottom edge, the point stays visible above it.
     await stage.scrollIntoViewIfNeeded();
     const at = await box(stage);
     await page.touchscreen.tap(at.x + at.width * 0.4, at.y + at.height * 0.85);
@@ -251,18 +251,18 @@ test.describe("phone, 390 × 844", () => {
       .toBeGreaterThan(0);
     await expectPhoneFit(page, "pin editor sheet");
 
-    await editor.fill("Rost zu orange");
+    await editor.fill("Rust too orange");
     await sheet.getByRole("button", { name: "Comment", exact: true }).tap();
     await expect(sheet).toBeHidden();
     const comments = await data.comments(anchor.id);
     expect(comments).toHaveLength(1);
-    expect(comments[0]).toMatchObject({ body: "Rost zu orange", anchor: { kind: "point" } });
+    expect(comments[0]).toMatchObject({ body: "Rust too orange", anchor: { kind: "point" } });
 
-    // Der Marker misst 44 px zum Tippen, auch wenn der Punkt kleiner ist: Alle vier Ecken des Quadrats treffen ihn.
-    const marker = stage.getByRole("button", { name: /^Point 1: Rost zu orange/ });
+    // The marker has a 44 px tap area even though the dot is smaller: all four corners of the square hit it.
+    const marker = stage.getByRole("button", { name: /^Point 1: Rust too orange/ });
     await expect(marker).toBeVisible();
-    // Nach dem Abschicken geht der Fokus an „Kommentar schreiben“ im Reiter unter der Bühne (ADR 0029); die Seite scrollt
-    // dorthin. Gemessen wird am Marker im Bild.
+    // After sending, focus moves to “Write a comment” in the tab below the stage (ADR 0029) and the page scrolls there.
+    // The marker in the image is what gets measured.
     await marker.scrollIntoViewIfNeeded();
     const dot = await box(marker);
     const centre = { x: dot.x + dot.width / 2, y: dot.y + dot.height / 2 };
@@ -287,14 +287,14 @@ test.describe("phone, 390 × 844", () => {
   }) => {
     test.slow();
     const { data, anchor } = await seedMorning(page, baseURL, { fixes: false });
-    // Ein offener Punkt an Version 1, nah am rechten Rand: Auf Version 2 steht er als Geist, die Karte würde überstehen.
-    await data.createComment(anchor.id, "Rost zu orange", {
+    // An open point on version 1, close to the right edge: on version 2 it is a ghost, and its card could stick out.
+    await data.createComment(anchor.id, "Rust too orange", {
       version: 1,
       anchor: { kind: "point", x: 0.92, y: 0.4 },
     });
-    await page.goto("/p/space-boys/a/anchor");
+    await page.goto("/p/space-crew/a/anchor");
     const stage = page.getByRole("application", { name: "Image view: Anchor" });
-    const ghost = stage.getByRole("button", { name: "Point 1 from v1: Rost zu orange" });
+    const ghost = stage.getByRole("button", { name: "Point 1 from v1: Rust too orange" });
     await expect(ghost).toBeVisible({ timeout: 15_000 });
     await ghost.tap();
     const card = stage.getByText("From version 1, read only.").locator("xpath=..");
@@ -312,13 +312,13 @@ test.describe("phone, 390 × 844", () => {
     test.slow();
     const { comfy, set } = await seedMorning(page, baseURL);
     await comfy.setFavorite(set.id, 2);
-    await page.goto("/p/space-boys/sets/wing-run-1");
+    await page.goto("/p/space-crew/sets/wing-run-1");
     const grid = page.getByRole("list", { name: "Candidates" });
     await expect(grid.getByRole("listitem")).toHaveCount(5);
     await expect(grid.getByText("Agent's favorite")).toBeVisible();
     await expectPhoneFit(page, "set page");
 
-    // Die Leiste unten: Passt und Keiner passt sind im Bild und groß genug für den Daumen.
+    // The bar at the bottom: Looks good and None fits are in view and large enough for a thumb.
     const bar = page.getByRole("region", { name: "Decision" });
     await expect(bar.getByText("Pick: #2")).toBeVisible();
     const pass = bar.getByRole("button", { name: /^Looks good/ });
@@ -330,7 +330,7 @@ test.describe("phone, 390 × 844", () => {
       expect(rect.x + rect.width).toBeLessThanOrEqual(390);
     }
 
-    // Keiner passt: ein kleiner Dialog, der in die Breite passt.
+    // None fits: a small dialog that fits the width.
     await none.tap();
     const dialog = page.getByRole("dialog", { name: "None fits" });
     await expect(dialog.getByRole("button", { name: "Style" })).toBeVisible();
@@ -338,7 +338,7 @@ test.describe("phone, 390 × 844", () => {
     await dialog.getByRole("button", { name: "Cancel" }).tap();
     await expect(dialog).toBeHidden();
 
-    // Ein Tipp auf die Kachel öffnet den Kandidaten; Nehmen und Behalten sind Knöpfe von 44 px.
+    // A tap on the tile opens the candidate; Take and Keep are 44 px buttons.
     await grid.getByRole("link", { name: /^Candidate 1/ }).tap();
     await expect(page.getByRole("heading", { name: "Candidate 1 of 5" })).toBeVisible();
     await expectPhoneFit(page, "candidate view");
@@ -347,7 +347,7 @@ test.describe("phone, 390 × 844", () => {
     await expectPhoneFit(page, "candidate view with the held notice");
     await expect(heldNotice(page)).toHaveAttribute("data-state", "done", SCROLLED);
     await expectPhoneFit(page, "the notice after keeping");
-    // Unten am Rand wie im Durchgang: der Filmstreifen über den Tasten von 56 px, alles im Bild (ADR 0029, #401).
+    // At the bottom edge as in the pass: the filmstrip above the 56 px keys, everything in view (ADR 0029).
     const film = bar.getByRole("group", { name: "Filmstrip of the candidates" });
     for (const button of [
       bar.getByRole("button", { name: "Take candidate 1" }),
@@ -376,8 +376,8 @@ test.describe("phone, 390 × 844", () => {
     await page.goto("/bibliothek");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
     await expectPhoneFit(page, "library");
-    // Die Filter liegen in einem Blatt hinter einem Knopf; darin sind auch sie Ziele von 44 px, und es scrollt, wenn
-    // es höher ist als der Bildschirm. Esc schließt es, der Fokus kehrt zum Knopf zurück.
+    // The filters sit in a sheet behind a button; there they are 44 px targets too, and the sheet scrolls when it is
+    // taller than the screen. Esc closes it and focus returns to the button.
     await page.getByRole("button", { name: "Filters" }).tap();
     const filterSheet = page.getByRole("dialog", { name: "Filters" });
     await expect(filterSheet.getByRole("heading", { name: "Filters" })).toBeFocused();
@@ -393,7 +393,7 @@ test.describe("phone, 390 × 844", () => {
     await page.keyboard.press("Escape");
     await expect(filterSheet).toBeHidden();
     await expect(page.getByRole("button", { name: "Filters (1)" })).toBeFocused();
-    // Der Chip entfernt den Filter wieder; Sortierung und Ansicht stehen neben dem Knopf.
+    // The chip removes the filter again; sort order and view sit next to the button.
     await page.getByRole("button", { name: "Remove filter Type: Audio" }).tap();
     await expect(page).toHaveURL(/\/bibliothek$/);
     await page.getByRole("button", { name: /^Sort by: / }).tap();
@@ -401,7 +401,7 @@ test.describe("phone, 390 × 844", () => {
     await expectPhoneFit(page, "library sort menu");
     await page.keyboard.press("Escape");
 
-    // Suche nach Bedarf: Treffer mit Fundstellen, der Brief „Nichts Passendes dabei?“ und das Raster statt der Liste.
+    // Search by need: hits with matches, the “Nothing suitable?” brief and the grid instead of the list.
     await page.goto("/bibliothek?q=anchor+rusty");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(1);
     await expect(page.getByText("Nothing suitable?")).toBeVisible();
@@ -412,7 +412,7 @@ test.describe("phone, 390 × 844", () => {
     await page.goto("/bibliothek?view=list");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
 
-    // Auswahl: Ein Tipp auf das Kästchen (44 px) ruft die Fußleiste, sie reicht über die ganze Breite.
+    // Selection: a tap on the checkbox (44 px) brings up the bottom bar, which spans the full width.
     await page.getByRole("checkbox", { name: "Select Anchor" }).check();
     const bar = page.getByRole("region", { name: "Selection" });
     await expect(bar.getByText("1 selected")).toBeVisible();
@@ -424,7 +424,7 @@ test.describe("phone, 390 × 844", () => {
     await bar.getByRole("button", { name: "Clear selection" }).tap();
     await expect(bar).toBeHidden();
 
-    // Vorschau: ein Blatt von unten, mit Schaltflächen von 44 px.
+    // Preview: a sheet from below, with 44 px buttons.
     await page.getByRole("button", { name: "Preview of Anchor" }).tap();
     const preview = page.getByRole("complementary", { name: "Preview" });
     await expect(preview.getByRole("heading", { name: "Anchor" })).toBeVisible();
@@ -460,57 +460,57 @@ test.describe("phone, 390 × 844", () => {
     expect(await sidewaysFindings(page)).toEqual([]);
     expect(await smallTargets(page)).toEqual([]);
 
-    // Ein 600 px breiter Block in der Randspalte und ein Knopf von 30 px: Beides muss auffallen.
+    // A 600 px wide block in the side column and a 30 px button: both must be caught.
     await page.evaluate(() => {
       const side = document.querySelector('[data-slot="start-me"]');
       const wide = document.createElement("div");
-      wide.textContent = "zu breit";
+      wide.textContent = "too wide";
       wide.style.cssText = "width: 600px; height: 20px";
       const small = document.createElement("button");
-      small.textContent = "klein";
+      small.textContent = "tiny";
       small.style.cssText = "width: 30px; height: 30px";
       side?.append(wide, small);
     });
-    expect((await sidewaysFindings(page)).join("\n")).toMatch(/zu breit/);
-    expect((await smallTargets(page)).join("\n")).toMatch(/klein": 30 x 30/);
+    expect((await sidewaysFindings(page)).join("\n")).toMatch(/too wide/);
+    expect((await smallTargets(page)).join("\n")).toMatch(/tiny": 30 x 30/);
   });
 
-  test("pass (#353): three buttons of 56 px at the bottom edge, the variants as a strip above, “Others” opens the candidates in a sheet with Comment; first asset, sheet and end screen fit", async ({
+  test("pass: three buttons of 56 px at the bottom edge, the variants as a strip above, “Others” opens the candidates in a sheet with Comment; first asset, sheet and end screen fit", async ({
     page,
     baseURL,
   }) => {
     test.slow();
     await setupAdmin(page);
     const data = seed(baseURL);
-    await data.createProject("Kritzel");
-    await data.createAudio("kritzel", "Boom");
-    await data.createFile("kritzel", "Held", { path: "held.png", data: picture(RUST, TEAL) });
+    await data.createProject("Kestrel");
+    await data.createAudio("kestrel", "Boom");
+    await data.createFile("kestrel", "Hero", { path: "hero.png", data: picture(RUST, TEAL) });
     const agent = await seedAsAgent(baseURL, "claude", "Claude");
-    const { set } = await agent.createAudioCandidateSet("kritzel", "Boom, Lauf 1", {
-      target: "kritzel/boom",
+    const { set } = await agent.createAudioCandidateSet("kestrel", "Boom, run 1", {
+      target: "kestrel/boom",
     });
     await agent.setFavorite(set.id, 1);
     const inset = 34;
     await emulateSafeArea(page, { top: 47, bottom: inset });
 
-    await page.goto("/p/kritzel/durchgang");
+    await page.goto("/p/kestrel/durchgang");
     await expect(page.getByRole("heading", { level: 1, name: "Boom" })).toBeVisible();
     const variants = page.getByRole("group", { name: "Variants" });
     await expect(variants.getByRole("button", { name: "Candidate 2" })).toBeVisible();
     await expectPhoneFit(page, "pass, first asset");
-    // Ohne Hinweis kein leerer Streifen über dem Link zur Projektseite (nur der Rand der Seite).
+    // Without a notice there is no empty strip above the link to the project page (only the page margin).
     const header = await box(page.locator("header").first());
-    const back = await box(page.getByRole("link", { name: "Kritzel", exact: true }));
+    const back = await box(page.getByRole("link", { name: "Kestrel", exact: true }));
     expect(back.y - (header.y + header.height)).toBeLessThanOrEqual(20);
-    // Keine Kürzel am Handy: weder auf den Tasten noch eine Zeile darunter (ADR 0015, ADR 0029); die Tastenhilfe fehlt.
+    // No shortcuts on the phone: neither on the keys nor in a line below them (ADR 0015, ADR 0029); no shortcut help.
     await expect(page.locator("[data-slot=verdict-key] kbd").first()).toBeHidden();
     await expect(page.getByRole("button", { name: "Show keyboard shortcuts" })).toBeHidden();
-    // Der Filmstreifen ist eine Leiste mit Zielen von mindestens 44 px.
+    // The filmstrip is a bar of targets of at least 44 px.
     for (const cell of await variants.getByRole("button").all()) {
       expect(Math.round((await box(cell)).height)).toBeGreaterThanOrEqual(44);
     }
 
-    // Unten am Rand drei gleich breite Knöpfe von 56 px, über dem Home-Balken; die Varianten darüber.
+    // Three equally wide 56 px buttons at the bottom edge, above the home indicator; the variants above them.
     const verdict = page.getByRole("group", { name: "Verdict on Boom" });
     const buttons = await verdict.getByRole("button").all();
     expect(
@@ -526,7 +526,7 @@ test.describe("phone, 390 × 844", () => {
     const strip = await box(variants);
     expect(strip.y + strip.height).toBeLessThanOrEqual(Math.min(...boxes.map((rect) => rect.y)));
 
-    // „Andere“: die anderen Kandidaten zum Nehmen in einem Blatt, darunter Kommentieren.
+    // “Others”: the other candidates to take, in a sheet, with Comment below them.
     await verdict.getByRole("button", { name: "Others" }).tap();
     const sheet = page.getByRole("group", { name: "Other candidates" });
     await expect(sheet.getByRole("button", { name: "Take #2" })).toBeVisible();
@@ -535,54 +535,54 @@ test.describe("phone, 390 × 844", () => {
     await sheet.getByRole("button", { name: "Take #2" }).tap();
     await expect(heldNotice(page)).toContainText("Taken: #2");
 
-    // Das Bild in der großen Ansicht, dann Passt: die Zusammenfassung.
-    await expect(page.getByRole("heading", { level: 1, name: "Held" })).toBeVisible();
+    // The image in the large view, then Looks good: the summary.
+    await expect(page.getByRole("heading", { level: 1, name: "Hero" })).toBeVisible();
     await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
-    // Das Zeichen des vorigen ging mit dem Wechsel (#419). Der Fortschritt unter der Kopfzeile ist ein Streifen ohne Sprung
-    // mit dem Zähler darunter.
+    // The previous asset's verdict mark left with the switch. The progress below the header is a smooth bar with the
+    // tally below it.
     await expect(page.locator("[data-slot=verdict-mark]")).toHaveCount(0);
     await expectPhoneFit(page, "pass, after a verdict");
     await expect(page.locator("[data-slot=pass-progress-bar]")).toBeVisible();
     await expect(page.locator("[data-slot=pass-tally]")).toHaveText("1 repicked · 1 open");
     await page
-      .getByRole("group", { name: "Verdict on Held" })
+      .getByRole("group", { name: "Verdict on Hero" })
       .getByRole("button", { name: "Looks good" })
       .tap();
     await expect(page.getByRole("heading", { level: 1, name: "2 assets judged" })).toBeVisible();
     await expectPhoneFit(page, "pass, end screen");
   });
 
-  test("pass (#422): a long name without spaces wraps instead of widening the page, held upright and sideways", async ({
+  test("pass: a long name without spaces wraps instead of widening the page, held upright and sideways", async ({
     page,
     baseURL,
   }) => {
     await setupAdmin(page);
     const data = seed(baseURL);
-    await data.createProject("Kritzel");
+    await data.createProject("Kestrel");
     const name = `tavern_ambience_loop_variant_${"0123456789".repeat(6)}`;
-    await data.createFile("kritzel", name, { path: "lang.png", data: picture(RUST, TEAL) });
+    await data.createFile("kestrel", name, { path: "long.png", data: picture(RUST, TEAL) });
 
-    await page.goto("/p/kritzel/durchgang");
+    await page.goto("/p/kestrel/durchgang");
     const title = page.getByRole("heading", { level: 1, name });
     await expect(title).toBeVisible();
     await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
     await expectPhoneFit(page, "pass, long name");
-    // Quer gilt weiter die Fassung für das Handy (unter `lg`).
+    // Sideways the phone layout still applies (below `lg`).
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(title).toBeVisible();
     await expectPhoneFit(page, "pass, long name, sideways");
   });
 
-  test("asset page with tags (#422): “Remove tag” has a target of 44 px; tags and field fit", async ({
+  test("asset page with tags: “Remove tag” has a target of 44 px; tags and field fit", async ({
     page,
     baseURL,
   }) => {
     await setupAdmin(page);
     const data = seed(baseURL);
-    await data.createProject("Kritzel");
-    const asset = await data.createImage("kritzel", "Held", ["ui", "hero", "tavern-night"]);
+    await data.createProject("Kestrel");
+    const asset = await data.createImage("kestrel", "Hero", ["ui", "hero", "tavern-night"]);
 
-    await page.goto(`/p/kritzel/a/${asset.slug}`);
+    await page.goto(`/p/kestrel/a/${asset.slug}`);
     const tags = page.getByRole("list", { name: "Tags" });
     await expect(tags.getByRole("listitem")).toHaveCount(3);
     await expectPhoneFit(page, "asset page with tags");
@@ -600,25 +600,25 @@ test.describe("phone, 390 × 844", () => {
   }) => {
     await setupAdmin(page);
     const data = seed(baseURL);
-    await data.createProject("Kritzel");
-    // Ein gewöhnlicher Dateiname als Name: 84 Zeichen ohne Leerzeichen.
+    await data.createProject("Kestrel");
+    // An ordinary file name as the name: 84 characters without spaces.
     const long =
       "tavern_ambience_loop_variant_02_final_mastered_for_release_candidate_with_reverb_tail";
-    await data.createFile("kritzel", long, { path: "long.png", data: picture(SAND, NAVY) });
-    await data.createFile("kritzel", "Short", { path: "short.png", data: picture(RUST, TEAL) });
+    await data.createFile("kestrel", long, { path: "long.png", data: picture(SAND, NAVY) });
+    await data.createFile("kestrel", "Short", { path: "short.png", data: picture(RUST, TEAL) });
 
-    await page.goto("/p/kritzel?state=all");
+    await page.goto("/p/kestrel?state=all");
     const row = page.locator(`main [data-cast-row="${long}"]`);
     await expect(row.getByRole("link", { name: long })).toBeVisible();
     await expectPhoneFit(page, "cast list with a long name");
-    await page.goto("/p/kritzel?state=all&type=image");
+    await page.goto("/p/kestrel?state=all&type=image");
     await expect(page.getByRole("radio", { name: "Grid" })).toBeChecked();
     await expect(row.getByRole("link", { name: long })).toBeAttached();
     await expectPhoneFit(page, "cast grid with a long name");
 
-    // Am Rechner: Der Name bricht in seiner Spalte um und liegt nicht über dem Anhänger daneben.
+    // On the desktop: the name wraps in its column and does not overlap the hang tag next to it.
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/p/kritzel?state=all");
+    await page.goto("/p/kestrel?state=all");
     await expect(row.getByRole("link", { name: long })).toBeVisible();
     expect(await sidewaysFindings(page)).toEqual([]);
     const name = await box(row.getByRole("link", { name: long }));
@@ -638,7 +638,7 @@ test.describe("phone, 390 × 844", () => {
     const trash = sheet.getByRole("checkbox", { name: "Trash" });
     await expect(heading).toBeFocused();
 
-    // Rückwärts von der Überschrift auf das letzte Element, von dort vorwärts auf das erste („Fertig“), und zurück.
+    // Backwards from the heading to the last element, from there forwards to the first (“Done”), and back.
     await page.keyboard.press("Shift+Tab");
     await expect(trash).toBeFocused();
     await page.keyboard.press("Tab");
@@ -646,7 +646,7 @@ test.describe("phone, 390 × 844", () => {
     await page.keyboard.press("Shift+Tab");
     await expect(trash).toBeFocused();
 
-    // Unten im Blatt (der Fokus hat es dorthin gescrollt) steht der Kopf weiter oben im Bild.
+    // At the bottom of the sheet (focus scrolled it there) the head is still in view at the top.
     await expect(trash).toBeInViewport();
     await expect(done).toBeInViewport();
     const head = await box(done);
@@ -657,9 +657,9 @@ test.describe("phone, 390 × 844", () => {
 });
 
 /**
- * Die Größen, auf denen Handys stehen: schmal (360), breit (430) und quer gehalten (844 × 390 und 740 × 360); 390 × 844
- * ist die Mitte und läuft oben. Quer gilt die Fassung für das Handy weiter (unter 1024 px): die Schublade statt der
- * Seitenleiste, die Fußleiste unten, mit Rändern für die Kerben links und rechts.
+ * The sizes phones come in: narrow (360), wide (430) and held sideways (844 × 390 and 740 × 360); 390 × 844 is the
+ * middle and runs above. Sideways the phone layout still applies (below 1024 px): the drawer instead of the sidebar,
+ * the bottom bar, with insets for the notches left and right.
  */
 const SIZES = [
   { width: 360, height: 740 },
@@ -669,8 +669,8 @@ const SIZES = [
 ];
 
 /**
- * Quer gehalten (niedrig, bis 30rem) bleibt über der haftenden Zeile der Tasten mehr als die Hälfte des Bildschirms für
- * Titel, Werkzeuge und Bühne (#422; vorher klebten Filmstreifen und Tasten mit 166 px, übrig blieben 168 bzw. 138 px).
+ * Held sideways (low, up to 30rem), more than half of the screen above the sticky row of keys remains for title, tools
+ * and stage (filmstrip and keys used to stick together at 166 px, leaving only 168 or 138 px).
  */
 async function expectRoomAboveKeys(page: Page, key: Locator, height: number) {
   const header = await box(page.locator("header").first());
@@ -692,7 +692,7 @@ for (const size of SIZES) {
       test.slow();
       await seedMorning(page, baseURL);
       const landscape = size.width > size.height;
-      // Quer hat ein Handy Kerben an den Seiten und einen schmalen Streifen unten.
+      // In landscape a phone has notches at the sides and a narrow strip at the bottom.
       const side = landscape ? 47 : 0;
       if (landscape) await emulateSafeArea(page, { left: side, right: side, bottom: 21 });
 
@@ -702,7 +702,7 @@ for (const size of SIZES) {
       await question(page, "Anchor").tap();
       await expect(page.getByRole("heading", { name: "Anchor", level: 1 })).toBeVisible();
       await expectPhoneFit(page, `asset page, ${where}`);
-      // Freigeben ist erreichbar: im Bild und frei von den Kerben.
+      // Approve is reachable: in view and clear of the notches.
       const approve = await box(
         page
           .getByRole("group", { name: "Status of version 2" })
@@ -716,11 +716,11 @@ for (const size of SIZES) {
       await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
       await expectPhoneFit(page, `library, ${where}`);
 
-      await page.goto("/p/space-boys/sets/wing-run-1");
+      await page.goto("/p/space-crew/sets/wing-run-1");
       const grid = page.getByRole("list", { name: "Candidates" });
       await expect(grid.getByRole("listitem")).toHaveCount(5);
       await expectPhoneFit(page, `set page, ${where}`);
-      // Keiner passt ist erreichbar: im Bild, auch wenn der Bildschirm niedrig ist, und frei von den Kerben.
+      // None fits is reachable: in view, even when the screen is low, and clear of the notches.
       const none = page.getByRole("region", { name: "Decision" }).getByRole("button", {
         name: /^None fits/,
       });
@@ -732,14 +732,14 @@ for (const size of SIZES) {
       const dialog = page.getByRole("dialog", { name: "None fits" });
       await expect(dialog).toBeVisible();
       await expectPhoneFit(page, `none fits dialog, ${where}`);
-      // Der Dialog ist nie höher als der Bildschirm, auch quer: Er scrollt in sich.
+      // The dialog is never taller than the screen, also sideways: it scrolls inside.
       expect((await box(dialog)).y).toBeGreaterThanOrEqual(0);
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
 
-      // Die große Ansicht (#401): Filmstreifen und Tasten kleben unten und liegen im Bild, frei von den Kerben. Quer
-      // (niedrig, #422) klebt nur die Zeile der Tasten mit 44 px; der Filmstreifen folgt im Fluss auf die Bühne.
-      await page.goto("/p/space-boys/sets/wing-run-1?c=1");
+      // The large view: filmstrip and keys stick to the bottom, in view and clear of the notches. Sideways (low) only
+      // the 44 px row of keys sticks; the filmstrip follows the stage in the flow.
+      await page.goto("/p/space-crew/sets/wing-run-1?c=1");
       await expect(page.getByRole("heading", { name: "Candidate 1 of 5" })).toBeVisible();
       const bar = page.getByRole("region", { name: "Decision" });
       const film = bar.getByRole("group", { name: "Filmstrip of the candidates" });
@@ -761,7 +761,7 @@ for (const size of SIZES) {
         expect(rect.x + rect.width).toBeLessThanOrEqual(size.width - side);
         expect(rect.y + rect.height).toBeLessThanOrEqual(size.height);
       }
-      // Die Tasten verdecken den Streifen nicht.
+      // The keys do not cover the strip.
       const filmBox = await box(film);
       for (const key of decisionKeys) {
         const rect = await box(key);
@@ -771,36 +771,36 @@ for (const size of SIZES) {
       }
     });
 
-    test("pass on the stage (#398): nothing sticks out, the filmstrip and the three keys stay in the picture, also held sideways", async ({
+    test("pass on the stage: nothing sticks out, the filmstrip and the three keys stay in the picture, also held sideways", async ({
       page,
       baseURL,
     }) => {
       test.slow();
       await setupAdmin(page);
       const data = seed(baseURL);
-      await data.createProject("Kritzel");
-      await data.createAudio("kritzel", "Boom");
-      await data.createFile("kritzel", "Held", { path: "held.png", data: picture(RUST, TEAL) });
+      await data.createProject("Kestrel");
+      await data.createAudio("kestrel", "Boom");
+      await data.createFile("kestrel", "Hero", { path: "hero.png", data: picture(RUST, TEAL) });
       const agent = await seedAsAgent(baseURL, "claude", "Claude");
-      const { set } = await agent.createAudioCandidateSet("kritzel", "Boom, Lauf 1", {
-        target: "kritzel/boom",
+      const { set } = await agent.createAudioCandidateSet("kestrel", "Boom, run 1", {
+        target: "kestrel/boom",
       });
       await agent.setFavorite(set.id, 1);
-      // Viele Kandidaten: Der Filmstreifen scrollt in sich, statt die Seite zu verbreitern.
-      const image = await agent.createCandidateSet("kritzel", "Held, Lauf 1", 6, {
-        target: "kritzel/held",
+      // Many candidates: the filmstrip scrolls inside instead of widening the page.
+      const image = await agent.createCandidateSet("kestrel", "Hero, run 1", 6, {
+        target: "kestrel/hero",
       });
       await agent.setFavorite(image.set.id, 3);
       const landscape = size.width > size.height;
       const side = landscape ? 47 : 0;
       if (landscape) await emulateSafeArea(page, { left: side, right: side, bottom: 21 });
 
-      await page.goto("/p/kritzel/durchgang");
-      for (const name of ["Boom", "Held"]) {
+      await page.goto("/p/kestrel/durchgang");
+      for (const name of ["Boom", "Hero"]) {
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
         const strip = page.getByRole("group", { name: "Variants" });
         await expect(strip.getByRole("button").last()).toBeVisible();
-        if (name === "Held")
+        if (name === "Hero")
           await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
         await expectPhoneFit(page, `pass, ${name}, ${where}`);
         const keys = await Promise.all(
@@ -812,7 +812,7 @@ for (const size of SIZES) {
           ).map((button) => box(button)),
         );
         expect(keys).toHaveLength(3);
-        // Quer (niedrig, #422): Die Tasten sind einzeilig, nur sie kleben; der Streifen scrollt mit unter die Bühne.
+        // Sideways (low): the keys are a single row and only they stick; the strip scrolls along below the stage.
         if (low) {
           await expectRoomAboveKeys(
             page,
@@ -822,7 +822,7 @@ for (const size of SIZES) {
               .first(),
             size.height,
           );
-          // In die Mitte: Unten am Rand läge er unter der haftenden Zeile.
+          // Into the middle: at the bottom edge it would lie under the sticky row.
           await strip.evaluate((el) => el.scrollIntoView({ block: "center" }));
         }
         const stripBox = await box(strip);

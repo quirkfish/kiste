@@ -26,24 +26,24 @@ let project: string;
 let other: string;
 beforeEach(() => {
   db = openDb(join(mkdtempSync(join(tmpdir(), "kiste-uploads-")), "data"));
-  project = createProject(db, { name: "Space Boys" }).id;
-  other = createProject(db, { name: "Andere" }).id;
+  project = createProject(db, { name: "Moonbase" }).id;
+  other = createProject(db, { name: "Other" }).id;
 });
 
 const issuer = { issuerKind: "admin" as const, issuedBy: null, tokenId: null };
 
-describe("Upload-Absichten anlegen", () => {
-  test("speichert Ziel, Angaben und Aussteller; gilt eine Stunde", () => {
+describe("Creating upload intents", () => {
+  test("stores target, values and issuer; valid for one hour", () => {
     const now = new Date("2026-10-19T12:00:00Z");
     const thumb = "e".repeat(64);
     registerBlob(db, { sha256: thumb, size: 1, mime: "image/webp" });
     const intent = createUploadIntent(
       db,
       {
-        target: { kind: "asset", project: "space-boys", name: "Rumpf", type: "image" },
-        path: "skizzen/rumpf.png",
+        target: { kind: "asset", project: "moonbase", name: "Hull", type: "image" },
+        path: "sketches/hull.png",
         mime: "image/png",
-        note: "Notiz",
+        note: "Note",
         metadata: { stil: "lowpoly" },
         provenance: { seed: 1 },
         renditions: [{ kind: "thumb-256", sha256: thumb }],
@@ -53,10 +53,10 @@ describe("Upload-Absichten anlegen", () => {
       now,
     );
     expect(intent).toMatchObject({
-      target: { kind: "asset", projectId: project, name: "Rumpf", type: "image" },
-      path: "skizzen/rumpf.png",
+      target: { kind: "asset", projectId: project, name: "Hull", type: "image" },
+      path: "sketches/hull.png",
       mime: "image/png",
-      note: "Notiz",
+      note: "Note",
       metadata: { stil: "lowpoly" },
       provenance: { seed: 1 },
       renditions: [{ kind: "thumb-256", sha256: thumb }],
@@ -70,16 +70,16 @@ describe("Upload-Absichten anlegen", () => {
     expect(getUploadIntent(db, intent.id)).toEqual(intent);
   });
 
-  test("unbekanntes Ziel oder eines außerhalb der erlaubten Projekte gilt als nicht gefunden", () => {
+  test("an unknown target or one outside the allowed projects counts as not found", () => {
     const foreign = createAsset(db, { project: other, name: "Fremd" });
-    const set = createCandidateSet(db, { project: other, name: "Lauf" });
+    const set = createCandidateSet(db, { project: other, name: "Run" });
     const create = (target: Parameters<typeof createUploadIntent>[1]["target"]) => () =>
       createUploadIntent(db, { target, path: "a.png", ...issuer }, [project]);
-    expect(create({ kind: "version", assetId: foreign.id })).toThrow("Asset nicht gefunden");
-    expect(create({ kind: "version", assetId: "x" })).toThrow("Asset nicht gefunden");
-    expect(create({ kind: "asset", project: other, name: "X" })).toThrow("Projekt nicht gefunden");
-    expect(create({ kind: "candidate", setId: set.id })).toThrow("Kandidaten-Set nicht gefunden");
-    // Ohne Beschränkung geht es.
+    expect(create({ kind: "version", assetId: foreign.id })).toThrow("Asset not found");
+    expect(create({ kind: "version", assetId: "x" })).toThrow("Asset not found");
+    expect(create({ kind: "asset", project: other, name: "X" })).toThrow("Project not found");
+    expect(create({ kind: "candidate", setId: set.id })).toThrow("Candidate set not found");
+    // Without a restriction it works.
     expect(
       createUploadIntent(db, {
         target: { kind: "candidate", setId: set.id },
@@ -89,16 +89,16 @@ describe("Upload-Absichten anlegen", () => {
     ).toEqual({ kind: "candidate", setId: set.id });
   });
 
-  test("ungültiger Pfad, unbekannte Renditions und doppelte Arten sind ungültig", () => {
-    const asset = createAsset(db, { project, name: "Anker" });
+  test("an invalid path, unknown renditions and duplicate kinds are invalid", () => {
+    const asset = createAsset(db, { project, name: "Anchor" });
     const target = { kind: "version" as const, assetId: asset.id };
     const thumb = "e".repeat(64);
     registerBlob(db, { sha256: thumb, size: 1, mime: "image/webp" });
     const cases: [{ path: string; renditions?: RenditionInput[] }, RegExp][] = [
-      [{ path: "../a.png" }, /Ungültiger Dateipfad/],
+      [{ path: "../a.png" }, /Invalid file path/],
       [
         { path: "a.png", renditions: [{ kind: "thumb-256", sha256: "f".repeat(64) }] },
-        /Unbekannte Blobs/,
+        /Unknown blobs/,
       ],
       [
         {
@@ -108,7 +108,7 @@ describe("Upload-Absichten anlegen", () => {
             { kind: "thumb-256", sha256: thumb },
           ],
         },
-        /nur einmal/,
+        /only once/,
       ],
     ];
     for (const [input, message] of cases) {
@@ -117,16 +117,16 @@ describe("Upload-Absichten anlegen", () => {
   });
 });
 
-describe("Ziel blob (#182)", () => {
-  test("ohne Projekt, auch für ein Token ohne erlaubte Projekte; path nennt nur die Datei", () => {
+describe("Target blob", () => {
+  test("without a project, also for a token without allowed projects; path only names the file", () => {
     const intent = createUploadIntent(
       db,
-      { target: { kind: "blob" }, path: "vorschau.glb", mime: "model/gltf-binary", ...issuer },
+      { target: { kind: "blob" }, path: "preview.glb", mime: "model/gltf-binary", ...issuer },
       [],
     );
     expect(intent).toMatchObject({
       target: { kind: "blob" },
-      path: "vorschau.glb",
+      path: "preview.glb",
       mime: "model/gltf-binary",
       renditions: [],
       versionId: null,
@@ -134,10 +134,10 @@ describe("Ziel blob (#182)", () => {
     expect(uploadTargetProject(db, intent.target)).toBeUndefined();
     expect(() =>
       createUploadIntent(db, { target: { kind: "blob" }, path: "../a.glb", ...issuer }),
-    ).toThrow(/Ungültiger Dateipfad/);
+    ).toThrow(/Invalid file path/);
   });
 
-  test("Notiz, Metadaten, Herkunft oder Renditions zusammen mit blob sind ungültig, nicht still verworfen", () => {
+  test("note, metadata, provenance or renditions together with blob are invalid, not silently dropped", () => {
     const thumb = "e".repeat(64);
     registerBlob(db, { sha256: thumb, size: 1, mime: "image/webp" });
     for (const extra of [
@@ -156,8 +156,8 @@ describe("Ziel blob (#182)", () => {
   });
 });
 
-test("Aussteller: Benutzer und Token müssen zur Art passen", () => {
-  const asset = createAsset(db, { project, name: "Anker" });
+test("issuer: user and token must match the kind", () => {
+  const asset = createAsset(db, { project, name: "Anchor" });
   const create =
     (kind: "admin" | "session" | "token", issuedBy: string | null, tokenId: string | null) => () =>
       createUploadIntent(db, {
@@ -177,17 +177,17 @@ test("Aussteller: Benutzer und Token müssen zur Art passen", () => {
     ["token", user, null],
     ["token", null, token],
   ] as const) {
-    expect(create(kind, userId, tokenId), `${kind} ${userId} ${tokenId}`).toThrow(/passt nicht/);
+    expect(create(kind, userId, tokenId), `${kind} ${userId} ${tokenId}`).toThrow(/does not fit/);
   }
   expect(create("admin", null, null)).not.toThrow();
   expect(create("session", user, null)).not.toThrow();
   expect(create("token", user, token)).not.toThrow();
-  expect(issuerConsistent({ kind: "unbekannt", userId: null, tokenId: null })).toBe(false);
+  expect(issuerConsistent({ kind: "unknown", userId: null, tokenId: null })).toBe(false);
 });
 
-describe("Upload-Absichten einlösen", () => {
-  test("claim gelingt genau einmal", () => {
-    const asset = createAsset(db, { project, name: "Anker" });
+describe("Redeeming upload intents", () => {
+  test("claim succeeds exactly once", () => {
+    const asset = createAsset(db, { project, name: "Anchor" });
     const { id } = createUploadIntent(db, {
       target: { kind: "version", assetId: asset.id },
       path: "a.png",
@@ -196,11 +196,11 @@ describe("Upload-Absichten einlösen", () => {
     const now = new Date();
     expect(claimUploadIntent(db, id, now)?.usedAt).toEqual(now);
     expect(claimUploadIntent(db, id)).toBeUndefined();
-    expect(claimUploadIntent(db, "gibts-nicht")).toBeUndefined();
+    expect(claimUploadIntent(db, "does-not-exist")).toBeUndefined();
   });
 
-  test("das Projekt des Ziels ist das von jetzt", () => {
-    const asset = createAsset(db, { project, name: "Anker" });
+  test("the target's project is the current one", () => {
+    const asset = createAsset(db, { project, name: "Anchor" });
     const target = { kind: "version" as const, assetId: asset.id };
     expect(uploadTargetProject(db, target)).toBe(project);
     moveAsset(db, asset.id, other);

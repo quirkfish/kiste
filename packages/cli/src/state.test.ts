@@ -12,18 +12,18 @@ import { tempDir } from "./testing.ts";
 const posix = process.platform !== "win32";
 
 describe("stateFilePath", () => {
-  test("XDG_STATE_HOME hat Vorrang", () => {
+  test("XDG_STATE_HOME takes precedence", () => {
     expect(stateFilePath({ XDG_STATE_HOME: "/xdg" }, "linux", "/home/me")).toBe(
       "/xdg/kiste/uploads.json",
     );
   });
-  test("sonst ~/.local/state", () => {
+  test("otherwise ~/.local/state", () => {
     expect(stateFilePath({}, "linux", "/home/me")).toBe("/home/me/.local/state/kiste/uploads.json");
     expect(stateFilePath({}, "darwin", "/Users/me")).toBe(
       "/Users/me/.local/state/kiste/uploads.json",
     );
   });
-  test("ein relativer XDG_STATE_HOME zählt nicht (XDG-Spezifikation)", () => {
+  test("a relative XDG_STATE_HOME does not count (XDG specification)", () => {
     expect(stateFilePath({ XDG_STATE_HOME: "rel" }, "linux", "/home/me")).toBe(
       "/home/me/.local/state/kiste/uploads.json",
     );
@@ -36,7 +36,7 @@ describe("stateFilePath", () => {
       "C:\\Users\\me\\AppData\\Local\\kiste\\uploads.json",
     );
   });
-  test("ohne Home und ohne XDG gibt es keinen Pfad", () => {
+  test("without a home and without XDG there is no path", () => {
     expect(stateFilePath({}, "linux", undefined)).toBeUndefined();
     expect(stateFilePath({}, "win32", undefined)).toBeUndefined();
   });
@@ -45,20 +45,20 @@ describe("stateFilePath", () => {
 describe("createUploadStore", () => {
   const key: UploadKey = {
     server: "http://kiste.test",
-    path: "/daten/schiff.blend",
+    path: "/data/ship.blend",
     size: 60_000_000,
     mtimeMs: 1_760_000_000_123.5,
   };
   const file = () => join(tempDir(), "state", "kiste", "uploads.json");
 
-  test("merkt sich die Adresse je Datei; Server, Pfad, Größe und Änderungszeit müssen alle passen", async () => {
+  test("remembers the URL per file; server, path, size and modification time must all match", async () => {
     const store = createUploadStore(file());
     expect(await store.find(key)).toBeUndefined();
     await store.save(key, "/uploads/u1");
     expect(await store.find(key)).toBe("/uploads/u1");
     for (const other of [
       { ...key, server: "http://anders.test" },
-      { ...key, path: "/daten/anders.blend" },
+      { ...key, path: "/data/other.blend" },
       { ...key, size: key.size + 1 },
       { ...key, mtimeMs: key.mtimeMs + 1 },
     ]) {
@@ -66,9 +66,9 @@ describe("createUploadStore", () => {
     }
   });
 
-  test("speichert über Läufe hinweg, ersetzt den Stand derselben Datei und lässt andere Dateien in Ruhe", async () => {
+  test("saves across runs, replaces the state of the same file and leaves other files alone", async () => {
     const path = file();
-    const second = { ...key, path: "/daten/zweite.blend" };
+    const second = { ...key, path: "/data/second.blend" };
     await createUploadStore(path).save(key, "/uploads/u1");
     await createUploadStore(path).save(second, "/uploads/u2");
     await createUploadStore(path).save(key, "/uploads/u3");
@@ -78,24 +78,24 @@ describe("createUploadStore", () => {
     expect(JSON.parse(readFileSync(path, "utf8")).uploads).toHaveLength(2);
   });
 
-  test("ein Stand zu einer früheren Fassung derselben Datei ist überholt: Speichern und Vergessen räumen ihn ab", async () => {
+  test("a state for an earlier version of the same file is outdated: saving and forgetting clear it away", async () => {
     const path = file();
     const store = createUploadStore(path);
-    await store.save(key, "/uploads/alt");
+    await store.save(key, "/uploads/old");
     const changed = { ...key, size: key.size + 1 };
-    // Die Datei ist eine andere geworden: Der alte Stand passt nicht mehr, und er soll nicht liegen bleiben.
+    // The file has changed: the old state no longer fits, and it should not be left lying around.
     expect(await store.find(changed)).toBeUndefined();
-    await store.save(changed, "/uploads/neu");
+    await store.save(changed, "/uploads/new");
     expect(await store.find(key)).toBeUndefined();
     expect(JSON.parse(readFileSync(path, "utf8")).uploads).toHaveLength(1);
-    await store.save(key, "/uploads/wieder-alt");
+    await store.save(key, "/uploads/old-again");
     await store.forget(changed);
     expect(existsSync(path)).toBe(false);
   });
 
-  test("vergessen: der Eintrag ist weg, die anderen bleiben; ohne Einträge bleibt keine Datei", async () => {
+  test("forget: the entry is gone, the others stay; without entries no file remains", async () => {
     const path = file();
-    const second = { ...key, path: "/daten/zweite.blend" };
+    const second = { ...key, path: "/data/second.blend" };
     const store = createUploadStore(path);
     await store.save(key, "/uploads/u1");
     await store.save(second, "/uploads/u2");
@@ -104,14 +104,14 @@ describe("createUploadStore", () => {
     expect(await store.find(second)).toBe("/uploads/u2");
     await store.forget(second);
     expect(existsSync(path)).toBe(false);
-    // Etwas Unbekanntes zu vergessen ist kein Fehler und legt nichts an.
+    // Forgetting something unknown is not an error and creates nothing.
     await store.forget(key);
     expect(existsSync(path)).toBe(false);
   });
 
-  // Windows kennt keine POSIX-Rechte.
+  // Windows has no POSIX permissions.
   test.skipIf(!posix)(
-    "die Datei ist 0600, das Verzeichnis 0700, und es bleibt keine Temp-Datei",
+    "the file is 0600, the directory 0700, and no temp file remains",
     async () => {
       const path = file();
       await createUploadStore(path).save(key, "/uploads/u1");
@@ -121,7 +121,7 @@ describe("createUploadStore", () => {
     },
   );
 
-  test("der Inhalt: Server, Pfad, Größe, Änderungszeit, Adresse, Zeitpunkt, sonst nichts", async () => {
+  test("the content: server, path, size, modification time, URL, timestamp, nothing else", async () => {
     const path = file();
     await createUploadStore(path, () => Date.parse("2026-10-19T12:00:00Z")).save(
       key,
@@ -132,19 +132,19 @@ describe("createUploadStore", () => {
     });
   });
 
-  test("ein Eintrag, der älter ist als die Frist des Servers (7 Tage), gilt nicht mehr und verschwindet beim Schreiben", async () => {
+  test("an entry older than the server's limit (7 days) no longer applies and disappears on writing", async () => {
     const path = file();
     const t0 = Date.parse("2026-10-19T12:00:00Z");
-    await createUploadStore(path, () => t0).save(key, "/uploads/alt");
+    await createUploadStore(path, () => t0).save(key, "/uploads/old");
     const nearly = createUploadStore(path, () => t0 + UPLOAD_STATE_MAX_AGE_MS - 1);
-    expect(await nearly.find(key)).toBe("/uploads/alt");
+    expect(await nearly.find(key)).toBe("/uploads/old");
     const later = createUploadStore(path, () => t0 + UPLOAD_STATE_MAX_AGE_MS);
     expect(await later.find(key)).toBeUndefined();
-    await later.save({ ...key, path: "/daten/neu.blend" }, "/uploads/neu");
+    await later.save({ ...key, path: "/data/new.blend" }, "/uploads/new");
     expect(JSON.parse(readFileSync(path, "utf8")).uploads).toHaveLength(1);
   });
 
-  test("eine kaputte, fremde oder unlesbare Datei ist ein leerer Stand und wird beim Schreiben ersetzt", async () => {
+  test("a broken, foreign or unreadable file is an empty state and is replaced on writing", async () => {
     const path = file();
     const store = createUploadStore(path);
     await store.save(key, "/uploads/u1");
@@ -157,14 +157,14 @@ describe("createUploadStore", () => {
     expect(await createUploadStore(path).find(key)).toBe("/uploads/u2");
   });
 
-  test("ohne Pfad (kein Home) und bei Fehlern beim Schreiben wirft nichts, es gibt nur keinen Stand", async () => {
+  test("without a path (no home) and on write errors nothing throws, there is just no state", async () => {
     const none = createUploadStore(undefined);
     await none.save(key, "/uploads/u1");
     expect(await none.find(key)).toBeUndefined();
     await none.forget(key);
 
-    // Das „Verzeichnis“ der Datei ist eine Datei: Schreiben scheitert.
-    const blocked = join(tempDir(), "blockiert");
+    // The file's "directory" is a file: writing fails.
+    const blocked = join(tempDir(), "blocked");
     writeFileSync(blocked, "x");
     const store = createUploadStore(join(blocked, "uploads.json"));
     await expect(store.save(key, "/uploads/u1")).resolves.toBeUndefined();
@@ -172,10 +172,10 @@ describe("createUploadStore", () => {
     await expect(store.settled()).resolves.toBeUndefined();
   });
 
-  test("Zugriffe laufen nacheinander, auch wenn sie ohne zu warten angestoßen werden", async () => {
+  test("accesses run one after another, even if they are triggered without waiting", async () => {
     const path = file();
     const store = createUploadStore(path);
-    const keys = Array.from({ length: 8 }, (_, i) => ({ ...key, path: `/daten/datei-${i}.bin` }));
+    const keys = Array.from({ length: 8 }, (_, i) => ({ ...key, path: `/data/file-${i}.bin` }));
     for (const [i, k] of keys.entries()) void store.save(k, `/uploads/u${i}`);
     void store.forget(keys[3] as UploadKey);
     await store.settled();

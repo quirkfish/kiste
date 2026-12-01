@@ -18,13 +18,13 @@ export const BlobSchema = z
     size: z.number().int(),
     mime: z.string().openapi({
       description:
-        "MIME-Typ, normalisiert: ohne Parameter (`; charset=…`), klein geschrieben; `application/octet-stream`, wenn der Uploader keinen brauchbaren nannte",
+        "MIME type, normalized: without parameters (`; charset=…`), lowercase; `application/octet-stream` if the uploader gave none that is usable",
       example: "image/png",
     }),
   })
   .openapi("Blob");
 
-/** `"abc…"` oder `abc…` → `abc…` */
+/** `"abc…"` or `abc…` → `abc…` */
 const unquote = (etag: string | undefined) =>
   etag?.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
 
@@ -45,21 +45,21 @@ export function blobRoutes({
     createRoute({
       method: "put",
       path: "/blobs",
-      tags: ["Dateien"],
-      summary: "Kleine Datei direkt hochladen (bis 50 MB); große Dateien über /uploads (tus)",
+      tags: ["Files"],
+      summary: "Upload a small file directly (up to 50 MB); large files via /uploads (tus)",
       description:
-        "Der MIME-Typ der Datei ist der `Content-Type` des Requests, normalisiert gespeichert (ohne Parameter, klein geschrieben; ohne brauchbare Angabe `application/octet-stream`). Er bestimmt, ob Thumbnails und Metadaten entstehen.",
+        "The MIME type of the file is the `Content-Type` of the request, stored normalized (without parameters, lowercase; without a usable value `application/octet-stream`). It determines whether thumbnails and metadata are created.",
       middleware: [
         bodyLimit({
           maxSize: MAX_DIRECT_UPLOAD,
           onError: (c) =>
-            c.json(errorBody("too_large", "Höchstens 50 MB; größere Dateien über /uploads"), 413),
+            c.json(errorBody("too_large", "At most 50 MB; larger files via /uploads"), 413),
         }),
       ] as const,
       request: {
         headers: z.object({
           "if-none-match": z.string().optional().openapi({
-            description: "SHA-256 der Datei; existiert der Blob schon, wird der Body nicht gelesen",
+            description: "SHA-256 of the file; if the blob already exists, the body is not read",
           }),
         }),
         body: {
@@ -70,8 +70,8 @@ export function blobRoutes({
         },
       },
       responses: {
-        200: json(BlobSchema, "Blob existierte bereits"),
-        201: json(BlobSchema, "Gespeichert"),
+        200: json(BlobSchema, "Blob already existed"),
+        201: json(BlobSchema, "Stored"),
         ...errorResponses(413, 422),
       },
     }),
@@ -88,7 +88,7 @@ export function blobRoutes({
       const before = getBlob(db, sha256);
       registerBlob(db, { sha256, size, mime: c.req.header("content-type") });
       const blob = getBlob(db, sha256);
-      if (!blob) throw new Error("Blob nach dem Speichern nicht gefunden");
+      if (!blob) throw new Error("Blob not found after storing");
       return c.json(blob, before ? 200 : 201);
     },
   );
@@ -97,10 +97,10 @@ export function blobRoutes({
     createRoute({
       method: "get",
       path: "/blobs/{sha256}",
-      tags: ["Dateien"],
-      summary: "Datei per SHA-256 herunterladen (Range, ETag, unveränderlich cachebar)",
+      tags: ["Files"],
+      summary: "Download a file by SHA-256 (range, ETag, immutably cacheable)",
       description:
-        "Der `Content-Type` ist der gespeicherte MIME-Typ (ohne Parameter); Text (`text/*`) kommt mit `; charset=utf-8`. Aktive Typen (HTML, SVG) werden als Download ausgeliefert.",
+        "The `Content-Type` is the stored MIME type (without parameters); text (`text/*`) comes with `; charset=utf-8`. Active types (HTML, SVG) are served as downloads.",
       request: {
         params: z.object({
           sha256: z
@@ -112,26 +112,26 @@ export function blobRoutes({
       },
       responses: {
         200: {
-          description: "Ganze Datei",
+          description: "Whole file",
           content: {
             "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) },
           },
         },
-        206: { description: "Teilbereich" },
-        304: { description: "Unverändert (ETag)" },
-        416: { description: "Bereich nicht erfüllbar" },
+        206: { description: "Partial content" },
+        304: { description: "Not modified (ETag)" },
+        416: { description: "Range not satisfiable" },
         ...errorResponses(404),
       },
     }),
     async (c) => {
       const blob = getBlob(db, c.req.valid("param").sha256);
-      if (!blob) throw new DomainError("not_found", "Blob nicht gefunden");
+      if (!blob) throw new DomainError("not_found", "Blob not found");
       return serveBlob(c, blobs, blob);
     },
   );
 
-  // Fortsetzbarer Upload nach tus 1.0 (https://tus.io). Fertige Uploads wandern in den BlobStore;
-  // der SHA-256 steht im Antwort-Header `Kiste-Blob-Sha256`.
+  // Resumable upload according to tus 1.0 (https://tus.io). Finished uploads move into the BlobStore; the SHA-256 is
+  // in the response header `Kiste-Blob-Sha256`.
   const datastore = new FileStore({
     directory: uploadDir,
     expirationPeriodInMilliseconds: 7 * 24 * 60 * 60 * 1000,
@@ -141,7 +141,7 @@ export function blobRoutes({
     datastore,
     relativeLocation: true,
     async onUploadFinish(_req, upload) {
-      // ponytail: kopiert die fertige Datei in den BlobStore; bei sehr großen Dateien wäre Umbenennen schneller.
+      // ponytail: copies the finished file into the BlobStore; renaming would be faster for very large files.
       const { sha256, size } = await blobs.put(datastore.read(upload.id));
       registerBlob(db, { sha256, size, mime: upload.metadata?.filetype });
       await datastore.remove(upload.id);
@@ -152,7 +152,7 @@ export function blobRoutes({
     () =>
       tus
         .cleanUpExpiredUploads()
-        .catch((err) => logger.warn({ err }, "Aufräumen der Uploads fehlgeschlagen")),
+        .catch((err) => logger.warn({ err }, "cleaning up the uploads failed")),
     60 * 60 * 1000,
   ).unref();
 
@@ -161,12 +161,11 @@ export function blobRoutes({
   router.openAPIRegistry.registerPath({
     method: "post",
     path: "/uploads",
-    tags: ["Dateien"],
-    summary:
-      "Fortsetzbaren Upload anlegen (tus 1.0, Erweiterungen creation, termination, expiration)",
+    tags: ["Files"],
+    summary: "Create a resumable upload (tus 1.0, extensions creation, termination, expiration)",
     description:
-      "Weitere Anfragen (HEAD, PATCH, DELETE) gehen an die URL aus dem `Location`-Header. Nach dem letzten PATCH enthält `Kiste-Blob-Sha256` den Hash des Blobs. Der MIME-Typ ist das Metadatum `filetype` aus `Upload-Metadata`, normalisiert gespeichert wie bei `PUT /blobs`.",
-    responses: { 201: { description: "Upload angelegt" }, ...errorResponses() },
+      "Further requests (HEAD, PATCH, DELETE) go to the URL from the `Location` header. After the last PATCH, `Kiste-Blob-Sha256` contains the hash of the blob. The MIME type is the metadata item `filetype` from `Upload-Metadata`, stored normalized as with `PUT /blobs`.",
+    responses: { 201: { description: "Upload created" }, ...errorResponses() },
   });
 
   return router;

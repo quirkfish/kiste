@@ -9,8 +9,8 @@ import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from ".
 import type { Subcommand } from "./command.ts";
 
 /**
- * Was ein Agent zu den Fehlern von `set built` wissen muss (ADR 0021); die Meldung des Servers ist Deutsch. Die Archiv-Codes
- * erklärt schon `describeFailure` (`EXPLAINED` in `connection.ts`).
+ * What an agent needs to know about the errors of `set built` (ADR 0021). The archive codes are already explained by
+ * `describeFailure` (`EXPLAINED` in `connection.ts`).
  */
 const HINTS: Record<string, string> = {
   agent_only:
@@ -25,13 +25,13 @@ const HINTS: Record<string, string> = {
     "The target asset of the set now lives in another project; a human has to move it back.",
 };
 
-/** Was nach der Meldung zu tun ist: `isPick` und die Entscheidung sagen, ob inzwischen anders gewählt wurde. */
+/** What to do after the report: `isPick` and the decision say whether a different pick was made in the meantime. */
 function nextStep(result: SetBuilt): string {
   const { set, number, isPick } = result;
   const ref = plain(set.ref);
   if (isPick) {
     return set.decision?.kind === "picked"
-      ? `It is the pick of the set. If kiste feedback shows an open thread "Gewählt: #${number} …" on it, resolve it: kiste comment --resolve <id>.`
+      ? `It is the pick of the set. If kiste feedback shows an open thread "Picked: #${number} …" on it, resolve it: kiste comment --resolve <id>.`
       : "It is the pick of the set.";
   }
   if (set.decision?.kind === "picked" && set.pick !== null) {
@@ -55,7 +55,7 @@ export const setBuilt: Subcommand = {
     "  a favorite only for a built candidate (exit 1, not_built). The report only links the candidate to that version:",
     "  favorite, pick, decision and the current version of the target stay as they are; it also works after a decision.",
     '  If a human takes a candidate you have not built, kiste feedback shows "Pick: #3 (not built yet)" and a thread',
-    '  "Gewählt: … Bau daraus eine neue Version." on it: check that the thread is still open, build, push, report it',
+    '  "Picked: … Build a new version from it." on it: check that the thread is still open, build, push, report it',
     "  here, then kiste comment --resolve <id>. The output says when the candidate is no longer the pick.",
     "  Errors: set_not_raw (the set is no raw-material set), target_mismatch (--asset is not the target, exit 2),",
     "  version_taken (the version belongs to a candidate of another set).",
@@ -70,7 +70,7 @@ export const setBuilt: Subcommand = {
         "Make the call safe to repeat: after a failure without an answer, run the same command with the\nsame key (default: a random key per run, named in the error message when it matters)",
       ],
     ]),
-    "  Example: kiste set built zwergen-idler/durst-aufnahmen 1 --asset zwergen-idler/durst",
+    "  Example: kiste set built moonbase/engine-takes 1 --asset moonbase/engine-sound",
     "  With --json the output is {set, number, version, isPick} as the API returns it (set.target names the target).",
   ].join("\n"),
   options: {
@@ -119,7 +119,7 @@ export const setBuilt: Subcommand = {
         `Candidate set ${set.ref} not found.`,
       );
       const hint = HINTS[failure.serverCode ?? ""];
-      // 422: Ein Argument stimmt nicht (unbekannter Kandidat, unbekannte Version, fehlendes oder falsches `--asset`).
+      // 422: an argument is wrong (unknown candidate, unknown version, missing or wrong `--asset`).
       if (failure.serverCode === "invalid" || failure.serverCode === "target_mismatch") {
         const usage = new CliError("usage", failure.message, EXIT_USAGE, failure.serverCode);
         throw hint ? withHint(usage, hint) : usage;

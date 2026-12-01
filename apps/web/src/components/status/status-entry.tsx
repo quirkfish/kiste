@@ -6,9 +6,9 @@ import { VersionRef } from "@/components/comments/comment-item";
 import { formatDateTime } from "@/lib/format";
 
 /**
- * Ein Statuswechsel mit Begründung als eigener Eintrag in der Zeitleiste der Kommentare: gestrichelt umrandet und nur
- * zum Lesen, denn er ist kein Kommentar (kein Antworten, Erledigen oder Löschen). `showVersion` zeigt den Bezug zur
- * Version, wenn die Zeitleiste mehrere Versionen enthält.
+ * A status change with a reason as its own entry in the comments timeline: dashed border and read-only, since it is
+ * not a comment (no reply, resolve or delete). `showVersion` shows which version it refers to when the timeline spans
+ * several versions.
  */
 export function StatusEntry({
   asset,
@@ -18,7 +18,7 @@ export function StatusEntry({
 }: {
   asset: Asset;
   change: StatusChange;
-  /** Nummer der angezeigten Version. */
+  /** Number of the shown version. */
   shown: number;
   showVersion: boolean;
 }) {

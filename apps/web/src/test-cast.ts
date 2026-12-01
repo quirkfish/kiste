@@ -1,18 +1,18 @@
-// Besetzung des Fake-Servers (siehe `test-utils.tsx`): `GET /projects/{project}/cast` aus den Einträgen des Tests, seitenweise
-// wie der Server (der Cursor ist hier die Zahl der gelieferten Einträge). Die Einträge sind in der Reihenfolge des Servers
-// anzugeben (Rang des Zustands, darin jüngste Änderung zuerst); `counts` zählt der Fake selbst, nach `type`, nicht nach `state`.
-// Ohne eigene Besetzung eines Projekts leitet der Fake sie aus den Assets des Tests ab (`derivedCast`), ohne Abgleich: So
-// erscheinen auch hochgeladene Assets auf der Projektseite.
+// The fake server's cast (see `test-utils.tsx`): `GET /projects/{project}/cast` from the test's entries, paged like the
+// server (the cursor here is the number of entries already delivered). Entries must be given in the server's order (rank
+// of the state, then most recent change first); the fake counts `counts` itself, by `type`, not by `state`.
+// Without a cast of its own for a project, the fake derives it from the test's assets (`derivedCast`), without a sync, so
+// uploaded assets also appear on the project page.
 import type { SearchHit } from "@kiste/api";
 import { CAST_STATES } from "@kiste/core";
 import type { CastEntry } from "@/lib/cast";
 
-/** Die Besetzung eines Projekts im Fake: Einträge und der letzte Abgleich (`null`: nie). */
+/** A project's cast in the fake: entries and the last sync (`null`: never). */
 export type FakeCast = { items: CastEntry[]; syncedAt?: string | null; seenAt?: string | null };
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
-/** Eintrag mit Standardwerten: ein Bild in Version 1, nie im Spiel, Zustand `never`; `assetId` und `ref` folgen aus Projekt und Name. */
+/** Entry with defaults: an image at version 1, never in game, state `never`; `assetId` and `ref` follow from project and name. */
 export function castEntry(
   projectSlug: string,
   name: string,
@@ -55,8 +55,8 @@ export function castEntry(
 }
 
 /**
- * Die Besetzung aus den Assets eines Projekts, wie der Server sie ohne Abgleich und ohne Durchgang sähe: nicht archivierte
- * Assets, die nicht beurteilten „Neu“, die übrigen „Nie im Spiel“; jüngste zuerst wie die Liste der Assets.
+ * The cast from a project's assets as the server would see it without a sync and without a pass: non-archived assets,
+ * the unjudged ones “New”, the rest “Never in game”; most recent first like the asset list.
  */
 function derivedCast(assets: SearchHit[], projectSlug: string): FakeCast {
   const own = assets.filter(
@@ -82,8 +82,8 @@ function derivedCast(assets: SearchHit[], projectSlug: string): FakeCast {
 }
 
 /**
- * Die Besetzung nach „Alles gesehen“ (`PUT /projects/{project}/seen`): Was neu war und sich nicht nach der Marke änderte,
- * ist nicht mehr neu (hier „Nie im Spiel“; der Fake kennt das Spiel nicht).
+ * The cast after “Mark all seen” (`PUT /projects/{project}/seen`): what was new and did not change after the mark is no
+ * longer new (here “Never in game”; the fake does not know the game).
  */
 const afterSeen = (cast: FakeCast): CastEntry[] =>
   cast.seenAt
@@ -94,16 +94,16 @@ const afterSeen = (cast: FakeCast): CastEntry[] =>
       )
     : cast.items;
 
-/** Die Einträge je Zustand, alle sechs wie `counts` des Servers. */
+/** Entries per state, all six like the server's `counts`. */
 const countStates = (items: CastEntry[]) =>
   Object.fromEntries(
     CAST_STATES.map((state) => [state, items.filter((entry) => entry.state === state).length]),
   );
 
 /**
- * `GET /projects/{project}/cast?state=&type=&cursor=&limit=`, `PUT /projects/{project}/seen` und `GET /cast/counts` (je
- * Projekt `counts` aller Zustände ohne `type` und `syncedAt`); ohne eigene Besetzung eines Projekts die aus den Assets
- * (`derivedCast`). Das Setzen der Marke ändert die Besetzung des Fakes.
+ * `GET /projects/{project}/cast?state=&type=&cursor=&limit=`, `PUT /projects/{project}/seen` and `GET /cast/counts` (per
+ * project, `counts` of all states without `type`, and `syncedAt`); without a cast of its own for a project, the one
+ * derived from the assets (`derivedCast`). Setting the mark changes the fake's cast.
  */
 export function castApi(
   casts: Record<string, FakeCast>,

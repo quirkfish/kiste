@@ -32,12 +32,12 @@ import {
 import type { Shortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
-/** Die Urteilstasten: am Rechner in einer Zeile mittig unter der Bühne, am Handy siehe `PHONE_VERDICT_KEY`. */
+/** The verdict buttons: on desktop in one row centred below the stage, on phones see `PHONE_VERDICT_KEY`. */
 const VERDICT_KEY = cn("lg:min-w-40", PHONE_VERDICT_KEY);
 
 /**
- * Die Vorschau einer Variante im Filmstreifen: ihr Thumbnail (`thumb-256`), beim Ton sonst die Wellenform der Version,
- * ohne beides das Symbol des Typs. `assetId` und `number` sind die Version (bei einem Kandidaten die ID des Sets).
+ * A variant's preview in the filmstrip: its thumbnail (`thumb-256`), for audio otherwise the version's waveform, without
+ * either the type icon. `assetId` and `number` identify the version (for a candidate the set's ID).
  */
 export function VariantPreview({
   type,
@@ -78,7 +78,7 @@ export function VariantPreview({
   );
 }
 
-/** Das Thumbnail der Version „Bisher“ (der Eintrag der Besetzung nennt nur das der aktuellen). */
+/** The thumbnail of the "Before" version (the cast entry only names the current one's). */
 function useOldThumbnail(entry: CastEntry) {
   const number = entry.compareVersion;
   const renditions = useQuery({
@@ -89,24 +89,24 @@ function useOldThumbnail(entry: CastEntry) {
 }
 
 /**
- * Ein Asset im Durchgang (ADR 0025, Abschnitt 4; ADR 0029, Abschnitt 5): Name, Pfad im Spiel, Notiz (zwei Zeilen,
- * aufklappbar), die große Ansicht auf der Bühne (Ton mit Wellenform, sonst der Viewer der Seite des Assets, #353), die
- * Varianten als Filmstreifen („Bisher“, die Kandidaten des Laufs der aktuellen Version mit dem Favoriten, ohne Lauf
- * „Aktuell“ und die Zahl der Läufe), darunter die Urteilstasten der Hülle. Hängt je Asset neu ein (`key`): Auswahl und
- * Wiedergabe beginnen frisch, mit `autoplay` spielt der Ton sofort (ein Video nie von selbst).
+ * An asset in the pass (ADR 0025, section 4; ADR 0029, section 5): name, path in game, note (two lines, expandable), the
+ * large view on the stage (audio with waveform, otherwise the asset page's viewer), the variants as a filmstrip
+ * ("Before", the candidates of the current version's run with the favorite, without a run "Current" and the number of
+ * runs), below it the shell's verdict buttons. Remounts per asset (`key`): selection and playback start fresh, with
+ * `autoplay` audio plays immediately (video never on its own).
  *
- * Varianten: Beim Ton spielt jede Wahl sofort; bei 3D, Video und Text zeigt sie die Version oder den Kandidaten. Beim Bild
- * schaltet „Bisher“ (`B`) den Schieberegler mit Bisher und der aktuellen Version ein und wieder aus, zurück zu dem, was
- * vorher gewählt war.
+ * Variants: for audio every choice plays immediately; for 3D, video and text it shows the version or candidate. For
+ * images "Before" (`B`) toggles the slider with Before and the current version on and off, back to what was selected
+ * before.
  *
- * Tasten: Leertaste abspielen (Ton und Video), `B` bisher, `1`–`9` Kandidat (ohne Lauf `1` die aktuelle Version), Enter
- * Passt bzw. „#n nehmen“, `X` Keiner passt, `C` kommentieren, Pfeile blättern (`onStep`). Ein Urteil meldet `onJudged`. Die
- * Übersicht der Tasten (`?`) nennt nur, was beim Asset etwas tut. Die Urteilstasten (Enter, `X`, `C`) gelten erst
- * `PASS_TIMING.verdictKeyDelayMs` nach dem Erscheinen des Assets (`data-keys="on"`): Zwei schnelle Enter beurteilten sonst das
- * nächste ungesehen (ADR 0025, Nachtrag). Die Knöpfe gelten sofort.
+ * Keys: Space plays (audio and video), `B` before, `1`–`9` candidate (without a run `1` is the current version), Enter
+ * Fits or "Take #n", `X` None fit, `C` comment, arrows page (`onStep`). `onJudged` reports a verdict. The key overview
+ * (`?`) only lists what does something on the asset. The verdict keys (Enter, `X`, `C`) only apply
+ * `PASS_TIMING.verdictKeyDelayMs` after the asset appears (`data-keys="on"`): otherwise two quick Enters would judge the
+ * next one unseen (ADR 0025, addendum). The buttons apply immediately.
  *
- * Am Handy (unter `lg`, ADR 0015) stehen unten am Rand drei Knöpfe von 56 px (Passt, Andere, Keiner passt), darüber die
- * Varianten als Leiste. „Andere“ öffnet die anderen Kandidaten des Laufs zum Nehmen in einem Blatt, darunter Kommentieren.
+ * On phones (below `lg`, ADR 0015) three 56 px buttons sit at the bottom edge (Fits, Others, None fit), with the
+ * variants as a bar above them. "Others" opens the run's other candidates for taking in a sheet, with Comment below.
  */
 export function PassAsset({
   project,
@@ -124,17 +124,17 @@ export function PassAsset({
   onSheetChange,
 }: {
   project: string;
-  /** Ohne Abgleich weiß Kiste nicht, was im Spiel ist: Dann fehlt „nicht im Spiel“. */
+  /** Without a sync Kiste does not know what is in game: then "not in game" is missing. */
   synced: boolean;
   entry: CastEntry;
-  /** Beim Einhängen geht der Fokus auf den Namen (nach einem Wechsel; Tasten gehören danach der Seite). */
+  /** On mount focus goes to the name (after a change; keys then belong to the page). */
   focus: boolean;
   autoplay: boolean;
-  /** Das Urteil, das das Asset in diesem Durchgang schon hat. */
+  /** The verdict the asset already has in this pass. */
   mark: PassMark | undefined;
   /**
-   * Das Zeichen des eben hier gefällten Urteils, das gezogen wird, bis der Durchgang weiterschaltet
-   * (`PASS_TIMING.markDrawMs`). Solange ruhen die Urteile: Das Asset ist beurteilt.
+   * The mark of the verdict just given here, drawn until the pass moves on (`PASS_TIMING.markDrawMs`). Meanwhile
+   * verdicts are paused: the asset has been judged.
    */
   drawing?: "ring" | "cross";
   verdicts: Verdicts;
@@ -142,22 +142,22 @@ export function PassAsset({
   mayComment: boolean;
   onJudged: (mark: PassMark) => void;
   onStep: (direction: 1 | -1) => void;
-  /** Meldet, ob das Blatt „Andere“ offen ist: Solange gehört ihm `Esc`, und die Tasten der Seite ruhen. */
+  /** Reports whether the "Others" sheet is open: meanwhile it owns `Esc`, and the page's keys are paused. */
   onSheetChange?: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   const wide = useWide();
   const [variant, setVariant] = useState<PassVariant>("current");
-  /** Beim Bild: was vor dem Schieberegler gewählt war; `B` kehrt dorthin zurück. */
+  /** For images: what was selected before the slider; `B` returns there. */
   const [beforeSlider, setBeforeSlider] = useState<PassVariant>("current");
   const [playToken, setPlayToken] = useState(autoplay ? 1 : 0);
   const [dialog, setDialog] = useState<"none" | "comment">();
-  /** Das Blatt „Andere“ am Handy (offen ist es nur unter `lg`). */
+  /** The "Others" sheet on phones (only open below `lg`). */
   const [others, setOthers] = useState(false);
   const sheetOpen = others && !wide;
   const sheetId = useId();
   const othersButton = useRef<HTMLButtonElement>(null);
-  /** Schließt das Blatt mit „Abbrechen“ oder `Esc`, geht der Fokus zurück auf „Andere“. */
+  /** If the sheet closes with "Cancel" or `Esc`, focus returns to "Others". */
   const refocusOthers = useRef(false);
   const closeOthers = () => {
     refocusOthers.current = true;
@@ -167,27 +167,27 @@ export function PassAsset({
   const stage = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLFieldSetElement>(null);
   const name = useRef<HTMLHeadingElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nur beim Einhängen (je Asset neu, `key`)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on mount (remounted per asset, `key`)
   useEffect(() => {
     if (focus) name.current?.focus({ preventScroll: true });
   }, []);
-  // Die Urteilstasten gelten erst kurz nach dem Erscheinen (je Asset neu, `key`).
+  // The verdict keys only apply shortly after the asset appears (remounted per asset, `key`).
   const [keysOn, setKeysOn] = useState(() => PASS_TIMING.verdictKeyDelayMs <= 0);
   useEffect(() => {
     if (keysOn) return;
     const timer = setTimeout(() => setKeysOn(true), PASS_TIMING.verdictKeyDelayMs);
     return () => clearTimeout(timer);
   }, [keysOn]);
-  /** Eine Urteilstaste: vor `keysOn` und während das Zeichen des eben gefällten Urteils gezogen wird ohne Wirkung. */
+  /** A verdict key: no effect before `keysOn` and while the mark of the verdict just given is being drawn. */
   const verdictKey = (handler: () => void) => () => {
     if (keysOn && !drawing) handler();
   };
-  /** Ein Urteilsknopf: gilt sofort, nur nicht, während das Zeichen gezogen wird (das Asset ist schon beurteilt). */
+  /** A verdict button: applies immediately, except while the mark is being drawn (the asset is already judged). */
   const verdictButton = (handler: () => void) => () => {
     if (!drawing) handler();
   };
-  // Das Blatt fängt den Fokus nicht ein; er geht auf seine erste Schaltfläche und danach zurück auf „Andere“. Nach einem
-  // Klick legt die Seite den Fokus auf den Namen (`refocus`); der Effekt kommt danach.
+  // The sheet does not trap focus; it goes to its first button and afterwards back to "Others". After a click the page
+  // puts focus on the name (`refocus`); the effect runs after that.
   useEffect(() => {
     if (sheetOpen) sheet.current?.querySelector("button")?.focus({ preventScroll: true });
     else if (refocusOthers.current) {
@@ -196,13 +196,12 @@ export function PassAsset({
     }
     onSheetChange?.(sheetOpen);
   }, [sheetOpen, onSheetChange]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nur beim Aushängen (das nächste Asset beginnt ohne Blatt)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on unmount (the next asset starts without a sheet)
   useEffect(() => () => onSheetChange?.(false), []);
   const isAudio = entry.type === "audio";
   const isVideo = entry.type === "video";
   const isImage = entry.type === "image";
-  // Ein Video ist nur zu spielen, wenn der Viewer einen Player zeigt (nicht seine Dateiinfo, wenn der Browser die Datei
-  // nicht kann).
+  // A video is only playable if the viewer shows a player (not its file info when the browser cannot play the file).
   const [hasPlayer, setHasPlayer] = useState(false);
   useEffect(() => {
     const element = stage.current;
@@ -234,10 +233,10 @@ export function PassAsset({
   };
   const toggle = () => {
     if (isVideo) {
-      // Das Video des Viewers; mit der Maus bleibt dessen Player die Bedienung.
+      // The viewer's video; with the mouse its player remains the control.
       const video = stage.current?.querySelector("video");
       if (!video) return;
-      // Kann der Browser die Datei nicht abspielen, sagt es der Viewer; hier bleibt es still.
+      // If the browser cannot play the file, the viewer says so; stay silent here.
       if (video.paused) video.play().catch(() => {});
       else video.pause();
       return;
@@ -272,9 +271,9 @@ export function PassAsset({
         ? t("pass.current", { version: entry.currentVersion })
         : t("pass.candidate", { number: v });
   const agent = entry.creator?.name ?? t("sets.agent");
-  // Die Kandidaten mit eigener Taste; ohne Lauf ist `1` die aktuelle Version.
+  // The candidates with their own key; without a run `1` is the current version.
   const keyed = candidates.filter((c) => c.number >= 1 && c.number <= 9);
-  // Beim Ton spielen die Varianten, sonst zeigen sie; beim Bild schaltet `B` den Schieberegler.
+  // For audio the variants play, otherwise they show; for images `B` toggles the slider.
   const keys = isAudio
     ? {
         compare: "pass.keys.compare",
@@ -320,14 +319,14 @@ export function PassAsset({
     { key: "ArrowLeft", description: "pass.keys.previous", handler: () => onStep(-1) },
     { key: "ArrowRight", description: "pass.keys.next", handler: () => onStep(1) },
   ];
-  // Solange das Blatt offen ist, ruhen die Tasten des Assets dahinter; `Esc` schließt es.
+  // While the sheet is open the asset's keys behind it are paused; `Esc` closes it.
   useShortcuts(
     sheetOpen
       ? [{ key: "Escape", description: "pass.keys.closeOthers", handler: closeOthers }]
       : shortcuts,
   );
 
-  // Die Varianten im Filmstreifen: „Bisher“ (gesperrt ohne Vergleich), die Kandidaten des Laufs, ohne Lauf „Aktuell“.
+  // The variants in the filmstrip: "Before" (disabled without a comparison), the run's candidates, without a run "Current".
   const variants: (FilmstripItem & { variant: PassVariant })[] = [
     entry.compareVersion === null
       ? { id: "old", variant: "old", number: "B", name: t("pass.noCompare"), disabled: true }
@@ -386,8 +385,8 @@ export function PassAsset({
           },
         ]),
   ];
-  // Mit einem Lauf gibt es im Streifen kein Stück „Aktuell“: Solange nichts gewählt ist, zeigt die Bühne die aktuelle
-  // Version, und die ist die Kopie der Wahl des Laufs (sonst des Favoriten); dieses Stück trägt den weißen Rahmen.
+  // With a run the strip has no "Current" frame: while nothing is selected the stage shows the current version, which
+  // is the copy of the run's pick (otherwise of the favorite); that frame gets the white border.
   const shown: PassVariant =
     variant === "current" && run ? (run.pick ?? run.favorite ?? "current") : variant;
   const film = variants.map((item) => ({
@@ -405,7 +404,7 @@ export function PassAsset({
       {t("cast.details.favorite")}
     </span>
   );
-  // Im Blatt „Andere“ die Kandidaten außer der Wahl: Die bestätigt „Passt“.
+  // In the "Others" sheet the candidates except the pick: "Fits" confirms that one.
   const otherCandidates = run ? candidates.filter((c) => c.number !== run.pick) : [];
 
   const { usage } = entry;
@@ -421,8 +420,8 @@ export function PassAsset({
       data-keys={keysOn ? "on" : "off"}
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:flex max-lg:flex-col lg:flex lg:flex-1 lg:flex-col"
     >
-      {/* `wrap-anywhere` und die Spur `minmax(0,1fr)`: Ein langer Name ohne Leerzeichen bricht um, statt die Spalte und damit
-          die Seite zu verbreitern (`break-words` senkt die Mindestbreite nicht). */}
+      {/* `wrap-anywhere` and the track `minmax(0,1fr)`: a long name without spaces wraps instead of widening the column
+          and thus the page (`break-words` does not lower the minimum width). */}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
         <h1
           ref={name}
@@ -442,11 +441,11 @@ export function PassAsset({
         <CastNote note={entry.note} />
       </div>
 
-      {/* Das Fettstift-Zeichen liegt auf dem Inhalt (ADR 0029, Abschnitt 5): fertig, wenn das Asset ein Urteil hat
-          (Zurückblättern), gezogen für das eben gefällte, bis der Durchgang weiterschaltet. Am Rechner ist ein Asset ein
-          Bildschirm: Diese Fläche bekommt, was neben Name, Filmstreifen, Tasten und Fortschritt in der Spalte bleibt
-          (`h-0 basis-0 grow`, nie aus dem Inhalt), die Bühne darin den Rest neben der Werkzeugleiste des Viewers
-          (`useStageFit`). Die Mindesthöhe lässt ein sehr niedriges Fenster scrollen, statt die Bühne zu quetschen. */}
+      {/* The marker stroke sits on the content (ADR 0029, section 5): complete when the asset has a verdict (paging
+          back), drawn for the one just given until the pass moves on. On desktop an asset is one screen: this area gets
+          what remains in the column beside name, filmstrip, buttons and progress (`h-0 basis-0 grow`, never from the
+          content), the stage inside it the rest beside the viewer's toolbar (`useStageFit`). The minimum height lets a
+          very short window scroll instead of squashing the stage. */}
       <div
         ref={marksHost}
         className={cn(
@@ -487,8 +486,8 @@ export function PassAsset({
         )}
       </div>
 
-      {/* Am Handy klebt dieser Teil unten am Rand (wie die Leiste der Auswahl), gepolstert um den Home-Balken. Quer bei
-          geringer Höhe klebt nur die Zeile der Tasten, der Filmstreifen scrollt mit (`contents`, `SHORT_PHONE_BAR`). */}
+      {/* On phones this part sticks to the bottom edge (like the selection bar), padded around the home indicator. In
+          short landscape only the button row sticks, the filmstrip scrolls along (`contents`, `SHORT_PHONE_BAR`). */}
       <div
         data-slot="pass-bar"
         className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 max-lg:sticky max-lg:mt-auto max-lg:-bottom-[max(1rem,env(safe-area-inset-bottom))] max-lg:z-10 max-lg:-mx-4 max-lg:-mb-[max(1rem,env(safe-area-inset-bottom))] max-lg:gap-2 max-lg:border-t max-lg:bg-card max-lg:px-4 max-lg:pt-2.5 max-lg:pb-[max(0.875rem,env(safe-area-inset-bottom))] max-lg:[@media(max-height:30rem)]:contents"
@@ -547,7 +546,7 @@ export function PassAsset({
                 {t("pass.none")}
               </VerdictKey>
             )}
-            {/* Mit Urteilen steht Kommentieren am Handy im Blatt „Andere“: Unten sind es drei Knöpfe. */}
+            {/* With verdicts, Comment sits in the "Others" sheet on phones: at the bottom there are three buttons. */}
             {mayComment && (
               <VerdictKey
                 verdict="comment"
@@ -558,7 +557,7 @@ export function PassAsset({
                 {t("cast.verdict.comment")}
               </VerdictKey>
             )}
-            {/* Am Handy über den Knöpfen, am Rechner dahinter. */}
+            {/* On phones above the buttons, on desktop after them. */}
             {mark && (
               <span
                 data-slot="pass-mark"

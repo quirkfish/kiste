@@ -21,8 +21,8 @@ import { versionSheet } from "@/lib/sprite-sheet";
 import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 
-// Zwei Spalten auf dem Handy, ab `sm` so viele, wie mit der Mindestbreite der Kachelgröße passen. `fill`: `auto-fit` lässt
-// leere Spalten wegfallen, die Kacheln teilen sich die ganze Breite.
+// Two columns on phones, from `sm` as many as fit with the minimum width of the tile size. `fill`: `auto-fit` drops
+// empty columns, so the tiles share the full width.
 const GRID: Record<TileSize | "fill", string> = {
   s: "sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]",
   m: "sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]",
@@ -34,16 +34,16 @@ type TileProps = {
   set: Asset;
   candidate: Candidate;
   state: CandidateState;
-  /** Das Ziel des Sets als `projekt/asset`, für den Link der Wahl („Gewählt“, vor einer Entscheidung der Favorit). */
+  /** The set's target as `project/asset`, for the pick's link ("Picked", before a decision the favorite). */
   target: string | null;
-  /** Adresse der Ansicht ohne die Einzelansicht; der Link der Kachel setzt `c`. */
+  /** URL of the view without the single view; the tile's link sets `c`. */
   search: CandidateSearch;
   highlighted: boolean;
-  /** Die hervorgehobene Kachel spielt ihr Sprite-Sheet ab (erst, nachdem jemand den Cursor bewegt hat). */
+  /** The highlighted tile plays its sprite sheet (only after someone has moved the cursor). */
   animated: boolean;
-  /** Mit „Nehmen“ und „+ Behalten“ (nur mit `write`). */
+  /** With "Take" and "+ Keep" (only with `write`). */
   actions: boolean;
-  /** Wird `true`, wenn die Kachel verschwindet, während der Fokus in ihr liegt. */
+  /** Becomes `true` when the tile disappears while focus is inside it. */
   focusLost: RefObject<boolean>;
   onFocusTile: () => void;
   onTake: () => void;
@@ -51,10 +51,9 @@ type TileProps = {
 };
 
 /**
- * Eine Kachel: Vorschau (der Link öffnet die Einzelansicht) mit Nummer, bei Audio in der Mitte „Abspielen/Pause“ vor der
- * Wellenform. Darunter der Dateiname, die Marken (Favorit des Agenten, Gewählt, Behalten) und mit `write` „Nehmen“ und
- * „+ Behalten“: Auf dem Bild verdeckten sie auf kleinen Kacheln fast die Hälfte. Der Name der Kachel für Screenreader
- * nennt Nummer und Marken.
+ * A tile: preview (the link opens the single view) with its number, for audio a play/pause button centred over the
+ * waveform. Below it the file name, the badges (agent's favorite, picked, kept) and, with `write`, "Take" and "+ Keep":
+ * on top of the image they covered almost half of a small tile. The tile's accessible name gives number and badges.
  */
 function Tile({
   set,
@@ -74,8 +73,8 @@ function Tile({
   const item = useRef<HTMLLIElement>(null);
   const audio = isAudio(set, candidate) ? mainFile(candidate) : undefined;
   const sheet = versionSheet(candidate);
-  // Das Aufräumen beim Entfernen läuft, bevor React die Kachel aus dem Dokument nimmt: Der Fokus liegt dann noch in ihr
-  // (danach wäre er schon auf `body` gefallen, und ein Blur-Ereignis gibt es dafür nicht in jedem Browser).
+  // The cleanup on removal runs before React takes the tile out of the document: focus is still inside it then
+  // (afterwards it would already have fallen to `body`, and not every browser fires a blur event for that).
   useLayoutEffect(() => {
     const li = item.current;
     return () => {
@@ -157,11 +156,11 @@ function Tile({
 }
 
 /**
- * Wie hoch das Bild einer Kachel im Kontaktabzug mit `fill` höchstens sein darf, damit eine Reihe ins Fenster passt (#419):
- * die Höhe des scrollenden `main` (ohne Ränder) abzüglich dessen, was in der Spalte der Seite neben der Bühne steht (Kopf,
- * Band, Schalter, Leiste, Hinweis, mit den Abständen), des Rands der Bühne und dessen, was eine Kachel außer dem Bild hat
- * (Dateiname, Marken, Knöpfe). Alles gemessen, nichts davon hängt von der Größe der Kacheln ab: Die Rechnung schwingt nicht.
- * Schreibt `--tile-height` an die Liste; die Breite des Rasters folgt daraus (Bilder im Verhältnis 4:3).
+ * How tall a tile's image may be in the contact sheet with `fill` so that one row fits in the window: the height of the
+ * scrolling `main` (without padding) minus what sits in the page column next to the stage (header, band, toggle, bar,
+ * notice, with gaps), the stage's border, and what a tile has besides the image (file name, badges, buttons). All of it
+ * is measured and none of it depends on the tile size, so the calculation does not oscillate.
+ * Writes `--tile-height` on the list; the grid width follows from it (images at 4:3).
  */
 function useFillHeight(list: RefObject<HTMLUListElement | null>, active: boolean) {
   useLayoutEffect(() => {
@@ -204,7 +203,7 @@ function useFillHeight(list: RefObject<HTMLUListElement | null>, active: boolean
       for (const element of [main, ul, ...column.children]) resize.observe(element);
     };
     watch();
-    // Ein Band oder Hinweis, der dazukommt, ist ein neues Kind der Spalte.
+    // A band or notice that appears is a new child of the column.
     const mutation = new MutationObserver(() => {
       watch();
       fit();
@@ -219,10 +218,10 @@ function useFillHeight(list: RefObject<HTMLUListElement | null>, active: boolean
 }
 
 /**
- * Raster der Kandidaten: Kacheln nach Nummer, die Kachelgröße ab `sm` wählbar oder `fill` (bis sechs Kacheln teilen sich die
- * Breite, höchstens so groß, dass eine Reihe ins Fenster passt), auf dem Handy zwei Spalten. Bilder laden erst, wenn sie
- * ins Bild kommen. Eine Kachel (`cursor`, ihre Nummer) ist hervorgehoben: Auf sie wirken die Tastenkürzel. Sie kommt beim
- * Wechsel ins Bild; liegt der Fokus im Raster, folgt er ihr, und der Fokus in einer Kachel macht diese zum Cursor.
+ * Grid of candidates: tiles by number, tile size selectable from `sm` or `fill` (up to six tiles share the width, at
+ * most so large that one row fits in the window), two columns on phones. Images load only when they scroll into view.
+ * One tile (`cursor`, its number) is highlighted: keyboard shortcuts act on it. It scrolls into view when it changes;
+ * if focus is in the grid it follows, and focusing a tile makes it the cursor.
  */
 export function CandidateGrid({
   set,
@@ -246,11 +245,11 @@ export function CandidateGrid({
   search: CandidateSearch;
   size: TileSize | "fill";
   cursor: number | undefined;
-  /** Die hervorgehobene Kachel spielt ihr Sprite-Sheet ab (der Cursor wurde bewegt, nicht nur die erste Kachel). */
+  /** The highlighted tile plays its sprite sheet (the cursor was moved, not just the first tile). */
   animateCursor?: boolean;
-  /** Die Kacheln tragen „Nehmen“ und „+ Behalten“ (ohne `write` im Projekt nicht). */
+  /** The tiles carry "Take" and "+ Keep" (not without `write` in the project). */
   actions: boolean;
-  /** Kommt das Raster aus der Einzelansicht zurück, nimmt die hervorgehobene Kachel beim Erscheinen den Fokus (nur der Wert beim ersten Rendern zählt). */
+  /** When the grid returns from the single view, the highlighted tile takes focus on mount (only the first render's value counts). */
   focusCursor?: boolean;
   onCursor: (number: number) => void;
   onTake: (candidate: Candidate) => void;
@@ -266,11 +265,11 @@ export function CandidateGrid({
     const tile = list.current?.querySelector<HTMLElement>(`[data-number="${cursor}"]`);
     if (!tile) return;
     const { activeElement } = document;
-    // Liegt der Fokus schon in der Kachel (Klick, Tab), hat der Browser sie ins Bild geholt; ein Scrollen jetzt verschöbe den
-    // Knopf unter dem Zeiger zwischen Drücken und Loslassen, und der Klick ginge verloren.
+    // If focus is already in the tile (click, Tab), the browser has scrolled it into view; scrolling now would move the
+    // button under the pointer between press and release, and the click would be lost.
     if (!tile.contains(activeElement)) tile.scrollIntoView?.({ block: "nearest" });
-    // Der Fokus folgt dem Cursor, wenn er schon im Raster liegt (Tab, Klick; nicht in der Kachel selbst), wenn die Kachel
-    // mit dem Fokus gerade verschwunden ist und beim Zurück aus der Einzelansicht.
+    // Focus follows the cursor when it is already in the grid (Tab, click; not in the tile itself), when the tile that
+    // had focus has just disappeared, and when returning from the single view.
     const inGrid =
       activeElement && list.current?.contains(activeElement) && !tile.contains(activeElement);
     if (inGrid || focusLost.current || focusOnMount.current) {
@@ -278,7 +277,7 @@ export function CandidateGrid({
     }
     focusOnMount.current = false;
   }, [cursor]);
-  // Was der Effekt oben nicht verbraucht hat, gilt nicht für spätere Wechsel des Cursors.
+  // Whatever the effect above did not consume does not apply to later cursor changes.
   useEffect(() => {
     focusLost.current = false;
   });
@@ -288,8 +287,8 @@ export function CandidateGrid({
       ref={list}
       aria-label={t("sets.grid")}
       className={cn("grid grid-cols-2 gap-3", GRID[size])}
-      // `--tile-height` (`useFillHeight`): so hoch darf das Bild einer Kachel sein. Es hat 4:3, also passt so eine Reihe ins
-      // Fenster. 40rem: In einem sehr flachen Fenster (Handy quer) gäbe das sonst ein schmales oder gar kein Raster.
+      // `--tile-height` (`useFillHeight`): how tall a tile's image may be. It is 4:3, so one row fits in the window.
+      // 40rem: in a very flat window (phone in landscape) the grid would otherwise be narrow or vanish.
       style={
         size === "fill"
           ? { maxWidth: `max(40rem, ${candidates.length} * var(--tile-height) * 4 / 3)` }

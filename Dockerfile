@@ -1,4 +1,4 @@
-# Ein Image für Kiste: Der Server liefert API und gebaute Web-App aus.
+# One image for Kiste: the server serves the API and the built web app.
 FROM node:24-slim AS base
 WORKDIR /app
 RUN corepack enable
@@ -9,25 +9,25 @@ COPY packages/core/package.json packages/core/
 COPY packages/api/package.json packages/api/
 COPY packages/cli/package.json packages/cli/
 
-# Web-App und CLI bauen (brauchen alle Abhängigkeiten). Die CLI ist ein einzelnes Bundle, das der Server unter
-# /cli/kiste.mjs ausliefert (ADR 0010).
+# Build the web app and CLI (they need all dependencies). The CLI is a single bundle the server serves at
+# /cli/kiste.mjs (ADR 0010).
 FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm --filter @kiste/web --filter @kiste/cli build
 
-# Nur Laufzeit-Abhängigkeiten des Servers. Workspace-Pakete bleiben Symlinks außerhalb von
-# node_modules, sonst führt Node ihre .ts-Dateien nicht aus (ADR 0002).
+# Only the server's runtime dependencies. Workspace packages stay symlinks outside node_modules, otherwise Node does not
+# run their .ts files (ADR 0002).
 FROM base AS server-deps
-# Leeres /data, das Laufzeit-Image hat keine Shell für mkdir.
+# An empty /data; the runtime image has no shell for mkdir.
 RUN mkdir /data
 RUN pnpm install --frozen-lockfile --prod --filter @kiste/server...
-# better-sqlite3 liefert C-Quellen und Binaries aller Plattformen mit (~25 MB); im Image reicht die eigene.
+# better-sqlite3 ships C sources and binaries for all platforms (~25 MB); the image only needs its own.
 RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 \
   && rm -rf deps src \
   && find prebuilds -type f ! -name "$(node -p 'process.platform + "-" + process.arch').node" -delete
 
-# Distroless statt node:24-slim (ADR 0003): ohne Shell, npm und Paketverwaltung, rund 100 MB kleiner.
+# Distroless instead of node:24-slim (ADR 0003): no shell, npm or package manager, about 100 MB smaller.
 FROM gcr.io/distroless/nodejs24-debian13
 ENV NODE_ENV=production KISTE_PORT=3000 KISTE_DATA_DIR=/data
 WORKDIR /app
@@ -38,16 +38,16 @@ COPY packages/core packages/core
 COPY apps/server/package.json apps/server/
 COPY apps/server/src apps/server/src
 COPY --from=build /app/apps/web/dist apps/web/dist
-# Dieser Pfad ist mit `cliBundle` in apps/server/src/index.ts gekoppelt: Der Server sucht das Bundle unter
-# `../../../packages/cli/dist/kiste.mjs` relativ zu apps/server/src, im Image also hier. Ändert sich eines, ändert sich
-# das andere und der Schritt `kiste.mjs --version` im Job `docker` (.github/workflows/ci.yml).
+# This path is coupled to `cliBundle` in apps/server/src/index.ts: the server looks for the bundle at
+# `../../../packages/cli/dist/kiste.mjs` relative to apps/server/src, which is here in the image. If one changes, so must
+# the other and the `kiste.mjs --version` step in the `docker` job (.github/workflows/ci.yml).
 COPY --from=build /app/packages/cli/dist/kiste.mjs packages/cli/dist/kiste.mjs
-# UID 1000 wie der node-Nutzer im früheren Slim-Image, damit bestehende Volumes beschreibbar bleiben.
+# UID 1000 like the node user in the former slim image, so existing volumes stay writable.
 COPY --from=server-deps --chown=1000:1000 /data /data
 VOLUME /data
 USER 1000:1000
 EXPOSE 3000
 WORKDIR /app/apps/server
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/nodejs/bin/node", "src/healthcheck.ts"]
-# ENTRYPOINT des Basis-Images ist /nodejs/bin/node.
+# The base image's ENTRYPOINT is /nodejs/bin/node.
 CMD ["src/index.ts"]

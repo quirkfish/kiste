@@ -4,11 +4,10 @@ import { inviteMember, type Person, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, expectPhoneFit } from "./helpers.ts";
 
-// Handy-Prüfungen zu #191 (F-72, ADR 0016, ADR 0015): der Dialog „New token“ und der Weg einer Frage vom Start auf die
-// Seite des Assets, je Rolle (ADR 0029). In einer eigenen Datei, damit mehrere Web-Issues nicht dieselbe Stelle in
-// `phone.spec.ts` ändern.
+// Phone checks for roles (F-72, ADR 0016, ADR 0015): the "New token" dialog and the way of a question from the start
+// page to the asset page, per role (ADR 0029).
 
-/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Start da. */
+/** Signs `person` (from `inviteMember`) in through the form; afterwards the start page is shown. */
 async function signIn(page: Page, person: Person) {
   await page.context().clearCookies();
   await page.goto("/login");
@@ -26,23 +25,23 @@ test.describe("phone, 390 × 844", () => {
     baseURL,
   }) => {
     await setupAdmin(page);
-    await seed(baseURL).createProject("Space Boys");
+    await seed(baseURL).createProject("Space Crew");
     const editor = ROLE_USERS.editor;
     await inviteMember(baseURL, {
       ...editor,
-      memberships: [{ project: "space-boys", role: "editor" }],
+      memberships: [{ project: "space-crew", role: "editor" }],
     });
     await signIn(page, editor);
 
     await page.goto("/tokens");
     await page.getByRole("button", { name: "New token" }).tap();
     const dialog = page.getByRole("dialog", { name: "New token" });
-    await expect(dialog.getByRole("checkbox", { name: "Space Boys" })).toBeVisible();
+    await expect(dialog.getByRole("checkbox", { name: "Space Crew" })).toBeVisible();
     await expect(dialog.getByRole("checkbox", { name: /^Write/ })).toBeChecked();
     await expectPhoneFit(page, "new token dialog");
   });
 
-  /** Was die Rolle bei einer Erwähnung sieht: die Frage auf dem Start und auf der Seite des Assets „Reply“ oder nichts. */
+  /** What the role sees for a mention: the question on the start page, and on the asset page “Reply” or nothing. */
   for (const { role, reply } of [
     { role: "commenter", reply: true },
     { role: "viewer", reply: false },
@@ -53,12 +52,12 @@ test.describe("phone, 390 × 844", () => {
     }) => {
       await setupAdmin(page);
       const data = seed(baseURL);
-      await data.createProject("Space Boys");
-      const anchor = await data.createImage("space-boys", "Anchor");
-      // Erst die Mitgliedschaft, dann die Erwähnung: Erwähnt werden nur Mitglieder.
+      await data.createProject("Space Crew");
+      const anchor = await data.createImage("space-crew", "Anchor");
+      // Membership first, then the mention: only members can be mentioned.
       const person = ROLE_USERS[role];
-      await inviteMember(baseURL, { ...person, memberships: [{ project: "space-boys", role }] });
-      await data.createComment(anchor.id, `@${person.handle} schau dir das an`);
+      await inviteMember(baseURL, { ...person, memberships: [{ project: "space-crew", role }] });
+      await data.createComment(anchor.id, `@${person.handle} take a look at this`);
       await signIn(page, person);
 
       const questions = page.getByRole("region", { name: /^Questions for you/ });
@@ -71,7 +70,7 @@ test.describe("phone, 390 × 844", () => {
       const thread = page
         .getByRole("region", { name: "Comments" })
         .getByRole("listitem")
-        .filter({ hasText: "schau dir das an" });
+        .filter({ hasText: "take a look at this" });
       await expect(thread).toBeVisible();
       const replyButton = thread.getByRole("button", { name: "Reply", exact: true });
       if (reply) {

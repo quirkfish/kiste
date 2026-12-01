@@ -13,12 +13,12 @@ import { hardError, isNotFound } from "@/lib/errors";
 import { markdownToPlainText } from "@/lib/markdown-text";
 import { cn } from "@/lib/utils";
 
-// react-markdown mit remark-gfm steckt im Chunk des Markdown-Viewers: Bis er da ist, steht die Beschreibung schlicht da.
+// react-markdown with remark-gfm lives in the Markdown viewer's chunk: until it has loaded the description is shown plain.
 const MarkdownView = lazy(() => import("@/components/asset-detail/markdown-view"));
 
 /**
- * Lädt das Projekt unter diesem Slug und zeigt währenddessen den Ladezustand, bei einem unbekannten die 404-Seite, sonst
- * den Fehler; mit dem Projekt ruft es `children` auf. Gemeinsam für die Ansichten eines Projekts (Assets, Kandidaten-Sets).
+ * Loads the project under this slug and shows the loading state meanwhile, the 404 page for an unknown one, otherwise
+ * the error; with the project it calls `children`. Shared by a project's views (assets, candidate sets).
  */
 export function ProjectLoader({
   slug,
@@ -40,11 +40,11 @@ export function ProjectLoader({
 }
 
 /**
- * Kopf einer Projektansicht (ADR 0029, Abschnitt 6): die Kiste in Projektfarbe, der Name in der Titelschrift mit „archiviert“,
- * die Beschreibung als gerendertes Markdown (schlicht wie ein Kommentar, ohne rohes HTML) auf zwei Zeilen, aufklappbar,
- * wenn sie länger ist, rechts die Aktionen (`children`) und für Betrachter und Kommentatoren der Rollenhinweis. Der Kopf
- * trägt `data-crate`, damit Tasten der Variante `crate` darin die Projektfarbe haben. Am Handy stehen die Aktionen unter
- * dem Namen und brechen um.
+ * Header of a project view (ADR 0029, section 6): the crate in the project colour, the name in the title font with
+ * "archived", the description as rendered Markdown (plain like a comment, without raw HTML) on two lines, expandable when
+ * longer, on the right the actions (`children`) and for viewers and commenters the role notice. The header carries
+ * `data-crate` so `crate` variant buttons inside have the project colour. On phones the actions sit below the name and
+ * wrap.
  */
 export function ProjectHeading({ project, children }: { project: Project; children?: ReactNode }) {
   const { t } = useTranslation();
@@ -75,8 +75,8 @@ export function ProjectHeading({ project, children }: { project: Project; childr
 }
 
 /**
- * Die Beschreibung im Kopf: zwei Zeilen, darunter „Mehr anzeigen“, solange sie länger ist (gemessen am Inhalt, auch
- * nachdem der Markdown-Viewer geladen hat), aufgeklappt ganz mit „Weniger anzeigen“.
+ * The description in the header: two lines, with "Show more" below while it is longer (measured on the content, also
+ * after the Markdown viewer has loaded), expanded in full with "Show less".
  */
 function ProjectDescription({ text }: { text: string }) {
   const { t } = useTranslation();
@@ -127,19 +127,19 @@ function ProjectDescription({ text }: { text: string }) {
   );
 }
 
-/** Eine Beschreibung hebt keine `@handle` hervor: Sie erwähnt niemanden, der Server merkt sich dort keine Erwähnungen. */
+/** A description highlights no `@handle`: it mentions nobody, the server records no mentions there. */
 const NO_MENTIONS: readonly string[] = [];
 
-/** Ein Reiter (Projektansichten, Verwaltung); am Handy 44 px hoch (Tippfläche). */
+/** A tab (project views, administration); 44 px high on phones (touch target). */
 export const TAB =
   "-mb-px inline-flex items-center border-b-2 border-transparent px-3 py-2 text-muted-foreground text-sm hover:text-foreground max-lg:min-h-11";
 export const ACTIVE_TAB = { className: "border-primary font-medium text-foreground" };
 
 /**
- * Umschalter zwischen den Ansichten eines Projekts: „Assets“ und, für jeden, der das Projekt sieht, „Einstellungen“
- * (dort die Verbraucher, ADR 0026; Mitglieder nur für Projekt-Admins); je eine Route mit Link-Reiter. Der aktive trägt `aria-current="page"`. Die Suchparameter der Adresse
- * (Filter der Asset-Ansicht) zählen für „aktiv“ nicht: `exact` verlangt sonst, dass sie dem des Links entsprechen, und auf
- * `?q=hull` wäre kein Reiter aktiv.
+ * Switch between a project's views: "Assets" and, for everyone who can see the project, "Settings" (with the consumers,
+ * ADR 0026; members only for project admins); one route each with a link tab. The active one has `aria-current="page"`.
+ * The URL's search params (filters of the asset view) do not count for "active": otherwise `exact` requires them to
+ * match the link's, and on `?q=hull` no tab would be active.
  */
 export function ProjectTabs({ slug }: { slug: string }) {
   const { t } = useTranslation();

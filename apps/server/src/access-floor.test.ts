@@ -1,6 +1,5 @@
-// Die Mechanik von `floor` und `noToken` in `authorize` (ADR 0016, #177), mit einer eigenen Tabelle und synthetischen
-// Routen: Sie wirkt, bevor die echte Tabelle die Felder an Blobs, tus (#178), Mitglieder (#186) und Gast-Links (#212)
-// setzt.
+// The mechanics of `floor` and `noToken` in `authorize` (ADR 0016), with its own table and synthetic routes: it works
+// before the real table sets the fields on blobs, tus, members and guest links.
 import { createHash } from "node:crypto";
 import { DomainError } from "@kiste/core";
 import { getActiveUser } from "@kiste/core/db";
@@ -28,7 +27,7 @@ async function seed() {
   const human = (handle: string, projects: Record<string, "viewer" | "editor" | "project_admin">) =>
     t.user(handle, { projects }).id;
   const ids = {
-    rainer: t.user("rainer", { isAdmin: true }).id,
+    robin: t.user("robin", { isAdmin: true }).id,
     nobody: t.user("nobody").id,
     viewer: human("vera", { [a.id]: "viewer" }),
     editorA: human("ed", { [a.id]: "editor" }),
@@ -37,17 +36,17 @@ async function seed() {
   };
   const session = (id: string) => () => {
     const user = getActiveUser(t.db, id);
-    if (!user) throw new Error(`Benutzer ${id} fehlt`);
+    if (!user) throw new Error(`user ${id} is missing`);
     return sessionActor(t.db, user);
   };
   const token = (token: string) => () => {
     const actor = bearerActor(t.db, hash, token);
-    if (!actor) throw new Error("Token ungültig");
+    if (!actor) throw new Error("token invalid");
     return actor;
   };
   const actors: Record<string, () => Actor> = {
     adminToken: token(TEST_TOKEN),
-    globalAdmin: session(ids.rainer),
+    globalAdmin: session(ids.robin),
     agentToken: token(t.token(bot.id).token),
     agentTokenA: token(t.token(bot.id, { projects: [a.id] }).token),
     nobody: session(ids.nobody),
@@ -61,13 +60,13 @@ async function seed() {
   };
 
   const app = new Hono<{ Variables: AuthVariables }>();
-  // Wie `authenticate`: setzt den Akteur, ist aber keine Route der Tabelle.
+  // Like `authenticate`: sets the actor, but is not a route of the table.
   app.use(
     "*",
     apiMiddleware(async (c, next) => {
       const who = c.req.header("x-who") ?? "";
       const actor = actors[who];
-      if (!actor) throw new Error(`Akteur ${who} fehlt im Test`);
+      if (!actor) throw new Error(`actor ${who} is missing in the test`);
       c.set("actor", actor());
       await next();
     }),
@@ -86,7 +85,7 @@ async function seed() {
     throw err;
   });
 
-  // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+  // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
   const send = async (who: string, method: string, path: string): Promise<any> => {
     const res = await app.request(`/api/v1${path}`, { method, headers: { "x-who": who } });
     return { status: res.status, body: await res.json() };
@@ -94,12 +93,12 @@ async function seed() {
   return { a, b, send };
 }
 
-describe("Boden-Regel (`floor`)", () => {
+describe("floor rule (`floor`)", () => {
   for (const [method, path, rule] of [
     ["GET", "/floor-none", "none"],
     ["POST", "/floor-handler", "handler"],
   ] as const) {
-    test(`Regel ${rule}: wer nirgends die Mindestrolle hat, 403; wer sie irgendwo hat, kommt durch`, async () => {
+    test(`rule ${rule}: whoever has the minimum role nowhere 403; whoever has it somewhere gets through`, async () => {
       const { send } = await seed();
       for (const who of ["nobody", "viewer", "viewerToken"]) {
         const res = await send(who, method, path);
@@ -120,7 +119,7 @@ describe("Boden-Regel (`floor`)", () => {
     });
   }
 
-  test("eine Route ohne `floor` verlangt keine Rolle", async () => {
+  test("a route without `floor` requires no role", async () => {
     const { send } = await seed();
     for (const who of ["nobody", "viewer", "viewerToken", "editorInB"]) {
       expect((await send(who, "GET", "/plain")).status, who).toBe(200);
@@ -128,8 +127,8 @@ describe("Boden-Regel (`floor`)", () => {
   });
 });
 
-describe("`noToken` an einer Route mit Pfadregel", () => {
-  test("jedes Token 403 `token_not_allowed`, noch vor dem Scope", async () => {
+describe("`noToken` on a route with a path rule", () => {
+  test("every token 403 `token_not_allowed`, even before the scope", async () => {
     const { a, send } = await seed();
     for (const who of ["agentToken", "agentTokenA", "viewerToken", "adminAToken", "readToken"]) {
       const res = await send(who, "PATCH", `/projects/${a.slug}/x`);
@@ -137,9 +136,9 @@ describe("`noToken` an einer Route mit Pfadregel", () => {
     }
   });
 
-  test("Sessions durchlaufen Pfadregel und Mindestrolle, das Admin-Token geht durch", async () => {
+  test("sessions go through the path rule and minimum role, the admin token passes", async () => {
     const { a, send } = await seed();
-    const unknown = await send("nobody", "PATCH", "/projects/gibts-nicht/x");
+    const unknown = await send("nobody", "PATCH", "/projects/does-not-exist/x");
     const invisible = await send("nobody", "PATCH", `/projects/${a.slug}/x`);
     expect([invisible.status, invisible.body]).toEqual([404, unknown.body]);
     expect(unknown.status).toBe(404);

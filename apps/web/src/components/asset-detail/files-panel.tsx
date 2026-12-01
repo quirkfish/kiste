@@ -12,7 +12,7 @@ import { hardError } from "@/lib/errors";
 import { formatBytes } from "@/lib/format";
 import { noticeOf, noticeText } from "@/lib/notices";
 
-/** Renditions der Version (Thumbnails u. a.) mit dem Stand ihrer Erzeugung. */
+/** Renditions of the version (thumbnails etc.) with their generation state. */
 function Renditions({ asset, version }: { asset: Asset; version: Version }) {
   const { t, i18n } = useTranslation();
   const renditions = useQuery(renditionsQuery(asset.id, version.number));
@@ -69,7 +69,7 @@ function Renditions({ asset, version }: { asset: Asset; version: Version }) {
   );
 }
 
-/** Dateien der angezeigten Version mit Größe und Download, darunter die Renditions. */
+/** Files of the shown version with size and download, with the renditions below. */
 export function FilesPanel({ asset, version }: { asset: Asset; version: Version }) {
   const { t, i18n } = useTranslation();
   return (

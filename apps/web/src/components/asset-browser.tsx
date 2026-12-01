@@ -33,14 +33,14 @@ import { hitSheet } from "@/lib/sprite-sheet";
 import { cn } from "@/lib/utils";
 
 /**
- * Die Bibliothek (ADR 0012): Suchfeld und Facetten, Trefferliste als Tabelle oder Raster mit
- * endlosem Scrollen, Vorschau (Quick Look), Auswahlleiste, Agent-Sicht und der Brief „Nichts Passendes dabei?“. Sie zeigt
- * alle Assets und Kandidaten-Sets in einer Liste (mit `project` in der Adresse nur die eines Projekts). Der Zustand `search` gehört
- * der Adresse; `onSearchChange` bekommt den neuen. Auswahl, Cursor und Vorschau sind flüchtig und gehören der Ansicht.
+ * The library (ADR 0012): search field and facets, hits as a table or grid with infinite scrolling, preview (Quick
+ * Look), selection bar, agent view and the "Nothing suitable?" brief. It shows all assets and candidate sets in one list
+ * (with `project` in the URL only those of one project). The `search` state belongs to the URL; `onSearchChange` gets
+ * the new one. Selection, cursor and preview are transient and belong to the view.
  *
- * Tastatur (über `useShortcuts`): `j`/`k` Treffer, Leertaste die Vorschau, `x` auswählen, Enter öffnen, Esc schließt die
- * Vorschau; im Suchfeld führt ↓ zu den Treffern. Der Cursor ist der hervorgehobene Treffer; der Fokus eines Elements in
- * der Zeile macht sie zum Cursor, und `j`/`k` ziehen den Fokus mit, wenn er schon in der Liste liegt.
+ * Keyboard (via `useShortcuts`): `j`/`k` move between hits, space opens the preview, `x` selects, Enter opens, Esc
+ * closes the preview; in the search field ↓ moves to the hits. The cursor is the highlighted hit; focusing an element in
+ * a row makes it the cursor, and `j`/`k` move focus along when it is already in the list.
  */
 export function AssetBrowser({
   search,
@@ -49,15 +49,15 @@ export function AssetBrowser({
 }: {
   search: AssetSearch;
   onSearchChange: (search: AssetSearch) => void;
-  /** `id` des Suchfelds, damit ⌘K es findet (siehe `SEARCH_FIELD_ID`); nur die Bibliothek setzt sie. */
+  /** `id` of the search field so ⌘K finds it (see `SEARCH_FIELD_ID`); only the library sets it. */
   searchFieldId?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // Was der Server mit 422 ablehnte (zu langer Suchbegriff, ungültiger Tag), zeigt die Ansicht als Hinweis, ohne zu fragen.
+  // What the server rejected with 422 (search term too long, invalid tag) is shown as a hint, without asking.
   const issue = searchIssue(search);
   const results = useInfiniteQuery({ ...assetSearchQuery(search), enabled: !issue });
-  // Für den Projektnamen am Treffer; die Seitenleiste hat die Projekte schon geladen.
+  // For the project name on a hit; the sidebar has already loaded the projects.
   const projects = useQuery(projectsQuery);
   const change = (patch: SearchPatch) => onSearchChange(changeAssetSearch(search, patch));
 
@@ -68,32 +68,32 @@ export function AssetBrowser({
   );
 
   const hits = results.data?.pages.flatMap((page) => page.items) ?? [];
-  // Verworfene Assets stehen bei „Freigegebene zuerst“ am Ende, bleiben aber in der Liste; die Bibliothek blendet sie aus, solange
-  // man sie nicht verlangt (auch der Status „Verworfen“ verlangt sie).
+  // Discarded assets come last with "Approved first" but stay in the list; the library hides them unless asked for
+  // (the "Discarded" status filter asks for them too).
   const hideRejected = !search.withRejected && search.status !== "rejected";
   const visible = hideRejected ? hits.filter((hit) => hit.status !== "rejected") : hits;
   const hidden = hits.length - visible.length;
   const approved = visible.filter((hit) => hit.status === "approved").length;
   const narrowed = Boolean(search.q) || activeFilters(search) > 0;
-  // Die ganze Bibliothek einer Person ohne Projekt ist leer, mit oder ohne Filter: Das sagt der Leerzustand.
+  // A person's whole library without a project is empty, with or without filters: the empty state says so.
   const noAccess = useNoProjects();
   const grid = search.view !== "list";
   const projectOf = (hit: SearchHit) => projects.data?.find((p) => p.slug === hit.projectSlug);
   const projectNameOf = (hit: SearchHit) => projectOf(hit)?.name ?? hit.projectSlug;
-  // Die Kiste vor dem Projektnamen (ADR 0029); `null` steht neutral.
+  // The crate before the project name (ADR 0029); `null` is neutral.
   const projectColorOf = (hit: SearchHit) => projectOf(hit)?.color ?? null;
 
-  // Cursor, Auswahl und Vorschau. Der Cursor ist ohne Wahl der erste Treffer: So wirkt die Leertaste gleich.
+  // Cursor, selection and preview. Without a choice the cursor is the first hit, so space works right away.
   const [cursorId, setCursorId] = useState<string>();
   const cursor = visible.find((hit) => hit.id === cursorId) ?? visible[0];
-  // Die Auswahl hält die Treffer selbst: Sie überlebt neue Suchen, die Referenzen bleiben gültig.
+  // The selection holds the hits themselves: it survives new searches, and the references stay valid.
   const [selected, setSelected] = useState<ReadonlyMap<string, SearchHit>>(new Map());
   const [selectionTouched, setSelectionTouched] = useState(false);
   const [preview, setPreview] = useState<{ focus: boolean }>();
   const opener = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [moved, setMoved] = useState("");
-  // „Alle abspielen“ der Sprite-Karten: Startzeit des gemeinsamen Takts, sonst `null`.
+  // "Play all" on sprite cards: start time of the shared clock, otherwise `null`.
   const [playAll, setPlayAll] = useState<number | null>(null);
   const selection = [...selected.values()];
 
@@ -120,7 +120,7 @@ export function AssetBrowser({
     if (restoreFocus && opener.current?.isConnected) opener.current.focus();
   }
 
-  /** Setzt den Cursor auf `hit`; der Fokus folgt, wenn er schon in der Liste liegt, sonst scrollt die Zeile ins Bild. */
+  /** Moves the cursor to `hit`; focus follows if it is already in the list, otherwise the row scrolls into view. */
   function moveTo(hit: SearchHit, position: number) {
     setCursorId(hit.id);
     setMoved(t("library.moved", { name: hit.name, position, total: visible.length }));
@@ -139,7 +139,7 @@ export function AssetBrowser({
     else if (direction === 1 && hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }
   function open(hit: SearchHit) {
-    // Enter auf einem Kästchen oder einer Auswahl gehört ihnen.
+    // Enter on a checkbox or a selection belongs to them.
     const { activeElement } = document;
     if (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLSelectElement) {
       return;
@@ -168,7 +168,7 @@ export function AssetBrowser({
                 {
                   key: "Escape",
                   description: "library.shortcuts.close",
-                  // Lag der Fokus in der Vorschau, kehrt er zu dem zurück, was sie geöffnet hat.
+                  // If focus was in the preview, it returns to whatever opened it.
                   handler: () =>
                     closePreview(
                       Boolean(document.activeElement?.closest("[aria-label][data-quick-look]")),
@@ -212,7 +212,7 @@ export function AssetBrowser({
           </div>
         )}
         {!search.q && <RecentAssets project={search.project} />}
-        {/* Auswahl und Cursor werden angesagt: Die Auswahlleiste ist nicht immer da, die Ansage immer. */}
+        {/* Selection and cursor are announced: the selection bar is not always there, the announcement is. */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">
           {selectionText}
         </p>
@@ -316,7 +316,7 @@ export function AssetBrowser({
                 />
               )}
               {hasNextPage && !isFetchNextPageError && (
-                // Liegt 24 rem höher, als er steht: So beginnt das Nachladen vor dem Ende der Liste.
+                // Sits 24 rem above its position, so loading more starts before the end of the list.
                 <div ref={sentinel} aria-hidden className="relative -top-96 h-px" />
               )}
               {isFetchingNextPage && <LoadingState rows={1} className="mt-3" />}

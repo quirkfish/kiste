@@ -41,14 +41,14 @@ import { formatSize, mainFile, modelStats } from "@/lib/version-info";
 
 export type ModelDisplayProps = ViewerProps & {
   source: ModelSource;
-  /** Klein und mit laufendem Turntable, für die Vorschau der Bibliothek (Quick Look); die Detailseite zeigt ihn groß. */
+  /** Small with a running turntable, for the library preview (Quick Look); the detail page shows it large. */
   compact?: boolean;
 };
 
 /**
- * 3D-Viewer (F-31), Einstieg des eigenen Chunks mit three.js; `viewers/model-viewer` lädt ihn erst, wenn es ein Modell zu
- * zeigen gibt. Ein laufendes Laden (bei einem großen OBJ dauert es) lässt sich abbrechen: Dann steht die Dateiinfo mit
- * einem Hinweis da, und „Doch laden“ beginnt neu.
+ * 3D viewer (F-31), entry point of its own chunk with three.js; `viewers/model-viewer` loads it only when there is a
+ * model to show. A running load (a large OBJ takes a while) can be cancelled: then the file info is shown with a hint,
+ * and "Load anyway" starts over.
  */
 export default function ModelDisplay(props: ModelDisplayProps) {
   const { t } = useTranslation();
@@ -77,7 +77,7 @@ export default function ModelDisplay(props: ModelDisplayProps) {
   return <ModelView key={attempt} {...props} onCancel={() => setCancelled(true)} />;
 }
 
-/** Was die Ansicht beim Laden meldet: Fortschritt in Bytes, danach das Aufbereiten, ohne Angaben nur „wird geladen“. */
+/** What the view reports while loading: progress in bytes, then processing, without details just "loading". */
 function loadingText(
   t: ReturnType<typeof useTranslation>["t"],
   progress: LoadProgress | undefined,
@@ -97,10 +97,11 @@ function loadingText(
 }
 
 /**
- * Werkzeugleiste mit Kamera, Turntable, Drahtgitter, Kollisions- und Hilfsformen (nur, wenn das Modell welche hat), Licht
- * und bei OBJ/STL „Ausrichtung und Einheit“, darunter die Szene. Mit den verorteten Kommentaren der Seite (F-53, `usePins`)
- * trägt die Szene Marker, und ein Punkt lässt sich am Modell setzen. Ein OBJ/STL steht nach `metadata.model` (Oben-Achse, Einheit; ohne Angabe Y oben, Meter, mit Hinweis);
- * eine im Formular ausprobierte Angabe gilt sofort für Modell, Kamera, Gitter und Maße.
+ * Toolbar with camera, turntable, wireframe, collision and helper shapes (only if the model has any), lighting and, for
+ * OBJ/STL, "Orientation and unit", with the scene below. With the page's anchored comments (F-53, `usePins`) the scene
+ * carries markers, and a pin can be placed on the model. An OBJ/STL is oriented by `metadata.model` (up axis, unit;
+ * default Y up, metres, with a hint); a value tried out in the form applies immediately to model, camera, grid and
+ * dimensions.
  */
 function ModelView({
   asset,
@@ -111,7 +112,7 @@ function ModelView({
 }: ModelDisplayProps & { onCancel: () => void }) {
   const { t, i18n } = useTranslation();
   const { model: loaded, progress } = useModel(source);
-  // Ausrichtung und Einheit (nur OBJ/STL): gespeichert in `metadata.model`, beim Nachtragen der Entwurf des Formulars.
+  // Orientation and unit (OBJ/STL only): stored in `metadata.model`; while being filled in, the form's draft.
   const orientationEdit = useOrientationEdit();
   const stored = modelOrientationOf(version.metadata);
   const [draft, setDraft] = useState<Required<ModelOrientation>>();
@@ -123,12 +124,12 @@ function ModelView({
     () => (loaded && mesh ? orientModel(loaded, { up, unit }) : loaded),
     [loaded, mesh, up, unit],
   );
-  // Bis das erste Bild steht, gilt die Ansicht als beschäftigt (auch für Screenreader und Tests).
+  // Until the first frame is drawn, the view counts as busy (also for screen readers and tests).
   const [drawn, setDrawn] = useState(false);
   const controls = useRef<KeyControls | null>(null);
   const [turntable, setTurntable] = useState(compact);
-  // Verortete Kommentare: Die Szene bietet ihre Bühne an (Strahl, Projektion, Kamerafahrt), die Ebene der Marker hängt
-  // ihre Aktualisierung ein, die die Szene nach jedem Bild ruft.
+  // Anchored comments: the scene offers its stage (ray, projection, camera move), the marker layer hooks in its update,
+  // which the scene calls after every frame.
   const pins = usePins();
   const stage = useRef<ModelStage | null>(null);
   const frame = useRef<(() => void) | null>(null);
@@ -136,26 +137,26 @@ function ModelView({
   const stageElement = useRef<HTMLDivElement>(null);
   const point = useModelPointTool(pins, stage, stageElement, drawn, source.preview);
   useRestoreView(pins, stage, source.preview);
-  // `P` behandelt die Bühne selbst (auf ihr ruhen die Kürzel der Seite); die Hilfe führt es trotzdem auf.
-  // Punkte setzen darf, wer kommentieren darf (`canPlace`); die Marker sieht jede Rolle.
+  // The stage handles `P` itself (the page's shortcuts are disabled on it); the help still lists it.
+  // Whoever may comment may place pins (`canPlace`); every role sees the markers.
   const placeable = !!pins?.canPlace;
   useShortcuts(
     placeable ? [{ key: "p", description: "viewer.model.pins.shortcut", stage: true }] : [],
   );
   const [wireframe, setWireframe] = useState(false);
-  // Kollisions- und Hilfsformen (`LoadedModel.hidden`) einblenden; nur für diese Ansicht, nicht gespeichert.
+  // Show collision and helper shapes (`LoadedModel.hidden`); only for this view, not saved.
   const [hiddenShown, setHiddenShown] = useState(false);
   const hasHidden = !!model && model.hidden.roots.length > 0;
   const [lighting, setLighting] = useState<LightPreset>("studio");
-  // Der Browser hat den WebGL-Kontext entzogen; mit einem neuen Zähler beginnt die Szene (und ihr Kontext) neu.
+  // The browser revoked the WebGL context; a new counter restarts the scene (and its context).
   const [contextLost, setContextLost] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const onContext = useCallback(
     (state: "lost" | "restored") => setContextLost(state === "lost"),
     [],
   );
-  // Kennzahlen aus den Metadaten: aus der Hauptdatei oder, bei einer `.blend`, aus der Vorschau (`fromPreview`); bei OBJ/STL
-  // in Metern nach der gezeigten Ausrichtung und Einheit.
+  // Figures from the metadata: from the main file or, for a `.blend`, from the preview (`fromPreview`); for OBJ/STL in
+  // metres according to the shown orientation and unit.
   const { triangles, size, fromPreview } = modelStats(version, mesh ? { up, unit } : undefined);
   const locale = i18n.resolvedLanguage;
   const main = mainFile(version);
@@ -212,7 +213,7 @@ function ModelView({
               hint="P"
               pressed={point.active}
               atLimit={!point.ready}
-              // `detail` ist 0, wenn die Tastatur den Knopf auslöste: Dann zeigt sich auch das Fadenkreuz.
+              // `detail` is 0 when the keyboard triggered the button: then the crosshair shows too.
               onClick={(event) => point.toggle(event.detail === 0)}
             >
               <CrosshairIcon />
@@ -249,7 +250,7 @@ function ModelView({
               </span>
             )}
             {fromPreview && (
-              // Die Werte beschreiben die Vorschau, nicht die Hauptdatei: Der Hinweis steht neben ihnen, nicht nur im Tooltip.
+              // The values describe the preview, not the main file: the hint sits next to them, not only in the tooltip.
               <span
                 className="text-xs"
                 title={t("viewer.model.fromPreviewHint", { file: main?.path })}
@@ -261,12 +262,12 @@ function ModelView({
         )}
       </div>
 
-      {/* Der Hinweis zum Werkzeug steht über der Bühne: Unter einer hohen läge er außerhalb des Bildschirms. */}
+      {/* The tool hint sits above the stage: below a tall one it would be off screen. */}
       {pins && <ModelPinStatus tool={point} />}
 
-      {/* Ziehen dreht, Rad und zwei Finger zoomen, rechte Maustaste verschiebt; mit Fokus gehen die Tasten. Ein Finger dreht
-          in alle Richtungen (die Steuerung sperrt das Scrollen auf der Bühne); gescrollt wird neben ihr, darum ist sie auf
-          dem Handy niedriger (`MODEL_STAGE_SIZE`). */}
+      {/* Dragging rotates, wheel and two fingers zoom, right mouse button pans; with focus the keys work. One finger
+          rotates in all directions (the controls block scrolling on the stage); scrolling happens next to it, which is
+          why it is lower on phones (`MODEL_STAGE_SIZE`). */}
       <Stage
         ref={stageElement}
         role="application"

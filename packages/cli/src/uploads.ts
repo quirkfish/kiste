@@ -1,5 +1,5 @@
-// Gemeinsame Hilfen der Befehle, die anlegen (`push`, `set create`, `set add`, `set promote`): lokale Dateien lesen, Uploads
-// über Läufe hinweg fortsetzen, den `Idempotency-Key` prüfen und den Hinweis für einen neuen Lauf formulieren.
+// Shared helpers for the commands that create things (`push`, `set create`, `set add`, `set promote`): read local files,
+// resume uploads across runs, check the `Idempotency-Key` and word the hint for a new run.
 import { openAsBlob } from "node:fs";
 import { stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
@@ -14,24 +14,24 @@ import { mimeOfPath } from "./mime.ts";
 import type { UploadKey, UploadStore } from "./state.ts";
 
 /**
- * Wiederholungen je Schritt nach Netzwerkfehlern und 502/503/504, wie in der Web-UI (ADR 0011): zusammen rund eine
- * Minute, damit ein Neustart des Servers einen Upload nicht scheitern lässt. Der Standard des Clients (3) gibt nach 7 s auf.
+ * Retries per step after network errors and 502/503/504, as in the web UI (ADR 0011): about a minute in total, so that
+ * a server restart does not make an upload fail. The client's default (3) gives up after 7 s.
  */
 export const UPLOAD_RETRIES = 6;
 
-/** Art einer Rendition, wie der Server sie prüft (`push --rendition`, `renditions` bei `set add --provenance-from`). */
+/** Kind of a rendition, as the server checks it (`push --rendition`, `renditions` in `set add --provenance-from`). */
 export const RENDITION_KIND = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** Die Regel von `RENDITION_KIND` in Worten, für Meldungen. */
+/** The rule of `RENDITION_KIND` in words, for messages. */
 export const RENDITION_KIND_RULE =
   "lowercase letters and digits, separated by single hyphens, e.g. preview-glb";
 
-/** Sichtbare ASCII-Zeichen ohne Leerzeichen, höchstens 255: Was der Server als `Idempotency-Key` annimmt. */
+/** Visible ASCII characters without spaces, at most 255: what the server accepts as an `Idempotency-Key`. */
 const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,255}$/;
 
 /**
- * Der Schlüssel aus `--idempotency-key`, geprüft; `reserve` Zeichen bleiben frei, wenn der Befehl einen Zusatz anhängt
- * (`set add` leitet daraus je Stapel einen eigenen ab).
+ * The key from `--idempotency-key`, checked; `reserve` characters stay free if the command appends a suffix (`set add`
+ * derives one of its own per batch from it).
  */
 export function checkIdempotencyKey(key: string, reserve = 0): string {
   if (!IDEMPOTENCY_KEY.test(key) || key.length > 255 - reserve) {
@@ -44,7 +44,7 @@ export function checkIdempotencyKey(key: string, reserve = 0): string {
 
 export type LocalFile = Awaited<ReturnType<typeof localFile>>;
 
-/** Eine Datei, die hochgeladen werden soll: gelesen wird erst beim Senden und in Abschnitten, nie ganz im Speicher. */
+/** A file to be uploaded: it is read only when sent and in chunks, never entirely in memory. */
 export async function localFile(path: string, what: string) {
   const info = await stat(path).catch(() => undefined);
   if (!info?.isFile()) throw usageError(`${what}: "${path}" is not a file.`);
@@ -60,18 +60,18 @@ export async function localFile(path: string, what: string) {
 }
 
 /**
- * Wie ein Upload einer Datei an einen früheren anknüpft. Nur Dateien über 50 MB gehen in tus-Abschnitten und lassen sich
- * fortsetzen; kleinere gehen in einem `PUT`, da gibt es nichts fortzusetzen. Der Stand liegt in `state.ts`.
+ * How the upload of a file connects to an earlier one. Only files over 50 MB go in tus chunks and can be resumed;
+ * smaller ones go in a single `PUT`, where there is nothing to resume. The state lives in `state.ts`.
  */
 export function createResumption(store: UploadStore, server: string, note: (text: string) => void) {
-  /** Je Datei dieses Laufs: ob ein gespeicherter Stand verwendet wurde und ob der Server schon alles hat. */
+  /** Per file of this run: whether a saved state was used and whether the server already has everything. */
   const entries: { key: UploadKey; name: string; resumed: boolean; done: boolean }[] = [];
   return {
     /**
-     * Die Optionen für `uploadBlob` bzw. `UploadFile.upload`; ohne etwas Fortsetzbares keine. Ohne `onStart` steht
-     * „Resuming …“ sofort in der Ausgabe (der Aufrufer lädt gleich danach hoch); mit `onStart` erst, wenn die
-     * Übertragung der Datei beginnt, direkt nach dem, was `onStart` ausgibt. Das gilt einmal je Datei, auch wenn der
-     * Client nach einem vom Server vergessenen Upload von vorn beginnt.
+     * The options for `uploadBlob` or `UploadFile.upload`; none without anything resumable. Without `onStart`,
+     * "Resuming …" appears in the output at once (the caller uploads right after); with `onStart` only when the file's
+     * transfer begins, right after what `onStart` prints. This happens once per file, even if the client starts over
+     * after the server forgot an upload.
      */
     async optionsFor(
       file: LocalFile,
@@ -94,7 +94,7 @@ export function createResumption(store: UploadStore, server: string, note: (text
       if (started) resuming();
       return {
         uploadUrl,
-        // Jeden neuen Upload merken (auch den, der an die Stelle eines vom Server vergessenen tritt) ...
+        // Remember every new upload (including one that replaces an upload the server forgot) ...
         onUploadUrl: (url) => void store.save(key, url),
         onProgress: (sent, total) => {
           if (!started && sent === 0) {
@@ -102,7 +102,7 @@ export function createResumption(store: UploadStore, server: string, note: (text
             onStart?.();
             resuming();
           }
-          // ... und vergessen, sobald der Server alles hat: Danach führt die Adresse ins Leere.
+          // ... and forget it as soon as the server has everything: after that the URL leads nowhere.
           if (sent >= total) {
             entry.done = true;
             void store.forget(key);
@@ -112,9 +112,9 @@ export function createResumption(store: UploadStore, server: string, note: (text
     },
 
     /**
-     * Nach einem Fehler: Der Stand bleibt, wenn ein neuer Lauf dort weitermachen kann (Verbindung weg, Strg+C, abgelaufene
-     * Anmeldung); sonst gilt er als abgelehnt und der nächste Lauf beginnt von vorn. Liefert die Namen der Dateien, deren
-     * gespeicherter Stand dabei verloren geht: verwendet, aber nicht fertig hochgeladen (siehe `restartHint`).
+     * After an error: the state stays if a new run can continue there (connection lost, Ctrl+C, expired login);
+     * otherwise it counts as rejected and the next run starts from the beginning. Returns the names of the files whose
+     * saved state is lost in the process: used, but not completely uploaded (see `restartHint`).
      */
     async afterFailure(err: unknown): Promise<string[]> {
       const resumable =
@@ -126,14 +126,14 @@ export function createResumption(store: UploadStore, server: string, note: (text
       return resumable ? [] : entries.filter((e) => e.resumed && !e.done).map((e) => e.name);
     },
 
-    /** Wartet, bis der Stand geschrieben ist (vor dem Ende des Befehls). */
+    /** Waits until the state is written (before the command ends). */
     settled: () => store.settled(),
   };
 }
 
 /**
- * Hängt an die Meldung je Datei einen Satz, dass ihr früherer Upload nicht fortgesetzt werden konnte (`afterFailure`):
- * Sonst wundert sich, wer denselben Befehl noch einmal startet, dass alles von vorn hochgeht.
+ * Appends to the message, per file, a sentence saying that its earlier upload could not be resumed (`afterFailure`):
+ * otherwise whoever starts the same command again wonders why everything is uploaded from the beginning.
  */
 export function restartHint(failure: CliError, names: string[]): CliError {
   if (names.length === 0) return failure;
@@ -148,16 +148,16 @@ export function restartHint(failure: CliError, names: string[]): CliError {
   );
 }
 
-/** Die Meldung eines Fehlers mit einem Hinweis dahinter; endet sie schon mit einem Satzzeichen, folgt kein zweiter Punkt. */
+/** The message of an error followed by a hint; if it already ends with punctuation, no second full stop follows. */
 export function withHint(failure: CliError, hint: string): CliError {
   const sentence = /[.!?]$/.test(failure.message) ? failure.message : `${failure.message}.`;
   return failure.with(failure.code, `${sentence} ${hint}`);
 }
 
 /**
- * Weiß niemand, ob der Server den Vorgang schon ausgeführt hat? Nach einem Fehler ohne Antwort (`isTransient`), nach Strg+C
- * und nach einer Zeitüberschreitung: Die Anfrage kann angekommen sein. Dann nennt die Meldung den Schlüssel, mit dem
- * ein neuer Lauf gefahrlos ist; ohne ihn legte er etwas ein zweites Mal an oder bekäme „schon behalten“.
+ * Does nobody know whether the server has already carried out the operation? After an error without an answer
+ * (`isTransient`), after Ctrl+C and after a timeout: the request may have arrived. Then the message names the key with
+ * which a new run is safe; without it, the run would create something a second time or get "already kept".
  */
 export function outcomeUnknown(err: unknown, failure: CliError): boolean {
   return isTransient(err) || failure.code === "cancelled" || failure.code === "timeout";

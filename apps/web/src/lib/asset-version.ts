@@ -1,23 +1,23 @@
-// Zustand der Asset-Seite in der Adresse: die angezeigte Version (`?v=3`), damit Links auf eine bestimmte Version teilbar
-// sind und die Zurück-Taste zur vorigen Version führt; der offene Reiter (`?tab=versions`) und ein Thread, zu dem die
-// Seite springt (`?thread=<id>`, öffnet „Kommentare“).
+// State of the asset page in the URL: the version shown (`?v=3`), so links to a specific version can be shared and the
+// back button returns to the previous version; the open tab (`?tab=versions`) and a thread the page jumps to
+// (`?thread=<id>`, opens "Comments").
 
-/** Die Reiter rechts neben der Bühne (ADR 0029); der erste ist der Standard. */
+/** The tabs to the right of the stage (ADR 0029); the first is the default. */
 export const ASSET_TABS = ["details", "versions", "comments"] as const;
 export type AssetTab = (typeof ASSET_TABS)[number];
 
 export type VersionSearch = {
-  /** Versionsnummer; ohne Angabe zeigt die Seite die aktuelle Version. */
+  /** Version number; without it the page shows the current version. */
   v?: number;
-  /** Der offene Reiter; ohne Angabe „Details“ (außer `thread` steht da). */
+  /** The open tab; without it "Details" (unless `thread` is set). */
   tab?: AssetTab;
-  /** Ein Kommentar-Thread (ID des Wurzelkommentars): Die Seite öffnet „Kommentare“ und springt zu ihm. */
+  /** A comment thread (ID of the root comment): the page opens "Comments" and jumps to it. */
   thread?: string;
 };
 
 /**
- * Eine Versionsnummer aus der Adresse; `undefined` für alles, was keine ganze Zahl ab 1 ist. `?v=3` liest der
- * Router als Zahl, `?v=03` als Text; Schreibweisen wie `0x10` oder `1e1` gelten nicht.
+ * A version number from the URL; `undefined` for anything that is not an integer from 1. The router reads `?v=3` as a
+ * number and `?v=03` as text; notations such as `0x10` or `1e1` do not count.
  */
 export function parseVersionNumber(raw: unknown): number | undefined {
   const n =
@@ -25,35 +25,35 @@ export function parseVersionNumber(raw: unknown): number | undefined {
   return Number.isSafeInteger(n) && n >= 1 ? n : undefined;
 }
 
-/** Der Reiter aus der Adresse; „Details“ ist der Standard und steht nicht in der Adresse, Unbekanntes fällt weg. */
+/** The tab from the URL; "Details" is the default and not kept in the URL, unknown values are dropped. */
 function parseTab(raw: unknown): AssetTab | undefined {
   return ASSET_TABS.find((tab) => tab !== "details" && tab === raw);
 }
 
-/** IDs der Kommentare sind kurze Zeichenfolgen aus Buchstaben, Ziffern, `-` und `_`; alles andere fällt weg. */
+/** Comment IDs are short strings of letters, digits, `-` and `_`; anything else is dropped. */
 function parseThread(raw: unknown): string | undefined {
   return typeof raw === "string" && /^[\w-]{1,64}$/.test(raw) ? raw : undefined;
 }
 
 /**
- * Zustand aus der Adresse; Unbekanntes und Ungültiges fällt weg, statt die Seite zu brechen. Jeder Schlüssel
- * steht im Ergebnis, auch als `undefined`: Der Router führt die Adresse mit dem Ergebnis zusammen, nur so
- * überschreibt der Wert `undefined` einen ungültigen Rohwert (siehe `parseAssetSearch`).
+ * State from the URL; unknown and invalid values are dropped instead of breaking the page. Every key is present in the
+ * result, even as `undefined`: the router merges the URL with the result, and only this way does `undefined` overwrite an
+ * invalid raw value (see `parseAssetSearch`).
  */
 export function parseVersionSearch(raw: Record<string, unknown>): VersionSearch {
   return { v: parseVersionNumber(raw.v), tab: parseTab(raw.tab), thread: parseThread(raw.thread) };
 }
 
 /**
- * Der Reiter, den die Seite zeigt: bei einem Thread „Kommentare“ (er gewinnt auch gegen einen anderen Reiter, sonst stünde
- * er verborgen), sonst der aus der Adresse, sonst „Details“.
+ * The tab the page shows: "Comments" for a thread (it wins against another tab too, otherwise the thread would be
+ * hidden), otherwise the one from the URL, otherwise "Details".
  */
 export const shownTab = ({ tab, thread }: Pick<VersionSearch, "tab" | "thread">): AssetTab =>
   thread ? "comments" : (tab ?? "details");
 
 /**
- * Die Adresse nach einem Wechsel der Version auf derselben Seite (Versionsleiste, `j`/`k`): Der gezeigte Reiter bleibt und
- * steht danach ausdrücklich da, denn der Sprung zu einem Thread gehörte zur vorigen Version und fällt weg.
+ * The URL after switching versions on the same page (version bar, `j`/`k`): the tab shown stays and is then set
+ * explicitly, because the jump to a thread belonged to the previous version and is dropped.
  */
 export const versionSearch = (prev: VersionSearch, v: number): VersionSearch => {
   const tab = shownTab(prev);

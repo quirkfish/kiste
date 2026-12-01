@@ -1,6 +1,6 @@
-// Verwaltungsbereich, Benutzerseite und Konto-Seite (#203, F-70, F-71, ADR 0017): das Tor für Nicht-Admins, die Reiter,
-// die Liste der Menschen mit Deaktivieren, Aktivieren und Admin-Recht (jeweils nach Rückfrage, Fehler im Dialog) und die
-// eigene Seite für Name und Passwort.
+// Administration area, users page and account page (F-70, F-71, ADR 0017): the gate for non-admins, the tabs, the list
+// of humans with disable, enable and admin rights (each after confirmation, errors in the dialog) and the own page for
+// name and password.
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import {
@@ -22,8 +22,8 @@ const ANNA = account("anna", {
   name: "Anna Berg",
   lastActiveAt: new Date(Date.now() - 2 * HOUR).toISOString(),
 });
-const BEN = account("ben", { name: "Ben Ohm", isAdmin: true });
-const OLD = account("olga", { name: "Olga Alt", disabledAt: "2026-01-02T00:00:00.000Z" });
+const BEN = account("ben", { name: "Ben Holt", isAdmin: true });
+const OLD = account("olga", { name: "Olga Oldfield", disabledAt: "2026-01-02T00:00:00.000Z" });
 const COMFY = agent("comfy-bot", { name: "Comfy Bot" });
 
 const count = (calls: Call[], route: string) => calls.filter((c) => c.route === route).length;
@@ -41,7 +41,7 @@ const dialog = () => within(screen.getByRole("dialog"));
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 const tabs = () => within(screen.getByRole("navigation", { name: "Administration" }));
 
-/** Öffnet die Benutzerseite als Admin mit diesen Konten. */
+/** Opens the users page as an admin with these accounts. */
 async function openUsers(extra: Partial<FakeState> = {}) {
   const state: FakeState = {
     loggedIn: true,
@@ -56,7 +56,7 @@ async function openUsers(extra: Partial<FakeState> = {}) {
 }
 
 test.each(["/admin", "/admin/users", "/admin/agents"])(
-  "Nicht-Admin: %s zeigt die 404-Seite und fragt weder Konten noch Agenten ab",
+  "non-admin: %s shows the 404 page and queries neither accounts nor agents",
   async (path) => {
     const calls = fakeServer({
       loggedIn: true,
@@ -69,7 +69,7 @@ test.each(["/admin", "/admin/users", "/admin/agents"])(
     await screen.findByRole("heading", { name: "Page not found", level: 1 });
     expect(screen.queryByRole("navigation", { name: "Administration" })).toBeNull();
     expect(screen.queryByText("Anna Berg")).toBeNull();
-    // Die Seite steckt im App-Rahmen: Das Menü ist da und kennt keine Verwaltung.
+    // The page sits inside the app frame: the menu is there and knows no administration.
     await openUserMenu();
     expect(await screen.findByRole("menuitem", { name: "Account" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Administration" })).toBeNull();
@@ -78,7 +78,7 @@ test.each(["/admin", "/admin/users", "/admin/agents"])(
   },
 );
 
-test("Admin: Menü mit „Account“, „My tokens“ und genau einem Eintrag „Administration“; /admin führt zu den Benutzern", async () => {
+test("admin: menu with “Account”, “My tokens” and exactly one “Administration” entry; /admin leads to the users", async () => {
   fakeServer({ loggedIn: true, accounts: [SELF, ANNA], agents: [COMFY] });
   const router = renderApp("/");
   await openUserMenu();
@@ -86,7 +86,7 @@ test("Admin: Menü mit „Account“, „My tokens“ und genau einem Eintrag �
   expect(await screen.findByRole("menuitem", { name: "Account" })).toBeTruthy();
   expect(screen.getByRole("menuitem", { name: "My tokens" })).toBeTruthy();
   expect(screen.getAllByRole("menuitem", { name: "Administration" })).toHaveLength(1);
-  // Keine Gruppe mehr mit einzelnen Seiten der Verwaltung.
+  // No more group with single administration pages.
   expect(screen.queryByRole("menuitem", { name: "Agents" })).toBeNull();
   expect(screen.queryByRole("menuitem", { name: "Change password" })).toBeNull();
   fireEvent.click(screen.getByRole("menuitem", { name: "Administration" }));
@@ -96,12 +96,12 @@ test("Admin: Menü mit „Account“, „My tokens“ und genau einem Eintrag �
   await card("Anna Berg");
 });
 
-test("Reiter: der aktive trägt aria-current, „Agents“ zeigt die Agenten-Seite unverändert", async () => {
+test("tabs: the active one has aria-current, “Agents” shows the agents page unchanged", async () => {
   const { router } = await openUsers();
 
   expect(tabs().getByRole("link", { name: "Users" }).getAttribute("aria-current")).toBe("page");
   expect(tabs().getByRole("link", { name: "Agents" }).getAttribute("aria-current")).toBeNull();
-  // Die Reiter stehen in einer Liste: Benutzer, Agenten, Audit-Log (#210).
+  // The tabs are in a list: users, agents, audit log.
   expect(tabs().getAllByRole("listitem")).toHaveLength(3);
 
   fireEvent.click(tabs().getByRole("link", { name: "Agents" }));
@@ -110,20 +110,19 @@ test("Reiter: der aktive trägt aria-current, „Agents“ zeigt die Agenten-Sei
   await card("Comfy Bot");
   expect(tabs().getByRole("link", { name: "Agents" }).getAttribute("aria-current")).toBe("page");
   expect(tabs().getByRole("link", { name: "Users" }).getAttribute("aria-current")).toBeNull();
-  // Kein zusätzliches h1 des Bereichs: Die Seite hat ihre eigene Überschrift.
+  // No extra h1 for the area: the page has its own heading.
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 });
 
-test("Liste: Menschen nach Handle mit Name, Handle, Marken und „zuletzt aktiv“; Agenten fehlen", async () => {
+test("list: humans by handle with name, handle, badges and “last active”; agents are missing", async () => {
   await openUsers();
 
   const list = within(await screen.findByRole("list", { name: "Users" }));
-  expect(list.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-    "Anna Berg",
-    "Ben Ohm",
-    "Olga Alt",
-    "Rainer",
-  ]);
+  // Sorted by handle.
+  const byHandle = [ANNA, BEN, OLD, SELF].sort((a, b) => a.handle.localeCompare(b.handle));
+  expect(list.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(
+    byHandle.map((a) => a.name),
+  );
   expect(screen.queryByText("Comfy Bot")).toBeNull();
 
   const anna = await card("Anna Berg");
@@ -133,33 +132,33 @@ test("Liste: Menschen nach Handle mit Name, Handle, Marken und „zuletzt aktiv�
   expect(anna.queryByText("Disabled")).toBeNull();
   expect(anna.queryByText("You")).toBeNull();
 
-  const ben = await card("Ben Ohm");
+  const ben = await card("Ben Holt");
   expect(ben.getByText("Admin")).toBeTruthy();
   expect(ben.getByText("never active")).toBeTruthy();
 
-  const olga = await card("Olga Alt");
+  const olga = await card("Olga Oldfield");
   expect(olga.getByText("Disabled")).toBeTruthy();
-  expect(olga.getByRole("button", { name: "Enable Olga Alt" })).toBeTruthy();
-  expect(olga.queryByRole("button", { name: "Disable Olga Alt" })).toBeNull();
+  expect(olga.getByRole("button", { name: "Enable Olga Oldfield" })).toBeTruthy();
+  expect(olga.queryByRole("button", { name: "Disable Olga Oldfield" })).toBeNull();
 
-  const self = await card("Rainer");
+  const self = await card(ME.name);
   expect(self.getByText("You")).toBeTruthy();
   expect(self.getByText("Admin")).toBeTruthy();
 });
 
-test("die eigene Karte bietet weder Deaktivieren noch Entziehen an", async () => {
+test("the own card offers neither disabling nor revoking", async () => {
   await openUsers();
-  const self = await card("Rainer");
-  expect(self.queryByRole("button", { name: "Disable Rainer" })).toBeNull();
-  expect(self.queryByRole("button", { name: "Revoke admin rights of Rainer" })).toBeNull();
+  const self = await card(ME.name);
+  expect(self.queryByRole("button", { name: `Disable ${ME.name}` })).toBeNull();
+  expect(self.queryByRole("button", { name: `Revoke admin rights of ${ME.name}` })).toBeNull();
   expect(self.queryAllByRole("button")).toEqual([]);
-  // Bei anderen gibt es beides.
-  const ben = await card("Ben Ohm");
-  expect(ben.getByRole("button", { name: "Disable Ben Ohm" })).toBeTruthy();
-  expect(ben.getByRole("button", { name: "Revoke admin rights of Ben Ohm" })).toBeTruthy();
+  // Others have both.
+  const ben = await card("Ben Holt");
+  expect(ben.getByRole("button", { name: "Disable Ben Holt" })).toBeTruthy();
+  expect(ben.getByRole("button", { name: "Revoke admin rights of Ben Holt" })).toBeTruthy();
 });
 
-test("Ladezustand, dann die Liste", async () => {
+test("loading state, then the list", async () => {
   let release = () => {};
   const blocked = new Promise<void>((resolve) => {
     release = resolve;
@@ -168,30 +167,30 @@ test("Ladezustand, dann die Liste", async () => {
   renderApp("/admin/users");
   expect(await screen.findByRole("status", { name: "Loading …" })).toBeTruthy();
   release();
-  await card("Rainer");
+  await card(ME.name);
   expect(screen.queryByRole("status", { name: "Loading …" })).toBeNull();
 });
 
-test("Liste lässt sich nicht laden: Meldung mit „Try again“", async () => {
+test("list fails to load: message with “Try again”", async () => {
   const state: FakeState = { loggedIn: true, accounts: [SELF], failing: ["GET /accounts"] };
   fakeServer(state);
   renderApp("/admin/users");
 
-  // Erst nach dem Wiederholen der Abfrage (1 s Pause) gibt sie auf.
+  // The query gives up only after retrying (1 s pause).
   const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
   expect(alert.textContent).toBe("Internal server errorTry again");
   state.failing = [];
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-  await card("Rainer");
+  await card(ME.name);
 }, 15_000);
 
-test("keine Konten: Hinweis statt Liste", async () => {
+test("no accounts: a note instead of the list", async () => {
   await openUsers({ accounts: [] });
   expect(await screen.findByText("No users yet")).toBeTruthy();
   expect(screen.queryByRole("list", { name: "Users" })).toBeNull();
 });
 
-test("Deaktivieren und Aktivieren fragen nach und laden die Liste neu", async () => {
+test("disable and enable ask first and reload the list", async () => {
   const { calls, state } = await openUsers();
   const anna = await card("Anna Berg");
 
@@ -199,7 +198,7 @@ test("Deaktivieren und Aktivieren fragen nach und laden die Liste neu", async ()
   expect(dialog().getByRole("heading", { name: "Disable Anna Berg?" })).toBeTruthy();
   expect(dialog().getByText(/All sessions end immediately/)).toBeTruthy();
   expect(dialog().getByText(/The handle stays taken/)).toBeTruthy();
-  // Abbrechen tut nichts.
+  // Cancel does nothing.
   fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
   await closed();
   expect(count(calls, `POST /accounts/${ANNA.id}/disable`)).toBe(0);
@@ -223,7 +222,7 @@ test("Deaktivieren und Aktivieren fragen nach und laden die Liste neu", async ()
   expect(anna.getByRole("button", { name: "Disable Anna Berg" })).toBeTruthy();
 });
 
-test("Admin machen und Admin-Recht entziehen fragen nach und laden die Liste neu", async () => {
+test("make admin and revoke admin rights ask first and reload the list", async () => {
   const { calls } = await openUsers();
   const anna = await card("Anna Berg");
 
@@ -248,14 +247,14 @@ test("Admin machen und Admin-Recht entziehen fragen nach und laden die Liste neu
   expect(count(calls, "GET /accounts")).toBe(3);
 });
 
-test("last_admin: der Dialog bleibt offen und zeigt den Text, nichts ändert sich", async () => {
-  // Die angemeldete Person hat kein Passwort (etwa vor einem Reset): Ben ist der letzte Admin, der zählt.
+test("last_admin: the dialog stays open and shows the text, nothing changes", async () => {
+  // The signed-in person has no password (say, before a reset): Ben is the last admin that counts.
   const { calls } = await openUsers({
     accounts: [{ ...SELF, hasPassword: false }, ANNA, BEN],
   });
-  const ben = await card("Ben Ohm");
+  const ben = await card("Ben Holt");
 
-  fireEvent.click(ben.getByRole("button", { name: "Revoke admin rights of Ben Ohm" }));
+  fireEvent.click(ben.getByRole("button", { name: "Revoke admin rights of Ben Holt" }));
   fireEvent.click(dialog().getByRole("button", { name: "Revoke admin" }));
   expect((await dialog().findByRole("alert")).textContent).toBe(
     "This would remove the last active admin. Make another account an admin first.",
@@ -263,18 +262,18 @@ test("last_admin: der Dialog bleibt offen und zeigt den Text, nichts ändert sic
   expect(screen.getByRole("dialog")).toBeTruthy();
   expect(ben.getByText("Admin")).toBeTruthy();
 
-  // Auch Deaktivieren trifft die Zählung; ein neuer Versuch beginnt ohne die alte Meldung.
+  // Disabling hits the count too; a new attempt starts without the old message.
   fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
   await closed();
-  fireEvent.click(ben.getByRole("button", { name: "Disable Ben Ohm" }));
+  fireEvent.click(ben.getByRole("button", { name: "Disable Ben Holt" }));
   expect(dialog().queryByRole("alert")).toBeNull();
   fireEvent.click(dialog().getByRole("button", { name: "Disable account" }));
   expect((await dialog().findByRole("alert")).textContent).toMatch(/last active admin/);
   expect(count(calls, `POST /accounts/${BEN.id}/disable`)).toBe(1);
 });
 
-test("self_change: der Text des Servers steht im Dialog", async () => {
-  // Der Server kennt die Person unter dieser Karte als die angemeldete (etwa nach einem Wechsel des Kontos im anderen Tab).
+test("self_change: the server's text is shown in the dialog", async () => {
+  // The server knows the person behind this card as the signed-in one (say, after switching accounts in another tab).
   await openUsers({ conflicts: { [`POST /accounts/${ANNA.id}/disable`]: "self_change" } });
   const anna = await card("Anna Berg");
 
@@ -286,11 +285,11 @@ test("self_change: der Text des Servers steht im Dialog", async () => {
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
-test("403 admin_required: die Liste und der Dialog zeigen den Text statt einer leeren Seite", async () => {
+test("403 admin_required: the list and the dialog show the text instead of an empty page", async () => {
   const { state } = await openUsers({ denied: { "GET /accounts": "admin_required" } });
   expect((await screen.findByRole("alert")).textContent).toBe("Only admins can do this.Try again");
 
-  // Die Liste geht wieder, aber die Aktion lehnt der Server ab.
+  // The list works again, but the server rejects the action.
   state.denied = { [`POST /accounts/${ANNA.id}/disable`]: "admin_required" };
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   const anna = await card("Anna Berg");
@@ -299,11 +298,11 @@ test("403 admin_required: die Liste und der Dialog zeigen den Text statt einer l
   expect((await dialog().findByRole("alert")).textContent).toBe("Only admins can do this.");
 });
 
-test("403 admin_required nach dem Herabstufen: die 404-Seite im App-Rahmen, kein Menüeintrag mehr", async () => {
+test("403 admin_required after demotion: the 404 page in the app frame, no menu entry anymore", async () => {
   const { calls, state } = await openUsers();
   const anna = await card("Anna Berg");
 
-  // Ein anderer Admin nimmt die Admin-Rechte; die Seite weiß davon nichts, bis der Server ablehnt.
+  // Another admin takes away the admin rights; the page knows nothing of it until the server rejects.
   state.me = { isAdmin: false };
   fireEvent.click(anna.getByRole("button", { name: "Disable Anna Berg" }));
   fireEvent.click(dialog().getByRole("button", { name: "Disable account" }));
@@ -315,31 +314,31 @@ test("403 admin_required nach dem Herabstufen: die 404-Seite im App-Rahmen, kein
   expect(screen.queryByRole("menuitem", { name: "Administration" })).toBeNull();
 });
 
-test("Konto-Seite: Name speichern ändert das Benutzermenü ohne Neuladen und lädt die übrigen Abfragen neu", async () => {
+test("account page: saving the name updates the user menu without reloading and refetches the other queries", async () => {
   const calls = fakeServer({ loggedIn: true, accounts: [SELF, ANNA] });
   renderApp("/account");
   await screen.findByRole("heading", { name: "Account", level: 1 });
   expect(screen.getByRole("heading", { name: "Change password", level: 2 })).toBeTruthy();
-  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Rainer");
-  expect(screen.getByText(/Your handle @rainer stays/)).toBeTruthy();
+  expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(ME.name);
+  expect(screen.getByText(new RegExp(`Your handle @${ME.handle} stays`))).toBeTruthy();
   const projectsBefore = count(calls, "GET /projects");
 
-  type("Name", "  Rainer Wiegand ");
+  type("Name", "  Sam Taylor ");
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
 
   expect(await screen.findByText("Name saved.")).toBeTruthy();
   expect(calls.filter((c) => c.route === "PATCH /auth/me").map((c) => c.body)).toEqual([
-    { name: "Rainer Wiegand" },
+    { name: "Sam Taylor" },
   ]);
   const trigger = screen.getByRole("button", { name: "User menu" });
-  await waitFor(() => expect(within(trigger).getByText("Rainer Wiegand")).toBeTruthy());
+  await waitFor(() => expect(within(trigger).getByText("Sam Taylor")).toBeTruthy());
   await waitFor(() => expect(count(calls, "GET /projects")).toBeGreaterThan(projectsBefore));
   await openUserMenu();
-  expect(await within(screen.getByRole("menu")).findByText("Rainer Wiegand")).toBeTruthy();
+  expect(await within(screen.getByRole("menu")).findByText("Sam Taylor")).toBeTruthy();
   await closeUserMenu();
 });
 
-test("Konto-Seite: ein leerer Name wird abgelehnt", async () => {
+test("account page: an empty name is rejected", async () => {
   const calls = fakeServer({ loggedIn: true });
   renderApp("/account");
   await screen.findByRole("heading", { name: "Account", level: 1 });
@@ -349,19 +348,17 @@ test("Konto-Seite: ein leerer Name wird abgelehnt", async () => {
     "Enter a name of at most 200 characters.",
   );
   expect(count(calls, "PATCH /auth/me")).toBe(1);
-  expect(
-    within(screen.getByRole("button", { name: "User menu" })).getByText("Rainer"),
-  ).toBeTruthy();
+  expect(within(screen.getByRole("button", { name: "User menu" })).getByText(ME.name)).toBeTruthy();
 });
 
-test("/password leitet auf /account um", async () => {
+test("/password redirects to /account", async () => {
   fakeServer({ loggedIn: true });
   const router = renderApp("/password");
   await screen.findByRole("heading", { name: "Account", level: 1 });
   expect(router.state.location.pathname).toBe("/account");
 });
 
-test("Konto im Menü führt zur Konto-Seite", async () => {
+test("“Account” in the menu leads to the account page", async () => {
   fakeServer({ loggedIn: true, me: { isAdmin: false } });
   const router = renderApp("/");
   await openUserMenu();

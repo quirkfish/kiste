@@ -1,4 +1,4 @@
-// `useRole` und `useCan` (#189, `lib/can.ts`): fail closed, globale Admins sofort, ein Rollenwechsel kommt beim Fokus an.
+// `useRole` and `useCan` (`lib/can.ts`): fail closed, global admins at once, a role change arrives on focus.
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -13,7 +13,7 @@ afterEach(() => {
   cleanup();
 });
 
-/** Rendert die Hooks mit dem Query-Client der App (gleiche Vorgaben wie im Betrieb) gegen den Fake-Server. */
+/** Renders the hooks with the app's query client (same defaults as in production) against the fake server. */
 function hooks(state: Omit<FakeState, "loggedIn">, projectRef: string | undefined) {
   const full: FakeState = { loggedIn: true, ...state };
   const calls = fakeServer(full);
@@ -37,8 +37,8 @@ function hooks(state: Omit<FakeState, "loggedIn">, projectRef: string | undefine
 
 const none = { read: false, comment: false, write: false, manage: false };
 
-test("Rolle aus der Projektliste, per Slug und per ID", async () => {
-  const bySlug = hooks(asRole("commenter"), "space-boys");
+test("role from the project list, by slug and by ID", async () => {
+  const bySlug = hooks(asRole("commenter"), "moonbase");
   await waitFor(() =>
     expect(bySlug.result.current.role).toEqual({ role: "commenter", loading: false }),
   );
@@ -50,17 +50,17 @@ test("Rolle aus der Projektliste, per Slug und per ID", async () => {
   });
   cleanup();
 
-  const byId = hooks(asRole("project_admin"), "id-space-boys");
+  const byId = hooks(asRole("project_admin"), "id-moonbase");
   await waitFor(() => expect(byId.result.current.can.manage).toBe(true));
 });
 
-test("fail closed: solange die Projektliste lädt, ist nichts erlaubt", async () => {
+test("fail closed: nothing is allowed while the project list loads", async () => {
   let release = () => {};
   const projectsBlocked = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const { result } = hooks({ ...asRole("editor"), projectsBlocked }, "space-boys");
-  // `me` ist da, die Liste nicht: kein Recht, auch nicht `read`.
+  const { result } = hooks({ ...asRole("editor"), projectsBlocked }, "moonbase");
+  // `me` is there, the list is not: no permission, not even `read`.
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(result.current.role).toEqual({ role: undefined, loading: true });
   expect(result.current.can).toEqual(none);
@@ -70,17 +70,17 @@ test("fail closed: solange die Projektliste lädt, ist nichts erlaubt", async ()
   expect(result.current.can.manage).toBe(false);
 });
 
-test("fail closed: ohne Eintrag zum Projekt, ohne Rolle und ohne Projekt nichts", async () => {
-  const unknown = hooks(asRole("project_admin"), "moon-base");
+test("fail closed: nothing without an entry for the project, without a role or without a project", async () => {
+  const unknown = hooks(asRole("project_admin"), "starfield");
   await waitFor(() => expect(unknown.result.current.role.loading).toBe(false));
   expect(unknown.result.current.can).toEqual(none);
   cleanup();
 
-  // Ein Projekt ohne `role` (alte oder fehlerhafte Antwort) gibt nichts frei.
-  const roleless = project("space-boys");
-  // biome-ignore lint/suspicious/noExplicitAny: Absichtlich ein Projekt ohne Pflichtfeld, wie eine fehlerhafte Antwort.
+  // A project without `role` (old or faulty response) grants nothing.
+  const roleless = project("moonbase");
+  // biome-ignore lint/suspicious/noExplicitAny: deliberately a project without a required field, like a faulty response.
   delete (roleless as any).role;
-  const missing = hooks({ me: { isAdmin: false }, projects: [roleless] }, "space-boys");
+  const missing = hooks({ me: { isAdmin: false }, projects: [roleless] }, "moonbase");
   await waitFor(() => expect(missing.result.current.role.loading).toBe(false));
   expect(missing.result.current.can).toEqual(none);
   cleanup();
@@ -90,9 +90,9 @@ test("fail closed: ohne Eintrag zum Projekt, ohne Rolle und ohne Projekt nichts"
   expect(without.result.current.can).toEqual(none);
 });
 
-test("globale Admins: sofort alles, ohne auf die Projektliste zu warten, auch ohne Projekt", async () => {
+test("global admins: everything at once, without waiting for the project list, even without a project", async () => {
   const projectsBlocked = new Promise<void>(() => {});
-  const { result } = hooks({ projects: [project("space-boys")], projectsBlocked }, "space-boys");
+  const { result } = hooks({ projects: [project("moonbase")], projectsBlocked }, "moonbase");
   await waitFor(() =>
     expect(result.current.can).toEqual({ read: true, comment: true, write: true, manage: true }),
   );
@@ -103,13 +103,13 @@ test("globale Admins: sofort alles, ohne auf die Projektliste zu warten, auch oh
   await waitFor(() => expect(without.result.current.can.manage).toBe(true));
 });
 
-test("ein Rollenwechsel kommt beim Fokus an, ohne Neuladen", async () => {
-  const { result, calls, state } = hooks(asRole("editor"), "space-boys");
+test("a role change arrives on focus, without reloading", async () => {
+  const { result, calls, state } = hooks(asRole("editor"), "moonbase");
   await waitFor(() => expect(result.current.role.role).toBe("editor"));
   const before = calls.filter((c) => c.route === "GET /projects").length;
 
-  // Ein Admin stuft die Person herab; der Server kennt die neue Rolle ab der nächsten Anfrage.
-  state.projects = [project("space-boys", { role: "viewer" })];
+  // An admin demotes the person; the server knows the new role from the next request on.
+  state.projects = [project("moonbase", { role: "viewer" })];
   act(() => {
     focusManager.setFocused(false);
     focusManager.setFocused(true);

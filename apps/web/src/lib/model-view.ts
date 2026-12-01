@@ -1,32 +1,32 @@
-// Kamera, Bodengitter und Tastenbedienung des 3D-Viewers als reine Rechnung (ohne three.js, damit testbar).
+// Camera, ground grid and keyboard control of the 3D viewer as pure math (without three.js, so it is testable).
 import type { SurfaceAnchor } from "@/lib/pins";
 
 export type Vec3 = [number, number, number];
-/** Achsenparallele Bounding Box in Metern (glTF-Einheit), Y zeigt nach oben. */
+/** Axis-aligned bounding box in metres (glTF unit), Y points up. */
 export type Bounds = { min: Vec3; max: Vec3 };
 
-/** Licht-Presets des Viewers; `model-lighting` baut sie. */
+/** The viewer's lighting presets; `model-lighting` builds them. */
 export const LIGHT_PRESETS = ["studio", "outdoor", "neutral"] as const;
 export type LightPreset = (typeof LIGHT_PRESETS)[number];
 
-/** Öffnungswinkel der Kamera (senkrecht) in Grad. */
+/** The camera's (vertical) field of view in degrees. */
 export const FOV = 45;
-/** Luft um das Modell in der Startansicht. */
+/** Margin around the model in the initial view. */
 const MARGIN = 1.15;
-/** Blickrichtung der Startansicht: schräg von vorn rechts und etwas von oben. */
+/** View direction of the initial view: diagonally from the front right and a little from above. */
 const VIEW_DIRECTION: Vec3 = (() => {
   const [x, y, z] = [0.6, 0.45, 1];
   const length = Math.hypot(x, y, z);
   return [x / length, y / length, z / length];
 })();
 
-/** Ersatz für ein leeres Modell: ein Würfel von 1 m auf dem Boden. */
+/** Stand-in for an empty model: a 1 m cube on the ground. */
 const FALLBACK: [Vec3, Vec3] = [
   [-0.5, 0, -0.5],
   [0.5, 1, 0.5],
 ];
 
-/** Startansicht der Kamera und Grenzen für Zoom und Bodengitter. */
+/** Initial camera view and limits for zoom and ground grid. */
 export type Framing = {
   target: Vec3;
   position: Vec3;
@@ -34,22 +34,22 @@ export type Framing = {
   far: number;
   minDistance: number;
   maxDistance: number;
-  /** Höhe des Bodengitters: die Unterkante des Modells. */
+  /** Height of the ground grid: the model's bottom. */
   floor: number;
-  /** Radius der umschließenden Kugel. */
+  /** Radius of the bounding sphere. */
   radius: number;
 };
 
 /**
- * Die Startansicht: Das Modell steht mittig und füllt das Bild (bei Hochformat nach der schmaleren Seite), das Gitter
- * liegt unter ihm. Ein leeres Modell (oder eine ungültige Box) bekommt einen Würfel von 1 m als Ersatz.
+ * The initial view: the model is centred and fills the frame (in portrait by the narrower side), the grid lies beneath
+ * it. An empty model (or an invalid box) gets a 1 m cube as a stand-in.
  */
 export function frameBounds(bounds: Bounds | undefined, aspect: number, fov = FOV): Framing {
-  // Leer ist eine Box, deren Minimum über dem Maximum liegt (three.js: ±Infinity); NaN gilt auch als ungültig.
+  // A box is empty if its minimum lies above its maximum (three.js: ±Infinity); NaN counts as invalid too.
   const valid = bounds?.min.every((v, i) => v <= (bounds.max[i] ?? Number.NaN));
   const [min, max]: [Vec3, Vec3] = bounds && valid ? [bounds.min, bounds.max] : FALLBACK;
   const target: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
-  // Winzige Modelle (ein Punkt, eine Fläche) brauchen trotzdem einen Abstand.
+  // Tiny models (a point, a single face) still need a distance.
   const radius = Math.max(Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2, 1e-3);
   const vertical = (fov * Math.PI) / 360;
   const horizontal = Math.atan(Math.tan(vertical) * (aspect > 0 ? aspect : 1));
@@ -69,10 +69,10 @@ export function frameBounds(bounds: Bounds | undefined, aspect: number, fov = FO
 }
 
 /**
- * Teilung des Bodengitters in Metern: Hauptlinien im Meter-Raster, bei kleinen Modellen dazwischen Linien alle
- * 10 cm. Bei großen entfallen die feinen Linien; sie würden auf dem Bildschirm zu einer Fläche verschwimmen. Sehr kleine
- * Modelle (etwa eine Miniatur aus einem OBJ in Millimetern) bekommen Hauptlinien alle 10 cm und Linien alle 1 cm, unter
- * 5 cm Radius alle 1 cm und 1 mm: Sonst wäre eine Zelle größer als das ganze Modell.
+ * Spacing of the ground grid in metres: major lines on a metre grid, for small models lines every 10 cm in between. For
+ * large ones the fine lines are dropped; they would blur into a solid area on screen. Very small models (e.g. a miniature
+ * from an OBJ in millimetres) get major lines every 10 cm and lines every 1 cm, under 5 cm radius every 1 cm and 1 mm:
+ * otherwise a cell would be larger than the whole model.
  */
 export function gridSpacing(radius: number): { cell: number; section: number } {
   if (radius <= 0.05) return { cell: 0.001, section: 0.01 };
@@ -80,36 +80,36 @@ export function gridSpacing(radius: number): { cell: number; section: number } {
   return { cell: radius <= 5 ? 0.1 : 1, section: 1 };
 }
 
-/** Eine Ansicht: wo die Kamera steht und worauf sie blickt, in Metern (glTF-Achsen, Y oben). */
+/** A view: where the camera stands and what it looks at, in metres (glTF axes, Y up). */
 export type Look = { position: Vec3; target: Vec3 };
 
-/** Ein Punkt der Leinwand in Pixeln, von links oben. */
+/** A point on the canvas in pixels, from the top left. */
 export type Pixel = { x: number; y: number };
 
 /**
- * Was die Szene dem Rest des Viewers anbietet: das Werkzeug „Punkt setzen“ und die Marker über der Szene kommen ohne
- * three.js aus und sprechen nur mit ihr. Die Szene gibt es erst, wenn das Modell geladen ist.
+ * What the scene offers the rest of the viewer: the "Place point" tool and the markers above the scene get by without
+ * three.js and only talk to it. The scene exists only once the model has loaded.
  */
 export type ModelStage = {
-  /** Wirft einen Strahl durch den Punkt der Leinwand und macht aus dem Treffer den Anker; `undefined`, wenn er das Modell verfehlt. */
+  /** Casts a ray through the canvas point and turns the hit into an anchor; `undefined` if it misses the model. */
   cast(at: Pixel): SurfaceAnchor | undefined;
-  /** Wo ein Punkt des Modells auf der Leinwand steht und ob er im Bild ist (nicht hinter der Kamera oder weit daneben). */
+  /** Where a point of the model sits on the canvas and whether it is in view (not behind the camera or far off). */
   project(position: Vec3): Pixel & { inView: boolean };
-  /** Verdeckt das Modell den Punkt, von der Kamera aus gesehen? */
+  /** Does the model hide the point, seen from the camera? */
   occluded(position: Vec3): boolean;
-  /** Fährt die Kamera zu einer gespeicherten Ansicht; `instant` springt, ohne zu fahren (reduzierte Bewegung). */
+  /** Flies the camera to a saved view; `instant` jumps without flying (reduced motion). */
   restore(look: Look, instant: boolean): void;
 };
 
-/** Dauer der Fahrt zu einer gespeicherten Ansicht in Millisekunden. */
+/** Duration of the flight to a saved view in milliseconds. */
 export const FLIGHT_MS = 450;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
- * Die Ansicht zwischen `from` und `to` (`t` von 0 bis 1): Das Ziel gleitet geradlinig, die Kamera kreist um das Ziel
- * (Abstand linear, Drehung auf dem kürzeren Weg), statt in gerader Linie durch das Modell zu fahren. Wie bei den
- * OrbitControls ist die Blickrichtung ein Kugelpunkt: `theta` um die Y-Achse (von +Z aus), `phi` von oben.
+ * The view between `from` and `to` (`t` from 0 to 1): the target glides in a straight line, the camera circles around the
+ * target (distance linear, rotation along the shorter way) instead of travelling through the model in a straight line.
+ * As with OrbitControls the view direction is a point on a sphere: `theta` around the Y axis (from +Z), `phi` from above.
  */
 export function poseAt(from: Look, to: Look, t: number): Look {
   if (t <= 0) return from;
@@ -139,38 +139,38 @@ export function poseAt(from: Look, to: Look, t: number): Look {
   };
 }
 
-/** Eine Fahrt von einer Ansicht zur anderen, die zur Zeit `start` (ms) beginnt und `ms` dauert. */
+/** A flight from one view to another that starts at time `start` (ms) and lasts `ms`. */
 export type Flight = { from: Look; to: Look; start: number; ms: number };
 
-/** Anfang und Ende langsam, dazwischen schnell. */
+/** Slow at start and end, fast in between. */
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
-/** Wo die Kamera zur Zeit `now` (ms) steht; am Ende genau bei der Zielansicht. Ohne Dauer ist sie sofort da. */
+/** Where the camera stands at time `now` (ms); exactly at the target view at the end. Without a duration it is there at once. */
 export function flightAt({ from, to, start, ms }: Flight, now: number) {
   const t = ms > 0 ? Math.min(1, Math.max(0, (now - start) / ms)) : 1;
   return { look: poseAt(from, to, ease(t)), done: t >= 1 };
 }
 
-/** Was die Tasten mit der Kamera tun; die Steuerung (OrbitControls) bietet genau das. */
+/** What the keys do with the camera; the controls (OrbitControls) offer exactly that. */
 export type KeyControls = {
   getAzimuthalAngle(): number;
   setAzimuthalAngle(angle: number): void;
   getPolarAngle(): number;
   setPolarAngle(angle: number): void;
-  /** Wie beim Mausrad der OrbitControls: Ein Faktor unter 1 bringt die Kamera näher bzw. weiter weg. */
+  /** As with the OrbitControls mouse wheel: a factor below 1 brings the camera closer or further away. */
   dollyIn(scale: number): void;
   dollyOut(scale: number): void;
   reset(): void;
 };
 
-/** Drehschritt der Pfeiltasten (15°) und Zoomfaktor von `+`/`-` (je 20 %). */
+/** Rotation step of the arrow keys (15°) and zoom factor of `+`/`-` (20 % each). */
 const ROTATE_STEP = Math.PI / 12;
 const DOLLY_SCALE = 0.8;
 
-/** Tasten der 3D-Ansicht (wie beim Bild-Viewer): Pfeile drehen, `+`/`-` zoomen, `0` setzt zurück. */
+/** Keys of the 3D view (as in the image viewer): arrows rotate, `+`/`-` zoom, `0` resets. */
 export const VIEW_KEYS = "ArrowLeft ArrowRight ArrowUp ArrowDown + - 0";
 
-/** Führt die Taste aus; `true`, wenn sie zur Ansicht gehört (dann soll sie die Seite nicht scrollen). */
+/** Performs the key; `true` if it belongs to the view (then it should not scroll the page). */
 export function applyViewKey(key: string, controls: KeyControls): boolean {
   switch (key) {
     case "ArrowLeft":

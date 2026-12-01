@@ -1,5 +1,5 @@
-// Migration 0021: Tabelle `project_members` (F-72, ADR 0016). Getestet wird der Weg eines Updates: Eine Datenbank im Stand
-// davor bekommt einen Admin, einen Nicht-Admin, einen Agenten und ein Projekt, dann öffnet `openDb` sie mit allen Migrationen.
+// Migration 0021: table `project_members` (F-72, ADR 0016). Tested is the update path: a database in the state before it
+// gets an admin, a non-admin, an agent and a project, then `openDb` opens it with all migrations.
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,8 +13,8 @@ import { openDb, schema } from "./index.ts";
 
 const MIGRATION = "0021_project_members";
 
-test("ein Update legt die Tabelle leer an (kein Backfill) und lässt alle alten Zeilen stehen", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("an update creates the table empty (no backfill) and leaves all old rows in place", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-members-migration-"));
@@ -27,11 +27,11 @@ test("ein Update legt die Tabelle leer an (kein Backfill) und lässt alle alten 
     sqlite.prepare("SELECT name FROM sqlite_master WHERE name = 'project_members'").all(),
   ).toEqual([]);
 
-  // Der Stand vor der Migration, per SQL: ein Admin, ein Nicht-Admin, ein Agent und ein Projekt.
+  // The state before the migration, via SQL: an admin, a non-admin, an agent and a project.
   const now = Date.now();
   sqlite.exec(`
     INSERT INTO users (id, handle, name, kind, is_admin, created_at) VALUES
-      ('u-admin', 'rainer', 'Rainer', 'human', 1, ${now}),
+      ('u-admin', 'alex', 'Alex', 'human', 1, ${now}),
       ('u-anna', 'anna', 'Anna', 'human', 0, ${now}),
       ('u-bot', 'comfy-bot', 'Comfy', 'agent', 0, ${now});
     INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
@@ -50,17 +50,17 @@ test("ein Update legt die Tabelle leer an (kein Backfill) und lässt alle alten 
     expect(oldRows).toBeDefined();
     expect(oldRows(sql)).toEqual(expected);
 
-    // Fremdschlüssel greifen: ein unbekanntes Projekt und ein unbekannter Benutzer sind Fehler.
+    // Foreign keys apply: an unknown project and an unknown user are errors.
     const insert = sql.prepare(
       "INSERT INTO project_members (project_id, user_id, role, created_at) VALUES (?, ?, 'viewer', ?)",
     );
     expect(() => insert.run("nope", "u-anna", now)).toThrow(/FOREIGN KEY/);
     expect(() => insert.run("p1", "nope", now)).toThrow(/FOREIGN KEY/);
-    // Der Primärschlüssel verbietet ein Duplikat.
+    // The primary key forbids a duplicate.
     insert.run("p1", "u-anna", now);
     expect(() => insert.run("p1", "u-anna", now)).toThrow(/UNIQUE|PRIMARY KEY/);
 
-    // Die Abfrage je Request nutzt den Index auf `user_id`.
+    // The per-request query uses the index on `user_id`.
     const plan = sql
       .prepare("EXPLAIN QUERY PLAN SELECT project_id, role FROM project_members WHERE user_id = ?")
       .all("u-anna") as { detail: string }[];
@@ -70,7 +70,7 @@ test("ein Update legt die Tabelle leer an (kein Backfill) und lässt alle alten 
   }
 });
 
-test("das Journal hat aufsteigende `when`-Werte, 0021 liegt über 0020", () => {
+test("the journal has ascending `when` values, 0021 lies above 0020", () => {
   const journal = JSON.parse(
     readFileSync(
       fileURLToPath(new URL("../../drizzle/meta/_journal.json", import.meta.url)),

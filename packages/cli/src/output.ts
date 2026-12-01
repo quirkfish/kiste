@@ -1,27 +1,27 @@
-// Alle Ausgaben der CLI laufen hier durch. Drei Regeln:
-// - Mit `--json` ist stdout genau ein JSON-Dokument, auch bei Fehlern (`{"error": {"code", "message"}}`, wie die API,
-//   dazu `serverCode`, wenn der Server einen Fehlercode schickte, und `details`, wenn der Fehler Daten trägt);
-//   stderr bleibt leer, damit stdout und stderr zusammengelesen (`2>&1`) parsebar bleiben.
-// - Das Token steht nie in einer Ausgabe: Jeder Text läuft vor dem Schreiben durch `redact`, auch wenn eine Meldung
-//   (Netzwerkfehler, Serverantwort) es doch enthielte.
-// - Kein Text steuert das Terminal: Danach läuft jeder Text für Menschen durch `escapeControl` (ESC, andere Steuer-,
-//   Zero-Width- und Richtungszeichen erscheinen sichtbar als `\x1b`, `\u202e`), denn Meldungen des Servers, Namen,
-//   Pfade und Kommentare stammen von anderen. Mit `--json` stehen die versteckenden Zeichen als `\uXXXX` im Text.
+// All CLI output goes through here. Three rules:
+// - With `--json`, stdout is exactly one JSON document, errors included (`{"error": {"code", "message"}}`, like the API,
+//   plus `serverCode` if the server sent an error code and `details` if the error carries data); stderr stays empty, so
+//   that stdout and stderr read together (`2>&1`) stay parseable.
+// - The token never appears in any output: every text goes through `redact` before it is written, even if a message
+//   (network error, server response) did contain it.
+// - No text controls the terminal: after that, every text for humans goes through `escapeControl` (ESC, other control,
+//   zero-width and direction characters show up visibly as `\x1b`, `‮`), because server messages, names, paths and
+//   comments come from others. With `--json` the hiding characters appear as `\uXXXX` in the text.
 import type { CliError } from "./errors.ts";
 import { escapeControl, escapeJsonText } from "./format.ts";
 
 export type Writer = { write(chunk: string): unknown };
 
 export type Output = {
-  /** Merkt sich ein Geheimnis, das nie ausgegeben werden darf. */
+  /** Registers a secret that must never be printed. */
   addSecret(secret: string): void;
-  /** Ergebnis des Befehls: mit `--json` das JSON-Dokument, sonst der Text (nicht mit `--quiet`). */
+  /** The command's result: with `--json` the JSON document, otherwise the text (not with `--quiet`). */
   result(data: unknown, human: string): void;
-  /** Hinweis oder Warnung für Menschen auf stderr (nicht mit `--quiet`, nie mit `--json`). */
+  /** A hint or warning for humans on stderr (not with `--quiet`, never with `--json`). */
   note(text: string): void;
-  /** Warnung, die in keiner Betriebsart fehlen darf (auch `--json`, `--quiet`): immer eine Zeile auf stderr. */
+  /** A warning that must not be missing in any mode (`--json`, `--quiet` included): always one line on stderr. */
   alert(text: string): void;
-  /** Fehler, immer: mit `--json` als JSON auf stdout, sonst `kiste: …` auf stderr. */
+  /** An error, always: with `--json` as JSON on stdout, otherwise `kiste: …` on stderr. */
   error(err: CliError): void;
 };
 
@@ -38,10 +38,10 @@ export function createOutput(options: {
 
   function redact(text: string): string {
     let result = text;
-    // Längere zuerst: Ist ein Geheimnis Teil eines anderen, bliebe sonst ein Rest übrig.
+    // Longer ones first: if one secret is part of another, a remainder would otherwise be left.
     for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
       result = result.replaceAll(secret, REDACTED);
-      // In JSON-Text steht es evtl. maskiert (Anführungszeichen, Backslash, Unicode).
+      // In JSON text it may appear escaped (quotes, backslash, Unicode).
       result = result.replaceAll(JSON.stringify(secret).slice(1, -1), REDACTED);
     }
     return result;
@@ -63,7 +63,7 @@ export function createOutput(options: {
     },
     error(err) {
       if (json) {
-        // `serverCode` und `details` nur, wenn es sie gibt (JSON.stringify lässt `undefined` weg).
+        // `serverCode` and `details` only if they exist (JSON.stringify drops `undefined`).
         const document = JSON.stringify(
           {
             error: {

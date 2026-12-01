@@ -1,13 +1,13 @@
-// Ziele für In-Page-Links in gerendertem Markdown: Überschriften bekommen eine Kennung wie auf GitHub, Fußnoten haben
-// sie von remark-rehype. Beide mit dem Präfix `user-content-`, damit die Kennung eines Dokuments keine Variable der Seite
-// überschreibt (DOM clobbering: `# analytics` wäre sonst `window.analytics`).
+// Targets for in-page links in rendered Markdown: headings get an ID as on GitHub, footnotes get theirs from
+// remark-rehype. Both with the prefix `user-content-`, so a document's ID does not overwrite a page variable (DOM
+// clobbering: `# analytics` would otherwise become `window.analytics`).
 
-/** Wie bei den Fußnoten von remark-rehype (`clobberPrefix`). */
+/** As for remark-rehype's footnotes (`clobberPrefix`). */
 export const ANCHOR_PREFIX = "user-content-";
 
 /**
- * Die Kennung einer Überschrift wie bei GitHub: klein, nur Buchstaben, Ziffern, `_` und `-`, Leerzeichen als `-`;
- * `undefined`, wenn nichts übrig bleibt.
+ * A heading's ID as on GitHub: lowercase, only letters, digits, `_` and `-`, spaces as `-`; `undefined` if nothing is
+ * left.
  */
 export function headingSlug(text: string): string | undefined {
   const slug = text
@@ -18,7 +18,7 @@ export function headingSlug(text: string): string | undefined {
   return slug || undefined;
 }
 
-/** Ein Knoten des HTML-Syntaxbaums (hast), nur mit den Feldern, die das Plugin braucht. */
+/** A node of the HTML syntax tree (hast), with only the fields the plugin needs. */
 type HastNode = {
   type: string;
   tagName?: string;
@@ -30,8 +30,8 @@ type HastNode = {
 const textOf = (node: HastNode): string => node.value ?? node.children?.map(textOf).join("") ?? "";
 
 /**
- * rehype-Plugin für `rehypePlugins`: gibt jeder Überschrift ohne Kennung ihre (`headingSlug` mit Präfix); gleiche
- * Überschriften zählen hoch (`intro`, `intro-1`, `intro-2`), wie auf GitHub.
+ * rehype plugin for `rehypePlugins`: gives every heading without an ID its own (`headingSlug` with prefix); equal
+ * headings count up (`intro`, `intro-1`, `intro-2`), as on GitHub.
  */
 export function rehypeHeadingIds() {
   return (tree: HastNode) => {
@@ -57,9 +57,9 @@ export function rehypeHeadingIds() {
 }
 
 /**
- * Das Ziel eines In-Page-Links (`id` ohne `#`) unterhalb von `root`, dem Markdown-Dokument: erst die Kennung selbst
- * (Fußnoten tragen das Präfix schon in der Adresse), dann mit Präfix (Überschriften). Gesucht wird nur im Dokument:
- * Auf einer Seite mit mehreren (Kommentare mit Fußnoten) gibt es dieselbe Kennung mehrfach.
+ * The target of an in-page link (`id` without `#`) below `root`, the Markdown document: first the ID itself (footnotes
+ * already carry the prefix in the link), then with prefix (headings). Only the document is searched: on a page with
+ * several (comments with footnotes) the same ID occurs more than once.
  */
 export function findAnchor(root: Element, id: string): Element | undefined {
   const candidates = [...root.querySelectorAll("[id]")];

@@ -1,7 +1,7 @@
-// Der MCP-Endpunkt (F-63, ADR 0001, ADR 0008): Streamable HTTP im Server-Prozess, zustandslos, JSON-Antworten. Er liegt
-// außerhalb von /api/v1 (wie `/cli/kiste.mjs`, ADR 0010) und prüft das Bearer-Token selbst, mit derselben Logik wie die
-// API. Die Werkzeuge (`mcp-tools.ts`) rufen die API mit genau diesem Token auf; was ein Agent über MCP darf, ist so
-// genau, was sein Token über REST darf.
+// The MCP endpoint (F-63, ADR 0001, ADR 0008): Streamable HTTP in the server process, stateless, JSON responses. It
+// lies outside /api/v1 (like `/cli/kiste.mjs`, ADR 0010) and checks the bearer token itself, with the same logic as
+// the API. The tools (`mcp-tools.ts`) call the API with exactly this token; what an agent may do via MCP is thus
+// exactly what its token may do via REST.
 import type { Db } from "@kiste/core/db";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Context } from "hono";
@@ -12,16 +12,15 @@ import { ErrorSchema, errorBody } from "./errors.ts";
 import { type Api, ApiCallError, type ApiRequest, createMcpServer } from "./mcp-tools.ts";
 import { JSON_BODY_LIMIT } from "./openapi.ts";
 
-/** Pfad des MCP-Endpunkts: `claude mcp add --transport http kiste <KISTE_PUBLIC_URL>/mcp …`. */
+/** Path of the MCP endpoint: `claude mcp add --transport http kiste <KISTE_PUBLIC_URL>/mcp …`. */
 export const MCP_PATH = "/mcp";
 
-/** Ein Request an die eigene App, ohne Netzwerk (`app.request`). */
+/** A request to the own app, without network (`app.request`). */
 type AppRequest = (path: string, init: RequestInit) => Response | Promise<Response>;
 
 /**
- * Die API-Aufrufe eines Werkzeugs: an die eigene App, mit dem `Authorization`-Header des MCP-Requests und sonst nichts
- * von ihm (keine Cookies, kein `Origin`). Die Request-ID des MCP-Requests geht mit, damit das Log die Aufrufe eines
- * Werkzeugs zusammen zeigt.
+ * The API calls of a tool: to the own app, with the `Authorization` header of the MCP request and nothing else from
+ * it (no cookies, no `Origin`). The request ID of the MCP request goes along so the log shows a tool's calls together.
  */
 function apiFor(request: AppRequest, authorization: string, requestId: string): Api {
   return async <T>({ method, path, query, body, idempotencyKey }: ApiRequest) => {
@@ -53,19 +52,18 @@ function apiFor(request: AppRequest, authorization: string, requestId: string): 
         error?.details,
       );
     }
-    // Der Body, wie ihn die Route laut ihrem Schema liefert (siehe `Api`).
+    // The body as the route returns it according to its schema (see `Api`).
     return data as T;
   };
 }
 
 /**
- * `ALL /mcp`. Erst wer: ein gültiges Bearer-Token wie bei der API (unbekannt, widerrufen, abgelaufen, Benutzer
- * deaktiviert: 401), nie ein Cookie, also auch keine CSRF-Frage (ADR 0004). Das Admin-Token bekommt 403
- * `api_token_required`, einen Code, den es nur hier gibt (ADR 0008; `GET /feedback/open` lehnt es ebenfalls ab, aber
- * mit `forbidden`): Es hat keinen Benutzer, dem Kiste Uploads, Kommentare und Feedback zuordnen könnte, und gehört
- * nicht in die Konfiguration eines Agenten. Dann nur POST: Ohne Sitzung gibt es
- * keinen SSE-Strom für GET und nichts zu beenden für DELETE (405, wie es die Spezifikation erlaubt). Der Body ist wie
- * bei der API auf 2 MB begrenzt (413).
+ * `ALL /mcp`. First who: a valid bearer token as with the API (unknown, revoked, expired, user disabled: 401), never
+ * a cookie, so no CSRF question either (ADR 0004). The admin token gets 403 `api_token_required`, a code that only
+ * exists here (ADR 0008; `GET /feedback/open` rejects it too, but with `forbidden`): it has no user to whom Kiste
+ * could attribute uploads, comments and feedback, and it does not belong in an agent's configuration. Then only POST:
+ * without a session there is no SSE stream for GET and nothing to end for DELETE (405, as the specification allows).
+ * The body is limited to 2 MB as with the API (413).
  */
 export function mcpRoute(options: {
   db: Db;
@@ -87,7 +85,7 @@ export function mcpRoute(options: {
       return c.json(
         errorBody(
           "unauthorized",
-          "Nicht angemeldet oder Token ungültig: MCP braucht `Authorization: Bearer <API-Token>`, ein Cookie genügt nicht",
+          "Not signed in or token invalid: MCP needs `Authorization: Bearer <API token>`, a cookie is not enough",
         ),
         401,
       );
@@ -96,7 +94,7 @@ export function mcpRoute(options: {
       return c.json(
         errorBody(
           "api_token_required",
-          "MCP braucht ein API-Token (eines Agenten oder ein persönliches); das Admin-Token hat keinen Benutzer",
+          "MCP needs an API token (an agent's or a personal one); the admin token has no user",
         ),
         403,
       );
@@ -104,7 +102,7 @@ export function mcpRoute(options: {
     if (c.req.method !== "POST") {
       c.header("Allow", "POST");
       return c.json(
-        errorBody("method_not_allowed", "MCP ohne Sitzung: nur POST (Streamable HTTP, JSON)"),
+        errorBody("method_not_allowed", "MCP without a session: POST only (Streamable HTTP, JSON)"),
         405,
       );
     }
@@ -116,7 +114,7 @@ export function mcpRoute(options: {
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
-      // Größer als 2 MB (`Content-Length` oder beim Lesen gezählt): 413, bevor etwas geparst wird.
+      // Larger than 2 MB (`Content-Length` or counted while reading): 413 before anything is parsed.
       maxRequestBodySize: JSON_BODY_LIMIT,
     });
     await server.connect(transport);

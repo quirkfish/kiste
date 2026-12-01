@@ -4,9 +4,9 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Die Taste nach ADR 0029: Fläche mit Kante (`shadow-edge`), die beim Drücken 2 px nachgibt (`press`, 80 ms). Unter
- * `lg` ist jede Taste mindestens 44 px groß (ADR 0015), für alle Größen. Der Fokusring ist voll deckend (≥ 3:1).
- * `ghost` und `link` haben keine Kante und geben nicht nach.
+ * The key per ADR 0029: a surface with an edge (`shadow-edge`) that gives 2 px when pressed (`press`, 80 ms). Below
+ * `lg` every button is at least 44 px (ADR 0015), at every size. The focus ring is fully opaque (≥ 3:1).
+ * `ghost` and `link` have no edge and do not give.
  */
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-button border border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap outline-none select-none max-lg:min-h-11 max-lg:min-w-11 focus-visible:ring-3 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -24,9 +24,9 @@ const buttonVariants = cva(
         destructive:
           "press bg-destructive/10 text-destructive shadow-edge hover:bg-destructive/12 dark:bg-destructive/15 dark:hover:bg-destructive/20",
         link: "text-primary underline-offset-4 hover:underline",
-        // Die primäre Schaltfläche der Projektseiten: nur innerhalb eines Elements mit `data-crate` (Projektfarbe,
-        // ADR 0029, Abschnitt 3); ohne Projektfarbe steht sie wie `default`. Der Fokus ist ein Rahmen in `foreground` mit
-        // 2 px Abstand: Er steht auf dem Grund, nicht auf der Projektfarbe (`ring` wäre auf Cobalt kaum zu sehen).
+        // The primary button of project pages: only inside an element with `data-crate` (project colour, ADR 0029,
+        // section 3); without a project colour it looks like `default`. Focus is an outline in `foreground` with a
+        // 2 px offset: it sits on the ground, not on the project colour (`ring` would barely show on cobalt).
         crate:
           "press bg-[var(--crate,var(--primary))] text-[var(--crate-ink,var(--primary-foreground))] shadow-edge [--tw-shadow-color:color-mix(in_oklab,var(--crate,var(--primary))_56%,black)] hover:bg-[color-mix(in_oklab,var(--crate,var(--primary))_90%,var(--foreground))] focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground focus-visible:outline-solid",
       },

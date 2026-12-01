@@ -1,5 +1,5 @@
-// Die Bühne (ADR 0029, Abschnitt 5): Der Baustein `Stage` trägt die Klasse `stage`, die in `index.css` die Tokens neu
-// belegt (die Werte prüft `colors.test.ts`); Bild, 3D, Video, Ton und Sprite stehen darauf, Text und Datei-Info nicht.
+// The stage (ADR 0029, section 5): the `Stage` component carries the class `stage`, which reassigns the tokens in
+// `index.css` (`colors.test.ts` checks the values); image, 3D, video, audio and sprite sit on it, text and file info do not.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -12,42 +12,42 @@ afterEach(cleanup);
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, file), "utf8");
 
-test("Stage: trägt die Klasse der Bühne, Radius und Fläche, und gibt Ref, Rolle und Klassen weiter", () => {
+test("Stage: carries the stage class, radius and surface, and passes on ref, role and classes", () => {
   const ref = createRef<HTMLDivElement>();
   render(
-    <Stage ref={ref} role="application" tabIndex={0} aria-label="Bühne" className="h-40">
+    <Stage ref={ref} role="application" tabIndex={0} aria-label="Stage" className="h-40">
       <Button>Zoom</Button>
     </Stage>,
   );
-  const stage = screen.getByRole("application", { name: "Bühne" });
+  const stage = screen.getByRole("application", { name: "Stage" });
   expect(ref.current).toBe(stage);
   expect(stage.dataset.slot).toBe("stage");
   expect(stage.classList).toContain("stage");
   expect(stage.classList).toContain("bg-stage");
   expect(stage.classList).toContain("rounded-tile");
   expect(stage.classList).toContain("h-40");
-  // Der Fokusring steht innen am Rand, in der Farbe des Rings der Bühne (`--ring` ist dort `stage-ring`).
+  // The focus ring sits inside the edge, in the stage's ring colour (`--ring` is `stage-ring` there).
   expect(stage.className).toContain("focus-visible:outline-ring");
-  // `outline-none` setzt den Stil auf `none`; ohne `outline-solid` hätte der Ring Breite, aber keinen Strich.
+  // `outline-none` sets the style to `none`; without `outline-solid` the ring would have a width but no stroke.
   expect(stage.className).toContain("focus-visible:outline-solid");
   expect(stage.className).toContain("focus-visible:-outline-offset-3");
-  // Bausteine darin bekommen keine eigene Variante: Sie lesen die neu belegten Tokens.
+  // Components inside get no variant of their own: they read the reassigned tokens.
   expect(screen.getByRole("button", { name: "Zoom" }).closest(".stage")).toBe(stage);
 });
 
-test("Stage mit asChild: das Kind trägt die Bühne, eine eigene Fläche des Aufrufers ersetzt die der Bühne", () => {
+test("Stage with asChild: the child carries the stage; the caller's own surface replaces the stage's", () => {
   render(
     <Stage asChild className="bg-white">
-      <section aria-label="Ton" />
+      <section aria-label="Audio" />
     </Stage>,
   );
-  const section = screen.getByRole("region", { name: "Ton" });
+  const section = screen.getByRole("region", { name: "Audio" });
   expect(section.classList).toContain("stage");
   expect(section.classList).toContain("bg-white");
   expect(section.classList).not.toContain("bg-stage");
 });
 
-test("index.css: `.stage` belegt die Tokens neu, die dark-Variante gilt auf der Bühne", () => {
+test("index.css: `.stage` reassigns the tokens, the dark variant applies on the stage", () => {
   const css = read("index.css");
   expect(css).toMatch(/^\.stage\s*{[^}]*--foreground: var\(--stage-foreground\);/m);
   expect(css).toMatch(/^\.stage\s*{[^}]*--ring: var\(--stage-ring\);/m);
@@ -55,7 +55,7 @@ test("index.css: `.stage` belegt die Tokens neu, die dark-Variante gilt auf der 
   expect(css).toContain("@custom-variant dark (&:is(.dark *, .stage, .stage *));");
 });
 
-/** Alle Quelldateien unter `components/`, Pfad relativ zu `src`. */
+/** All source files under `components/`, path relative to `src`. */
 function components(dir = join(import.meta.dirname, "components")): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -65,10 +65,10 @@ function components(dir = join(import.meta.dirname, "components")): string[] {
 }
 
 /**
- * Erlaubt: die Bühne selbst, das Farbfeld „Dunkel“ der Hintergrundwahl des Sprite-Players (zeigt die Bühnenfarbe als
- * Wahl, 16 px), und die durchscheinenden Abdunkelungen hinter Dialogen und Blättern (`bg-black/40`) und auf der Kiste.
- * Die Fläche des Filmstreifens (`stage-film`) setzt `Stage` selbst (`surface="film"`, ADR 0029, Abschnitt 5). Die gelbe
- * Marke des Favoriten (`bg-stage-favorite`) ist keine dunkle Fläche; das Muster zählt sie nicht.
+ * Allowed: the stage itself, the “Dark” swatch of the sprite player's background choice (shows the stage colour as a
+ * choice, 16 px), and the translucent dimming behind dialogs and sheets (`bg-black/40`). The filmstrip surface
+ * (`stage-film`) is set by `Stage` itself (`surface="film"`, ADR 0029, section 5). The yellow favorite mark
+ * (`bg-stage-favorite`) is not a dark surface; the pattern does not count it.
  */
 const ALLOWED = [
   "components/ui/stage.tsx: bg-stage",
@@ -76,7 +76,7 @@ const ALLOWED = [
   "components/sprite/sprite-player.tsx: bg-stage",
 ];
 
-test("Dunkle Flächen entstehen nur über Stage: keine dunklen Hintergründe ad hoc unter components/", () => {
+test("dark surfaces come only from Stage: no ad-hoc dark backgrounds under components/", () => {
   const found = components().flatMap((file) =>
     [
       ...read(file).matchAll(
@@ -85,9 +85,9 @@ test("Dunkle Flächen entstehen nur über Stage: keine dunklen Hintergründe ad 
     ].map((m) => `${file}: ${m[0]}`),
   );
   expect(found.filter((finding) => !ALLOWED.includes(finding))).toEqual([]);
-  // Das Muster findet die erlaubten Stellen: Es sucht also wirklich.
+  // The pattern finds the allowed places, so it really searches.
   expect(found.filter((finding) => ALLOWED.includes(finding)).sort()).toEqual([...ALLOWED].sort());
-  // Text und Datei-Info bleiben Lesefläche in der Hülle.
+  // Text and file info stay a reading surface in the shell.
   for (const file of [
     "components/asset-detail/viewers/text-viewer.tsx",
     "components/asset-detail/viewers/file-info-viewer.tsx",

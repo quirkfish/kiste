@@ -1,5 +1,5 @@
-// Gast-Links im Kern (F-76, ADR 0019): Tabelle, Anlegen, die Tabelle der Gültigkeit von `resolveShareLink` und `state`,
-// Ruhen und Wiederaufleben, Widerruf (einzeln und beim Deaktivieren), `touchShareLink` und der Index der Suche.
+// Guest links in the core (F-76, ADR 0019): table, creation, the validity table of `resolveShareLink` and `state`,
+// suspension and revival, revocation (one at a time and on disabling), `touchShareLink` and the search index.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,13 +62,13 @@ function blob(content: string) {
 }
 const version = () => ({ files: [{ path: "a.png", sha256: blob("ab"), role: "main" as const }] });
 
-/** Projekte `space-boys` und `ziel`, Asset `anker` mit einer Version in `space-boys`, `ed` Bearbeiter dort. */
+/** Projects `moonbase` and `target`, asset `anchor` with one version in `moonbase`, `ed` editor there. */
 function fixture() {
-  const project = createProject(db, { name: "Space Boys" });
-  const other = createProject(db, { name: "Ziel" });
+  const project = createProject(db, { name: "Moonbase" });
+  const other = createProject(db, { name: "Target" });
   const { asset } = createVersions(db, {
     kind: "asset",
-    asset: { project: project.id, name: "Anker" },
+    asset: { project: project.id, name: "Anchor" },
     version: version(),
   });
   const ed = addHuman(db, "ed");
@@ -84,10 +84,10 @@ const expectDomain = (run: () => unknown, code: DomainError["code"]) => {
     expect((err as DomainError).code).toBe(code);
     return;
   }
-  throw new Error(`kein DomainError ${code}`);
+  throw new Error(`no DomainError ${code}`);
 };
 
-/** Inhalt aller Tabellen als Text, um nach dem Klartext eines Tokens zu suchen. */
+/** Contents of all tables as text, to search for a token's plain text. */
 const dump = () => {
   const tables = sql().prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
     name: string;
@@ -95,8 +95,8 @@ const dump = () => {
   return JSON.stringify(tables.map(({ name }) => sql().prepare(`SELECT * FROM "${name}"`).all()));
 };
 
-describe("Tabelle", () => {
-  test("Spalten und der eindeutige Index auf token_sha256", () => {
+describe("Table", () => {
+  test("columns and the unique index on token_sha256", () => {
     const columns = (sql().prepare("PRAGMA table_info(share_links)").all() as { name: string }[])
       .map((c) => c.name)
       .sort();
@@ -126,7 +126,7 @@ describe("Tabelle", () => {
     ]);
     expect(indexes[1]?.sql).toMatch(/^CREATE UNIQUE INDEX .*\(`token_sha256`\)$/);
     expect(indexes[0]?.sql).toMatch(/\(`asset_id`,`created_at`\)$/);
-    // Fremdschlüssel ohne Kaskade.
+    // Foreign keys without cascade.
     const fks = sql().prepare("PRAGMA foreign_key_list(share_links)").all() as {
       table: string;
       from: string;
@@ -141,8 +141,8 @@ describe("Tabelle", () => {
   });
 });
 
-describe("anlegen", () => {
-  test("Token 43 Zeichen base64url ohne Präfix, nur der Hash gespeichert, Standard 7 Tage, aktuelle Version", () => {
+describe("create", () => {
+  test("token 43 characters base64url without a prefix, only the hash stored, default 7 days, current version", () => {
     const { asset, ed, project } = fixture();
     const now = new Date("2030-01-01T00:00:00Z");
     const { token, shareLink } = createShareLink(
@@ -169,7 +169,7 @@ describe("anlegen", () => {
     expect(sql().prepare("SELECT token_sha256 FROM share_links").get()).toEqual({
       token_sha256: hashSecret(token),
     });
-    // Audit: eine Zeile mit Version und Ablauf, nie Token oder Etikett.
+    // Audit: one row with version and expiry, never token or label.
     const [row, ...more] = rows();
     expect(more).toEqual([]);
     expect(row).toMatchObject({
@@ -178,13 +178,13 @@ describe("anlegen", () => {
       projectId: project.id,
       targetType: "share_link",
       targetId: shareLink.id,
-      targetRef: "space-boys/anker",
+      targetRef: "moonbase/anchor",
       details: { versionNumber: 1, expiresAt: shareLink.expiresAt.toISOString() },
     });
     expect(JSON.stringify(rows())).not.toContain("Studio Foo");
   });
 
-  test("gewählte Version und Laufzeit; 1 und 90 Tage sind erlaubt", () => {
+  test("chosen version and lifetime; 1 and 90 days are allowed", () => {
     const { asset, ed } = fixture();
     createVersions(db, { kind: "version", assetId: asset.id, version: version() });
     const now = new Date();
@@ -205,7 +205,7 @@ describe("anlegen", () => {
     expect(long.shareLink.expiresAt.getTime() - now.getTime()).toBe(90 * DAY);
   });
 
-  test("Fehler: Laufzeit, Etikett, Ersteller, unbekannt, Kandidaten-Set, ohne Version, archiviert; dann weder Link noch Zeile", () => {
+  test("errors: lifetime, label, creator, unknown, candidate set, without a version, archived; then neither link nor row", () => {
     const { asset, ed, project } = fixture();
     const input = { assetId: asset.id, createdBy: ed.id };
     for (const expiresInDays of [0, 91, 1.5, -1, Number.NaN]) {
@@ -218,32 +218,32 @@ describe("anlegen", () => {
       () => createShareLink(db, { ...input, label: "x".repeat(101) }, undefined, audit),
       "invalid",
     );
-    // 100 Zeichen nach dem Trimmen gehen.
+    // 100 characters after trimming are fine.
     expect(
       createShareLink(db, { ...input, label: ` ${"x".repeat(100)} ` }).shareLink.label,
     ).toHaveLength(100);
     sql().prepare("DELETE FROM share_links").run();
 
     const agent = addHuman(db, "comfy-bot", { kind: "agent" });
-    const disabled = addHuman(db, "weg", { disabled: true });
-    for (const createdBy of [agent.id, disabled.id, "gibts-nicht"]) {
+    const disabled = addHuman(db, "gone", { disabled: true });
+    for (const createdBy of [agent.id, disabled.id, "does-not-exist"]) {
       expectDomain(() => createShareLink(db, { ...input, createdBy }, undefined, audit), "invalid");
     }
     expectDomain(
-      () => createShareLink(db, { ...input, assetId: "gibts-nicht" }, undefined, audit),
+      () => createShareLink(db, { ...input, assetId: "does-not-exist" }, undefined, audit),
       "not_found",
     );
     expectDomain(
       () => createShareLink(db, { ...input, version: 2 }, undefined, audit),
       "not_found",
     );
-    const set = createCandidateSet(db, { project: project.id, name: "Lauf" });
+    const set = createCandidateSet(db, { project: project.id, name: "Run" });
     createVersions(db, { kind: "candidates", setId: set.id, candidates: [version()] });
     expectDomain(
       () => createShareLink(db, { ...input, assetId: set.id }, undefined, audit),
       "invalid",
     );
-    const empty = createAsset(db, { project: project.id, name: "Leer" });
+    const empty = createAsset(db, { project: project.id, name: "Empty" });
     expectDomain(
       () => createShareLink(db, { ...input, assetId: empty.id }, undefined, audit),
       "invalid",
@@ -258,7 +258,7 @@ describe("anlegen", () => {
     expect(rows().filter((r) => r.action.startsWith("share_link."))).toEqual([]);
   });
 
-  test("die Version ist eingefroren: neue Versionen und make-current ändern sie nicht", () => {
+  test("the version is frozen: new versions and make-current do not change it", () => {
     const { asset, ed } = fixture();
     const { token, shareLink } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
     createVersions(db, { kind: "version", assetId: asset.id, version: version() });
@@ -271,38 +271,38 @@ describe("anlegen", () => {
   });
 });
 
-describe("Gültigkeit: resolveShareLink und state", () => {
+describe("Validity: resolveShareLink and state", () => {
   type Case = {
     name: string;
-    /** Bereitet den Fall vor; liefert das Token, das geprüft wird, und optional die Uhr. */
+    /** Prepares the case; returns the token being checked and optionally the clock. */
     prepare: (
       f: ReturnType<typeof fixture> & { link: { token: string; id: string } },
     ) => { token?: string; now?: Date } | undefined;
     state: "active" | "expired" | "revoked" | "suspended" | null;
   };
   const CASES: Case[] = [
-    { name: "aktiv", prepare: () => {}, state: "active" },
-    { name: "unbekannt", prepare: () => ({ token: "x".repeat(43) }), state: null },
-    { name: "leer", prepare: () => ({ token: "" }), state: null },
+    { name: "active", prepare: () => {}, state: "active" },
+    { name: "unknown", prepare: () => ({ token: "x".repeat(43) }), state: null },
+    { name: "empty", prepare: () => ({ token: "" }), state: null },
     {
-      name: "abgelaufen genau jetzt",
+      name: "expired exactly now",
       prepare: ({ link }) => ({ now: getShareLink(db, link.id).expiresAt }),
       state: "expired",
     },
     {
-      name: "abgelaufen danach",
+      name: "expired afterwards",
       prepare: ({ link }) => ({
         now: new Date(getShareLink(db, link.id).expiresAt.getTime() + 1),
       }),
       state: "expired",
     },
     {
-      name: "widerrufen",
+      name: "revoked",
       prepare: ({ link, ed }) => void revokeShareLink(db, link.id, ed.id),
       state: "revoked",
     },
     {
-      name: "widerrufen und abgelaufen: widerrufen geht vor",
+      name: "revoked and expired: revoked comes first",
       prepare: ({ link, ed }) => {
         revokeShareLink(db, link.id, ed.id);
         return { now: new Date(Date.now() + 100 * DAY) };
@@ -310,48 +310,48 @@ describe("Gültigkeit: resolveShareLink und state", () => {
       state: "revoked",
     },
     {
-      name: "Ersteller deaktiviert (direkt geschrieben)",
+      name: "creator disabled (written directly)",
       prepare: ({ ed }) =>
         void sql().prepare("UPDATE users SET disabled_at = ? WHERE id = ?").run(Date.now(), ed.id),
       state: "suspended",
     },
     {
-      name: "Ersteller ohne Mitgliedschaft",
+      name: "creator without membership",
       prepare: ({ ed, project }) => void removeMember(db, project.id, ed.id),
       state: "suspended",
     },
     {
-      name: "Ersteller Betrachter",
+      name: "creator viewer",
       prepare: ({ ed, project }) => void addMember(db, project.id, ed, "viewer"),
       state: "suspended",
     },
     {
-      name: "Ersteller Kommentator",
+      name: "creator commenter",
       prepare: ({ ed, project }) => void addMember(db, project.id, ed, "commenter"),
       state: "suspended",
     },
     {
-      name: "Ersteller Projekt-Admin",
+      name: "creator project admin",
       prepare: ({ ed, project }) => void addMember(db, project.id, ed, "project_admin"),
       state: "active",
     },
     {
-      name: "Asset archiviert",
+      name: "asset archived",
       prepare: ({ asset }) => void setAssetArchived(db, asset.id, true),
       state: "suspended",
     },
     {
-      name: "Projekt archiviert",
+      name: "project archived",
       prepare: ({ project }) => void setProjectArchived(db, project.id, true),
       state: "suspended",
     },
     {
-      name: "Asset in ein Projekt ohne Rolle des Erstellers verschoben",
+      name: "asset moved into a project without a role of the creator",
       prepare: ({ asset, other }) => void moveAsset(db, asset.id, other.id),
       state: "suspended",
     },
     {
-      name: "Kandidaten-Set (Zeile direkt gebaut)",
+      name: "candidate set (row built directly)",
       prepare: ({ link }) =>
         void sql()
           .prepare(
@@ -361,23 +361,23 @@ describe("Gültigkeit: resolveShareLink und state", () => {
       state: "suspended",
     },
     {
-      name: "Version gehört nicht zum Asset (Zeile direkt gebaut)",
+      name: "version does not belong to the asset (row built directly)",
       prepare: ({ link, project }) => {
-        const { asset: boje } = createVersions(db, {
+        const { asset: buoy } = createVersions(db, {
           kind: "asset",
-          asset: { project: project.id, name: "Boje" },
+          asset: { project: project.id, name: "Buoy" },
           version: version(),
         });
         sql()
           .prepare(
             "UPDATE share_links SET version_id = (SELECT id FROM versions WHERE asset_id = ?) WHERE id = ?",
           )
-          .run(boje.id, link.id);
+          .run(buoy.id, link.id);
       },
       state: "suspended",
     },
     {
-      name: "Agent als Ersteller (Zeile direkt gebaut)",
+      name: "agent as creator (row built directly)",
       prepare: ({ link }) => {
         const bot = addHuman(db, "comfy-bot", { kind: "agent" });
         sql().prepare("UPDATE share_links SET created_by = ? WHERE id = ?").run(bot.id, link.id);
@@ -395,12 +395,12 @@ describe("Gültigkeit: resolveShareLink und state", () => {
     const state = getShareLink(db, link.id, now).state;
     if (c.state === null) {
       expect(resolved).toBeUndefined();
-      // Die Zeile selbst ist unberührt aktiv: Nur das Token passt nicht.
+      // The row itself is untouched and active: only the token does not match.
       expect(state).toBe("active");
       return;
     }
     expect(state).toBe(c.state);
-    // Nie verschiedener Meinung: gültig genau bei `active`.
+    // Never of different opinions: valid exactly for `active`.
     expect(resolved !== undefined).toBe(state === "active");
     expect(listShareLinks(db, f.asset.id, now).map((l) => l.state)).toEqual([state]);
     if (resolved) {
@@ -416,14 +416,14 @@ describe("Gültigkeit: resolveShareLink und state", () => {
     }
   });
 
-  test("ein sehr langes Token ist einfach unbekannt", () => {
+  test("a very long token is simply unknown", () => {
     fixture();
     expect(resolveShareLink(db, "a".repeat(10_000))).toBeUndefined();
   });
 });
 
-describe("Ruhen und Wiederaufleben (fail closed)", () => {
-  test("Rolle verloren und zurück: suspended, dann wieder active; nichts wird gespeichert", () => {
+describe("Suspension and revival (fail closed)", () => {
+  test("role lost and back: suspended, then active again; nothing is stored", () => {
     const { asset, ed, project } = fixture();
     const { token, shareLink } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
     const before = sql().prepare("SELECT * FROM share_links").get();
@@ -438,21 +438,21 @@ describe("Ruhen und Wiederaufleben (fail closed)", () => {
     expect(sql().prepare("SELECT * FROM share_links").get()).toEqual(before);
   });
 
-  test("globaler Admin als Ersteller gilt ohne Mitgliedschaft; ohne Admin-Recht nur noch mit Mitgliedschaft", () => {
+  test("a global admin as creator counts without membership; without admin rights only with membership", () => {
     const { asset, project } = fixture();
-    const rainer = addHuman(db, "rainer", { isAdmin: true });
-    // Ein zweiter Admin mit Passwort, damit das Herabstufen nicht an `last_admin` scheitert.
+    const alex = addHuman(db, "alex", { isAdmin: true });
+    // A second admin with a password, so demoting does not fail on `last_admin`.
     const other = addHuman(db, "otto", { isAdmin: true });
     sql().prepare("UPDATE users SET password_hash = 'x' WHERE id = ?").run(other.id);
-    const { token } = createShareLink(db, { assetId: asset.id, createdBy: rainer.id });
+    const { token } = createShareLink(db, { assetId: asset.id, createdBy: alex.id });
     expect(resolveShareLink(db, token)).toBeDefined();
-    setUserAdmin(db, rainer.id, false);
+    setUserAdmin(db, alex.id, false);
     expect(resolveShareLink(db, token)).toBeUndefined();
-    addMember(db, project.id, rainer, "editor");
+    addMember(db, project.id, alex, "editor");
     expect(resolveShareLink(db, token)).toBeDefined();
   });
 
-  test("Verschieben: ohne Rolle im Ziel suspended, mit Bearbeiter im Ziel active; Projekt der Liste folgt dem Asset", () => {
+  test("moving: without a role in the target suspended, with editor in the target active; the list's project follows the asset", () => {
     const { asset, ed, other, project } = fixture();
     const { token, shareLink } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
     moveAsset(db, asset.id, other.id);
@@ -467,7 +467,7 @@ describe("Ruhen und Wiederaufleben (fail closed)", () => {
     expect(resolveShareLink(db, token)?.projectId).toBe(project.id);
   });
 
-  test("Archivieren und Wiederherstellen von Asset und Projekt", () => {
+  test("archiving and restoring asset and project", () => {
     const { asset, ed, project } = fixture();
     const { token } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
     setAssetArchived(db, asset.id, true);
@@ -481,8 +481,8 @@ describe("Ruhen und Wiederaufleben (fail closed)", () => {
   });
 });
 
-describe("Liste und Widerruf", () => {
-  test("Liste: neueste zuerst, alle Zustände, nie Token oder Hash", () => {
+describe("List and revocation", () => {
+  test("list: newest first, all states, never token or hash", () => {
     const { asset, ed } = fixture();
     const now = Date.now();
     const a = createShareLink(db, { assetId: asset.id, createdBy: ed.id }, new Date(now - 3000));
@@ -504,10 +504,10 @@ describe("Liste und Widerruf", () => {
       expect(text).not.toContain(token);
       expect(text).not.toContain(hashSecret(token));
     }
-    expect(listShareLinks(db, "gibts-nicht")).toEqual([]);
+    expect(listShareLinks(db, "does-not-exist")).toEqual([]);
   });
 
-  test("ein zweiter Widerruf ändert nichts und schreibt keine zweite Zeile", () => {
+  test("a second revocation changes nothing and writes no second row", () => {
     const { asset, ed } = fixture();
     const other = addHuman(db, "pia");
     const { token, shareLink } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
@@ -520,32 +520,32 @@ describe("Liste und Widerruf", () => {
     expect(rows()[0]).toMatchObject({
       targetType: "share_link",
       targetId: shareLink.id,
-      targetRef: "space-boys/anker",
+      targetRef: "moonbase/anchor",
       details: {},
     });
     expect(resolveShareLink(db, token)).toBeUndefined();
-    expectDomain(() => revokeShareLink(db, "gibts-nicht", ed.id), "not_found");
+    expectDomain(() => revokeShareLink(db, "does-not-exist", ed.id), "not_found");
   });
 });
 
-describe("Deaktivieren widerruft", () => {
-  /** `ed` mit einem aktiven, einem ruhenden, einem abgelaufenen und einem widerrufenen Link; `pia` mit einem aktiven. */
+describe("Disabling revokes", () => {
+  /** `ed` with an active, a suspended, an expired and a revoked link; `pia` with an active one. */
   function links() {
     const f = fixture();
-    const admin = addHuman(db, "rainer", { isAdmin: true });
+    const admin = addHuman(db, "alex", { isAdmin: true });
     sql().prepare("UPDATE users SET password_hash = 'x' WHERE id = ?").run(admin.id);
     const pia = addHuman(db, "pia");
     addMember(db, f.project.id, pia, "editor");
-    const { asset: boje } = createVersions(db, {
+    const { asset: buoy } = createVersions(db, {
       kind: "asset",
-      asset: { project: f.project.id, name: "Boje" },
+      asset: { project: f.project.id, name: "Buoy" },
       version: version(),
     });
     const make = (createdBy: string, assetId = f.asset.id, now = new Date()) =>
       createShareLink(db, { assetId, createdBy, expiresInDays: 1 }, now);
     const active = make(f.ed.id);
-    const resting = make(f.ed.id, boje.id);
-    setAssetArchived(db, boje.id, true);
+    const resting = make(f.ed.id, buoy.id);
+    setAssetArchived(db, buoy.id, true);
     const expired = make(f.ed.id, f.asset.id, new Date(Date.now() - 2 * DAY));
     const revoked = make(f.ed.id);
     revokeShareLink(db, revoked.shareLink.id, f.ed.id);
@@ -558,7 +558,7 @@ describe("Deaktivieren widerruft", () => {
       revoked_by: string | null;
     };
 
-  test("alle aktiven und ruhenden Links des Menschen, mit dem Admin als revoked_by und je Link einer Zeile; Reaktivieren bringt nichts zurück", () => {
+  test("all active and suspended links of the human, with the admin as revoked_by and one row per link; re-enabling brings nothing back", () => {
     const l = links();
     const untouched = [l.expired, l.revoked, l.piaLink].map((x) => row(x.shareLink.id));
     const before = rows().length;
@@ -591,35 +591,35 @@ describe("Deaktivieren widerruft", () => {
     expect(resolveShareLink(db, l.piaLink.token)).toBeDefined();
   });
 
-  test("beim Admin-Token bleibt revoked_by leer", () => {
+  test("with the admin token revoked_by stays empty", () => {
     const l = links();
     setUserDisabled(db, l.ed.id, "human", true, null);
     expect(row(l.active.shareLink.id)).toMatchObject({ revoked_by: null });
     expect(row(l.active.shareLink.id).revoked_at).not.toBeNull();
   });
 
-  test("scheitert das Deaktivieren (last_admin), bleibt jeder Link unverändert", () => {
+  test("if disabling fails (last_admin), every link stays unchanged", () => {
     const { asset } = fixture();
-    const rainer = addHuman(db, "rainer", { isAdmin: true });
-    sql().prepare("UPDATE users SET password_hash = 'x' WHERE id = ?").run(rainer.id);
-    const { token } = createShareLink(db, { assetId: asset.id, createdBy: rainer.id });
+    const alex = addHuman(db, "alex", { isAdmin: true });
+    sql().prepare("UPDATE users SET password_hash = 'x' WHERE id = ?").run(alex.id);
+    const { token } = createShareLink(db, { assetId: asset.id, createdBy: alex.id });
     const before = sql().prepare("SELECT * FROM share_links").all();
-    expect(() => setUserDisabled(db, rainer.id, "human", true, null, audit)).toThrow(
-      "keinen aktiven Admin",
+    expect(() => setUserDisabled(db, alex.id, "human", true, null, audit)).toThrow(
+      "no active admin left",
     );
     expect(sql().prepare("SELECT * FROM share_links").all()).toEqual(before);
     expect(rows()).toEqual([]);
     expect(resolveShareLink(db, token)).toBeDefined();
   });
 
-  test("revokeShareLinksOf zählt nur offene Links; ohne Links 0", () => {
+  test("revokeShareLinksOf counts only open links; without links 0", () => {
     const l = links();
     expect(revokeShareLinksOf(db, l.admin.id, null)).toBe(0);
     expect(revokeShareLinksOf(db, l.ed.id, l.admin.id)).toBe(2);
     expect(revokeShareLinksOf(db, l.ed.id, l.admin.id)).toBe(0);
   });
 
-  test("Agenten: Deaktivieren schreibt revokedShareLinks 0", () => {
+  test("agents: disabling writes revokedShareLinks 0", () => {
     const bot = addHuman(db, "comfy-bot", { kind: "agent" });
     setUserDisabled(db, bot.id, "agent", true, null, audit);
     expect(rows()[0]?.details).toEqual({
@@ -632,7 +632,7 @@ describe("Deaktivieren widerruft", () => {
 });
 
 describe("touchShareLink", () => {
-  test("schreibt beim ersten Aufruf, innerhalb einer Minute nicht, danach wieder", () => {
+  test("writes on the first call, not within a minute, then again", () => {
     const { asset, ed } = fixture();
     const { shareLink } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
     const t0 = new Date("2030-01-01T00:00:00Z");
@@ -644,12 +644,12 @@ describe("touchShareLink", () => {
     const t1 = new Date(t0.getTime() + 60_000);
     expect(touchShareLink(db, shareLink.id, t1)).toBe(true);
     expect(last()).toEqual(t1);
-    expect(touchShareLink(db, "gibts-nicht", t1)).toBe(false);
+    expect(touchShareLink(db, "does-not-exist", t1)).toBe(false);
   });
 });
 
 describe("Index", () => {
-  test("die Suche nach dem Hash benutzt den eindeutigen Index, kein Scan", () => {
+  test("the lookup by hash uses the unique index, no scan", () => {
     const { asset, ed } = fixture();
     const { token } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
     const plans = queryPlans(db, /"share_links"/, () => resolveShareLink(db, token));
@@ -658,29 +658,29 @@ describe("Index", () => {
     expect(plans[0]).not.toMatch(/SCAN share_links/);
   });
 
-  test("die Liste eines Assets benutzt den Index share_links_asset", () => {
+  test("an asset's list uses the index share_links_asset", () => {
     const { asset } = fixture();
     const plans = queryPlans(db, /"share_links"/, () => listShareLinks(db, asset.id));
     expect(plans[0]).toMatch(/USING INDEX share_links_asset/);
   });
 });
 
-describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
+describe("Guest view: what guests see and fetch", () => {
   let counter = 0;
-  /** Ein Blob mit eindeutigem SHA-256 und dem MIME-Typ `mime`. */
+  /** A blob with a unique SHA-256 and the MIME type `mime`. */
   const blobOf = (mime: string) => {
     counter += 1;
     const sha256 = counter.toString(16).padStart(64, "f");
     registerBlob(db, { sha256, size: counter, mime });
     return sha256;
   };
-  /** Ein Asset mit Hauptdatei `main`, Extra-Dateien und Renditions; dazu ein gültiger Link. */
+  /** An asset with main file `main`, extra files and renditions; plus a valid link. */
   function shared(
     main: { path: string; mime: string },
     extras: { path: string; mime: string }[] = [],
     kinds: string[] = [],
   ) {
-    const project = createProject(db, { name: `Projekt ${counter}` });
+    const project = createProject(db, { name: `Project ${counter}` });
     const ed = addHuman(db, `ed${counter}`);
     addMember(db, project.id, ed, "editor");
     const files = [
@@ -690,34 +690,34 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
     const renditions = kinds.map((kind) => ({ kind, sha256: blobOf("image/png") }));
     const { asset } = createVersions(db, {
       kind: "asset",
-      asset: { project: project.id, name: `Geteilt ${counter}` },
+      asset: { project: project.id, name: `Shared ${counter}` },
       version: { files, renditions },
     });
     const { token } = createShareLink(db, { assetId: asset.id, createdBy: ed.id });
     const link = resolveShareLink(db, token);
-    if (!link) throw new Error("Link gilt nicht");
+    if (!link) throw new Error("link is not valid");
     return { link, files, renditions, asset };
   }
 
-  test("zugelassen sind thumb-1024 und preview-glb", () => {
+  test("allowed are thumb-1024 and preview-glb", () => {
     expect([...SHARED_RENDITION_KINDS].sort()).toEqual(["preview-glb", "thumb-1024"]);
   });
 
-  test("Bild mit workflow.json als Extra: nur die Hauptdatei; Renditions nur die zugelassenen Arten", () => {
+  test("image with workflow.json as extra: only the main file; renditions only the allowed kinds", () => {
     const kinds = ["thumb-1024", "preview-glb", "thumb-256", "workflow-json", "prompt-txt"];
     const { link, files, renditions } = shared(
-      { path: "bild.png", mime: "image/png" },
+      { path: "image.png", mime: "image/png" },
       [{ path: "workflow.json", mime: "application/json" }],
       kinds,
     );
-    expect(sharedFile(db, link, "bild.png")).toMatchObject({
-      path: "bild.png",
+    expect(sharedFile(db, link, "image.png")).toMatchObject({
+      path: "image.png",
       sha256: files[0]?.sha256,
       mime: "image/png",
     });
     expect(sharedFile(db, link, "workflow.json")).toBeUndefined();
-    expect(sharedFile(db, link, "gibts-nicht.png")).toBeUndefined();
-    for (const kind of ["thumb-256", "workflow-json", "prompt-txt", "gibts-nicht"]) {
+    expect(sharedFile(db, link, "does-not-exist.png")).toBeUndefined();
+    for (const kind of ["thumb-256", "workflow-json", "prompt-txt", "does-not-exist"]) {
       expect(sharedRendition(db, link, kind), kind).toBeUndefined();
     }
     expect(sharedRendition(db, link, "thumb-1024")?.sha256).toBe(renditions[0]?.sha256);
@@ -726,19 +726,19 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
     const view = getSharedView(db, link);
     expect(view?.version.renditions.map((r) => r.kind)).toEqual(["preview-glb", "thumb-1024"]);
     expect(view?.version.file).toEqual({
-      path: "bild.png",
+      path: "image.png",
       size: expect.any(Number),
       mime: "image/png",
     });
     expect(JSON.stringify(view)).not.toMatch(/workflow|prompt|thumb-256|[0-9a-f]{64}/);
   });
 
-  test(".glb mit Extra-Datei: die Extra-Datei nicht; .gltf: Buffer und Texturen ja", () => {
-    const glb = shared({ path: "rumpf.glb", mime: "application/octet-stream" }, [
-      { path: "textur.png", mime: "image/png" },
+  test(".glb with an extra file: not the extra file; .gltf: buffers and textures yes", () => {
+    const glb = shared({ path: "hull.glb", mime: "application/octet-stream" }, [
+      { path: "texture.png", mime: "image/png" },
     ]);
-    expect(sharedFile(db, glb.link, "rumpf.glb")).toBeDefined();
-    expect(sharedFile(db, glb.link, "textur.png")).toBeUndefined();
+    expect(sharedFile(db, glb.link, "hull.glb")).toBeDefined();
+    expect(sharedFile(db, glb.link, "texture.png")).toBeUndefined();
 
     const gltf = shared({ path: "model.gltf", mime: "model/gltf+json" }, [
       { path: "buffer.bin", mime: "application/octet-stream" },
@@ -748,19 +748,19 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
       expect(sharedFile(db, gltf.link, path)?.path, path).toBe(path);
     }
     expect(sharedFile(db, gltf.link, "textures/../buffer.bin")).toBeUndefined();
-    // Die DTO nennt nur die Hauptdatei.
+    // The DTO names only the main file.
     expect(getSharedView(db, gltf.link)?.version.file.path).toBe("model.gltf");
   });
 
-  test("keine Datei einer anderen Version oder eines anderen Assets", () => {
+  test("no file of another version or another asset", () => {
     const a = shared({ path: "a.png", mime: "image/png" });
     const b = shared({ path: "b.png", mime: "image/png" });
     createVersions(db, {
       kind: "version",
       assetId: a.asset.id,
-      version: { files: [{ path: "neu.png", sha256: blobOf("image/png"), role: "main" }] },
+      version: { files: [{ path: "new.png", sha256: blobOf("image/png"), role: "main" }] },
     });
-    expect(sharedFile(db, a.link, "neu.png")).toBeUndefined();
+    expect(sharedFile(db, a.link, "new.png")).toBeUndefined();
     expect(sharedFile(db, a.link, "b.png")).toBeUndefined();
     expect(sharedFile(db, b.link, "a.png")).toBeUndefined();
     expect(getSharedView(db, a.link)?.version).toMatchObject({
@@ -769,15 +769,15 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
     });
   });
 
-  test("ohne Renditions ist die Liste leer", () => {
-    const { link } = shared({ path: "notiz.md", mime: "text/markdown" });
+  test("without renditions the list is empty", () => {
+    const { link } = shared({ path: "notes.md", mime: "text/markdown" });
     expect(getSharedView(db, link)?.version.renditions).toEqual([]);
   });
 
-  test("Maße aus metadata: nur geprüfte Zahlen, nur bei Bild bzw. Modell", () => {
-    const image = shared({ path: "bild.png", mime: "image/png" });
-    const model = shared({ path: "rumpf.glb", mime: "model/gltf-binary" });
-    const text = shared({ path: "notiz.md", mime: "text/markdown" });
+  test("dimensions from metadata: only checked numbers, only for image or model", () => {
+    const image = shared({ path: "image.png", mime: "image/png" });
+    const model = shared({ path: "hull.glb", mime: "model/gltf-binary" });
+    const text = shared({ path: "notes.md", mime: "text/markdown" });
     const viewOf = (target: typeof image, metadata: unknown) => {
       sql()
         .prepare("UPDATE versions SET metadata = ? WHERE id = ?")
@@ -803,10 +803,10 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
     ]) {
       expect(viewOf(image, { auto: { image: bad } })?.image, JSON.stringify(bad)).toBeUndefined();
     }
-    // Kein JSON nach RFC 8259 (NaN) und Zahlen außerhalb von double: kein Maß.
+    // Not JSON per RFC 8259 (NaN) and numbers outside double: no dimension.
     expect(viewOf(image, '{"auto":{"image":{"width":NaN,"height":5}}}')?.image).toBeUndefined();
     expect(viewOf(image, '{"auto":{"image":{"width":1e999,"height":5}}}')?.image).toBeUndefined();
-    // Text: auch mit Maßen weder `image` noch `model`.
+    // Text: even with dimensions neither `image` nor `model`.
     const textView = viewOf(text, {
       auto: { image: { width: 1, height: 1 }, model: { triangles: 3 } },
     });
@@ -843,9 +843,9 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
     expect(viewOf(model, {})?.model).toBeUndefined();
   });
 
-  test("OBJ/STL: Ausrichtung und Einheit aus metadata.model, Maße in Meter mit Y oben umgerechnet (#286)", () => {
-    const obj = shared({ path: "miniatur.obj", mime: "application/octet-stream" }, [
-      { path: "miniatur.mtl", mime: "text/plain" },
+  test("OBJ/STL: orientation and unit from metadata.model, dimensions converted to meters with Y up", () => {
+    const obj = shared({ path: "miniature.obj", mime: "application/octet-stream" }, [
+      { path: "miniature.mtl", mime: "text/plain" },
     ]);
     const viewOf = (metadata: unknown) => {
       sql()
@@ -861,12 +861,12 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
         unitAssumed: true,
       },
     };
-    const model = viewOf({ auto, model: { up: "z", unit: "mm" }, farbe: "rot" });
+    const model = viewOf({ auto, model: { up: "z", unit: "mm" }, color: "red" });
     expect(model).toMatchObject({ triangles: 12, fromPreview: false, up: "z", unit: "mm" });
     expect(model?.size?.[0]).toBeCloseTo(0.02, 10);
     expect(model?.size?.[1]).toBeCloseTo(0.0413, 10);
     expect(model?.size?.[2]).toBeCloseTo(0.016, 10);
-    // Ohne (gültige) Angabe: Y oben, Meter; ein Feld allein gilt mit dem Standard des anderen.
+    // Without a (valid) value: Y up, meters; one field alone applies with the default of the other.
     expect(viewOf({ auto })).toEqual({
       triangles: 12,
       size: [20, 16, 41.3],
@@ -876,9 +876,9 @@ describe("Gastsicht: was Gäste sehen und abrufen (#213)", () => {
     });
     expect(viewOf({ auto, model: "sdxl" })).toMatchObject({ up: "y", unit: "m" });
     expect(viewOf({ auto, model: { up: 7, unit: "cm" } })).toMatchObject({ up: "y", unit: "cm" });
-    // Auch ohne Kennzahlen (Job läuft noch): Ausrichtung, damit der Viewer das Modell richtig hinstellt.
+    // Even without metrics (job still running): orientation, so the viewer sets up the model correctly.
     expect(viewOf({ model: { up: "z" } })).toEqual({ fromPreview: false, up: "z", unit: "m" });
-    // Die MTL ist eine Extra-Datei und bleibt Gästen verborgen (nur `.gltf` lädt Dateien nach).
-    expect(sharedFile(db, obj.link, "miniatur.mtl")).toBeUndefined();
+    // The MTL is an extra file and stays hidden from guests (only `.gltf` loads files).
+    expect(sharedFile(db, obj.link, "miniature.mtl")).toBeUndefined();
   });
 });

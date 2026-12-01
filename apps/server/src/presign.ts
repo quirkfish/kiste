@@ -1,12 +1,12 @@
-// Signaturen vorsignierter URLs (F-61, ADR 0009): HMAC-SHA256 über Zweck und ID mit einem Geheimnis aus `settings`.
+// Signatures of presigned URLs (F-61, ADR 0009): HMAC-SHA256 over purpose and ID with a secret from `settings`.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { type Db, getSetting, setSetting } from "@kiste/core/db";
 
 const SECRET_SETTING = "presign_hmac_secret";
 
 /**
- * Das Geheimnis der Signaturen. Anders als beim Admin-Token (nur der Hash) muss der Server es lesen können; es liegt
- * deshalb im Klartext in `settings` und wird beim ersten Start erzeugt.
+ * The signing secret. Unlike the admin token (hash only), the server must be able to read it; it is therefore stored
+ * in plain text in `settings` and generated on first start.
  */
 export function presignSecret(db: Db): Buffer {
   const stored = getSetting(db, SECRET_SETTING);
@@ -16,7 +16,7 @@ export function presignSecret(db: Db): Buffer {
   return secret;
 }
 
-/** Wofür eine Signatur gilt; so passt die Signatur einer Upload-URL nie zu einer Download-URL mit derselben ID. */
+/** What a signature is for; this way the signature of an upload URL never matches a download URL with the same ID. */
 export type PresignPurpose = "upload" | "download";
 
 export type Presigner = ReturnType<typeof createPresigner>;
@@ -27,8 +27,8 @@ export function createPresigner(secret: Buffer) {
   return {
     sign,
     /**
-     * Prüft die Signatur in konstanter Zeit. Verglichen wird die Zeichenkette, nicht die dekodierten Bytes: base64url
-     * dekodiert nachsichtig, sonst gälte auch eine leicht veränderte Signatur.
+     * Checks the signature in constant time. The string is compared, not the decoded bytes: base64url decodes
+     * leniently, so a slightly altered signature would pass otherwise.
      */
     verify(purpose: PresignPurpose, id: string, sig: string): boolean {
       const expected = Buffer.from(sign(purpose, id));

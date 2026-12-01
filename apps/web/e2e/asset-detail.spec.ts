@@ -4,20 +4,20 @@ import { expect, test } from "./fixtures.ts";
 import { assetAction, assetTab, hitRow } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-/** Eintrag einer Version in der Versionsliste. */
+/** Entry of a version in the version list. */
 const versionItem = (page: Page, number: number) =>
   panel(page, "Versions")
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: `Version ${number}`, exact: true }) });
 
-/** Ein Bild mit zwei Versionen (die zweite ist aktuell) und ein zweites Projekt als Ziel zum Verschieben. */
+/** An image with two versions (the second is current) and a second project as the move target. */
 async function seedHull(baseURL: string) {
   const data = seed(baseURL);
   await data.createProject("Moon Base");
   await data.createProject("Mars Base");
-  const hull = await data.createImage("moon-base", "Hull", ["schiff"]);
+  const hull = await data.createImage("moon-base", "Hull", ["ship"]);
   await data.addImageVersion(hull.id, "hull-v2.png", "second try");
-  // Prompt und Thumbnails beider Versionen entstehen per Job, einer nach dem anderen.
+  // Prompt and thumbnails of both versions come from jobs, one after the other.
   await expect.poll(async () => (await data.search({ q: "spaceship" })).length).toBe(1);
   await expect
     .poll(async () => (await data.search({ project: "moon-base" }))[0]?.thumbnailSha256)
@@ -32,14 +32,14 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
   await setupAdmin(page);
   await seedHull(baseURL);
 
-  // Von der Karte in der Liste auf die Detailseite.
+  // From the card in the list to the detail page.
   await page.goto("/p/moon-base");
   await page.getByRole("link", { name: "Hull", exact: true }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/a\/hull$/);
   await expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeVisible();
   await expect(page.getByText("Showing version 2 (current)")).toBeVisible();
 
-  // Die Metadaten der ComfyUI-PNG (Reiter „Details“) zeigen den Prompt und die ausgelesenen Werte.
+  // The metadata of the ComfyUI PNG ("Details" tab) show the prompt and the extracted values.
   const metadata = panel(page, "Metadata");
   await expect(
     metadata.getByText("lowpoly spaceship hull, orange paint, studio light"),
@@ -47,13 +47,13 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
   await expect(metadata.getByText("ComfyUI", { exact: true })).toBeVisible();
   await expect(metadata.getByRole("button", { name: "Copy" })).toBeVisible();
   await expect(panel(page, "Files").getByText("hull-v2.png")).toBeVisible();
-  // Der Bild-Viewer zeigt die Hauptdatei der Version.
+  // The image viewer shows the version's main file.
   await expect(page.getByRole("img", { name: "Hull", exact: true })).toHaveAttribute(
     "src",
     /\/api\/v1\/assets\/[^/]+\/versions\/2\/files\/hull-v2\.png$/,
   );
 
-  // Version wechseln (Reiter „Versionen“): Die Adresse trägt Nummer und Reiter, Dateiliste und Status folgen.
+  // Switch version ("Versions" tab): the address carries number and tab, file list and status follow.
   await assetTab(page, "Versions");
   await expect(page).toHaveURL(/\/p\/moon-base\/a\/hull\?tab=versions$/);
   await expect(versionItem(page, 2).getByText("Current", { exact: true })).toBeVisible();
@@ -66,17 +66,17 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
   await expect(panel(page, "Files").getByText("hull.png", { exact: true })).toBeVisible();
   await expect(panel(page, "Files").getByText("hull-v2.png")).toBeHidden();
 
-  // Tag hinzufügen: normalisiert, gespeichert und danach in der Liste filterbar.
-  await page.getByLabel("Add tag").fill("Stil/Lowpoly");
+  // Add a tag: normalized, saved and afterwards filterable in the list.
+  await page.getByLabel("Add tag").fill("Style/Lowpoly");
   await page.getByLabel("Add tag").press("Enter");
   const tags = page.getByRole("list", { name: "Tags" });
-  await expect(tags.getByText("stil/lowpoly")).toBeVisible();
-  await expect(tags.getByText("schiff")).toBeVisible();
+  await expect(tags.getByText("style/lowpoly")).toBeVisible();
+  await expect(tags.getByText("ship")).toBeVisible();
   await page.reload();
   await expect(page).toHaveURL(/\?v=1$/);
-  await expect(page.getByRole("list", { name: "Tags" }).getByText("stil/lowpoly")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Tags" }).getByText("style/lowpoly")).toBeVisible();
 
-  await page.goto("/bibliothek?project=moon-base&tag=stil");
+  await page.goto("/bibliothek?project=moon-base&tag=style");
   await expect(hitRow(page, "Hull")).toBeVisible();
 });
 
@@ -94,7 +94,7 @@ test("asset detail: make an older version current, then move the asset to anothe
   await expect(versionItem(page, 2).getByText("Current", { exact: true })).toBeHidden();
   await expect(page.getByRole("button", { name: "Make version 2 current" })).toBeVisible();
 
-  // Verschieben (Menü „…“) ändert die Adresse; die Seite zeigt dasselbe Asset im neuen Projekt, im selben Reiter.
+  // Move ("…" menu) changes the address; the page shows the same asset in the new project, in the same tab.
   await assetAction(page, "Move");
   await page.getByLabel("Target project").selectOption({ label: "Mars Base" });
   await page.getByRole("dialog").getByRole("button", { name: "Move", exact: true }).click();
@@ -103,7 +103,7 @@ test("asset detail: make an older version current, then move the asset to anothe
   await expect(page.getByRole("link", { name: "Mars Base", exact: true }).first()).toBeVisible();
   await expect(versionItem(page, 1).getByText("Current", { exact: true })).toBeVisible();
 
-  // Die alte Adresse gibt es nicht mehr.
+  // The old address no longer exists.
   await page.goto("/p/moon-base/a/hull");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });
@@ -116,7 +116,7 @@ test("asset detail: viewer above the panels on a phone, next to them on a deskto
   await seedHull(baseURL);
   const box = async (locator: Locator) => {
     const rect = await locator.boundingBox();
-    if (!rect) throw new Error("Element nicht sichtbar");
+    if (!rect) throw new Error("Element not visible");
     return rect;
   };
   const viewer = page.getByRole("region", { name: "Image viewer" });

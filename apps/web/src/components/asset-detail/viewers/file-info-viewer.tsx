@@ -8,9 +8,9 @@ import { formatBytes } from "@/lib/format";
 import { mainFile } from "@/lib/version-info";
 
 /**
- * Rückfall für alles, wofür es keinen Viewer gibt: Dateiinfo und Download der Hauptdatei (F-33). Mit `failed`
- * gibt es einen Viewer, er ist aber ausgefallen: Dann steht der Hinweis „noch keine Vorschau“ nicht dabei, den der
- * Hinweis auf den Ausfall sonst widerspräche.
+ * Fallback for everything without a viewer: file info and download of the main file (F-33). With `failed` there is a
+ * viewer but it failed: then the "no preview yet" hint is left out, as it would contradict the notice about the
+ * failure.
  */
 export default function FileInfoViewer({
   asset,

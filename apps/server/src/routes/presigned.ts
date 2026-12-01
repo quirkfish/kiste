@@ -1,5 +1,5 @@
-// Vorsignierte URLs (F-61, ADR 0009): Agenten übertragen Dateien per `curl`, ohne Token im Request und ohne JSON oder
-// Base64. Ausstellen geht mit Anmeldung; Einlösen ohne, dafür mit Signatur, Ablauf und den Rechten des Ausstellers.
+// Presigned URLs (F-61, ADR 0009): agents transfer files with `curl`, without a token in the request and without
+// JSON or Base64. Issuing needs sign-in; redeeming does not, but needs the signature, expiry and the issuer's rights.
 import { createRoute, z } from "@hono/zod-openapi";
 import { DomainError, type TokenScope } from "@kiste/core";
 import {
@@ -39,64 +39,64 @@ import {
 } from "../schemas.ts";
 import { BlobSchema } from "./blobs.ts";
 
-/** So lange gilt eine Download-URL. */
+/** How long a download URL is valid. */
 export const DOWNLOAD_URL_TTL_MS = 15 * 60 * 1000;
 
-const tags = ["Dateien"];
+const tags = ["Files"];
 
 // ---------------------------------------------------------------- Schemas
 
-/** Die Signatur aus der URL; nie selbst bilden. Fehler nennen sie nie, das Request-Log schreibt keine Query. */
+/** The signature from the URL; never build it yourself. Errors never name it, the request log writes no query. */
 const Signature = z
   .string()
   .max(100)
-  .openapi({ description: "Signatur aus der ausgestellten URL; unverändert übernehmen" });
+  .openapi({ description: "Signature from the issued URL; pass it on unchanged" });
 
 const Binary = {
   "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) },
 };
 
-const UPLOAD_INTENT_DESCRIPTION = `Für Agenten und Skripte, die eine Datei ohne Token im Request, ohne tus und ohne JSON übertragen (F-61). Die Antwort enthält eine URL, an die genau eine Datei per \`PUT\` geht, ohne Anmeldung:
+const UPLOAD_INTENT_DESCRIPTION = `For agents and scripts that transfer a file without a token in the request, without tus and without JSON (F-61). The response contains a URL to which exactly one file goes via \`PUT\`, without sign-in:
 
 \`\`\`sh
 URL=$(curl -fsS -H "Authorization: Bearer $KISTE_TOKEN" -H "Content-Type: application/json" \\
-  -d '{"target":{"kind":"version","assetId":"…"},"path":"bild.png","mime":"image/png"}' \\
+  -d '{"target":{"kind":"version","assetId":"…"},"path":"image.png","mime":"image/png"}' \\
   "$KISTE_URL/api/v1/upload-intents" | jq -r .url)
-curl -sS --fail-with-body -T bild.png "$URL"
+curl -sS --fail-with-body -T image.png "$URL"
 \`\`\`
 
-Beim Hochladen \`--fail-with-body\` (curl ab 7.76) statt \`-f\`: \`-f\` verwirft den Body einer Fehlerantwort, also Code und \`details\` (etwa \`url_used\`, \`sha256_mismatch\`, \`too_large\`, \`issuer_not_authorized\`).
+When uploading, use \`--fail-with-body\` (curl 7.76+) instead of \`-f\`: \`-f\` drops the body of an error response, i.e. code and \`details\` (such as \`url_used\`, \`sha256_mismatch\`, \`too_large\`, \`issuer_not_authorized\`).
 
-Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was \`target\` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter \`path\`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope \`write\` und mindestens die Rolle Bearbeiter im Projekt, in dem das Ziel dann liegt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
+The URL is valid for one hour and can be redeemed once. Redeeming creates what \`target\` describes (new version, new asset with a first version, or candidate of a set), with note, metadata, provenance and supplied renditions (blobs already uploaded) of this intent; the file is the main file under \`path\`. The issuer's rights at that time count: token not revoked or expired, user active, scope \`write\` and at least the role editor in the project the target is in by then. An unknown target, or one in another project, yields 404 here as with the REST routes.
 
-Ein fester \`slug\` beim Ziel \`asset\`, den bis zum Einlösen ein anderes Asset bekommen hat, ergibt bei jedem Einlösen 409 \`conflict\`; die URL verfällt dadurch nicht, führt aber nie zum Erfolg. Dann eine neue Absicht mit anderem \`slug\` (oder ohne) ausstellen.
+A fixed \`slug\` for target \`asset\` that another asset has taken by the time of redeeming yields 409 \`conflict\` on every redemption; the URL does not expire because of it, but never succeeds. Then issue a new intent with another \`slug\` (or without).
 
-Ausstellen braucht die Rolle Bearbeiter im Projekt des Ziels (sonst 403 \`insufficient_role\`, ohne dass eine Absicht entsteht); wer nirgends Bearbeiter ist, bekommt das 403 vor allem anderen. Eine Wiederholung mit \`Idempotency-Key\` prüft die Rolle im Projekt, in dem das Ziel jetzt liegt, erneut.
+Issuing needs the role editor in the target's project (otherwise 403 \`insufficient_role\`, without an intent being created); whoever is editor nowhere gets that 403 before anything else. A repetition with \`Idempotency-Key\` checks the role in the project the target is in now, again.
 
-Ziel \`blob\` (\`{ "kind": "blob" }\`): Die Datei wird nur ein Blob, ohne Version und ohne Projekt, etwa eine Rendition wie \`preview-glb\` zu einer \`.blend\`. Die Antwort des Uploads nennt ihren SHA-256; der steht dann in \`renditions\` einer weiteren Absicht oder von \`POST /assets/{id}/versions\` (hash-first). \`path\` nennt nur die Datei; \`note\`, \`metadata\`, \`provenance\` und \`renditions\` ergeben 422 \`invalid\`. Ein 404 gibt es hier nicht: Ausstellen und Einlösen brauchen statt einer Rolle im Projekt die Rolle Bearbeiter in irgendeinem erreichbaren Projekt (Boden-Regel wie bei \`PUT /blobs\`; sonst beim Ausstellen 403 \`insufficient_role\`, beim Einlösen 403 \`issuer_not_authorized\`). Ein Blob ohne Version kommt nicht ins Audit-Log.`;
+Target \`blob\` (\`{ "kind": "blob" }\`): the file only becomes a blob, without version and project, e.g. a rendition such as \`preview-glb\` for a \`.blend\`. The upload's response names its SHA-256; it then goes into \`renditions\` of a further intent or of \`POST /assets/{id}/versions\` (hash-first). \`path\` names only the file; \`note\`, \`metadata\`, \`provenance\` and \`renditions\` yield 422 \`invalid\`. There is no 404 here: instead of a role in the project, issuing and redeeming need the role editor in some reachable project (floor rule as with \`PUT /blobs\`; otherwise 403 \`insufficient_role\` when issuing, 403 \`issuer_not_authorized\` when redeeming). A blob without a version does not go into the audit log.`;
 
-const UPLOAD_DESCRIPTION = `Ohne Anmeldung, die Signatur in der URL genügt (z. B. \`curl -sS --fail-with-body -T bild.png "$URL"\`, nicht \`-f\`: Es verwirft den Body einer Fehlerantwort). Der Body ist die Datei, roh und gestreamt, höchstens \`KISTE_MAX_UPLOAD_BYTES\` (Standard 4 GiB), sonst 413. Mit \`X-Content-SHA256\` prüft der Server den Inhalt, bei Abweichung 422 \`sha256_mismatch\`.
+const UPLOAD_DESCRIPTION = `Without sign-in, the signature in the URL is enough (e.g. \`curl -sS --fail-with-body -T image.png "$URL"\`, not \`-f\`: it drops the body of an error response). The body is the file, raw and streamed, at most \`KISTE_MAX_UPLOAD_BYTES\` (default 4 GiB), otherwise 413. With \`X-Content-SHA256\` the server checks the content, 422 \`sha256_mismatch\` on a mismatch.
 
-Antwort wie bei den REST-Routen: die neue Version, bei Ziel \`candidate\` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (\`invalid_signature\`), abgelaufener (\`url_expired\`) oder schon benutzter URL (\`url_used\`) und wenn der Aussteller es nicht mehr darf oder es das Ziel nicht mehr gibt (\`issuer_not_authorized\`). Bei \`url_used\` nennt \`error.details\`, was der erste Upload anlegte: \`{ kind: "version" | "candidate", versionId, assetId, ref, number }\` (bei einem Kandidaten ist \`versionId\` die Kandidaten-ID, \`assetId\` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten \`PUT\`, dass die Datei ankam; \`details\` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf.
+Response as with the REST routes: the new version, with target \`candidate\` the candidate; metadata and thumbnails follow via job. 403 for a wrong signature (\`invalid_signature\`), an expired (\`url_expired\`) or already used URL (\`url_used\`) and when the issuer may no longer do it or the target no longer exists (\`issuer_not_authorized\`). With \`url_used\`, \`error.details\` names what the first upload created: \`{ kind: "version" | "candidate", versionId, assetId, ref, number }\` (for a candidate \`versionId\` is the candidate ID, \`assetId\` the set ID). Whoever lost the response to their upload thus learns with a second \`PUT\` that the file arrived; \`details\` is missing if the issuer may no longer write to the project.
 
-Bei Ziel \`blob\` ist die Antwort der Blob, \`{ sha256, size, mime }\`; diesen SHA-256 in \`renditions\` angeben (\`[{ kind, sha256 }]\`). Es entsteht weder Version noch Job. \`url_used\` hat hier nie \`details\` (es gibt kein angelegtes Objekt): Wer die Antwort verlor, kennt den SHA-256 seiner Datei, und \`GET /blobs/{sha256}\` zeigt, ob sie ankam. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 \`upload_in_progress\`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.`;
+With target \`blob\` the response is the blob, \`{ sha256, size, mime }\`; give this SHA-256 in \`renditions\` (\`[{ kind, sha256 }]\`). Neither a version nor a job is created. \`url_used\` never has \`details\` here (there is no created object): whoever lost the response knows the SHA-256 of their file, and \`GET /blobs/{sha256}\` shows whether it arrived. A second upload to the same URL while one is running yields 409 \`upload_in_progress\` without the server reading anything. A failed attempt (409, 413, 422, abort) does not use up the URL and leaves no file behind.`;
 
-const DOWNLOAD_URL_DESCRIPTION = `Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit \`Range\`), z. B. \`curl -fsS -o bild.png "$URL"\`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope \`read\`, mindestens Betrachter im Projekt).`;
+const DOWNLOAD_URL_DESCRIPTION = `A URL that serves the file without sign-in, for 15 minutes and any number of times (also with \`Range\`), e.g. \`curl -fsS -o image.png "$URL"\`. On fetching, the issuer's rights at that time count (token, user, scope \`read\`, at least viewer in the project).`;
 
-const DOWNLOAD_DESCRIPTION = `Ohne Anmeldung, die Signatur in der URL genügt. Wie \`GET /assets/{id}/versions/{n}/files/{path}\` bzw. \`GET /blobs/{sha256}\`: \`Range\`, \`ETag\`, sichere Header. 403 bei falscher Signatur (\`invalid_signature\`), abgelaufener URL (\`url_expired\`) und wenn der Aussteller es nicht mehr darf (\`issuer_not_authorized\`).`;
+const DOWNLOAD_DESCRIPTION = `Without sign-in, the signature in the URL is enough. Like \`GET /assets/{id}/versions/{n}/files/{path}\` or \`GET /blobs/{sha256}\`: \`Range\`, \`ETag\`, safe headers. 403 for a wrong signature (\`invalid_signature\`), an expired URL (\`url_expired\`) and when the issuer may no longer do it (\`issuer_not_authorized\`).`;
 
-// ---------------------------------------------------------------- Download-URLs
+// ---------------------------------------------------------------- Download URLs
 
 /**
- * Was eine Download-URL ausliefert, wer sie ausstellte und bis wann sie gilt. Es steckt als ID in der URL selbst
- * (base64url-JSON, signiert), damit Download-URLs keine Zeilen in der Datenbank brauchen.
+ * What a download URL serves, who issued it and until when it is valid. It is the ID in the URL itself
+ * (base64url JSON, signed), so download URLs need no rows in the database.
  */
 const DownloadGrant = z
   .object({
     v: z.string(),
     p: z.string().optional(),
     r: z.string().optional(),
-    // Art des Ausstellers (`ISSUER_KINDS`); `issuerActor` prüft sie gegen `u` und `t`.
+    // Kind of issuer (`ISSUER_KINDS`); `issuerActor` checks it against `u` and `t`.
     k: z.string(),
     u: z.string().nullable(),
     t: z.string().nullable(),
@@ -116,27 +116,26 @@ function decodeGrant(id: string): DownloadGrant | undefined {
   }
 }
 
-// ---------------------------------------------------------------- Fehler beim Einlösen
+// ---------------------------------------------------------------- Errors when redeeming
 
-/** Statt eines Projekts: Für ein Ziel ohne Projekt (`blob`) gilt die Boden-Regel (ADR 0016, #182). */
+/** Instead of a project: for a target without a project (`blob`) the floor rule applies (ADR 0016). */
 const ANYWHERE = Symbol("anywhere");
-/** Wo der Aussteller dürfen muss: im Projekt (`undefined`: nicht zu ermitteln, fail closed) oder `ANYWHERE`. */
+/** Where the issuer must be allowed: in the project (`undefined`: cannot be determined, fail closed) or `ANYWHERE`. */
 type Where = string | undefined | typeof ANYWHERE;
 
-const invalidSignature = () =>
-  new ApiError(403, "invalid_signature", "Ungültige oder veränderte URL");
-const expired = () => new ApiError(403, "url_expired", "Die URL ist abgelaufen");
+const invalidSignature = () => new ApiError(403, "invalid_signature", "Invalid or altered URL");
+const expired = () => new ApiError(403, "url_expired", "The URL has expired");
 const intentExpired = () =>
   new ApiError(
     410,
     "intent_expired",
-    "Die Upload-Absicht zu diesem Idempotency-Key ist abgelaufen; mit neuem Schlüssel eine neue anlegen",
+    "The upload intent for this Idempotency-Key has expired; create a new one with a new key",
   );
 
-/** Upload über dem Limit: abbrechen, bevor weiter gelesen wird; die Teildatei entfernt `BlobStore.stage`. */
+/** Upload over the limit: abort before reading on; `BlobStore.stage` removes the partial file. */
 class TooLarge extends Error {}
 
-/** Reicht den Body durch und bricht ab, sobald er `max` Bytes überschreitet. */
+/** Passes the body through and aborts as soon as it exceeds `max` bytes. */
 async function* limited(body: ReadableStream<Uint8Array>, max: number) {
   let size = 0;
   for await (const chunk of body) {
@@ -156,23 +155,23 @@ export function presignedRoutes({
 }: {
   db: Db;
   blobs: BlobStore;
-  /** KISTE_PUBLIC_URL: die URLs sind absolut. */
+  /** KISTE_PUBLIC_URL: the URLs are absolute. */
   publicUrl: string;
   presigner: Presigner;
   maxUploadBytes: number;
-  /** Schreibt Ausstellen und Einlösen von Download-URLs ins Audit-Log (fail-open). */
+  /** Writes issuing and redeeming of download URLs to the audit log (fail-open). */
   access: AccessRecorder;
 }) {
   const router = createRouter();
   const base = `${publicUrl.replace(/\/+$/, "")}/api/v1`;
-  /** Absichten, über die gerade ein Upload läuft. */
+  /** Intents an upload is currently running through. */
   const uploading = new Set<string>();
 
   /**
-   * Ob der Aussteller es so, wie er jetzt dasteht, noch darf (ADR 0008, ADR 0016): Token und Benutzer gelten noch, und
-   * er darf `scope` im Projekt des Ziels ausüben (`can`: Scope, Sichtbarkeit und Rolle; Hochladen braucht Bearbeiter,
-   * Herunterladen Betrachter). Fail closed: Lässt sich das Projekt nicht ermitteln (`undefined`), gilt das wie ein nicht
-   * erlaubtes. `ANYWHERE` (Ziel `blob`, ohne Projekt): die Boden-Regel, `scope` in irgendeinem erreichbaren Projekt.
+   * Whether the issuer, as they stand now, may still do it (ADR 0008, ADR 0016): token and user still valid, and they
+   * may exercise `scope` in the target's project (`can`: scope, visibility and role; uploading needs editor,
+   * downloading viewer). Fail closed: if the project cannot be determined (`undefined`), that counts as not allowed.
+   * `ANYWHERE` (target `blob`, without a project): the floor rule, `scope` in some reachable project.
    */
   function issuerMay(issuer: Issuer, scope: TokenScope, where: Where) {
     const actor = issuerActor(db, issuer);
@@ -182,9 +181,9 @@ export function presignedRoutes({
   }
 
   /**
-   * Wie `issuerMay`, wirft aber 403 `issuer_not_authorized`. Die Meldung trennt nur, ob der Aussteller selbst nicht mehr
-   * gilt oder das Ziel: Ein Ziel, das es nicht mehr gibt, und eines in einem Projekt, das der Aussteller nicht mehr
-   * sehen darf, sehen gleich aus (ADR 0008: Fremdes wie Unbekanntes).
+   * Like `issuerMay`, but throws 403 `issuer_not_authorized`. The message only distinguishes whether the issuer
+   * itself no longer applies or the target: a target that no longer exists and one in a project the issuer may no
+   * longer see look the same (ADR 0008: someone else's like unknown).
    */
   function authorizeIssuer(issuer: Issuer, scope: TokenScope, where: Where) {
     if (issuerMay(issuer, scope, where)) return;
@@ -193,14 +192,14 @@ export function presignedRoutes({
       403,
       "issuer_not_authorized",
       !issuerValid
-        ? "Wer die URL ausgestellt hat, darf das nicht mehr (Token widerrufen oder abgelaufen, Benutzer deaktiviert)"
+        ? "Whoever issued the URL may no longer do this (token revoked or expired, user disabled)"
         : where === ANYWHERE
-          ? "Wer die URL ausgestellt hat, hat in keinem erreichbaren Projekt mehr die nötige Rolle"
-          : "Das Ziel der URL gibt es nicht mehr, oder wer sie ausgestellt hat, hat keinen Zugriff mehr auf sein Projekt",
+          ? "Whoever issued the URL no longer has the required role in any reachable project"
+          : "The target of the URL no longer exists, or whoever issued it no longer has access to its project",
     );
   }
 
-  /** Antwort auf das Anlegen einer Absicht, mit der signierten URL. */
+  /** Response to creating an intent, with the signed URL. */
   const intentResponse = (intent: UploadIntent) => ({
     id: intent.id,
     url: `${base}/upload-intents/${intent.id}?sig=${presigner.sign("upload", intent.id)}`,
@@ -214,8 +213,8 @@ export function presignedRoutes({
     tokenId: intent.tokenId,
   });
 
-  // Wie die Route `POST /upload-intents` (Scope-Tabelle): Hochladen ist Schreiben. Ein Blob hat kein Projekt, für ihn
-  // gilt die Boden-Regel; jedes andere Ziel, dessen Projekt sich nicht ermitteln lässt, bleibt fail closed.
+  // Like the route `POST /upload-intents` (scope table): uploading is writing. A blob has no project, the floor rule
+  // applies to it; any other target whose project cannot be determined stays fail closed.
   const authorizeUpload = (intent: UploadIntent) =>
     authorizeIssuer(
       intentIssuer(intent),
@@ -224,9 +223,9 @@ export function presignedRoutes({
     );
 
   /**
-   * 403 `url_used` für eine schon eingelöste Absicht. `details` nennt, was das Einlösen anlegte (#56): So erfährt ein
-   * Agent, dessen Antwort auf den Upload verloren ging, dass die Datei ankam und welche Version entstand. Nur, solange
-   * der Aussteller das Projekt, in dem sie jetzt liegt, noch beschreiben darf; sonst verrät die URL nichts mehr, wie bei
+   * 403 `url_used` for an intent already redeemed. `details` names what redeeming created: this way an agent whose
+   * response to the upload got lost learns that the file arrived and which version was created. Only as long as the
+   * issuer may still write to the project it is in now; otherwise the URL reveals nothing anymore, as with
    * `issuer_not_authorized`.
    */
   function urlUsed(id: string) {
@@ -236,7 +235,7 @@ export function presignedRoutes({
     return new ApiError(
       403,
       "url_used",
-      "Die URL wurde schon benutzt",
+      "The URL has already been used",
       visible
         ? {
             kind: result.kind,
@@ -254,22 +253,22 @@ export function presignedRoutes({
       method: "post",
       path: "/upload-intents",
       tags,
-      summary: "Vorsignierte Upload-URL für eine Datei (1 Stunde gültig, einmal nutzbar)",
+      summary: "Presigned upload URL for a file (valid for 1 hour, usable once)",
       description: UPLOAD_INTENT_DESCRIPTION,
-      // Gespeichert wird nur die ID, nie die URL mit Signatur; eine Wiederholung leitet sie aus der Absicht neu ab.
+      // Only the ID is stored, never the URL with the signature; a repetition derives it anew from the intent.
       middleware: [
         idempotent(db, {
           stored: (body) => ({ id: (body as { id: string }).id }),
           replayed: (stored, actor) => {
             const intent = getUploadIntent(db, (stored as { id: string }).id);
-            // Benutzt: dieselbe URL, ihr PUT meldet `url_used`, so erfährt der Client, dass die Datei ankam. Abgelaufen
-            // (unbenutzt) oder weg: Mit dieser URL geht nichts mehr, für eine neue Absicht braucht es einen neuen Schlüssel.
+            // Used: the same URL, its PUT reports `url_used`, so the client learns that the file arrived. Expired
+            // (unused) or gone: nothing works with this URL anymore, a new intent needs a new key.
             if (!intent || (!intent.usedAt && intent.expiresAt <= new Date()))
               throw intentExpired();
-            // Ein Blob hat kein Projekt; die Boden-Regel hat `authorize` vor `idempotent` schon erneut geprüft.
+            // A blob has no project; `authorize` has already checked the floor rule again before `idempotent`.
             if (intent.target.kind === "blob") return intentResponse(intent);
-            // Die Rolle im Projekt, in dem das Ziel jetzt liegt, wie beim ersten Mal; ist das Ziel weg, gilt die Absicht
-            // als abgelaufen.
+            // The role in the project the target is in now, as the first time; if the target is gone, the intent counts
+            // as expired.
             const projectId = uploadTargetProject(db, intent.target);
             if (projectId === undefined) throw intentExpired();
             assertProjectRole(actor, projectId, "editor", uploadTargetNotFound(intent.target.kind));
@@ -279,19 +278,19 @@ export function presignedRoutes({
       ] as const,
       request: { ...jsonBody(UploadIntentCreate), headers: IdempotencyHeaders },
       responses: {
-        201: replayable(json(UploadIntentSchema, "Angelegt")),
+        201: replayable(json(UploadIntentSchema, "Created")),
         ...errorResponses(404),
         ...idempotencyErrors(),
         410: errorResponse(
-          "Die Upload-Absicht zu diesem `Idempotency-Key` ist abgelaufen (`intent_expired`); mit neuem Schlüssel eine neue anlegen",
+          "The upload intent for this `Idempotency-Key` has expired (`intent_expired`); create a new one with a new key",
         ),
       },
     }),
     (c) => {
       const actor = c.get("actor");
       const input = c.req.valid("json");
-      // Erst 404 wie ein unbekanntes Ziel, dann die Rolle im Projekt des Ziels (ADR 0016), dann wie bisher. Ein Blob hat
-      // kein Projekt: Für ihn genügt die Boden-Regel, die `authorize` vorher geprüft hat (Eintrag mit `floor`).
+      // First 404 like an unknown target, then the role in the target's project (ADR 0016), then as before. A blob has
+      // no project: for it the floor rule suffices, which `authorize` checked before (entry with `floor`).
       if (input.target.kind !== "blob") {
         assertProjectRole(
           actor,
@@ -319,7 +318,7 @@ export function presignedRoutes({
     new ApiError(
       413,
       "too_large",
-      `Höchstens ${maxUploadBytes} Bytes je Datei (KISTE_MAX_UPLOAD_BYTES)`,
+      `At most ${maxUploadBytes} bytes per file (KISTE_MAX_UPLOAD_BYTES)`,
     );
 
   router.openapi(
@@ -328,7 +327,7 @@ export function presignedRoutes({
       path: "/upload-intents/{id}",
       tags,
       security: [],
-      summary: "Datei an eine vorsignierte Upload-URL schicken, ohne Anmeldung (`curl -T`)",
+      summary: "Send a file to a presigned upload URL, without sign-in (`curl -T`)",
       description: UPLOAD_DESCRIPTION,
       request: {
         params: z.object({
@@ -343,29 +342,29 @@ export function presignedRoutes({
             .string()
             .regex(/^[0-9a-fA-F]{64}$/)
             .optional()
-            .openapi({ description: "SHA-256 der Datei (hex); weicht der Inhalt ab, 422" }),
+            .openapi({ description: "SHA-256 of the file (hex); if the content differs, 422" }),
         }),
         body: { required: true, content: Binary },
       },
       responses: {
         201: json(
           z.union([CandidateSchema, VersionSchema, BlobSchema]),
-          "Angelegt: bei Ziel `candidate` der Kandidat, bei Ziel `blob` der Blob, sonst die neue Version",
+          "Created: with target `candidate` the candidate, with target `blob` the blob, otherwise the new version",
         ),
         ...errorResponses(404, 409, 413, 422),
       },
     }),
     async (c) => {
-      // Ab hier zählt der Ablauf: Ein Upload, der vorher beginnt, darf danach fertig werden.
+      // From here the expiry counts: an upload that starts before it may finish afterwards.
       const startedAt = new Date();
       const { id } = c.req.valid("param");
       const body = c.req.raw.body;
-      // Alles, was ohne den Body zu entscheiden ist, kommt vor dem Lesen: Ein 4-GiB-Upload soll nicht umsonst laufen.
+      // Everything that can be decided without the body comes before reading: a 4 GiB upload should not run in vain.
       if (!presigner.verify("upload", id, c.req.valid("query").sig)) throw invalidSignature();
       const intent = getUploadIntent(db, id);
       if (!intent) throw invalidSignature();
       if (intent.usedAt) throw urlUsed(id);
-      // Früh, damit kein abgelaufener Upload läuft; `fulfilUploadIntent` prüft es in der Transaktion noch einmal.
+      // Early, so no expired upload runs; `fulfilUploadIntent` checks it again in the transaction.
       if (intent.expiresAt <= startedAt) throw expired();
       authorizeUpload(intent);
       if (Number(c.req.header("content-length") ?? 0) > maxUploadBytes) {
@@ -373,12 +372,12 @@ export function presignedRoutes({
         throw tooLarge();
       }
       if (!body) throw new DomainError("invalid", "Leerer Body");
-      // Je Absicht höchstens ein Upload zur Zeit, sonst schriebe jeder gleichzeitige seine Datei; der Prozess ist der
-      // einzige (N-2), die Prüfung ist synchron und damit atomar. Endet der Upload ohne Erfolg, ist die URL wieder frei.
+      // At most one upload at a time per intent, otherwise each concurrent one would write its file; the process is
+      // the only one (N-2), the check is synchronous and thus atomic. If the upload ends without success, the URL is free again.
       if (uploading.has(id)) {
         throw new DomainError(
           "conflict",
-          "Über diese URL läuft schon ein Upload",
+          "An upload is already running through this URL",
           "upload_in_progress",
         );
       }
@@ -395,12 +394,12 @@ export function presignedRoutes({
         if (expected && expected !== staged.sha256) {
           throw new DomainError(
             "invalid",
-            `SHA-256 der Datei ist ${staged.sha256}, nicht ${expected}`,
+            `SHA-256 of the file is ${staged.sha256}, not ${expected}`,
             "sha256_mismatch",
           );
         }
-        // Einmalnutzung, erneute Rechteprüfung, Anlegen und zuletzt das Ablegen der Datei in einer Transaktion: Was
-        // davor scheitert, hinterlässt keine Datei im Speicher.
+        // Single use, renewed permission check, creation and finally storing the file in one transaction: whatever
+        // fails before leaves no file in the store.
         let created: FulfilledUpload;
         try {
           created = fulfilUploadIntent(
@@ -415,23 +414,23 @@ export function presignedRoutes({
             authorizeUpload,
             startedAt,
             undefined,
-            // Der Aussteller handelt (ADR 0009), nicht der HTTP-Client.
+            // The issuer acts (ADR 0009), not the HTTP client.
             issuerContext(intentIssuer(intent), c.get("requestId") ?? null),
           );
         } catch (err) {
-          // Ein anderer Upload hat die Absicht seit der Prüfung oben eingelöst: dieselbe Antwort wie dort.
+          // Another upload has redeemed the intent since the check above: the same response as there.
           if (err instanceof DomainError && err.reason === "url_used") throw urlUsed(id);
           throw err;
         }
         if (created.kind === "blob") return c.json(created.blob, 201);
         if (created.kind !== "candidates") return c.json(toVersionDto(created.version), 201);
         const [candidate] = created.candidates;
-        if (!candidate) throw new Error("Upload-Absicht ohne Kandidat eingelöst");
-        // Ein frischer Kandidat ist nie behalten; ohne Akteur ist kein Projekt sichtbar.
+        if (!candidate) throw new Error("Upload intent redeemed without a candidate");
+        // A fresh candidate is never kept; without an actor no project is visible.
         return c.json(toCandidateDto(candidate, [], publicUrl), 201);
       } finally {
         uploading.delete(id);
-        // Nach `commit` liegt nichts mehr da; sonst ist es die nie abgelegte Datei eines gescheiterten Versuchs.
+        // After `commit` nothing is left; otherwise it is the never-stored file of a failed attempt.
         await staged?.discard();
       }
     },
@@ -442,30 +441,25 @@ export function presignedRoutes({
       method: "post",
       path: "/download-urls",
       tags,
-      summary: "Vorsignierte Download-URL für eine Datei oder Rendition einer Version (15 Minuten)",
+      summary: "Presigned download URL for a file or rendition of a version (15 minutes)",
       description: DOWNLOAD_URL_DESCRIPTION,
       request: jsonBody(DownloadUrlCreate),
-      responses: { 200: json(DownloadUrlSchema, "Ausgestellt"), ...errorResponses(404) },
+      responses: { 200: json(DownloadUrlSchema, "Issued"), ...errorResponses(404) },
     }),
     (c) => {
       const actor = c.get("actor");
       const { assetId, version: number, path, rendition } = c.req.valid("json");
-      // Ein Asset aus einem fremden Projekt sieht aus wie ein unbekanntes (ADR 0008).
-      assertProjectRole(
-        actor,
-        owningProjectId(db, "asset", assetId),
-        "viewer",
-        "Asset nicht gefunden",
-      );
+      // An asset from another project looks like an unknown one (ADR 0008).
+      assertProjectRole(actor, owningProjectId(db, "asset", assetId), "viewer", "Asset not found");
       const version = getVersion(db, assetId, number);
       if (path !== undefined && !version.files.some((f) => f.path === path)) {
-        throw new DomainError("not_found", `Datei „${path}“ nicht gefunden`);
+        throw new DomainError("not_found", `File "${path}" not found`);
       }
       if (
         rendition !== undefined &&
         !listRenditions(db, version.id).some((r) => r.kind === rendition)
       ) {
-        throw new DomainError("not_found", `Rendition „${rendition}“ nicht gefunden`);
+        throw new DomainError("not_found", `Rendition "${rendition}" not found`);
       }
       const issuer = issuerOf(actor);
       const expiresAt = Date.now() + DOWNLOAD_URL_TTL_MS;
@@ -479,12 +473,12 @@ export function presignedRoutes({
         e: expiresAt,
       });
       const sig = presigner.sign("download", id);
-      // Erst nach den Prüfungen: Ein 404 schreibt nichts. Verdichtet, denn ein Token mit `read` kann beliebig viele
-      // URLs ausstellen; `count` zählt die Ausstellungen.
+      // Only after the checks: a 404 writes nothing. Condensed, because a token with `read` can issue any number of
+      // URLs; `count` counts the issuances.
       access.record(auditContext(c), () => ({
         action: "download_url.issued",
         ...versionTarget(db, assetId, number),
-        // Das Schema verlangt genau eins von `path` und `rendition`.
+        // The schema requires exactly one of `path` and `rendition`.
         details: path !== undefined ? { number, path } : { number, rendition: rendition ?? "" },
       }));
       return c.json(
@@ -504,7 +498,7 @@ export function presignedRoutes({
       path: "/downloads/{id}",
       tags,
       security: [],
-      summary: "Datei über eine vorsignierte Download-URL, ohne Anmeldung (Range, ETag)",
+      summary: "File via a presigned download URL, without sign-in (range, ETag)",
       description: DOWNLOAD_DESCRIPTION,
       request: {
         params: z.object({
@@ -517,10 +511,10 @@ export function presignedRoutes({
         headers: z.object({ range: z.string().optional().openapi({ example: "bytes=0-1023" }) }),
       },
       responses: {
-        200: { description: "Ganze Datei", content: Binary },
-        206: { description: "Teilbereich" },
-        304: { description: "Unverändert (ETag)" },
-        416: { description: "Bereich nicht erfüllbar" },
+        200: { description: "Whole file", content: Binary },
+        206: { description: "Partial content" },
+        304: { description: "Not modified (ETag)" },
+        416: { description: "Range not satisfiable" },
         ...errorResponses(404),
       },
     }),
@@ -533,7 +527,7 @@ export function presignedRoutes({
       const version = getVersionById(db, grant.v);
       const issuer: Issuer = { kind: grant.k, userId: grant.u, tokenId: grant.t };
       authorizeIssuer(issuer, "read", owningProjectId(db, "asset", version.assetId));
-      /** Ein Abruf zählt für den Aussteller (ADR 0009), auch wenn ein anderer die URL benutzt. */
+      /** A fetch counts for the issuer (ADR 0009), even if someone else uses the URL. */
       const downloaded = (res: Response, details: { path: string } | { rendition: string }) => {
         if (deliversContent(c, res)) {
           access.record(issuerContext(issuer, c.get("requestId") ?? null), () => ({
@@ -547,11 +541,11 @@ export function presignedRoutes({
       if (grant.p !== undefined) {
         const path = grant.p;
         const file = version.files.find((f) => f.path === path);
-        if (!file) throw new DomainError("not_found", `Datei „${path}“ nicht gefunden`);
+        if (!file) throw new DomainError("not_found", `File "${path}" not found`);
         return downloaded(await serveBlob(c, blobs, file, path.split("/").at(-1)), { path });
       }
       const rendition = listRenditions(db, version.id).find((r) => r.kind === grant.r);
-      if (!rendition) throw new DomainError("not_found", `Rendition „${grant.r}“ nicht gefunden`);
+      if (!rendition) throw new DomainError("not_found", `Rendition "${grant.r}" not found`);
       return downloaded(await serveBlob(c, blobs, rendition), { rendition: rendition.kind });
     },
   );

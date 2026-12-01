@@ -1,4 +1,4 @@
-// `RoleNotice` (#189): der ruhige Hinweis für Betrachter und Kommentatoren, nichts für alle anderen und beim Laden.
+// `RoleNotice`: the quiet notice for viewers and commenters, nothing for everyone else and while loading.
 import "./i18n";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -12,8 +12,8 @@ import { type FakeState, fakeServer, project } from "./test-utils";
 
 afterEach(cleanup);
 
-/** Rendert den Hinweis und wartet, bis `me` und (ohne Sperre) die Projektliste geladen sind. */
-async function notice(state: Omit<FakeState, "loggedIn">, ref = "space-boys") {
+/** Renders the notice and waits until `me` and (unless blocked) the project list have loaded. */
+async function notice(state: Omit<FakeState, "loggedIn">, ref = "moonbase") {
   fakeServer({ loggedIn: true, ...state });
   const { queryClient } = createAppRouter();
   const view = render(
@@ -30,29 +30,29 @@ async function notice(state: Omit<FakeState, "loggedIn">, ref = "space-boys") {
   return view;
 }
 
-test("Betrachter: nur ansehen", async () => {
+test("viewer: view only", async () => {
   await notice(asRole("viewer"));
   const text = await screen.findByText("In this project you can only view.");
   expect(text.tagName).toBe("P");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("Kommentator: ansehen und kommentieren, auch per Projekt-ID", async () => {
-  await notice(asRole("commenter"), "id-space-boys");
+test("commenter: view and comment, also by project ID", async () => {
+  await notice(asRole("commenter"), "id-moonbase");
   expect(await screen.findByText("In this project you can view and comment.")).toBeTruthy();
 });
 
-test.each(["editor", "project_admin"] as const)("%s: kein Hinweis", async (role) => {
+test.each(["editor", "project_admin"] as const)("%s: no notice", async (role) => {
   const { container } = await notice(asRole(role));
   expect(container.textContent).toBe("");
 });
 
-test("globale Admins: kein Hinweis", async () => {
-  const { container } = await notice({ projects: [project("space-boys")] });
+test("global admins: no notice", async () => {
+  const { container } = await notice({ projects: [project("moonbase")] });
   expect(container.textContent).toBe("");
 });
 
-test("Ladezustand: kein Hinweis", async () => {
+test("loading: no notice", async () => {
   const { container } = await notice({
     ...asRole("viewer"),
     projectsBlocked: new Promise(() => {}),
@@ -61,7 +61,8 @@ test("Ladezustand: kein Hinweis", async () => {
   expect(container.textContent).toBe("");
 });
 
-test("auf Deutsch", async () => {
+// German UI strings from de.json.
+test("in German", async () => {
   try {
     await i18n.changeLanguage("de");
     await notice(asRole("viewer"));

@@ -4,10 +4,10 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 /**
- * Wer etwas getan hat, als Marke (ADR 0012): Agenten sind abgerundete Quadrate mit Roboter-Symbol, Menschen Kreise mit dem
- * Anfangsbuchstaben. Die Form trägt die Unterscheidung, nicht die Farbe; Screenreader hören die Art (`img` mit Namen),
- * außer mit `decorative` (wo schon die Überschrift „Agenten“ sie sagt). `md` ist die Größe der Seitenleiste und der
- * Karten, `sm` die der Zeilen.
+ * Who did something, as a badge (ADR 0012): agents are rounded squares with a robot icon, humans circles with their
+ * initial. The shape carries the distinction, not the colour; screen readers hear the kind (`img` with a name), except
+ * with `decorative` (where the "Agents" heading already says it). `md` is the size for the sidebar and cards, `sm` for
+ * rows.
  */
 export function Actor({
   user,

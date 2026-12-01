@@ -40,20 +40,20 @@ import {
 
 const HOUR = 60 * 60 * 1000;
 const ALL = { view: { kind: "all" } } as const;
-const admin = { handle: "rainer", name: "Rainer", password: "geheim-genug" };
+const admin = { handle: "alex", name: "Alex", password: "secret-enough" };
 
 let db: Db;
 beforeEach(() => {
   db = openDb(join(mkdtempSync(join(tmpdir(), "kiste-users-")), "data"));
 });
 
-describe("Ersteinrichtung", () => {
-  test("geht genau einmal; Passwort liegt nur als Argon2id-Hash", async () => {
+describe("Initial setup", () => {
+  test("works exactly once; the password is stored only as an Argon2id hash", async () => {
     expect(setupRequired(db)).toBe(true);
     const user = await createFirstAdmin(db, admin);
-    expect(user).toMatchObject({ handle: "rainer", name: "Rainer", isAdmin: true });
+    expect(user).toMatchObject({ handle: "alex", name: "Alex", isAdmin: true });
     expect(setupRequired(db)).toBe(false);
-    await expect(createFirstAdmin(db, { ...admin, handle: "zweiter" })).rejects.toMatchObject({
+    await expect(createFirstAdmin(db, { ...admin, handle: "second" })).rejects.toMatchObject({
       code: "conflict",
     });
 
@@ -63,19 +63,16 @@ describe("Ersteinrichtung", () => {
     expect(JSON.stringify(rows)).not.toContain(admin.password);
   });
 
-  test.each(["Rainer", "a b", "-x", "x-", "a".repeat(33)])(
-    "Handle „%s“ ist ungültig",
-    async (h) => {
-      await expect(createFirstAdmin(db, { ...admin, handle: h })).rejects.toMatchObject({
-        code: "invalid",
-      });
-    },
-  );
+  test.each(["Alex", "a b", "-x", "x-", "a".repeat(33)])('handle "%s" is invalid', async (h) => {
+    await expect(createFirstAdmin(db, { ...admin, handle: h })).rejects.toMatchObject({
+      code: "invalid",
+    });
+  });
 });
 
-describe("Regeln für neue Konten (ADR 0017)", () => {
-  test("createFirstAdmin mit dem Handle eines Agenten: `handle_taken`, Ersteinrichtung steht weiter aus", async () => {
-    createAgent(db, { handle: "rainer", name: "Bot" });
+describe("Rules for new accounts (ADR 0017)", () => {
+  test("createFirstAdmin with an agent's handle: `handle_taken`, initial setup still pending", async () => {
+    createAgent(db, { handle: "alex", name: "Bot" });
     await expect(createFirstAdmin(db, admin)).rejects.toMatchObject({
       name: "DomainError",
       code: "conflict",
@@ -86,14 +83,14 @@ describe("Regeln für neue Konten (ADR 0017)", () => {
     expect(humans).toHaveLength(0);
   });
 
-  test("ein zweiter Setup bleibt `conflict` ohne `reason`, auch mit vergebenem Handle", async () => {
+  test("a second setup stays `conflict` without `reason`, even with a taken handle", async () => {
     await createFirstAdmin(db, admin);
     const second = createFirstAdmin(db, admin);
     await expect(second).rejects.toMatchObject({ code: "conflict" });
     await expect(second).rejects.not.toHaveProperty("reason", expect.anything());
   });
 
-  test.each(RESERVED_HANDLES)("Handle „%s“ ist für neue Konten gesperrt", async (handle) => {
+  test.each(RESERVED_HANDLES)('handle "%s" is blocked for new accounts', async (handle) => {
     await expect(createFirstAdmin(db, { ...admin, handle })).rejects.toMatchObject({
       code: "invalid",
       reason: "handle_reserved",
@@ -103,23 +100,23 @@ describe("Regeln für neue Konten (ADR 0017)", () => {
     );
   });
 
-  test("ein vorhandenes Konto mit gesperrtem Handle und kurzem Passwort bleibt nutzbar", async () => {
+  test("an existing account with a blocked handle and a short password stays usable", async () => {
     const old = addHuman(db, "admin");
     db.update(schema.users)
-      .set({ passwordHash: await hash("acht-zei") })
+      .set({ passwordHash: await hash("eight-ch") })
       .run();
-    expect(await verifyPassword(db, "admin", "acht-zei")).toMatchObject({ id: old.id });
+    expect(await verifyPassword(db, "admin", "eight-ch")).toMatchObject({ id: old.id });
     expect(listUsers(db, ALL).map((u) => u.handle)).toContain("admin");
   });
 
-  test("createAgent mit vergebenem Handle: `conflict` mit `handle_taken`", async () => {
+  test("createAgent with a taken handle: `conflict` with `handle_taken`", async () => {
     await createFirstAdmin(db, admin);
-    expect(() => createAgent(db, { handle: "rainer", name: "X" })).toThrow(
+    expect(() => createAgent(db, { handle: "alex", name: "X" })).toThrow(
       expect.objectContaining({ code: "conflict", reason: "handle_taken" }),
     );
   });
 
-  test("Passwortlänge: 12 bis 1000 Zeichen bei createFirstAdmin und setPassword", async () => {
+  test("password length: 12 to 1000 characters for createFirstAdmin and setPassword", async () => {
     expect(PASSWORD_MIN_LENGTH).toBe(12);
     expect(PASSWORD_MAX_LENGTH).toBe(1000);
     const short = "a".repeat(11);
@@ -143,32 +140,32 @@ describe("Regeln für neue Konten (ADR 0017)", () => {
       code: "invalid",
       reason: "password_too_long",
     });
-    expect(await verifyPassword(db, "rainer", "a".repeat(12))).toBeDefined();
+    expect(await verifyPassword(db, "alex", "a".repeat(12))).toBeDefined();
     await setPassword(db, id, "b".repeat(12));
-    expect(await verifyPassword(db, "rainer", "b".repeat(12))).toBeDefined();
+    expect(await verifyPassword(db, "alex", "b".repeat(12))).toBeDefined();
   });
 });
 
-test("verifyPassword: nur passendes Paar; unbekannter Handle wie falsches Passwort", async () => {
+test("verifyPassword: only a matching pair; an unknown handle like a wrong password", async () => {
   const user = await createFirstAdmin(db, admin);
-  expect(await verifyPassword(db, "rainer", admin.password)).toEqual(user);
-  expect(await verifyPassword(db, "rainer", "falsch")).toBeUndefined();
-  expect(await verifyPassword(db, "niemand", admin.password)).toBeUndefined();
+  expect(await verifyPassword(db, "alex", admin.password)).toEqual(user);
+  expect(await verifyPassword(db, "alex", "wrong")).toBeUndefined();
+  expect(await verifyPassword(db, "nobody", admin.password)).toBeUndefined();
 });
 
 describe("Sessions", () => {
-  test("nur der SHA-256 des Tokens liegt in der Datenbank", async () => {
+  test("only the token's SHA-256 is in the database", async () => {
     const { id } = await createFirstAdmin(db, admin);
     const token = createSession(db, id);
     const stored = db.$client.prepare("select token_sha256 from sessions").all();
     expect(stored).toEqual([{ token_sha256: createHash("sha256").update(token).digest("hex") }]);
     expect(getSession(db, token)?.user.id).toBe(id);
-    expect(getSession(db, "falsch")).toBeUndefined();
+    expect(getSession(db, "wrong")).toBeUndefined();
     deleteSession(db, token);
     expect(getSession(db, token)).toBeUndefined();
   });
 
-  test("verlängert gleitend, schreibt aber höchstens einmal pro Stunde", async () => {
+  test("extends sliding, but writes at most once per hour", async () => {
     const { id } = await createFirstAdmin(db, admin);
     const t0 = new Date("2026-01-01T00:00:00Z");
     const at = (ms: number) => new Date(t0.getTime() + ms);
@@ -182,11 +179,11 @@ describe("Sessions", () => {
     expect(getSession(db, token, at(HOUR))?.renewed).toBe(true);
     expect(expiresAt()).toBe(at(HOUR + SESSION_TTL_MS).getTime());
 
-    // Nach 30 Tagen ohne Nutzung abgelaufen
+    // Expired after 30 days without use
     expect(getSession(db, token, at(HOUR + SESSION_TTL_MS))).toBeUndefined();
   });
 
-  test("abgelaufene Sessions räumt das nächste Login weg", async () => {
+  test("the next login clears expired sessions", async () => {
     const { id } = await createFirstAdmin(db, admin);
     createSession(db, id, new Date(0));
     createSession(db, id);
@@ -194,50 +191,50 @@ describe("Sessions", () => {
   });
 });
 
-test("setPassword beendet alle anderen Sessions", async () => {
+test("setPassword ends all other sessions", async () => {
   const { id } = await createFirstAdmin(db, admin);
   const keep = createSession(db, id);
   const other = createSession(db, id);
-  await setPassword(db, id, "ganz-neues-passwort", keep);
+  await setPassword(db, id, "a-whole-new-password", keep);
   expect(getSession(db, keep)).toBeDefined();
   expect(getSession(db, other)).toBeUndefined();
-  expect(await verifyPassword(db, "rainer", admin.password)).toBeUndefined();
-  expect(await verifyPassword(db, "rainer", "ganz-neues-passwort")).toBeDefined();
+  expect(await verifyPassword(db, "alex", admin.password)).toBeUndefined();
+  expect(await verifyPassword(db, "alex", "a-whole-new-password")).toBeDefined();
 });
 
-test("setPassword ohne keepSessionToken beendet alle Sessions des Kontos und keine eines anderen", async () => {
+test("setPassword without keepSessionToken ends all sessions of the account and none of another", async () => {
   const { id } = await createFirstAdmin(db, admin);
   const anna = addHuman(db, "anna");
   const own = [createSession(db, id), createSession(db, id)];
   const foreign = createSession(db, anna.id);
-  await setPassword(db, id, "ganz-neues-passwort");
+  await setPassword(db, id, "a-whole-new-password");
   for (const s of own) expect(getSession(db, s)).toBeUndefined();
   expect(getSession(db, foreign)?.user.id).toBe(anna.id);
 });
 
-test("setPassword lässt Mitgliedschaften und persönliche Tokens des Kontos unberührt", async () => {
+test("setPassword leaves memberships and personal tokens of the account untouched", async () => {
   const { id } = await createFirstAdmin(db, admin);
-  const project = createProject(db, { name: "Space Boys" });
+  const project = createProject(db, { name: "Moonbase" });
   addMember(db, project.id, id, "editor");
   const { token } = createApiToken(db, { userId: id, name: "ci", scopes: ["read"] });
   const members = () =>
     db.$client.prepare("select project_id, role from project_members where user_id = ?").all(id);
   const before = members();
-  await setPassword(db, id, "ganz-neues-passwort");
+  await setPassword(db, id, "a-whole-new-password");
   expect(members()).toEqual(before);
   expect(before).toHaveLength(1);
   expect(verifyApiToken(db, token)?.user.id).toBe(id);
 });
 
-describe("Agenten", () => {
-  test("anlegen: ohne Passwort, nie Admin, Handle eindeutig auch gegenüber Menschen", async () => {
+describe("Agents", () => {
+  test("create: without a password, never admin, handle unique also against humans", async () => {
     await createFirstAdmin(db, admin);
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     expect(bot).toMatchObject({ handle: "comfy-bot", name: "Comfy", disabledAt: null });
     const row = db.$client.prepare("select * from users where id = ?").get(bot.id);
     expect(row).toMatchObject({ kind: "agent", password_hash: null, is_admin: 0 });
 
-    for (const handle of ["comfy-bot", "rainer"]) {
+    for (const handle of ["comfy-bot", "alex"]) {
       expect(() => createAgent(db, { handle, name: "X" })).toThrow(
         expect.objectContaining({ code: "conflict" }),
       );
@@ -245,16 +242,16 @@ describe("Agenten", () => {
     expect(() => createAgent(db, { handle: "Comfy Bot", name: "X" })).toThrow(
       expect.objectContaining({ code: "invalid" }),
     );
-    expect(() => createAgent(db, { handle: "leer", name: "  " })).toThrow(
+    expect(() => createAgent(db, { handle: "empty", name: "  " })).toThrow(
       expect.objectContaining({ code: "invalid" }),
     );
-    // Ein Agent ist kein Mensch: Die Ersteinrichtung steht weiter aus, solange es keinen Menschen gibt.
+    // An agent is not a human: the initial setup stays pending as long as there is no human.
     const fresh = openDb(join(mkdtempSync(join(tmpdir(), "kiste-users-")), "data"));
     createAgent(fresh, { handle: "bot", name: "Bot" });
     expect(setupRequired(fresh)).toBe(true);
   });
 
-  test("umbenennen ändert nur den Namen; Menschen sind keine Agenten", async () => {
+  test("renaming changes only the name; humans are not agents", async () => {
     const human = await createFirstAdmin(db, admin);
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     expect(renameAgent(db, bot.id, "ComfyUI-Bot")).toMatchObject({
@@ -268,7 +265,7 @@ describe("Agenten", () => {
     expect(listAgents(db).map((a) => a.handle)).toEqual(["comfy-bot"]);
   });
 
-  test("deaktivieren: Tokens gelten nicht, Sessions enden, fehlt in listUsers; aktivieren stellt Tokens wieder her", () => {
+  test("disabling: tokens are invalid, sessions end, missing from listUsers; enabling restores tokens", () => {
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     const { token } = createApiToken(db, { userId: bot.id, name: "ci", scopes: ["read"] });
     const session = createSession(db, bot.id);
@@ -291,7 +288,7 @@ describe("Agenten", () => {
     expect(listUsers(db, ALL).map((u) => u.handle)).toEqual(["comfy-bot"]);
   });
 
-  test("setUserDisabled mit der Art `agent` lehnt Menschen ab und umgekehrt", async () => {
+  test("setUserDisabled with kind `agent` refuses humans and vice versa", async () => {
     const human = await createFirstAdmin(db, admin);
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     expect(() => setUserDisabled(db, human.id, "agent", true)).toThrow(
@@ -300,24 +297,24 @@ describe("Agenten", () => {
     expect(() => setUserDisabled(db, bot.id, "human", true)).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
-    expect(() => setUserDisabled(db, "gibt-es-nicht", "human", true)).toThrow(
+    expect(() => setUserDisabled(db, "does-not-exist", "human", true)).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
   });
 
-  test("listUsers: Agenten tragen `lastActiveAt` aus der jüngsten Nutzung ihrer Tokens, Menschen das Feld nicht", () => {
+  test("listUsers: agents carry `lastActiveAt` from the latest use of their tokens, humans do not have the field", () => {
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     createAgent(db, { handle: "idle-bot", name: "Idle" });
     const human = { id: "h1", handle: "anna", name: "Anna", kind: "human" as const };
     db.insert(schema.users).values(human).run();
     const byHandle = () => new Map(listUsers(db, ALL).map((u) => [u.handle, u]));
 
-    // Ohne Token oder ohne Nutzung: `null`.
-    createApiToken(db, { userId: bot.id, name: "unbenutzt", scopes: ["read"] });
+    // Without a token or without use: `null`.
+    createApiToken(db, { userId: bot.id, name: "unused", scopes: ["read"] });
     expect(byHandle().get("comfy-bot")).toMatchObject({ kind: "agent", lastActiveAt: null });
     expect(byHandle().get("idle-bot")).toMatchObject({ lastActiveAt: null });
 
-    // Die jüngste Nutzung über alle Tokens, auch eines widerrufenen.
+    // The latest use across all tokens, a revoked one too.
     const first = createApiToken(db, { userId: bot.id, name: "a", scopes: ["read"] });
     const second = createApiToken(db, { userId: bot.id, name: "b", scopes: ["read"] });
     verifyApiToken(db, first.token, new Date(1000));
@@ -325,14 +322,14 @@ describe("Agenten", () => {
     expect(byHandle().get("comfy-bot")?.lastActiveAt).toEqual(new Date(5000));
     revokeApiToken(db, bot.id, second.apiToken.id);
     expect(byHandle().get("comfy-bot")?.lastActiveAt).toEqual(new Date(5000));
-    // Dieselbe Zeit steht in der Verwaltung der Agenten (`listAgents`, `getAgent`).
+    // The same time is in agent administration (`listAgents`, `getAgent`).
     expect(listAgents(db).map((a) => [a.handle, a.lastActiveAt])).toEqual([
       ["comfy-bot", new Date(5000)],
       ["idle-bot", null],
     ]);
     expect(getAgent(db, bot.id).lastActiveAt).toEqual(new Date(5000));
 
-    // Bei Menschen fehlt das Feld ganz.
+    // For humans the field is missing entirely.
     expect(byHandle().get("anna")).toEqual({
       id: "h1",
       handle: "anna",
@@ -342,34 +339,34 @@ describe("Agenten", () => {
   });
 });
 
-test("deaktivierte Menschen: kein Login, keine Session, wie ein falsches Passwort", async () => {
+test("disabled humans: no login, no session, like a wrong password", async () => {
   const user = await createFirstAdmin(db, admin);
   const session = createSession(db, user.id);
   db.update(schema.users).set({ disabledAt: new Date() }).run();
-  expect(await verifyPassword(db, "rainer", admin.password)).toBeUndefined();
+  expect(await verifyPassword(db, "alex", admin.password)).toBeUndefined();
   expect(getSession(db, session)).toBeUndefined();
 });
 
-describe("Konten der Menschen (ADR 0017)", () => {
-  /** Mensch mit Passwort-Hash: Nur so zählt ein Admin für `last_admin`. */
+describe("Human accounts (ADR 0017)", () => {
+  /** Human with a password hash: only then does an admin count for `last_admin`. */
   function human(handle: string, options: { isAdmin?: boolean; disabled?: boolean } = {}) {
     const h = addHuman(db, handle, options);
     db.$client.prepare("update users set password_hash = 'x' where id = ?").run(h.id);
     return h;
   }
 
-  test("ohne setUserDisabled: Wird `disabled_at` direkt gesetzt und wieder geleert, gilt die alte Session erneut", () => {
+  test("without setUserDisabled: if `disabled_at` is set directly and cleared again, the old session is valid again", () => {
     const anna = human("anna");
     const session = createSession(db, anna.id);
     db.$client.prepare("update users set disabled_at = ? where id = ?").run(Date.now(), anna.id);
     expect(getSession(db, session)).toBeUndefined();
     db.$client.prepare("update users set disabled_at = null where id = ?").run(anna.id);
-    // Das Wiederaufleben: Genau das verhindert setUserDisabled, indem es beim Deaktivieren die Sessions löscht.
+    // The revival: setUserDisabled prevents exactly that by deleting the sessions when disabling.
     expect(getSession(db, session)?.user.id).toBe(anna.id);
   });
 
-  test("setUserDisabled löscht alle Sessions des Menschen; nach dem Aktivieren gelten sie nicht wieder", () => {
-    human("rainer", { isAdmin: true });
+  test("setUserDisabled deletes all sessions of the human; they are not valid again after enabling", () => {
+    human("alex", { isAdmin: true });
     const anna = human("anna");
     const sessions = [createSession(db, anna.id), createSession(db, anna.id)];
     const { token } = createApiToken(db, { userId: anna.id, name: "ci", scopes: ["read"] });
@@ -386,7 +383,7 @@ describe("Konten der Menschen (ADR 0017)", () => {
     expect(getHuman(db, anna.id).disabledAt).toBeNull();
   });
 
-  test("getHuman und listAccounts: nur Menschen, auch deaktivierte, nach Handle; Agenten sind `not_found`", () => {
+  test("getHuman and listAccounts: only humans, disabled ones too, by handle; agents are `not_found`", () => {
     const bot = createAgent(db, { handle: "a-bot", name: "Bot" });
     human("zora", { disabled: true });
     const anna = human("anna", { isAdmin: true });
@@ -407,14 +404,14 @@ describe("Konten der Menschen (ADR 0017)", () => {
       ].sort(),
     );
     expect(() => getHuman(db, bot.id)).toThrow(
-      expect.objectContaining({ code: "not_found", message: "Konto nicht gefunden" }),
+      expect.objectContaining({ code: "not_found", message: "Account not found" }),
     );
   });
 
-  test("lastActiveAt: jüngster Wert aus Session und Token, `null` ohne beides", () => {
+  test("lastActiveAt: latest value from session and token, `null` without either", () => {
     const anna = human("anna");
     expect(getHuman(db, anna.id).lastActiveAt).toBeNull();
-    createApiToken(db, { userId: anna.id, name: "unbenutzt", scopes: ["read"] });
+    createApiToken(db, { userId: anna.id, name: "unused", scopes: ["read"] });
     expect(getHuman(db, anna.id).lastActiveAt).toBeNull();
 
     createSession(db, anna.id, new Date(1_000_000));
@@ -428,10 +425,10 @@ describe("Konten der Menschen (ADR 0017)", () => {
     expect(listAccounts(db)[0]?.lastActiveAt).toEqual(new Date(3_000_000));
   });
 
-  test("letzter Admin: Herabstufen und Deaktivieren scheitern; ein deaktivierter oder passwortloser Admin zählt nicht", () => {
+  test("last admin: demoting and disabling fail; a disabled admin or one without a password does not count", () => {
     const a = human("a", { isAdmin: true });
     const b = human("b", { isAdmin: true });
-    // Admin-Token: ohne handelnden Benutzer.
+    // Admin token: without an acting user.
     setUserAdmin(db, a.id, false);
     expect(() => setUserAdmin(db, b.id, false)).toThrow(
       expect.objectContaining({ code: "conflict", reason: "last_admin" }),
@@ -441,23 +438,23 @@ describe("Konten der Menschen (ADR 0017)", () => {
     );
     expect(getHuman(db, b.id)).toMatchObject({ isAdmin: true, disabledAt: null });
 
-    // Ein deaktivierter Admin zählt nicht mit.
+    // A disabled admin does not count.
     human("c", { isAdmin: true, disabled: true });
     expect(() => setUserAdmin(db, b.id, false)).toThrow(
       expect.objectContaining({ reason: "last_admin" }),
     );
-    // Ein Admin ohne Passwort (kann sich nicht anmelden) auch nicht.
-    addHuman(db, "ohne-passwort", { isAdmin: true });
+    // Nor does an admin without a password (cannot sign in).
+    addHuman(db, "no-password", { isAdmin: true });
     expect(() => setUserAdmin(db, b.id, false)).toThrow(
       expect.objectContaining({ reason: "last_admin" }),
     );
-    // Scheitern löscht keine Sessions.
+    // Failing deletes no sessions.
     const session = createSession(db, b.id);
     expect(() => setUserDisabled(db, b.id, "human", true)).toThrow();
     expect(getSession(db, session)?.user.id).toBe(b.id);
   });
 
-  test("Selbständerung: eigenes Deaktivieren und Herabstufen `self_change`, vor `last_admin`; Name und Beförderung gehen", () => {
+  test("self-change: disabling and demoting oneself `self_change`, before `last_admin`; name and promotion work", () => {
     const a = human("a", { isAdmin: true });
     const b = human("b", { isAdmin: true });
     expect(() => setUserAdmin(db, a.id, false, a.id)).toThrow(
@@ -467,18 +464,18 @@ describe("Konten der Menschen (ADR 0017)", () => {
       expect.objectContaining({ reason: "self_change" }),
     );
     setUserAdmin(db, b.id, false, a.id);
-    // a ist jetzt der einzige Admin und sieht bei sich trotzdem `self_change`.
+    // a is now the only admin and still sees `self_change` for themselves.
     expect(() => setUserAdmin(db, a.id, false, a.id)).toThrow(
       expect.objectContaining({ reason: "self_change" }),
     );
     setUserAdmin(db, a.id, true, a.id);
-    expect(updateAccount(db, a.id, { name: "Neu" }, a.id)).toMatchObject({
-      name: "Neu",
+    expect(updateAccount(db, a.id, { name: "New" }, a.id)).toMatchObject({
+      name: "New",
       isAdmin: true,
     });
   });
 
-  test("zwei Admins stufen sich gleichzeitig gegenseitig herab: genau eine Änderung gelingt", async () => {
+  test("two admins demote each other at the same time: exactly one change succeeds", async () => {
     const a = human("a", { isAdmin: true });
     const b = human("b", { isAdmin: true });
     const results = await Promise.allSettled([
@@ -492,20 +489,20 @@ describe("Konten der Menschen (ADR 0017)", () => {
     expect(listAccounts(db).filter((x) => x.isAdmin)).toHaveLength(1);
   });
 
-  test("updateAccount: scheitert `isAdmin`, bleibt auch der Name unverändert", () => {
+  test("updateAccount: if `isAdmin` fails, the name stays unchanged too", () => {
     const a = human("a", { isAdmin: true });
     human("b");
-    expect(() => updateAccount(db, a.id, { name: "Anders", isAdmin: false })).toThrow(
+    expect(() => updateAccount(db, a.id, { name: "Other", isAdmin: false })).toThrow(
       expect.objectContaining({ reason: "last_admin" }),
     );
-    expect(() => updateAccount(db, a.id, { name: "Anders", isAdmin: false }, a.id)).toThrow(
+    expect(() => updateAccount(db, a.id, { name: "Other", isAdmin: false }, a.id)).toThrow(
       expect.objectContaining({ reason: "self_change" }),
     );
     expect(getHuman(db, a.id)).toMatchObject({ name: "a", isAdmin: true });
   });
 
-  test("Agenten sind nie Ziel: setUserAdmin, renameUser und updateAccount ergeben `not_found`", () => {
-    human("rainer", { isAdmin: true });
+  test("agents are never a target: setUserAdmin, renameUser and updateAccount give `not_found`", () => {
+    human("alex", { isAdmin: true });
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
     for (const call of [
       () => setUserAdmin(db, bot.id, true),
@@ -521,10 +518,10 @@ describe("Konten der Menschen (ADR 0017)", () => {
   });
 });
 
-describe("listUsers: Sicht des Akteurs (ADR 0016, #184)", () => {
+describe("listUsers: the actor's view (ADR 0016)", () => {
   /**
-   * Projekte A, B, C; anna in A (Betrachterin), ben in A und B, cleo nur in B, dora ohne Mitgliedschaft, eva deaktiviert
-   * in A, der Admin rainer ohne Mitgliedschaft; zwei Agenten.
+   * Projects A, B, C; anna in A (viewer), ben in A and B, cleo only in B, dora without membership, eva disabled in A, the
+   * admin alex without membership; two agents.
    */
   function seed() {
     const a = createProject(db, { name: "A" });
@@ -535,17 +532,17 @@ describe("listUsers: Sicht des Akteurs (ADR 0016, #184)", () => {
     const cleo = addHuman(db, "cleo");
     const dora = addHuman(db, "dora");
     const eva = addHuman(db, "eva", { disabled: true });
-    const rainer = addHuman(db, "rainer", { isAdmin: true });
+    const alex = addHuman(db, "alex", { isAdmin: true });
     addMember(db, a.id, anna, "viewer");
     addMember(db, a.id, ben, "editor");
     addMember(db, b.id, ben, "commenter");
     addMember(db, b.id, cleo, "project_admin");
     addMember(db, a.id, eva, "editor");
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-    createAgent(db, { handle: "zz-bot", name: "Zett" });
+    createAgent(db, { handle: "zz-bot", name: "Zed" });
     const { token } = createApiToken(db, { userId: bot.id, name: "t", scopes: ["read"] });
     verifyApiToken(db, token, new Date(4000));
-    return { a, b, c, anna, ben, cleo, dora, eva, rainer, bot };
+    return { a, b, c, anna, ben, cleo, dora, eva, alex, bot };
   }
   const handles = (view: UserView, extra: { projectId?: string; prefix?: string } = {}) =>
     listUsers(db, { view, ...extra }).map((u) => u.handle);
@@ -555,9 +552,9 @@ describe("listUsers: Sicht des Akteurs (ADR 0016, #184)", () => {
     selfId,
   });
 
-  test("ohne gemeinsames Projekt unsichtbar, mit gemeinsamem sichtbar; jeder sieht sich selbst und die Agenten", () => {
+  test("invisible without a shared project, visible with one; everyone sees themselves and the agents", () => {
     const s = seed();
-    // anna (A) und cleo (B) haben kein gemeinsames Projekt; ben teilt A mit anna und B mit cleo.
+    // anna (A) and cleo (B) share no project; ben shares A with anna and B with cleo.
     expect(handles(member([s.a.id], s.anna.id))).toEqual(["anna", "ben", "comfy-bot", "zz-bot"]);
     expect(handles(member([s.b.id], s.cleo.id))).toEqual(["ben", "cleo", "comfy-bot", "zz-bot"]);
     expect(handles(member([s.a.id, s.b.id], s.ben.id))).toEqual([
@@ -567,54 +564,54 @@ describe("listUsers: Sicht des Akteurs (ADR 0016, #184)", () => {
       "comfy-bot",
       "zz-bot",
     ]);
-    // Ohne Mitgliedschaft: nur sich und die Agenten. Deaktivierte (eva) fehlen überall.
+    // Without membership: only themselves and the agents. Disabled users (eva) are missing everywhere.
     expect(handles(member([], s.dora.id))).toEqual(["comfy-bot", "dora", "zz-bot"]);
     expect(isUserVisible(db, member([s.a.id], s.anna.id), s.cleo.id)).toBe(false);
     expect(isUserVisible(db, member([s.a.id], s.anna.id), s.ben.id)).toBe(true);
     expect(isUserVisible(db, member([s.a.id], s.anna.id), s.anna.id)).toBe(true);
     expect(isUserVisible(db, member([s.a.id], s.anna.id), s.eva.id)).toBe(false);
     expect(isUserVisible(db, member([], s.dora.id), s.bot.id)).toBe(true);
-    expect(isUserVisible(db, member([s.a.id], s.anna.id), "gibts-nicht")).toBe(false);
+    expect(isUserVisible(db, member([s.a.id], s.anna.id), "does-not-exist")).toBe(false);
   });
 
-  test("globale Admins sehen alle aktiven Menschen und `lastActiveAt`; alle anderen nie das Feld", () => {
+  test("global admins see all active humans and `lastActiveAt`; all others never the field", () => {
     const s = seed();
     const all = listUsers(db, ALL);
     expect(all.map((u) => u.handle)).toEqual([
+      "alex",
       "anna",
       "ben",
       "cleo",
       "comfy-bot",
       "dora",
-      "rainer",
       "zz-bot",
     ]);
     expect(all.find((u) => u.handle === "comfy-bot")?.lastActiveAt).toEqual(new Date(4000));
     expect(all.find((u) => u.handle === "zz-bot")).toHaveProperty("lastActiveAt", null);
     expect(isUserVisible(db, { kind: "all" }, s.dora.id)).toBe(true);
     expect(isUserVisible(db, { kind: "all" }, s.eva.id)).toBe(false);
-    // Die Sicht `members`, auch mit `null` (Token eines globalen Admins oder Agenten): kein `lastActiveAt`, auch nicht `null`.
-    for (const view of [member(null, s.rainer.id), member([s.a.id], s.anna.id)]) {
+    // The view `members`, also with `null` (token of a global admin or agent): no `lastActiveAt`, not even `null`.
+    for (const view of [member(null, s.alex.id), member([s.a.id], s.anna.id)]) {
       for (const user of listUsers(db, { view })) expect(user).not.toHaveProperty("lastActiveAt");
     }
   });
 
-  test("Reichweite `null` (Agenten-Token, Token eines Admins): Mitglieder irgendeines Projekts, dazu der Akteur", () => {
+  test("reach `null` (agent token, an admin's token): members of any project, plus the actor", () => {
     const s = seed();
     expect(handles(member(null, s.bot.id))).toEqual(["anna", "ben", "cleo", "comfy-bot", "zz-bot"]);
-    expect(handles(member(null, s.rainer.id))).toEqual([
+    expect(handles(member(null, s.alex.id))).toEqual([
+      "alex",
       "anna",
       "ben",
       "cleo",
       "comfy-bot",
-      "rainer",
       "zz-bot",
     ]);
-    // Eine Projektliste (Agenten-Token auf B): nur die Mitglieder von B.
+    // A project list (agent token on B): only the members of B.
     expect(handles(member([s.b.id], s.bot.id))).toEqual(["ben", "cleo", "comfy-bot", "zz-bot"]);
   });
 
-  test("`projectId`: nur Mitglieder dieses Projekts plus Agenten, auch der Akteur nur als Mitglied", () => {
+  test("`projectId`: only members of this project plus agents, the actor too only as a member", () => {
     const s = seed();
     expect(handles(member([s.a.id, s.b.id], s.ben.id), { projectId: s.b.id })).toEqual([
       "ben",
@@ -628,11 +625,11 @@ describe("listUsers: Sicht des Akteurs (ADR 0016, #184)", () => {
       "comfy-bot",
       "zz-bot",
     ]);
-    // Der Admin ist nicht Mitglied von C und fehlt dort; Deaktivierte fehlen auch.
+    // The admin is not a member of C and is missing there; disabled users are missing too.
     expect(handles({ kind: "all" }, { projectId: s.c.id })).toEqual(["comfy-bot", "zz-bot"]);
   });
 
-  test("Präfix „ömer“ findet „Ömer Yılmaz“; Handle-Präfix, `@` und `limit` wie bisher", () => {
+  test('prefix "ömer" finds "Ömer Yılmaz" (non-ASCII case folding); handle prefix, `@` and `limit` as before', () => {
     addHuman(db, "oemer", { name: "Ömer Yılmaz" });
     addHuman(db, "anna", { name: "Anna" });
     createAgent(db, { handle: "comfy-bot", name: "Comfy" });
@@ -646,7 +643,7 @@ describe("listUsers: Sicht des Akteurs (ADR 0016, #184)", () => {
     expect(listUsers(db, { view, prefix: "o", limit: 1 }).map((u) => u.handle)).toEqual(["oemer"]);
   });
 
-  test("EXPLAIN QUERY PLAN: die Mitglieder-Abfrage nutzt den Primärschlüssel von `project_members`, keinen Scan", () => {
+  test("EXPLAIN QUERY PLAN: the members query uses the primary key of `project_members`, no scan", () => {
     const s = seed();
     const plans = queryPlans(db, /project_members/, () => {
       listUsers(db, { view: member([s.a.id, s.b.id], s.ben.id) });

@@ -1,4 +1,4 @@
-// Automatische Metadaten (F-5): Bildgröße, KI-Herkunft aus PNG-Textchunks, Kennzahlen von glTF, OBJ und STL.
+// Automatic metadata (F-5): image size, AI provenance from PNG text chunks, metrics of glTF, OBJ and STL.
 import { buffer } from "node:stream/consumers";
 import { inflateSync } from "node:zlib";
 import { getBounds, Node, NodeIO } from "@gltf-transform/core";
@@ -23,7 +23,7 @@ export type Generator = {
   tool: "comfyui" | "a1111";
   prompt?: string;
   negativePrompt?: string;
-  /** Als String, wenn die Zahl für JavaScript zu groß ist (ComfyUI erlaubt 64 Bit). */
+  /** As a string if the number is too large for JavaScript (ComfyUI allows 64 bits). */
   seed?: number | string;
   steps?: number;
   sampler?: string;
@@ -40,47 +40,46 @@ export type AutoMetadata = {
     textures: number;
     animations: number;
     /**
-     * Meter (glTF-Einheit), Y oben. Bei OBJ und STL (`unitAssumed`) dagegen Datei-Einheiten und Datei-Achsen: Die Datei
-     * nennt weder Einheit noch Oben-Achse, die stehen in `metadata.model` (ohne Angabe Meter, Y oben).
+     * Meters (glTF unit), Y up. For OBJ and STL (`unitAssumed`), however, file units and file axes: the file names
+     * neither unit nor up axis; those are in `metadata.model` (meters and Y up if omitted).
      */
     boundingBox?: { min: number[]; max: number[]; size: number[] };
     /**
-     * Woher die Werte stammen. Fehlt es, aus der Hauptdatei (ein glTF). `obj`, `stl`: aus der Hauptdatei in diesem
-     * Format (#286). `preview-glb`: aus der mitgelieferten Vorschau, weil die Hauptdatei (z. B. `.blend`) kein glTF, OBJ
-     * oder STL ist; Dreiecke und Maße beschreiben dann die Vorschau, die der Exporteur des Uploaders erzeugt hat, nicht
-     * die Hauptdatei selbst.
+     * Where the values come from. If missing, from the main file (a glTF). `obj`, `stl`: from the main file in that
+     * format. `preview-glb`: from the supplied preview, because the main file (e.g. `.blend`) is not glTF, OBJ or STL;
+     * triangles and dimensions then describe the preview the uploader's exporter produced, not the main file itself.
      */
     source?: typeof PREVIEW_GLB_KIND | MeshMetrics["source"];
-    /** Nur bei OBJ und STL: Die Bounding Box ist in Datei-Einheiten, die Einheit nimmt erst `metadata.model` an. */
+    /** Only for OBJ and STL: the bounding box is in file units; the unit comes from `metadata.model`. */
     unitAssumed?: true;
     /**
-     * Wie viele Knoten eine Game-Engine nicht zeichnet (Kollision, Occluder, Navmesh; `isHiddenByEngine`); nur, wenn es
-     * welche gibt. Sie und ihre Kinder fehlen in `meshes`, `triangles` und `boundingBox` (#272), wie im 3D-Viewer.
+     * How many nodes a game engine does not draw (collision, occluder, navmesh; `isHiddenByEngine`); only if there are
+     * any. They and their children are missing from `meshes`, `triangles` and `boundingBox`, as in the 3D viewer.
      */
     hiddenNodes?: number;
   };
   generator?: Generator;
-  /** Unveränderte PNG-Textchunks, z. B. ComfyUI-`workflow`. */
+  /** Unchanged PNG text chunks, e.g. ComfyUI `workflow`. */
   raw?: Record<string, string>;
-  /** Warum Werte fehlen, als Codes (ADR 0011); ältere Versionen haben hier deutsche Sätze. */
+  /** Why values are missing, as codes (ADR 0011); older versions have German sentences here. */
   warnings?: MetadataWarning[];
 };
 
 export type MetadataWarning = Notice<MetadataWarningCode>;
 
-/** Hinweis mit der Meldung des Fehlers als `detail` (`errorDetail`); sie stammt meist von sharp oder glTF-Transform. */
+/** Warning with the error's message as `detail` (`errorDetail`); it mostly comes from sharp or glTF-Transform. */
 const failed = (code: MetadataWarningCode, err: unknown): MetadataWarning => ({
   code,
   params: { detail: errorDetail(err) },
 });
 
-/** Größere Dateien werden nicht für Metadaten in den Speicher geladen (N-2: wenig RAM). */
+/** Larger files are not loaded into memory for metadata (N-2: little RAM). */
 export const MAX_METADATA_BYTES = 100 * 1024 * 1024;
 export const METADATA_TIMEOUT_MS = 10_000;
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-/** Liest tEXt-, zTXt- und iTXt-Chunks einer PNG-Datei; kaputte Chunks werden übersprungen. */
+/** Reads tEXt, zTXt and iTXt chunks of a PNG file; broken chunks are skipped. */
 export function readPngText(data: Buffer): Record<string, string> {
   const out: Record<string, string> = {};
   if (!data.subarray(0, 8).equals(PNG_SIGNATURE)) return out;
@@ -104,7 +103,7 @@ export function readPngText(data: Buffer): Record<string, string> {
         out[keyword] = (compressed ? inflateSync(text) : text).toString("utf8");
       }
     } catch {
-      // ponytail: ein kaputter Chunk soll den Rest nicht verhindern
+      // ponytail: a broken chunk should not prevent the rest
     }
   }
   return out;
@@ -120,7 +119,7 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 const dropEmpty = <T extends object>(o: T) =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")) as T;
 
-/** Große Ganzzahlen bleiben als String erhalten, statt still gerundet zu werden. */
+/** Large integers stay strings instead of being silently rounded. */
 const exactJson = (text: string) =>
   JSON.parse(text, (_key, value, context?: { source?: string }) =>
     typeof value === "number" &&
@@ -133,7 +132,7 @@ const exactJson = (text: string) =>
 
 type ComfyNode = { class_type?: string; inputs?: Record<string, unknown> };
 
-/** ComfyUI-API-Graph (`prompt`-Chunk): Werte des Samplers, Prompt-Texte über die Verknüpfungen. */
+/** ComfyUI API graph (`prompt` chunk): sampler values, prompt texts via the links. */
 export function parseComfyUi(promptJson: string): Generator {
   const graph = exactJson(promptJson) as Record<string, ComfyNode>;
   const nodes = Object.values(graph);
@@ -163,7 +162,7 @@ export function parseComfyUi(promptJson: string): Generator {
   });
 }
 
-/** A1111-`parameters`: Prompt, „Negative prompt:“, dann eine Zeile `Steps: …, Seed: …`. */
+/** A1111 `parameters`: prompt, "Negative prompt:", then a line `Steps: …, Seed: …`. */
 export function parseA1111(parameters: string): Generator {
   const lines = parameters.split("\n");
   const settingsAt = lines.findLastIndex((l) => /^Steps: \d/.test(l));
@@ -187,10 +186,10 @@ export function parseA1111(parameters: string): Generator {
 }
 
 /**
- * Die Knoten, die eine Engine nicht zeichnet (`isHiddenByEngine`), samt Kindern; `hiddenNodes` zählt die mit dem Namen,
- * nicht ihre Kinder. Ein Gang von den Wurzeln (Knoten ohne Elternknoten) abwärts, ohne Rekursion und jeder Knoten einmal:
- * Der Graph stammt aus einer hochgeladenen Datei. glTF verbietet Zyklen, glTF-Transform liest sie aber ein (ein Zyklus hängt
- * dann ohne Wurzel neben der Szene); eine solche Datei gilt als unlesbar, statt dass die Auswertung im Kreis läuft.
+ * The nodes an engine does not draw (`isHiddenByEngine`), with their children; `hiddenNodes` counts the named ones, not
+ * their children. A walk down from the roots (nodes without a parent), without recursion and visiting each node once:
+ * the graph comes from an uploaded file. glTF forbids cycles, but glTF-Transform reads them (a cycle then hangs next to
+ * the scene without a root); such a file counts as unreadable instead of the evaluation running in circles.
  */
 function hiddenByEngine(nodes: Node[]): { hidden: Set<Node>; hiddenNodes: number } {
   const hidden = new Set<Node>();
@@ -222,7 +221,7 @@ async function modelInfo(
     : await io.readBinary(new Uint8Array(data));
   const root = doc.getRoot();
   const { hidden, hiddenNodes } = hiddenByEngine(root.listNodes());
-  // Ein Mesh zählt nicht, wenn es nur ausgeblendete Knoten benutzen; eines ohne Knoten zählt wie bisher.
+  // A mesh does not count if only hidden nodes use it; one without nodes counts as before.
   const meshes = root.listMeshes().filter((mesh) => {
     const users = mesh.listParents().filter((parent) => parent instanceof Node);
     return users.length === 0 || users.some((node) => !hidden.has(node));
@@ -254,7 +253,7 @@ async function modelInfo(
   };
 }
 
-/** Wertet eine Datei aus. Fehler werden zu Hinweisen in `warnings`, nie zu Ausnahmen. */
+/** Evaluates a file. Errors become warnings in `warnings`, never exceptions. */
 export async function extractMetadata(
   data: Buffer,
   file: { mime: string; path: string },
@@ -306,21 +305,21 @@ class MetadataTimeout extends Error {}
 const timeout = (ms: number) =>
   new Promise<never>((_, reject) => setTimeout(() => reject(new MetadataTimeout()), ms).unref());
 
-/** Eine Datei im Speicher: ganz gelesen (Bilder, glTF) oder als Strom (OBJ, STL). */
+/** A file in memory: fully read (images, glTF) or as a stream (OBJ, STL). */
 type BlobSource = {
   buffer: () => Promise<Buffer>;
   stream: () => Promise<AsyncIterable<Uint8Array>>;
 };
 type Extract = (source: BlobSource, signal: AbortSignal) => Promise<AutoMetadata>;
 
-/** Wertet die mitgelieferte 3D-Vorschau (`preview-glb`, eine `.glb`) aus: Kennzahlen des Modells, `source` nennt die Vorschau. */
+/** Evaluates the supplied 3D preview (`preview-glb`, a `.glb`): model metrics; `source` names the preview. */
 const extractPreview: Extract = async (source) => ({
   model: { ...(await modelInfo(await source.buffer(), false)), source: PREVIEW_GLB_KIND },
 });
 
 /**
- * Wertet ein OBJ oder STL als Strom aus (`mesh-metrics.ts`), ohne die Datei ganz in den Speicher zu laden. Eine kaputte
- * Datei wird zum Hinweis `model_unreadable` wie ein kaputtes glTF; das Zeitlimit (`signal`) gilt weiter als Zeitüberschreitung.
+ * Evaluates an OBJ or STL as a stream (`mesh-metrics.ts`) without loading the whole file into memory. A broken file
+ * becomes the warning `model_unreadable` like a broken glTF; the time limit (`signal`) still counts as a timeout.
  */
 const extractMesh =
   (file: { path: string; mime: string; size: number }): Extract =>
@@ -338,8 +337,8 @@ const extractMesh =
   };
 
 /**
- * Die Hinweise, wenn das Lesen einer Datei scheitert. Die Vorschau hat eigene Codes, damit der Hinweis sagt, welche
- * Datei gemeint ist: Beide Dateien einer Version können scheitern, und „Datei fehlt“ ohne Namen ließe offen, welche.
+ * The warnings when reading a file fails. The preview has its own codes so the warning says which file is meant: both
+ * files of a version can fail, and "file missing" without a name would leave open which one.
  */
 const MAIN_FILE_CODES = {
   tooLarge: "file_too_large",
@@ -355,8 +354,8 @@ const PREVIEW_CODES = {
 } as const satisfies Record<string, MetadataWarningCode>;
 
 /**
- * Liest eine Datei aus dem Speicher und wertet sie mit `extract` aus. Was schiefgeht (zu groß, fehlt, hängt, kaputt),
- * wird zu einem Hinweis in `warnings` (mit den Codes aus `codes`), nie zu einer Ausnahme.
+ * Reads a file from storage and evaluates it with `extract`. Whatever goes wrong (too large, missing, hangs, broken)
+ * becomes a warning in `warnings` (with the codes from `codes`), never an exception.
  */
 async function readMetadata(
   blobs: BlobStore,
@@ -369,7 +368,7 @@ async function readMetadata(
       warnings: [{ code: codes.tooLarge, params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 } }],
     };
   }
-  // Nach dem Zeitlimit hört ein Leser im Strom auf (er prüft `signal` zwischen zwei Stücken), statt im Hintergrund weiterzulaufen.
+  // After the time limit a stream reader stops (it checks `signal` between two chunks) instead of running on in the background.
   const controller = new AbortController();
   const source: BlobSource = {
     buffer: async () => buffer(await blobs.get(file.sha256)),
@@ -378,7 +377,7 @@ async function readMetadata(
   try {
     return await Promise.race([extract(source, controller.signal), timeout(METADATA_TIMEOUT_MS)]);
   } catch (err) {
-    // Einen `DomainError` wirft hier nur der Speicher, wenn die Datei fehlt.
+    // Here only storage throws a `DomainError`, when the file is missing.
     return {
       warnings: [
         err instanceof MetadataTimeout
@@ -394,18 +393,18 @@ async function readMetadata(
 }
 
 /**
- * Gibt `extractMetadata` aus dieser Hauptdatei etwas her? Bilder (nach MIME-Typ oder Endung `.png`; bei PNG entscheidet
- * dann die Signatur) und glTF; OBJ und STL liest `extractMesh` als Strom. Alles andere (`.blend`, Text, Archive) ergibt nichts: Es wird nicht gelesen, denn sonst
- * landeten bis zu 100 MB im Speicher, und eine große `.blend` bekäme den Hinweis „zu groß“ neben den Kennzahlen ihrer
- * Vorschau.
+ * Does `extractMetadata` get anything from this main file? Images (by MIME type or the `.png` extension; for PNG the
+ * signature then decides) and glTF; `extractMesh` reads OBJ and STL as a stream. Anything else (`.blend`, text,
+ * archives) yields nothing: it is not read, because otherwise up to 100 MB would end up in memory, and a large `.blend`
+ * would get the "too large" warning next to its preview's metrics.
  */
 const hasFileMetadata = (file: { path: string; mime: string }) =>
   normalizeMime(file.mime).startsWith("image/") || /\.png$/i.test(file.path) || isGltf(file);
 
 /**
- * Liest die Hauptdatei einer Version aus und legt das Ergebnis unter `metadata.auto` ab; nach `signal` (Zeitlimit des
- * Workers) nicht mehr. Ist die Hauptdatei kein glTF, OBJ oder STL (etwa eine `.blend`), die Version hat aber die Rendition
- * `preview-glb`, kommen Dreiecke, Bounding Box und Co. aus ihr; `auto.model.source` nennt dann die Vorschau.
+ * Reads the main file of a version and stores the result under `metadata.auto`; no longer after `signal` (the worker's
+ * time limit). If the main file is not glTF, OBJ or STL (say a `.blend`) but the version has the rendition
+ * `preview-glb`, triangles, bounding box and so on come from it; `auto.model.source` then names the preview.
  */
 export async function applyAutoMetadata(
   db: Conn,
@@ -431,8 +430,8 @@ export async function applyAutoMetadata(
     ? undefined
     : listRenditions(db, version.id).find((r) => r.kind === PREVIEW_GLB_KIND);
   if (preview) {
-    // Aus der Hauptdatei kommt dann kein `model`, die Schlüssel unterscheiden sich bis auf `warnings`; deren Codes tragen
-    // die Datei, daher gleichen sich Hinweise beider Dateien nie.
+    // Then no `model` comes from the main file, and the keys differ except for `warnings`; their codes carry the file,
+    // so warnings of the two files are never alike.
     const { warnings = [], ...fromPreview } = await readMetadata(
       blobs,
       preview,

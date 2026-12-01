@@ -21,7 +21,7 @@ export const search: Command = {
     "",
     "To find what fits a need, give a few keywords (not a sentence: filler words count as words, too) and --any:",
     "one word is enough, and assets with more of the words come first; add --sort approved to see approved ones",
-    'first. For example: kiste search "ruhig weltraum" --type audio --any --sort approved',
+    'first. For example: kiste search "calm space" --type audio --any --sort approved',
     "",
     "Options:",
     optionsHelp([
@@ -37,7 +37,7 @@ export const search: Command = {
       ["--project <slug>", "Only this project"],
       ["--type <type>", `One of ${ASSET_TYPES.join(", ")}`],
       ["--status <status>", `Status of the current version: ${VERSION_STATUSES.join(", ")}`],
-      ["--tag <tag>", "Only assets with this tag; `stil` also finds `stil/lowpoly`"],
+      ["--tag <tag>", "Only assets with this tag; `stil` also finds `style/lowpoly`"],
       [
         "--in-game <state>",
         `One of ${USAGE_STATES.join(", ")}: used by the game (as of the last kiste sync), used before
@@ -75,7 +75,7 @@ but no longer, or never`,
       api.GET("/search", {
         params: {
           query: {
-            // Mehrere Wörter ohne Anführungszeichen sind eine Suche, nicht mehrere Argumente.
+            // Several words without quotes are one search, not several arguments.
             q: positionals.length > 0 ? positionals.join(" ") : undefined,
             match: values.any === true ? "any" : undefined,
             project: stringOption(values, "project"),
@@ -93,7 +93,7 @@ but no longer, or never`,
 
     const rows = result.items.map((hit) => [
       hit.ref,
-      // Ein Set hat keinen Typ, der etwas sagt; `set` ist kein Asset-Typ und daher eindeutig.
+      // A set has no meaningful type; `set` is not an asset type and therefore unambiguous.
       hit.kind === "candidate_set" ? "set" : hit.type,
       hit.status ?? "-",
       hit.currentVersion === null ? "-" : `v${hit.currentVersion}`,
@@ -101,7 +101,7 @@ but no longer, or never`,
       hit.tags.join(","),
       hit.name,
     ]);
-    // Die Beschreibung in einer Zeile darunter: als Spalte machte sie jede Zeile sehr breit.
+    // The description on a line below: as a column it would make every row very wide.
     const notes = result.items.map((hit) => excerpt(hit.description, DESCRIPTION_EXCERPT));
     const table =
       rows.length === 0

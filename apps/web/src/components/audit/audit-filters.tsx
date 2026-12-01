@@ -17,9 +17,9 @@ import { useDraft } from "@/lib/hooks";
 const GROUPS = auditGroups();
 
 /**
- * Filter des Audit-Logs: Projekt, Aktion (gruppiert nach Objekt, je Gruppe zuerst „Alle …“ als Präfix), Wer (Handle,
- * nach kurzer Ruhe übernommen), Zeitraum und das gesetzte Ziel als Chip. Alles steht in `search` (der Adresse); `onChange`
- * bekommt nur die Änderung.
+ * Audit log filters: project, action (grouped by object, each group starting with "All …" as a prefix), who (handle,
+ * applied after a short pause), date range and the selected target as a chip. Everything lives in `search` (the URL);
+ * `onChange` only receives the change.
  */
 export function AuditFilters({
   search,
@@ -32,11 +32,11 @@ export function AuditFilters({
   const actionText = useActionText();
   const projects = useQuery(projectsQuery);
   const texts = useDraft({ actor: search.actor ?? "" }, onChange);
-  // Das Projekt der Adresse bleibt wählbar, auch wenn die Liste es (noch) nicht kennt.
+  // The project in the URL stays selectable even if the list does not know it (yet).
   const known = projects.data?.some((p) => p.slug === search.project);
 
   return (
-    // biome-ignore lint/a11y/useSemanticElements: <search> kennt nicht jeder Browser (und jsdom nicht)
+    // biome-ignore lint/a11y/useSemanticElements: not every browser (nor jsdom) knows <search>
     <form
       role="search"
       aria-label={t("audit.filters.label")}

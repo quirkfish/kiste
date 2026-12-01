@@ -1,6 +1,6 @@
-// Katalog des Audit-Logs (F-75, ADR 0018): Aktionen mit Klasse und Zieltyp, die Form ihrer `details`, der Kontext des
-// Handelnden und die Helfer für Zeitgrenzen über UUIDv7. Ohne Datenbank- und Node-Importe, damit der Einstieg
-// `@kiste/core` browsertauglich bleibt; Schreiben und Lesen liegen in `db/audit.ts`.
+// Catalog of the audit log (F-75, ADR 0018): actions with class and target type, the shape of their `details`, the
+// actor's context and the helpers for time bounds via UUIDv7. Without database and Node imports, so the entry point
+// `@kiste/core` stays browser-safe; writing and reading live in `db/audit.ts`.
 
 import type {
   AssetType,
@@ -13,18 +13,18 @@ import type {
 } from "./index.ts";
 import type { ProjectRole } from "./roles.ts";
 
-/** Wie der Handelnde angemeldet war: Admin-Token, Session, API-Token oder Kiste selbst (Aufräumen, Sperren). */
+/** How the actor was signed in: admin token, session, API token or Kiste itself (cleanup, lockouts). */
 export const AUDIT_AUTH = ["admin", "session", "token", "system"] as const;
 export type AuditAuth = (typeof AUDIT_AUTH)[number];
 
 /**
- * Auf welchem Weg: direkt, über eine vorsignierte URL (der Aussteller handelt, ADR 0009) oder über einen Einladungs- bzw.
- * Reset-Link (das neue bzw. zurückgesetzte Konto handelt, ADR 0017).
+ * By which path: directly, via a presigned URL (the issuer acts, ADR 0009) or via an invitation or reset link (the new
+ * or reset account acts, ADR 0017).
  */
 export const AUDIT_VIA = ["direct", "presigned", "account_link"] as const;
 export type AuditVia = (typeof AUDIT_VIA)[number];
 
-/** Zieltypen; ein Set ist ein `asset`. */
+/** Target types; a set is an `asset`. */
 export const AUDIT_TARGET_TYPES = [
   "project",
   "asset",
@@ -38,21 +38,21 @@ export const AUDIT_TARGET_TYPES = [
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
 /**
- * Klassen mit eigener Aufbewahrung: `security` (Sicherheit und Konten) und `content` (Inhalt) nach
- * `KISTE_AUDIT_RETENTION_DAYS`, `access` (Zugriffe, verdichtet) nach `KISTE_AUDIT_ACCESS_RETENTION_DAYS`.
+ * Classes with their own retention: `security` (security and accounts) and `content` after
+ * `KISTE_AUDIT_RETENTION_DAYS`, `access` (accesses, condensed) after `KISTE_AUDIT_ACCESS_RETENTION_DAYS`.
  */
 export const AUDIT_CLASSES = ["security", "content", "access"] as const;
 export type AuditClass = (typeof AUDIT_CLASSES)[number];
 
 type CatalogEntry = { class: AuditClass; target: AuditTargetType | null };
 
-// Die Klasse bleibt ein Literaltyp, damit `AuditAccessAction` sich aus dem Katalog ableiten lässt.
+// The class stays a literal type so `AuditAccessAction` can be derived from the catalog.
 const content = <T extends AuditTargetType>(target: T) => ({ class: "content", target }) as const;
 const security = <T extends AuditTargetType | null>(target: T) =>
   ({ class: "security", target }) as const;
 const access = <T extends AuditTargetType>(target: T) => ({ class: "access", target }) as const;
 
-/** Alle Aktionen mit Klasse und Zieltyp (`null`: ohne Ziel). Maßgeblich ist der Katalog im Issue #179. */
+/** All actions with class and target type (`null`: without a target). */
 export const AUDIT_CATALOG = {
   "project.created": content("project"),
   "project.updated": content("project"),
@@ -78,7 +78,7 @@ export const AUDIT_CATALOG = {
   "version.made_current": content("version"),
   "version.status_changed": content("version"),
   "candidates.promoted": content("asset"),
-  // Ausgang eines Laufs (ADR 0014): schreibt seit #295 niemand mehr; alte Zeilen bleiben lesbar und filterbar.
+  // Outcome of a run (ADR 0014): nobody writes it anymore; old rows stay readable and filterable.
   "set.outcome_set": content("asset"),
   "set.outcome_cleared": content("asset"),
   "set.favorite_set": content("asset"),
@@ -120,11 +120,11 @@ export const AUDIT_CATALOG = {
 export type AuditAction = keyof typeof AUDIT_CATALOG;
 export const AUDIT_ACTIONS = Object.keys(AUDIT_CATALOG) as AuditAction[];
 
-/** Aktionen der Klasse Zugriff: verdichtet, fail-open, kurze Aufbewahrung (`recordAccess`). */
+/** Actions of the access class: condensed, fail-open, short retention (`recordAccess`). */
 export type AuditAccessAction = {
   [A in AuditAction]: (typeof AUDIT_CATALOG)[A]["class"] extends "access" ? A : never;
 }[AuditAction];
-/** Aktionen der Klassen Sicherheit und Inhalt: eine Zeile je Änderung (`recordAudit`). */
+/** Actions of the security and content classes: one row per change (`recordAudit`). */
 export type AuditChangeAction = Exclude<AuditAction, AuditAccessAction>;
 export const AUDIT_ACCESS_ACTIONS = AUDIT_ACTIONS.filter(
   (a) => AUDIT_CATALOG[a].class === "access",
@@ -135,38 +135,38 @@ export function auditClassOf(action: AuditAction): AuditClass {
 }
 
 /**
- * Alle Aktionen, die mit `prefix` beginnen (`asset.`), in Katalogreihenfolge; leer, wenn keine passt. Ein Präfix wird so
- * zu `action IN (…)` statt `LIKE` oder einem Bereich (ADR 0018, Abschnitt „Lesen“).
+ * All actions starting with `prefix` (`asset.`), in catalog order; empty if none matches. A prefix thus becomes
+ * `action IN (…)` instead of `LIKE` or a range (ADR 0018, section "Reading").
  */
 export function actionsWithPrefix(prefix: string): AuditAction[] {
   return AUDIT_ACTIONS.filter((a) => a.startsWith(prefix));
 }
 
-// Obergrenzen der Listen in `details` (ADR 0018): So bleiben `details` im Schlimmstfall unter 2 KB; wo gekürzt wird,
-// steht daneben ein Zähler mit der vollen Zahl.
-/** Höchstzahl der Tags je Liste in `asset.tags_changed`. */
+// Limits of the lists in `details` (ADR 0018): this keeps `details` below 2 KB in the worst case; where a list is cut,
+// a counter with the full number sits next to it.
+/** Maximum number of tags per list in `asset.tags_changed`. */
 export const AUDIT_TAGS_MAX = 10;
-/** Höchstlänge eines Tags in `asset.tags_changed`, in Zeichen. */
+/** Maximum length of a tag in `asset.tags_changed`, in characters. */
 export const AUDIT_TAG_MAX_LENGTH = 60;
-/** Höchstzahl der Mitgliedschaften in `invitation.created`. */
+/** Maximum number of memberships in `invitation.created`. */
 export const AUDIT_MEMBERSHIPS_MAX = 20;
-/** Höchstzahl der Projekt-IDs in `token.created`. */
+/** Maximum number of project IDs in `token.created`. */
 export const AUDIT_TOKEN_PROJECTS_MAX = 20;
 
 type FromTo<T> = { from: T; to: T };
 type Empty = Record<string, never>;
 type ProjectRef = { projectId: string; projectSlug: string };
-/** Was `assets.set_outcome` vor Migration 0028 auch enthalten konnte: den alten Ausgang `refine` (ADR 0014). */
+/** What `assets.set_outcome` could also contain before migration 0028: the old outcome `refine` (ADR 0014). */
 type StoredOutcome = SetDecisionKind | "refine";
 type OutcomeRef = { outcome: StoredOutcome; byId: string | null };
-/** Das Ziel eines Sets, in das ein Favorit oder eine Wahl kam (ADR 0020). */
+/** The target of a set that a favorite or a pick went into (ADR 0020). */
 type PickTarget = { assetId: string; ref: string; isNew: boolean };
-/** Was ausgeliefert bzw. verlinkt wurde: eine Datei der Version oder eine Rendition. */
+/** What was delivered or linked: a file of the version or a rendition. */
 type FileRef = { number: number; path: string } | { number: number; rendition: string };
 
 /**
- * Die Form von `details` je Aktion. Nur Bezeichner und Zahlen (Slugs, Handles, Pfade, Tags, Rollen, Status, IDs, Namen
- * bis 200 Zeichen, Zeitpunkte als ISO-String), nie Freitext, Metadaten, Token, Hash, Passwort oder Link.
+ * The shape of `details` per action. Only identifiers and numbers (slugs, handles, paths, tags, roles, statuses, IDs,
+ * names up to 200 characters, timestamps as ISO strings), never free text, metadata, token, hash, password or link.
  */
 export type AuditDetailsMap = {
   "project.created": { name: string; slug: string };
@@ -188,15 +188,15 @@ export type AuditDetailsMap = {
   "asset.archived": Empty;
   "asset.unarchived": Empty;
   "asset.trashed": Empty;
-  /** „Gebraucht für“ (ADR 0028): der Zweck, beim Wegnehmen der bisherige. */
+  /** "Needed for" (ADR 0028): the purpose, when removed the previous one. */
   "asset.needed_set": { purpose: string };
   "asset.needed_cleared": { purpose: string };
   "asset.restored": Empty;
-  /** `admin`: vorzeitig von einem Projekt-Admin; `deadline`: nach `KISTE_TRASH_DAYS`. */
+  /** `admin`: early, by a project admin; `deadline`: after `KISTE_TRASH_DAYS`. */
   "asset.purged": { name: string; versions: number; reason: "admin" | "deadline" };
   "asset.deletion_suggested": { reason: string };
   "asset.deletion_suggestion_cleared": Empty;
-  /** Zwei Zeilen: `out` mit dem Quellprojekt, `in` mit dem Zielprojekt als `project_id`. */
+  /** Two rows: `out` with the source project, `in` with the target project as `project_id`. */
   "asset.moved": {
     direction: "out" | "in";
     from: ProjectRef;
@@ -204,14 +204,14 @@ export type AuditDetailsMap = {
     slugBefore: string;
     slugAfter: string;
   };
-  /** Listen höchstens `AUDIT_TAGS_MAX`, jedes Tag höchstens `AUDIT_TAG_MAX_LENGTH` Zeichen; die Zähler nennen alle. */
+  /** Lists at most `AUDIT_TAGS_MAX`, each tag at most `AUDIT_TAG_MAX_LENGTH` characters; the counters name all. */
   "asset.tags_changed": {
     added: string[];
     removed: string[];
     addedCount: number;
     removedCount: number;
   };
-  /** `intentId` nur beim Einlösen einer Upload-URL (`via = presigned`). */
+  /** `intentId` only when an upload URL is redeemed (`via = presigned`). */
   "version.created": {
     number: number;
     mainPath: string;
@@ -220,11 +220,11 @@ export type AuditDetailsMap = {
     intentId?: string;
   };
   "candidates.added": { count: number; firstNumber: number; lastNumber: number };
-  /** `derivedFrom`: Zahl der Verweise, nur wenn größer 0. */
+  /** `derivedFrom`: number of references, only if greater than 0. */
   "candidate_set.created": {
     name: string;
     derivedFrom?: number;
-    /** Das Ziel des Sets (ADR 0020), angegeben oder geerbt; nur mit Ziel. */
+    /** The set's target (ADR 0020), given or inherited; only with a target. */
     target?: { assetId: string; ref: string };
   };
   "version.updated": { number: number; fields: ("note" | "metadata")[] };
@@ -235,15 +235,15 @@ export type AuditDetailsMap = {
     to: VersionStatus;
     statusChangeId: string;
   };
-  /** `isNew`: Ziel war ein neues Asset (dann gibt es dazu eine Zeile `asset.created`). */
+  /** `isNew`: the target was a new asset (then there is an `asset.created` row for it). */
   "candidates.promoted": {
     numbers: number[];
     target: { assetId: string; ref: string; isNew: boolean };
     versionNumbers: number[];
   };
   /**
-   * Nur noch in alten Zeilen (der Ausgang eines Laufs, ADR 0014, bis #295): `basis` höchstens 100 Nummern der Favoriten,
-   * `basisCount` alle; `rejected` die Zahl der dabei verworfenen Kandidaten.
+   * Only in old rows (the outcome of a run, ADR 0014): `basis` at most 100 numbers of the favorites, `basisCount` all;
+   * `rejected` the number of candidates rejected with it.
    */
   "set.outcome_set": {
     outcome: "refine" | "none";
@@ -254,12 +254,12 @@ export type AuditDetailsMap = {
     rejected: number;
     replaced?: OutcomeRef;
   };
-  /** Nur noch in alten Zeilen: Zurücknehmen des Ausgangs (bis #295). */
+  /** Only in old rows: taking back the outcome. */
   "set.outcome_cleared": { previous: OutcomeRef };
   /**
-   * Favorit eines Agenten (ADR 0020): `number` ist der Kandidat, `target` das Ziel (`isNew`: dafür entstand es, dann mit
-   * einer Zeile `asset.created`), `versionNumber` seine Version dort (`created`: neu angelegt, sonst wieder aktuell),
-   * `previous` der Favorit davor.
+   * An agent's favorite (ADR 0020): `number` is the candidate, `target` the target (`isNew`: it was created for it, then
+   * with an `asset.created` row), `versionNumber` its version there (`created`: newly created, otherwise current again),
+   * `previous` the favorite before.
    */
   "set.favorite_set": {
     number: number;
@@ -269,13 +269,13 @@ export type AuditDetailsMap = {
     previous: number | null;
   };
   /**
-   * Entscheidung eines Menschen (ADR 0020, ADR 0021): `number` die Wahl (bei `none` die gespeicherte, sonst `null`);
-   * `target` und `versionNumber` nur mit Wahl, das Ziel und die Version des Kandidaten dort. `makeCurrent` nur bei
-   * `picked` (in alten Zeilen fehlt es): `true` bei „Nehmen“, dann wie bei `set.favorite_set` (neu angelegt oder wieder
-   * aktuell); `false` bei „Passt“, dann nennen `target`/`versionNumber` die schon vorhandene Version der Wahl
-   * (`isNew: false`), und die aktuelle Version des Ziels bleibt. Bei einer nicht gebauten Wahl in einem Rohmaterial-Set
-   * (ADR 0021) fehlt `versionNumber`, und `target` (`isNew: false`) steht nur da, wenn das Set ein Ziel hat. `replaced`
-   * die Entscheidung davor (in alten Zeilen auch ein Ausgang `refine`).
+   * A human's decision (ADR 0020, ADR 0021): `number` the pick (for `none` the stored one, otherwise `null`); `target`
+   * and `versionNumber` only with a pick, the target and the candidate's version there. `makeCurrent` only for `picked`
+   * (missing in old rows): `true` for "Take", then as with `set.favorite_set` (newly created or current again); `false`
+   * for "Looks good", then `target`/`versionNumber` name the pick's existing version, and the target's current version
+   * stays (`isNew: false`). For an unbuilt pick in a raw set (ADR 0021) `versionNumber` is missing, and `target`
+   * (`isNew: false`) is there only if the set has a target. `replaced` is the decision before (in old rows also an
+   * outcome `refine`).
    */
   "set.decided": {
     kind: SetDecisionKind;
@@ -287,8 +287,8 @@ export type AuditDetailsMap = {
     replaced?: { kind: StoredOutcome; byId: string | null };
   };
   /**
-   * Der Agent meldet eine gebaute Version (ADR 0021, `set_built`): `number` ist der Kandidat, `target` das Ziel des Sets
-   * (hatte es keins, wurde es dieses), `versionNumber` die Version dort, die nun dem Kandidaten gehört.
+   * The agent reports a built version (ADR 0021, `set_built`): `number` is the candidate, `target` the set's target (if
+   * it had none, this became it), `versionNumber` the version there that now belongs to the candidate.
    */
   "set.built": {
     number: number;
@@ -296,11 +296,11 @@ export type AuditDetailsMap = {
     versionNumber: number;
   };
   /**
-   * `kiste sync` hat die Liste „im Spiel“ eines Verbrauchers geändert (ADR 0023, 0026): wie viele Pfade neu, entfernt,
-   * geändert. Einträge von vor ADR 0026 haben kein `consumer` (gemeint war `default`).
+   * `kiste sync` changed a consumer's "in game" list (ADR 0023, 0026): how many paths new, removed, changed. Entries from
+   * before ADR 0026 have no `consumer` (`default` was meant).
    */
   "usage.synced": { consumer: string; added: number; removed: number; changed: number };
-  /** Ein Verbraucher wurde abgemeldet (ADR 0026): `closed` offene Zeilen geschlossen. */
+  /** A consumer was unregistered (ADR 0026): `closed` open rows closed. */
   "usage.consumer_removed": { consumer: string; closed: number };
   "comment.deleted": {
     assetId: string;
@@ -317,7 +317,7 @@ export type AuditDetailsMap = {
   "comment.reopened": { assetId: string; previousResolvedById: string | null };
   "setup.completed": Empty;
   "password.changed": { endedSessions: number };
-  /** `projectIds` höchstens `AUDIT_TOKEN_PROJECTS_MAX`, `projectCount` alle; leer heißt alle Projekte. */
+  /** `projectIds` at most `AUDIT_TOKEN_PROJECTS_MAX`, `projectCount` all; empty means all projects. */
   "token.created": {
     name: string;
     scopes: TokenScope[];
@@ -330,14 +330,14 @@ export type AuditDetailsMap = {
   "agent.created": { name: string };
   "agent.renamed": FromTo<string>;
   "user.created": { invitationId: string };
-  /** `memberships` höchstens `AUDIT_MEMBERSHIPS_MAX`, `membershipsCount` alle. */
+  /** `memberships` at most `AUDIT_MEMBERSHIPS_MAX`, `membershipsCount` all. */
   "invitation.created": {
     expiresAt: string;
     memberships: { projectId: string; role: ProjectRole }[];
     membershipsCount: number;
   };
   "invitation.revoked": Empty;
-  /** `memberships`: Zahl der Mitgliedschaften, die die Annahme anlegte. */
+  /** `memberships`: number of memberships the acceptance created. */
   "invitation.redeemed": { userId: string; memberships: number };
   "reset.issued": {
     linkId: string;
@@ -349,8 +349,8 @@ export type AuditDetailsMap = {
   "reset.redeemed": { linkId: string; endedSessions: number };
   "user.renamed": FromTo<string>;
   /**
-   * `revokedLinks`: widerrufene offene Reset-Links (nicht Gast-Links); `revokedShareLinks`: widerrufene Gast-Links des
-   * Menschen (je Link zusätzlich eine Zeile `share_link.revoked`), bei Agenten `0`.
+   * `revokedLinks`: revoked open reset links (not guest links); `revokedShareLinks`: the human's revoked guest links (plus
+   * one `share_link.revoked` row per link), `0` for agents.
    */
   "user.disabled": {
     kind: UserKind;
@@ -364,12 +364,12 @@ export type AuditDetailsMap = {
   "member.added": { role: ProjectRole; invitationId?: string };
   "member.role_changed": FromTo<ProjectRole>;
   "member.removed": { role: ProjectRole };
-  /** Nie Token, Hash oder Etikett (kein Freitext, F-75). */
+  /** Never token, hash or label (no free text, F-75). */
   "share_link.created": { versionNumber: number; expiresAt: string };
   "share_link.revoked": Empty;
-  /** `olderThan`: Zeitpunkt, bis zu dem abgelaufene Zeilen gelöscht wurden. */
+  /** `olderThan`: the time up to which expired rows were deleted. */
   "audit.pruned": { deleted: number; olderThan: string };
-  /** `lockedUntil` der ersten Sperre des Tages; `count` und `last_at` zählen die weiteren. */
+  /** `lockedUntil` of the first lockout of the day; `count` and `last_at` count the further ones. */
   "login.locked": { lockedUntil: string };
   "file.downloaded": FileRef;
   "download_url.issued": FileRef;
@@ -377,14 +377,14 @@ export type AuditDetailsMap = {
 
 export type AuditDetails<A extends AuditAction = AuditAction> = AuditDetailsMap[A];
 
-/** Ziel einer Zeile: Typ, ID und lesbare Referenz zum Zeitpunkt (`projekt/asset`, `projekt/asset@3`, `@handle`, Präfix). */
+/** Target of a row: type, ID and readable reference at that time (`project/asset`, `project/asset@3`, `@handle`, prefix). */
 export type AuditTarget = { type: AuditTargetType; id: string; ref: string };
 
-/** Ein Ereignis, wie eine Domänenfunktion es meldet; diskriminiert über `action`. */
+/** An event as a domain function reports it; discriminated by `action`. */
 export type AuditEvent<A extends AuditAction = AuditAction> = {
   [K in A]: {
     action: K;
-    /** Projekt, zu dem das Ereignis gehört; `null` bei Konten, Tokens, Einladungen und Sperren. */
+    /** Project the event belongs to; `null` for accounts, tokens, invitations and lockouts. */
     projectId: string | null;
     target: AuditTarget | null;
     details: AuditDetailsMap[K];
@@ -392,33 +392,33 @@ export type AuditEvent<A extends AuditAction = AuditAction> = {
 }[A];
 
 /**
- * Wer handelt. Handle und Token-Präfix stehen bewusst nicht darin: `recordAudit` liest sie beim Schreiben aus `users` und
- * `api_tokens`, damit der Schnappschuss eine Quelle hat.
+ * Who acts. Handle and token prefix are deliberately not in it: `recordAudit` reads them from `users` and `api_tokens`
+ * when writing, so the snapshot has one source.
  */
 export type AuditContext = {
   auth: AuditAuth;
-  /** `users.id`; `null` bei `admin` und `system`. */
+  /** `users.id`; `null` for `admin` and `system`. */
   actorId: string | null;
-  /** Bei `auth = token`, auch beim Einlösen einer vorsignierten URL des Tokens. */
+  /** For `auth = token`, also when redeeming a presigned URL of the token. */
   tokenId: string | null;
   via: AuditVia;
   requestId: string | null;
 };
 
-/** Millisekunden aus dem Zeitstempel einer UUIDv7 (die ersten 48 Bit). */
+/** Milliseconds from the timestamp of a UUIDv7 (the first 48 bits). */
 export function idTimestamp(id: string): number {
   const hex = id.slice(0, 8) + id.slice(9, 13);
-  if (!/^[0-9a-f]{12}$/i.test(hex)) throw new Error(`Keine UUIDv7: ${id}`);
+  if (!/^[0-9a-f]{12}$/i.test(hex)) throw new Error(`Not a UUIDv7: ${id}`);
   return Number.parseInt(hex, 16);
 }
 
 /**
- * Die kleinste UUIDv7 zu einem Zeitpunkt (Zeitstempel vorn, der Rest null). Jede ID mit `idTimestamp(id) >= ms` ist
- * mindestens so groß, jede frühere kleiner: Ein Zeitfilter wird so zu einem Bereich auf dem Primärschlüssel.
+ * The smallest UUIDv7 for a point in time (timestamp first, the rest zero). Every ID with `idTimestamp(id) >= ms` is at
+ * least as large, every earlier one smaller: a time filter thus becomes a range on the primary key.
  */
 export function idBoundary(ms: number): string {
   if (!Number.isSafeInteger(ms) || ms < 0 || ms >= 2 ** 48) {
-    throw new Error(`Zeitpunkt außerhalb von UUIDv7: ${ms}`);
+    throw new Error(`Time outside the UUIDv7 range: ${ms}`);
   }
   const hex = ms.toString(16).padStart(12, "0");
   return `${hex.slice(0, 8)}-${hex.slice(8)}-0000-0000-000000000000`;

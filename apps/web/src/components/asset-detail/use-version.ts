@@ -2,10 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { versionQuery, versionsQuery } from "@/api";
 
 /**
- * Eine einzelne Version eines Assets. Kommt man von der Detailseite, liegt die Liste aller Versionen schon im
- * Cache: Die Version erscheint daraus sofort, und solange die Liste frisch ist (`staleTime`), fragt niemand
- * nach. Ohne Liste im Cache (Adresse direkt geöffnet) lädt nur diese eine Version, nicht die Liste mit den
- * Metadaten aller.
+ * A single version of an asset. Coming from the detail page, the list of all versions is already in the cache: the
+ * version appears from it at once, and while the list is fresh (`staleTime`) nothing is fetched. Without the list in
+ * the cache (URL opened directly) only this one version loads, not the list with the metadata of all of them.
  */
 export function useVersion(assetId: string, number: number) {
   const queryClient = useQueryClient();

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_app/account")({ component: AccountPage });
 
-/** Das eigene Konto (F-71): Name und Passwort. Der Handle bleibt fest, das Admin-Recht vergibt ein anderer Admin. */
+/** One's own account (F-71): name and password. The handle is fixed; another admin grants admin rights. */
 function AccountPage() {
   const { t } = useTranslation();
   return (
@@ -22,8 +22,8 @@ function AccountPage() {
 }
 
 /**
- * Der eigene Name (`PATCH /auth/me`). Danach steht der neue Benutzer in `meQuery`, und der Router liest ihn neu in seinen
- * Kontext (Benutzermenü); alle übrigen Abfragen laden neu, damit Autorennamen in Listen, Kommentaren und Verlauf nachziehen.
+ * One's own name (`PATCH /auth/me`). Afterwards the new user is in `meQuery`, and the router re-reads it into its context
+ * (user menu); all other queries refetch so author names in lists, comments and history follow.
  */
 function NameSection() {
   const { t } = useTranslation();
@@ -75,7 +75,7 @@ function NameSection() {
   );
 }
 
-/** Das eigene Passwort ändern (`POST /auth/password`); alle anderen Sitzungen enden dabei. */
+/** Changes one's own password (`POST /auth/password`); all other sessions end. */
 function PasswordSection() {
   const { t } = useTranslation();
   const change = useMutation({

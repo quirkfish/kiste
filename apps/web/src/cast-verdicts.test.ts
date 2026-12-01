@@ -1,5 +1,5 @@
-// Die Urteile an einer Zeile der Besetzung (ADR 0025, Abschnitt 3, #351): welche Anfrage ein Urteil für einen Eintrag schickt,
-// wo die Knöpfe stehen und welche Zeilen solange nicht mehr „Neu“ sind.
+// Verdicts on a cast row (ADR 0025, section 3): which request a verdict sends for an entry, where the
+// buttons are and which rows stop being "New" meanwhile.
 import { expect, test } from "vitest";
 import {
   judgedAssetIds,
@@ -12,11 +12,11 @@ import {
 import type { HeldAction } from "@/lib/held-actions";
 import { castEntry } from "./test-cast";
 
-const FROM = "/p/space-boys?state=new";
+const FROM = "/p/moonbase?state=new";
 const RUN = {
-  id: "set-lauf",
-  ref: "space-boys/boom-lauf",
-  name: "Boom, Lauf 1",
+  id: "set-run",
+  ref: "moonbase/boom-run",
+  name: "Boom, run 1",
   candidates: 3,
   favorite: 1,
   pick: 1,
@@ -24,18 +24,18 @@ const RUN = {
   raw: false,
   note: "",
 };
-const BOOM = castEntry("space-boys", "Boom", { state: "new", currentVersion: 3, currentRun: RUN });
-const SKIZZE = castEntry("space-boys", "Skizze", { state: "new", currentVersion: 2 });
+const BOOM = castEntry("moonbase", "Boom", { state: "new", currentVersion: 3, currentRun: RUN });
+const SKETCH = castEntry("moonbase", "Sketch", { state: "new", currentVersion: 2 });
 
-test("Passt mit unentschiedenem Lauf: Entscheidung picked für die angezeigte Wahl mit der angezeigten Version", () => {
+test("pass with an undecided run: decision picked for the shown pick with the shown version", () => {
   expect(passInput(BOOM, FROM)).toEqual({
     kind: "pass",
     target: {
       kind: "set",
-      id: "set-lauf",
-      projectSlug: "space-boys",
-      slug: "boom-lauf",
-      name: "Boom, Lauf 1",
+      id: "set-run",
+      projectSlug: "moonbase",
+      slug: "boom-run",
+      name: "Boom, run 1",
     },
     number: 1,
     body: { kind: "picked", number: 1, makeCurrent: false, version: 3 },
@@ -44,9 +44,9 @@ test("Passt mit unentschiedenem Lauf: Entscheidung picked für die angezeigte Wa
   });
 });
 
-test("Passt mit Lauf: Nummer und Version stammen aus demselben Eintrag, `currentRun` ist der Lauf, dessen Wahl die aktuelle Version ist", () => {
-  // Anderer Favorit, andere Wahl, andere Version: die Anfrage nennt genau Wahl und aktuelle Version des Eintrags.
-  const other = castEntry("space-boys", "Zisch", {
+test("pass with a run: number and version come from the same entry, `currentRun` is the run whose pick is the current version", () => {
+  // Different favorite, pick and version: the request names exactly the entry's pick and current version.
+  const other = castEntry("moonbase", "Hiss", {
     state: "new",
     currentVersion: 7,
     currentRun: { ...RUN, favorite: 2, pick: 3 },
@@ -57,53 +57,53 @@ test("Passt mit Lauf: Nummer und Version stammen aus demselben Eintrag, `current
     makeCurrent: false,
     version: 7,
   });
-  // Ohne Wahl (kommt für den Lauf der aktuellen Version nicht vor) bleibt nur das Freigeben der Version.
+  // Without a pick (does not happen for the run of the current version) only approving the version remains.
   const noPick = { ...other, currentRun: { ...RUN, pick: null } };
   expect(passInput(noPick, FROM)).toMatchObject({ kind: "approve", body: { status: "approved" } });
 });
 
-test("Passt nach Keiner passt: Der Lauf bekommt picked für seine Wahl mit der angezeigten Version (ersetzt none)", () => {
+test("pass after none fits: the run gets picked for its pick with the shown version (replaces none)", () => {
   const refused = { ...BOOM, currentRun: { ...RUN, decision: "none" as const } };
   expect(passInput(refused, FROM)).toMatchObject({
     kind: "pass",
-    target: { kind: "set", id: "set-lauf" },
+    target: { kind: "set", id: "set-run" },
     number: 1,
     body: { kind: "picked", number: 1, makeCurrent: false, version: 3 },
     verdictOn: { assetId: BOOM.assetId, judges: true },
   });
 });
 
-test("Passt ohne Lauf oder mit entschiedenem Lauf: die angezeigte Version wird freigegeben", () => {
+test("pass without a run or with a decided run: the shown version is approved", () => {
   const approve = {
     kind: "approve",
     target: {
       kind: "asset",
-      id: SKIZZE.assetId,
-      projectSlug: "space-boys",
-      slug: "skizze",
-      name: "Skizze",
+      id: SKETCH.assetId,
+      projectSlug: "moonbase",
+      slug: "sketch",
+      name: "Sketch",
       version: 2,
     },
     body: { status: "approved" },
     from: FROM,
-    verdictOn: { assetId: SKIZZE.assetId, judges: true },
+    verdictOn: { assetId: SKETCH.assetId, judges: true },
   };
-  expect(passInput(SKIZZE, FROM)).toEqual(approve);
-  const decided = { ...SKIZZE, currentRun: { ...RUN, decision: "picked" as const } };
+  expect(passInput(SKETCH, FROM)).toEqual(approve);
+  const decided = { ...SKETCH, currentRun: { ...RUN, decision: "picked" as const } };
   expect(passInput(decided, FROM)).toEqual(approve);
-  // Ohne aktuelle Version gibt es nichts zu bestätigen.
-  expect(passInput({ ...SKIZZE, currentVersion: null }, FROM)).toBeUndefined();
+  // Without a current version there is nothing to approve.
+  expect(passInput({ ...SKETCH, currentVersion: null }, FROM)).toBeUndefined();
 });
 
-test("Nehmen #n: picked mit makeCurrent ohne version; im Rohmaterial-Set bleibt die Zeile unbeurteilt", () => {
+test("take #n: picked with makeCurrent without version; in a raw set the row stays unjudged", () => {
   expect(takeInput(BOOM, 2, FROM)).toEqual({
     kind: "take",
     target: {
       kind: "set",
-      id: "set-lauf",
-      projectSlug: "space-boys",
-      slug: "boom-lauf",
-      name: "Boom, Lauf 1",
+      id: "set-run",
+      projectSlug: "moonbase",
+      slug: "boom-run",
+      name: "Boom, run 1",
     },
     number: 2,
     body: { kind: "picked", number: 2, makeCurrent: true },
@@ -112,40 +112,40 @@ test("Nehmen #n: picked mit makeCurrent ohne version; im Rohmaterial-Set bleibt 
   });
   const raw = { ...BOOM, currentRun: { ...RUN, raw: true } };
   expect(takeInput(raw, 2, FROM)?.verdictOn).toEqual({ assetId: BOOM.assetId, judges: false });
-  // Ein wartendes Set ohne Ziel nimmt aus seinen eigenen Kandidaten.
-  const set = castEntry("space-boys", "Stile", {
+  // A waiting set without a target takes from its own candidates.
+  const set = castEntry("moonbase", "Styles", {
     kind: "candidate_set",
     state: "waiting",
     currentVersion: null,
     status: null,
   });
   expect(takeInput(set, 3, FROM)).toMatchObject({
-    target: { kind: "set", id: set.assetId, slug: "stile", name: "Stile" },
+    target: { kind: "set", id: set.assetId, slug: "styles", name: "Styles" },
     body: { kind: "picked", number: 3, makeCurrent: true },
   });
-  // Ein Set ohne Ziel ist kein Asset der Besetzung: Dort ersetzt nur eine Entscheidung am selben Set.
+  // A set without a target is not a cast asset: there only a decision on the same set replaces it.
   expect(takeInput(set, 3, FROM)?.verdictOn).toBeUndefined();
-  expect(takeInput(SKIZZE, 1, FROM)).toBeUndefined();
+  expect(takeInput(SKETCH, 1, FROM)).toBeUndefined();
 });
 
-test("Keiner passt: mit Lauf die Entscheidung none, ohne Lauf Verwerfen der angezeigten Version", () => {
-  expect(noneInput(BOOM, { reasons: ["style"], note: "zu bunt" }, FROM)).toMatchObject({
+test("none fits: with a run the decision none, without a run rejecting the shown version", () => {
+  expect(noneInput(BOOM, { reasons: ["style"], note: "too colorful" }, FROM)).toMatchObject({
     kind: "none",
-    target: { kind: "set", id: "set-lauf" },
-    // Die angezeigte Version: Hat der Agent die Wahl inzwischen verlegt, antwortet der Server 409 `version_changed`.
-    body: { kind: "none", reasons: ["style"], note: "zu bunt", version: 3 },
+    target: { kind: "set", id: "set-run" },
+    // The shown version: if the agent has moved the pick meanwhile, the server answers 409 `version_changed`.
+    body: { kind: "none", reasons: ["style"], note: "too colorful", version: 3 },
     verdictOn: { assetId: BOOM.assetId, judges: true },
   });
-  expect(rejectInput(SKIZZE, "unscharf", FROM)).toMatchObject({
+  expect(rejectInput(SKETCH, "blurry", FROM)).toMatchObject({
     kind: "reject",
-    target: { kind: "asset", id: SKIZZE.assetId, version: 2 },
-    body: { status: "rejected", reason: "unscharf" },
-    verdictOn: { assetId: SKIZZE.assetId, judges: true },
+    target: { kind: "asset", id: SKETCH.assetId, version: 2 },
+    body: { status: "rejected", reason: "blurry" },
+    verdictOn: { assetId: SKETCH.assetId, judges: true },
   });
-  expect(rejectInput(SKIZZE, undefined, FROM)?.body).toEqual({ status: "rejected" });
+  expect(rejectInput(SKETCH, undefined, FROM)?.body).toEqual({ status: "rejected" });
 });
 
-test("verdictPlace: Neu und gemeldete Korrektur an der Zeile, Kandidaten ohne Favorit nur Nehmen, sonst im Aufgeklappten", () => {
+test("verdictPlace: new and reported fix on the row, candidates without a favorite only take, otherwise in the expanded row", () => {
   expect(verdictPlace(BOOM)).toBe("row");
   expect(verdictPlace({ ...BOOM, state: "waiting", reasons: ["fix_reported"] })).toBe("row");
   expect(verdictPlace({ ...BOOM, state: "waiting", reasons: ["candidates"] })).toBe("none");
@@ -155,7 +155,7 @@ test("verdictPlace: Neu und gemeldete Korrektur an der Zeile, Kandidaten ohne Fa
   expect(verdictPlace({ ...BOOM, kind: "candidate_set" })).toBe("none");
 });
 
-test("judgedAssetIds: wartende, laufende und angekommene Urteile; gescheiterte nicht", () => {
+test("judgedAssetIds: held, sending and arrived verdicts; failed ones not", () => {
   const action = (
     assetId: string | undefined,
     state: HeldAction["state"],

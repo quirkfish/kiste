@@ -1,21 +1,20 @@
-// Syntax-Hervorhebung mit Shiki (MIT) für den Text-Viewer. Zieht Shiki, die Grammatiken und die Themes nach:
-// nur aus dem Chunk des Viewers importieren, nie aus dem Haupt-Bundle.
+// Syntax highlighting with Shiki (MIT) for the text viewer. Pulls in Shiki, the grammars and the themes: import only from
+// the viewer's chunk, never from the main bundle.
 import type { CSSProperties } from "react";
 import type { GrammarState, HighlighterCore, ThemedToken } from "shiki/core";
 import type { TextLanguage } from "@/lib/text-source";
 
 export type Highlightable = Exclude<TextLanguage, "plaintext">;
 
-/** Ein Stück Zeile in einer Farbe; ohne `style` gilt die Textfarbe. */
+/** A piece of a line in one colour; without `style` the text colour applies. */
 export type Token = { text: string; style?: CSSProperties };
 export type TokenLine = readonly Token[];
 
 type Grammar = Parameters<HighlighterCore["loadLanguage"]>[0];
 
 /**
- * Jede Grammatik ein eigener Import und damit ein eigener Chunk, der erst lädt, wenn eine Datei dieser Sprache
- * erscheint; der Build enthält nur diese und nicht die rund 250 Sprachen von Shiki. `gdresource` kennt Godots
- * `.tscn` und `.tres`.
+ * Each grammar is its own import and thus its own chunk, loaded only when a file in that language appears; the build
+ * contains only these and not Shiki's roughly 250 languages. `gdresource` knows Godot's `.tscn` and `.tres`.
  */
 const GRAMMARS: Record<Highlightable, () => Grammar> = {
   markdown: () => import("shiki/langs/markdown.mjs"),
@@ -28,35 +27,35 @@ const GRAMMARS: Record<Highlightable, () => Grammar> = {
 };
 
 /**
- * So lange dauert ein Abschnitt, in dem mehrere Blöcke am Stück eingefärbt werden, bevor die Oberfläche wieder zum Zug
- * kommt (Ziel, keine Garantie: ein angefangener Block läuft zu Ende). Gemessen wird die Zeit, nicht die Zahl der Zeilen:
- * Was eine Zeile kostet, hängt von ihrer Länge ab (bei YAML wächst es mit dem Quadrat) und vom Gerät.
+ * How long a slice lasts in which several blocks are highlighted in one go before the UI gets its turn again (a target,
+ * not a guarantee: a block that has started runs to completion). Time is measured, not the number of lines: what a line
+ * costs depends on its length (with YAML it grows quadratically) and on the device.
  */
 const SLICE_MS = 8;
 /**
- * Ein Block, den Shiki am Stück auswertet, hat höchstens so viele Zeilen und Zeichen (mindestens eine Zeile). Kurze
- * Zeilen kosten fast nichts, lange viel; die Zeichengrenze hält auch den teuersten Block bei wenigen Millisekunden.
+ * A block Shiki tokenizes in one go has at most this many lines and characters (at least one line). Short lines cost
+ * almost nothing, long ones a lot; the character limit keeps even the most expensive block at a few milliseconds.
  */
 export const BATCH_LINES = 50;
 export const BATCH_CHARS = 2000;
-/** Ergebnisse gehen höchstens so oft an die Oberfläche; jedes Mal baut sie die Zeilen neu auf. */
+/** Results go to the UI at most this often; each time it rebuilds the lines. */
 const FLUSH_MS = 100;
-/** So lange tokenisieren wir insgesamt höchstens; was dann noch fehlt, bleibt ohne Farbe. */
+/** The total time we spend tokenizing at most; whatever is still missing then stays uncoloured. */
 const BUDGET_MS = 4000;
 /**
- * Diese Zeilen und längere bekommen keine Farbe (z. B. minifiziertes JSON in einer Zeile): Die Auswertung wächst
- * mit der Länge schneller als linear, etwa bei YAML 3,5 ms für 1 000 Zeichen, 13 ms für 2 000 und 78 ms für 5 000.
+ * Lines of this length and longer get no colour (e.g. minified JSON on one line): tokenizing grows faster than linearly
+ * with length, e.g. for YAML 3.5 ms for 1,000 characters, 13 ms for 2,000 and 78 ms for 5,000.
  */
 export const MAX_LINE_LENGTH = 1000;
-/** Zeit für eine einzelne Zeile, bevor Shiki sie unfarbig lässt (schützt vor Regex-Fallen in Grammatiken). */
+/** Time for a single line before Shiki leaves it uncoloured (protects against regex traps in grammars). */
 const LINE_TIME_LIMIT_MS = 50;
 
 let highlighter: Promise<HighlighterCore> | undefined;
 
 /**
- * Der Highlighter mit der JavaScript-Regex-Engine (kein WebAssembly: rund 450 KB kleiner, keine CSP-Ausnahme) und
- * einem hellen und einem dunklen Theme. Beide Themes färben jeden Token mit CSS-Variablen; welches gilt, entscheidet
- * das Farbschema der Seite, ohne dass neu eingefärbt wird.
+ * The highlighter with the JavaScript regex engine (no WebAssembly: about 450 KB smaller, no CSP exception) and a light
+ * and a dark theme. Both themes colour every token with CSS variables; the page's colour scheme decides which applies,
+ * without re-highlighting.
  */
 function getHighlighter(): Promise<HighlighterCore> {
   if (!highlighter) {
@@ -72,7 +71,7 @@ function getHighlighter(): Promise<HighlighterCore> {
       });
     })();
     highlighter = created;
-    // Ein fehlgeschlagener Chunk-Abruf soll beim nächsten Öffnen neu versucht werden.
+    // A failed chunk fetch should be retried the next time it opens.
     created.catch(() => {
       if (highlighter === created) highlighter = undefined;
     });
@@ -82,11 +81,11 @@ function getHighlighter(): Promise<HighlighterCore> {
 
 const styles = new Map<string, CSSProperties>();
 
-/** `font-style` → `fontStyle`: Reacts Style-Objekte kennen die Schreibweise mit Bindestrich nur für `--var`. */
+/** `font-style` → `fontStyle`: React's style objects only accept the hyphenated spelling for `--var`. */
 const camelCase = (name: string) =>
   name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
-/** Der Stil eines Tokens; gleiche Stile teilen sich ein Objekt (bei 100 000 Tokens sind es nur wenige Farben). */
+/** A token's style; equal styles share one object (with 100,000 tokens there are only a few colours). */
 function styleOf(htmlStyle: Record<string, string> | undefined): CSSProperties | undefined {
   if (!htmlStyle) return undefined;
   const entries = Object.entries(htmlStyle);
@@ -102,7 +101,7 @@ function styleOf(htmlStyle: Record<string, string> | undefined): CSSProperties |
   return style;
 }
 
-/** Zeile aus Shikis Tokens; benachbarte Tokens gleichen Stils werden eins, das spart Elemente. */
+/** A line from Shiki's tokens; adjacent tokens of the same style are merged, which saves elements. */
 function toLine(line: ThemedToken[]): TokenLine {
   const tokens: Token[] = [];
   for (const { content, htmlStyle } of line) {
@@ -116,12 +115,12 @@ function toLine(line: ThemedToken[]): TokenLine {
 
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve));
 
-/** Wie viele Zeilen ab `start` in den nächsten Block gehören: höchstens `BATCH_LINES` und `BATCH_CHARS`, mindestens eine. */
+/** How many lines from `start` belong in the next block: at most `BATCH_LINES` and `BATCH_CHARS`, at least one. */
 function batchEnd(lines: readonly string[], start: number): number {
   let end = start;
   let chars = 0;
   while (end < lines.length && end - start < BATCH_LINES) {
-    // Zeilen über der Grenze wertet Shiki nicht aus; sie kosten nichts.
+    // Shiki does not tokenize lines over the limit; they cost nothing.
     const length = lines[end]?.length ?? 0;
     const cost = length >= MAX_LINE_LENGTH ? 0 : length;
     if (end > start && chars + cost > BATCH_CHARS) break;
@@ -132,11 +131,11 @@ function batchEnd(lines: readonly string[], start: number): number {
 }
 
 /**
- * Färbt `lines` in `language` ein und meldet das Ergebnis stückweise (`onChunk`, in Zeilenreihenfolge). Die Arbeit
- * läuft in Abschnitten von wenigen Millisekunden (je mehrere Blöcke von Zeilen, die Shiki am Stück auswertet), zwischen
- * denen die Oberfläche zum Zug kommt: Die Seite bleibt bedienbar, auch bei Dateien mit sehr langen Zeilen. Die Grammatik
- * läuft über Blöcke und Abschnitte hinweg weiter (mehrzeilige Kommentare, YAML-Blöcke), das Ergebnis ist dasselbe wie in
- * einem Zug. `signal` bricht ab. Lädt eine Grammatik nicht, wirft der Aufruf; die Zeilen bleiben dann ohne Farbe.
+ * Highlights `lines` in `language` and reports the result piece by piece (`onChunk`, in line order). The work runs in
+ * slices of a few milliseconds (each several blocks of lines Shiki tokenizes in one go), between which the UI gets its
+ * turn: the page stays responsive, even for files with very long lines. The grammar state carries across blocks and
+ * slices (multi-line comments, YAML blocks), so the result is the same as in one go. `signal` aborts. If a grammar fails
+ * to load, the call throws; the lines then stay uncoloured.
  */
 export async function highlightLines(
   lines: readonly string[],
@@ -150,7 +149,7 @@ export async function highlightLines(
 
   let state: GrammarState | undefined;
   let pending: TokenLine[] = [];
-  let lastFlush = Number.NEGATIVE_INFINITY; // das erste Ergebnis geht sofort hinaus
+  let lastFlush = Number.NEGATIVE_INFINITY; // the first result goes out right away
   const flush = () => {
     if (pending.length > 0) onChunk(pending);
     pending = [];
@@ -179,6 +178,6 @@ export async function highlightLines(
     if (start >= lines.length || performance.now() - lastFlush >= FLUSH_MS) flush();
     await nextTask();
   }
-  // Abgebrochen wird nichts mehr gemeldet; ist das Zeitbudget aufgebraucht, geht der Rest hinaus.
+  // Once aborted nothing is reported; if the time budget is used up, the rest goes out.
   if (!signal.aborted) flush();
 }

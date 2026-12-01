@@ -1,6 +1,6 @@
-// Die eine Ansicht eines Kandidaten-Sets (ADR 0020, #294, ADR 0021) auf der Seite des Sets: Raster mit Marken, Nehmen,
-// + Behalten, Passt und Keiner passt, jede Aktion 5 s zurückgehalten, dazu Einzelansicht, Tastatur und Fokus. Was der
-// Start mit wartenden Sets tut, prüft `start.test.tsx`.
+// The single view of a candidate set (ADR 0020, ADR 0021) on the set's page: grid with marks, Take, + Keep, Looks good
+// and None fits, every action held for 5 s, plus the single view, keyboard and focus. What Start does with waiting sets
+// is tested in `start.test.tsx`.
 import type { Candidate } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
@@ -25,29 +25,29 @@ import {
   version,
 } from "./test-utils";
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const SET = hit("space-boys", "Anchor Run", {
+const SPACE = project("moonbase", { name: "Moonbase" });
+const SET = hit("moonbase", "Anchor Run", {
   id: "set1",
   kind: "candidate_set",
   currentVersion: 12,
 });
-const PATH = "/p/space-boys/sets/anchor-run";
+const PATH = "/p/moonbase/sets/anchor-run";
 const KEPT = {
   versionId: "x",
   assetId: "a-x",
-  ref: "space-boys/anchor-x",
+  ref: "moonbase/anchor-x",
   version: 1,
   by: null,
   at: "2026-10-19T12:00:00.000Z",
 };
-/** Das Ziel des Sets, in dem Favorit und Wahl als Versionen liegen. */
-const TARGET = hit("space-boys", "Anchor", { id: "a-anchor", currentVersion: 1 });
+/** The set's target, which holds favorite and pick as versions. */
+const TARGET = hit("moonbase", "Anchor", { id: "a-anchor", currentVersion: 1 });
 
-/** 12 Kandidaten mit Seed `1000 + n`, Prompt `anchor variante n` und Hauptdatei `anchor_n.png`; `fields` je Nummer. */
+/** 12 candidates with seed `1000 + n`, prompt `anchor variant n` and main file `anchor_n.png`; `fields` per number. */
 const candidates = (fields: Record<number, Partial<Candidate>> = {}) =>
   Array.from({ length: 12 }, (_, i) =>
     candidate("set1", i + 1, {
-      provenance: { seed: 1000 + i + 1, prompt: `anchor variante ${i + 1}` },
+      provenance: { seed: 1000 + i + 1, prompt: `anchor variant ${i + 1}` },
       files: [
         {
           path: `anchor_${i + 1}.png`,
@@ -61,13 +61,13 @@ const candidates = (fields: Record<number, Partial<Candidate>> = {}) =>
     }),
   );
 
-/** Der Agent hat #2 als Favorit gesetzt: Er ist die Wahl und Version 1 des Ziels „Anchor“. */
+/** The agent set #2 as favorite: it is the pick and version 1 of the target “Anchor”. */
 const FAVORITE: { versions: FakeState["versions"]; choices: Record<string, Partial<FakeChoices>> } =
   {
     versions: {
       set1: candidates({
         2: {
-          targetVersion: { version: 1, url: "https://kiste.example/p/space-boys/a/anchor?v=1" },
+          targetVersion: { version: 1, url: "https://kiste.example/p/moonbase/a/anchor?v=1" },
         },
       }),
       [TARGET.id]: [version(TARGET.id, 1)],
@@ -76,8 +76,8 @@ const FAVORITE: { versions: FakeState["versions"]; choices: Record<string, Parti
   };
 
 /**
- * Wie `FAVORITE`, aber der Agent hat danach eine neuere Version (v2) ins Ziel geladen: Sie ist die aktuelle, die Wahl #2
- * (v1) ist verdrängt (ADR 0021).
+ * Like `FAVORITE`, but the agent then uploaded a newer version (v2) to the target: it is the current one, the pick #2
+ * (v1) is pushed aside (ADR 0021).
  */
 const PUSHED_ASIDE = {
   assets: [SET, { ...TARGET, currentVersion: 2 }],
@@ -100,7 +100,7 @@ const server = (extra: Partial<FakeState> = {}) =>
     ...extra,
   });
 
-/** Öffnet die Seite des Sets und wartet, bis das Raster da ist. */
+/** Opens the set's page and waits for the grid. */
 async function open(path = PATH, extra: Partial<FakeState> = {}) {
   const calls = server(extra);
   const router = renderApp(path);
@@ -108,14 +108,14 @@ async function open(path = PATH, extra: Partial<FakeState> = {}) {
   await screen.findByRole("list", { name: "Candidates" });
   return { calls, router };
 }
-/** Öffnet die Adresse und wartet nur auf den Kopf des Sets (für Ansichten ohne Raster). */
+/** Opens the address and waits only for the set's header (for views without a grid). */
 async function openHeader(path: string, extra: Partial<FakeState> = {}) {
   const calls = server(extra);
   const router = renderApp(path);
   await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
   return { calls, router };
 }
-/** Öffnet die Einzelansicht von Kandidat `n` und wartet, bis ihre Überschrift da ist. */
+/** Opens the single view of candidate `n` and waits for its heading. */
 async function openSingle(n: number, extra: Partial<FakeState> = {}) {
   const calls = server(extra);
   const router = renderApp(`${PATH}?c=${n}`);
@@ -125,56 +125,56 @@ async function openSingle(n: number, extra: Partial<FakeState> = {}) {
 
 const press = (target: Element, init: KeyboardEventInit) =>
   fireEvent.keyDown(target, { bubbles: true, cancelable: true, ...init });
-/** Eine Taste auf der Seite (kein Eingabefeld hat den Fokus). */
+/** A key on the page (no input field has focus). */
 const key = (name: string, target: Element = document.body) => press(target, { key: name });
 const tile = (n: number) => document.querySelector(`li[data-number="${n}"]`) as HTMLElement;
 const tileLink = (n: number) => within(tile(n)).getAllByRole("link")[0] as HTMLElement;
-/** Die Nummer der hervorgehobenen Kachel. */
+/** The number of the highlighted tile. */
 const highlighted = () =>
   document.querySelector('li[aria-current="true"]')?.getAttribute("data-number");
 const numbers = () =>
   [...document.querySelectorAll("li[data-number]")].map((li) =>
     Number(li.getAttribute("data-number")),
   );
-/** Der Filmstreifen der großen Ansicht. */
+/** The filmstrip of the large view. */
 const film = () => within(screen.getByRole("group", { name: "Filmstrip of the candidates" }));
-/** Die Leiste unten mit Passt und Keiner passt. */
+/** The bottom bar with Looks good and None fits. */
 const bar = () => within(screen.getByRole("region", { name: "Decision" }));
-/** Die Ansage für Screenreader (die Live-Region der Seite; die Panels haben eigene Statusanzeigen). */
+/** The screen reader announcement (the page's live region; the panels have their own status displays). */
 const announced = () => document.querySelector("[data-slot=announcement]")?.textContent;
-/** Die Hinweise der zurückgehaltenen Aktionen am oberen Rand. */
+/** The notices of held actions at the top edge. */
 const notices = () =>
   [...document.querySelectorAll<HTMLElement>("[data-slot=held-notice]")].map((n) => ({
     state: n.dataset.state,
     text: n.textContent,
   }));
 const notice = () => within(document.querySelector("[data-slot=held-notice]") as HTMLElement);
-/** Die Anfragen der Aktionen an das Set. */
+/** The action requests to the set. */
 const actions = (calls: Call[]) =>
   calls
     .filter((c) => /^(PUT|POST) \/candidate-sets\/set1\/(decision|promote)$/.test(c.route))
     .map((c) => ({ route: c.route, body: c.body, key: c.headers.get("idempotency-key") }));
-/** Wartet einen Moment, bis Anfragen durch sind. */
+/** Waits a moment until requests are through. */
 const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-/** Lässt die 5 s verstreichen (die Aktion geht raus); die Uhr ist falsch, damit der Test nicht wartet. */
+/** Lets the 5 s pass (the action goes out); the clock is fake so the test does not wait. */
 async function elapse(ms = HOLD_MS) {
   await act(() => vi.advanceTimersByTimeAsync(ms));
 }
-/** Falsche Uhr nur für Zeitgeber; die Zeit läuft trotzdem weiter, sonst warteten `findBy…` ewig. */
+/** Fake clock for timers only; time still advances, otherwise `findBy…` would wait forever. */
 const fakeTimers = () =>
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
 
 const heading = (n: number) =>
   screen.findByRole("heading", { name: `Candidate ${n} of 12`, level: 2 });
 
-// Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner braucht er dafür mehrere Sekunden.
-test("Raster: alle Kandidaten nach Nummer mit Dateiname, lazy Thumbnails und den Marken Favorit und Behalten; vor einer Entscheidung kein „Gewählt“", async () => {
+// The file's first test loads the route chunks cold; on a slow runner that takes several seconds.
+test("grid: all candidates by number with file name, lazy thumbnails and the favorite and kept marks; no “Picked” before a decision", async () => {
   await open(PATH, {
     versions: {
       ...FAVORITE.versions,
       set1: candidates({
         2: {
-          targetVersion: { version: 1, url: "https://kiste.example/p/space-boys/a/anchor?v=1" },
+          targetVersion: { version: 1, url: "https://kiste.example/p/moonbase/a/anchor?v=1" },
         },
         4: { promoted: KEPT },
         5: { thumbnailSha256: null },
@@ -184,32 +184,32 @@ test("Raster: alle Kandidaten nach Nummer mit Dateiname, lazy Thumbnails und den
   });
 
   expect(numbers()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  // Der Name der Kachel nennt Nummer und Marken; sie führt zur Einzelansicht.
+  // The tile's name gives number and marks; it leads to the single view.
   expect(tileLink(1).getAttribute("aria-label")).toBe("Candidate 1");
-  // Vor einer Entscheidung eines Menschen ist die Wahl der Favorit des Agenten: kein „Picked“, kein Rahmen (ADR 0021).
+  // Before a human decides, the pick is the agent's favorite: no “Picked”, no border (ADR 0021).
   expect(tileLink(2).getAttribute("aria-label")).toBe("Candidate 2, Agent's favorite");
   expect(within(tile(2)).queryByText("Picked")).toBeNull();
   expect(tile(2).className).not.toContain("border-signal");
   expect(tileLink(4).getAttribute("aria-label")).toBe("Candidate 4, Kept");
   expect(tileLink(2).getAttribute("href")).toBe(`${PATH}?c=2`);
   expect(within(tile(1)).getByText("anchor_1.png")).toBeTruthy();
-  // Der Favorit führt zu seiner Version im Ziel, „Behalten“ zum eigenen Asset.
+  // The favorite leads to its version in the target, “Kept” to its own asset.
   expect(
     within(tile(2))
-      .getByRole("link", { name: "Agent's favorite: version 1 of space-boys/anchor" })
+      .getByRole("link", { name: "Agent's favorite: version 1 of moonbase/anchor" })
       .getAttribute("href"),
-  ).toBe("/p/space-boys/a/anchor?v=1");
+  ).toBe("/p/moonbase/a/anchor?v=1");
   expect(within(tile(2)).getByText("Agent's favorite")).toBeTruthy();
   expect(
-    within(tile(4)).getByRole("link", { name: "Kept as space-boys/anchor-x" }).getAttribute("href"),
-  ).toBe("/p/space-boys/a/anchor-x");
-  // Nehmen nicht an der Wahl (ihre Version ist die aktuelle des Ziels), Behalten auch nicht an einem schon behaltenen.
+    within(tile(4)).getByRole("link", { name: "Kept as moonbase/anchor-x" }).getAttribute("href"),
+  ).toBe("/p/moonbase/a/anchor-x");
+  // No Take on the pick (its version is the target's current one), no Keep on one already kept.
   expect(within(tile(1)).getByRole("button", { name: "Take candidate 1" })).toBeTruthy();
   expect(within(tile(1)).getByRole("button", { name: "Keep candidate 1" })).toBeTruthy();
   expect(within(tile(2)).queryByRole("button")).toBeNull();
   expect(within(tile(4)).getByRole("button", { name: "Take candidate 4" })).toBeTruthy();
   expect(within(tile(4)).queryByRole("button", { name: "Keep candidate 4" })).toBeNull();
-  // Die Leiste unten nennt die Wahl; Passt und Keiner passt.
+  // The bottom bar names the pick; Looks good and None fits.
   expect(bar().getByText("Pick: #2")).toBeTruthy();
   expect(bar().getByText(/Agent's favorite/)).toBeTruthy();
   expect(
@@ -222,7 +222,7 @@ test("Raster: alle Kandidaten nach Nummer mit Dateiname, lazy Thumbnails und den
       .getByRole("button", { name: /^None fits/ })
       .getAttribute("aria-keyshortcuts"),
   ).toBe("x");
-  // Thumbnails laden erst, wenn sie ins Bild kommen; ohne Thumbnail steht ein Platzhalter da.
+  // Thumbnails load only when they come into view; without a thumbnail there is a placeholder.
   const images = [...document.querySelectorAll<HTMLImageElement>("li[data-number] img")];
   expect(images).toHaveLength(11);
   for (const img of images) {
@@ -231,18 +231,18 @@ test("Raster: alle Kandidaten nach Nummer mit Dateiname, lazy Thumbnails und den
   }
   expect(tile(5).querySelector("img")).toBeNull();
   expect(highlighted()).toBe("1");
-  // Keine Markierungen, keine Auswahl, kein Finale, keine Schritte, kein Status.
+  // No marks, no selection, no finale, no steps, no status.
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.queryByRole("button", { name: /favorite/i })).toBeNull();
   expect(screen.queryByRole("list", { name: "Steps of this run" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-  // Auf dem Handy zwei Spalten, ab `sm` so viele, wie passen; der Standard ist die mittlere Größe.
+  // Two columns on the phone, from `sm` as many as fit; the default is the medium size.
   const grid = screen.getByRole("list", { name: "Candidates" });
   expect(grid.className).toContain("grid-cols-2");
   expect(grid.className).toContain("minmax(11rem,1fr)");
 }, 30_000);
 
-test("bis 6 Kacheln teilen sie sich die Breite und die Wahl der Größe entfällt; ohne Wahl gibt es kein Passt", async () => {
+test("up to 6 tiles share the width and the size choice is gone; without a pick there is no Looks good", async () => {
   await open(`${PATH}?size=s`, { versions: { set1: candidates().slice(0, 6) } });
   const grid = screen.getByRole("list", { name: "Candidates" });
   expect(grid.className).toContain("auto-fit");
@@ -253,10 +253,9 @@ test("bis 6 Kacheln teilen sie sich die Breite und die Wahl der Größe entfäll
 });
 
 /**
- * Ein zweites Set, das auf dich wartet: Auf der Seite eines Sets führt eine Entscheidung trotzdem nicht dorthin, man
- * bleibt (ADR 0021).
+ * A second set waiting for you: on a set's page a decision still does not lead there, you stay (ADR 0021).
  */
-const WING = hit("space-boys", "Wing Run", {
+const WING = hit("moonbase", "Wing Run", {
   id: "set2",
   kind: "candidate_set",
   currentVersion: 2,
@@ -270,17 +269,17 @@ const NEXT = {
   choices: FAVORITE.choices,
   inbox: {
     me: [
-      inboxEntry("space-boys", "Anchor Run", { assetId: "set1", kind: "candidate_set" }),
-      inboxEntry("space-boys", "Wing Run", { assetId: "set2", kind: "candidate_set" }),
+      inboxEntry("moonbase", "Anchor Run", { assetId: "set1", kind: "candidate_set" }),
+      inboxEntry("moonbase", "Wing Run", { assetId: "set2", kind: "candidate_set" }),
     ],
   },
 } satisfies Partial<FakeState>;
 
-test("Nehmen: 5 s Rückhalt mit „Rückgängig“, dann `picked` mit Idempotency-Key; man bleibt auf der Seite, das Band zeigt die Entscheidung", async () => {
+test("Take: held for 5 s with “Undo”, then `picked` with an idempotency key; you stay on the page, the band shows the decision", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, NEXT);
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
-  // Man bleibt auf der Seite des Sets, obwohl ein anderes wartet (ADR 0021); der Hinweis steht oben.
+  // You stay on the set's page although another one waits (ADR 0021); the notice is at the top.
   expect(notices()).toEqual([{ state: "held", text: "Taken: #5 · Anchor RunUndo" }]);
   await elapse(HOLD_MS - 500);
   expect(router.state.location.pathname).toBe(PATH);
@@ -297,11 +296,11 @@ test("Nehmen: 5 s Rückhalt mit „Rückgängig“, dann `picked` mit Idempotenc
       },
     ]),
   );
-  // Angekommen: ein kurzer Hinweis mit dem Link zum Ziel, das jetzt die Version des Kandidaten trägt.
+  // Arrived: a short notice with the link to the target, which now carries the candidate's version.
   const link = await notice().findByRole("link", { name: "Open asset" });
-  expect(link.getAttribute("href")).toBe("/p/space-boys/a/anchor?v=2");
+  expect(link.getAttribute("href")).toBe("/p/moonbase/a/anchor?v=2");
   expect(notices()[0]?.state).toBe("done");
-  // Das Set lädt neu: Das Band zeigt die Entscheidung, #5 heißt jetzt „Picked“, der Favorit nur noch Favorit.
+  // The set reloads: the band shows the decision, #5 is now “Picked”, the favorite is only the favorite.
   await waitFor(() =>
     expect(calls.filter((c) => c.route === "GET /candidate-sets/set1").length).toBeGreaterThan(
       shown,
@@ -317,7 +316,7 @@ test("Nehmen: 5 s Rückhalt mit „Rückgängig“, dann `picked` mit Idempotenc
   expect(notices()).toEqual([]);
 });
 
-test("Rückgängig innerhalb der 5 s: Der Server erfährt nichts, man bleibt im Set", async () => {
+test("Undo within the 5 s: the server learns nothing, you stay in the set", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, NEXT);
   fireEvent.click(within(tile(3)).getByRole("button", { name: "Take candidate 3" }));
@@ -332,7 +331,7 @@ test("Rückgängig innerhalb der 5 s: Der Server erfährt nichts, man bleibt im 
   expect(screen.queryByRole("region", { name: "Decided" })).toBeNull();
 });
 
-test("Doppelklick auf Passt und noch ein `p`: eine Aktion, ein Hinweis; man bleibt im Set", async () => {
+test("double click on Looks good plus a `p`: one action, one notice; you stay in the set", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, NEXT);
   const pass = bar().getByRole("button", { name: /^Looks good/ });
@@ -349,21 +348,21 @@ test("Doppelklick auf Passt und noch ein `p`: eine Aktion, ein Hinweis; man blei
   expect(router.state.location.pathname).toBe(PATH);
 });
 
-test("der zweite Klick eines Doppelklicks entscheidet nichts: Rückte der nächste Eintrag nach, träfe er ihn", async () => {
+test("the second click of a double click decides nothing: if the next entry moved up, it would hit that", async () => {
   await open(PATH, FAVORITE);
   fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }), { detail: 2 });
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }), {
     detail: 2,
   });
   expect(heldActions.getSnapshot()).toEqual([]);
-  // Mit der Tastatur ausgelöst (`detail` 0) zählt der Klick.
+  // Triggered by keyboard (`detail` 0) the click counts.
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }), {
     detail: 0,
   });
   expect(heldActions.getSnapshot().map((a) => [a.kind, a.number])).toEqual([["take", 5]]);
 });
 
-test("Passt: Man bleibt auf der Seite, auch wenn ein anderes Set wartet; danach heißt die Wahl „Picked“", async () => {
+test("Looks good: you stay on the page even if another set waits; afterwards the pick is called “Picked”", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, NEXT);
   fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
@@ -376,26 +375,26 @@ test("Passt: Man bleibt auf der Seite, auch wenn ein anderes Set wartet; danach 
   const band = within(await screen.findByRole("region", { name: "Decided" }));
   expect(band.getByText("Decided: #2 picked")).toBeTruthy();
   expect(router.state.location.pathname).toBe(PATH);
-  // Erst nach der Entscheidung trägt die Wahl „Picked“ und den Rahmen; der Link auf ihre Version sitzt jetzt dort.
+  // Only after the decision does the pick carry “Picked” and the border; the link to its version now sits there.
   await waitFor(() =>
     expect(tileLink(2).getAttribute("aria-label")).toBe("Candidate 2, Agent's favorite, Picked"),
   );
   expect(tile(2).className).toContain("border-signal");
   expect(
     within(tile(2))
-      .getByRole("link", { name: "Picked: version 1 of space-boys/anchor" })
+      .getByRole("link", { name: "Picked: version 1 of moonbase/anchor" })
       .getAttribute("href"),
-  ).toBe("/p/space-boys/a/anchor?v=1");
+  ).toBe("/p/moonbase/a/anchor?v=1");
   expect(within(tile(2)).queryByRole("link", { name: /^Agent's favorite:/ })).toBeNull();
 });
 
-test("Passt schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten setzt", async () => {
+test("Looks good sends the number of the displayed pick, even if the agent sets another favorite meanwhile", async () => {
   fakeTimers();
   const choices = { set1: { ...FAVORITE.choices.set1 } };
   const { calls } = await open(PATH, { ...FAVORITE, choices });
   expect(bar().getByText("Pick: #2")).toBeTruthy();
   fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
-  // In den 5 s setzt der Agent #7 als Favoriten (und damit als Wahl).
+  // Within the 5 s the agent sets #7 as favorite (and thus as pick).
   Object.assign(choices.set1, { favorite: 7, pick: 7 });
   await elapse();
   await waitFor(() =>
@@ -405,7 +404,7 @@ test("Passt schickt die Nummer der angezeigten Wahl, auch wenn der Agent inzwisc
   );
 });
 
-test("Passt an einer verdrängten Wahl bestätigt sie nur (`makeCurrent: false`): Die neuere Version bleibt die aktuelle", async () => {
+test("Looks good on a pushed-aside pick only confirms it (`makeCurrent: false`): the newer version stays current", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, PUSHED_ASIDE);
   expect(bar().getByText("Pick: #2")).toBeTruthy();
@@ -417,20 +416,20 @@ test("Passt an einer verdrängten Wahl bestätigt sie nur (`makeCurrent: false`)
     ]),
   );
   await waitFor(() => expect(notices()[0]?.state).toBe("done"));
-  // Man bleibt im Set: entschieden, und die Wahl trägt weiter Nehmen, denn v2 ist noch die aktuelle Version des Ziels.
+  // You stay in the set: decided, and the pick still has Take, because v2 is still the target's current version.
   await screen.findByRole("region", { name: "Decided" });
   expect(router.state.location.pathname).toBe(PATH);
   expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
 });
 
-test("Nehmen an einer verdrängten Wahl (`n`, `makeCurrent: true`) macht ihre Version wieder zur aktuellen; danach fehlt es dort", async () => {
+test("Take on a pushed-aside pick (`n`, `makeCurrent: true`) makes its version current again; afterwards Take is gone there", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, PUSHED_ASIDE);
-  // Die Wahl trägt Nehmen, aber nicht Behalten; vor einer Entscheidung heißt sie nur Favorit des Agenten.
+  // The pick has Take but not Keep; before a decision it is only called the agent's favorite.
   expect(tileLink(2).getAttribute("aria-label")).toBe("Candidate 2, Agent's favorite");
   expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
   expect(within(tile(2)).queryByRole("button", { name: "Keep candidate 2" })).toBeNull();
-  key("ArrowRight"); // 2: die Wahl
+  key("ArrowRight"); // 2: the pick
   key("n");
   expect(notices().map((n) => n.text)).toEqual(["Taken: #2 · Anchor RunUndo"]);
   await elapse();
@@ -440,7 +439,7 @@ test("Nehmen an einer verdrängten Wahl (`n`, `makeCurrent: true`) macht ihre Ve
     ]),
   );
   await waitFor(() => expect(notices()[0]?.state).toBe("done"));
-  // Man bleibt im Set: v1 ist wieder die aktuelle Version, an der Wahl gibt es kein Nehmen mehr.
+  // You stay in the set: v1 is the current version again, the pick has no Take any more.
   await screen.findByRole("region", { name: "Decided" });
   expect(router.state.location.pathname).toBe(PATH);
   await waitFor(() => expect(within(tile(2)).queryByRole("button")).toBeNull());
@@ -449,8 +448,8 @@ test("Nehmen an einer verdrängten Wahl (`n`, `makeCurrent: true`) macht ihre Ve
 });
 
 /**
- * Rohmaterial-Set (ADR 0021): wie `FAVORITE`, aber der Agent hat aus #2 Version 1 des Ziels gebaut (`set_built`) und ihn
- * dann zum Favoriten gemacht; alle anderen Kandidaten sind nicht gebaut.
+ * Raw set (ADR 0021): like `FAVORITE`, but the agent built version 1 of the target from #2 (`set_built`) and then made it
+ * the favorite; all other candidates are not built.
  */
 const RAW = {
   ...FAVORITE,
@@ -460,7 +459,7 @@ const RAW_HINT =
   "The agent builds the asset from the picked candidate. Kiste never copies a candidate into the asset.";
 const UNBUILT = "The asset stays as it is until the agent has built a new version from it.";
 
-test("Rohmaterial-Set: der Kopf sagt es; Nehmen eines nicht gebauten Kandidaten meldet statt „Open asset“, dass das Asset bleibt, und an ihm gibt es danach kein Nehmen", async () => {
+test("raw set: the header says so; taking an unbuilt candidate reports that the asset stays instead of “Open asset”, and it has no Take afterwards", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, RAW);
   const header = within(
@@ -468,7 +467,7 @@ test("Rohmaterial-Set: der Kopf sagt es; Nehmen eines nicht gebauten Kandidaten 
   );
   expect(await header.findByText("Raw material")).toBeTruthy();
   expect(header.getByText(RAW_HINT)).toBeTruthy();
-  // Nehmen steht an jedem Kandidaten außer der gebauten, aktuellen Wahl, wie in jedem Set.
+  // Take is on every candidate except the built, current pick, as in every set.
   expect(within(tile(2)).queryByRole("button", { name: "Take candidate 2" })).toBeNull();
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
   await elapse();
@@ -481,8 +480,8 @@ test("Rohmaterial-Set: der Kopf sagt es; Nehmen eines nicht gebauten Kandidaten 
   expect(notice().getByText(UNBUILT)).toBeTruthy();
   expect(notice().queryByRole("link", { name: "Open asset" })).toBeNull();
 
-  // Man bleibt im Set: Das Band sagt dasselbe, solange #5 nicht gebaut ist. An der Wahl gibt es kein Nehmen, am gebauten
-  // Favoriten schon (seine Version würde wieder die aktuelle).
+  // You stay in the set: the band says the same while #5 is not built. The pick has no Take, the built favorite does
+  // (its version would become current again).
   const band = within(await screen.findByRole("region", { name: "Decided" }));
   expect(router.state.location.pathname).toBe(PATH);
   expect(band.getByText("Decided: #5 picked")).toBeTruthy();
@@ -490,7 +489,7 @@ test("Rohmaterial-Set: der Kopf sagt es; Nehmen eines nicht gebauten Kandidaten 
   await waitFor(() => expect(tileLink(5).getAttribute("aria-label")).toBe("Candidate 5, Picked"));
   expect(within(tile(5)).queryByRole("button", { name: "Take candidate 5" })).toBeNull();
   expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
-  // Auch `n` nimmt die nicht gebaute Wahl nicht.
+  // `n` does not take the unbuilt pick either.
   for (let i = 1; i < 5; i++) key("ArrowRight");
   expect(highlighted()).toBe("5");
   key("n");
@@ -498,7 +497,7 @@ test("Rohmaterial-Set: der Kopf sagt es; Nehmen eines nicht gebauten Kandidaten 
   expect(heldActions.getSnapshot().filter((a) => a.state === "held")).toEqual([]);
 });
 
-test("Rohmaterial-Set: Passt auf eine nicht gebaute, verworfene Wahl bestätigt sie nur; der Hinweis sagt, dass das Asset bleibt", async () => {
+test("raw set: Looks good on an unbuilt, rejected pick only confirms it; the notice says the asset stays", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, {
     ...RAW,
@@ -508,7 +507,7 @@ test("Rohmaterial-Set: Passt auf eine nicht gebaute, verworfene Wahl bestätigt 
         pick: 5,
         decision: {
           kind: "none",
-          pick: { number: 5, ref: "space-boys/anchor", version: null, url: null },
+          pick: { number: 5, ref: "moonbase/anchor", version: null, url: null },
           favorite: 2,
           reasons: [],
           note: "",
@@ -518,7 +517,7 @@ test("Rohmaterial-Set: Passt auf eine nicht gebaute, verworfene Wahl bestätigt 
       },
     },
   });
-  // „Keiner passt“ wartet auf keinen Bau: Das Band sagt nichts dazu.
+  // “None fits” waits for no build: the band says nothing about it.
   const band = within(screen.getByRole("region", { name: "Decided" }));
   expect(band.getByText("Decided: none fits")).toBeTruthy();
   expect(band.queryByText(UNBUILT)).toBeNull();
@@ -534,7 +533,7 @@ test("Rohmaterial-Set: Passt auf eine nicht gebaute, verworfene Wahl bestätigt 
   expect(router.state.location.pathname).toBe(PATH);
 });
 
-test("Rohmaterial-Set auf Deutsch: Marke, Hinweis und das Band", async () => {
+test("raw set in German: mark, notice and the band", async () => {
   await open(PATH, {
     ...RAW,
     choices: {
@@ -543,7 +542,7 @@ test("Rohmaterial-Set auf Deutsch: Marke, Hinweis und das Band", async () => {
         pick: 5,
         decision: {
           kind: "picked",
-          pick: { number: 5, ref: "space-boys/anchor", version: null, url: null },
+          pick: { number: 5, ref: "moonbase/anchor", version: null, url: null },
           favorite: 2,
           reasons: [],
           note: "",
@@ -573,7 +572,7 @@ test("Rohmaterial-Set auf Deutsch: Marke, Hinweis und das Band", async () => {
   }
 });
 
-test("auch eine Aktion, die nach den 5 s von selbst rausgeht, hat `keepalive`: Sie überlebt ein Neuladen gleich danach", async () => {
+test("an action that goes out by itself after the 5 s also has `keepalive`: it survives a reload right after", async () => {
   fakeTimers();
   const { calls } = await open(PATH, FAVORITE);
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
@@ -587,7 +586,7 @@ test("auch eine Aktion, die nach den 5 s von selbst rausgeht, hat `keepalive`: S
   );
 });
 
-test("Verlassen der Seite (Neuladen) innerhalb der 5 s schickt die Aktion sofort, mit `keepalive`", async () => {
+test("leaving the page (reload) within the 5 s sends the action at once, with `keepalive`", async () => {
   fakeTimers();
   const { calls } = await open(PATH, FAVORITE);
   fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
@@ -602,17 +601,17 @@ test("Verlassen der Seite (Neuladen) innerhalb der 5 s schickt die Aktion sofort
         .map((c) => [c.body, c.keepalive]),
     ).toEqual([[{ kind: "picked", number: 2, makeCurrent: false }, true]]),
   );
-  // Die 5 s danach schicken nichts noch einmal.
+  // The 5 s after that send nothing again.
   await elapse(HOLD_MS);
   expect(actions(calls)).toHaveLength(1);
 });
 
-test("schon wenn die Seite verdeckt wird (Handy: App gewechselt, gesperrt), geht die Aktion sofort raus", async () => {
+test("as soon as the page is hidden (phone: app switched, locked), the action goes out at once", async () => {
   fakeTimers();
   const { calls } = await open(PATH, FAVORITE);
   fireEvent.click(bar().getByRole("button", { name: /^Looks good/ }));
   await waitFor(() => expect(notices()[0]?.state).toBe("held"));
-  // Wieder sichtbar ändert nichts.
+  // Becoming visible again changes nothing.
   act(() => {
     document.dispatchEvent(new Event("visibilitychange"));
   });
@@ -637,7 +636,7 @@ test("schon wenn die Seite verdeckt wird (Handy: App gewechselt, gesperrt), geht
   expect(actions(calls)).toHaveLength(1);
 });
 
-test("Abmelden schickt wartende Aktionen vorher; scheitert eine dabei, bleibt man angemeldet und sieht es", async () => {
+test("sign-out sends waiting actions first; if one fails, you stay signed in and see it", async () => {
   fakeTimers();
   const { calls } = await open(PATH, {
     ...FAVORITE,
@@ -656,14 +655,14 @@ test("Abmelden schickt wartende Aktionen vorher; scheitert eine dabei, bleibt ma
   ).toBeTruthy();
   expect(calls.map((c) => c.route)).not.toContain("POST /auth/logout");
   expect(notices()[0]).toMatchObject({ state: "failed" });
-  // Ein zweites Abmelden vergisst sie.
+  // A second sign-out forgets them.
   fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
   await screen.findByRole("heading", { name: "Sign in" });
   expect(actions(calls)).toHaveLength(1);
   expect(notices()).toEqual([]);
 });
 
-test("Von mehreren wartenden Aktionen steht ein Hinweis da (die jüngste, „+n more“), Rückgängig nimmt sie zurück; ein Fehler bleibt sichtbar", async () => {
+test("of several waiting actions one notice is shown (the latest, “+n more”), Undo takes it back; an error stays visible", async () => {
   fakeTimers();
   await open(PATH, {
     ...FAVORITE,
@@ -672,7 +671,7 @@ test("Von mehreren wartenden Aktionen steht ein Hinweis da (die jüngste, „+n 
   fireEvent.click(within(tile(5)).getByRole("button", { name: "Take candidate 5" }));
   await elapse();
   await waitFor(() => expect(notices()[0]?.state).toBe("failed"));
-  // Vier schnelle Entscheidungen an anderen Sets, etwa beim Abarbeiten der Fragen vom Start aus.
+  // Four quick decisions on other sets, e.g. while working through the questions from Start.
   act(() => {
     for (const n of [1, 2, 3, 4]) {
       heldActions.hold({
@@ -680,7 +679,7 @@ test("Von mehreren wartenden Aktionen steht ein Hinweis da (die jüngste, „+n 
         target: {
           kind: "set",
           id: `other${n}`,
-          projectSlug: "space-boys",
+          projectSlug: "moonbase",
           slug: `run-${n}`,
           name: `Run ${n}`,
         },
@@ -690,20 +689,20 @@ test("Von mehreren wartenden Aktionen steht ein Hinweis da (die jüngste, „+n 
       });
     }
   });
-  // Kein Stapel über der Seite: der Fehler (mit „Erneut versuchen“ bzw. dem Weg zum Set) und die jüngste wartende.
+  // No stack over the page: the error (with “Try again” or the way to the set) and the latest waiting one.
   expect(notices().map((n) => n.state)).toEqual(["failed", "held"]);
   const lead = () =>
     within(document.querySelector("[data-slot=held-notice][data-state=held]") as HTMLElement);
   expect(lead().getByText(/Run 4/)).toBeTruthy();
   expect(lead().getByText(/\+3 more/)).toBeTruthy();
   fireEvent.click(lead().getByRole("button", { name: "Undo" }));
-  // Rückgängig nahm die jüngste zurück; jetzt steht die davor da.
+  // Undo took back the latest; now the one before it is shown.
   expect(heldActions.getSnapshot().some((a) => a.target.name === "Run 4")).toBe(false);
   expect(lead().getByText(/Run 3/)).toBeTruthy();
   expect(lead().getByText(/\+2 more/)).toBeTruthy();
 });
 
-test("+ Behalten an #3: Name aus dem Dateinamen, man bleibt im Set; die Kachel zeigt erst „Keeping …“, dann „Kept“", async () => {
+test("+ Keep on #3: name from the file name, you stay in the set; the tile shows “Keeping …” first, then “Kept”", async () => {
   fakeTimers();
   const { calls, router } = await open(PATH, NEXT);
   fireEvent.click(within(tile(3)).getByRole("button", { name: "Keep candidate 3" }));
@@ -725,19 +724,19 @@ test("+ Behalten an #3: Name aus dem Dateinamen, man bleibt im Set; die Kachel z
   );
   await waitFor(() => expect(tileLink(3).getAttribute("aria-label")).toBe("Candidate 3, Kept"));
   expect(
-    within(tile(3)).getByRole("link", { name: "Kept as space-boys/anchor_3" }).getAttribute("href"),
-  ).toBe("/p/space-boys/a/anchor_3");
+    within(tile(3)).getByRole("link", { name: "Kept as moonbase/anchor_3" }).getAttribute("href"),
+  ).toBe("/p/moonbase/a/anchor_3");
   expect((await notice().findByRole("link", { name: "Open asset" })).getAttribute("href")).toBe(
-    "/p/space-boys/a/anchor_3",
+    "/p/moonbase/a/anchor_3",
   );
-  // Der verdrängte Favorit lässt sich auch behalten; die Wahl nicht.
+  // A pushed-aside favorite can be kept too; the pick cannot.
   expect(within(tile(2)).queryByRole("button", { name: "Keep candidate 2" })).toBeNull();
   expect(router.state.location.pathname).toBe(PATH);
 });
 
-test("Keiner passt …: fünf Gründe und die Notiz, keine Rückfrage; `none` mit Gründen in der Reihenfolge der Liste; man bleibt auf der Seite", async () => {
+test("None fits …: five reasons and the note, no confirmation; `none` with reasons in list order; you stay on the page", async () => {
   fakeTimers();
-  // Ein anderes Set wartet: Man bleibt trotzdem hier (ADR 0021).
+  // Another set waits: you still stay here (ADR 0021).
   const { calls, router } = await open(PATH, NEXT);
   key("x");
   const dialog = within(await screen.findByRole("dialog", { name: "None fits" }));
@@ -749,14 +748,14 @@ test("Keiner passt …: fünf Gründe und die Notiz, keine Rückfrage; `none` mi
     "Prompt misunderstood",
     "Technical problems",
   ]);
-  // Kein Kästchen „alle verwerfen“, keine Vorschau des Agenten.
+  // No “reject all” checkbox, no agent preview.
   expect(dialog.queryByRole("checkbox")).toBeNull();
   expect(dialog.queryByText(/reads/)).toBeNull();
   const note = dialog.getByRole("textbox", { name: "Note for Agent (optional)" });
   await waitFor(() => expect(document.activeElement).toBe(note));
   fireEvent.click(dialog.getByRole("button", { name: "Style" }));
   fireEvent.click(dialog.getByRole("button", { name: "Proportions" }));
-  fireEvent.change(note, { target: { value: "  Alle zu dunkel  " } });
+  fireEvent.change(note, { target: { value: "  All too dark  " } });
   press(note, { key: "Enter", metaKey: true });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(notices()[0]?.text).toContain("None fits · Anchor Run");
@@ -764,17 +763,17 @@ test("Keiner passt …: fünf Gründe und die Notiz, keine Rückfrage; `none` mi
   await elapse();
   await waitFor(() =>
     expect(actions(calls).map((a) => a.body)).toEqual([
-      { kind: "none", reasons: ["proportions", "style"], note: "Alle zu dunkel" },
+      { kind: "none", reasons: ["proportions", "style"], note: "All too dark" },
     ]),
   );
-  // Angekommen: Man ist noch auf der Seite des Sets, das Band zeigt die Entscheidung.
+  // Arrived: you are still on the set's page, the band shows the decision.
   expect(router.state.location.pathname).toBe(PATH);
   const band = within(await screen.findByRole("region", { name: "Decided" }));
   expect(band.getByText("Decided: none fits")).toBeTruthy();
   expect(router.state.location.pathname).toBe(PATH);
 });
 
-test("ein später Fehler (409 `set_decided`) bleibt stehen, mit „Zum Set“ und „Erneut versuchen“ mit demselben Schlüssel", async () => {
+test("a late error (409 `set_decided`) stays, with “To the set” and “Try again” with the same key", async () => {
   fakeTimers();
   const state: FakeState = {
     loggedIn: true,
@@ -794,7 +793,7 @@ test("ein später Fehler (409 `set_decided`) bleibt stehen, mit „Zum Set“ un
   expect(notice().getByText("Someone else decided this set in the meantime.")).toBeTruthy();
   expect(notice().getByRole("link", { name: "To the set" }).getAttribute("href")).toBe(PATH);
   expect(notice().queryByRole("button", { name: "Undo" })).toBeNull();
-  // Er bleibt, bis man ihn schließt oder es noch einmal versucht.
+  // It stays until you close it or try again.
   await elapse(60_000);
   expect(notices()[0]?.state).toBe("failed");
 
@@ -808,7 +807,7 @@ test("ein später Fehler (409 `set_decided`) bleibt stehen, mit „Zum Set“ un
   expect(notices()).toEqual([]);
 });
 
-test("ein entschiedenes Set zeigt das schlanke Band ohne Zurücknehmen; alle Aktionen bleiben", async () => {
+test("a decided set shows the slim band without revoking; all actions remain", async () => {
   await open(PATH, {
     ...FAVORITE,
     choices: {
@@ -817,11 +816,11 @@ test("ein entschiedenes Set zeigt das schlanke Band ohne Zurücknehmen; alle Akt
         pick: 7,
         decision: {
           kind: "none",
-          pick: { number: 7, ref: "space-boys/anchor", version: 2, url: "x" },
+          pick: { number: 7, ref: "moonbase/anchor", version: 2, url: "x" },
           favorite: 2,
           reasons: ["style", "detail"],
-          note: "Zu viel Rost.",
-          by: { id: "u1", handle: "rainer", name: "Rainer", kind: "human" },
+          note: "Too much rust.",
+          by: { id: "u1", handle: "alex", name: "Alex", kind: "human" },
           at: "2026-11-04T09:00:00.000Z",
         },
       },
@@ -829,10 +828,10 @@ test("ein entschiedenes Set zeigt das schlanke Band ohne Zurücknehmen; alle Akt
   });
   const band = within(screen.getByRole("region", { name: "Decided" }));
   expect(band.getByText("Decided: none fits")).toBeTruthy();
-  expect(band.getByText(/Rainer · .* · Reasons: Style, Level of detail/)).toBeTruthy();
-  expect(band.getByText("Zu viel Rost.")).toBeTruthy();
+  expect(band.getByText(/Alex · .* · Reasons: Style, Level of detail/)).toBeTruthy();
+  expect(band.getByText("Too much rust.")).toBeTruthy();
   expect(band.queryByRole("button")).toBeNull();
-  // Die verworfene Wahl trägt „Rejected“; Nehmen, Behalten, Passt und Keiner passt bleiben.
+  // The rejected pick carries “Rejected”; Take, Keep, Looks good and None fits remain.
   expect(tileLink(7).getAttribute("aria-label")).toBe("Candidate 7, Rejected");
   expect(tileLink(2).getAttribute("aria-label")).toBe("Candidate 2, Agent's favorite");
   expect(within(tile(2)).getByRole("button", { name: "Take candidate 2" })).toBeTruthy();
@@ -840,7 +839,7 @@ test("ein entschiedenes Set zeigt das schlanke Band ohne Zurücknehmen; alle Akt
   expect(bar().getByRole("button", { name: /^None fits/ })).toBeTruthy();
 });
 
-test("ohne Urheber (Admin-Token, alte Übernahme ohne Urheber) nennt das Band niemanden, auch nicht „Admin“", async () => {
+test("without an author (admin token, old promotion without author) the band names nobody, not even “Admin”", async () => {
   await open(PATH, {
     ...FAVORITE,
     choices: {
@@ -848,7 +847,7 @@ test("ohne Urheber (Admin-Token, alte Übernahme ohne Urheber) nennt das Band ni
         ...FAVORITE.choices.set1,
         decision: {
           kind: "picked",
-          pick: { number: 2, ref: "space-boys/anchor", version: 1, url: "x" },
+          pick: { number: 2, ref: "moonbase/anchor", version: 1, url: "x" },
           favorite: null,
           reasons: [],
           note: "",
@@ -863,7 +862,7 @@ test("ohne Urheber (Admin-Token, alte Übernahme ohne Urheber) nennt das Band ni
   expect(band.textContent).not.toContain("Admin");
 });
 
-test("Tastatur: n nimmt, b behält den hervorgehobenen Kandidaten, an der Wahl tun beide nichts; p heißt Passt", async () => {
+test("keyboard: n takes, b keeps the highlighted candidate, both do nothing on the pick; p means Looks good", async () => {
   fakeTimers();
   const { router } = await open(PATH, FAVORITE);
   expect(highlighted()).toBe("1");
@@ -871,14 +870,14 @@ test("Tastatur: n nimmt, b behält den hervorgehobenen Kandidaten, an der Wahl t
   await waitFor(() =>
     expect(tileLink(1).getAttribute("aria-label")).toBe("Candidate 1, Keeping …"),
   );
-  key("ArrowRight"); // 2: die Wahl
+  key("ArrowRight"); // 2: the pick
   key("n");
   key("b");
   await settled();
   expect(notices().map((n) => n.text)).toEqual(["Kept: #1 · Anchor RunUndo"]);
   key("ArrowRight"); // 3
   key("n");
-  // Beide warten: Der Hinweis zeigt die jüngste und zählt die andere.
+  // Both wait: the notice shows the latest and counts the other.
   expect(notices().map((n) => n.text)).toEqual(["Taken: #3 · Anchor Run · +1 moreUndo"]);
   await settled();
   expect(router.state.location.pathname).toBe(PATH);
@@ -891,13 +890,13 @@ test("Tastatur: n nimmt, b behält den hervorgehobenen Kandidaten, an der Wahl t
   expect(again.router.state.location.pathname).toBe(PATH);
 });
 
-test("Einzelansicht: Bild, Seed, Prompt, Dateiname, Kommentare, Marken, Nehmen (n) und Behalten (b); kein Status", async () => {
+test("single view: image, seed, prompt, file name, comments, marks, Take (n) and Keep (b); no status", async () => {
   const { calls } = await openSingle(2, FAVORITE);
-  // Das Bild über den Viewer der Detailseite (ImageDisplay): die Bühne nimmt nicht von selbst den Fokus.
+  // The image via the detail page's viewer (ImageDisplay): the stage does not take focus by itself.
   const stage = await screen.findByRole("application", { name: "Image view: Anchor Run" });
   expect(document.activeElement).not.toBe(stage);
   expect(screen.getByText("1002")).toBeTruthy(); // Seed
-  expect(screen.getByText("anchor variante 2")).toBeTruthy(); // Prompt
+  expect(screen.getByText("anchor variant 2")).toBeTruthy(); // Prompt
   expect(screen.getByText("anchor_2.png")).toBeTruthy();
   expect(screen.getByRole("region", { name: "Metadata" })).toBeTruthy();
   expect(screen.getByRole("region", { name: "Comments" })).toBeTruthy();
@@ -905,10 +904,10 @@ test("Einzelansicht: Bild, Seed, Prompt, Dateiname, Kommentare, Marken, Nehmen (
     expect(calls.some((c) => c.route === "GET /assets/set1/versions/2/renditions")).toBe(true),
   );
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-  // Die Wahl: Marken, aber weder Nehmen noch Behalten; vor einer Entscheidung führt der Favorit zu ihrer Version.
+  // The pick: marks, but neither Take nor Keep; before a decision the favorite leads to its version.
   expect(screen.getByText("Agent's favorite")).toBeTruthy();
   expect(
-    screen.getByRole("link", { name: "Agent's favorite: version 1 of space-boys/anchor" }),
+    screen.getByRole("link", { name: "Agent's favorite: version 1 of moonbase/anchor" }),
   ).toBeTruthy();
   expect(screen.queryByText("Picked")).toBeNull();
   expect(screen.queryByRole("button", { name: "Take candidate 2" })).toBeNull();
@@ -921,13 +920,13 @@ test("Einzelansicht: Bild, Seed, Prompt, Dateiname, Kommentare, Marken, Nehmen (
   ).toBe("b");
   key("b");
   await waitFor(() => expect(notices()[0]?.text).toContain("Kept: #3"));
-  // Behalten bleibt in der Einzelansicht; der Knopf ist weg, solange es wartet.
+  // Keep stays in the single view; the button is gone while it waits.
   expect(screen.getByRole("heading", { name: "Candidate 3 of 12", level: 2 })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Keep candidate 3" })).toBeNull();
 });
 
-test("Auswahl gibt es nicht mehr; der Cursor gehört zu einem Set: Beim Wechsel zu einem anderen beginnt er neu", async () => {
-  const other = hit("space-boys", "Wing Run", {
+test("there is no selection any more; the cursor belongs to one set: switching to another starts it anew", async () => {
+  const other = hit("moonbase", "Wing Run", {
     id: "set2",
     kind: "candidate_set",
     currentVersion: 3,
@@ -938,7 +937,7 @@ test("Auswahl gibt es nicht mehr; der Cursor gehört zu einem Set: Beim Wechsel 
   });
   const go = (set: string) =>
     act(() =>
-      router.navigate({ to: "/p/$project/sets/$set", params: { project: "space-boys", set } }),
+      router.navigate({ to: "/p/$project/sets/$set", params: { project: "moonbase", set } }),
     );
   await go("wing-run");
   await waitFor(() => expect(numbers()).toEqual([1, 2, 3]));
@@ -953,17 +952,17 @@ test("Auswahl gibt es nicht mehr; der Cursor gehört zu einem Set: Beim Wechsel 
   expect(highlighted()).toBe("1");
 });
 
-test("Fokus in einer Kachel macht sie zum Cursor, auch auf ihren Knöpfen; Enter auf dem Link gehört dem Link", async () => {
+test("focus in a tile makes it the cursor, also on its buttons; Enter on the link belongs to the link", async () => {
   await open();
   const link = tileLink(5);
   fireEvent.focus(link);
   expect(highlighted()).toBe("5");
-  // Enter auf einem Link löst ihn aus (nativ): das Kürzel greift nicht ein.
+  // Enter on a link activates it (natively): the shortcut does not interfere.
   expect(press(link, { key: "Enter" })).toBe(true);
   const take = within(tile(6)).getByRole("button", { name: "Take candidate 6" });
   fireEvent.focus(take);
   expect(highlighted()).toBe("6");
-  // Pfeile gelten weiter, und der Fokus im Raster folgt der Hervorhebung.
+  // Arrows still work, and focus in the grid follows the highlight.
   act(() => link.focus());
   expect(highlighted()).toBe("5");
   press(link, { key: "ArrowRight" });
@@ -971,10 +970,10 @@ test("Fokus in einer Kachel macht sie zum Cursor, auch auf ihren Knöpfen; Enter
   expect(document.activeElement).toBe(tileLink(6));
 });
 
-test("in Eingabefeldern und Dialogen lösen die Tasten nichts aus", async () => {
+test("keys trigger nothing in input fields and dialogs", async () => {
   await openSingle(5, FAVORITE);
   const comments = within(await screen.findByRole("region", { name: "Comments" }));
-  // `c` öffnet den Editor (die Kürzel der Kommentare gelten hier mit); Tippen darin nimmt und behält nichts.
+  // `c` opens the editor (the comment shortcuts apply here too); typing in it takes and keeps nothing.
   key("c");
   const editor = await comments.findByRole("combobox", { name: "New comment" });
   for (const name of ["n", "b", "p", "x", " ", "ArrowRight", "ArrowLeft", "Enter"]) {
@@ -985,7 +984,7 @@ test("in Eingabefeldern und Dialogen lösen die Tasten nichts aus", async () => 
   expect(heldActions.getSnapshot()).toEqual([]);
   expect(screen.getByRole("heading", { name: "Candidate 5 of 12", level: 2 })).toBeTruthy();
 
-  // Hinter einem offenen Dialog (die Hilfe) ruhen sie ebenfalls.
+  // Behind an open dialog (the help) they are inactive as well.
   press(document.body, { key: "?", shiftKey: true });
   const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
   for (const name of ["n", "b", "p", "ArrowRight", "Escape"]) {
@@ -995,11 +994,11 @@ test("in Eingabefeldern und Dialogen lösen die Tasten nichts aus", async () => 
   expect(screen.queryByRole("heading", { name: "Candidate 6 of 12" })).toBeNull();
 });
 
-test("auf der Bildbühne gehören Pfeile und Zeichen dem Viewer, die Bühne bekommt nicht von selbst den Fokus", async () => {
+test("on the image stage arrows and characters belong to the viewer, the stage does not get focus by itself", async () => {
   const { router } = await openSingle(5);
   const stage = await screen.findByRole("application", { name: "Image view: Anchor Run" });
   expect(document.activeElement).not.toBe(stage);
-  // Fokussiert, behandelt sie Pfeile selbst: kein Blättern, kein Nehmen.
+  // When focused, it handles arrows itself: no paging, no Take.
   stage.focus();
   press(stage, { key: "ArrowRight" });
   press(stage, { key: "n" });
@@ -1007,12 +1006,12 @@ test("auf der Bildbühne gehören Pfeile und Zeichen dem Viewer, die Bühne beko
   await settled();
   expect(router.state.location.search).toMatchObject({ c: 5 });
   expect(heldActions.getSnapshot()).toEqual([]);
-  // Daneben, auf der Seite, geht es.
+  // Next to it, on the page, it works.
   key("ArrowRight");
   await screen.findByRole("heading", { name: "Candidate 6 of 12", level: 2 });
 });
 
-test("? nennt die Kürzel der Ansicht: im Raster mit Enter, n, b, p und x, in der Einzelansicht mit Esc", async () => {
+test("? lists the view's shortcuts: in the grid with Enter, n, b, p and x, in the single view with Esc", async () => {
   await open(PATH, FAVORITE);
   const keys = () =>
     within(screen.getByRole("dialog", { name: "Keyboard shortcuts" }))
@@ -1040,18 +1039,16 @@ test("? nennt die Kürzel der Ansicht: im Raster mit Enter, n, b, p und x, in de
   expect(single).not.toContain("Enter");
 });
 
-test("Kopf wie auf der Asset-Seite: zurück mit dem Namen des Projekts, das Menü „…“ mit Verschieben, Archivieren und Papierkorb", async () => {
+test("header as on the asset page: back with the project name, the “…” menu with Move, Archive and Trash", async () => {
   await open();
-  expect(screen.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe(
-    "/p/space-boys",
-  );
+  expect(screen.getByRole("link", { name: "Moonbase" }).getAttribute("href")).toBe("/p/moonbase");
   const menu = await assetMenu();
   expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
     "Move",
     "Archive",
     "Move to trash",
   ]);
-  // Keine Tasten dieser Aktionen mehr im Kopf.
+  // No buttons for these actions in the header any more.
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   for (const name of ["Move", "Archive", "Move to trash"]) {
@@ -1059,16 +1056,16 @@ test("Kopf wie auf der Asset-Seite: zurück mit dem Namen des Projekts, das Men�
   }
 });
 
-test("Kopf: archivieren kennzeichnet das Set; Behalten an einem archivierten scheitert verständlich", async () => {
+test("header: archiving marks the set; Keep on an archived one fails understandably", async () => {
   fakeTimers();
   await open();
   const header = () =>
     within(screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement);
   expect(header().queryByText("Archived")).toBeNull();
-  // Archivieren steht wie auf der Asset-Seite im Menü „…“.
+  // Archive is in the “…” menu as on the asset page.
   await chooseAssetAction("Archive");
   expect(await header().findByText("Archived")).toBeTruthy();
-  // Das Set bleibt lesbar; Behalten lehnt der Server ab, der Hinweis sagt, was zu tun ist.
+  // The set stays readable; the server refuses Keep, the notice says what to do.
   fireEvent.click(within(tile(1)).getByRole("button", { name: "Keep candidate 1" }));
   await elapse();
   expect(await notice().findByText("This set is archived. Restore it first.")).toBeTruthy();
@@ -1076,14 +1073,14 @@ test("Kopf: archivieren kennzeichnet das Set; Behalten an einem archivierten sch
   await waitFor(() => expect(header().queryByText("Archived")).toBeNull());
 });
 
-test("die alte Adresse des Finales führt auf die Seite des Sets", async () => {
+test("the old finale address leads to the set's page", async () => {
   const { router } = await openHeader(`${PATH}/finale?c=1,2`);
   await screen.findByRole("list", { name: "Candidates" });
   expect(router.state.location.pathname).toBe(PATH);
   expect(router.state.location.search).toEqual({});
 });
 
-test("alle Texte gibt es auf Deutsch", async () => {
+test("all texts exist in German", async () => {
   fakeTimers();
   await open(PATH, FAVORITE);
   await i18n.changeLanguage("de");
@@ -1092,7 +1089,7 @@ test("alle Texte gibt es auf Deutsch", async () => {
     expect(tileLink(2).getAttribute("aria-label")).toBe("Kandidat 2, Favorit des Agenten");
     expect(
       within(tile(2)).getByRole("link", {
-        name: "Favorit des Agenten: Version 1 von space-boys/anchor",
+        name: "Favorit des Agenten: Version 1 von moonbase/anchor",
       }),
     ).toBeTruthy();
     expect(within(tile(1)).getByRole("button", { name: "Kandidat 1 nehmen" }).textContent).toBe(
@@ -1121,7 +1118,7 @@ test("alle Texte gibt es auf Deutsch", async () => {
   }
 });
 
-test("Kachelgröße wählbar: klein, mittel, groß; ersetzt den Eintrag im Verlauf", async () => {
+test("tile size selectable: small, medium, large; replaces the history entry", async () => {
   const { router } = await open();
   const sizes = within(screen.getByRole("radiogroup", { name: "Tile size" }));
   const grid = () => screen.getByRole("list", { name: "Candidates" });
@@ -1136,23 +1133,23 @@ test("Kachelgröße wählbar: klein, mittel, groß; ersetzt den Eintrag im Verla
   await waitFor(() => expect(grid().className).toContain("minmax(16rem,1fr)"));
   fireEvent.click(sizes.getByRole("radio", { name: "Medium tiles" }));
   await waitFor(() => expect(grid().className).toContain("minmax(11rem,1fr)"));
-  // Der Standard steht nicht in der Adresse, und die Größe ist kein Schritt für die Zurück-Taste.
+  // The default is not in the address, and the size is no step for the back button.
   expect(router.state.location.search.size).toBeUndefined();
   expect(router.history.length).toBe(1);
 });
 
-test("Tastatur im Raster: Pfeile bewegen die Hervorhebung, Enter öffnet, Esc führt zurück zur selben Kachel", async () => {
+test("keyboard in the grid: arrows move the highlight, Enter opens, Esc returns to the same tile", async () => {
   const { router } = await open();
   expect(highlighted()).toBe("1");
 
-  expect(key("ArrowRight")).toBe(false); // behandelt: kein Scrollen der Seite
+  expect(key("ArrowRight")).toBe(false); // handled: no page scrolling
   key("ArrowRight");
   key("ArrowRight");
   expect(highlighted()).toBe("4");
   expect(announced()).toBe("Candidate 4");
   key("ArrowLeft");
   expect(highlighted()).toBe("3");
-  // Am Rand bleibt sie stehen.
+  // It stops at the edge.
   for (let i = 0; i < 5; i++) key("ArrowLeft");
   expect(highlighted()).toBe("1");
   for (let i = 0; i < 15; i++) key("ArrowRight");
@@ -1160,20 +1157,20 @@ test("Tastatur im Raster: Pfeile bewegen die Hervorhebung, Enter öffnet, Esc f�
   for (let i = 0; i < 6; i++) key("ArrowLeft");
   expect(highlighted()).toBe("6");
 
-  // Enter öffnet die Einzelansicht des hervorgehobenen Kandidaten (ein Schritt für die Zurück-Taste) …
+  // Enter opens the single view of the highlighted candidate (a step for the back button) …
   expect(key("Enter")).toBe(false);
   await screen.findByRole("heading", { name: "Candidate 6 of 12", level: 2 });
   expect(router.state.location.search).toMatchObject({ c: 6 });
   expect(router.history.length).toBe(2);
   expect(screen.queryByRole("list", { name: "Candidates" })).toBeNull();
-  // … Esc führt zurück ins Raster, auf die Kachel, die zuletzt zu sehen war.
+  // … Esc returns to the grid, to the tile last shown.
   key("Escape");
   await screen.findByRole("list", { name: "Candidates" });
   expect(router.state.location.search.c).toBeUndefined();
   expect(highlighted()).toBe("6");
 });
 
-test("Fokus: Enter in die Einzelansicht setzt ihn auf die Überschrift und sagt den Wechsel an", async () => {
+test("focus: Enter into the single view puts it on the heading and announces the change", async () => {
   await open();
   key("ArrowRight");
   key("ArrowRight"); // 3
@@ -1181,24 +1178,24 @@ test("Fokus: Enter in die Einzelansicht setzt ihn auf die Überschrift und sagt 
 
   key("Enter");
   const title = await heading(3);
-  // Die Kachel mit dem Fokus ist verschwunden: Er liegt auf der Überschrift, die Tab-Reihenfolge bleibt unberührt.
+  // The focused tile is gone: focus is on the heading, the tab order stays untouched.
   await waitFor(() => expect(document.activeElement).toBe(title));
   expect(title.getAttribute("tabindex")).toBe("-1");
   expect(announced()).toBe("Candidate 3 of 12");
-  // Von dort geht es mit den Tasten weiter: Pfeile blättern, Esc führt zurück.
+  // From there the keys continue: arrows page, Esc goes back.
   key("ArrowRight");
   await heading(4);
   key("Escape");
   await screen.findByRole("list", { name: "Candidates" });
 });
 
-test("Fokus: auch ein Klick auf die Kachel setzt ihn auf die Überschrift; Blättern lässt ihn, wo er ist", async () => {
+test("focus: a click on the tile also puts it on the heading; paging leaves it where it is", async () => {
   await open();
   fireEvent.click(tileLink(5));
   const title = await heading(5);
   await waitFor(() => expect(document.activeElement).toBe(title));
 
-  // Das Bild im Filmstreifen behält den Fokus, wenn es ihn hat; die Überschrift holt ihn nicht zurück.
+  // The filmstrip image keeps focus if it has it; the heading does not take it back.
   const next = film().getByRole("button", { name: "Candidate 6" });
   act(() => next.focus());
   fireEvent.click(next);
@@ -1206,7 +1203,7 @@ test("Fokus: auch ein Klick auf die Kachel setzt ihn auf die Überschrift; Blät
   expect(document.activeElement).toBe(film().getByRole("button", { name: "Candidate 6" }));
 });
 
-test("Fokus: Wer die Adresse öffnet, bekommt keinen gesetzt, weder im Raster noch in der Einzelansicht", async () => {
+test("focus: opening the address sets none, neither in the grid nor in the single view", async () => {
   await open();
   expect(document.activeElement).toBe(document.body);
   cleanup();
@@ -1214,7 +1211,7 @@ test("Fokus: Wer die Adresse öffnet, bekommt keinen gesetzt, weder im Raster no
   expect(document.activeElement).toBe(document.body);
 });
 
-test("Fokus: Esc zurück ins Raster fokussiert die hervorgehobene Kachel, auch nach dem Blättern", async () => {
+test("focus: Esc back to the grid focuses the highlighted tile, also after paging", async () => {
   await open();
   for (let i = 0; i < 5; i++) key("ArrowRight"); // 6
   key("Enter");
@@ -1226,12 +1223,12 @@ test("Fokus: Esc zurück ins Raster fokussiert die hervorgehobene Kachel, auch n
   await screen.findByRole("list", { name: "Candidates" });
   expect(highlighted()).toBe("7");
   await waitFor(() => expect(document.activeElement).toBe(tileLink(7)));
-  // Von dort geht es weiter: Der Fokus folgt der Hervorhebung wie bei jedem Wechsel im Raster.
+  // From there it continues: focus follows the highlight as with every change in the grid.
   key("ArrowLeft");
   expect(document.activeElement).toBe(tileLink(6));
 });
 
-test("Fokus: die Schaltfläche „Back to overview“ und die Zurück-Taste des Browsers fokussieren die Kachel ebenso", async () => {
+test("focus: the “Back to overview” button and the browser's back button focus the tile as well", async () => {
   const { router } = await open();
   key("ArrowRight"); // 2
   key("Enter");
@@ -1240,7 +1237,7 @@ test("Fokus: die Schaltfläche „Back to overview“ und die Zurück-Taste des 
   await screen.findByRole("list", { name: "Candidates" });
   await waitFor(() => expect(document.activeElement).toBe(tileLink(2)));
 
-  // Ein Kandidat per Klick geöffnet, dann die Zurück-Taste des Browsers.
+  // A candidate opened by click, then the browser's back button.
   act(() => (document.activeElement as HTMLElement).blur());
   fireEvent.click(tileLink(4));
   await heading(4);
@@ -1249,17 +1246,17 @@ test("Fokus: die Schaltfläche „Back to overview“ und die Zurück-Taste des 
   await waitFor(() => expect(document.activeElement).toBe(tileLink(4)));
 });
 
-test("Enter und Esc häufen keine Einträge im Verlauf an: Esc geht einen Schritt zurück", async () => {
+test("Enter and Esc do not pile up history entries: Esc goes one step back", async () => {
   const { router } = await open();
   for (let round = 0; round < 3; round++) {
     key("Enter");
     await screen.findByRole("heading", { name: "Candidate 1 of 12", level: 2 });
-    expect(router.history.length).toBe(2); // das Raster und die Einzelansicht
+    expect(router.history.length).toBe(2); // the grid and the single view
     key("Escape");
     await screen.findByRole("list", { name: "Candidates" });
     expect(router.state.location.search.c).toBeUndefined();
   }
-  // Auch die Schaltfläche „Back to overview“ geht zurück.
+  // The “Back to overview” button goes back too.
   fireEvent.click(screen.getAllByRole("link", { name: "Candidate 1" })[0] as HTMLElement);
   await screen.findByRole("heading", { name: "Candidate 1 of 12", level: 2 });
   fireEvent.click(screen.getByRole("button", { name: "Back to overview" }));
@@ -1268,7 +1265,7 @@ test("Enter und Esc häufen keine Einträge im Verlauf an: Esc geht einen Schrit
   expect(router.state.location.search.c).toBeUndefined();
 });
 
-test("Tastatur in der Einzelansicht: Pfeile blättern und ersetzen den Verlaufseintrag; Esc geht zurück", async () => {
+test("keyboard in the single view: arrows page and replace the history entry; Esc goes back", async () => {
   const { router } = await openSingle(5);
   const title = (n: number) =>
     screen.findByRole("heading", { name: `Candidate ${n} of 12`, level: 2 });
@@ -1281,9 +1278,9 @@ test("Tastatur in der Einzelansicht: Pfeile blättern und ersetzen den Verlaufse
   await title(6);
   expect(router.state.location.search).toMatchObject({ c: 6 });
   expect(announced()).toBe("Candidate 6 of 12");
-  // Blättern ist kein neuer Schritt: Der Verlauf hat nur den einen Eintrag.
+  // Paging is no new step: the history has only the one entry.
   expect(router.history.length).toBe(1);
-  // Der Filmstreifen zeigt, wo man ist; die Ziffern wählen wie er, ohne neuen Schritt im Verlauf.
+  // The filmstrip shows where you are; the digits select like it, without a new history step.
   expect(film().getByRole("button", { pressed: true }).getAttribute("aria-label")).toBe(
     "Candidate 6",
   );
@@ -1306,7 +1303,7 @@ test("Tastatur in der Einzelansicht: Pfeile blättern und ersetzen den Verlaufse
   expect(router.state.location.search.c).toBeUndefined();
 });
 
-test("am ersten und letzten Kandidaten tun die Pfeile nichts", async () => {
+test("arrows do nothing at the first and last candidate", async () => {
   const { router } = await openSingle(1);
   key("ArrowLeft");
   await settled();
@@ -1319,10 +1316,10 @@ test("am ersten und letzten Kandidaten tun die Pfeile nichts", async () => {
   expect(last.router.state.location.search).toMatchObject({ c: 12 });
 });
 
-test("Einzelansicht eines Kandidaten, den es nicht gibt: Hinweis und Weg zurück", async () => {
+test("single view of a candidate that does not exist: notice and a way back", async () => {
   const { router } = await openHeader(`${PATH}?c=99`);
   expect(await screen.findByText("Candidate 99 does not exist")).toBeTruthy();
-  // Ohne Kandidaten keine rechte Spalte: Der Kopf trägt die Beschreibung wie im Kontaktabzug (#427).
+  // Without a candidate there is no right column: the header carries the description as in the contact sheet.
   const header = screen.getByRole("heading", { name: "Anchor Run", level: 1 }).closest("header");
   expect(
     within(header as HTMLElement).getByRole("button", { name: "Edit description" }),
@@ -1332,7 +1329,7 @@ test("Einzelansicht eines Kandidaten, den es nicht gibt: Hinweis und Weg zurück
   expect(router.state.location.search.c).toBeUndefined();
 });
 
-test("große Ansicht am Rechner (#427): die Beschreibung steht in „About this set“ und ist dort bearbeitbar, für Betrachter nicht", async () => {
+test("large view on desktop: the description is in “About this set” and editable there, not for viewers", async () => {
   const { calls } = await openSingle(3);
   const facts = within(screen.getByRole("region", { name: "About this set" }));
   fireEvent.click(facts.getByRole("button", { name: "Edit description" }));
@@ -1343,7 +1340,7 @@ test("große Ansicht am Rechner (#427): die Beschreibung steht in „About this 
   expect(calls.filter((c) => c.route === "PATCH /assets/set1").map((c) => c.body)).toEqual([
     { description: "Seeds 1001–1012" },
   ]);
-  // Der Kopf darüber ist einzeilig: ohne Beschreibung.
+  // The header above is a single line: without description.
   const header = screen.getByRole("heading", { name: "Anchor Run", level: 1 }).closest("header");
   expect(
     within(header as HTMLElement).queryByRole("button", { name: "Edit description" }),
@@ -1352,15 +1349,15 @@ test("große Ansicht am Rechner (#427): die Beschreibung steht in „About this 
 
   await openSingle(3, {
     me: { isAdmin: false },
-    projects: [project("space-boys", { name: "Space Boys", role: "viewer" })],
+    projects: [project("moonbase", { name: "Moonbase", role: "viewer" })],
   });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
   const read = within(screen.getByRole("region", { name: "About this set" }));
   expect(read.getByText("No description")).toBeTruthy();
   expect(read.queryByRole("button", { name: "Edit description" })).toBeNull();
 });
 
-test("Kommentare an Kandidaten: ein neuer Kommentar gehört zur Nummer des Kandidaten", async () => {
+test("comments on candidates: a new comment belongs to the candidate's number", async () => {
   const { calls } = await openSingle(7);
   const comments = within(await screen.findByRole("region", { name: "Comments" }));
   await waitFor(() => expect(comments.queryByRole("status")).toBeNull());
@@ -1368,31 +1365,31 @@ test("Kommentare an Kandidaten: ein neuer Kommentar gehört zur Nummer des Kandi
 
   fireEvent.click(comments.getByRole("button", { name: /Write a comment/ }));
   fireEvent.change(comments.getByRole("combobox", { name: "New comment" }), {
-    target: { value: "Die Ankerkette ist zu dünn" },
+    target: { value: "The anchor chain is too thin" },
   });
   fireEvent.click(comments.getByRole("button", { name: "Comment" }));
-  await comments.findByText("Die Ankerkette ist zu dünn");
+  await comments.findByText("The anchor chain is too thin");
   const created = calls.find((c) => c.route === "POST /assets/set1/comments");
-  expect(created?.body).toMatchObject({ body: "Die Ankerkette ist zu dünn", version: 7 });
+  expect(created?.body).toMatchObject({ body: "The anchor chain is too thin", version: 7 });
 });
 
-test("Kommentare an Kandidaten: Erledigen ohne Auswahl „Fixed in“, auch wenn spätere Kandidaten da sind", async () => {
+test("comments on candidates: resolve without the “Fixed in” choice, even if later candidates exist", async () => {
   const { calls } = await openSingle(5, {
-    comments: [comment("set1", "cs1", { version: 5, body: "Die Ankerkette ist zu dünn" })],
+    comments: [comment("set1", "cs1", { version: 5, body: "The anchor chain is too thin" })],
   });
   const comments = within(await screen.findByRole("region", { name: "Comments" }));
-  await comments.findByText("Die Ankerkette ist zu dünn");
+  await comments.findByText("The anchor chain is too thin");
 
-  // Kandidaten 6–12 kommen nach dem fünften, sind aber keine Fassungen, die ihn beheben: ein Tipp erledigt.
+  // Candidates 6–12 come after the fifth but are not revisions that fix it: one tap resolves.
   fireEvent.click(comments.getByRole("button", { name: "Resolve" }));
-  await waitFor(() => expect(comments.queryByText("Die Ankerkette ist zu dünn")).toBeNull());
+  await waitFor(() => expect(comments.queryByText("The anchor chain is too thin")).toBeNull());
   expect(comments.queryByLabelText("Fixed in")).toBeNull();
   expect(calls.filter((c) => c.route === "POST /comments/cs1/resolve").map((c) => c.body)).toEqual([
     {},
   ]);
 });
 
-test("Kopf: Name und Beschreibung an Ort und Stelle ändern, der Slug bleibt", async () => {
+test("header: edit name and description in place, the slug stays", async () => {
   const { calls } = await open();
   fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
   const name = screen.getByRole("textbox", { name: "Name" });
@@ -1408,27 +1405,27 @@ test("Kopf: Name und Beschreibung an Ort und Stelle ändern, der Slug bleibt", a
   fireEvent.change(description, { target: { value: "Seeds 1001–1012" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Seeds 1001–1012")).toBeTruthy();
-  // Die Adresse bleibt, das Raster auch.
+  // The address stays, so does the grid.
   expect(screen.getByRole("list", { name: "Candidates" })).toBeTruthy();
 });
 
-test("Kopf: verschieben in ein anderes Projekt öffnet das Set unter der neuen Adresse", async () => {
+test("header: moving to another project opens the set at the new address", async () => {
   const { calls, router } = await open(PATH, {
-    projects: [SPACE, project("moon-base", { name: "Moon Base" })],
+    projects: [SPACE, project("starfield", { name: "Starfield" })],
   });
   await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByRole("heading", { name: "Move candidate set" })).toBeTruthy();
-  fireEvent.change(dialog.getByLabelText("Target project"), { target: { value: "moon-base" } });
+  fireEvent.change(dialog.getByLabelText("Target project"), { target: { value: "starfield" } });
   fireEvent.click(dialog.getByRole("button", { name: "Move" }));
-  await waitFor(() => expect(router.state.location.pathname).toBe("/p/moon-base/sets/anchor-run"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/p/starfield/sets/anchor-run"));
   expect(calls.filter((c) => c.route === "POST /assets/set1/move").map((c) => c.body)).toEqual([
-    { project: "moon-base" },
+    { project: "starfield" },
   ]);
   expect(await screen.findByRole("list", { name: "Candidates" })).toBeTruthy();
 });
 
-test("200 Kandidaten: alle Kacheln und Bilder lazy, die Tastatur bleibt schnell", async () => {
+test("200 candidates: all tiles and images lazy, the keyboard stays fast", async () => {
   const many = Array.from({ length: 200 }, (_, i) => candidate("set1", i + 1));
   await open(PATH, { versions: { set1: many } });
 
@@ -1443,16 +1440,16 @@ test("200 Kandidaten: alle Kacheln und Bilder lazy, die Tastatur bleibt schnell"
   const start = performance.now();
   for (let i = 0; i < 20; i++) key("ArrowRight");
   expect(highlighted()).toBe("21");
-  // Jede Taste rendert 200 Kacheln neu; auf dem NAS-Runner ist das rund das Zehnfache von lokal (gut 5 s statt 0,5 s). Die
-  // Grenze fängt nur ein Ausufern ab und muss dort großzügig sein; der Test selbst hat ein Zeitlimit von 30 s.
+  // Every key re-renders 200 tiles; on a slow runner that takes about ten times as long as locally (over 5 s instead of
+  // 0.5 s). The limit only catches a blow-up and must be generous; the test itself has a 30 s timeout.
   expect(performance.now() - start).toBeLessThan(20_000);
 }, 30_000);
 
-test("Filmstreifen: wählt den Kandidaten (ersetzt den Verlaufseintrag), der gezeigte ist gedrückt, der Favorit trägt die Marke", async () => {
+test("filmstrip: selects the candidate (replaces the history entry), the shown one is pressed, the favorite carries the mark", async () => {
   const { router } = await openSingle(5, FAVORITE);
   const pressed = () => film().getByRole("button", { pressed: true }).getAttribute("aria-label");
   expect(pressed()).toBe("Candidate 5");
-  // Der Favorit nennt sich im Namen und trägt die gelbe Marke; die anderen nicht.
+  // The favorite says so in its name and carries the yellow mark; the others do not.
   const favorite = film().getByRole("button", { name: "Candidate 2, Agent's favorite" });
   expect(favorite.querySelector("[data-slot=filmstrip-favorite]")).not.toBeNull();
   const fifth = film().getByRole("button", { name: "Candidate 5" });
@@ -1468,8 +1465,8 @@ test("Filmstreifen: wählt den Kandidaten (ersetzt den Verlaufseintrag), der gez
   expect(announced()).toBe("Candidate 2 of 12");
 });
 
-test("Bisher: die aktuelle Version des Ziels steht vorn im Filmstreifen; sie und `v` schalten den Vergleich, ein Kandidat beendet ihn", async () => {
-  // Rahmen und Bild haben eine Größe (jsdom misst nicht); sonst zeichnet der Schieberegler nichts.
+test("Before: the target's current version leads the filmstrip; it and `v` toggle the comparison, a candidate ends it", async () => {
+  // Frame and image have a size (jsdom does not measure); otherwise the slider draws nothing.
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(800);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
   await openSingle(3, FAVORITE);
@@ -1477,7 +1474,7 @@ test("Bisher: die aktuelle Version des Ziels steht vorn im Filmstreifen; sie und
     name: "Before · v1, the current version of Anchor",
   });
   expect(before.getAttribute("aria-keyshortcuts")).toBe("v");
-  // Sichtbar steht die Taste darauf: `V` (nicht `B`, das ist „+ Behalten“) und die Version des Ziels.
+  // The key is shown on it: `V` (not `B`, that is “+ Keep”) and the target's version.
   expect(before.textContent).toBe("Vv1");
   expect(before.getAttribute("aria-pressed")).toBe("false");
   const note = () => document.querySelector("[data-slot=set-before]")?.textContent;
@@ -1488,9 +1485,9 @@ test("Bisher: die aktuelle Version des Ziels steht vorn im Filmstreifen; sie und
   expect(before.getAttribute("aria-pressed")).toBe("true");
   expect(note()).toBe("Before · v1: the current version of Anchor, compared with candidate #3");
   expect(third().getAttribute("aria-pressed")).toBe("false");
-  // Die Urteilstasten gelten weiter dem Kandidaten.
+  // The verdict keys still apply to the candidate.
   expect(screen.getByRole("button", { name: "Take candidate 3" })).toBeTruthy();
-  // Im Schieberegler sagt der Alt-Text der rechten Seite, wessen Kandidat sie ist (der Chip am Regler bleibt „#3“).
+  // In the slider the right side's alt text says whose candidate it is (the chip on the slider stays “#3”).
   expect(await screen.findByRole("img", { name: "Candidate 3 of Anchor Run" })).toBeTruthy();
 
   key("v");
@@ -1498,13 +1495,13 @@ test("Bisher: die aktuelle Version des Ziels steht vorn im Filmstreifen; sie und
   expect(third().getAttribute("aria-pressed")).toBe("true");
   key("v");
   expect(note()).toBeDefined();
-  // Ein anderer Kandidat zeigt wieder den Kandidaten.
+  // Another candidate shows the candidate again.
   fireEvent.click(film().getByRole("button", { name: "Candidate 4" }));
   await heading(4);
   expect(note()).toBeUndefined();
 });
 
-test("Bisher fehlt, wenn das Set kein Ziel hat; `v` tut dann nichts", async () => {
+test("Before is missing when the set has no target; `v` then does nothing", async () => {
   await openSingle(3);
   await settled();
   expect(film().queryByRole("button", { name: /^Before/ })).toBeNull();
@@ -1512,7 +1509,7 @@ test("Bisher fehlt, wenn das Set kein Ziel hat; `v` tut dann nichts", async () =
   expect(document.querySelector("[data-slot=set-before]")).toBeNull();
 });
 
-test("große Ansicht: Filmstreifen, Wahl, Passt, Nehmen und Keiner passt stehen unter der Bühne in der Leiste", async () => {
+test("large view: filmstrip, pick, Looks good, Take and None fits sit in the bar below the stage", async () => {
   await openSingle(3, FAVORITE);
   const decision = bar();
   expect(decision.getByRole("group", { name: "Filmstrip of the candidates" })).toBeTruthy();
@@ -1529,7 +1526,7 @@ test("große Ansicht: Filmstreifen, Wahl, Passt, Nehmen und Keiner passt stehen 
   expect(await screen.findByRole("dialog", { name: "None fits" })).toBeTruthy();
 });
 
-test("Bisher bei einem Text-Set: der Text des Ziels ohne die Zeilenmarker des Kandidaten und ohne Zeilen kommentieren", async () => {
+test("Before on a text set: the target's text without the candidate's line markers and without commenting on lines", async () => {
   const text = (path: string) => [
     { path, sha256: "a".repeat(64), role: "main" as const, size: 40, mime: "text/plain" },
   ];
@@ -1537,8 +1534,8 @@ test("Bisher bei einem Text-Set: der Text des Ziels ohne die Zeilenmarker des Ka
   const textTarget = { ...TARGET, type: "text" as const };
   const lines = comment(SET.id, "t1", {
     version: 3,
-    body: "Zu lang",
-    anchor: { kind: "lines", from: 1, to: 2, quote: "zeile eins" },
+    body: "Too long",
+    anchor: { kind: "lines", from: 1, to: 2, quote: "line one" },
   });
   server({
     assets: [textSet, textTarget],
@@ -1549,21 +1546,21 @@ test("Bisher bei einem Text-Set: der Text des Ziels ohne die Zeilenmarker des Ka
     choices: { set1: { favorite: 2, pick: 2, targetId: TARGET.id } },
     comments: [lines],
   });
-  // Der Inhalt kommt von der Adresse der Datei (nach dem Fake-Server, der `fetch` selbst ersetzt).
+  // The content comes from the file's address (stubbed after the fake server, which replaces `fetch` itself).
   const fake = globalThis.fetch;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const address = input instanceof Request ? input.url : String(input);
       return /\/versions\/\d+\/files\//.test(address)
-        ? new Response("zeile eins\nzeile zwei\nzeile drei")
+        ? new Response("line one\nline two\nline three")
         : fake(input, init);
     }),
   );
   try {
     renderApp(`${PATH}?c=3`);
     await heading(3);
-    // Am Kandidaten: Zeilen kommentieren und der Marker des Kommentars.
+    // On the candidate: comment on lines and the comment's marker.
     await screen.findByRole("region", { name: "Content of notes_3.txt" }, { timeout: 15_000 });
     expect(await screen.findByRole("button", { name: "Comment on lines" })).toBeTruthy();
     const marker = /^Lines 1–2: /;
@@ -1571,7 +1568,7 @@ test("Bisher bei einem Text-Set: der Text des Ziels ohne die Zeilenmarker des Ka
       expect(screen.queryAllByRole("button", { name: marker })).not.toHaveLength(0),
     );
 
-    // Bisher: der Text des Ziels, ohne beides (ein Anker dort gehörte zum Kandidaten, die Zeilen aber zum Ziel).
+    // Before: the target's text, without either (an anchor there would belong to the candidate, but the lines to the target).
     key("v");
     await screen.findByRole("region", { name: "Content of notes.txt" }, { timeout: 15_000 });
     expect(screen.queryByRole("region", { name: "Content of notes_3.txt" })).toBeNull();
@@ -1582,7 +1579,7 @@ test("Bisher bei einem Text-Set: der Text des Ziels ohne die Zeilenmarker des Ka
   }
 }, 30_000);
 
-test("große Ansicht: `v` schaltet Bisher, `b` behält den gezeigten Kandidaten; keine Taste tut das andere", async () => {
+test("large view: `v` toggles Before, `b` keeps the shown candidate; neither key does the other's job", async () => {
   await openSingle(3, FAVORITE);
   const note = () => document.querySelector("[data-slot=set-before]");
   await film().findByRole("button", { name: /^Before/ });
@@ -1591,14 +1588,14 @@ test("große Ansicht: `v` schaltet Bisher, `b` behält den gezeigten Kandidaten;
   expect(notices()).toEqual([]);
   key("b");
   await waitFor(() => expect(notices()[0]?.text).toContain("Kept: #3"));
-  // Behalten schaltet Bisher nicht ab; erst `v` wieder.
+  // Keep does not switch Before off; only `v` again.
   expect(note()).not.toBeNull();
   key("v");
   expect(note()).toBeNull();
   expect(notices()).toHaveLength(1);
 });
 
-test("Bisher bei einem Ton-Set: kein Schieberegler, der Player zeigt die Datei des Ziels", async () => {
+test("Before on an audio set: no slider, the player shows the target's file", async () => {
   const wav = (path: string) => [
     { path, sha256: "b".repeat(64), role: "main" as const, size: 4096, mime: "audio/wav" },
   ];

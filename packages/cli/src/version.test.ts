@@ -4,9 +4,9 @@ import { CLI_VERSION } from "./version.ts";
 
 declare const __KISTE_CLI_VERSION__: string | undefined;
 
-// Der Build setzt die Version fest ein (`define` in vite.config.ts, geprüft in `apps/server/src/cli.e2e.test.ts`);
-// die Tests laufen mit `vitest.config.ts` ohne dieses `define` und üben so den Rückgriff auf die package.json.
-test("ohne Build-`define` kommt die Version aus der package.json", () => {
+// The build bakes the version in (`define` in vite.config.ts, checked in `apps/server/src/cli.e2e.test.ts`); the tests
+// run with `vitest.config.ts` without that `define` and so exercise the fallback to package.json.
+test("without the build `define` the version comes from package.json", () => {
   expect(typeof __KISTE_CLI_VERSION__).toBe("undefined");
   expect(CLI_VERSION).toBe(pkg.version);
   expect(CLI_VERSION).toMatch(/^\d+\.\d+\.\d+/);

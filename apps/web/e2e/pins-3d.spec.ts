@@ -4,9 +4,9 @@ import { BOX_GLB, seed, setupAdmin } from "./data.ts";
 import { expect as baseExpect, test } from "./fixtures.ts";
 import { box } from "./helpers.ts";
 
-// Verortete Kommentare am 3D-Modell (F-53, ADR 0013): Punkt setzen mit Maus, Tastatur und Finger, Marker an der Fläche,
-// verdeckt abgeblendet, die gespeicherte Kamera zurückholen. Gezeichnet wird wirklich (WebGL); der Quader ist
-// `outwardBoxGlb` (2 m × 1 m × 0,5 m, Flächen nach außen, ein Knoten namens „Hull_Aft“).
+// Anchored comments on the 3D model (F-53, ADR 0013): placing a point with mouse, keyboard and finger, markers on the
+// surface, dimmed when hidden, bringing back the saved camera. Rendering is real (WebGL); the box is `outwardBoxGlb`
+// (2 m × 1 m × 0.5 m, faces outwards, one node named "Hull_Aft").
 
 const stageOf = (page: Page, name: string) =>
   page.getByRole("application", { name: `3D view: ${name}` });
@@ -14,26 +14,26 @@ const commentsOf = (page: Page) => page.getByRole("region", { name: "Comments", 
 const tool = (page: Page) => page.getByRole("button", { name: "Place a point" });
 
 /**
- * Die Mitte eines Markers in Pixeln der Bühne (von links oben). Nicht der Seite: Sie scrollt, wenn der Editor aufgeht, und
- * der Hinweis zum Werkzeug schiebt die Bühne nach unten. Beide Rechtecke werden in einem Zug gemessen.
+ * The middle of a marker in stage pixels (from the top left). Not page pixels: the page scrolls when the editor opens,
+ * and the tool hint pushes the stage down. Both rectangles are measured in one go.
  */
 const onStage = (marker: Locator) =>
   marker.evaluate((element) => {
     const stage = element.closest("[role=application]")?.getBoundingClientRect();
     const at = element.getBoundingClientRect();
-    if (!stage) throw new Error("Marker ohne Bühne");
+    if (!stage) throw new Error("Marker without a stage");
     return { x: at.x + at.width / 2 - stage.x, y: at.y + at.height / 2 - stage.y };
   });
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
- * Auf dem NAS-Runner rendert WebGL in Software: Bilder, Kamerafahrten und der Nachlauf der Steuerung (er rechnet je Bild)
- * dauern dort ein Vielfaches. Alle Erwartungen dieser Datei warten darum länger als die 5 s der Vorgabe (die Konfiguration
- * bleibt, wie sie ist); wer prüft, dass etwas stehen bleibt, wartet auf Bilder statt auf eine Zeit (`frames`).
+ * On a CI runner without a GPU, WebGL renders in software: frames, camera moves and the controls' damping (computed per
+ * frame) take many times as long there. All expectations in this file therefore wait longer than the default 5 s (the
+ * config stays as it is); checks that something stays still wait for frames instead of for a time (`frames`).
  */
 const expect = baseExpect.configure({ timeout: 30_000 });
-/** Wartet auf `count` weitere Bilder der Seite; auf einem langsamen Rechner dauert das länger, prüft aber gleich viel. */
+/** Waits for `count` more frames of the page; on a slow machine that takes longer but checks just as much. */
 const frames = (page: Page, count: number) =>
   page.evaluate(
     (n) =>
@@ -50,12 +50,12 @@ const frames = (page: Page, count: number) =>
   );
 
 /**
- * Zieht mit der Maus über die Bühne, wie ein Mensch das Modell dreht: von der Ecke links unten (dort steht weder Modell
- * noch Marker) um `dx` Pixel nach rechts. Die Steuerung dreht um eine volle Runde je Bühnenhöhe und läuft nach dem
- * Loslassen aus; die Pfeiltasten taugen dafür nicht, weil jeder Druck den vorigen noch nachlaufenden überschreibt.
+ * Drags the mouse across the stage the way a human rotates the model: from the bottom left corner (neither model nor
+ * marker is there) `dx` pixels to the right. The controls rotate one full turn per stage height and coast after
+ * release; the arrow keys are no good for this, because every press overrides the previous one still coasting.
  */
 async function drag(page: Page, stage: Locator, dx: number) {
-  await stage.scrollIntoViewIfNeeded(); // eine Maus außerhalb des Fensters zieht nichts
+  await stage.scrollIntoViewIfNeeded(); // a mouse outside the window drags nothing
   const frame = await box(stage);
   const start = { x: frame.x + 40, y: frame.y + frame.height - 40 };
   await page.mouse.move(start.x, start.y);
@@ -64,7 +64,7 @@ async function drag(page: Page, stage: Locator, dx: number) {
   await page.mouse.up();
 }
 
-/** Schreibt den Kommentar im offenen Editor und schickt ihn ab. */
+/** Writes the comment in the open editor and submits it. */
 async function submit(page: Page, text: string) {
   const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
   await expect(editor).toBeFocused();
@@ -74,8 +74,8 @@ async function submit(page: Page, text: string) {
 }
 
 /**
- * Öffnet das Asset „Hull“ und wartet, bis die Szene gezeichnet ist. Die Metadaten werden vorher abgewartet: Mit ihnen ist
- * die Seite immer gleich hoch, statt je nach Tempo des Jobs, und die Bühne liegt beim Klicken still.
+ * Opens the asset "Hull" and waits until the scene is drawn. It waits for the metadata first: with it the page always
+ * has the same height instead of depending on the job's speed, and the stage stays still while clicking.
  */
 async function openHull(page: Page, baseURL: string) {
   await setupAdmin(page);
@@ -95,14 +95,14 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   page,
   baseURL,
 }) => {
-  // Mehrere Drehungen mit Nachlauf, Kamerafahrten, ein Neuladen und der Turntable in einem Test: Auf dem NAS-Runner (WebGL
-  // in Software) braucht er das Dreifache und mehr; das Zeitlimit der Konfiguration bleibt, wie es ist.
+  // Several rotations with damping, camera moves, a reload and the turntable in one test: on a CI runner with software
+  // WebGL it takes three times as long or more; the config's time limit stays as it is.
   test.setTimeout(120_000);
   const { data, asset, stage } = await openHull(page, baseURL);
   await expect(stage).toHaveAttribute("aria-keyshortcuts", /\bP\b/);
 
-  // Ein Klick aufs Modell setzt den Punkt: Das Werkzeug ruht danach, der Editor ist offen und nennt den Ort. Gemessen wird,
-  // wenn der Hinweis zum Werkzeug da ist (er schiebt die Bühne nach unten).
+  // A click on the model places the point: the tool rests afterwards, the editor is open and names the location.
+  // Measure once the tool hint is there (it pushes the stage down).
   await tool(page).click();
   await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
   await expect(
@@ -116,9 +116,9 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   await expect(
     commentsOf(page).getByText(/\(Hull_Aft · x [−\d.]+ y [−\d.]+ z [−\d.]+ m\)\./),
   ).toBeVisible();
-  await submit(page, "Rumpf zu breit");
+  await submit(page, "Hull too wide");
 
-  // Der Anker: auf der Oberfläche des Quaders, am Knoten Hull_Aft, mit der Kamera der Startansicht (sie blickt auf die Mitte).
+  // The anchor: on the box's surface, at the node Hull_Aft, with the camera of the start view (it looks at the middle).
   const anchor = (await data.comments(asset.id))[0]?.anchor;
   expect(AnchorSchema.safeParse(anchor).success).toBe(true);
   expect(anchor?.kind).toBe("surface");
@@ -131,29 +131,29 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   expect(anchor.camera.fov).toBe(45);
   for (const v of anchor.camera.target) expect(Math.abs(v)).toBeLessThan(1e-3);
 
-  // Der Marker steht dort, wo geklickt wurde, und das Panel nennt Knoten und Meter in Mono und „Kamera gespeichert“.
-  const marker = stage.getByRole("button", { name: "Point 1: Rumpf zu breit" });
+  // The marker stands where the click was, and the panel names node and meters in mono and "Camera saved".
+  const marker = stage.getByRole("button", { name: "Point 1: Hull too wide" });
   const spot = marker.locator("xpath=..");
   await expect(spot).toHaveAttribute("data-view", "front");
   const placed = await onStage(marker);
   expect(distance(placed, wanted)).toBeLessThan(3);
-  const thread = commentsOf(page).getByRole("listitem").filter({ hasText: "Rumpf zu breit" });
+  const thread = commentsOf(page).getByRole("listitem").filter({ hasText: "Hull too wide" });
   const where = thread.getByText(/^Hull_Aft · x [−\d.]+ y [−\d.]+ z [−\d.]+ m$/);
   await expect(where).toBeVisible();
   await expect(where).toHaveCSS("font-family", /JetBrains Mono/);
   await expect(thread.getByText("Camera saved")).toBeVisible();
   await expect(thread.locator("[data-slot=pin-snippet]")).toHaveCount(0);
 
-  // Dreht der Mensch das Modell, wandert der Marker mit.
+  // When the human rotates the model, the marker moves along.
   await drag(page, stage, 80);
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeGreaterThan(20);
-  // Ein Klick auf den Marker fährt die Kamera zur gespeicherten Ansicht: Er steht wieder dort, wo er gesetzt wurde.
+  // A click on the marker moves the camera to the saved view: the marker is back where it was placed.
   await marker.click();
   await expect(thread).toBeFocused();
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeLessThan(2);
 
-  // Auf der Rückseite (eine halbe Runde: die halbe Bühnenhöhe) verdeckt das Modell den Punkt: abgeblendet, aber
-  // bedienbar; ein Klick auf ihn holt die Kamera zurück, und er ist wieder da.
+  // On the back (half a turn: half the stage height) the model hides the point: dimmed but usable; a click on it brings
+  // the camera back, and it is visible again.
   await drag(page, stage, Math.round(frame.height / 2));
   await expect(spot).toHaveAttribute("data-view", "behind");
   await expect(spot).toHaveCSS("opacity", "0.4");
@@ -161,7 +161,7 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeLessThan(2);
   await expect(spot).toHaveAttribute("data-view", "front");
 
-  // Nach dem Neuladen steht der Marker in der Startansicht wieder an seiner Stelle; die Kamera aus dem Anker holt der Thread.
+  // After reloading, the marker is in its place in the start view again; the thread brings back the anchor's camera.
   await page.reload();
   await expect(stage).toHaveAttribute("aria-busy", "false");
   await expect(marker).toBeVisible();
@@ -170,20 +170,20 @@ test("pins 3D: a point set with the tool keeps node, position and camera; the ma
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeGreaterThan(20);
   await commentsOf(page)
     .getByRole("listitem")
-    .filter({ hasText: "Rumpf zu breit" })
+    .filter({ hasText: "Hull too wide" })
     .getByRole("button", { name: "Show Point 1 on the model" })
     .click();
   await expect(marker).toBeFocused();
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeLessThan(2);
 
-  // Läuft der Turntable, fährt die Kamera trotzdem zur gespeicherten Ansicht und bleibt dort: Er ruht, solange der Punkt gewählt ist.
+  // With the turntable running, the camera still moves to the saved view and stays there: it rests while the point is selected.
   await stage.focus();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Turntable (rotate automatically)" }).click();
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeGreaterThan(10);
-  await marker.click({ force: true }); // er wandert noch: nicht auf Ruhe warten
+  await marker.click({ force: true }); // it is still moving: do not wait for it to rest
   await expect.poll(async () => distance(await onStage(marker), placed)).toBeLessThan(2);
-  await frames(page, 30); // er ruht jetzt: Die Kamera dreht nicht weiter
+  await frames(page, 30); // it rests now: the camera does not keep turning
   expect(distance(await onStage(marker), placed)).toBeLessThan(2);
 });
 
@@ -193,7 +193,7 @@ test("pins 3D: setting a point works with the keyboard alone; Esc cancels, a mis
 }) => {
   const { data, asset, stage } = await openHull(page, baseURL);
 
-  // Esc bricht ab; ohne Werkzeug drehen die Pfeile das Modell weiter.
+  // Esc cancels; without the tool the arrows rotate the model again.
   await stage.focus();
   await page.keyboard.press("p");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
@@ -203,34 +203,34 @@ test("pins 3D: setting a point works with the keyboard alone; Esc cancels, a mis
   await page.keyboard.press("Escape");
   await expect(tool(page)).toHaveAttribute("aria-pressed", "false");
 
-  // Das Fadenkreuz beginnt in der Mitte (dort steht das Modell) und sagt an, worauf es zielt.
+  // The crosshair starts in the middle (where the model is) and announces what it aims at.
   await page.keyboard.press("p");
   await expect(page.getByText(/^Crosshair at Hull_Aft · x /)).toBeAttached();
-  // Weit nach rechts, neben das Modell: Eingabe setzt nichts, das Werkzeug bleibt.
+  // Far to the right, beside the model: Enter places nothing, the tool stays.
   for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowRight");
   await expect(page.getByText("Crosshair beside the model")).toBeAttached();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Nothing hit: aim at the model.")).toBeVisible();
   await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
-  // Zurück auf das Modell und setzen.
+  // Back onto the model and place.
   for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+ArrowLeft");
   await expect(page.getByText(/^Crosshair at Hull_Aft · x /)).toBeAttached();
   await page.keyboard.press("Enter");
   await expect(stage.getByRole("img", { name: "New Point 1" })).toBeVisible();
-  await submit(page, "Per Tastatur gesetzt");
+  await submit(page, "Placed with the keyboard");
 
   const anchor = (await data.comments(asset.id))[0]?.anchor;
   expect(AnchorSchema.safeParse(anchor).success).toBe(true);
   expect(anchor?.kind === "surface" && anchor.node).toBe("Hull_Aft");
 
-  // Der Marker ist per Tab erreichbar und per Tastatur zu wählen; der Thread bekommt den Fokus.
-  const marker = stage.getByRole("button", { name: "Point 1: Per Tastatur gesetzt" });
+  // The marker is reachable with Tab and selectable with the keyboard; the thread gets the focus.
+  const marker = stage.getByRole("button", { name: "Point 1: Placed with the keyboard" });
   await stage.focus();
   await page.keyboard.press("Tab");
   await expect(marker).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(
-    commentsOf(page).getByRole("listitem").filter({ hasText: "Per Tastatur gesetzt" }),
+    commentsOf(page).getByRole("listitem").filter({ hasText: "Placed with the keyboard" }),
   ).toBeFocused();
 });
 
@@ -250,17 +250,17 @@ test("pins 3D: a .blend shows its preview and its anchor names it (on: preview-g
   const stage = stageOf(page, "Ship");
   await expect(stage).toHaveAttribute("aria-busy", "false");
   await tool(page).click();
-  // Die Mitte der Bühne kann unter dem Fensterrand liegen; ein Mausklick dort trifft nichts.
+  // The middle of the stage can be below the window's edge; a mouse click there hits nothing.
   await stage.scrollIntoViewIfNeeded();
   const frame = await box(stage);
   await page.mouse.click(frame.x + frame.width / 2, frame.y + frame.height / 2);
-  await submit(page, "Auf der Vorschau");
+  await submit(page, "On the preview");
 
   const anchor = (await data.comments(asset.id))[0]?.anchor;
   expect(AnchorSchema.safeParse(anchor).success).toBe(true);
   expect(anchor?.kind).toBe("surface");
   expect(anchor?.on).toBe("preview-glb");
-  await expect(stage.getByRole("button", { name: "Point 1: Auf der Vorschau" })).toBeVisible();
+  await expect(stage.getByRole("button", { name: "Point 1: On the preview" })).toBeVisible();
 });
 
 test("pins 3D: points of an earlier version do not show on the new one (no ghosts); on the version itself they do", async ({
@@ -268,7 +268,7 @@ test("pins 3D: points of an earlier version do not show on the new one (no ghost
   baseURL,
 }) => {
   const { data, asset, stage } = await openHull(page, baseURL);
-  await data.createComment(asset.id, "Alter Punkt", {
+  await data.createComment(asset.id, "Old point", {
     anchor: {
       kind: "surface",
       position: [1, 0, 0],
@@ -280,7 +280,7 @@ test("pins 3D: points of an earlier version do not show on the new one (no ghost
   await data.client.uploadVersion(
     asset.id,
     [{ path: "hull.glb", data: new Blob([BOX_GLB], { type: "model/gltf-binary" }) }],
-    { note: "zweite Fassung" },
+    { note: "second take" },
   );
 
   await page.goto("/p/models/a/hull?tab=comments");
@@ -291,7 +291,7 @@ test("pins 3D: points of an earlier version do not show on the new one (no ghost
 
   await page.goto("/p/models/a/hull?v=1");
   await expect(stage).toHaveAttribute("aria-busy", "false");
-  await expect(stage.getByRole("button", { name: "Point 1: Alter Punkt" })).toBeVisible();
+  await expect(stage.getByRole("button", { name: "Point 1: Old point" })).toBeVisible();
 });
 
 test.describe("on a phone with touch", () => {
@@ -304,29 +304,29 @@ test.describe("on a phone with touch", () => {
     const { data, asset, stage } = await openHull(page, baseURL);
     await tool(page).tap();
     await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
-    // Erst jetzt messen: Der Hinweis zum Werkzeug schiebt die Bühne nach unten.
+    // Only measure now: the tool hint pushes the stage down.
     await expect(
       page.getByText("Click or tap the model to place a point", { exact: false }),
     ).toBeVisible();
     await stage.scrollIntoViewIfNeeded();
     const frame = await box(stage);
-    // Ein Tippen neben das Modell (in der Ecke der Bühne) setzt nichts; das Werkzeug bleibt.
+    // A tap beside the model (in the stage's corner) places nothing; the tool stays.
     await page.touchscreen.tap(frame.x + 16, frame.y + 16);
     await expect(page.getByText("Nothing hit: aim at the model.")).toBeVisible();
     await expect(tool(page)).toHaveAttribute("aria-pressed", "true");
-    // Ein Tippen auf das Modell setzt den Punkt.
+    // A tap on the model places the point.
     const at = await box(stage);
     await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
     await expect(tool(page)).toHaveAttribute("aria-pressed", "false");
 
-    // Der Editor ist offen, im sichtbaren Bereich und hat den Fokus.
+    // The editor is open, in the visible area and has the focus.
     const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
     await expect(editor).toBeFocused();
     await expect(editor).toBeInViewport();
-    await editor.fill("Mit dem Finger gesetzt");
+    await editor.fill("Placed with a finger");
     await commentsOf(page).getByRole("button", { name: "Comment", exact: true }).tap();
     await expect(
-      stage.getByRole("button", { name: "Point 1: Mit dem Finger gesetzt" }),
+      stage.getByRole("button", { name: "Point 1: Placed with a finger" }),
     ).toBeAttached();
     const anchor = (await data.comments(asset.id))[0]?.anchor;
     expect(anchor?.kind).toBe("surface");

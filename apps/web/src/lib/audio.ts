@@ -1,5 +1,5 @@
-// Audio im Browser (F-35): wann der Audio-Player eine Version zeigt, ob der Browser das Format kann, und dass immer nur
-// eine Wiedergabe läuft. Ohne React: Die Auswahl des Viewers braucht das schon im Haupt-Bundle.
+// Audio in the browser (F-35): when the audio player shows a version, whether the browser supports the format, and that
+// only one playback runs at a time. No React: the viewer selection needs this in the main bundle already.
 import type { Asset, VersionFile } from "@kiste/api";
 import { audioMimeOf, deriveAssetType, normalizeMime } from "@kiste/core";
 import { mainFile } from "@/lib/version-info";
@@ -7,9 +7,9 @@ import { mainFile } from "@/lib/version-info";
 type AudioFile = Pick<VersionFile, "path" | "mime">;
 
 /**
- * Gehört die Version in den Audio-Player? Ja bei Audiodateien (nach MIME-Typ, bei allgemeinem Typ nach Endung, wie der
- * Asset-Typ `audio` entsteht) und bei Assets, die jemand auf „Audio“ gestellt hat. Was der Browser nicht abspielen kann,
- * erkennt der Player und zeigt dann die Dateiinfo.
+ * Does the version belong in the audio player? Yes for audio files (by MIME type, for a generic type by extension, the
+ * same way the asset type `audio` is derived) and for assets someone set to "Audio". The player detects what the browser
+ * cannot play and then shows the file info.
  */
 export function isAudio(
   asset: Pick<Asset, "type">,
@@ -21,8 +21,8 @@ export function isAudio(
 }
 
 /**
- * Die MIME-Typen, unter denen der Browser die Datei kennen könnte: der gespeicherte und der zur Endung (ein Upload ohne Typ
- * hat `application/octet-stream`, und manche Schreibweisen wie `audio/x-flac` kennt nicht jeder Browser).
+ * The MIME types under which the browser might know the file: the stored one and the one for the extension (an upload
+ * without a type has `application/octet-stream`, and not every browser knows spellings such as `audio/x-flac`).
  */
 function candidateMimes(file: AudioFile): string[] {
   const stored = normalizeMime(file.mime);
@@ -33,15 +33,15 @@ function candidateMimes(file: AudioFile): string[] {
 }
 
 /**
- * Kann der Browser die Datei vermutlich abspielen (`canPlayType` nicht leer für einen ihrer Typen)? Sicher ist es erst
- * beim Laden: Scheitert das (`error`-Ereignis), zeigt der Player trotzdem den Hinweis.
+ * Can the browser probably play the file (`canPlayType` not empty for one of its types)? Only loading tells for sure: if
+ * that fails (`error` event), the player shows the hint anyway.
  */
 export function canPlayAudio(file: AudioFile): boolean {
   const probe = document.createElement("audio");
   return candidateMimes(file).some((mime) => probe.canPlayType(mime) !== "");
 }
 
-/** Dauer als `m:ss` bzw. `h:mm:ss`; ohne endliche Dauer (Livestream, noch unbekannt) `undefined`. */
+/** Duration as `m:ss` or `h:mm:ss`; `undefined` without a finite duration (live stream, not yet known). */
 export function formatDuration(seconds: number): string | undefined {
   if (!Number.isFinite(seconds) || seconds < 0) return undefined;
   const total = Math.round(seconds);
@@ -54,8 +54,8 @@ export function formatDuration(seconds: number): string | undefined {
 let singlePlayback = false;
 
 /**
- * Immer nur eine Wiedergabe: Startet ein `<audio>` oder `<video>` der Seite, halten alle anderen an (Player, Abspielknöpfe
- * der Kacheln). Einmal für das ganze Dokument; `play` steigt nicht auf, darum in der Capture-Phase.
+ * Only one playback at a time: when an `<audio>` or `<video>` on the page starts, all others pause (players, play
+ * buttons of the tiles). Once for the whole document; `play` does not bubble, hence the capture phase.
  */
 export function playOneAtATime() {
   if (singlePlayback || typeof document === "undefined") return;
@@ -74,8 +74,8 @@ export function playOneAtATime() {
 }
 
 /**
- * Startet oder hält die Wiedergabe in `root` an (Kürzel): den Abspielknopf einer Kachel, sonst den Player. `false`, wenn
- * es dort nichts abzuspielen gibt.
+ * Starts or pauses playback in `root` (shortcut): a tile's play button, otherwise the player. `false` if there is
+ * nothing to play there.
  */
 export function toggleAudioIn(root: Element | null | undefined): boolean {
   const button = root?.querySelector<HTMLButtonElement>("[data-audio-toggle]");

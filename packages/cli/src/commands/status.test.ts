@@ -7,9 +7,9 @@ const API = "/api/v1";
 function statusServer(options: { forbidden?: boolean } = {}) {
   return recordingFetch({
     [`GET ${API}/assets/by-ref`]: (r) =>
-      r.query.get("ref") === "space/anker"
+      r.query.get("ref") === "space/anchor"
         ? json(ASSET)
-        : json({ error: { code: "not_found", message: "Asset nicht gefunden" } }, 404),
+        : json({ error: { code: "not_found", message: "Asset not found" } }, 404),
     [`POST ${API}/assets/a1/versions/2/status`]: (r) =>
       options.forbidden
         ? json(
@@ -17,7 +17,7 @@ function statusServer(options: { forbidden?: boolean } = {}) {
               error: {
                 code: "agent_status_forbidden",
                 message:
-                  "Agenten setzen nur draft oder review; Freigeben und Verwerfen bleibt Menschen vorbehalten",
+                  "Agents may only set draft or review; approving and rejecting is up to humans",
               },
             },
             403,
@@ -29,40 +29,38 @@ function statusServer(options: { forbidden?: boolean } = {}) {
 }
 
 describe("status", () => {
-  test("setzt den Status der aktuellen Version, mit Begründung", async () => {
+  test("sets the status of the current version, with a reason", async () => {
     const { fetch, requests } = statusServer();
-    const result = await kiste(["status", "space/anker", "approved", "--reason", "sieht gut aus"], {
+    const result = await kiste(["status", "space/anchor", "approved", "--reason", "looks good"], {
       env,
       fetch,
     });
     expect(result.code).toBe(0);
-    expect(result.stdout).toBe(
-      "Status of space/anker version 2 is now approved (sieht gut aus).\n",
-    );
+    expect(result.stdout).toBe("Status of space/anchor version 2 is now approved (looks good).\n");
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `GET ${API}/assets/by-ref`,
       `POST ${API}/assets/a1/versions/2/status`,
     ]);
     expect(JSON.parse(requests[1]?.body.toString() ?? "")).toEqual({
       status: "approved",
-      reason: "sieht gut aus",
+      reason: "looks good",
     });
   });
 
-  test("--version wählt eine andere Version; die Option darf zwischen den Argumenten stehen", async () => {
+  test("--version picks another version; the option may stand between the arguments", async () => {
     const { fetch, requests } = statusServer();
-    const result = await kiste(["status", "space/anker", "--version", "1", "review"], {
+    const result = await kiste(["status", "space/anchor", "--version", "1", "review"], {
       env,
       fetch,
     });
     expect(result.code).toBe(0);
-    expect(result.stdout).toBe("Status of space/anker version 1 is now review.\n");
+    expect(result.stdout).toBe("Status of space/anchor version 1 is now review.\n");
     expect(requests.at(-1)?.path).toBe(`${API}/assets/a1/versions/1/status`);
     expect(JSON.parse(requests.at(-1)?.body.toString() ?? "")).toEqual({ status: "review" });
   });
 
-  test("--json: die Version, wie die API sie liefert", async () => {
-    const result = await kiste(["status", "space/anker", "draft", "--json"], {
+  test("--json: the version as the API returns it", async () => {
+    const result = await kiste(["status", "space/anchor", "draft", "--json"], {
       env,
       fetch: statusServer().fetch,
     });
@@ -70,17 +68,17 @@ describe("status", () => {
     expect(result.stderr).toBe("");
   });
 
-  test("403 für Agenten bei approved und rejected: eine verständliche Meldung, nicht der deutsche Satz", async () => {
+  test("403 for agents on approved and rejected: an understandable message, not the server's sentence", async () => {
     const { fetch } = statusServer({ forbidden: true });
     for (const wanted of ["approved", "rejected"]) {
-      const result = await kiste(["status", "space/anker", wanted], { env, fetch });
+      const result = await kiste(["status", "space/anchor", wanted], { env, fetch });
       expect(result.code).toBe(1);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe(
         "kiste: Agents may only set the status draft or review, and not on a version a human approved or rejected. Approving or rejecting is up to a human; to change an approved or rejected version, upload a new one. (HTTP 403)\n",
       );
     }
-    const machine = await kiste(["status", "space/anker", "approved", "--json"], { env, fetch });
+    const machine = await kiste(["status", "space/anchor", "approved", "--json"], { env, fetch });
     expect(JSON.parse(machine.stdout).error).toEqual({
       code: "agent_status_forbidden",
       message:
@@ -90,41 +88,41 @@ describe("status", () => {
     expect(machine.stderr).toBe("");
   });
 
-  test("ein anderes 403 bleibt ein allgemeines „Not allowed“ mit dem Satz des Servers", async () => {
+  test("another 403 stays a general “Not allowed” with the server's sentence", async () => {
     const { fetch } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () => json(ASSET),
       [`POST ${API}/assets/a1/versions/2/status`]: () =>
-        json({ error: { code: "forbidden", message: "Token ohne Schreibrecht" } }, 403),
+        json({ error: { code: "forbidden", message: "Token without write access" } }, 403),
     });
-    const result = await kiste(["status", "space/anker", "draft"], { env, fetch });
+    const result = await kiste(["status", "space/anchor", "draft"], { env, fetch });
     expect(result.code).toBe(1);
-    expect(result.stderr).toBe("kiste: Not allowed (HTTP 403): Token ohne Schreibrecht\n");
+    expect(result.stderr).toBe("kiste: Not allowed (HTTP 403): Token without write access\n");
   });
 
-  test("--json nennt den Code des Servers als serverCode: insufficient_scope heißt sonst nur forbidden", async () => {
+  test("--json names the server's code as serverCode: insufficient_scope would otherwise only say forbidden", async () => {
     const { fetch } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () => json(ASSET),
       [`POST ${API}/assets/a1/versions/2/status`]: () =>
         json(
-          { error: { code: "insufficient_scope", message: "Dem Token fehlt der Scope „write“" } },
+          { error: { code: "insufficient_scope", message: "The token lacks the scope 'write'" } },
           403,
         ),
     });
-    const machine = await kiste(["status", "space/anker", "draft", "--json"], { env, fetch });
+    const machine = await kiste(["status", "space/anchor", "draft", "--json"], { env, fetch });
     expect(machine.code).toBe(1);
     expect(JSON.parse(machine.stdout)).toEqual({
       error: {
         code: "forbidden",
-        message: "Not allowed (HTTP 403): Dem Token fehlt der Scope „write“",
+        message: "Not allowed (HTTP 403): The token lacks the scope 'write'",
         serverCode: "insufficient_scope",
       },
     });
-    // Menschen sehen dieselbe Meldung wie bisher, ohne den Code.
-    const human = await kiste(["status", "space/anker", "draft"], { env, fetch });
-    expect(human.stderr).toBe("kiste: Not allowed (HTTP 403): Dem Token fehlt der Scope „write“\n");
+    // Humans see the same message as before, without the code.
+    const human = await kiste(["status", "space/anchor", "draft"], { env, fetch });
+    expect(human.stderr).toBe("kiste: Not allowed (HTTP 403): The token lacks the scope 'write'\n");
 
-    // Auch nach einer eigenen Meldung der CLI (hier für 404) bleibt der Code des Servers.
-    const missing = await kiste(["status", "space/gibtsnicht", "draft", "--json"], {
+    // Even after a message of the CLI's own (here for 404) the server's code stays.
+    const missing = await kiste(["status", "space/does-not-exist", "draft", "--json"], {
       env,
       fetch: statusServer().fetch,
     });
@@ -134,7 +132,7 @@ describe("status", () => {
     });
   });
 
-  test("409 already_rejected: eine verständliche Meldung statt „HTTP 409“, --json nennt den Code", async () => {
+  test("409 already_rejected: an understandable message instead of “HTTP 409”, --json names the code", async () => {
     const { fetch, requests } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () => json(ASSET),
       [`POST ${API}/assets/a1/versions/2/status`]: () =>
@@ -142,8 +140,8 @@ describe("status", () => {
           {
             error: {
               code: "already_rejected",
-              message: "Die Version ist schon verworfen, mit einer anderen Begründung",
-              details: { reason: "zu dunkel", by: null, at: "2026-10-01T10:00:00.000Z" },
+              message: "The version is already rejected with a different reason",
+              details: { reason: "too dark", by: null, at: "2026-10-01T10:00:00.000Z" },
             },
           },
           409,
@@ -151,7 +149,7 @@ describe("status", () => {
     });
     const text =
       "The version was already rejected with a different reason; the first reason stays. Repeat the command with the same --reason, or without one, to confirm it. (HTTP 409)";
-    const result = await kiste(["status", "space/anker", "rejected", "--reason", "zu hell"], {
+    const result = await kiste(["status", "space/anchor", "rejected", "--reason", "too bright"], {
       env,
       fetch,
     });
@@ -160,11 +158,11 @@ describe("status", () => {
     expect(result.stderr).toBe(`kiste: ${text}\n`);
     expect(JSON.parse(requests[1]?.body.toString() ?? "")).toEqual({
       status: "rejected",
-      reason: "zu hell",
+      reason: "too bright",
     });
 
     const machine = await kiste(
-      ["status", "space/anker", "rejected", "--reason", "zu hell", "--json"],
+      ["status", "space/anchor", "rejected", "--reason", "too bright", "--json"],
       { env, fetch },
     );
     expect(machine.code).toBe(1);
@@ -174,7 +172,7 @@ describe("status", () => {
     expect(machine.stderr).toBe("");
   });
 
-  test("403 insufficient_role: die Rolle erklärt, nicht der deutsche Satz", async () => {
+  test("403 insufficient_role: the role explained, not the server's sentence", async () => {
     const { fetch } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () => json(ASSET),
       [`POST ${API}/assets/a1/versions/2/status`]: () =>
@@ -182,36 +180,36 @@ describe("status", () => {
           {
             error: {
               code: "insufficient_role",
-              message: "Dafür braucht es die Rolle Bearbeiter",
+              message: "This requires the role editor",
               details: { required: "editor", role: "viewer" },
             },
           },
           403,
         ),
     });
-    const result = await kiste(["status", "space/anker", "review"], { env, fetch });
+    const result = await kiste(["status", "space/anchor", "review"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
       "kiste: Your role in this project does not allow this. Ask a project admin for a higher role; an API token acts as editor at most. (HTTP 403)\n",
     );
   });
 
-  test("unbekanntes Asset, unbekannte Version, Asset ohne aktuelle Version", async () => {
+  test("unknown asset, unknown version, asset without a current version", async () => {
     const { fetch } = statusServer();
-    const unknown = await kiste(["status", "space/gibtsnicht", "draft"], { env, fetch });
-    expect(unknown.stderr).toContain("Asset space/gibtsnicht not found");
-    const noVersion = await kiste(["status", "space/anker", "draft", "--version", "7"], {
+    const unknown = await kiste(["status", "space/does-not-exist", "draft"], { env, fetch });
+    expect(unknown.stderr).toContain("Asset space/does-not-exist not found");
+    const noVersion = await kiste(["status", "space/anchor", "draft", "--version", "7"], {
       env,
       fetch,
     });
     expect(noVersion.code).toBe(1);
-    expect(noVersion.stderr).toContain("Version 7 of space/anker not found");
+    expect(noVersion.stderr).toContain("Version 7 of space/anchor not found");
 
     const set = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () =>
         json({ ...ASSET, kind: "candidate_set", currentVersion: null }),
     });
-    const empty = await kiste(["status", "space/anker", "draft"], { env, fetch: set.fetch });
+    const empty = await kiste(["status", "space/anchor", "draft"], { env, fetch: set.fetch });
     expect(empty.code).toBe(1);
     expect(empty.stderr).toContain("has no current version");
     expect(set.requests).toHaveLength(1);
@@ -219,18 +217,18 @@ describe("status", () => {
 
   test.each([
     [["status"], /two arguments/],
-    [["status", "space/anker"], /two arguments/],
-    [["status", "space/anker", "draft", "x"], /two arguments/],
-    [["status", "anker", "draft"], /project\/asset/],
+    [["status", "space/anchor"], /two arguments/],
+    [["status", "space/anchor", "draft", "x"], /two arguments/],
+    [["status", "anchor", "draft"], /project\/asset/],
     [
-      ["status", "space/anker", "fertig"],
-      /status must be one of draft, review, approved, rejected, not "fertig"/,
+      ["status", "space/anchor", "done"],
+      /status must be one of draft, review, approved, rejected, not "done"/,
     ],
     [
-      ["status", "space/anker", "draft", "--version", "0"],
+      ["status", "space/anchor", "draft", "--version", "0"],
       /--version must be a whole number from 1 or more/,
     ],
-  ])("Aufruffehler %j: Exit 2, ohne Anfrage", async (argv, message) => {
+  ])("usage error %j: exit 2, without a request", async (argv, message) => {
     const { fetch, requests } = statusServer();
     const result = await kiste(argv, { env, fetch });
     expect(result.code).toBe(2);

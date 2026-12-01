@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next";
 import { AuthPage } from "@/components/form";
 
 /**
- * Der Link taugt nicht (fehlt, unbekannt, benutzt, abgelaufen, widerrufen): ein Text für alle Fälle, wie der Server
- * (eine 404 `link_invalid`), und kein Formular.
+ * The link is not usable (missing, unknown, used, expired, revoked): one text for all cases, like the server
+ * (one 404 `link_invalid`), and no form.
  */
 export function InvalidLink() {
   const { t } = useTranslation();
@@ -17,7 +17,7 @@ export function InvalidLink() {
   );
 }
 
-/** In diesem Browser ist schon jemand angemeldet: Wer, und dass das Einlösen das Konto wechselt. */
+/** Someone is already signed in in this browser: who, and that redeeming switches the account. */
 export function SignedInNotice({ me }: { me: User }) {
   const { t } = useTranslation();
   return (

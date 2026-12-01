@@ -1,12 +1,12 @@
-// @Erwähnungen in Kommentaren: Vervollständigung beim Tippen. Was als Erwähnung gilt, entscheidet derselbe Parser wie
-// auf dem Server (`mentionTrigger`, `mentionsInText` in `@kiste/core/mentions`); hier steht nur das Einfügen.
+// @mentions in comments: completion while typing. What counts as a mention is decided by the same parser as on the
+// server (`mentionTrigger`, `mentionsInText` in `@kiste/core/mentions`); only the insertion lives here.
 import type { MentionTrigger } from "@kiste/core/mentions";
 
 export { type MentionTrigger, mentionTrigger } from "@kiste/core/mentions";
 
 /**
- * Setzt `@handle` an die Stelle der angefangenen Erwähnung (von `trigger.start` bis `caret`), gefolgt von einem
- * Leerzeichen, außer es steht schon eins dahinter. Der neue Cursor steht hinter dem Leerzeichen.
+ * Puts `@handle` in place of the started mention (from `trigger.start` to `caret`), followed by a space unless one is
+ * already there. The new caret sits after the space.
  */
 export function insertMention(
   text: string,

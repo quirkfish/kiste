@@ -20,8 +20,8 @@ const videoFile = (path: string, mime: string): VersionFile => ({
   sha256: path.padEnd(64, "0"),
 });
 
-describe("Video-Viewer", () => {
-  const ASSET = hit("space-boys", "Intro", { type: "video" });
+describe("video viewer", () => {
+  const ASSET = hit("moonbase", "Intro", { type: "video" });
   const clip = version(ASSET.id, 2, { files: [videoFile("intro cut.mp4", "video/mp4")] });
 
   function show(props: ViewerProps) {
@@ -34,7 +34,7 @@ describe("Video-Viewer", () => {
   }
   const player = () => document.querySelector("video") as HTMLVideoElement;
 
-  test("isVideo: nach MIME-Typ oder Asset-Typ, nicht nach anderen Dateien", () => {
+  test("isVideo: by MIME type or asset type, not by other files", () => {
     expect(isVideo({ type: "other" }, { files: [videoFile("a.webm", "video/webm")] })).toBe(true);
     expect(
       isVideo({ type: "video" }, { files: [videoFile("a.bin", "application/octet-stream")] }),
@@ -44,7 +44,7 @@ describe("Video-Viewer", () => {
     expect(pickViewer({ asset: ASSET, version: clip })).not.toBe(FileInfoViewer);
   });
 
-  test("Player mit der Adresse der Datei, Einzelbild-Schritte halten an und bleiben in der Datei", async () => {
+  test("player with the file's URL; single-frame steps pause and stay within the file", async () => {
     show({ asset: ASSET, version: clip });
     const region = await screen.findByRole("region", { name: "Video player" });
     const url = `/api/v1/assets/${ASSET.id}/versions/2/files/intro%20cut.mp4`;
@@ -62,7 +62,7 @@ describe("Video-Viewer", () => {
     expect(player().currentTime).toBe(0);
   });
 
-  test("kann der Browser die Datei nicht abspielen, Hinweis und Dateiinfo statt Player", async () => {
+  test("if the browser cannot play the file, a notice and the file info replace the player", async () => {
     show({ asset: ASSET, version: clip });
     await screen.findByRole("region", { name: "Video player" });
     fireEvent.error(player());

@@ -6,7 +6,7 @@ const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
 const SINCE = "2026-10-19T12:00:00.123Z";
 
-const rainer = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
+const alex = { id: "u1", handle: "alex", name: "Alex", kind: "human" } as const;
 const bot = { id: "u2", handle: "bot", name: "Bot", kind: "agent" } as const;
 
 const thread = (overrides: Partial<FeedbackThread> = {}): FeedbackThread => ({
@@ -18,19 +18,19 @@ const thread = (overrides: Partial<FeedbackThread> = {}): FeedbackThread => ({
   reasons: ["own_version"],
   createdAt: "2026-10-19T12:00:00.000Z",
   changedAt: "2026-10-19T12:05:00.000Z",
-  url: "http://localhost:3000/assets/space/anker?v=2",
+  url: "http://localhost:3000/assets/space/anchor?v=2",
   comments: [
     {
       id: "c1",
-      author: rainer,
-      body: "Der Rost ist zu orange.\nBitte dunkler.",
+      author: alex,
+      body: "The rust is too orange.\nPlease make it darker.",
       createdAt: "2026-10-19T12:00:00.000Z",
       editedAt: null,
     },
     {
       id: "c2",
       author: bot,
-      body: "Mache ich.",
+      body: "Will do.",
       createdAt: "2026-10-19T12:05:00.000Z",
       editedAt: "2026-10-19T12:06:00.000Z",
     },
@@ -41,12 +41,12 @@ const thread = (overrides: Partial<FeedbackThread> = {}): FeedbackThread => ({
 const group = (overrides: Partial<FeedbackGroup> = {}): FeedbackGroup => ({
   kind: "asset",
   assetId: "a1",
-  ref: "space/anker",
-  name: "Anker",
+  ref: "space/anchor",
+  name: "Anchor",
   raw: false,
   currentVersion: 2,
   status: "draft",
-  url: "http://localhost:3000/assets/space/anker",
+  url: "http://localhost:3000/assets/space/anchor",
   oldestAt: "2026-10-19T12:00:00.000Z",
   threads: [thread()],
   rejection: null,
@@ -60,26 +60,26 @@ const decision = (overrides: Partial<Decision> = {}): Decision => ({
   kind: "picked",
   pick: {
     number: 3,
-    ref: "space/anker",
+    ref: "space/anchor",
     version: 4,
-    url: "http://localhost:3000/p/space/a/anker?v=4",
+    url: "http://localhost:3000/p/space/a/anchor?v=4",
   },
   favorite: 2,
   reasons: [],
   note: "",
-  by: rainer,
+  by: alex,
   at: "2026-10-19T15:00:00.000Z",
   ...overrides,
 });
 
-/** „Keiner passt“ ohne Wahl, mit Gründen und Notiz. */
+/** "None fits" without a pick, with reasons and a note. */
 const none = (overrides: Partial<Decision> = {}): Decision =>
   decision({
     kind: "none",
     pick: null,
     favorite: null,
     reasons: ["proportions", "style"],
-    note: "Mehr wie #3, weniger Rost.\nUnd kleiner.",
+    note: "More like #3, less rust.\nAnd smaller.",
     ...overrides,
   });
 
@@ -87,19 +87,19 @@ const candidateSet = (overrides: Partial<FeedbackGroup> = {}): FeedbackGroup =>
   group({
     kind: "candidate_set",
     assetId: "s1",
-    ref: "space/lauf-1",
-    name: "Lauf 1",
+    ref: "space/run-1",
+    name: "Run 1",
     currentVersion: null,
-    // Der Server liefert für ein Set `null`; die erzeugten Typen kennen das nicht.
+    // The server sends `null` for a set; the generated types do not know that.
     status: null as never,
-    url: "http://localhost:3000/sets/space/lauf-1",
+    url: "http://localhost:3000/sets/space/run-1",
     threads: [],
     ...overrides,
   });
 
 type Page = { items: FeedbackGroup[]; nextCursor?: string; nextSince?: string };
 
-/** Ein Server, der `GET /feedback/open` mit den Seiten beantwortet, die `pages` je Aufruf liefert. */
+/** A server that answers `GET /feedback/open` with the pages `pages` returns per call. */
 function feedbackServer(pages: (request: Recorded, n: number) => Page | Response) {
   let calls = 0;
   return recordingFetch({
@@ -111,7 +111,7 @@ function feedbackServer(pages: (request: Recorded, n: number) => Page | Response
 }
 
 describe("feedback", () => {
-  test("menschenlesbar: nach Asset und Set gruppiert, mit Links, Threads samt Antworten, Verwerfung und Entscheidung", async () => {
+  test("human-readable: grouped by asset and set, with links, threads with replies, rejection and decision", async () => {
     const { fetch, requests } = feedbackServer(() => ({
       items: [
         group({
@@ -122,15 +122,15 @@ describe("feedback", () => {
           rejection: {
             version: 2,
             versionId: "v2",
-            reason: "Zu dunkel",
-            rejectedBy: rainer,
+            reason: "Too dark",
+            rejectedBy: alex,
             rejectedAt: "2026-10-19T12:30:00.000Z",
-            url: "http://localhost:3000/assets/space/anker?v=2",
+            url: "http://localhost:3000/assets/space/anchor?v=2",
           },
         }),
         candidateSet({
           threads: [
-            thread({ id: "c5", version: 3, url: "http://localhost:3000/sets/space/lauf-1?c=3" }),
+            thread({ id: "c5", version: 3, url: "http://localhost:3000/sets/space/run-1?c=3" }),
           ],
           decision: none(),
         }),
@@ -143,52 +143,52 @@ describe("feedback", () => {
       [
         "Open feedback: 2 groups.",
         "",
-        "space/anker  Anker  (asset, v2, draft)",
-        "  http://localhost:3000/assets/space/anker",
+        "space/anchor  Anchor  (asset, v2, draft)",
+        "  http://localhost:3000/assets/space/anchor",
         "  Thread c1  v2  (yours)  open since 2026-10-19 12:00 UTC",
-        "    http://localhost:3000/assets/space/anker?v=2",
-        "    @rainer, 2026-10-19 12:00 UTC:",
-        "      Der Rost ist zu orange.",
-        "      Bitte dunkler.",
+        "    http://localhost:3000/assets/space/anchor?v=2",
+        "    @alex, 2026-10-19 12:00 UTC:",
+        "      The rust is too orange.",
+        "      Please make it darker.",
         "    @bot, 2026-10-19 12:05 UTC (edited):",
-        "      Mache ich.",
+        "      Will do.",
         "  Thread c9  v1  (yours, you are mentioned)  open since 2026-10-19 12:00 UTC",
-        "    http://localhost:3000/assets/space/anker?v=2",
-        "    @rainer, 2026-10-19 12:00 UTC:",
-        "      Der Rost ist zu orange.",
-        "      Bitte dunkler.",
+        "    http://localhost:3000/assets/space/anchor?v=2",
+        "    @alex, 2026-10-19 12:00 UTC:",
+        "      The rust is too orange.",
+        "      Please make it darker.",
         "    @bot, 2026-10-19 12:05 UTC (edited):",
-        "      Mache ich.",
-        "  Rejected v2 by @rainer, 2026-10-19 12:30 UTC: Zu dunkel",
-        "    http://localhost:3000/assets/space/anker?v=2",
+        "      Will do.",
+        "  Rejected v2 by @alex, 2026-10-19 12:30 UTC: Too dark",
+        "    http://localhost:3000/assets/space/anchor?v=2",
         "",
-        "space/lauf-1  Lauf 1  (candidate set)",
-        "  http://localhost:3000/sets/space/lauf-1",
-        // Vor den Threads: die Entscheidung über das Set; Markierungen gibt es nicht mehr (#295).
-        "  Decision: none fits, by @rainer, 2026-10-19 15:00 UTC",
+        "space/run-1  Run 1  (candidate set)",
+        "  http://localhost:3000/sets/space/run-1",
+        // Before the threads: the decision about the set; marks no longer exist.
+        "  Decision: none fits, by @alex, 2026-10-19 15:00 UTC",
         "    Reasons: proportions, style",
         "    Note:",
-        "      Mehr wie #3, weniger Rost.",
-        "      Und kleiner.",
+        "      More like #3, less rust.",
+        "      And smaller.",
         "  Thread c5  candidate #3  (yours)  open since 2026-10-19 12:00 UTC",
-        "    http://localhost:3000/sets/space/lauf-1?c=3",
-        "    @rainer, 2026-10-19 12:00 UTC:",
-        "      Der Rost ist zu orange.",
-        "      Bitte dunkler.",
+        "    http://localhost:3000/sets/space/run-1?c=3",
+        "    @alex, 2026-10-19 12:00 UTC:",
+        "      The rust is too orange.",
+        "      Please make it darker.",
         "    @bot, 2026-10-19 12:05 UTC (edited):",
-        "      Mache ich.",
+        "      Will do.",
         "",
         `Next call: kiste feedback --since ${SINCE}`,
         "",
       ].join("\n"),
     );
-    // Ohne Angaben: nur Seitengröße, kein `since`.
+    // Without options: only the page size, no `since`.
     expect(requests).toHaveLength(1);
     expect(Object.fromEntries(requests[0]?.query ?? [])).toEqual({ limit: "100" });
     expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
   });
 
-  test("--json: {groups, nextSince}, die Gruppen wie die API sie liefert", async () => {
+  test("--json: {groups, nextSince}, the groups as the API returns them", async () => {
     const items = [group(), candidateSet({ decision: none() })];
     const { fetch } = feedbackServer(() => ({ items }));
     const result = await kiste(["feedback", "--json"], { env, fetch });
@@ -199,7 +199,7 @@ describe("feedback", () => {
     expect(parsed).toEqual({ groups: items, nextSince: SINCE });
   });
 
-  test("„Keiner passt“ ohne Gründe und Notiz, vom Admin-Token entschieden: eine Zeile, sonst nichts", async () => {
+  test("“none fits” without reasons and note, decided by the admin token: one line, nothing else", async () => {
     const { fetch } = feedbackServer(() => ({
       items: [candidateSet({ decision: none({ reasons: [], note: "", by: null }) })],
     }));
@@ -208,8 +208,8 @@ describe("feedback", () => {
       [
         "Open feedback: 1 group.",
         "",
-        "space/lauf-1  Lauf 1  (candidate set)",
-        "  http://localhost:3000/sets/space/lauf-1",
+        "space/run-1  Run 1  (candidate set)",
+        "  http://localhost:3000/sets/space/run-1",
         "  Decision: none fits, by admin, 2026-10-19 15:00 UTC",
         "",
         `Next call: kiste feedback --since ${SINCE}`,
@@ -218,12 +218,12 @@ describe("feedback", () => {
     );
   });
 
-  test("jeder Grund steht mit einem Wort da, das ein Agent versteht; einen unbekannten zeigt die CLI, wie der Server ihn nennt", async () => {
+  test("every reason appears as a word an agent understands; an unknown one the CLI shows as the server names it", async () => {
     const { fetch } = feedbackServer(() => ({
       items: [
         candidateSet({
           decision: none({
-            // Ein Grund, den dieser Client noch nicht kennt (der Server darf die Liste erweitern).
+            // A reason this client does not know yet (the server may extend the list).
             reasons: ["proportions", "style", "detail", "prompt", "technical", "mood" as never],
             note: "",
           }),
@@ -236,35 +236,35 @@ describe("feedback", () => {
     );
   });
 
-  test("ein Set ohne Entscheidung zeigt keinen Block", async () => {
+  test("a set without a decision shows no block", async () => {
     const { fetch } = feedbackServer(() => ({ items: [candidateSet({ threads: [thread()] })] }));
     const result = await kiste(["feedback"], { env, fetch });
     expect(result.stdout).not.toContain("Decision:");
   });
 
-  describe("Entscheidung (ADR 0020)", () => {
+  describe("decision (ADR 0020)", () => {
     const show = async (group: FeedbackGroup) => {
       const { fetch } = feedbackServer(() => ({ items: [group] }));
       return (await kiste(["feedback"], { env, fetch })).stdout;
     };
 
-    test("picked statt des Favoriten: Wahl, Favorit und die Version der Wahl im Ziel mit Link", async () => {
+    test("picked instead of the favorite: pick, favorite and the pick's version in the target with a link", async () => {
       const stdout = await show(candidateSet({ decision: decision() }));
       expect(stdout).toContain(
         [
-          "space/lauf-1  Lauf 1  (candidate set)",
-          "  http://localhost:3000/sets/space/lauf-1",
-          "  Decision: picked #3 (your favorite was #2), by @rainer, 2026-10-19 15:00 UTC",
-          "    Pick: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
+          "space/run-1  Run 1  (candidate set)",
+          "  http://localhost:3000/sets/space/run-1",
+          "  Decision: picked #3 (your favorite was #2), by @alex, 2026-10-19 15:00 UTC",
+          "    Pick: space/anchor v4  http://localhost:3000/p/space/a/anchor?v=4",
           "",
         ].join("\n"),
       );
-      // Nach „Passt“ muss die Wahl nicht die aktuelle Version sein (ADR 0021).
+      // After "Looks good" the pick need not be the current version (ADR 0021).
       expect(stdout).not.toContain("Current version:");
       expect(stdout).not.toContain("Run decision");
     });
 
-    test("der Thread „Gewählt …“ steht am Kandidaten unter der Entscheidung, in der Gruppe des Sets", async () => {
+    test("the thread “Picked …” is on the candidate below the decision, in the set's group", async () => {
       const stdout = await show(
         candidateSet({
           decision: decision(),
@@ -273,12 +273,12 @@ describe("feedback", () => {
               id: "c7",
               version: 3,
               createdAt: "2026-10-19T15:00:00.000Z",
-              url: "http://localhost:3000/sets/space/lauf-1?c=3",
+              url: "http://localhost:3000/sets/space/run-1?c=3",
               comments: [
                 {
                   id: "c7",
-                  author: rainer,
-                  body: "Gewählt: #3 statt deines Favoriten #2.",
+                  author: alex,
+                  body: "Picked: #3 instead of your favorite #2.",
                   createdAt: "2026-10-19T15:00:00.000Z",
                   editedAt: null,
                 },
@@ -289,28 +289,28 @@ describe("feedback", () => {
       );
       expect(stdout).toContain(
         [
-          "    Pick: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
+          "    Pick: space/anchor v4  http://localhost:3000/p/space/a/anchor?v=4",
           "  Thread c7  candidate #3  (yours)  open since 2026-10-19 15:00 UTC",
-          "    http://localhost:3000/sets/space/lauf-1?c=3",
-          "    @rainer, 2026-10-19 15:00 UTC:",
-          "      Gewählt: #3 statt deines Favoriten #2.",
+          "    http://localhost:3000/sets/space/run-1?c=3",
+          "    @alex, 2026-10-19 15:00 UTC:",
+          "      Picked: #3 instead of your favorite #2.",
         ].join("\n"),
       );
     });
 
-    test("picked des Favoriten und ohne Favorit; none mit verworfener Wahl, Gründen und Notiz", async () => {
+    test("picked the favorite and without a favorite; none with a rejected pick, reasons and note", async () => {
       expect(await show(candidateSet({ decision: decision({ favorite: 3 }) }))).toContain(
-        "  Decision: picked #3 (your favorite), by @rainer",
+        "  Decision: picked #3 (your favorite), by @alex",
       );
       expect(await show(candidateSet({ decision: decision({ favorite: null }) }))).toContain(
-        "  Decision: picked #3, by @rainer",
+        "  Decision: picked #3, by @alex",
       );
       const rejected = await show(
         candidateSet({
           decision: decision({
             kind: "none",
             reasons: ["style"],
-            note: "Zu viel Rost.\nWeniger.",
+            note: "Too much rust.\nLess.",
             by: null,
           }),
         }),
@@ -318,17 +318,17 @@ describe("feedback", () => {
       expect(rejected).toContain(
         [
           "  Decision: none fits, by admin, 2026-10-19 15:00 UTC",
-          "    Rejected: space/anker v4 (candidate #3)  http://localhost:3000/p/space/a/anker?v=4",
+          "    Rejected: space/anchor v4 (candidate #3)  http://localhost:3000/p/space/a/anchor?v=4",
           "    Reasons: style",
           "    Note:",
-          "      Zu viel Rost.",
-          "      Weniger.",
+          "      Too much rust.",
+          "      Less.",
         ].join("\n"),
       );
       expect(rejected).not.toContain("Run decision");
     });
 
-    test("--json und Blättern: die Entscheidung unverändert, die der späteren Fassung gilt", async () => {
+    test("--json and paging: the decision unchanged, the later version's applies", async () => {
       const first = decision();
       const later = decision({ kind: "none", at: "2026-10-19T16:00:00.000Z" });
       const { fetch } = feedbackServer((request) =>
@@ -336,13 +336,13 @@ describe("feedback", () => {
           ? {
               items: [
                 candidateSet({ assetId: "s1", decision: later }),
-                candidateSet({ assetId: "s2", ref: "space/lauf-2", decision: null }),
+                candidateSet({ assetId: "s2", ref: "space/run-2", decision: null }),
               ],
             }
           : {
               items: [
                 candidateSet({ assetId: "s1", decision: first }),
-                candidateSet({ assetId: "s2", ref: "space/lauf-2", decision: first }),
+                candidateSet({ assetId: "s2", ref: "space/run-2", decision: first }),
               ],
               nextCursor: "next",
             },
@@ -352,14 +352,14 @@ describe("feedback", () => {
       expect(groups.map((g) => g.decision)).toEqual([later, first]);
     });
 
-    test("--help erklärt die Entscheidung und den Thread", async () => {
+    test("--help explains the decision and the thread", async () => {
       const result = await kiste(["feedback", "--help"]);
       expect(result.stdout).toContain("Decision: picked #3 (your favorite was #2)");
-      expect(result.stdout).toContain("Gewählt: #3 statt deines Favoriten #2.");
+      expect(result.stdout).toContain("Picked: #3 instead of your favorite #2.");
       expect(result.stdout).toContain("kiste comment --resolve <id>");
     });
 
-    test("--help (ADR 0021): Pick statt aktueller Version, Take und Looks good, der Thread am Kandidaten", async () => {
+    test("--help (ADR 0021): Pick instead of current version, Take and Looks good, the thread on the candidate", async () => {
       const { stdout } = await kiste(["feedback", "--help"]);
       expect(stdout).toContain("(Pick: project/asset vN)");
       expect(stdout).not.toContain("Current version:");
@@ -377,16 +377,16 @@ describe("feedback", () => {
     });
   });
 
-  describe("nicht gebaute Wahl in einem Rohmaterial-Set (ADR 0021)", () => {
+  describe("unbuilt pick in a raw-material set (ADR 0021)", () => {
     const show = async (group: FeedbackGroup) => {
       const { fetch } = feedbackServer(() => ({ items: [{ ...group, raw: true }] }));
       return (await kiste(["feedback"], { env, fetch })).stdout;
     };
-    const unbuilt = { number: 3, ref: "space/anker", version: null, url: null };
+    const unbuilt = { number: 3, ref: "space/anchor", version: null, url: null };
     const rawLine =
       "    Raw: yes, you build the target's versions from the candidates (kiste set built)";
 
-    test("picked: Pick: #3 (not built yet) und die Zeile Raw: sagen, was zu tun ist; der Thread folgt", async () => {
+    test("picked: Pick: #3 (not built yet) and the Raw: line say what to do; the thread follows", async () => {
       const stdout = await show(
         candidateSet({
           decision: decision({ pick: unbuilt, favorite: 1 }),
@@ -395,12 +395,12 @@ describe("feedback", () => {
               id: "c7",
               version: 3,
               createdAt: "2026-10-19T15:00:00.000Z",
-              url: "http://localhost:3000/sets/space/lauf-1?c=3",
+              url: "http://localhost:3000/sets/space/run-1?c=3",
               comments: [
                 {
                   id: "c7",
-                  author: rainer,
-                  body: "Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.",
+                  author: alex,
+                  body: "Picked: #3 instead of your favorite #1. Build a new version from it.",
                   createdAt: "2026-10-19T15:00:00.000Z",
                   editedAt: null,
                 },
@@ -411,30 +411,30 @@ describe("feedback", () => {
       );
       expect(stdout).toContain(
         [
-          "  Decision: picked #3 (your favorite was #1), by @rainer, 2026-10-19 15:00 UTC",
+          "  Decision: picked #3 (your favorite was #1), by @alex, 2026-10-19 15:00 UTC",
           "    Pick: #3 (not built yet)",
-          "    Raw: build a new version of space/anker from #3, push it, report it with kiste set built space/lauf-1 3, then resolve the thread",
+          "    Raw: build a new version of space/anchor from #3, push it, report it with kiste set built space/run-1 3, then resolve the thread",
           "  Thread c7  candidate #3  (yours)  open since 2026-10-19 15:00 UTC",
         ].join("\n"),
       );
       expect(stdout).toContain(
-        "      Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.",
+        "      Picked: #3 instead of your favorite #1. Build a new version from it.",
       );
       expect(stdout).not.toContain("null");
-      // Die Zeile Raw: mit dem, was zu tun ist, ersetzt die allgemeine.
+      // The Raw: line with what to do replaces the general one.
       expect(stdout).not.toContain(rawLine);
     });
 
-    test("gebaute Wahl und Entscheidung ohne Wahl: die allgemeine Zeile Raw:; ein normales Set hat keine", async () => {
+    test("built pick and decision without a pick: the general Raw: line; a normal set has none", async () => {
       expect(await show(candidateSet({ decision: decision({ favorite: 3 }) }))).toContain(
         [
-          "  Decision: picked #3 (your favorite), by @rainer, 2026-10-19 15:00 UTC",
-          "    Pick: space/anker v4  http://localhost:3000/p/space/a/anker?v=4",
+          "  Decision: picked #3 (your favorite), by @alex, 2026-10-19 15:00 UTC",
+          "    Pick: space/anchor v4  http://localhost:3000/p/space/a/anchor?v=4",
           rawLine,
         ].join("\n"),
       );
       expect(await show(candidateSet({ decision: none() }))).toContain(
-        ["  Decision: none fits, by @rainer, 2026-10-19 15:00 UTC", rawLine].join("\n"),
+        ["  Decision: none fits, by @alex, 2026-10-19 15:00 UTC", rawLine].join("\n"),
       );
       const { fetch } = feedbackServer(() => ({
         items: [candidateSet({ decision: decision({ favorite: 3 }) })],
@@ -442,36 +442,36 @@ describe("feedback", () => {
       expect((await kiste(["feedback"], { env, fetch })).stdout).not.toContain("Raw:");
     });
 
-    test("ohne Ziel und ohne Favorit: Raw: verlangt --asset", async () => {
+    test("without a target and without a favorite: Raw: asks for --asset", async () => {
       const stdout = await show(
         candidateSet({ decision: decision({ pick: { ...unbuilt, ref: null }, favorite: null }) }),
       );
       expect(stdout).toContain(
         [
-          "  Decision: picked #3, by @rainer, 2026-10-19 15:00 UTC",
+          "  Decision: picked #3, by @alex, 2026-10-19 15:00 UTC",
           "    Pick: #3 (not built yet)",
-          "    Raw: build the asset from #3, push it, report it with kiste set built space/lauf-1 3 --asset <project/asset>, then resolve the thread",
+          "    Raw: build the asset from #3, push it, report it with kiste set built space/run-1 3 --asset <project/asset>, then resolve the thread",
         ].join("\n"),
       );
     });
 
-    test("none fits mit nicht gebauter Wahl: keine verworfene Version der Wahl, nur die allgemeine Zeile Raw:", async () => {
+    test("none fits with an unbuilt pick: no rejected version of the pick, only the general Raw: line", async () => {
       const stdout = await show(
         candidateSet({ decision: none({ pick: unbuilt, favorite: 1, reasons: ["style"] }) }),
       );
       expect(stdout).toContain(
         [
-          "  Decision: none fits, by @rainer, 2026-10-19 15:00 UTC",
+          "  Decision: none fits, by @alex, 2026-10-19 15:00 UTC",
           "    Pick: #3 (not built yet; the version of your favorite in the target is rejected instead, if there is one)",
           rawLine,
           "    Reasons: style",
         ].join("\n"),
       );
       expect(stdout).not.toContain("Rejected:");
-      expect(stdout).not.toContain("kiste set built space/lauf-1");
+      expect(stdout).not.toContain("kiste set built space/run-1");
     });
 
-    test("--json: die Wahl unverändert, mit version und url null", async () => {
+    test("--json: the pick unchanged, with version and url null", async () => {
       const { fetch } = feedbackServer(() => ({
         items: [candidateSet({ decision: decision({ pick: unbuilt }) })],
       }));
@@ -480,19 +480,19 @@ describe("feedback", () => {
       expect(groups[0]?.decision?.pick).toEqual(unbuilt);
     });
 
-    test("--help erklärt die nicht gebaute Wahl und den Weg über kiste set built", async () => {
+    test("--help explains the unbuilt pick and the way via kiste set built", async () => {
       const { stdout } = await kiste(["feedback", "--help"]);
       expect(stdout).toContain("In a raw-material set (kiste set create --raw)");
       expect(stdout).toContain("Pick: #3 (not built yet)");
       expect(stdout).toContain(
-        "Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version.",
+        "Picked: #3 instead of your favorite #1. Build a new version from it.",
       );
       expect(stdout).toContain("report it with kiste set built <project/set> 3");
       expect(stdout).toContain("its pick has version and url null while it is not built");
     });
   });
 
-  test("--help erklärt, wie ein Agent „none fits“ beantwortet; Markierungen und Run decision gibt es nicht mehr", async () => {
+  test("--help explains how an agent answers “none fits”; marks and Run decision no longer exist", async () => {
     const result = await kiste(["feedback", "--help"]);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("none fits stays here until you create a follow-up set");
@@ -504,17 +504,17 @@ describe("feedback", () => {
     );
   });
 
-  describe("verortete Threads", () => {
+  describe("located threads", () => {
     const camera = { position: [0, 1, 5], target: [0, 0, 0], fov: 50 };
-    /** Ein Thread mit einem Kommentar, damit die Ausgabe kurz bleibt. */
+    /** A thread with one comment, so that the output stays short. */
     const located = (id: string, fields: Partial<FeedbackThread>) =>
       thread({
         id,
         comments: [
           {
             id,
-            author: rainer,
-            body: `Kommentar ${id}`,
+            author: alex,
+            body: `Comment ${id}`,
             createdAt: "2026-10-19T12:00:00.000Z",
             editedAt: null,
           },
@@ -522,7 +522,7 @@ describe("feedback", () => {
         ...fields,
       });
 
-    test("je verortetem Thread eine Zeile „Location“ mit Pixeln, Zeiten, Zeilen oder Knoten; ohne Ort keine", async () => {
+    test("one “Location” line per located thread with pixels, times, lines or node; none without a location", async () => {
       const { fetch } = feedbackServer(() => ({
         items: [
           group({
@@ -554,32 +554,32 @@ describe("feedback", () => {
         [
           "Open feedback: 1 group.",
           "",
-          "space/anker  Anker  (asset, v2, draft)",
-          "  http://localhost:3000/assets/space/anker",
+          "space/anchor  Anchor  (asset, v2, draft)",
+          "  http://localhost:3000/assets/space/anchor",
           "  Thread c1  v2  (yours)  open since 2026-10-19 12:00 UTC",
-          "    http://localhost:3000/assets/space/anker?v=2",
+          "    http://localhost:3000/assets/space/anchor?v=2",
           "    Location: x 0.61 · y 0.56 (px 624/573)",
-          "    @rainer, 2026-10-19 12:00 UTC:",
-          "      Kommentar c1",
+          "    @alex, 2026-10-19 12:00 UTC:",
+          "      Comment c1",
           "  Thread c2  v2  (yours)  open since 2026-10-19 12:00 UTC",
-          "    http://localhost:3000/assets/space/anker?v=2",
+          "    http://localhost:3000/assets/space/anchor?v=2",
           "    Location: 0:42-0:48",
-          "    @rainer, 2026-10-19 12:00 UTC:",
-          "      Kommentar c2",
+          "    @alex, 2026-10-19 12:00 UTC:",
+          "      Comment c2",
           "  Thread c3  v2  (yours)  open since 2026-10-19 12:00 UTC",
-          "    http://localhost:3000/assets/space/anker?v=2",
+          "    http://localhost:3000/assets/space/anchor?v=2",
           "    Location: lines 12-14: “const x = 1; return x;”",
-          "    @rainer, 2026-10-19 12:00 UTC:",
-          "      Kommentar c3",
+          "    @alex, 2026-10-19 12:00 UTC:",
+          "      Comment c3",
           "  Thread c4  v2  (yours)  open since 2026-10-19 12:00 UTC",
-          "    http://localhost:3000/assets/space/anker?v=2",
+          "    http://localhost:3000/assets/space/anchor?v=2",
           "    Location: node Hull_Aft · x 1.24 y 0.31 z -0.4 m",
-          "    @rainer, 2026-10-19 12:00 UTC:",
-          "      Kommentar c4",
+          "    @alex, 2026-10-19 12:00 UTC:",
+          "      Comment c4",
           "  Thread c5  v2  (yours)  open since 2026-10-19 12:00 UTC",
-          "    http://localhost:3000/assets/space/anker?v=2",
-          "    @rainer, 2026-10-19 12:00 UTC:",
-          "      Kommentar c5",
+          "    http://localhost:3000/assets/space/anchor?v=2",
+          "    @alex, 2026-10-19 12:00 UTC:",
+          "      Comment c5",
           "",
           `Next call: kiste feedback --since ${SINCE}`,
           "",
@@ -587,7 +587,7 @@ describe("feedback", () => {
       );
     });
 
-    test("--json: anchor und anchorPx stehen unverändert im Dokument", async () => {
+    test("--json: anchor and anchorPx are unchanged in the document", async () => {
       const items = [
         group({
           threads: [
@@ -606,7 +606,7 @@ describe("feedback", () => {
       expect(JSON.parse(result.stdout).groups).toEqual(items);
     });
 
-    test("ein Rechteck nennt seine Pixel samt Größe; ein Anker mit Rendition (`on`) die Rendition", async () => {
+    test("a rectangle names its pixels with size; an anchor with a rendition (`on`) names the rendition", async () => {
       const { fetch } = feedbackServer(() => ({
         items: [
           group({
@@ -627,9 +627,9 @@ describe("feedback", () => {
       expect(stdout).toContain("    Location: x 0.5 · y 0.5 (on thumb-1024)\n");
     });
 
-    test("Texte im Anker (Zitat, Knoten) steuern das Terminal nicht und schleusen keine Zeilen ein", async () => {
+    test("texts in the anchor (quote, node) do not control the terminal and do not inject lines", async () => {
       const esc = "\u001b";
-      const evil = `${esc}[2Jweg\n\nkiste: gefälscht\n${esc}]0;pwned\u0007\nspace/falsch  Falsch  (asset, v1, draft)`;
+      const evil = `${esc}[2Jgone\n\nkiste: forged\n${esc}]0;pwned\u0007\nspace/fake  Fake  (asset, v1, draft)`;
       const { fetch } = feedbackServer(() => ({
         items: [
           group({
@@ -648,12 +648,12 @@ describe("feedback", () => {
       const lines = stdout.split("\n");
       expect(lines.filter((l) => l.startsWith("kiste:"))).toEqual([]);
       expect(lines.filter((l) => l.startsWith("space/"))).toEqual([
-        "space/anker  Anker  (asset, v2, draft)",
+        "space/anchor  Anchor  (asset, v2, draft)",
       ]);
       expect(lines.filter((l) => l.startsWith("    Location: "))).toHaveLength(2);
     });
 
-    test("--help beschreibt die Zeile „Location“ und sagt, wo die Rohdaten stehen", async () => {
+    test("--help describes the “Location” line and says where the raw data is", async () => {
       const help = (await kiste(["feedback", "--help"])).stdout.replace(/\s+/g, " ");
       expect(help).toContain("Location:");
       expect(help).toContain("anchorPx");
@@ -661,7 +661,7 @@ describe("feedback", () => {
     });
   });
 
-  test("nichts offen: leere Gruppen, und `nextSince` für den nächsten Abruf steht trotzdem da", async () => {
+  test("nothing open: empty groups, and `nextSince` for the next fetch is there anyway", async () => {
     const { fetch } = feedbackServer(() => ({ items: [] }));
     const human = await kiste(["feedback", "--since", "2026-10-19T08:00:00Z"], { env, fetch });
     expect(human.stdout).toBe(
@@ -673,7 +673,7 @@ describe("feedback", () => {
     expect(quiet).toMatchObject({ code: 0, stdout: "", stderr: "" });
   });
 
-  test("blättert bis zur letzten Seite: Seiten nur mit dem Cursor, ein `nextSince` (das der ersten Seite)", async () => {
+  test("pages to the last page: pages only with the cursor, one `nextSince` (the first page's)", async () => {
     const { fetch, requests } = feedbackServer((request, n) => {
       const cursor = request.query.get("cursor");
       if (n === 1) {
@@ -687,7 +687,7 @@ describe("feedback", () => {
         return {
           items: [group({ assetId: "a2", ref: "space/b" })],
           nextCursor: "cursor-3",
-          // Das lieferte ein Server nie, der Vertrag sagt dasselbe auf allen Seiten; es zählt die erste.
+          // No server ever sent this, the contract says the same on all pages; the first one counts.
           nextSince: "2026-10-19T12:00:09.000Z",
         };
       }
@@ -707,20 +707,20 @@ describe("feedback", () => {
     expect(parsed.nextSince).toBe("2026-10-19T12:00:00.000Z");
     expect(requests.map((r) => Object.fromEntries(r.query))).toEqual([
       { project: "space", since: "2026-10-19T08:00:00.000Z", limit: "100" },
-      // Der Cursor trägt `project` und `since`; Angaben dazu zählten ohnehin nicht.
+      // The cursor carries `project` and `since`; values for them would not count anyway.
       { cursor: "cursor-2", limit: "100" },
       { cursor: "cursor-3", limit: "100" },
     ]);
   });
 
-  test("eine Gruppe, die beim Blättern noch einmal kommt, steht einmal da: beide Fassungen vereinigt, bei gleicher ID gilt die spätere", async () => {
+  test("a group that comes again while paging appears once: both versions merged, for the same ID the later one wins", async () => {
     const earlierRejection = {
       version: 2,
       versionId: "v2",
-      reason: "Zu dunkel",
-      rejectedBy: rainer,
+      reason: "Too dark",
+      rejectedBy: alex,
       rejectedAt: "2026-10-19T12:30:00.000Z",
-      url: "http://localhost:3000/assets/space/anker?v=2",
+      url: "http://localhost:3000/assets/space/anchor?v=2",
     };
     const { fetch } = feedbackServer((request) => {
       if (!request.query.has("cursor")) {
@@ -731,10 +731,10 @@ describe("feedback", () => {
               ref: "space/a",
               oldestAt: "2026-10-19T09:00:00.000Z",
               threads: [
-                // Nur in dieser Fassung: erst nach der ersten Seite erledigt oder erneut geändert.
-                thread({ id: "alt", createdAt: "2026-10-19T09:00:00.000Z" }),
+                // Only in this version: resolved or changed again only after the first page.
+                thread({ id: "old", createdAt: "2026-10-19T09:00:00.000Z" }),
                 thread({
-                  id: "beide",
+                  id: "both",
                   createdAt: "2026-10-19T10:00:00.000Z",
                   comments: thread().comments.slice(0, 1),
                 }),
@@ -742,7 +742,7 @@ describe("feedback", () => {
               rejection: earlierRejection,
             }),
             group({ assetId: "a2", ref: "space/b" }),
-            candidateSet({ decision: none({ note: "früher" }) }),
+            candidateSet({ decision: none({ note: "earlier" }) }),
           ],
           nextCursor: "next",
         };
@@ -752,49 +752,49 @@ describe("feedback", () => {
           group({
             assetId: "a1",
             ref: "space/a",
-            name: "Neuer Name",
+            name: "New name",
             oldestAt: "2026-10-19T10:00:00.000Z",
             threads: [
-              thread({ id: "neu", createdAt: "2026-10-19T12:00:00.000Z" }),
-              thread({ id: "beide", createdAt: "2026-10-19T10:00:00.000Z" }),
+              thread({ id: "new", createdAt: "2026-10-19T12:00:00.000Z" }),
+              thread({ id: "both", createdAt: "2026-10-19T10:00:00.000Z" }),
             ],
             rejection: null,
           }),
-          candidateSet({ decision: none({ note: "später" }) }),
+          candidateSet({ decision: none({ note: "later" }) }),
         ],
       };
     });
     const result = await kiste(["feedback", "--json"], { env, fetch });
     const { groups } = JSON.parse(result.stdout);
-    // Je Gruppe einmal, an der Stelle der ersten.
-    expect(groups.map((g: FeedbackGroup) => g.ref)).toEqual(["space/a", "space/b", "space/lauf-1"]);
-    const [a, , lauf] = groups as FeedbackGroup[];
-    // Threads: alle drei, nach Alter; `beide` in der Fassung der späteren Seite (dort mit zwei Kommentaren).
-    expect(a?.threads.map((t) => t.id)).toEqual(["alt", "beide", "neu"]);
+    // Each group once, in the place of the first.
+    expect(groups.map((g: FeedbackGroup) => g.ref)).toEqual(["space/a", "space/b", "space/run-1"]);
+    const [a, , runGroup] = groups as FeedbackGroup[];
+    // Threads: all three, by age; `both` in the version of the later page (with two comments there).
+    expect(a?.threads.map((t) => t.id)).toEqual(["old", "both", "new"]);
     expect(a?.threads[1]?.comments).toHaveLength(2);
-    // Sonst gilt die spätere Fassung der Gruppe; die Verwerfung der früheren bleibt, wenn die spätere keine hat.
-    expect(a?.name).toBe("Neuer Name");
+    // Otherwise the later version of the group applies; the earlier one's rejection stays if the later one has none.
+    expect(a?.name).toBe("New name");
     expect(a?.oldestAt).toBe("2026-10-19T09:00:00.000Z");
     expect(a?.rejection).toEqual(earlierRejection);
-    // Die Entscheidung der späteren Fassung gilt; Markierungen gibt es nicht mehr (#295).
-    expect(lauf?.decision?.note).toBe("später");
-    expect(lauf).not.toHaveProperty("marks");
+    // The later version's decision applies; marks no longer exist.
+    expect(runGroup?.decision?.note).toBe("later");
+    expect(runGroup).not.toHaveProperty("marks");
 
     const human = await kiste(["feedback"], { env, fetch });
     expect(human.stdout).toContain("Open feedback: 3 groups.");
-    expect(human.stdout.match(/space\/a {2}Anker/g)).toBeNull();
-    expect(human.stdout.match(/space\/a {2}Neuer Name/g)).toHaveLength(1);
-    expect(human.stdout.match(/Thread alt /g)).toHaveLength(1);
+    expect(human.stdout.match(/space\/a {2}Anchor/g)).toBeNull();
+    expect(human.stdout.match(/space\/a {2}New name/g)).toHaveLength(1);
+    expect(human.stdout.match(/Thread old /g)).toHaveLength(1);
   });
 
-  test("eine spätere Fassung mit eigener Verwerfung ersetzt die frühere", async () => {
+  test("a later version with its own rejection replaces the earlier one", async () => {
     const later = {
       version: 3,
       versionId: "v3",
-      reason: "Immer noch zu dunkel",
-      rejectedBy: rainer,
+      reason: "Still too dark",
+      rejectedBy: alex,
       rejectedAt: "2026-10-19T14:00:00.000Z",
-      url: "http://localhost:3000/assets/space/anker?v=3",
+      url: "http://localhost:3000/assets/space/anchor?v=3",
     };
     const { fetch } = feedbackServer((request) =>
       request.query.has("cursor")
@@ -802,7 +802,7 @@ describe("feedback", () => {
         : {
             items: [
               group({
-                rejection: { ...later, version: 2, versionId: "v2", reason: "Zu dunkel" },
+                rejection: { ...later, version: 2, versionId: "v2", reason: "Too dark" },
                 threads: [],
               }),
             ],
@@ -813,43 +813,43 @@ describe("feedback", () => {
     expect(JSON.parse(result.stdout).groups[0].rejection).toEqual(later);
   });
 
-  test("ein Server, der denselben Cursor immer wieder nennt, lässt die CLI nicht endlos blättern", async () => {
+  test("a server that returns the same cursor again and again does not make the CLI page forever", async () => {
     const { fetch, requests } = feedbackServer(() => ({ items: [group()], nextCursor: "immer" }));
     const result = await kiste(["feedback"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
       `kiste: ${SERVER} sent the same page cursor twice. Try again later.\n`,
     );
-    // Die erste Seite und die zweite mit dem Cursor; die dritte käme mit demselben und wird nicht geholt.
+    // The first page and the second with the cursor; the third would come with the same one and is not fetched.
     expect(requests).toHaveLength(2);
   });
 
-  test("--project und --since: Der Hinweis auf den nächsten Abruf behält das Projekt, auch mit Sonderzeichen", async () => {
+  test("--project and --since: the hint about the next fetch keeps the project, also with special characters", async () => {
     const { fetch, requests } = feedbackServer(() => ({ items: [] }));
-    const plainName = await kiste(["feedback", "--project", "space-boys"], { env, fetch });
+    const plainName = await kiste(["feedback", "--project", "moonbase"], { env, fetch });
     expect(plainName.stdout).toContain(
-      `Next call: kiste feedback --since ${SINCE} --project space-boys`,
+      `Next call: kiste feedback --since ${SINCE} --project moonbase`,
     );
     const odd = await kiste(["feedback", "--project", "it's mine"], { env, fetch });
     expect(odd.stdout).toContain(`--project 'it'\\''s mine'`);
-    expect(requests.map((r) => r.query.get("project"))).toEqual(["space-boys", "it's mine"]);
+    expect(requests.map((r) => r.query.get("project"))).toEqual(["moonbase", "it's mine"]);
   });
 
-  test("ein nextSince mit Zeilenumbruch oder Steuerzeichen schleust keine Zeile ein; --json gibt es unverändert aus", async () => {
-    const evil = "2026-10-19T12:00:00Z\u001b[2J\nkiste: gefälscht";
+  test("a nextSince with a line break or control characters injects no line; --json prints it unchanged", async () => {
+    const evil = "2026-10-19T12:00:00Z\u001b[2J\nkiste: forged";
     const { fetch } = feedbackServer(() => ({ items: [], nextSince: evil }));
     const human = await kiste(["feedback"], { env, fetch });
     expect(human.code).toBe(0);
     expect(human.stdout).not.toContain("\u001b");
     expect(human.stdout.split("\n").filter((line) => line.startsWith("kiste:"))).toEqual([]);
     expect(human.stdout).toContain(
-      "Next call: kiste feedback --since '2026-10-19T12:00:00Z [2J kiste: gefälscht'\n",
+      "Next call: kiste feedback --since '2026-10-19T12:00:00Z [2J kiste: forged'\n",
     );
     const machine = await kiste(["feedback", "--json"], { env, fetch });
     expect(JSON.parse(machine.stdout).nextSince).toBe(evil);
   });
 
-  test("--since: Datum oder Zeitpunkt mit Zeitzone; alles andere ist ein Aufruffehler, bevor etwas gesendet wird", async () => {
+  test("--since: a date or a point in time with a time zone; everything else is a usage error before anything is sent", async () => {
     const { fetch, requests } = feedbackServer(() => ({ items: [] }));
     await kiste(["feedback", "--since", "2026-10-19"], { env, fetch });
     await kiste(["feedback", "--since", "2026-10-19T10:00:00+02:00"], { env, fetch });
@@ -858,7 +858,7 @@ describe("feedback", () => {
       "2026-10-19T08:00:00.000Z",
     ]);
     requests.length = 0;
-    for (const bad of ["gestern", "2026-10-19T08:00:00", "2026-02-30"]) {
+    for (const bad of ["yesterday", "2026-10-19T08:00:00", "2026-02-30"]) {
       const result = await kiste(["feedback", "--since", bad, "--json"], { env, fetch });
       expect(result.code).toBe(2);
       expect(JSON.parse(result.stdout).error.code).toBe("usage");
@@ -869,13 +869,13 @@ describe("feedback", () => {
     expect(requests).toEqual([]);
   });
 
-  test("das Admin-Token hat kein Feedback: die Meldung des Servers, Exit 1", async () => {
+  test("the admin token has no feedback: the server's message, exit 1", async () => {
     const { fetch } = feedbackServer(() =>
       json(
         {
           error: {
             code: "forbidden",
-            message: "Offenes Feedback gibt es nur für Benutzer; das Admin-Token hat keinen",
+            message: "Open feedback exists only for users; the admin token has none",
           },
         },
         403,
@@ -884,24 +884,24 @@ describe("feedback", () => {
     const result = await kiste(["feedback"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
-      "kiste: Not allowed (HTTP 403): Offenes Feedback gibt es nur für Benutzer; das Admin-Token hat keinen\n",
+      "kiste: Not allowed (HTTP 403): Open feedback exists only for users; the admin token has none\n",
     );
   });
 
-  test("Text von anderen steuert das Terminal nicht und schleust keine Zeilen ein; das Token steht nirgends", async () => {
+  test("text from others does not control the terminal and injects no lines; the token is nowhere", async () => {
     const esc = "\u001b";
-    const evil = `${esc}[2Jweg\n\nkiste: gefälscht\n${esc}]0;pwned\u0007\nspace/falsch  Falsch  (asset, v1, draft)\nBearer ${TOKEN}`;
+    const evil = `${esc}[2Jgone\n\nkiste: forged\n${esc}]0;pwned\u0007\nspace/fake  Fake  (asset, v1, draft)\nBearer ${TOKEN}`;
     const items = [
       group({
-        ref: `space/${esc}[31manker`,
-        name: `Anker${esc}[0m\nZeile 2`,
+        ref: `space/${esc}[31manchor`,
+        name: `Anchor${esc}[0m\nline 2`,
         url: `http://x/${esc}[2J`,
         threads: [
           thread({
             comments: [
               {
                 id: "c1",
-                author: { ...rainer, handle: `r${esc}[1mainer` },
+                author: { ...alex, handle: `a${esc}[1mlex` },
                 body: evil,
                 createdAt: "2026-10-19T12:00:00.000Z",
                 editedAt: null,
@@ -919,10 +919,10 @@ describe("feedback", () => {
         },
       }),
       candidateSet({
-        // Auch die Notiz zur Entscheidung ist Text eines anderen.
+        // The note on the decision is someone else's text too.
         decision: none({
-          note: evil.replace("kiste: gefälscht", "kiste: Notiz gefälscht"),
-          by: { ...rainer, handle: `r${esc}[1mainer` },
+          note: evil.replace("kiste: forged", "kiste: note forged"),
+          by: { ...alex, handle: `a${esc}[1mlex` },
         }),
       }),
     ];
@@ -932,16 +932,16 @@ describe("feedback", () => {
     expect(human.stdout).not.toContain(esc);
     expect(human.stdout).not.toContain("\u0007");
     expect(human.stdout).not.toContain(TOKEN);
-    // Der Kommentar steht eingerückt: Er kann weder eine Kopfzeile der Gruppe noch `kiste: …` nachahmen.
+    // The comment is indented: it can imitate neither a group header line nor `kiste: …`.
     const lines = human.stdout.split("\n");
     expect(lines.filter((l) => l.startsWith("kiste:"))).toEqual([]);
-    // Dasselbe gilt für die Notiz der Entscheidung, und der Urheber steht in der Zeile des Blocks.
-    expect(lines).toContain("      kiste: Notiz gefälscht");
-    expect(lines).toContain("  Decision: none fits, by @r [1mainer, 2026-10-19 15:00 UTC");
+    // The same holds for the decision's note, and the author is on the block's line.
+    expect(lines).toContain("      kiste: note forged");
+    expect(lines).toContain("  Decision: none fits, by @a [1mlex, 2026-10-19 15:00 UTC");
     expect(lines.filter((l) => l.startsWith("space/"))).toEqual([
-      // Namen und Refs stehen in einer Zeile: Steuerzeichen werden zu Leerzeichen (`plain`), der Rest ist nur Text.
-      "space/ [31manker  Anker [0m Zeile 2  (asset, v2, draft)",
-      "space/lauf-1  Lauf 1  (candidate set)",
+      // Names and refs are on one line: control characters become spaces (`plain`), the rest is just text.
+      "space/ [31manchor  Anchor [0m line 2  (asset, v2, draft)",
+      "space/run-1  Run 1  (candidate set)",
     ]);
     const machine = await kiste(["feedback", "--json"], { env, fetch });
     expect(machine.stdout).not.toContain(esc);

@@ -1,5 +1,5 @@
-// Audit-Log (F-75, ADR 0018): Schreiben, Verdichten, Lesen und Aufräumen von `audit_events`, dazu die drei Annahmen aus
-// #179 (Upsert gegen den Teilindex, Zeitfilter über ID-Grenzen, Pläne der Abfragen).
+// Audit log (F-75, ADR 0018): writing, condensing, reading and pruning `audit_events`, plus the three assumptions of
+// the design (upsert against the partial index, time filters via ID bounds, query plans).
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,20 +49,20 @@ import {
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
 
-// Die Uhr läuft in diesen Tests nur vorwärts und beginnt in der Zukunft: `newId()` hält den Zeitstempel prozessweit
-// monoton, nach einem Zurückstellen der Uhr trüge eine ID also einen späteren Zeitstempel als `Date.now()`, und
-// `created_at` (aus der ID) wiche von der gestellten Zeit ab.
+// The clock in these tests only runs forward and starts in the future: `newId()` keeps the timestamp monotonic per
+// process, so after setting the clock back an ID would carry a later timestamp than `Date.now()`, and `created_at`
+// (from the ID) would differ from the set time.
 let clock = Math.ceil((Date.now() + 365 * DAY) / DAY) * DAY;
 function setClock(ms: number) {
-  if (ms < clock) throw new Error("Die Uhr läuft im Test nur vorwärts");
+  if (ms < clock) throw new Error("the clock only runs forward in the test");
   clock = ms;
   vi.setSystemTime(ms);
 }
 const advance = (ms: number) => setClock(clock + ms);
-/** Springt an den Anfang des nächsten Tages (UTC); damit beginnt auch ein neues 10-Minuten-Fenster. */
+/** Jumps to the start of the next day (UTC); that also starts a new 10-minute window. */
 const nextDay = () => setClock((Math.floor(clock / DAY) + 1) * DAY);
 
-/** Deterministischer Zufall (LCG), damit ein roter Lauf wiederholbar ist. */
+/** Deterministic randomness (LCG), so a red run is repeatable. */
 function random(seed: number) {
   let state = seed;
   return (n: number) => {
@@ -86,7 +86,7 @@ const ADMIN: AuditContext = {
   requestId: null,
 };
 
-/** Eine Änderung ohne `details`-Felder; der Zieltyp folgt dem Katalog. */
+/** A change without `details` fields; the target type follows the catalog. */
 function change(
   action: AuditChangeAction,
   projectId: string | null,
@@ -125,7 +125,7 @@ afterEach(() => {
 });
 
 describe("recordAudit", () => {
-  test("schreibt eine Zeile mit Schnappschuss von Handle und Token-Präfix", () => {
+  test("writes a row with a snapshot of handle and token prefix", () => {
     const anna = addHuman(db, "anna");
     const { apiToken } = createApiToken(db, { userId: anna.id, name: "cli", scopes: ["read"] });
     const audit: AuditContext = {
@@ -138,8 +138,8 @@ describe("recordAudit", () => {
     recordAudit(db, audit, () => ({
       action: "project.created",
       projectId: "p1",
-      target: { type: "project", id: "p1", ref: "rumpf" },
-      details: { name: "Rumpf", slug: "rumpf" },
+      target: { type: "project", id: "p1", ref: "hull" },
+      details: { name: "Hull", slug: "hull" },
     }));
     const [row] = rows();
     expect(row).toMatchObject({
@@ -154,8 +154,8 @@ describe("recordAudit", () => {
       projectId: "p1",
       targetType: "project",
       targetId: "p1",
-      targetRef: "rumpf",
-      details: { name: "Rumpf", slug: "rumpf" },
+      targetRef: "hull",
+      details: { name: "Hull", slug: "hull" },
       count: 1,
       lastAt: null,
       dedupeKey: null,
@@ -165,26 +165,26 @@ describe("recordAudit", () => {
     expect(row?.createdAt.getTime()).toBe(clock);
   });
 
-  test("eine unbekannte Akteur- oder Token-ID ergibt leere Schnappschüsse ohne Fehler", () => {
-    recordAudit(db, { ...session("weg"), auth: "token", tokenId: "auch-weg" }, () =>
+  test("an unknown actor or token ID gives empty snapshots without an error", () => {
+    recordAudit(db, { ...session("gone"), auth: "token", tokenId: "also-gone" }, () =>
       change("asset.archived", "p1"),
     );
     expect(rows()[0]).toMatchObject({
-      actorId: "weg",
+      actorId: "gone",
       actorHandle: null,
-      tokenId: "auch-weg",
+      tokenId: "also-gone",
       tokenPrefix: null,
     });
   });
 
-  test("ohne Kontext schreibt es nichts und baut das Ereignis nicht", () => {
+  test("without a context it writes nothing and does not build the event", () => {
     const event = vi.fn(() => change("asset.archived", "p1"));
     recordAudit(db, undefined, event);
     expect(event).not.toHaveBeenCalled();
     expect(rows()).toEqual([]);
   });
 
-  test("ein Zugriff gehört nicht hierher: Programmierfehler", () => {
+  test("an access does not belong here: programming error", () => {
     const event = () => download("v1") as unknown as AuditEvent<AuditChangeAction>;
     expect(() => recordAudit(db, ADMIN, event)).toThrow(/recordAccess/);
     expect(() =>
@@ -197,7 +197,7 @@ describe("recordAudit", () => {
     expect(rows()).toEqual([]);
   });
 
-  test("das Admin-Token und das System haben weder Benutzer noch Handle", () => {
+  test("the admin token and the system have neither user nor handle", () => {
     recordAudit(db, ADMIN, () => change("setup.completed", null));
     recordAudit(db, { ...ADMIN, auth: "system" }, () => ({
       action: "audit.pruned",
@@ -212,19 +212,19 @@ describe("recordAudit", () => {
   });
 });
 
-describe("Tabelle", () => {
-  test("hat keinen Fremdschlüssel und nimmt unbekannte Projekte, Benutzer und Ziele an", () => {
+describe("Table", () => {
+  test("has no foreign key and accepts unknown projects, users and targets", () => {
     expect(db.$client.prepare("PRAGMA foreign_key_list(audit_events)").all()).toEqual([]);
-    recordAudit(db, session("kein-benutzer"), () => ({
+    recordAudit(db, session("no-user"), () => ({
       action: "member.added",
-      projectId: "kein-projekt",
-      target: { type: "user", id: "kein-ziel", ref: "@niemand" },
+      projectId: "no-project",
+      target: { type: "user", id: "no-target", ref: "@nobody" },
       details: { role: "viewer" },
     }));
     expect(rows()).toHaveLength(1);
   });
 
-  test("hat die sechs Indizes aus ADR 0018 und keinen auf created_at", () => {
+  test("has the six indexes from ADR 0018 and none on created_at", () => {
     const indexes = db.$client
       .prepare(
         "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'audit_events' AND sql IS NOT NULL ORDER BY name",
@@ -242,14 +242,14 @@ describe("Tabelle", () => {
   });
 });
 
-describe("Quelltext", () => {
+describe("Source code", () => {
   const srcDir = fileURLToPath(new URL("..", import.meta.url));
   const sources = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
     .map((f) => f.replaceAll("\\", "/"))
     .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
     .map((f) => ({ file: f, text: readFileSync(join(srcDir, f), "utf8") }));
 
-  test("auditEvents kommt nur in schema.ts und db/audit.ts vor (N-3: kein Listen-, Such- oder Eingangspfad)", () => {
+  test("auditEvents occurs only in schema.ts and db/audit.ts (N-3: no list, search or inbox path)", () => {
     expect(sources.length).toBeGreaterThan(20);
     expect(
       sources
@@ -259,7 +259,7 @@ describe("Quelltext", () => {
     ).toEqual(["db/audit.ts", "db/schema.ts"]);
   });
 
-  test("nur anhängend: ein delete (pruneAudit) und ein Upsert (recordAccess), sonst kein update oder delete", () => {
+  test("append-only: one delete (pruneAudit) and one upsert (recordAccess), otherwise no update or delete", () => {
     const audit = sources.find((s) => s.file === "db/audit.ts")?.text ?? "";
     const writes = sources.flatMap(({ file, text }) =>
       [...text.matchAll(/\.(update|delete)\(\s*(schema\.)?auditEvents\b/g)].map(
@@ -279,7 +279,7 @@ describe("Quelltext", () => {
 });
 
 describe("recordAccess", () => {
-  test("Annahme 2a: der Upsert läuft gegen den Teilindex, Zeilen ohne Schlüssel kollidieren nie", () => {
+  test("assumption 2a: the upsert runs against the partial index, rows without a key never collide", () => {
     recordAccess(db, session("u1"), download("v1"));
     advance(MINUTE);
     recordAccess(db, session("u1"), download("v1"));
@@ -295,7 +295,7 @@ describe("recordAccess", () => {
     expect(rows().filter((r) => r.dedupeKey === null)).toHaveLength(2);
   });
 
-  test("neue Zeile bei neuem Fenster, anderem Akteur, Token, Datei oder via; sonst count + 1", () => {
+  test("new row for a new window, another actor, token, file or via; otherwise count + 1", () => {
     const user = session("u1");
     const token: AuditContext = { ...user, auth: "token", tokenId: "tok1" };
     recordAccess(db, user, download("v1"));
@@ -323,7 +323,7 @@ describe("recordAccess", () => {
     ).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
   });
 
-  test("mit dem Fenster eines Tages teilen sich zwei Sperren desselben Tages eine Zeile", () => {
+  test("with a window of one day two lockouts of the same day share a row", () => {
     const system: AuditContext = { ...ADMIN, auth: "system" };
     const locked = (userId: string): AuditEvent<"login.locked"> => ({
       action: "login.locked",
@@ -344,14 +344,14 @@ describe("recordAccess", () => {
     expect(rows()).toHaveLength(3);
   });
 
-  test("ohne Kontext schreibt es nichts", () => {
+  test("without a context it writes nothing", () => {
     recordAccess(db, undefined, download("v1"));
     expect(rows()).toEqual([]);
   });
 });
 
-describe("Aufbewahrung", () => {
-  test("Zugriffe laufen nach 90 Tagen ab, Sicherheit und Inhalt nie", () => {
+describe("Retention", () => {
+  test("accesses expire after 90 days, security and content never", () => {
     recordAccess(db, session("u1"), download("v1"));
     recordAudit(db, session("u1"), () => change("asset.archived", "p1"));
     recordAudit(db, session("u1"), () => change("user.admin_granted", null));
@@ -361,7 +361,7 @@ describe("Aufbewahrung", () => {
     expect(admin?.expiresAt).toBeNull();
   });
 
-  test("configureAuditRetention wirkt nur auf neue Zeilen", () => {
+  test("configureAuditRetention affects only new rows", () => {
     recordAudit(db, session("u1"), () => change("asset.archived", "p1"));
     recordAccess(db, session("u1"), download("v1"));
     configureAuditRetention({ eventsDays: 30, accessDays: 7 });
@@ -388,26 +388,26 @@ describe("Aufbewahrung", () => {
 });
 
 describe("details", () => {
-  test("über 4.096 Byte werden durch { truncated: true } ersetzt, ohne Fehler", () => {
+  test("over 4,096 bytes are replaced by { truncated: true }, without an error", () => {
     recordAudit(db, ADMIN, () => ({
       action: "project.created",
       projectId: "p1",
       target: { type: "project", id: "p1", ref: "p" },
-      details: { name: "ä".repeat(2_100), slug: "p" },
+      details: { name: "ä".repeat(2_100), slug: "p" }, // two bytes per character in UTF-8
     }));
     expect(rows()[0]?.details).toEqual({ truncated: true });
   });
 
-  test("der Schlimmstfall jeder Katalogaktion bleibt unter 2.048 Byte", () => {
+  test("the worst case of every catalog action stays below 2,048 bytes", () => {
     const name = "n".repeat(200); // NAME_MAX_LENGTH
-    const slug = "s".repeat(64); // slugify kürzt auf 64
+    const slug = "s".repeat(64); // slugify cuts to 64
     const handle = "h".repeat(32); // HANDLE_MAX_LENGTH
     const id = "0199cc1c-797b-7fff-bfff-ffffffffffff";
     const iso = "2026-10-21T12:34:56.789Z";
     const big = 999_999;
-    const path = "p".repeat(1_024); // Höchstlänge eines Dateipfads in der API
+    const path = "p".repeat(1_024); // maximum length of a file path in the API
     const tags = Array.from({ length: 10 }, () => "t".repeat(60)); // AUDIT_TAGS_MAX, AUDIT_TAG_MAX_LENGTH
-    const hundred = Array.from({ length: 100 }, () => big); // CANDIDATES_PER_REQUEST, die alte Basis (höchstens 100)
+    const hundred = Array.from({ length: 100 }, () => big); // CANDIDATES_PER_REQUEST, the old basis (at most 100)
     const project = { projectId: id, projectSlug: slug };
     const outcome = { outcome: "refine" as const, byId: id };
     const worst: { [A in AuditAction]: AuditDetailsMap[A] } = {
@@ -433,8 +433,8 @@ describe("details", () => {
       "asset.needed_set": { purpose: "itch" },
       "asset.needed_cleared": { purpose: "itch" },
       "asset.restored": {},
-      "asset.purged": { name: "Anker", versions: 2, reason: "admin" },
-      "asset.deletion_suggested": { reason: "Doppelt" },
+      "asset.purged": { name: "Anchor", versions: 2, reason: "admin" },
+      "asset.deletion_suggested": { reason: "Duplicate" },
       "asset.deletion_suggestion_cleared": {},
       "asset.moved": {
         direction: "out",
@@ -579,7 +579,7 @@ describe("listAudit", () => {
     "setup.completed",
   ];
 
-  /** 260 Zeilen über Projekte, Akteure, Aktionen und Ziele verteilt; liefert sie neueste zuerst. */
+  /** 260 rows spread over projects, actors, actions and targets; returns them newest first. */
   function seed(count = 260) {
     const pick = random(7);
     for (let i = 0; i < count; i++) {
@@ -601,11 +601,11 @@ describe("listAudit", () => {
     to: (all: AuditRow[]) => ({ to: at(all, 0.3) }),
     cursor: (all: AuditRow[]) => ({ cursor: all[40]?.id }),
   };
-  /** Ein Zeitpunkt, an dem der Anteil `share` der Zeilen (neueste zuerst) liegt. */
+  /** A point in time at which the share `share` of the rows (newest first) lies. */
   const at = (all: AuditRow[], share: number) =>
     all[Math.floor(all.length * share)]?.createdAt ?? new Date(0);
 
-  /** Was die Filter in JavaScript ergeben. */
+  /** What the filters give in JavaScript. */
   function expected(all: AuditRow[], filter: AuditFilter) {
     const actions =
       filter.actions === undefined
@@ -626,7 +626,7 @@ describe("listAudit", () => {
     );
   }
 
-  test("jeder Filter einzeln und in jeder Kombination, mit einer und mehreren Aktionen", () => {
+  test("every filter alone and in every combination, with one and several actions", () => {
     const all = seed();
     const names = Object.keys(FILTERS) as (keyof typeof FILTERS)[];
     const actionVariants: (AuditFilter["actions"] | undefined)[] = [
@@ -651,7 +651,7 @@ describe("listAudit", () => {
     expect(checked).toBe(192);
   });
 
-  test("eine Aktionsliste ist die Vereinigung der Einzelaktionen, absteigend nach id", () => {
+  test("an action list is the union of the single actions, descending by id", () => {
     const all = seed();
     const list = listAudit(db, { actions: actionsWithPrefix("asset."), limit: 200 }).items;
     const single = actionsWithPrefix("asset.").flatMap(
@@ -663,10 +663,10 @@ describe("listAudit", () => {
       listAudit(db, { actions: "asset.archived" }),
     );
     expect(listAudit(db, { actions: [] })).toEqual({ items: [], nextCursor: undefined });
-    expect(listAudit(db, { actions: actionsWithPrefix("nichts.") }).items).toEqual([]);
+    expect(listAudit(db, { actions: actionsWithPrefix("nothing.") }).items).toEqual([]);
   });
 
-  test("Reihenfolge und limit: Standard 50, höchstens 200, mindestens 1", () => {
+  test("order and limit: default 50, at most 200, at least 1", () => {
     const all = seed();
     expect(listAudit(db).items.map((r) => r.id)).toEqual(all.slice(0, 50).map((r) => r.id));
     expect(listAudit(db, { limit: 500 }).items).toHaveLength(200);
@@ -675,7 +675,7 @@ describe("listAudit", () => {
     expect(ids).toEqual([...ids].sort().reverse());
   });
 
-  test("Blättern ohne Doppelte und Lücken, auch wenn zwischen den Seiten Zeilen dazukommen", () => {
+  test("paging without duplicates and gaps, even if rows are added between the pages", () => {
     const all = seed(100);
     const seen: string[] = [];
     let cursor: string | undefined;
@@ -690,11 +690,11 @@ describe("listAudit", () => {
   });
 });
 
-describe("Zeitfilter über ID-Grenzen", () => {
-  test("Annahme 2b: gleich dem Vergleich mit created_at, auch auf der Millisekunde", () => {
+describe("Time filters via ID bounds", () => {
+  test("assumption 2b: equal to the comparison with created_at, also on the millisecond", () => {
     const pick = random(11);
     for (let i = 0; i < 2_000; i++) {
-      // Viele Zeilen teilen sich eine Millisekunde, dazwischen Lücken: die Randfälle.
+      // Many rows share a millisecond, with gaps in between: the edge cases.
       advance(pick(4) === 0 ? pick(3) : 0);
       recordAudit(db, ADMIN, () => change("asset.archived", "p1"));
     }
@@ -704,7 +704,7 @@ describe("Zeitfilter über ID-Grenzen", () => {
     const last = all[0]?.createdAt.getTime() ?? 0;
     const span = last - first;
     for (let i = 0; i < 300; i++) {
-      // Zeitpunkte auch genau auf Zeilen und knapp außerhalb des belegten Bereichs.
+      // Points in time also exactly on rows and just outside the occupied range.
       const from = first - 2 + pick(span + 4);
       const to = from + pick(40);
       const byId = all.filter((r) => r.id >= idBoundary(from) && r.id < idBoundary(to));
@@ -716,8 +716,8 @@ describe("Zeitfilter über ID-Grenzen", () => {
   });
 });
 
-describe("Abfragepläne", () => {
-  test("Annahme 2c: bei 20.000 Zeilen nutzt jede Filterkombination einen Index", {
+describe("Query plans", () => {
+  test("assumption 2c: with 20,000 rows every filter combination uses an index", {
     timeout: 20_000,
   }, () => {
     const pick = random(13);
@@ -767,7 +767,7 @@ describe("Abfragepläne", () => {
           ...parts.filter((_, i) => mask & (1 << i)),
         );
         const page = listAuditQuery(db, filter);
-        if (!page) throw new Error("keine Abfrage");
+        if (!page) throw new Error("no query");
         const { sql, params } = page.query.toSQL();
         const plan = (
           db.$client.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[]
@@ -776,8 +776,8 @@ describe("Abfragepläne", () => {
         const reads = plan.filter((d) => /\baudit_events\b/.test(d));
         expect(reads.length, label).toBeGreaterThan(0);
         for (const d of reads) expect(d, label).toMatch(/USING (COVERING )?INDEX /);
-        // Mit einem Gleichheitsfilter sucht die Abfrage über einen seiner Indizes, mit nur Zeit und Cursor über einen
-        // Bereich des Primärschlüssels; ein Durchlauf (SCAN) über den Primärschlüssel ist nur ohne Filter erlaubt.
+        // With an equality filter the query searches via one of its indexes, with only time and cursor via a range of
+        // the primary key; a scan of the primary key is only allowed without a filter.
         const own = [
           filter.projectId && "audit_project",
           filter.actorId && "audit_actor",
@@ -811,7 +811,7 @@ describe("Abfragepläne", () => {
 });
 
 describe("pruneAudit", () => {
-  test("löscht höchstens einen Block, nur abgelaufene Zeilen, und nie Zeilen ohne Ablauf", () => {
+  test("deletes at most one chunk, only expired rows, and never rows without an expiry", () => {
     configureAuditRetention({ eventsDays: 1, accessDays: 1 });
     for (let i = 0; i < 5; i++) recordAudit(db, ADMIN, () => change("asset.archived", "p1"));
     configureAuditRetention({ eventsDays: 0, accessDays: 0 });
@@ -835,7 +835,7 @@ describe("pruneAudit", () => {
     expect(rows()).toHaveLength(2);
   });
 
-  test("der Plan des Blocks nutzt den Teilindex audit_expires", () => {
+  test("the chunk's plan uses the partial index audit_expires", () => {
     const plan = db.$client
       .prepare("EXPLAIN QUERY PLAN SELECT id FROM audit_events WHERE expires_at <= ? LIMIT 1000")
       .all(clock) as { detail: string }[];
@@ -843,11 +843,11 @@ describe("pruneAudit", () => {
   });
 });
 
-describe("Zielbauer", () => {
-  test("liefern Projekt und Referenz zum Zeitpunkt", () => {
+describe("Target builders", () => {
+  test("return project and reference at the time", () => {
     const anna = addHuman(db, "anna");
-    const project = createProject(db, { name: "Rumpf", slug: "rumpf" });
-    const asset = createAsset(db, { project: project.id, name: "Anker", slug: "anker" });
+    const project = createProject(db, { name: "Hull", slug: "hull" });
+    const asset = createAsset(db, { project: project.id, name: "Anchor", slug: "anchor" });
     registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
     const version = createVersion(db, {
       assetId: asset.id,
@@ -857,15 +857,15 @@ describe("Zielbauer", () => {
 
     expect(projectTarget(db, project.id)).toEqual({
       projectId: project.id,
-      target: { type: "project", id: project.id, ref: "rumpf" },
+      target: { type: "project", id: project.id, ref: "hull" },
     });
     expect(assetTarget(db, asset.id)).toEqual({
       projectId: project.id,
-      target: { type: "asset", id: asset.id, ref: "rumpf/anker" },
+      target: { type: "asset", id: asset.id, ref: "hull/anchor" },
     });
     expect(versionTarget(db, asset.id, 1)).toEqual({
       projectId: project.id,
-      target: { type: "version", id: version.id, ref: "rumpf/anker@1" },
+      target: { type: "version", id: version.id, ref: "hull/anchor@1" },
     });
     expect(userTarget(db, anna.id)).toEqual({ type: "user", id: anna.id, ref: "@anna" });
     expect(tokenTarget(db, apiToken.id)).toEqual({
@@ -873,8 +873,8 @@ describe("Zielbauer", () => {
       id: apiToken.id,
       ref: apiToken.prefix,
     });
-    expect(() => assetTarget(db, "weg")).toThrow(/nicht gefunden/);
-    expect(() => versionTarget(db, asset.id, 2)).toThrow(/nicht gefunden/);
-    expect(() => userTarget(db, "weg")).toThrow(/nicht gefunden/);
+    expect(() => assetTarget(db, "gone")).toThrow(/not found/);
+    expect(() => versionTarget(db, asset.id, 2)).toThrow(/not found/);
+    expect(() => userTarget(db, "gone")).toThrow(/not found/);
   });
 });

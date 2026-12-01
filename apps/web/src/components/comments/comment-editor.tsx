@@ -9,14 +9,13 @@ import { Button } from "@/components/ui/button";
 import { useFocusReturn } from "@/lib/hooks";
 
 /**
- * Formular für einen Kommentar, eine Antwort oder die Änderung eines Kommentars: Markdown mit @-Vervollständigung
- * und Vorschau. Es nimmt beim Öffnen den Fokus (`textareaRef` erlaubt, ihn später wieder dorthin zu holen). Esc
- * schließt es nur, wenn nichts zu verlieren ist (leer oder unverändert); sonst gilt „Abbrechen“. Ein Fehler von
- * `onSubmit` (`error`) steht im Formular, der Text bleibt.
+ * Form for a comment, a reply or an edit of a comment: Markdown with @ completion and preview. It takes focus on open
+ * (`textareaRef` allows bringing it back later). Esc only closes it when nothing would be lost (empty or unchanged);
+ * otherwise use "Cancel". An `onSubmit` error (`error`) shows in the form, the text stays.
  *
- * Mit `draftKey` steht der Text im Entwurfsspeicher des Panels (`drafts.tsx`): Baut React das Formular neu auf (der
- * Thread wandert zwischen offen und erledigt), ist der Text wieder da, und den Fokus nimmt es nur, wenn es ihn vorher
- * hatte. Wer es schließt (Abschicken, Abbrechen), löscht den Entwurf.
+ * With `draftKey` the text lives in the panel's draft store (`drafts.tsx`): if React rebuilds the form (the thread moves
+ * between open and resolved), the text is back, and it only takes focus if it had it before. Closing it (submit,
+ * cancel) deletes the draft.
  */
 export function CommentEditor({
   label,
@@ -31,14 +30,14 @@ export function CommentEditor({
   onCancel,
   project,
 }: {
-  /** Beschriftung des Textfelds. */
+  /** Label of the text field. */
   label: string;
-  /** Projekt (Slug), in dem der Kommentar steht; die @-Vorschläge beschränken sich auf seine Mitglieder und Agenten. */
+  /** Project (slug) the comment belongs to; @ suggestions are limited to its members and agents. */
   project: string;
-  /** Erklärung über dem Feld, z. B. zu welcher Version der Kommentar gehört. */
+  /** Explanation above the field, e.g. which version the comment belongs to. */
   hint?: string;
   initial?: string;
-  /** Schlüssel im Entwurfsspeicher (`replyDraft`, `editDraft`); ohne ihn lebt der Text nur im Formular. */
+  /** Key in the draft store (`replyDraft`, `editDraft`); without it the text lives only in the form. */
   draftKey?: string;
   submitLabel: string;
   pending: boolean;
@@ -49,7 +48,7 @@ export function CommentEditor({
 }) {
   const { t } = useTranslation();
   const drafts = useCommentDrafts();
-  // Gibt es den Entwurf beim Aufbau schon, wird das Formular nur neu aufgebaut (der Thread zog um), nicht neu geöffnet.
+  // If the draft already exists on mount, the form is only being rebuilt (the thread moved), not opened anew.
   const [restored] = useState(() => (draftKey ? drafts.get(draftKey) : undefined));
   const [body, setBody] = useState(restored?.text ?? initial);
   const [preview, setPreview] = useState(false);
@@ -64,9 +63,9 @@ export function CommentEditor({
     if (draftKey) drafts.set(draftKey, { text: value, focused: true });
   };
 
-  // Beim Öffnen steht der Cursor am Ende des Textes (beim Bearbeiten: hinter dem vorhandenen Kommentar). Neu aufgebaut
-  // nimmt das Formular den Fokus nur, wenn es ihn beim Abbau hatte. Das steht erst jetzt fest: Der alte Aufbau räumt
-  // (und vermerkt den Fokus) nach dem Rendern des neuen auf, aber vor diesem Effekt.
+  // On open the cursor is at the end of the text (when editing: after the existing comment). When rebuilt, the form only
+  // takes focus if it had it on unmount. That is only known now: the old instance cleans up (and records focus) after
+  // the new one renders, but before this effect.
   useEffect(() => {
     const field = ref.current;
     if (restored && draftKey && !drafts.get(draftKey)?.focused) return;
@@ -74,10 +73,10 @@ export function CommentEditor({
     field?.setSelectionRange(field.value.length, field.value.length);
   }, [ref, restored, draftKey, drafts]);
 
-  // Der Entwurf gilt ab dem Öffnen; beim Abbau merkt er sich, ob der Fokus im Formular lag. Im Aufräumen eines Layout-
-  // Effekts hängt das Formular noch im Dokument: Danach wäre der Fokus schon verloren.
+  // The draft applies from opening; on unmount it remembers whether focus was in the form. In a layout effect's cleanup
+  // the form is still in the document: later, focus would already be lost.
   const form = useRef<HTMLFormElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: nur Auf- und Abbau, der Text kommt über `change`
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mount and unmount only; the text arrives via `change`
   useLayoutEffect(() => {
     if (!draftKey) return;
     if (!drafts.has(draftKey)) drafts.set(draftKey, { text: initial, focused: true });
@@ -88,7 +87,7 @@ export function CommentEditor({
       if (draft) drafts.set(draftKey, { ...draft, focused });
     };
   }, [draftKey, drafts]);
-  // Zurück aus der Vorschau geht es im Feld weiter.
+  // Back from the preview, editing continues in the field.
   useFocusReturn(preview, ref);
 
   const submit = () => canSubmit && onSubmit(text);

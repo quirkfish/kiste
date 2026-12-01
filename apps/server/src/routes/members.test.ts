@@ -1,17 +1,17 @@
-// Mitglieder-API (F-72, ADR 0016, #186): wer die vier Routen darf, Tokens nie, wen ein Projekt-Admin eintragen kann,
-// der Schutz des letzten Projekt-Admins und die sofortige Wirkung einer geänderten Rolle.
+// Members API (F-72, ADR 0016): who may use the four routes, tokens never, whom a project admin can add, the
+// protection of the last project admin and the immediate effect of a changed role.
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
 type T = ReturnType<typeof testApp>;
 type Client = {
-  // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+  // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
   request: (method: string, path: string, body?: unknown) => Promise<any>;
 };
 
 const code = (res: { body?: { error?: { code: string } } }) => res.body?.error?.code;
 
-/** Die Mitgliedschaften aller Projekte, für „nichts hat sich geändert“. */
+/** The memberships of all projects, for "nothing has changed". */
 const rows = (t: T) =>
   JSON.stringify(
     t.db.$client
@@ -19,7 +19,7 @@ const rows = (t: T) =>
       .all() as unknown[],
   );
 
-/** Rolle von `userId` in `GET …/members`, `undefined` ohne Mitgliedschaft. */
+/** Role of `userId` in `GET …/members`, `undefined` without membership. */
 async function roleIn(t: T, project: string, userId: string) {
   const { body } = await t.api("GET", `/projects/${project}/members`);
   return body.items.find((m: { user: { id: string } }) => m.user.id === userId)?.role;
@@ -29,7 +29,7 @@ async function seed() {
   const t = testApp();
   const a = (await t.api("POST", "/projects", { name: "A" })).body;
   const b = (await t.api("POST", "/projects", { name: "B" })).body;
-  // C: ein zweites Projekt der Projekt-Admin pia, über das sie andere Menschen in `GET /users` sieht.
+  // C: a second project of the project admin pia, through which she sees other humans in `GET /users`.
   const c = (await t.api("POST", "/projects", { name: "C" })).body;
   const humans = {
     none: t.user("nora"),
@@ -38,22 +38,22 @@ async function seed() {
     editor: t.user("ed", { projects: { [a.id]: "editor" } }),
     projectAdmin: t.user("pia", { projects: { [a.id]: "project_admin", [c.id]: "viewer" } }),
     adminB: t.user("bea", { projects: { [b.id]: "project_admin" } }),
-    globalAdmin: t.user("rainer", { isAdmin: true }),
+    globalAdmin: t.user("robin", { isAdmin: true }),
   };
-  /** Ein Mensch, den pia über C sieht, der in A aber noch nicht Mitglied ist. */
+  /** A human pia sees via C who is not yet a member in A. */
   const colleague = (handle: string) => t.user(handle, { projects: { [c.id]: "editor" } });
   return { ...t, a, b, c, humans, colleague, adminToken: { request: t.api } as Client };
 }
 
-describe("wer die Routen darf", () => {
-  test("globaler Admin, Admin-Token und Projekt-Admin dürfen alle vier Routen", async () => {
+describe("who may use the routes", () => {
+  test("global admin, admin token and project admin may use all four routes", async () => {
     const s = await seed();
     for (const [name, client] of [
       ["globalAdmin", s.humans.globalAdmin],
       ["adminToken", s.adminToken],
       ["projectAdmin", s.humans.projectAdmin],
     ] as const) {
-      const target = s.colleague(`neu-${name.toLowerCase()}`);
+      const target = s.colleague(`new-${name.toLowerCase()}`);
       const base = `/projects/${s.a.slug}/members`;
       const list = await client.request("GET", base);
       expect([list.status, Array.isArray(list.body.items)], name).toEqual([200, true]);
@@ -71,7 +71,7 @@ describe("wer die Routen darf", () => {
     }
   });
 
-  test("Betrachter, Kommentator, Bearbeiter 403 insufficient_role; ohne Rolle und fremder Projekt-Admin 404 wie unbekannt", async () => {
+  test("viewer, commenter, editor 403 insufficient_role; without a role and another project's admin 404 like unknown", async () => {
     const s = await seed();
     const target = s.colleague("tom");
     s.join(target, s.a.id, "viewer");
@@ -86,7 +86,7 @@ describe("wer die Routen darf", () => {
     for (const name of ["viewer", "commenter", "editor"] as const) {
       for (const [method, path, body] of requests(s.a.slug)) {
         const res = await s.humans[name].request(method, path, body);
-        expect([res.status, code(res)], `${method} ${path} als ${name}`).toEqual([
+        expect([res.status, code(res)], `${method} ${path} as ${name}`).toEqual([
           403,
           "insufficient_role",
         ]);
@@ -94,19 +94,19 @@ describe("wer die Routen darf", () => {
       }
     }
     for (const name of ["none", "adminB"] as const) {
-      const unknown = requests("gibts-nicht");
+      const unknown = requests("does-not-exist");
       for (const [i, [method, path, body]] of requests(s.a.slug).entries()) {
         const res = await s.humans[name].request(method, path, body);
         const [um, up, ub] = unknown[i] ?? [];
         const other = await s.humans[name].request(um as string, up as string, ub);
-        expect([res.status, res.body], `${method} ${path} als ${name}`).toEqual([404, other.body]);
-        expect(res.body.error.message).toBe("Projekt nicht gefunden");
+        expect([res.status, res.body], `${method} ${path} as ${name}`).toEqual([404, other.body]);
+        expect(res.body.error.message).toBe("Project not found");
       }
     }
     expect(rows(s)).toBe(before);
   });
 
-  test("jedes API-Token 403 token_not_allowed auf allen vier Routen, ohne Änderung", async () => {
+  test("every API token 403 token_not_allowed on all four routes, without a change", async () => {
     const s = await seed();
     const target = s.colleague("tom");
     s.join(target, s.a.id, "viewer");
@@ -127,7 +127,7 @@ describe("wer die Routen darf", () => {
         ["DELETE", `/projects/${s.a.slug}/members/${target.id}`, undefined],
       ] as const) {
         const res = await client.request(method, path, body);
-        expect([res.status, code(res)], `${method} ${path} mit Token ${name}`).toEqual([
+        expect([res.status, code(res)], `${method} ${path} with token ${name}`).toEqual([
           403,
           "token_not_allowed",
         ]);
@@ -137,8 +137,8 @@ describe("wer die Routen darf", () => {
   });
 });
 
-describe("POST: hinzufügen", () => {
-  test("legt an, GET zeigt es; zweimal 409; Agent 422; unbekannt, unsichtbar und deaktiviert dieselbe 404", async () => {
+describe("POST: add", () => {
+  test("creates, GET shows it; twice 409; agent 422; unknown, invisible and disabled the same 404", async () => {
     const s = await seed();
     const tom = s.colleague("tom");
     const base = `/projects/${s.a.slug}/members`;
@@ -172,22 +172,22 @@ describe("POST: hinzufügen", () => {
       expect([agent.status, code(agent)]).toEqual([422, "invalid"]);
     }
 
-    // Deaktiviert: Mitglied in C (für pia also eigentlich sichtbar), aber nicht aktiv.
+    // Disabled: member in C (so actually visible to pia), but not active.
     const gone = s.colleague("gone");
     expect((await s.api("POST", `/accounts/${gone.id}/disable`)).status).toBe(200);
     const stranger = s.user("zed");
     const before = rows(s);
-    const notFound = { error: { code: "not_found", message: "Benutzer nicht gefunden" } };
-    for (const userId of ["gibts-nicht", stranger.id, gone.id]) {
+    const notFound = { error: { code: "not_found", message: "User not found" } };
+    for (const userId of ["does-not-exist", stranger.id, gone.id]) {
       const res = await pia.request("POST", base, { userId, role: "viewer" });
       expect([res.status, res.body], `pia: ${userId}`).toEqual([404, notFound]);
     }
-    for (const userId of ["gibts-nicht", gone.id]) {
+    for (const userId of ["does-not-exist", gone.id]) {
       const res = await s.humans.globalAdmin.request("POST", base, { userId, role: "viewer" });
       expect([res.status, res.body], `Admin: ${userId}`).toEqual([404, notFound]);
     }
     expect(rows(s)).toBe(before);
-    // Das deaktivierte Mitglied zeigt GET mit `disabledAt`.
+    // GET shows the disabled member with `disabledAt`.
     s.join(gone, s.a.id, "viewer");
     const member = (await pia.request("GET", base)).body.items.find(
       (m: { user: { id: string } }) => m.user.id === gone.id,
@@ -195,7 +195,7 @@ describe("POST: hinzufügen", () => {
     expect(typeof member.disabledAt).toBe("string");
   });
 
-  test("ein Projekt-Admin trägt nur ein, wen er in GET /users sieht; ein globaler Admin jeden aktiven Menschen", async () => {
+  test("a project admin only adds whom they see in GET /users; a global admin any active human", async () => {
     const s = await seed();
     const pia = s.humans.projectAdmin;
     const tom = s.colleague("tom");
@@ -209,21 +209,21 @@ describe("POST: hinzufügen", () => {
     const base = `/projects/${s.a.slug}/members`;
     expect((await pia.request("POST", base, { userId: tom.id, role: "editor" })).status).toBe(201);
     const hidden = await pia.request("POST", base, { userId: zed.id, role: "editor" });
-    expect([hidden.status, hidden.body.error.message]).toEqual([404, "Benutzer nicht gefunden"]);
+    expect([hidden.status, hidden.body.error.message]).toEqual([404, "User not found"]);
     const byAdmin = await s.humans.globalAdmin.request("POST", base, {
       userId: zed.id,
       role: "project_admin",
     });
     expect([byAdmin.status, byAdmin.body.role]).toEqual([201, "project_admin"]);
-    // Ein Projekt-Admin vergibt jede Rolle bis Projekt-Admin.
+    // A project admin assigns any role up to project admin.
     const ann = s.colleague("ann");
     const res = await pia.request("POST", base, { userId: ann.id, role: "project_admin" });
     expect([res.status, res.body.role]).toEqual([201, "project_admin"]);
   });
 });
 
-describe("PATCH: Rolle ändern", () => {
-  test("ändert; unbekannte Rolle und Felder 400; Nicht-Mitglied 404; dieselbe Rolle 200 ohne Änderung", async () => {
+describe("PATCH: change role", () => {
+  test("changes; unknown role and fields 400; non-member 404; the same role 200 without a change", async () => {
     const s = await seed();
     const pia = s.humans.projectAdmin;
     const ed = s.humans.editor;
@@ -247,18 +247,18 @@ describe("PATCH: Rolle ändern", () => {
       const res = await pia.request("PATCH", path, body);
       expect([res.status, code(res)], JSON.stringify(body)).toEqual([400, "validation_failed"]);
     }
-    for (const userId of [s.humans.none.id, "gibts-nicht"]) {
+    for (const userId of [s.humans.none.id, "does-not-exist"]) {
       const res = await pia.request("PATCH", `/projects/${s.a.slug}/members/${userId}`, {
         role: "editor",
       });
-      expect([res.status, res.body.error.message]).toEqual([404, "Mitglied nicht gefunden"]);
+      expect([res.status, res.body.error.message]).toEqual([404, "Member not found"]);
     }
     const same = await pia.request("PATCH", path, { role: "commenter" });
     expect([same.status, same.body.role]).toEqual([200, "commenter"]);
     expect(rows(s)).toBe(before);
   });
 
-  test("PATCH und DELETE wirken auch auf Deaktivierte", async () => {
+  test("PATCH and DELETE also work on disabled ones", async () => {
     const s = await seed();
     const tom = s.colleague("tom");
     s.join(tom, s.a.id, "project_admin");
@@ -272,8 +272,8 @@ describe("PATCH: Rolle ändern", () => {
   });
 });
 
-describe("der letzte Projekt-Admin", () => {
-  test("weder herabstufen noch entfernen, auch nicht als globaler Admin; mit einem zweiten geht beides", async () => {
+describe("the last project admin", () => {
+  test("neither demote nor remove, not even as global admin; with a second one both work", async () => {
     const s = await seed();
     const pia = s.humans.projectAdmin;
     const path = `/projects/${s.a.slug}/members/${pia.id}`;
@@ -286,7 +286,7 @@ describe("der letzte Projekt-Admin", () => {
     }
     expect(rows(s)).toBe(before);
 
-    // Ein deaktivierter zweiter Projekt-Admin zählt nicht mit.
+    // A disabled second project admin does not count.
     const old = s.colleague("old");
     s.join(old, s.a.id, "project_admin");
     expect((await s.api("POST", `/accounts/${old.id}/disable`)).status).toBe(200);
@@ -295,7 +295,7 @@ describe("der letzte Projekt-Admin", () => {
       204,
     );
 
-    // Mit einem zweiten aktiven: Der Projekt-Admin stuft sich selbst herab, danach ist der zweite der letzte.
+    // With a second active one: the project admin demotes themselves, afterwards the second is the last.
     const pat = s.colleague("pat");
     s.join(pat, s.a.id, "project_admin");
     const self = await pia.request("PATCH", path, { role: "editor" });
@@ -306,20 +306,20 @@ describe("der letzte Projekt-Admin", () => {
     const patPath = `/projects/${s.a.slug}/members/${pat.id}`;
     expect(code(await pat.request("DELETE", patPath))).toBe("last_project_admin");
     expect((await pat.request("PATCH", path, { role: "project_admin" })).status).toBe(200);
-    // Wieder zwei: Entfernen geht, auch sich selbst.
+    // Two again: removing works, themselves too.
     expect((await pat.request("DELETE", patPath)).status).toBe(204);
     expect(await roleIn(s, s.a.id, pat.id)).toBeUndefined();
     expect(await roleIn(s, s.a.id, pia.id)).toBe("project_admin");
   });
 
-  test("ein Projekt ohne Mitglieder verwalten nur globale Admins; einer setzt den ersten Projekt-Admin", async () => {
+  test("a project without members is managed only by global admins; one sets the first project admin", async () => {
     const s = await seed();
     const d = (await s.api("POST", "/projects", { name: "D" })).body;
     const base = `/projects/${d.slug}/members`;
     expect((await s.humans.globalAdmin.request("GET", base)).body).toEqual({ items: [] });
     for (const name of ["projectAdmin", "adminB", "none"] as const) {
       const res = await s.humans[name].request("GET", base);
-      expect([res.status, res.body.error.message], name).toEqual([404, "Projekt nicht gefunden"]);
+      expect([res.status, res.body.error.message], name).toEqual([404, "Project not found"]);
     }
     const pia = s.humans.projectAdmin;
     const first = await s.humans.globalAdmin.request("POST", base, {
@@ -332,10 +332,10 @@ describe("der letzte Projekt-Admin", () => {
   });
 });
 
-describe("Wirkung und Reihenfolge", () => {
-  test("gesenkte Rolle gilt mit der nächsten Anfrage (Session und Token), entfernt 404; Tokens bleiben gültig", async () => {
+describe("effect and order", () => {
+  test("a lowered role applies with the next request (session and token), removed 404; tokens stay valid", async () => {
     const s = await seed();
-    const sha = await s.upload("hallo", "text/plain");
+    const sha = await s.upload("hello", "text/plain");
     const asset = (
       await s.api("POST", "/assets", {
         project: s.a.slug,
@@ -347,29 +347,29 @@ describe("Wirkung und Reihenfolge", () => {
     const edToken = s.token(ed.id);
     const rename = (client: Client, name: string) =>
       client.request("PATCH", `/assets/${asset.id}`, { name });
-    expect((await rename(ed, "Eins")).status).toBe(200);
-    expect((await rename(edToken, "Zwei")).status).toBe(200);
+    expect((await rename(ed, "One")).status).toBe(200);
+    expect((await rename(edToken, "Two")).status).toBe(200);
 
     const path = `/projects/${s.a.slug}/members/${ed.id}`;
     expect((await s.humans.projectAdmin.request("PATCH", path, { role: "commenter" })).status).toBe(
       200,
     );
     for (const client of [ed, edToken]) {
-      const res = await rename(client, "Drei");
+      const res = await rename(client, "Three");
       expect([res.status, code(res)]).toEqual([403, "insufficient_role"]);
     }
 
     expect((await s.humans.projectAdmin.request("DELETE", path)).status).toBe(204);
     for (const client of [ed, edToken]) {
       const res = await rename(client, "Vier");
-      expect([res.status, res.body.error.message]).toEqual([404, "Asset nicht gefunden"]);
+      expect([res.status, res.body.error.message]).toEqual([404, "Asset not found"]);
     }
-    // Das Token gilt weiter, es reicht nur nicht mehr in A.
+    // The token still applies, it just no longer reaches into A.
     const me = await edToken.request("GET", "/auth/me");
     expect([me.status, me.body.projects]).toEqual([200, []]);
   });
 
-  test("Rolle vor Validierung: ungültiger Body als Betrachter 403, als Projekt-Admin 400; Token: token_not_allowed vor insufficient_scope", async () => {
+  test("role before validation: invalid body as viewer 403, as project admin 400; token: token_not_allowed before insufficient_scope", async () => {
     const s = await seed();
     const base = `/projects/${s.a.slug}/members`;
     for (const [method, path] of [
@@ -381,7 +381,7 @@ describe("Wirkung und Reihenfolge", () => {
       const admin = await s.humans.projectAdmin.request(method, path, { role: "owner", x: 1 });
       expect([admin.status, code(admin)]).toEqual([400, "validation_failed"]);
     }
-    // Ein Token nur mit `comment` hätte für jede Route den falschen Scope; trotzdem kommt `token_not_allowed` zuerst.
+    // A token with only `comment` would have the wrong scope for every route; still `token_not_allowed` comes first.
     const token = s.token(s.humans.projectAdmin.id, { scopes: ["comment"] });
     for (const [method, path] of [
       ["GET", base],

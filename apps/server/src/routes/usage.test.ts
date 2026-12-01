@@ -1,4 +1,4 @@
-// „Im Spiel“ (ADR 0023, #334) über die API: `PUT /projects/{project}/usage`, `GET /assets/{id}/usage` und `usage` am Asset.
+// "In game" (ADR 0023) via the API: `PUT /projects/{project}/usage`, `GET /assets/{id}/usage` and `usage` on the asset.
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -12,109 +12,109 @@ afterEach(() => {
   }
 });
 
-/** Space Boys mit „Anker“ (eine Version), Anna als Bearbeiterin, Ben als Betrachter. */
+/** Moonbase with "Anchor" (one version), Anna as editor, Ben as viewer. */
 async function setup() {
   const t = testApp();
   apps.push(t);
-  await t.api("POST", "/projects", { name: "Space Boys" });
-  const sha = await t.upload("anker", "image/png");
-  const anker = (
+  await t.api("POST", "/projects", { name: "Moonbase" });
+  const sha = await t.upload("anchor", "image/png");
+  const anchor = (
     await t.api("POST", "/assets", {
-      project: "space-boys",
-      name: "Anker",
-      version: { files: [{ path: "anker.png", sha256: sha, role: "main" }] },
+      project: "moonbase",
+      name: "Anchor",
+      version: { files: [{ path: "anchor.png", sha256: sha, role: "main" }] },
     })
   ).body;
-  const anna = t.token(t.user("anna", { projects: { "space-boys": "editor" } }).id);
-  const ben = t.token(t.user("ben", { projects: { "space-boys": "viewer" } }).id);
-  return { t, anker, anna, ben };
+  const anna = t.token(t.user("anna", { projects: { moonbase: "editor" } }).id);
+  const ben = t.token(t.user("ben", { projects: { moonbase: "viewer" } }).id);
+  return { t, anchor, anna, ben };
 }
 
-const list = { entries: [{ asset: "anker", version: 1, path: "assets/anker.png" }] };
+const list = { entries: [{ asset: "anchor", version: 1, path: "assets/anchor.png" }] };
 
-test("Sync als Bearbeiterin: Asset ist im Spiel, Verlauf und Audit folgen; leere Liste nimmt es heraus", async () => {
-  const { t, anker, anna } = await setup();
-  const synced = await anna.request("PUT", "/projects/space-boys/usage", list);
+test("sync as editor: the asset is in game, history and audit follow; an empty list takes it out", async () => {
+  const { t, anchor, anna } = await setup();
+  const synced = await anna.request("PUT", "/projects/moonbase/usage", list);
   expect(synced.status, JSON.stringify(synced.body)).toBe(200);
   expect(synced.body).toMatchObject({ added: 1, removed: 0, changed: 0, unchanged: 0 });
 
-  const asset = await t.api("GET", `/assets/${anker.id}`);
+  const asset = await t.api("GET", `/assets/${anchor.id}`);
   expect(asset.body.usage).toEqual({ state: "in_game", versions: [1], modified: false });
-  const history = await t.api("GET", `/assets/${anker.id}/usage`);
+  const history = await t.api("GET", `/assets/${anchor.id}/usage`);
   expect(history.body.items).toEqual([
-    expect.objectContaining({ version: 1, path: "assets/anker.png", until: null }),
+    expect.objectContaining({ version: 1, path: "assets/anchor.png", until: null }),
   ]);
   expect(history.body.syncedAt).toBe(synced.body.syncedAt);
 
   const audit = await t.api("GET", "/audit?action=usage.synced");
   expect(audit.body.items).toHaveLength(1);
 
-  await anna.request("PUT", "/projects/space-boys/usage", { entries: [] });
-  expect((await t.api("GET", `/assets/${anker.id}`)).body.usage.state).toBe("left_game");
+  await anna.request("PUT", "/projects/moonbase/usage", { entries: [] });
+  expect((await t.api("GET", `/assets/${anchor.id}`)).body.usage.state).toBe("left_game");
 });
 
-test("Betrachter darf nicht melden; unbekannte Version ergibt 422 `invalid_usage`", async () => {
+test("a viewer may not report; an unknown version gives 422 `invalid_usage`", async () => {
   const { ben, anna } = await setup();
-  expect((await ben.request("PUT", "/projects/space-boys/usage", list)).status).toBe(403);
-  const bad = await anna.request("PUT", "/projects/space-boys/usage", {
-    entries: [{ asset: "anker", version: 7, path: "a.png" }],
+  expect((await ben.request("PUT", "/projects/moonbase/usage", list)).status).toBe(403);
+  const bad = await anna.request("PUT", "/projects/moonbase/usage", {
+    entries: [{ asset: "anchor", version: 7, path: "a.png" }],
   });
   expect(bad.status).toBe(422);
   expect(bad.body.error.details.entries[0]).toMatchObject({ reason: "unknown_version" });
 });
 
-// ---------------------------------------------------------------- Verbraucher (ADR 0026)
+// ---------------------------------------------------------------- Consumers (ADR 0026)
 
-test("zwei Verbraucher melden für dasselbe Projekt; die Antwort und der Verlauf nennen den Verbraucher", async () => {
-  const { t, anker, anna } = await setup();
-  const first = await anna.request("PUT", "/projects/space-boys/usage", {
+test("two consumers report for the same project; the response and the history name the consumer", async () => {
+  const { t, anchor, anna } = await setup();
+  const first = await anna.request("PUT", "/projects/moonbase/usage", {
     ...list,
-    consumer: "kritzel",
+    consumer: "doodle",
   });
   expect(first.status, JSON.stringify(first.body)).toBe(200);
-  expect(first.body).toMatchObject({ added: 1, consumer: "kritzel" });
-  const second = await anna.request("PUT", "/projects/space-boys/usage", { entries: [] });
+  expect(first.body).toMatchObject({ added: 1, consumer: "doodle" });
+  const second = await anna.request("PUT", "/projects/moonbase/usage", { entries: [] });
   expect(second.body).toMatchObject({ added: 0, removed: 0, consumer: "default" });
-  expect((await t.api("GET", `/assets/${anker.id}`)).body.usage.state).toBe("in_game");
-  const history = await t.api("GET", `/assets/${anker.id}/usage`);
+  expect((await t.api("GET", `/assets/${anchor.id}`)).body.usage.state).toBe("in_game");
+  const history = await t.api("GET", `/assets/${anchor.id}/usage`);
   expect(history.body.items).toEqual([
-    expect.objectContaining({ consumer: "kritzel", path: "assets/anker.png", until: null }),
+    expect.objectContaining({ consumer: "doodle", path: "assets/anchor.png", until: null }),
   ]);
-  const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
-  const cast = await vera.request("GET", "/projects/space-boys/cast");
+  const vera = t.user("vera", { projects: { moonbase: "viewer" } });
+  const cast = await vera.request("GET", "/projects/moonbase/cast");
   expect(cast.status, JSON.stringify(cast.body)).toBe(200);
   expect(cast.body.items[0].usage).toMatchObject({
     state: "in_game",
-    path: "assets/anker.png",
-    consumer: "kritzel",
+    path: "assets/anchor.png",
+    consumer: "doodle",
   });
-  const bad = await anna.request("PUT", "/projects/space-boys/usage", {
+  const bad = await anna.request("PUT", "/projects/moonbase/usage", {
     ...list,
-    consumer: "Kritzel",
+    consumer: "Doodle",
   });
   expect([bad.status, bad.body.error.code]).toEqual([422, "invalid"]);
 });
 
-test("die Verbraucher eines Projekts lesen ab Betrachter; Abmelden nur mit Session als Projekt-Admin oder Admin", async () => {
-  const { t, anker, anna, ben } = await setup();
-  await anna.request("PUT", "/projects/space-boys/usage", { ...list, consumer: "kritzel" });
-  await anna.request("PUT", "/projects/space-boys/usage", { ...list, consumer: "space-boys" });
+test("the consumers of a project are read from viewer; unregistering only with a session as project admin or admin", async () => {
+  const { t, anchor, anna, ben } = await setup();
+  await anna.request("PUT", "/projects/moonbase/usage", { ...list, consumer: "doodle" });
+  await anna.request("PUT", "/projects/moonbase/usage", { ...list, consumer: "moonbase" });
 
-  const listed = await ben.request("GET", "/projects/space-boys/consumers");
+  const listed = await ben.request("GET", "/projects/moonbase/consumers");
   expect(listed.status, JSON.stringify(listed.body)).toBe(200);
   expect(listed.body).toEqual({
     items: [
-      { consumer: "kritzel", files: 1, since: expect.any(String) },
-      { consumer: "space-boys", files: 1, since: expect.any(String) },
+      { consumer: "doodle", files: 1, since: expect.any(String) },
+      { consumer: "moonbase", files: 1, since: expect.any(String) },
     ],
   });
 
-  const viewer = t.user("vera", { projects: { "space-boys": "viewer" } });
-  const editor = t.user("eddi", { projects: { "space-boys": "editor" } });
-  const pia = t.user("pia", { projects: { "space-boys": "project_admin" } });
+  const viewer = t.user("vera", { projects: { moonbase: "viewer" } });
+  const editor = t.user("eddi", { projects: { moonbase: "editor" } });
+  const pia = t.user("pia", { projects: { moonbase: "project_admin" } });
   const admin = t.user("root", { isAdmin: true });
   const piaToken = t.token(pia.id);
-  const path = "/projects/space-boys/consumers/kritzel";
+  const path = "/projects/moonbase/consumers/doodle";
   expect((await viewer.request("DELETE", path)).status).toBe(403);
   expect((await editor.request("DELETE", path)).status).toBe(403);
   const byToken = await piaToken.request("DELETE", path);
@@ -123,20 +123,20 @@ test("die Verbraucher eines Projekts lesen ab Betrachter; Abmelden nur mit Sessi
 
   const removed = await pia.request("DELETE", path);
   expect(removed.status, JSON.stringify(removed.body)).toBe(204);
-  // `space-boys` meldet Anker weiter: im Spiel.
-  expect((await t.api("GET", `/assets/${anker.id}`)).body.usage.state).toBe("in_game");
+  // `moonbase` keeps reporting Anchor: in game.
+  expect((await t.api("GET", `/assets/${anchor.id}`)).body.usage.state).toBe("in_game");
   expect(
-    (await ben.request("GET", "/projects/space-boys/consumers")).body.items.map(
+    (await ben.request("GET", "/projects/moonbase/consumers")).body.items.map(
       (c: { consumer: string }) => c.consumer,
     ),
-  ).toEqual(["space-boys"]);
+  ).toEqual(["moonbase"]);
   const audit = await t.api("GET", "/audit?action=usage.consumer_removed");
   expect(audit.body.items).toEqual([
-    expect.objectContaining({ details: { consumer: "kritzel", closed: 1 } }),
+    expect.objectContaining({ details: { consumer: "doodle", closed: 1 } }),
   ]);
 
   expect((await pia.request("DELETE", path)).status).toBe(404);
-  const byAdmin = await admin.request("DELETE", "/projects/space-boys/consumers/space-boys");
+  const byAdmin = await admin.request("DELETE", "/projects/moonbase/consumers/moonbase");
   expect(byAdmin.status).toBe(204);
-  expect((await t.api("GET", `/assets/${anker.id}`)).body.usage.state).toBe("left_game");
+  expect((await t.api("GET", `/assets/${anchor.id}`)).body.usage.state).toBe("left_game");
 });

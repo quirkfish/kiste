@@ -1,5 +1,5 @@
-// Setzt das Farbschema vor dem ersten Rendern, damit nichts aufblitzt.
-// Externe Datei statt Inline-Skript, damit eine strikte CSP möglich bleibt.
+// Sets the colour scheme before the first render so nothing flashes.
+// An external file instead of an inline script so a strict CSP stays possible.
 try {
   const theme = localStorage.getItem("theme");
   const dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;

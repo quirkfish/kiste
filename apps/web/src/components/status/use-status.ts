@@ -1,5 +1,5 @@
-// Statuswechsel einer Version. Die Mutation gehört der Stelle, die sie auslöst (Aktionen am Kopf der Seite), damit ein
-// Fehler dort erscheint; danach laden Verlauf, Versionen, Asset, Liste und Suche neu.
+// Status changes of a version. The mutation belongs to the place that triggers it (actions in the page header) so an
+// error shows up there; afterwards history, versions, asset, list and search reload.
 import { unwrap } from "@kiste/api";
 import type { VersionStatus } from "@kiste/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -7,8 +7,8 @@ import { client, refreshAfterStatus } from "@/api";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
- * Setzt den Status der Version `number`, optional mit Begründung. Auffrischen auch nach einem Fehler: Der Stand kann sich
- * geändert haben. Eine Entscheidung: Offline scheitert sie sofort, statt zu pausieren (`NEVER_PAUSE`).
+ * Sets the status of version `number`, optionally with a reason. Refreshes after an error too, since the state may have
+ * changed. It is a decision: offline it fails immediately instead of pausing (`NEVER_PAUSE`).
  */
 export function useSetStatus(assetId: string) {
   const queryClient = useQueryClient();

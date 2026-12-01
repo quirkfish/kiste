@@ -13,10 +13,10 @@ import { sidebarProjects } from "@/lib/nav";
 import { useNoProjects } from "@/lib/projects";
 
 /**
- * Seitenleiste (ADR 0029, Abschnitt 1): die aktiven Projekte mit Assets, nach Name, je mit Kiste in Projektfarbe, Name und
- * ruhig „n neu“; das aktuelle Projekt ganz in seiner Farbe. Die leeren fasst die Zeile „n leere Projekte“ zusammen, sie
- * führt zum Start, wo sie als Chips stehen. Anlegen und Wiederherstellen stehen auf dem Start, Bearbeiten und Archivieren
- * in den Einstellungen des Projekts.
+ * Sidebar (ADR 0029, section 1): the active projects with assets, by name, each with a crate in the project colour,
+ * name and a quiet "n new"; the current project fully in its colour. The empty ones are summarized in the row
+ * "n empty projects", which leads to Start, where they appear as chips. Creating and restoring happen on Start, editing
+ * and archiving in the project settings.
  */
 export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
@@ -28,13 +28,13 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
   const { listed, empty } = sidebarProjects(projects.data ?? [], cast.data, scope?.project);
   const noneActive = projects.data !== undefined && listed.length === 0 && empty === 0;
   const list = useRef<HTMLUListElement>(null);
-  // Bei vielen Projekten scrollt die Mitte der Seitenleiste: Das aktuelle Projekt rückt in Sicht, sobald es dasteht.
+  // With many projects the middle of the sidebar scrolls: the current project scrolls into view once it is there.
   const current = listed.find((project) => project.slug === scope?.project)?.id;
   useEffect(() => {
     if (!current) return;
     list.current
       ?.querySelector(`[data-project-id="${current}"]`)
-      // `?.()`: jsdom kennt `scrollIntoView` nicht.
+      // `?.()`: jsdom does not know `scrollIntoView`.
       ?.scrollIntoView?.({ block: "nearest" });
   }, [current]);
 
@@ -55,15 +55,15 @@ export function ProjectNav({ onNavigate }: { onNavigate: () => void }) {
           {t(noAccess ? "projects.noAccessShort" : "projects.emptyActive")}
         </p>
       )}
-      {/* `pb-[3px]`: Die Kante der letzten Zeile ragt unter ihr heraus. */}
+      {/* `pb-[3px]`: the last row's edge sticks out below it. */}
       <ul ref={list} className="grid grid-cols-[minmax(0,1fr)] gap-[7px] pb-[3px]">
         {listed.map((project) => (
           <li key={project.id}>
             <Link
               to="/p/$project"
               params={{ project: project.slug }}
-              // „exact“: Der Router meldet ihn nur auf genau dieser Adresse als aktiv; auf den übrigen Seiten des Projekts
-              // und in der Bibliothek mit `?project=` markiert ihn `scope`.
+              // "exact": the router only reports it active on exactly this address; on the project's other pages and
+              // in the library with `?project=`, `scope` marks it.
               activeOptions={{ exact: true, includeSearch: false }}
               aria-current={scope?.project === project.slug ? "page" : undefined}
               data-crate={project.color}

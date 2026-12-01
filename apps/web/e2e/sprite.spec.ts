@@ -3,15 +3,15 @@ import { SPRITE_WIDE_COLORS, seed, setupAdmin, spriteColor } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
-// Sprite-Sheets als Flipbook (#277): Die Kandidaten tragen `metadata.spritesheet` (4 × 4 Frames, 4 fps), jeder Frame des
-// Fixtures hat eine eigene Farbe. Geprüft wird, was das Canvas wirklich zeigt: Frame-Nummer und die Farbe in seiner Mitte.
+// Sprite sheets as a flipbook: the candidates carry `metadata.spritesheet` (4 × 4 frames, 4 fps), every frame of the
+// fixture has a color of its own. The test checks what the canvas really shows: frame number and the color in its middle.
 
-/** Kacheln spielen aus `thumb-1024`, einem verlustbehafteten WebP (Qualität 80): Die Farben weichen um gut 10 ab. */
+/** Tiles play from `thumb-1024`, a lossy WebP (quality 80): the colors deviate by a little over 10. */
 const TILE_TOLERANCE = 24;
 const tile = (page: Page, n: number) => page.locator(`li[data-number="${n}"]`);
 const thumb = (page: Page, n: number) => tile(page, n).locator("[data-slot=sprite-thumb]");
 
-/** Frame (aus `data-frame`) und Farbe der Mitte des Canvas; `null`, solange es nichts gezeichnet hat. */
+/** Frame (from `data-frame`) and color of the canvas's middle; `null` as long as it has drawn nothing. */
 function shownFrame(canvas: Locator) {
   return canvas.evaluate((element: HTMLCanvasElement) => {
     if (!element.dataset.loaded) return null;
@@ -24,8 +24,8 @@ function shownFrame(canvas: Locator) {
 }
 
 /**
- * Die Mitte des Canvas hat die Farbe des Frames, den es nennt, bis auf `tolerance` je Kanal: im Viewer (Original) nur
- * Rundung, in Kacheln mehr (`TILE_TOLERANCE`).
+ * The middle of the canvas has the color of the frame it names, within `tolerance` per channel: in the viewer
+ * (original) only rounding, in tiles more (`TILE_TOLERANCE`).
  */
 async function expectFrameColor(canvas: Locator, tolerance = 3) {
   const shown = await shownFrame(canvas);
@@ -52,7 +52,7 @@ test("contact sheet: a tile plays on hover, “Play all” plays all sprite tile
   await expect(thumb(page, 3)).toHaveCount(0);
   await expect(thumb(page, 1)).not.toHaveAttribute("data-playing");
 
-  // Hover: Die Kachel spielt, der Frame wechselt, und jeder gezeigte Frame hat seine Farbe.
+  // Hover: the tile plays, the frame changes, and every frame shown has its color.
   await tile(page, 1).hover();
   await expect(thumb(page, 1)).toHaveAttribute("data-playing", "true");
   const canvas1 = thumb(page, 1).locator("canvas");
@@ -63,7 +63,7 @@ test("contact sheet: a tile plays on hover, “Play all” plays all sprite tile
   await page.mouse.move(0, 0);
   await expect(thumb(page, 1)).not.toHaveAttribute("data-playing");
 
-  // „Alle abspielen“: Beide Sprite-Kacheln spielen im selben Takt.
+  // "Play all": both sprite tiles play in step.
   const playAll = page.getByRole("button", { name: "Play all" });
   await playAll.click();
   await expect(playAll).toHaveAttribute("aria-pressed", "true");
@@ -79,7 +79,7 @@ test("contact sheet: a tile plays on hover, “Play all” plays all sprite tile
   await playAll.click();
   await expect(thumb(page, 2)).not.toHaveAttribute("data-playing");
 
-  // Viewer: anhalten, an den Anfang, Frames vor und zurück; das Canvas zeigt den genannten Frame.
+  // Viewer: pause, go to the start, frames forward and back; the canvas shows the named frame.
   await tile(page, 1).getByRole("link").click();
   const stage = page.getByRole("application", { name: "Flipbook: Boom Run" });
   await expect(stage).toBeVisible();
@@ -97,7 +97,7 @@ test("contact sheet: a tile plays on hover, “Play all” plays all sprite tile
   await page.getByRole("button", { name: "Previous frame" }).click();
   await expect(page.locator("[data-slot=sprite-counter]")).toHaveText("2 / 16");
   expect(await expectFrameColor(viewerCanvas)).toBe(1);
-  // Die Pfeile gehören der Bühne: Es bleibt Kandidat 1.
+  // The arrows belong to the stage: it stays on candidate 1.
   await expect(page.getByRole("heading", { name: "Candidate 1 of 3", level: 2 })).toBeVisible();
 });
 
@@ -127,12 +127,12 @@ test("a candidate without a grid gets one in the viewer, saved for all candidate
   ]);
 });
 
-// Nicht-quadratische Zellen (#280): Das Canvas behält das Seitenverhältnis der Zelle (32 × 16) und passt in seinen
-// Rahmen, in einer breiten wie in einer hohen Bühne und in der Kachel. Geprüft an den echten Pixeln eines Screenshots.
+// Non-square cells: the canvas keeps the cell's aspect ratio (32 × 16) and fits its frame, in a wide as well as a tall
+// stage and in the tile. Checked on the real pixels of a screenshot.
 
 const CELL = { width: 32, height: 16 };
 
-/** Die Farben (`[r, g, b]`) an Punkten des Fensters (CSS-Pixel), alle aus einem einzigen Screenshot. */
+/** The colors (`[r, g, b]`) at points of the window (CSS pixels), all from a single screenshot. */
 async function pixelsAt(page: Page, points: { x: number; y: number }[]) {
   const shot = (await page.screenshot({ scale: "css" })).toString("base64");
   const reader = await page.context().newPage();
@@ -144,7 +144,7 @@ async function pixelsAt(page: Page, points: { x: number; y: number }[]) {
         );
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
         const context = canvas.getContext("2d");
-        if (!context) throw new Error("Kein Canvas");
+        if (!context) throw new Error("No canvas");
         context.drawImage(bitmap, 0, 0);
         return points.map(({ x, y }) => [
           ...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3),
@@ -157,18 +157,18 @@ async function pixelsAt(page: Page, points: { x: number; y: number }[]) {
   }
 }
 
-/** Index der Frame-Farbe, der `color` entspricht, sonst -1. */
+/** Index of the frame color that matches `color`, otherwise -1. */
 const frameColorOf = (color: number[]) =>
   SPRITE_WIDE_COLORS.findIndex((expected) =>
     expected.every((value, i) => Math.abs(value - (color[i] ?? 0)) <= TILE_TOLERANCE),
   );
 
 /**
- * Das Canvas zeigt den ganzen Frame unverzerrt in `frame` (Bühne oder Kachel): Sein Rechteck hat das Seitenverhältnis der
- * Zelle (±1 px) und liegt ganz im Rahmen; 2 px innerhalb jeder Kante liegt Frame-Inhalt (überall derselbe Frame), 3 px
- * außerhalb – sofern dort noch Rahmen ist – keine Frame-Farbe. Mit `lossy` (Kacheln aus `thumb-1024`, WebP) liegen die
- * Punkte innen 2,5 Bildpixel vom Rand: Die Kompression mischt die äußersten Pixel eines Frames mit dem Nachbarframe.
- * Liefert die Maße des Rahmens.
+ * The canvas shows the whole frame undistorted in `frame` (stage or tile): its rectangle has the cell's aspect ratio
+ * (±1 px) and lies fully inside the frame; 2 px inside every edge there is frame content (the same frame everywhere),
+ * 3 px outside – where the frame still extends – no frame color. With `lossy` (tiles from `thumb-1024`, WebP) the inner
+ * points lie 2.5 image pixels from the edge: compression mixes a frame's outermost pixels with the neighboring frame.
+ * Returns the size of the frame.
  */
 async function expectFrameFits(page: Page, canvas: Locator, frame: Locator, lossy = false) {
   await expect(canvas).toHaveAttribute("data-loaded", "true");
@@ -178,7 +178,7 @@ async function expectFrameFits(page: Page, canvas: Locator, frame: Locator, loss
       locator.evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect),
     ),
   );
-  if (!rect || !outer) throw new Error("Kein Rechteck");
+  if (!rect || !outer) throw new Error("No rectangle");
   expect(
     Math.abs(rect.width - (rect.height * CELL.width) / CELL.height),
     `canvas ${rect.width} × ${rect.height}`,
@@ -238,7 +238,7 @@ test.describe("non-square cells, wide stage", () => {
       thumb(page, 1),
       true,
     );
-    // Die Kachel (4 : 3) ist höher als die Zelle: Der Frame füllt die Breite.
+    // The tile (4 : 3) is taller than the cell: the frame fills the width.
     expect(thumbBox.width / thumbBox.height).toBeLessThan(CELL.width / CELL.height);
 
     await page.goto("/p/moon-base/sets/wide-run?c=1");
@@ -246,7 +246,7 @@ test.describe("non-square cells, wide stage", () => {
     await expect(stage).toBeVisible();
     await page.getByRole("button", { name: "Pause" }).click();
     const outer = await expectFrameFits(page, stage.locator("canvas"), stage);
-    // Die Bühne ist breiter als die Zelle: Der Frame füllt die Höhe, links und rechts bleibt Hintergrund.
+    // The stage is wider than the cell: the frame fills the height, background remains left and right.
     expect(outer.width / outer.height).toBeGreaterThan(CELL.width / CELL.height);
   });
 });
@@ -294,7 +294,7 @@ test.describe("phone", () => {
     await expect(stage).toBeVisible();
     await page.getByRole("button", { name: "Pause" }).tap();
     const outer = await expectFrameFits(page, stage.locator("canvas"), stage);
-    // Die Bühne ist höher als die Zelle: Der Frame füllt die Breite, oben und unten bleibt Hintergrund.
+    // The stage is taller than the cell: the frame fills the width, background remains above and below.
     expect(outer.width / outer.height).toBeLessThan(CELL.width / CELL.height);
     await expectPhoneFit(page, "wide sprite single view");
   });

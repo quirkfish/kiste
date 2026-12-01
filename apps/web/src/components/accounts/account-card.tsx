@@ -11,10 +11,10 @@ import { formatDateTime, formatRelative } from "@/lib/format";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 import { ResetLinkDialog } from "./reset-link-dialog";
 
-/** Was eine Karte nach Rückfrage tut: deaktivieren, aktivieren, zum Admin machen, Admin-Recht entziehen. */
+/** What a card does after confirmation: deactivate, activate, make admin, revoke admin. */
 type AccountAction = "disable" | "enable" | "grant" | "revoke";
 
-/** Die Anfrage zu einer Aktion; jede liefert das Konto danach. */
+/** The request behind an action; each returns the account afterwards. */
 async function perform(id: string, action: AccountAction) {
   const params = { path: { id } };
   if (action === "disable" || action === "enable") {
@@ -31,11 +31,11 @@ async function perform(id: string, action: AccountAction) {
 }
 
 /**
- * Ein Mensch mit Name, Handle, den Marken „Admin“, „Deaktiviert“ und „Du“ und der letzten Aktivität; Deaktivieren bzw.
- * Aktivieren und das Admin-Recht ändern sich jeweils nach Rückfrage. Bei der eigenen Karte fehlen Deaktivieren und
- * Entziehen: Der Server lehnt beides mit `self_change` ab. Was er sonst ablehnt (`last_admin`), zeigt der Dialog. Für ein
- * aktives Konto stellt „Reset-Link“ einen Link zum Setzen eines neuen Passworts aus (#204); ein offener steht mit seiner
- * Frist auf der Karte.
+ * A person with name, handle, the badges "Admin", "Deactivated" and "You", and the last activity; deactivating or
+ * activating and changing the admin right each ask for confirmation first. Your own card has no deactivate and no
+ * revoke: the server rejects both with `self_change`. Other rejections (`last_admin`) are shown in the dialog. For an
+ * active account, "Reset link" issues a link for setting a new password; an open one is shown on the card with its
+ * expiry.
  */
 export function AccountCard({ account }: { account: Account }) {
   const { t, i18n } = useTranslation();
@@ -43,10 +43,10 @@ export function AccountCard({ account }: { account: Account }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [resetting, setResetting] = useState(false);
-  // Was der Dialog fragt, steht beim Öffnen fest: Nach der Änderung zeigt die Karte den neuen Zustand, der Dialog soll in
-  // seiner Ausblendzeit nicht schon die Gegenfrage stellen.
+  // Fix the dialog's question when it opens: after the change the card shows the new state, and the dialog must not
+  // ask the opposite question while it fades out.
   const [action, setAction] = useState<AccountAction>("disable");
-  /** Der Knopf, der den Dialog geöffnet hat: Dorthin kehrt der Fokus zurück. */
+  /** The button that opened the dialog: focus returns there. */
   const opener = useRef<HTMLButtonElement | null>(null);
   const self = account.id === me.id;
   const disabled = account.disabledAt !== null;
@@ -100,8 +100,8 @@ export function AccountCard({ account }: { account: Account }) {
       </div>
       {(toggle || admin || resettable) && (
         <div className="flex flex-wrap gap-1">
-          {/* Kein Reset-Link für ein deaktiviertes Konto (der Server antwortet 409 `account_disabled`) und keiner für sich
-              selbst: Das eigene Passwort ändert die Konto-Seite. */}
+          {/* No reset link for a deactivated account (the server answers 409 `account_disabled`) and none for yourself:
+              you change your own password on the account page. */}
           {resettable && (
             <Button
               variant="ghost"
@@ -147,8 +147,8 @@ export function AccountCard({ account }: { account: Account }) {
         errorScope="users"
         onConfirm={() => change.mutate()}
         onCloseAutoFocus={(event) => {
-          // Zurück zum auslösenden Knopf, auch wenn der Browser ihn beim Klick nicht fokussiert hat (Safari). Gibt es ihn
-          // nicht mehr (aus „Deaktivieren“ wurde „Aktivieren“), bleibt es beim Standard von Radix.
+          // Back to the triggering button, even if the browser did not focus it on click (Safari). If it is gone
+          // ("Deactivate" became "Activate"), Radix's default applies.
           if (opener.current?.isConnected) {
             event.preventDefault();
             opener.current.focus();

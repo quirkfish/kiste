@@ -1,4 +1,4 @@
-// Typsicherer Client für die Kiste-API. Die Typen in schema.ts erzeugt `pnpm api:generate` aus der OpenAPI-Spezifikation.
+// Type-safe client for the Kiste API. `pnpm api:generate` generates the types in schema.ts from the OpenAPI spec.
 import createClient from "openapi-fetch";
 import type { components, paths } from "./schema.ts";
 
@@ -49,20 +49,20 @@ export type AuditEvent = components["schemas"]["AuditEvent"];
 export type AuditList = components["schemas"]["AuditList"];
 export type Member = components["schemas"]["Member"];
 
-/** Bis zu dieser Größe geht ein Upload direkt per PUT /blobs, darüber fortsetzbar per tus. */
+/** Up to this size an upload goes directly via PUT /blobs; above it, resumably via tus. */
 export const DIRECT_UPLOAD_LIMIT = 50 * 1024 * 1024;
 
 /*
- * Fehlerarten der Hilfen (`uploadBlob`, `uploadVersion`, `createUploadIntent`, …), unterscheidbar per `instanceof` oder
- * `kind` (ADR 0011): Der Server antwortete mit einem Fehler (`http`), er war nicht erreichbar (`network`), oder seine
- * Antwort passte nicht zum Protokoll (`protocol`). Ein Abbruch über `signal` bleibt der Grund des Signals. `api` ist
- * openapi-fetch und liefert Fehler im Ergebnis, `unwrap` macht daraus einen `KisteApiError`.
+ * Error kinds of the helpers (`uploadBlob`, `uploadVersion`, `createUploadIntent`, …), distinguishable by `instanceof` or
+ * `kind` (ADR 0011): the server answered with an error (`http`), it was unreachable (`network`), or its answer did not
+ * fit the protocol (`protocol`). An abort via `signal` stays the signal's reason. `api` is openapi-fetch and returns
+ * errors in the result; `unwrap` turns them into a `KisteApiError`.
  */
 
 /**
- * Antwort des Servers mit Fehlerstatus; `code` und `details` aus dem Fehlerobjekt `{ error: { code, message, details } }`,
- * falls es eines ist. `details` ist ungeprüft (die Form hängt vom Code ab, etwa die bestehende Verwerfung bei
- * `already_rejected`); wer es liest, prüft die Form selbst.
+ * Server response with an error status; `code` and `details` come from the error object `{ error: { code, message, details } }`
+ * if the body is one. `details` is unchecked (its shape depends on the code, e.g. the existing rejection for
+ * `already_rejected`); whoever reads it checks the shape themselves.
  */
 export class KisteApiError extends Error {
   readonly kind = "http";
@@ -82,13 +82,13 @@ export class KisteApiError extends Error {
   }
 }
 
-/** Keine Antwort: Server nicht erreichbar, Verbindung abgerissen. Der Fehler von `fetch` steht in `cause`. */
+/** No response: server unreachable or connection dropped. The error from `fetch` is in `cause`. */
 export class KisteNetworkError extends Error {
   readonly kind = "network";
 
   constructor(cause: unknown) {
     super(
-      `Keine Verbindung zum Server: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `No connection to the server: ${cause instanceof Error ? cause.message : String(cause)}`,
       {
         cause,
       },
@@ -98,9 +98,9 @@ export class KisteNetworkError extends Error {
 }
 
 /**
- * Eine Antwort, die nicht zum Protokoll passt: kein JSON, ungültiger Upload-Offset, fehlender Hash, fremde Adresse.
- * `transient`: ob ein neuer Versuch helfen kann (Standard ja, etwa nach der HTML-Seite eines Proxys); eine fremde
- * Upload-Location kommt dagegen bei jedem Versuch wieder.
+ * A response that does not fit the protocol: not JSON, invalid upload offset, missing hash, foreign address.
+ * `transient`: whether another attempt can help (default yes, e.g. after a proxy's HTML page); a foreign upload
+ * location, by contrast, comes back on every attempt.
  */
 export class KisteProtocolError extends Error {
   readonly kind = "protocol";
@@ -116,10 +116,10 @@ export class KisteProtocolError extends Error {
 export type KisteError = KisteApiError | KisteNetworkError | KisteProtocolError;
 
 /**
- * Lohnt ein neuer Versuch? Ohne Antwort oder mit unpassender ja (außer einer fremden Upload-Location), ebenso bei den Antworten eines Proxys, dessen Server
- * gerade neu startet (502, 503, 504), und solange eine Anfrage mit demselben `Idempotency-Key` noch läuft (409
- * `idempotency_in_progress`). Jede andere Antwort des Servers (4xx, 500) ändert sich beim Wiederholen nicht; andere
- * Fehler (ein Abbruch, die Frist eines eigenen `fetch`) gehen unverändert an den Aufrufer.
+ * Is another attempt worthwhile? Yes without a response or with one that does not fit the protocol (except a foreign
+ * upload location), likewise for the responses of a proxy whose server is restarting (502, 503, 504), and while a
+ * request with the same `Idempotency-Key` is still running (409 `idempotency_in_progress`). Any other server response
+ * (4xx, 500) does not change on retry; other errors (an abort, the timeout of a custom `fetch`) go to the caller unchanged.
  */
 export function isTransient(err: unknown): boolean {
   if (err instanceof KisteNetworkError) return true;
@@ -131,15 +131,15 @@ export function isTransient(err: unknown): boolean {
 }
 
 /**
- * Neuer `Idempotency-Key` (ADR 0011): 128 Zufallsbits als Hex. `crypto.getRandomValues` statt `randomUUID`, weil Browser
- * `randomUUID` nur in sicheren Kontexten haben und Kiste im LAN auch über `http://` läuft.
+ * New `Idempotency-Key` (ADR 0011): 128 random bits as hex. `crypto.getRandomValues` instead of `randomUUID`, because
+ * browsers only offer `randomUUID` in secure contexts and Kiste also runs over plain `http://` on the LAN.
  */
 export const newIdempotencyKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
 
-/** Ergebnis von `client.api.GET(…)` usw. auspacken; Fehler werden zu `KisteApiError`, 204 zu `undefined`. */
+/** Unwraps the result of `client.api.GET(…)` etc.; errors become `KisteApiError`, 204 becomes `undefined`. */
 export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
   const { data, response } = result;
   if (!response.ok || (data === undefined && response.status !== 204)) {
@@ -149,7 +149,7 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
 }
 
 export type ClientOptions = {
-  /** Absolute Adresse des Servers, z. B. `http://nas:3000` oder `window.location.origin`. */
+  /** Absolute address of the server, e.g. `http://kiste.local:3000` or `window.location.origin`. */
   baseUrl: string;
   token?: string;
   fetch?: typeof fetch;
@@ -157,63 +157,63 @@ export type ClientOptions = {
 
 export type UploadOptions = {
   mime?: string;
-  /** Größe der tus-Abschnitte (Standard 8 MB). */
+  /** Size of the tus chunks (default 8 MB). */
   chunkSize?: number;
-  /** Ab dieser Größe tus statt PUT (Standard 50 MB). */
+  /** From this size on, tus instead of PUT (default 50 MB). */
   directLimit?: number;
-  /** Bricht den Upload ab: laufende Anfragen enden, `uploadBlob` lehnt mit dem Grund des Signals ab. */
+  /** Aborts the upload: running requests end, `uploadBlob` rejects with the signal's reason. */
   signal?: AbortSignal;
-  /** Vom Server bestätigte Bytes und Gesamtgröße; bei tus nach jedem Abschnitt, bei PUT nur zu Beginn und am Ende. */
+  /** Bytes confirmed by the server and total size; with tus after every chunk, with PUT only at the start and the end. */
   onProgress?: (sent: number, total: number) => void;
-  /** Setzt einen früheren tus-Upload fort (Wert aus `onUploadUrl`); ist er abgelaufen oder passt er nicht, beginnt ein neuer. */
+  /** Resumes an earlier tus upload (value from `onUploadUrl`); if it has expired or does not match, a new one starts. */
   uploadUrl?: string;
-  /** Meldet den Pfad des angelegten tus-Uploads unterhalb der API, z. B. `/uploads/abc`, zum späteren Fortsetzen. */
+  /** Reports the path of the created tus upload below the API, e.g. `/uploads/abc`, for resuming later. */
   onUploadUrl?: (url: string) => void;
   /**
-   * Wiederholungen nach vorübergehenden Fehlern (`isTransient`) je Schritt: je Abschnitt bei tus, sonst je Anfrage
-   * (Standard 3). Nur echter Fortschritt setzt die Zählung zurück.
+   * Retries after transient errors (`isTransient`) per step: per chunk with tus, otherwise per request (default 3).
+   * Only real progress resets the count.
    */
   retries?: number;
   /**
-   * Wartezeit vor dem ersten Wiederholen in ms (Standard 1000); sie verdoppelt sich je Versuch, höchstens auf 30 s. Mit
-   * den Standardwerten gibt ein Schritt nach rund 7 s auf.
+   * Delay before the first retry in ms (default 1000); it doubles with each attempt, up to 30 s. With the defaults a
+   * step gives up after about 7 s.
    */
   retryDelayMs?: number;
 };
 
-/** Optionen der Hilfen, die etwas anlegen: wie `UploadOptions`, dazu der `Idempotency-Key`. */
+/** Options of the helpers that create something: like `UploadOptions`, plus the `Idempotency-Key`. */
 export type CreateOptions = Pick<UploadOptions, "signal" | "retries" | "retryDelayMs"> & {
   /**
-   * Schlüssel des Vorgangs (ADR 0011), Standard: ein neuer je Aufruf. Wer einen Vorgang später noch einmal versucht (ein
-   * neuer Aufruf nach einem Fehler), gibt denselben mit; dann entsteht nichts doppelt.
+   * Key of the operation (ADR 0011), default: a new one per call. To retry an operation later (a new call after an
+   * error), pass the same key; then nothing is created twice.
    */
   idempotencyKey?: string;
 };
 
 /**
- * Optionen, die zu einer einzelnen Datei gehören: Jede hat ihren eigenen tus-Upload (`uploadUrl`, `onUploadUrl`) und ihren
- * eigenen Fortschritt (`onProgress`).
+ * Options that belong to a single file: each has its own tus upload (`uploadUrl`, `onUploadUrl`) and its own progress
+ * (`onProgress`).
  */
 export type FileUploadOptions = Pick<UploadOptions, "uploadUrl" | "onUploadUrl" | "onProgress">;
 
-/** Eine Datei für `uploadVersion`, `uploadAsset` und `uploadCandidates`; die erste ist die Hauptdatei. */
+/** A file for `uploadVersion`, `uploadAsset` and `uploadCandidates`; the first one is the main file. */
 export type UploadFile = {
   path: string;
   data: Blob;
   mime?: string;
   role?: "main" | "extra";
-  /** Nur für diese Datei, siehe `FileUploadOptions`. */
+  /** Only for this file, see `FileUploadOptions`. */
   upload?: FileUploadOptions;
 };
 
 /**
- * Optionen von `uploadVersion`, `uploadAsset` und `uploadCandidates`, für alle Dateien gleich (Abbruch, Größen, Wiederholen); was zu einer
- * Datei gehört, steht an `UploadFile.upload`. Dazu der `Idempotency-Key` des Anlegens.
+ * Options of `uploadVersion`, `uploadAsset` and `uploadCandidates` that are the same for all files (abort, sizes,
+ * retries); what belongs to one file goes in `UploadFile.upload`. Plus the `Idempotency-Key` of the create request.
  */
 export type UploadFilesOptions = Omit<UploadOptions, keyof FileUploadOptions | "mime"> &
   Pick<CreateOptions, "idempotencyKey">;
 
-/** Wartet `ms`; ein Abbruch beendet das Warten sofort mit dem Grund des Signals. */
+/** Waits `ms`; an abort ends the wait at once with the signal's reason. */
 function sleep(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
@@ -229,15 +229,15 @@ function sleep(ms: number, signal?: AbortSignal) {
   });
 }
 
-/** So oft hintereinander darf ein Schritt scheitern, bevor die Hilfe aufgibt (`UploadOptions.retries`). */
+/** How often in a row a step may fail before the helper gives up (`UploadOptions.retries`). */
 export const DEFAULT_RETRIES = 3;
-/** Höchste Wartezeit zwischen zwei Versuchen. */
+/** Longest delay between two attempts. */
 const MAX_RETRY_DELAY_MS = 30_000;
 
 const retryDelay = (options: Pick<UploadOptions, "retryDelayMs">, failures: number) =>
   Math.min((options.retryDelayMs ?? 1000) * 2 ** (failures - 1), MAX_RETRY_DELAY_MS);
 
-/** Führt `attempt` aus und wiederholt es nach vorübergehenden Fehlern mit wachsender Wartezeit. */
+/** Runs `attempt` and retries it after transient errors with a growing delay. */
 async function withRetries<T>(
   options: Pick<UploadOptions, "signal" | "retries" | "retryDelayMs">,
   attempt: () => Promise<T>,
@@ -253,7 +253,7 @@ async function withRetries<T>(
   }
 }
 
-/** Signal einer Anfrage: an `init` oder, wenn openapi-fetch sie selbst baut, an der `Request`. */
+/** Signal of a request: on `init` or, when openapi-fetch builds the request itself, on the `Request`. */
 const signalOf = (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
   init?.signal ?? (input instanceof Request ? input.signal : undefined);
 
@@ -262,11 +262,11 @@ export function createKisteClient(options: ClientOptions) {
   const auth: Record<string, string> = options.token
     ? { Authorization: `Bearer ${options.token}` }
     : {};
-  // Erst beim Aufruf auflösen, damit ein später ersetztes globales fetch (z. B. in Tests) greift.
+  // Resolve only at call time so that a global fetch replaced later (e.g. in tests) takes effect.
   const doFetch: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const api = createClient<paths>({ baseUrl: base, headers: auth, fetch: doFetch });
 
-  /** `fetch` der Hilfen: Ohne Antwort (der `TypeError` von `fetch`) wird ein `KisteNetworkError`, ein Abbruch bleibt. */
+  /** `fetch` of the helpers: no response (the `TypeError` of `fetch`) becomes a `KisteNetworkError`; an abort stays as it is. */
   const send: typeof fetch = async (input, init) => {
     try {
       return await doFetch(input, init);
@@ -275,10 +275,10 @@ export function createKisteClient(options: ClientOptions) {
       throw new KisteNetworkError(err);
     }
   };
-  /** Derselbe typisierte Client für die Hilfen, mit ihren Fehlerarten. */
+  /** The same typed client for the helpers, with their error kinds. */
   const helperApi = createClient<paths>({ baseUrl: base, headers: auth, fetch: send });
 
-  /** Ergebnis eines Aufrufs von `helperApi` auspacken: eine Antwort ohne JSON ist ein Protokollfehler. */
+  /** Unwraps the result of a `helperApi` call: a response without JSON is a protocol error. */
   async function call<T>(
     request: Promise<{ data?: T; error?: unknown; response: Response }>,
   ): Promise<T> {
@@ -287,17 +287,17 @@ export function createKisteClient(options: ClientOptions) {
       result = await request;
     } catch (err) {
       if (err instanceof SyntaxError) {
-        throw new KisteProtocolError("Antwort des Servers ist kein JSON", { cause: err });
+        throw new KisteProtocolError("Server response is not JSON", { cause: err });
       }
       throw err;
     }
     if (result.response.ok && result.data === undefined && result.response.status !== 204) {
-      throw new KisteProtocolError(`Leere Antwort (HTTP ${result.response.status})`);
+      throw new KisteProtocolError(`Empty response (HTTP ${result.response.status})`);
     }
     return unwrap(result);
   }
 
-  // Nur Pfade unter `base`, keine absoluten URLs: so geht das Token nie an einen fremden Server.
+  // Only paths below `base`, no absolute URLs: this way the token never goes to a foreign server.
   async function request(path: string, init: RequestInit = {}) {
     const res = await send(`${base}${path}`, {
       ...init,
@@ -310,26 +310,26 @@ export function createKisteClient(options: ClientOptions) {
     return res;
   }
 
-  /** Body einer erfolgreichen Antwort als JSON; ist er keins, ein Protokollfehler. */
+  /** Body of a successful response as JSON; if it is not JSON, a protocol error. */
   async function jsonOf<T>(res: Response): Promise<T> {
     try {
       return (await res.json()) as T;
     } catch (err) {
-      throw new KisteProtocolError("Antwort des Servers ist kein JSON", { cause: err });
+      throw new KisteProtocolError("Server response is not JSON", { cause: err });
     }
   }
 
   const tus = { "Tus-Resumable": "1.0.0" };
   const root = new URL(base).href;
   /**
-   * Pfad unterhalb von `base` zu einer Adresse, die vom Server (`Location`, evtl. über einen Proxy) oder
-   * aus dem Speicher des Aufrufers kommt: nur dorthin folgen, damit das Token nie an einen fremden Server geht.
+   * Path below `base` for an address that comes from the server (`Location`, possibly via a proxy) or from the
+   * caller's storage: only follow addresses there, so that the token never goes to a foreign server.
    */
   function below(url: string): string {
     const href = new URL(url, base).href;
     if (!href.startsWith(`${root}/`)) {
-      // Ein neuer Versuch legte nur einen weiteren tus-Upload an, dessen Location wieder nicht passt.
-      throw new KisteProtocolError(`Upload-Location außerhalb der API: ${href}`, {
+      // Another attempt would only create another tus upload whose location does not fit either.
+      throw new KisteProtocolError(`Upload location outside the API: ${href}`, {
         transient: false,
       });
     }
@@ -338,7 +338,7 @@ export function createKisteClient(options: ClientOptions) {
   const isGone = (err: unknown) =>
     err instanceof KisteApiError && (err.status === 404 || err.status === 410);
 
-  /** PUT /blobs; gleicher Inhalt ergibt denselben Blob, ein neuer Versuch legt also nichts doppelt an. */
+  /** PUT /blobs; the same content yields the same blob, so a retry creates nothing twice. */
   async function uploadDirect(data: Blob, mime: string, upload: UploadOptions): Promise<BlobInfo> {
     upload.onProgress?.(0, data.size);
     const blob = await withRetries(upload, async () =>
@@ -356,8 +356,8 @@ export function createKisteClient(options: ClientOptions) {
   }
 
   /**
-   * tus 1.0: anlegen, in Abschnitten senden, nach Verbindungsfehlern (mit wachsender Wartezeit) per
-   * HEAD-Offset fortsetzen. Mit `uploadUrl` knüpft er an einen früheren Upload an.
+   * tus 1.0: create, send in chunks, and after connection errors resume (with a growing delay) from the HEAD offset.
+   * With `uploadUrl` it continues an earlier upload.
    */
   async function uploadTus(
     data: Blob,
@@ -367,11 +367,11 @@ export function createKisteClient(options: ClientOptions) {
   ): Promise<BlobInfo> {
     const { signal } = upload;
     const report = (sent: number) => upload.onProgress?.(sent, data.size);
-    /** Upload-Offset streng lesen: ganze Zahl von 0 bis zur Dateigröße. */
+    /** Reads Upload-Offset strictly: an integer from 0 to the file size. */
     const readOffset = (res: Response) => {
       const raw = res.headers.get("upload-offset") ?? "";
       if (!/^\d+$/.test(raw) || Number(raw) > data.size) {
-        throw new KisteProtocolError(`Ungültiger Upload-Offset vom Server: "${raw}"`);
+        throw new KisteProtocolError(`Invalid upload offset from the server: "${raw}"`);
       }
       return Number(raw);
     };
@@ -394,15 +394,15 @@ export function createKisteClient(options: ClientOptions) {
     try {
       if (upload.uploadUrl) path = below(`${base}${upload.uploadUrl}`);
     } catch {
-      // Adresse außerhalb der API: ignorieren, ein neuer Upload beginnt.
+      // Address outside the API: ignore it, a new upload starts.
     }
-    // Ein fortgesetzter Upload muss erst nach seinem Stand gefragt werden.
+    // A resumed upload must first be asked for its offset.
     let sync = path !== undefined;
     let offset = 0;
     let sha256 = "";
     let failures = 0;
     let restarted = false;
-    /** Abgelaufen, gelöscht oder fremd: einmal von vorn mit einem neuen Upload. */
+    /** Expired, deleted or foreign: start over once with a new upload. */
     const startOver = () => {
       restarted = true;
       path = undefined;
@@ -416,7 +416,7 @@ export function createKisteClient(options: ClientOptions) {
       try {
         if (sync) {
           const head = await request(path, { method: "HEAD", headers: tus, signal });
-          // Eine andere Länge heißt: nicht der Upload dieser Datei.
+          // A different length means: not the upload of this file.
           const length = head.headers.get("upload-length");
           if (length !== null && Number(length) !== data.size && !restarted) {
             startOver();
@@ -438,9 +438,9 @@ export function createKisteClient(options: ClientOptions) {
           signal,
         });
         const next = readOffset(res);
-        // Nur echter Fortschritt setzt die Fehlerzählung zurück, sonst kreist der Upload endlos.
+        // Only real progress resets the failure count, otherwise the upload loops forever.
         if (next <= offset) {
-          throw new KisteProtocolError(`Kein Fortschritt beim Upload (Offset ${next})`);
+          throw new KisteProtocolError(`No upload progress (offset ${next})`);
         }
         offset = next;
         failures = 0;
@@ -460,14 +460,14 @@ export function createKisteClient(options: ClientOptions) {
         sync = true;
       }
     }
-    // ponytail: geht die allerletzte Antwort verloren, fehlt der Hash; dann den Upload ohne `uploadUrl` wiederholen.
+    // ponytail: if the very last response is lost, the hash is missing; then repeat the upload without `uploadUrl`.
     if (!sha256) {
-      throw new KisteProtocolError("Upload abgeschlossen, aber kein Hash vom Server erhalten");
+      throw new KisteProtocolError("Upload complete, but the server sent no hash");
     }
     return { sha256, size: data.size, mime };
   }
 
-  /** Datei hochladen; liefert den Blob mit SHA-256. Gleicher Inhalt wird nur einmal gespeichert. */
+  /** Uploads a file; returns the blob with its SHA-256. The same content is stored only once. */
   function uploadBlob(data: Blob, upload: UploadOptions = {}): Promise<BlobInfo> {
     const mime = upload.mime ?? (data.type || "application/octet-stream");
     return data.size <= (upload.directLimit ?? DIRECT_UPLOAD_LIMIT)
@@ -475,7 +475,7 @@ export function createKisteClient(options: ClientOptions) {
       : uploadTus(data, mime, upload.chunkSize ?? 8 * 1024 * 1024, upload);
   }
 
-  /** Dateien nacheinander hochladen. `options` gilt für alle, `UploadFile.upload` nur für die jeweilige Datei. */
+  /** Uploads files one after another. `options` applies to all, `UploadFile.upload` only to its own file. */
   async function uploadFiles(
     files: UploadFile[],
     options: Omit<UploadFilesOptions, "idempotencyKey">,
@@ -493,12 +493,12 @@ export function createKisteClient(options: ClientOptions) {
   }
 
   return {
-    /** Der typisierte Client für alle Endpunkte, z. B. `api.GET("/assets/{id}", …)`. */
+    /** The typed client for all endpoints, e.g. `api.GET("/assets/{id}", …)`. */
     api,
 
     uploadBlob,
 
-    /** Einen angefangenen tus-Upload verwerfen (`url` aus `onUploadUrl`), damit er keinen Platz belegt. */
+    /** Discards a started tus upload (`url` from `onUploadUrl`) so that it takes up no space. */
     async cancelUpload(url: string): Promise<void> {
       try {
         await request(below(`${base}${url}`), { method: "DELETE", headers: tus });
@@ -508,10 +508,10 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Ein neues Projekt (`POST /projects`): globale Admins und Agenten-Tokens ohne Projektbeschränkung (ADR 0020). Mit
-     * `Idempotency-Key` und Wiederholen wie `uploadVersion`: Ging die Antwort verloren, entsteht trotzdem nur ein
-     * Projekt. Ist der Slug vergeben, bekommt ein Agent 409 `slug_taken` (`KisteApiError`, `details.project` nennt das
-     * vorhandene Projekt), eine Anmeldung einen freien Slug mit angehängter Zahl.
+     * A new project (`POST /projects`): global admins and agent tokens without a project restriction (ADR 0020). With
+     * `Idempotency-Key` and retries like `uploadVersion`: if the response was lost, still only one project is created.
+     * If the slug is taken, an agent gets 409 `slug_taken` (`KisteApiError`, `details.project` names the existing
+     * project), a signed-in user gets a free slug with a number appended.
      */
     async createProject(body: ProjectCreate, options: CreateOptions = {}): Promise<Project> {
       const { idempotencyKey = newIdempotencyKey(), signal } = options;
@@ -527,10 +527,10 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Dateien hochladen und daraus eine neue Version machen. Die erste Datei ist die Hauptdatei. Das Anlegen trägt einen
-     * `Idempotency-Key` und wird nach vorübergehenden Fehlern wiederholt: Ging die Antwort verloren, entsteht trotzdem
-     * nur eine Version. Fehler sind `KisteApiError`, `KisteNetworkError` oder `KisteProtocolError`. Bei einem
-     * Kandidaten-Set entsteht stillschweigend ein Kandidat (ADR 0006); wer das nicht will, prüft `Asset.kind` vorher.
+     * Uploads files and makes a new version from them. The first file is the main file. The create request carries an
+     * `Idempotency-Key` and is retried after transient errors: if the response was lost, still only one version is
+     * created. Errors are `KisteApiError`, `KisteNetworkError` or `KisteProtocolError`. For a candidate set this
+     * silently creates a candidate (ADR 0006); to avoid that, check `Asset.kind` first.
      */
     async uploadVersion(
       assetId: string,
@@ -552,8 +552,8 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Wie `uploadVersion`, nur für ein neues Asset mit erster Version (`POST /assets` mit `version`, ein Aufruf, ein
-     * `Idempotency-Key`): Ging die Antwort verloren, entsteht trotzdem nur ein Asset, kein `anker-2`.
+     * Like `uploadVersion`, but for a new asset with its first version (`POST /assets` with `version`, one call, one
+     * `Idempotency-Key`): if the response was lost, still only one asset is created, no `anchor-2`.
      */
     async uploadAsset(
       asset: AssetCreate,
@@ -575,8 +575,8 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Ein neues, leeres Kandidaten-Set in einem Projekt (ID oder Slug). Mit `Idempotency-Key` und Wiederholen wie
-     * `uploadVersion`: Ging die Antwort verloren, entsteht trotzdem nur ein Set, kein `lauf-2`.
+     * A new, empty candidate set in a project (ID or slug). With `Idempotency-Key` and retries like `uploadVersion`:
+     * if the response was lost, still only one set is created, no `run-2`.
      */
     async createCandidateSet(
       project: string,
@@ -596,12 +596,11 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Dateien hochladen und daraus Kandidaten eines Sets machen, je Eintrag von `candidates` einen (die erste Datei ist
-     * seine Hauptdatei). Alle in einem Aufruf, höchstens 100 (`CANDIDATES_PER_REQUEST`, sonst lehnt der Server ab); sie
-     * entstehen alle oder keiner. Das Anlegen trägt einen `Idempotency-Key` und wird nach vorübergehenden Fehlern
-     * wiederholt, wie bei `uploadVersion`: Ging die Antwort verloren, entstehen die Kandidaten trotzdem nur einmal. Wer
-     * viele Dateien in Stapeln anlegt, braucht je Stapel einen eigenen Schlüssel. Liefert die Kandidaten in der
-     * Reihenfolge von `candidates`.
+     * Uploads files and makes candidates of a set from them, one per entry of `candidates` (its first file is the main
+     * file). All in one call, at most 100 (`CANDIDATES_PER_REQUEST`, otherwise the server rejects the request); either
+     * all are created or none. The create request carries an `Idempotency-Key` and is retried after transient errors,
+     * as with `uploadVersion`: if the response was lost, the candidates are still created only once. Creating many
+     * files in batches needs a separate key per batch. Returns the candidates in the order of `candidates`.
      */
     async uploadCandidates(
       setId: string,
@@ -626,9 +625,9 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Kandidaten (IDs, nicht Nummern) als neues Asset behalten (ADR 0020). Mit `Idempotency-Key` und Wiederholen wie
-     * `uploadVersion`: Ging die Antwort verloren, kommt beim Wiederholen mit demselben Schlüssel die erste Antwort statt
-     * „schon behalten“ (409).
+     * Keeps candidates (IDs, not numbers) as a new asset (ADR 0020). With `Idempotency-Key` and retries like
+     * `uploadVersion`: if the response was lost, retrying with the same key returns the first response instead of
+     * "already kept" (409).
      */
     async promoteCandidates(
       setId: string,
@@ -648,9 +647,9 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Den Favoriten eines Agenten setzen (ADR 0020, nur Agenten-Tokens): Der Kandidat mit der Nummer `number` wird die
-     * aktuelle Version des Ziels; die Antwort ist das Set mit `favorite`, `pick` und `target`. Mit `Idempotency-Key` und
-     * Wiederholen wie `uploadVersion`: Ging die Antwort verloren, entsteht trotzdem kein zweites Ziel.
+     * Sets an agent's favorite (ADR 0020, agent tokens only): the candidate with number `number` becomes the current
+     * version of the target; the response is the set with `favorite`, `pick` and `target`. With `Idempotency-Key` and
+     * retries like `uploadVersion`: if the response was lost, still no second target is created.
      */
     async setFavorite(
       setId: string,
@@ -670,10 +669,10 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Eine gebaute Version melden (ADR 0021, nur Agenten-Tokens, nur Rohmaterial-Sets): Aus dem Kandidaten mit der
-     * Nummer `body.number` ist die Version `body.version` des Ziels entstanden (ohne Angabe die aktuelle); hat das Set
-     * noch kein Ziel, nennt `body.asset` eines. Die Antwort nennt das Set, die Version und ob der Kandidat die Wahl ist
-     * (`isPick`). Mit `Idempotency-Key` und Wiederholen wie `setFavorite`.
+     * Reports a built version (ADR 0021, agent tokens only, raw sets only): version `body.version` of the target (the
+     * current one if omitted) was built from the candidate with number `body.number`; if the set has no target yet,
+     * `body.asset` names one. The response names the set, the version and whether the candidate is the pick
+     * (`isPick`). With `Idempotency-Key` and retries like `setFavorite`.
      */
     async setBuilt(
       setId: string,
@@ -693,8 +692,8 @@ export function createKisteClient(options: ClientOptions) {
     },
 
     /**
-     * Über ein Set entscheiden (ADR 0020, nicht für Agenten): einen Kandidaten nehmen (`picked`) oder „Keiner passt“
-     * (`none`, braucht dazu den Scope `comment`). Mit `Idempotency-Key` und Wiederholen wie `setFavorite`.
+     * Decides on a set (ADR 0020, not for agents): pick a candidate (`picked`) or "none fits" (`none`, which also
+     * needs the scope `comment`). With `Idempotency-Key` and retries like `setFavorite`.
      */
     async decideSet(
       setId: string,
@@ -713,15 +712,15 @@ export function createKisteClient(options: ClientOptions) {
       );
     },
 
-    /** Blob als Response (Stream); `range` z. B. `bytes=0-1023`. */
+    /** Blob as a Response (stream); `range` e.g. `bytes=0-1023`. */
     downloadBlob(sha256: string, range?: string): Promise<Response> {
       return request(`/blobs/${sha256}`, range ? { headers: { Range: range } } : {});
     },
 
     /**
-     * Vorsignierte Upload-URL für eine Datei (1 Stunde, einmal nutzbar, ADR 0009). Die Datei geht danach ohne Token
-     * per `PUT` an `url`, z. B. `curl -sS --fail-with-body -T bild.png "$url"`; die Antwort ist die neue Version bzw. der Kandidat.
-     * Mit `Idempotency-Key` und Wiederholen wie `uploadVersion`: Auch nach verlorener Antwort gibt es eine Absicht.
+     * Presigned upload URL for one file (1 hour, single use, ADR 0009). The file then goes to `url` via `PUT` without a
+     * token, e.g. `curl -sS --fail-with-body -T image.png "$url"`; the response is the new version or the candidate.
+     * With `Idempotency-Key` and retries like `uploadVersion`: even after a lost response there is only one intent.
      */
     async createUploadIntent(
       body: UploadIntentCreate,
@@ -739,12 +738,12 @@ export function createKisteClient(options: ClientOptions) {
       );
     },
 
-    /** Vorsignierte Download-URL für eine Datei (`path`) oder Rendition einer Version (15 Minuten, ADR 0009). */
+    /** Presigned download URL for a file (`path`) or rendition of a version (15 minutes, ADR 0009). */
     async createDownloadUrl(body: DownloadUrlCreate): Promise<DownloadUrl> {
       return call(helperApi.POST("/download-urls", { body }));
     },
 
-    /** Datei einer Version als Response (Stream). */
+    /** A file of a version as a Response (stream). */
     downloadFile(assetId: string, version: number, path: string): Promise<Response> {
       const encoded = path.split("/").map(encodeURIComponent).join("/");
       return request(`/assets/${encodeURIComponent(assetId)}/versions/${version}/files/${encoded}`);

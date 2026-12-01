@@ -1,17 +1,16 @@
-// Merkt sich je Datei die Adresse ihres angefangenen tus-Uploads, damit ein neuer Versuch dort weitermacht:
-// im Speicher der Seite (Wiederholen nach einem Abbruch) und, soweit der Browser es erlaubt, in
-// localStorage (Weitermachen nach dem Neuladen, wenn die Datei erneut gewählt wird). Die Einträge gehören einem
-// Benutzer (`kiste.user.<userId>.upload.<Kennung>`): tus bindet einen Upload nicht an den, der ihn angelegt hat; wer
-// danach am selben Browser angemeldet ist, setzte sonst den Upload des Vorgängers fort.
+// Remembers per file the URL of its started tus upload so a new attempt continues there: in the page's memory (retry
+// after an abort) and, as far as the browser allows, in localStorage (continuing after a reload when the file is chosen
+// again). The entries belong to one user (`kiste.user.<userId>.upload.<fingerprint>`): tus does not bind an upload to
+// whoever created it; whoever signs in in the same browser afterwards would otherwise continue the predecessor's upload.
 
-/** Schlüssel ohne Benutzer aus der Zeit vor den Einladungen: werden gelöscht, nicht übernommen. */
+/** Keys without a user from the time before invitations: deleted, not migrated. */
 const LEGACY_PREFIX = "kiste.upload.";
-/** Resume-Schlüssel irgendeines Benutzers (Benutzer-IDs enthalten keinen Punkt). */
+/** Resume key of any user (user IDs contain no dot). */
 const ANY_USER = /^kiste\.user\.[^.]+\.upload\./;
-/** Der Server verwirft unfertige Uploads nach 7 Tagen; die Adresse gilt etwas kürzer. */
+/** The server discards unfinished uploads after 7 days; the URL is valid a little shorter. */
 export const MAX_AGE_MS = 6 * 24 * 60 * 60 * 1000;
 
-/** Präfix der Resume-Schlüssel eines Benutzers. */
+/** Prefix of a user's resume keys. */
 export const resumePrefix = (userId: string) => `kiste.user.${userId}.upload.`;
 
 type Entry = { url: string; at: number };
@@ -20,13 +19,13 @@ export type ResumeStore = {
   get(key: string): string | undefined;
   set(key: string, url: string): void;
   delete(key: string): void;
-  /** Alle gültigen Einträge des Benutzers (Kennung und Adresse), aus dem Speicher der Seite und aus localStorage. */
+  /** All valid entries of the user (fingerprint and URL), from the page's memory and from localStorage. */
   entries(): [key: string, url: string][];
-  /** Vergisst alle Einträge des Benutzers (beim Abmelden); die anderer Benutzer bleiben. */
+  /** Forgets all entries of the user (on sign-out); those of other users stay. */
   clear(): void;
 };
 
-/** localStorage, oder `undefined`, wenn der Browser den Zugriff verweigert (privates Fenster, gesperrte Cookies). */
+/** localStorage, or `undefined` if the browser refuses access (private window, blocked cookies). */
 function browserStorage(): Storage | undefined {
   try {
     return globalThis.localStorage;
@@ -62,13 +61,13 @@ export function createResumeStore({
   const prefix = resumePrefix(userId);
   const memory = new Map<string, Entry>();
   let legacyDropped = false;
-  /** Zugriff auf den Speicher des Browsers; jeder Fehler (voll, gesperrt) heißt nur: nicht gemerkt. */
+  /** Access to the browser's storage; any error (full, blocked) just means: not remembered. */
   const persistent = <T>(action: (storage: Storage) => T): T | undefined => {
     try {
       const store = storage();
       if (!store) return undefined;
       if (!legacyDropped) {
-        // Beim ersten Zugriff: Die alten Schlüssel gehören niemandem; wer sie zuerst läse, übernähme fremde Uploads.
+        // On first access: the old keys belong to nobody; whoever read them first would take over someone else's uploads.
         for (const key of keysOf(store)) if (key.startsWith(LEGACY_PREFIX)) store.removeItem(key);
         legacyDropped = true;
       }
@@ -80,8 +79,8 @@ export function createResumeStore({
   const expired = (entry: Entry) => now() - entry.at > MAX_AGE_MS;
 
   /**
-   * Entfernt abgelaufene und kaputte Einträge aller Benutzer, damit nicht jede je gewählte Datei eine Spur hinterlässt.
-   * Gültige Einträge anderer Benutzer bleiben.
+   * Removes expired and broken entries of all users so that not every file ever chosen leaves a trace. Valid entries of
+   * other users stay.
    */
   function prune(store: Storage) {
     for (const key of keysOf(store)) {
@@ -133,7 +132,7 @@ export function createResumeStore({
   return store;
 }
 
-/** FNV-1a über die Bytes, 32 Bit; kein Schutz gegen Angriffe, nur gegen Zufall. */
+/** FNV-1a over the bytes, 32 bits; no protection against attacks, only against chance. */
 function checksum(bytes: Uint8Array): string {
   let hash = 0x811c9dc5;
   for (const byte of bytes) hash = Math.imul(hash ^ byte, 0x01000193);
@@ -143,11 +142,10 @@ function checksum(bytes: Uint8Array): string {
 const SAMPLE = 64 * 1024;
 
 /**
- * Kennung einer Datei für das Wiedererkennen nach dem Neuladen: Name, Größe, Änderungszeit und je eine
- * Prüfsumme über den Anfang und das Ende. Ein Upload wird nur für dieselben Bytes fortgesetzt; zwei
- * verschiedene Dateien teilen sich die Kennung allenfalls, wenn sie in Größe, Zeit und beiden Rändern
- * übereinstimmen. Ein Hash der ganzen Datei scheidet aus: Sie ist mehrere GB groß, und `crypto.subtle`
- * gibt es auf Seiten ohne HTTPS nicht.
+ * A file's fingerprint for recognizing it after a reload: name, size, modification time and one checksum each over the
+ * beginning and the end. An upload is only continued for the same bytes; two different files share the fingerprint only
+ * if they match in size, time and both edges. A hash of the whole file is out: it is several GB large, and
+ * `crypto.subtle` does not exist on pages without HTTPS.
  */
 export async function fingerprint(file: File): Promise<string> {
   const edge = async (blob: Blob) => checksum(new Uint8Array(await blob.arrayBuffer()));

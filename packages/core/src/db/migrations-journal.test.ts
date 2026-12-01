@@ -1,7 +1,6 @@
-// Prüft das Journal der Migrationen (`drizzle/meta/_journal.json`) am echten Verzeichnis und mit gebauten Journalen, je
-// ein Fall pro Fehler. Das ist der einzige Test dieser Art: Migrations-Issues schreiben nur ihren eigenen
-// `<name>-migration.test.ts`. Die Prüfungen stehen in `test/journal.ts`; der CI-Schritt „Journal gegen die Basis“
-// (`test/check-journal-base.ts`) benutzt `prefixProblems`.
+// Checks the migration journal (`drizzle/meta/_journal.json`) on the real directory and with built journals, one case
+// per error. This is the only test of its kind: a new migration only adds its own `<name>-migration.test.ts`. The checks
+// are in `test/journal.ts`; the CI step "journal against the base" (`test/check-journal-base.ts`) uses `prefixProblems`.
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
@@ -14,12 +13,12 @@ const entry = (idx: number, name = "m", when = 1000 + idx): JournalEntry => ({
   tag: `${String(idx).padStart(4, "0")}_${name}`,
   when,
 });
-/** Die Dateien, die zu den Einträgen gehören. */
+/** The files that belong to the entries. */
 const filesOf = (entries: JournalEntry[]) =>
   entries.flatMap((e) => [`${e.tag}.sql`, `meta/${String(e.idx).padStart(4, "0")}_snapshot.json`]);
 const valid = [entry(0, "init"), entry(1, "settings"), entry(2, "jobs")];
 
-test("das Journal im Verzeichnis ist in Ordnung", () => {
+test("the journal in the directory is fine", () => {
   const { entries } = JSON.parse(readFileSync(`${drizzleDir}/meta/_journal.json`, "utf8")) as {
     entries: JournalEntry[];
   };
@@ -33,67 +32,67 @@ describe("journalProblems", () => {
   const problems = (entries: JournalEntry[], files = filesOf(entries)) =>
     journalProblems(entries, files);
 
-  test("ein gültiges Journal hat keine Fehler", () => {
+  test("a valid journal has no errors", () => {
     expect(problems(valid)).toEqual([]);
   });
 
-  test("doppelter idx", () => {
+  test("duplicate idx", () => {
     expect(problems([...valid, { ...entry(2, "again"), when: 5000 }])).toEqual([
-      expect.stringContaining("0002_again: idx 2 kommt doppelt vor"),
+      expect.stringContaining("0002_again: idx 2 occurs twice"),
     ]);
   });
 
-  test("Lücke im idx", () => {
+  test("gap in idx", () => {
     expect(problems([entry(0), entry(1), entry(3)])).toEqual([
-      expect.stringContaining("an Position 2 muss er 2 sein"),
+      expect.stringContaining("at position 2 it must be 2"),
     ]);
   });
 
-  test("gleiches when wie der Vorgänger", () => {
+  test("same when as the predecessor", () => {
     expect(problems([entry(0), entry(1, "m", 1000)])).toEqual([
-      expect.stringContaining("0001_m: when 1000 ist nicht größer als 1000 (0000_m)"),
+      expect.stringContaining("0001_m: when 1000 is not greater than 1000 (0000_m)"),
     ]);
   });
 
-  test("kleineres when als der Vorgänger", () => {
+  test("smaller when than the predecessor", () => {
     expect(problems([entry(0), entry(1), entry(2, "m", 900)])).toEqual([
-      expect.stringContaining("0002_m: when 900 ist nicht größer als 1001 (0001_m)"),
+      expect.stringContaining("0002_m: when 900 is not greater than 1001 (0001_m)"),
     ]);
   });
 
-  test("Tag mit falscher Nummer", () => {
+  test("tag with the wrong number", () => {
     expect(problems([entry(0), { ...entry(1), tag: "0007_m" }])).toEqual([
-      expect.stringContaining("0007_m: der Tag muss mit 0001_ beginnen"),
+      expect.stringContaining("0007_m: the tag must start with 0001_"),
     ]);
   });
 
-  test("fehlende SQL-Datei", () => {
+  test("missing SQL file", () => {
     const files = filesOf(valid).filter((f) => f !== "0001_settings.sql");
     expect(problems(valid, files)).toEqual([
-      expect.stringContaining("0001_settings: 0001_settings.sql fehlt"),
+      expect.stringContaining("0001_settings: 0001_settings.sql is missing"),
     ]);
   });
 
-  test("fehlender Snapshot", () => {
+  test("missing snapshot", () => {
     const files = filesOf(valid).filter((f) => f !== "meta/0002_snapshot.json");
     expect(problems(valid, files)).toEqual([
-      expect.stringContaining("0002_jobs: meta/0002_snapshot.json fehlt"),
+      expect.stringContaining("0002_jobs: meta/0002_snapshot.json is missing"),
     ]);
   });
 
-  test("SQL-Datei ohne Eintrag", () => {
+  test("SQL file without an entry", () => {
     expect(problems(valid, [...filesOf(valid), "0003_forgotten.sql"])).toEqual([
-      "0003_forgotten.sql hat keinen Eintrag im Journal",
+      "0003_forgotten.sql has no entry in the journal",
     ]);
   });
 
-  test("Snapshot ohne Eintrag", () => {
+  test("snapshot without an entry", () => {
     expect(problems(valid, [...filesOf(valid), "meta/0003_snapshot.json"])).toEqual([
-      "meta/0003_snapshot.json hat keinen Eintrag im Journal",
+      "meta/0003_snapshot.json has no entry in the journal",
     ]);
   });
 
-  test("andere Dateien im Verzeichnis stören nicht", () => {
+  test("other files in the directory do not matter", () => {
     expect(problems(valid, [...filesOf(valid), "meta/_journal.json", "meta"])).toEqual([]);
   });
 });
@@ -103,60 +102,60 @@ describe("prefixProblems", () => {
   const e1 = entry(1, "settings");
   const e2 = entry(2, "jobs");
   const base = [e0, e1, e2];
-  const rebase = "rebasen und die eigene Migration neu erzeugen";
+  const rebase = "rebase and regenerate your own migration";
 
-  test("ein PR ohne Migration ist grün, auch wenn main inzwischen weitergelaufen ist", () => {
+  test("a PR without a migration is green, even if main has moved on in the meantime", () => {
     expect(prefixProblems(base, base)).toEqual([]);
-    // Die Basis ist die des PR-Ereignisses, der Checkout enthält schon neuere Einträge von main.
+    // The base is that of the PR event; the checkout already contains newer entries from main.
     expect(prefixProblems(base, [...base, entry(3, "newer")])).toEqual([]);
   });
 
-  test("genau eine neue Migration am Ende ist grün", () => {
+  test("exactly one new migration at the end is green", () => {
     expect(prefixProblems(base, [...base, entry(3, "mine")])).toEqual([]);
   });
 
-  test("eine leere Basis ist grün", () => {
+  test("an empty base is green", () => {
     expect(prefixProblems([], base)).toEqual([]);
   });
 
-  test("geändertes when eines Alt-Eintrags", () => {
+  test("changed when of an old entry", () => {
     const head = [e0, { ...e1, when: 5 }, e2];
     expect(prefixProblems(base, head)).toEqual([
       expect.stringContaining(
-        "Position 1 weicht von der Basis ab: Basis idx 1, 0001_settings, when 1001, PR idx 1, 0001_settings, when 5",
+        "position 1 differs from the base: base idx 1, 0001_settings, when 1001, PR idx 1, 0001_settings, when 5",
       ),
     ]);
     expect(prefixProblems(base, head)[0]).toContain(rebase);
   });
 
-  test("geänderter Tag eines Alt-Eintrags", () => {
+  test("changed tag of an old entry", () => {
     const head = [e0, e1, { ...e2, tag: "0002_renamed" }];
     expect(prefixProblems(base, head)).toEqual([
-      expect.stringContaining("Position 2 weicht von der Basis ab"),
+      expect.stringContaining("position 2 differs from the base"),
     ]);
   });
 
-  test("entfernter Alt-Eintrag in der Mitte", () => {
-    expect(prefixProblems(base, [e0, e2])).toEqual([expect.stringContaining("Position 1 weicht")]);
+  test("removed old entry in the middle", () => {
+    expect(prefixProblems(base, [e0, e2])).toEqual([expect.stringContaining("position 1 differs")]);
   });
 
-  test("entfernter letzter Alt-Eintrag", () => {
+  test("removed last old entry", () => {
     expect(prefixProblems(base, base.slice(0, 2))).toEqual([
       expect.stringContaining(
-        "Position 2 weicht von der Basis ab: Basis idx 2, 0002_jobs, when 1002, PR fehlt",
+        "position 2 differs from the base: base idx 2, 0002_jobs, when 1002, PR missing",
       ),
     ]);
   });
 
-  test("umsortierte Alt-Einträge", () => {
+  test("reordered old entries", () => {
     expect(prefixProblems(base, [e0, e2, e1])).toEqual([
-      expect.stringContaining("Position 1 weicht"),
+      expect.stringContaining("position 1 differs"),
     ]);
   });
 
-  test("eine neue Migration vor einem Alt-Eintrag", () => {
+  test("a new migration before an old entry", () => {
     expect(prefixProblems(base, [e0, entry(1, "mine", 1500), e1, e2])).toEqual([
-      expect.stringContaining("Position 1 weicht"),
+      expect.stringContaining("position 1 differs"),
     ]);
   });
 });

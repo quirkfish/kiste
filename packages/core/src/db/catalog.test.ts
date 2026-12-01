@@ -34,13 +34,13 @@ beforeEach(() => {
 });
 
 describe("openDb", () => {
-  test("legt die Datenbank unter dataDir an, mit WAL und Foreign Keys", () => {
+  test("creates the database under dataDir, with WAL and foreign keys", () => {
     expect(existsSync(join(dataDir, "kiste.db"))).toBe(true);
     expect(db.$client.pragma("journal_mode", { simple: true })).toBe("wal");
     expect(db.$client.pragma("foreign_keys", { simple: true })).toBe(1);
   });
 
-  test("zweiter Start wendet keine Migration doppelt an", () => {
+  test("a second start applies no migration twice", () => {
     const count = (d: Db) =>
       d.$client.prepare("select count(*) as n from __drizzle_migrations").get() as { n: number };
     const first = count(db);
@@ -51,12 +51,12 @@ describe("openDb", () => {
   });
 });
 
-describe("Projekt → Asset → Version → Dateien", () => {
-  test("legt alles an und zählt Versionen hoch", () => {
-    const project = createProject(db, { name: "Space Boys" });
+describe("Project → asset → version → files", () => {
+  test("creates everything and counts versions up", () => {
+    const project = createProject(db, { name: "Moonbase" });
     const asset = createAsset(db, {
       project: project.id,
-      name: "Bergeschlepper Rumpf",
+      name: "Salvage Tug Hull",
       type: "model",
     });
     registerBlob(db, { sha256: sha("a"), size: 10, mime: "model/gltf-binary" });
@@ -64,20 +64,20 @@ describe("Projekt → Asset → Version → Dateien", () => {
 
     const v1 = createVersion(db, {
       assetId: asset.id,
-      files: [{ path: "rumpf.glb", sha256: sha("a"), role: "main" }],
+      files: [{ path: "hull.glb", sha256: sha("a"), role: "main" }],
       provenance: { tool: "blender" },
     });
     const v2 = createVersion(db, {
       assetId: asset.id,
-      note: "mit Textur",
+      note: "with texture",
       files: [
-        { path: "rumpf.glb", sha256: sha("a"), role: "main" },
+        { path: "hull.glb", sha256: sha("a"), role: "main" },
         { path: "textures/hull.png", sha256: sha("b"), role: "extra" },
       ],
     });
 
-    expect(project.slug).toBe("space-boys");
-    expect(asset.slug).toBe("bergeschlepper-rumpf");
+    expect(project.slug).toBe("moonbase");
+    expect(asset.slug).toBe("salvage-tug-hull");
     expect([v1.number, v2.number]).toEqual([1, 2]);
     expect(v1.status).toBe("draft");
 
@@ -87,13 +87,13 @@ describe("Projekt → Asset → Version → Dateien", () => {
     expect(db.select().from(schema.versions).all()[0]?.provenance).toEqual({ tool: "blender" });
   });
 
-  test("gleicher Blob wird nur einmal registriert", () => {
+  test("the same blob is registered only once", () => {
     registerBlob(db, { sha256: sha("a"), size: 10, mime: "image/png" });
     registerBlob(db, { sha256: sha("a"), size: 10, mime: "image/png" });
     expect(db.select().from(schema.blobs).all()).toHaveLength(1);
   });
 
-  test("der MIME-Typ wird normalisiert gespeichert: ohne Parameter, klein geschrieben, sonst `application/octet-stream`", () => {
+  test("the MIME type is stored normalized: without parameters, lowercase, otherwise `application/octet-stream`", () => {
     const mimeOf = (c: string, mime: string | null | undefined) => {
       registerBlob(db, { sha256: sha(c), size: 1, mime });
       return getBlob(db, sha(c))?.mime;
@@ -102,15 +102,15 @@ describe("Projekt → Asset → Version → Dateien", () => {
     expect(mimeOf("b", " Image/SVG+XML;charset=UTF-8")).toBe("image/svg+xml");
     expect(mimeOf("c", "")).toBe("application/octet-stream");
     expect(mimeOf("d", undefined)).toBe("application/octet-stream");
-    expect(mimeOf("e", "kein mime")).toBe("application/octet-stream");
-    // Wer den Blob zuerst registrierte, bestimmt den Typ (wie bisher), nur eben normalisiert.
+    expect(mimeOf("e", "no mime")).toBe("application/octet-stream");
+    // Whoever registered the blob first determines the type (as before), only normalized.
     expect(mimeOf("a", "text/plain")).toBe("image/png");
   });
 });
 
-describe("Ersteller einer Version", () => {
-  test("Mensch und Agent sind erkennbar; ohne Benutzer ist der Ersteller leer", () => {
-    const human = { id: "u-human", handle: "rainer", name: "Rainer", kind: "human" as const };
+describe("Creator of a version", () => {
+  test("human and agent are recognizable; without a user the creator is empty", () => {
+    const human = { id: "u-human", handle: "alex", name: "Alex", kind: "human" as const };
     const agent = { id: "u-agent", handle: "comfy-bot", name: "ComfyUI", kind: "agent" as const };
     db.insert(schema.users).values([human, agent]).run();
     const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
@@ -126,8 +126,8 @@ describe("Ersteller einer Version", () => {
   });
 });
 
-describe("Versionsliste ohne auto.raw", () => {
-  test("die Liste lässt die rohen PNG-Textchunks weg, die einzelne Version behält sie", () => {
+describe("Version list without auto.raw", () => {
+  test("the list leaves out the raw PNG text chunks, the single version keeps them", () => {
     const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
     registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
     const files = [{ path: "a.png", sha256: sha("a"), role: "main" as const }];
@@ -135,25 +135,25 @@ describe("Versionsliste ohne auto.raw", () => {
     const v1 = createVersion(db, { assetId: asset.id, files, metadata: { palette: "warm" } });
     setAutoMetadata(db, v1.id, {
       image: { width: 8, height: 8 },
-      generator: { tool: "comfyui", prompt: "anker" },
+      generator: { tool: "comfyui", prompt: "anchor" },
       raw: { prompt: "{}", workflow },
     });
-    // Ohne `auto` und mit einem `auto`, das kein Objekt ist (frei befüllbar): bleibt, wie es ist.
+    // Without `auto` and with an `auto` that is not an object (freely writable): stays as it is.
     createVersion(db, { assetId: asset.id, files });
-    createVersion(db, { assetId: asset.id, files, metadata: { auto: "von Hand" } });
+    createVersion(db, { assetId: asset.id, files, metadata: { auto: "by hand" } });
 
     const [first, second, third] = listVersions(db, asset.id);
     expect(first?.metadata).toEqual({
       palette: "warm",
-      auto: { image: { width: 8, height: 8 }, generator: { tool: "comfyui", prompt: "anker" } },
+      auto: { image: { width: 8, height: 8 }, generator: { tool: "comfyui", prompt: "anchor" } },
     });
     expect(second?.metadata).toEqual({});
-    expect(third?.metadata).toEqual({ auto: "von Hand" });
+    expect(third?.metadata).toEqual({ auto: "by hand" });
     expect(JSON.stringify(listVersions(db, asset.id)).length).toBeLessThan(5_000);
 
     const full = getVersion(db, asset.id, 1).metadata.auto as { raw: { workflow: string } };
     expect(full.raw.workflow).toBe(workflow);
-    // Die Daten selbst bleiben unberührt.
+    // The data itself stays untouched.
     expect(
       db.select().from(schema.versions).all()[0]?.metadata.auto as { raw: unknown },
     ).toHaveProperty("raw");
@@ -161,50 +161,50 @@ describe("Versionsliste ohne auto.raw", () => {
 });
 
 describe("Slugs", () => {
-  test("werden pro Projekt bzw. global eindeutig gemacht", () => {
-    const a = createProject(db, { name: "Space Boys" });
-    const b = createProject(db, { name: "Space Boys" });
-    expect([a.slug, b.slug]).toEqual(["space-boys", "space-boys-2"]);
+  test("are made unique per project or globally", () => {
+    const a = createProject(db, { name: "Moonbase" });
+    const b = createProject(db, { name: "Moonbase" });
+    expect([a.slug, b.slug]).toEqual(["moonbase", "moonbase-2"]);
 
-    const inA = createAsset(db, { project: a.id, name: "Anker", type: "image" });
-    const inB = createAsset(db, { project: b.id, name: "Anker", type: "image" });
-    const inA2 = createAsset(db, { project: a.id, name: "Anker", type: "image" });
-    expect([inA.slug, inB.slug, inA2.slug]).toEqual(["anker", "anker", "anker-2"]);
+    const inA = createAsset(db, { project: a.id, name: "Anchor", type: "image" });
+    const inB = createAsset(db, { project: b.id, name: "Anchor", type: "image" });
+    const inA2 = createAsset(db, { project: a.id, name: "Anchor", type: "image" });
+    expect([inA.slug, inB.slug, inA2.slug]).toEqual(["anchor", "anchor", "anchor-2"]);
   });
 
-  test("expliziter, vergebener Slug → conflict", () => {
-    createProject(db, { name: "A", slug: "space-boys" });
-    expect(() => createProject(db, { name: "B", slug: "space-boys" })).toThrow(
+  test("explicit, taken slug → conflict", () => {
+    createProject(db, { name: "A", slug: "moonbase" });
+    expect(() => createProject(db, { name: "B", slug: "moonbase" })).toThrow(
       expect.objectContaining({ code: "conflict" }),
     );
   });
 
-  describe("takenSlug: fail (Agenten, ADR 0020)", () => {
+  describe("takenSlug: fail (agents, ADR 0020)", () => {
     const failing = (input: { name: string; slug?: string }) => {
       try {
         createProject(db, input, undefined, { takenSlug: "fail" });
       } catch (err) {
         return err;
       }
-      throw new Error("createProject hätte scheitern müssen");
+      throw new Error("createProject should have failed");
     };
 
-    test("Slug aus dem Namen oder angegeben, schon vergeben → slug_taken mit dem vorhandenen Projekt, nichts angelegt", () => {
-      const existing = createProject(db, { name: "Space Boys" });
-      for (const input of [{ name: "Space Boys" }, { name: "Anders", slug: "space-boys" }]) {
+    test("slug from the name or given, already taken → slug_taken with the existing project, nothing created", () => {
+      const existing = createProject(db, { name: "Moonbase" });
+      for (const input of [{ name: "Moonbase" }, { name: "Different", slug: "moonbase" }]) {
         const err = failing(input);
         expect(err).toBeInstanceOf(DomainError);
         expect(err).toMatchObject({
           code: "conflict",
           reason: "slug_taken",
-          details: { project: { id: existing.id, slug: "space-boys", name: "Space Boys" } },
+          details: { project: { id: existing.id, slug: "moonbase", name: "Moonbase" } },
         });
-        expect((err as Error).message).toContain("space-boys");
+        expect((err as Error).message).toContain("moonbase");
       }
       expect(db.select().from(schema.projects).all()).toHaveLength(1);
     });
 
-    test("ein Slug gleich der ID eines Projekts nennt dieses Projekt, wie es die Referenz träfe", () => {
+    test("a slug equal to a project's ID names that project, as the reference would hit it", () => {
       const existing = createProject(db, { name: "A", slug: "a" });
       expect(failing({ name: "B", slug: existing.id })).toMatchObject({
         reason: "slug_taken",
@@ -212,26 +212,26 @@ describe("Slugs", () => {
       });
     });
 
-    test("ein freier Slug legt an, wie ohne Option; ein ungültiger angegebener bleibt invalid", () => {
-      createProject(db, { name: "Space Boys" });
-      const fresh = createProject(db, { name: "Moon Base" }, undefined, { takenSlug: "fail" });
-      expect(fresh.slug).toBe("moon-base");
+    test("a free slug creates as without the option; an invalid given one stays invalid", () => {
+      createProject(db, { name: "Moonbase" });
+      const fresh = createProject(db, { name: "Moon Station" }, undefined, { takenSlug: "fail" });
+      expect(fresh.slug).toBe("moon-station");
       const given = createProject(db, { name: "X", slug: "x-1" }, undefined, { takenSlug: "fail" });
       expect(given.slug).toBe("x-1");
-      expect(failing({ name: "Y", slug: "Nicht Gültig" })).toMatchObject({ code: "invalid" });
+      expect(failing({ name: "Y", slug: "Not Valid" })).toMatchObject({ code: "invalid" });
     });
 
-    test("ohne Option (suffix) bleibt es beim angehängten Zähler", () => {
-      createProject(db, { name: "Space Boys" });
-      const suffixed = createProject(db, { name: "Space Boys" }, undefined, {
+    test("without the option (suffix) the appended counter stays", () => {
+      createProject(db, { name: "Moonbase" });
+      const suffixed = createProject(db, { name: "Moonbase" }, undefined, {
         takenSlug: "suffix",
       });
-      expect(suffixed.slug).toBe("space-boys-2");
+      expect(suffixed.slug).toBe("moonbase-2");
     });
   });
 });
 
-describe("ungültige Versionen", () => {
+describe("invalid versions", () => {
   const setup = () => {
     const project = createProject(db, { name: "P" });
     const asset = createAsset(db, { project: project.id, name: "A", type: "image" });
@@ -240,24 +240,24 @@ describe("ungültige Versionen", () => {
   };
 
   test.each([
-    ["unbekannter Blob", [{ path: "a.png", sha256: sha("f"), role: "main" }]],
-    ["keine Hauptdatei", [{ path: "a.png", sha256: sha("a"), role: "extra" }]],
+    ["unknown blob", [{ path: "a.png", sha256: sha("f"), role: "main" }]],
+    ["no main file", [{ path: "a.png", sha256: sha("a"), role: "extra" }]],
     [
-      "zwei Hauptdateien",
+      "two main files",
       [
         { path: "a.png", sha256: sha("a"), role: "main" },
         { path: "b.png", sha256: sha("a"), role: "main" },
       ],
     ],
-    ["Pfad mit ..", [{ path: "../a.png", sha256: sha("a"), role: "main" }]],
-    ["absoluter Pfad", [{ path: "/a.png", sha256: sha("a"), role: "main" }]],
-  ] as const)("%s → invalid, nichts gespeichert", (_, files) => {
+    ["path with ..", [{ path: "../a.png", sha256: sha("a"), role: "main" }]],
+    ["absolute path", [{ path: "/a.png", sha256: sha("a"), role: "main" }]],
+  ] as const)("%s → invalid, nothing stored", (_, files) => {
     const asset = setup();
     expect(() => createVersion(db, { assetId: asset.id, files: [...files] })).toThrow(DomainError);
     expect(db.select().from(schema.versions).all()).toHaveLength(0);
   });
 
-  test("unbekanntes Asset → not_found", () => {
+  test("unknown asset → not_found", () => {
     expect(() =>
       createVersion(db, {
         assetId: "nope",
@@ -276,7 +276,7 @@ describe("metadata.spritesheet", () => {
   };
   const files = [{ path: "a.png", sha256: sha("a"), role: "main" as const }];
 
-  test("ungültig beim Anlegen → invalid, nichts gespeichert", () => {
+  test("invalid on creation → invalid, nothing stored", () => {
     const asset = setup();
     expect(() =>
       createVersion(db, {
@@ -288,7 +288,7 @@ describe("metadata.spritesheet", () => {
     expect(db.select().from(schema.versions).all()).toHaveLength(0);
   });
 
-  test("gültig beim Anlegen bleibt, wie es kam", () => {
+  test("valid on creation stays as it came", () => {
     const asset = setup();
     createVersion(db, {
       assetId: asset.id,
@@ -298,26 +298,26 @@ describe("metadata.spritesheet", () => {
     expect(getVersion(db, asset.id, 1).metadata.spritesheet).toEqual({ columns: 4, rows: 4 });
   });
 
-  test("`spritesheet` im Patch setzt und entfernt nur das Raster; die übrigen Metadaten und `auto` bleiben", () => {
+  test("`spritesheet` in the patch sets and removes only the grid; the other metadata and `auto` stay", () => {
     const asset = setup();
-    const { id } = createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    const { id } = createVersion(db, { assetId: asset.id, files, metadata: { color: "red" } });
     setAutoMetadata(db, id, { width: 64, height: 64 });
     updateVersion(db, asset.id, 1, { spritesheet: { columns: 2, rows: 2, fps: 8 } });
     expect(getVersion(db, asset.id, 1).metadata).toEqual({
-      farbe: "rot",
+      color: "red",
       auto: { width: 64, height: 64 },
       spritesheet: { columns: 2, rows: 2, fps: 8 },
     });
     updateVersion(db, asset.id, 1, { spritesheet: null });
     expect(getVersion(db, asset.id, 1).metadata).toEqual({
-      farbe: "rot",
+      color: "red",
       auto: { width: 64, height: 64 },
     });
   });
 
-  test("ungültig beim Ändern → invalid, nichts geändert", () => {
+  test("invalid on change → invalid, nothing changed", () => {
     const asset = setup();
-    createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    createVersion(db, { assetId: asset.id, files, metadata: { color: "red" } });
     for (const patch of [
       { spritesheet: { columns: 0, rows: 2 } },
       { metadata: { spritesheet: { columns: 2, rows: 2, fps: 500 } } },
@@ -326,11 +326,11 @@ describe("metadata.spritesheet", () => {
         expect.objectContaining({ code: "invalid" }),
       );
     }
-    expect(getVersion(db, asset.id, 1).metadata).toEqual({ farbe: "rot" });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({ color: "red" });
   });
 });
 
-describe("metadata.model (Ausrichtung und Einheit, #286)", () => {
+describe("metadata.model (orientation and unit)", () => {
   const setup = () => {
     const project = createProject(db, { name: "P" });
     const asset = createAsset(db, { project: project.id, name: "A", type: "model" });
@@ -339,7 +339,7 @@ describe("metadata.model (Ausrichtung und Einheit, #286)", () => {
   };
   const files = [{ path: "mini.obj", sha256: sha("a"), role: "main" as const }];
 
-  test("ungültig beim Anlegen → invalid, nichts gespeichert; gültig bleibt, wie es kam", () => {
+  test("invalid on creation → invalid, nothing stored; valid stays as it came", () => {
     const asset = setup();
     expect(() =>
       createVersion(db, { assetId: asset.id, files, metadata: { model: { up: "x" } } }),
@@ -349,17 +349,17 @@ describe("metadata.model (Ausrichtung und Einheit, #286)", () => {
     expect(getVersion(db, asset.id, 1).metadata.model).toEqual({ up: "z", unit: "mm" });
   });
 
-  test("`model` im Patch setzt, ändert und entfernt nur `metadata.model`; die übrigen Metadaten und `auto` bleiben", () => {
+  test("`model` in the patch sets, changes and removes only `metadata.model`; the other metadata and `auto` stay", () => {
     const asset = setup();
     const { id } = createVersion(db, {
       assetId: asset.id,
       files,
-      metadata: { farbe: "rot", spritesheet: undefined },
+      metadata: { color: "red", spritesheet: undefined },
     });
     setAutoMetadata(db, id, { model: { triangles: 12 } });
     updateVersion(db, asset.id, 1, { model: { up: "z", unit: "mm" } });
     expect(getVersion(db, asset.id, 1).metadata).toEqual({
-      farbe: "rot",
+      color: "red",
       auto: { model: { triangles: 12 } },
       model: { up: "z", unit: "mm" },
     });
@@ -367,14 +367,14 @@ describe("metadata.model (Ausrichtung und Einheit, #286)", () => {
     expect(getVersion(db, asset.id, 1).metadata.model).toEqual({ unit: "cm" });
     updateVersion(db, asset.id, 1, { model: null });
     expect(getVersion(db, asset.id, 1).metadata).toEqual({
-      farbe: "rot",
+      color: "red",
       auto: { model: { triangles: 12 } },
     });
   });
 
-  test("ungültig beim Ändern → invalid, nichts geändert", () => {
+  test("invalid on change → invalid, nothing changed", () => {
     const asset = setup();
-    createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    createVersion(db, { assetId: asset.id, files, metadata: { color: "red" } });
     for (const patch of [{ model: { unit: "km" } }, { metadata: { model: "sdxl" } }] as Parameters<
       typeof updateVersion
     >[3][]) {
@@ -382,7 +382,7 @@ describe("metadata.model (Ausrichtung und Einheit, #286)", () => {
         expect.objectContaining({ code: "invalid" }),
       );
     }
-    expect(getVersion(db, asset.id, 1).metadata).toEqual({ farbe: "rot" });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({ color: "red" });
   });
 });
 
@@ -399,7 +399,7 @@ describe("metadata.checks", () => {
     { name: "tris", pass: false },
   ];
 
-  test("gültig beim Anlegen bleibt; Doppelname → invalid, nichts gespeichert", () => {
+  test("valid on creation stays; duplicate name → invalid, nothing stored", () => {
     const asset = setup();
     expect(() =>
       createVersion(db, { assetId: asset.id, files, metadata: { checks: twice } }),
@@ -410,13 +410,13 @@ describe("metadata.checks", () => {
     expect(getVersion(db, asset.id, 1).metadata.checks).toEqual(checks);
   });
 
-  test("updateVersion: gültig ersetzt, ungültig → invalid, nichts geändert", () => {
+  test("updateVersion: valid replaces, invalid → invalid, nothing changed", () => {
     const asset = setup();
-    createVersion(db, { assetId: asset.id, files, metadata: { farbe: "rot" } });
+    createVersion(db, { assetId: asset.id, files, metadata: { color: "red" } });
     expect(() => updateVersion(db, asset.id, 1, { metadata: { checks: twice } })).toThrow(
       expect.objectContaining({ code: "invalid" }),
     );
-    expect(getVersion(db, asset.id, 1).metadata).toEqual({ farbe: "rot" });
+    expect(getVersion(db, asset.id, 1).metadata).toEqual({ color: "red" });
     updateVersion(db, asset.id, 1, { metadata: { checks: [{ name: "tris", pass: false }] } });
     expect(getVersion(db, asset.id, 1).metadata).toEqual({
       checks: [{ name: "tris", pass: false }],
@@ -424,10 +424,10 @@ describe("metadata.checks", () => {
   });
 });
 
-describe("Asset-Typ", () => {
-  test("folgt der Hauptdatei, bis er ausdrücklich gesetzt wird", () => {
+describe("Asset type", () => {
+  test("follows the main file until it is set explicitly", () => {
     const project = createProject(db, { name: "P" });
-    const asset = createAsset(db, { project: project.slug, name: "Ding" });
+    const asset = createAsset(db, { project: project.slug, name: "Thing" });
     expect(asset.type).toBe("other");
     registerBlob(db, { sha256: sha("a"), size: 1, mime: "image/png" });
     registerBlob(db, { sha256: sha("b"), size: 1, mime: "application/octet-stream" });
@@ -456,8 +456,8 @@ describe("Asset-Typ", () => {
   });
 });
 
-describe("Asset-Typ aus dem MIME-Typ mit Parametern und der Endung", () => {
-  test("`image/png; charset=binary` gilt als Bild, `README.markdown` als `application/octet-stream` als Text", () => {
+describe("Asset type from the MIME type with parameters and the extension", () => {
+  test("`image/png; charset=binary` counts as image, `README.markdown` as `application/octet-stream` as text", () => {
     const project = createProject(db, { name: "P" });
     const typeOf = (path: string, mime: string, c: string) => {
       registerBlob(db, { sha256: sha(c), size: 1, mime });
@@ -475,13 +475,13 @@ describe("Asset-Typ aus dem MIME-Typ mit Parametern und der Endung", () => {
 });
 
 describe("listAssets", () => {
-  test("Seiten bleiben stabil, auch wenn währenddessen Assets dazukommen", () => {
+  test("pages stay stable even if assets are added meanwhile", () => {
     const project = createProject(db, { name: "P" });
     const before = Array.from({ length: 5 }, (_, i) =>
       createAsset(db, { project: project.id, name: `A${i}` }),
     );
     const page1 = listAssets(db, { limit: 2 });
-    createAsset(db, { project: project.id, name: "neu" });
+    createAsset(db, { project: project.id, name: "new" });
     const page2 = listAssets(db, { limit: 2, cursor: page1.nextCursor });
     const page3 = listAssets(db, { limit: 2, cursor: page2.nextCursor });
 
@@ -492,18 +492,18 @@ describe("listAssets", () => {
   });
 });
 
-describe("Referenzen und Verschieben", () => {
-  test("projekt/asset findet das Asset; Verschieben macht den Slug frei", () => {
-    const a = createProject(db, { name: "Space Boys" });
-    const b = createProject(db, { name: "Archiv" });
-    const anker = createAsset(db, { project: a.id, name: "Anker" });
-    createAsset(db, { project: b.id, name: "Anker" });
+describe("References and moving", () => {
+  test("project/asset finds the asset; moving frees the slug", () => {
+    const a = createProject(db, { name: "Moonbase" });
+    const b = createProject(db, { name: "Archive" });
+    const anchor = createAsset(db, { project: a.id, name: "Anchor" });
+    createAsset(db, { project: b.id, name: "Anchor" });
 
-    expect(getAssetByRef(db, "space-boys/anker").id).toBe(anker.id);
-    expect(() => getAssetByRef(db, "space-boys/nix")).toThrow(DomainError);
-    expect(() => getAssetByRef(db, "kaputt")).toThrow(DomainError);
+    expect(getAssetByRef(db, "moonbase/anchor").id).toBe(anchor.id);
+    expect(() => getAssetByRef(db, "moonbase/nothing")).toThrow(DomainError);
+    expect(() => getAssetByRef(db, "broken")).toThrow(DomainError);
 
-    const moved = moveAsset(db, anker.id, "archiv");
-    expect(moved).toMatchObject({ projectSlug: "archiv", slug: "anker-2" });
+    const moved = moveAsset(db, anchor.id, "archive");
+    expect(moved).toMatchObject({ projectSlug: "archive", slug: "anchor-2" });
   });
 });

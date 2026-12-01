@@ -1,19 +1,18 @@
--- Das alte Modell der Auswahl entfällt (ADR 0020, Abschnitt „Datenmodell und API“, #295): Markierungen der Kandidaten
--- (`mark`, `marked_by`, `marked_at`, Index `candidates_marked`) und die Basis des Ausgangs (`assets.set_outcome_basis`).
--- Mit der Sichtung im offenen Feedback entfällt auch der Index `candidates_promoted`; `promoted_at` und `promoted_by`
--- bleiben („behalten als“). SQLite löscht `marked_by` nicht per DROP COLUMN (Fremdschlüssel auf Tabellenebene), daher
--- baut drizzle-kit `candidates` neu; es verweist keine Tabelle auf sie. Ein Ausgang `refine`, den die alte Route
--- `PUT /candidate-sets/{id}/outcome` nach Migration 0027 noch setzen konnte, wird wie dort `none` (Gründe, Notiz,
--- Urheber und Zeit bleiben); `set_outcome` ist danach nur noch `picked`, `none` oder NULL.
+-- The old selection model goes away (ADR 0020, section "Data model and API"): the candidates' marks (`mark`,
+-- `marked_by`, `marked_at`, index `candidates_marked`) and the outcome's basis (`assets.set_outcome_basis`).
+-- With the review in open feedback the index `candidates_promoted` goes away too; `promoted_at` and `promoted_by`
+-- stay ("kept as"). SQLite does not drop `marked_by` via DROP COLUMN (table-level foreign key), so drizzle-kit
+-- rebuilds `candidates`; no table references it. An outcome `refine` that the old route
+-- `PUT /candidate-sets/{id}/outcome` could still set after migration 0027 becomes `none` as there (reasons, note,
+-- author and time stay); afterwards `set_outcome` is only `picked`, `none` or NULL.
 --
--- Die beiden PRAGMA von drizzle-kit wirken hier nicht: Der Migrator (`migrate` aus drizzle-orm) führt alle offenen
--- Migrationen in einer Transaktion aus, und darin ändert SQLite `foreign_keys` nicht; `openDb` hat es eingeschaltet.
--- Die Kopie nach `__new_candidates` prüft also jeden Fremdschlüssel, und ein verwaister Verweis brächte das Update und
--- damit den Start des Servers zum Scheitern. Die App erzeugt keine (Versionen und Benutzer werden nie hart gelöscht),
--- wohl aber ein Eingriff an den Fremdschlüsseln vorbei (sqlite3-Shell). Darum vorher aufräumen, was ohnehin ins Leere
--- zeigt und nirgends gelesen wird: Zeilen ohne Version entfallen (Lesen geht immer über `versions`), ein fehlendes
--- behaltenes Asset oder Ziel und ein fehlender Urheber werden NULL (ohne behaltene Version alle drei Spalten des
--- Behaltens).
+-- The two PRAGMAs from drizzle-kit have no effect here: the migrator (`migrate` from drizzle-orm) runs all pending
+-- migrations in one transaction, and SQLite does not change `foreign_keys` inside it; `openDb` has switched it on.
+-- The copy into `__new_candidates` therefore checks every foreign key, and a dangling reference would make the update,
+-- and with it the server start, fail. The app creates none (versions and users are never hard-deleted), but an
+-- intervention bypassing the foreign keys (sqlite3 shell) could. So first clean up what points nowhere anyway and is
+-- read nowhere: rows without a version go (reading always goes via `versions`), a missing kept asset or target and a
+-- missing author become NULL (without a kept version all three columns of keeping).
 UPDATE `assets` SET `set_outcome` = 'none' WHERE `kind` = 'candidate_set' AND `set_outcome` = 'refine';--> statement-breakpoint
 DELETE FROM `candidates` WHERE `version_id` NOT IN (SELECT `id` FROM `versions`);--> statement-breakpoint
 UPDATE `candidates` SET `promoted_version_id` = NULL, `promoted_at` = NULL, `promoted_by` = NULL WHERE `promoted_version_id` IS NOT NULL AND `promoted_version_id` NOT IN (SELECT `id` FROM `versions`);--> statement-breakpoint

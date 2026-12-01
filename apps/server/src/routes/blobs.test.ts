@@ -9,7 +9,7 @@ const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).
 const auth = { Authorization: `Bearer ${TEST_TOKEN}` };
 
 describe("PUT /blobs", () => {
-  test("gleiche Datei zweimal → ein Blob", async () => {
+  test("the same file twice → one blob", async () => {
     const { app, db, blobs } = testApp();
     const put = () =>
       app.request("/api/v1/blobs", {
@@ -31,7 +31,7 @@ describe("PUT /blobs", () => {
     expect(await blobs.has(sha256("PNG-Inhalt"))).toBe(true);
   });
 
-  test("der MIME-Typ wird normalisiert gespeichert und ausgeliefert: ohne Parameter, klein geschrieben", async () => {
+  test("the MIME type is stored and served normalized: without parameters, lowercase", async () => {
     const { app, db } = testApp();
     const put = (contentType?: string, body = "Inhalt") =>
       app.request("/api/v1/blobs", {
@@ -48,28 +48,28 @@ describe("PUT /blobs", () => {
     const download = await app.request(`/api/v1/blobs/${blob.sha256}`, { headers: auth });
     expect(download.headers.get("content-type")).toBe("image/png");
 
-    // Ohne brauchbaren Typ bleibt nur der allgemeine.
-    expect(((await (await put(undefined, "ohne")).json()) as { mime: string }).mime).toBe(
+    // Without a usable type only the general one remains.
+    expect(((await (await put(undefined, "without")).json()) as { mime: string }).mime).toBe(
       "application/octet-stream",
     );
-    expect(((await (await put("kein mime", "kaputt")).json()) as { mime: string }).mime).toBe(
+    expect(((await (await put("not a mime", "broken")).json()) as { mime: string }).mime).toBe(
       "application/octet-stream",
     );
   });
 
-  test("If-None-Match mit bekanntem Hash spart den Upload", async () => {
+  test("If-None-Match with a known hash saves the upload", async () => {
     const { app, upload } = testApp();
-    const sha = await upload("schon da");
+    const sha = await upload("already there");
     const res = await app.request("/api/v1/blobs", {
       method: "PUT",
       headers: { ...auth, "If-None-Match": `"${sha}"` },
-      body: "würde nicht gelesen",
+      body: "would not be read",
     });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { sha256: string }).sha256).toBe(sha);
   });
 
-  test("eine JSON-Datei über 2 MB ist kein JSON-Body", async () => {
+  test("a JSON file over 2 MB is not a JSON body", async () => {
     const { app } = testApp();
     const file = JSON.stringify({ werte: "x".repeat(3 * 1024 * 1024) });
     const res = await app.request("/api/v1/blobs", {
@@ -85,7 +85,7 @@ describe("PUT /blobs", () => {
     });
   });
 
-  test("über 50 MB → 413", async () => {
+  test("over 50 MB → 413", async () => {
     const { app } = testApp();
     const res = await app.request("/api/v1/blobs", {
       method: "PUT",
@@ -96,11 +96,11 @@ describe("PUT /blobs", () => {
   });
 });
 
-describe("tus-Upload unter /uploads", () => {
+describe("tus upload under /uploads", () => {
   const tus = { ...auth, "Tus-Resumable": "1.0.0" };
   const b64 = (s: string) => Buffer.from(s).toString("base64");
 
-  test("lässt sich nach Abbruch fortsetzen und landet als Blob im Speicher", async () => {
+  test("can be resumed after an abort and ends up as a blob in the store", async () => {
     const { app, db, blobs, dataDir } = testApp();
     const data = new Uint8Array(3 * 1024 * 1024).map((_, i) => (i * 7) % 256);
     const half = 1024 * 1024 + 17;
@@ -110,18 +110,18 @@ describe("tus-Upload unter /uploads", () => {
       headers: {
         ...tus,
         "Upload-Length": String(data.length),
-        "Upload-Metadata": `filename ${b64("bild.png")},filetype ${b64("image/png")}`,
+        "Upload-Metadata": `filename ${b64("image.png")},filetype ${b64("image/png")}`,
       },
     });
     expect(created.status).toBe(201);
     const location = created.headers.get("location") ?? "";
     expect(location).toMatch(/^\/api\/v1\/uploads\/.+/);
 
-    // Die Verbindung bricht ab, nachdem der Server den ersten Abschnitt abgenommen hat: `pull()` kommt erst wieder dran,
-    // wenn der Leser ihn verbraucht hat, und wartet hier zusätzlich, bis davon etwas auf der Platte liegt. Ein Timer
-    // bräche auch ab, bevor der Server etwas geschrieben hat; ein sofortiger Abbruch verwirft den Abschnitt im Puffer.
-    // Die Teildatei liegt dort, wo `FileStore` sie anlegt; schon jetzt, leer. Fehlt sie (anderes Dateilayout), soll der
-    // Test das sagen, statt still nur zu warten.
+    // The connection breaks after the server has taken the first chunk: `pull()` only gets its turn again once the
+    // reader has consumed it, and additionally waits here until some of it is on disk. A timer could also abort before
+    // the server has written anything; an immediate abort discards the chunk in the buffer.
+    // The partial file is where `FileStore` creates it; already now, empty. If it is missing (another file layout), the
+    // test should say so instead of just silently waiting.
     const partial = join(dataDir, "uploads", location.split("/").at(-1) ?? "");
     expect(statSync(partial).size).toBe(0);
     let sent = false;
@@ -134,7 +134,7 @@ describe("tus-Upload unter /uploads", () => {
             interval: 5,
           });
           wroteBytes = true;
-          return controller.error(new Error("Verbindung weg"));
+          return controller.error(new Error("connection gone"));
         }
         sent = true;
         controller.enqueue(data.slice(0, half));
@@ -152,12 +152,12 @@ describe("tus-Upload unter /uploads", () => {
         duplex: "half",
       } as RequestInit);
     } catch {
-      // Der Abbruch darf den Request scheitern lassen; entscheidend ist der Offset danach.
+      // The abort may make the request fail; what matters is the offset afterwards.
     }
-    // Der Abbruch kam, nachdem Bytes in der Teildatei lagen, nicht nach Ablauf der Wartezeit.
+    // The abort came after bytes were in the partial file, not after the waiting time ran out.
     expect(wroteBytes).toBe(true);
 
-    // Wie viel vom Abschnitt der Server behalten hat, entscheidet er: Es ist etwas da, aber nicht unbedingt alles.
+    // How much of the chunk the server kept is up to it: something is there, but not necessarily everything.
     const head = await app.request(location, { method: "HEAD", headers: tus });
     const offset = Number(head.headers.get("upload-offset"));
     expect(offset).toBeGreaterThan(0);
@@ -178,13 +178,13 @@ describe("tus-Upload unter /uploads", () => {
 
     expect(getBlob(db, sha ?? "")).toEqual({ sha256: sha, size: data.length, mime: "image/png" });
     expect(await blobs.stat(sha ?? "")).toEqual({ size: data.length });
-    // Die unfertige Datei ist aufgeräumt.
+    // The unfinished file is cleaned up.
     expect(readdirSync(join(dataDir, "uploads")).filter((f) => !f.endsWith(".json"))).toEqual([]);
   });
 
-  test("der MIME-Typ aus `filetype` wird normalisiert gespeichert", async () => {
+  test("the MIME type from `filetype` is stored normalized", async () => {
     const { app, db } = testApp();
-    const data = new TextEncoder().encode("klein");
+    const data = new TextEncoder().encode("small");
     const created = await app.request("/api/v1/uploads", {
       method: "POST",
       headers: {
@@ -202,7 +202,7 @@ describe("tus-Upload unter /uploads", () => {
     expect(getBlob(db, done.headers.get("kiste-blob-sha256") ?? "")?.mime).toBe("image/png");
   });
 
-  test("ohne Token 401", async () => {
+  test("without a token 401", async () => {
     const { app } = testApp();
     const res = await app.request("/api/v1/uploads", {
       method: "POST",
@@ -212,17 +212,17 @@ describe("tus-Upload unter /uploads", () => {
   });
 });
 
-describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => {
+describe("roles for files and uploads: floor rule (ADR 0016)", () => {
   const b64 = (s: string) => Buffer.from(s).toString("base64");
   const tusHeaders = { "Tus-Resumable": "1.0.0" };
   type Who = { headers: Record<string, string> };
 
-  /** Projekte A und B, ein Blob, und Akteure mit Session-Cookie oder Token als Header. */
+  /** Projects A and B, a blob, and actors with a session cookie or token as header. */
   async function setup() {
     const t = testApp();
     const a = (await t.api("POST", "/projects", { name: "A" })).body;
     const b = (await t.api("POST", "/projects", { name: "B" })).body;
-    const sha = await t.upload("vorhanden", "text/plain");
+    const sha = await t.upload("present", "text/plain");
     const session = (u: { cookie: string }): Who => ({
       headers: { Cookie: u.cookie, Origin: TEST_PUBLIC_URL },
     });
@@ -235,7 +235,7 @@ describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => 
       viewerToken: bearer(t.token(viewerEverywhere.id).token),
       editor: session(editorUser),
       projectAdmin: session(t.user("pia", { projects: { [a.id]: "project_admin" } })),
-      globalAdmin: session(t.user("rainer", { isAdmin: true })),
+      globalAdmin: session(t.user("robin", { isAdmin: true })),
       adminToken: bearer(TEST_TOKEN),
       agentToken: bearer(t.token(t.agent("comfy-bot").id).token),
     };
@@ -244,7 +244,7 @@ describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => 
         ...init,
         headers: { ...(init.headers as Record<string, string>), ...who.headers },
       });
-    const put = (who: Who, body = "neu") =>
+    const put = (who: Who, body = "new") =>
       send(who, "/blobs", { method: "PUT", headers: { "Content-Type": "text/plain" }, body });
     const create = (who: Who, length = 5) =>
       send(who, "/uploads", {
@@ -273,7 +273,7 @@ describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => 
     return { ...t, a, b, sha, actors, editorUser, send, put, create, patch, head, remove };
   }
 
-  /** 403 `insufficient_role` mit der nötigen Rolle; HEAD hat keinen Body, dort zählt der Status. */
+  /** 403 `insufficient_role` with the required role; HEAD has no body, there the status counts. */
   async function denied(res: Response, required: string) {
     expect(res.status).toBe(403);
     const text = await res.text();
@@ -283,18 +283,18 @@ describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => 
     expect(body.error.details.required).toBe(required);
   }
 
-  test("GET /blobs/{sha256}: ab Betrachter in irgendeinem Projekt, ohne jede Rolle 403", async () => {
+  test("GET /blobs/{sha256}: from viewer in any project, without any role 403", async () => {
     const s = await setup();
     await denied(await s.send(s.actors.none, `/blobs/${s.sha}`), "viewer");
     for (const [name, who] of Object.entries(s.actors)) {
       if (name === "none") continue;
       const res = await s.send(who, `/blobs/${s.sha}`);
       expect(res.status, name).toBe(200);
-      expect(await res.text(), name).toBe("vorhanden");
+      expect(await res.text(), name).toBe("present");
     }
   });
 
-  test("PUT /blobs und tus: ab Bearbeiter in irgendeinem Projekt; ohne Rolle, nur Betrachter und deren Token 403", async () => {
+  test("PUT /blobs and tus: from editor in any project; without a role, only viewers and their tokens 403", async () => {
     const s = await setup();
     const blobCount = () =>
       (s.db.$client.prepare("SELECT count(*) AS n FROM blobs").get() as { n: number }).n;
@@ -323,42 +323,42 @@ describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => 
     }
   });
 
-  test("tus ohne Bearbeiter-Rolle: HEAD, PATCH und DELETE auf einen fremden Upload 403", async () => {
+  test("tus without the editor role: HEAD, PATCH and DELETE on someone else's upload 403", async () => {
     const s = await setup();
     const created = await s.create(s.actors.editor);
     const location = created.headers.get("location") ?? "";
     for (const name of ["none", "viewerEverywhere", "viewerToken"] as const) {
       const who = s.actors[name];
       await denied(await s.head(who, location), "editor");
-      await denied(await s.patch(who, location, "hallo"), "editor");
+      await denied(await s.patch(who, location, "hello"), "editor");
       await denied(await s.remove(who, location), "editor");
     }
-    // Der Upload ist unberührt.
+    // The upload is untouched.
     const head = await s.head(s.actors.editor, location);
     expect([head.status, head.headers.get("upload-offset")]).toEqual([200, "0"]);
   });
 
-  test("tus: Rolle nach dem Anlegen entzogen, das nächste PATCH 403; mit Rolle geht es weiter", async () => {
+  test("tus: role withdrawn after creating, the next PATCH 403; with the role it continues", async () => {
     const s = await setup();
     const ed = s.actors.editor;
     const created = await s.create(ed, 10);
     const location = created.headers.get("location") ?? "";
-    expect((await s.patch(ed, location, "hallo")).status).toBe(204);
+    expect((await s.patch(ed, location, "hello")).status).toBe(204);
 
     s.join(s.editorUser.id, s.b.id, "viewer");
-    await denied(await s.patch(ed, location, "welt!", 5), "editor");
+    await denied(await s.patch(ed, location, "world", 5), "editor");
     await denied(await s.head(ed, location), "editor");
 
     s.join(s.editorUser.id, s.b.id, "editor");
     expect((await s.head(ed, location)).headers.get("upload-offset")).toBe("5");
-    const done = await s.patch(ed, location, "welt!", 5);
+    const done = await s.patch(ed, location, "world", 5);
     expect([done.status, done.headers.get("kiste-blob-sha256")]).toEqual([
       204,
-      sha256("hallowelt!"),
+      sha256("helloworld"),
     ]);
   });
 
-  test("tus: zwei Anlagen ergeben verschiedene IDs aus 32 Hex-Zeichen (@tus/server ohne namingFunction)", async () => {
+  test("tus: two creations give different IDs of 32 hex characters (@tus/server without namingFunction)", async () => {
     const s = await setup();
     const uploadIds: string[] = [];
     for (const _ of [1, 2]) {
@@ -369,11 +369,11 @@ describe("Rollen für Dateien und Uploads: Boden-Regel (ADR 0016, #178)", () => 
     expect(uploadIds[0]).not.toBe(uploadIds[1]);
   });
 
-  test("bekannte Lücke (#109): tus-Uploads sind nicht an den Akteur gebunden; ein anderer Bearbeiter mit der ID bekommt bei HEAD 200", async () => {
+  test("known gap: tus uploads are not bound to the actor; another editor with the ID gets 200 on HEAD", async () => {
     const s = await setup();
     const created = await s.create(s.actors.editor);
     const location = created.headers.get("location") ?? "";
-    // Ist-Zustand, kein Soll: Wer die 128-Bit-Kennung kennt und irgendwo Bearbeiter ist, erreicht den Upload.
+    // Current state, not the target: whoever knows the 128-bit ID and is editor somewhere reaches the upload.
     const other = await s.head(s.actors.projectAdmin, location);
     expect(other.status).toBe(200);
     expect(other.headers.get("upload-length")).toBe("5");

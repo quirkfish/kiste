@@ -21,9 +21,9 @@ import { hardError } from "@/lib/errors";
 import { memberCandidates } from "@/lib/members";
 
 /**
- * Dialog „Mitglied hinzufügen“; `children` ist der Auslöser. Zur Wahl stehen Menschen, die die angemeldete Person sieht und
- * die noch nicht Mitglied sind (`memberCandidates`), als native Auswahl; die Rolle steht anfangs auf Betrachter, dem
- * kleinsten Recht. Beim Schließen verschwindet das Formular samt Eingaben und Fehlern.
+ * "Add member" dialog; `children` is the trigger. The choices are people the signed-in person can see who are not yet
+ * members (`memberCandidates`), as a native select; the role starts at viewer, the smallest permission. Closing
+ * discards the form along with its inputs and errors.
  */
 export function AddMemberDialog({
   project,
@@ -93,7 +93,7 @@ function AddMemberForm({
     return <ErrorState error={users.error} onRetry={() => users.refetch()} />;
   }
   const candidates = memberCandidates(users.data, members);
-  // Projekt-Admins sehen nur Menschen aus ihren anderen Projekten (#184); globale Admins jeden aktiven.
+  // Project admins only see people from their other projects; global admins see every active one.
   const visibility = isAdmin ? undefined : t("members.candidatesHint");
 
   return (

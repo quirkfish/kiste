@@ -3,7 +3,7 @@ import { BotIcon, UserIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "@/lib/format";
 
-/** Wer die Version angelegt hat; Mensch und Agent unterscheiden sich durch Symbol und Text. */
+/** Who created the version; human and agent differ by icon and text. */
 function Creator({ creator }: { creator: Version["creator"] }) {
   const { t } = useTranslation();
   if (!creator) return <span>{t("assetDetail.versions.creatorUnknown")}</span>;
@@ -17,7 +17,7 @@ function Creator({ creator }: { creator: Version["creator"] }) {
   );
 }
 
-/** Ersteller und Zeitpunkt einer Version in einer Zeile (Versionsliste, Vergleich). */
+/** Creator and time of a version on one line (version list, comparison). */
 export function VersionByline({ version }: { version: Version }) {
   const { i18n } = useTranslation();
   return (
@@ -30,7 +30,7 @@ export function VersionByline({ version }: { version: Version }) {
   );
 }
 
-/** Die Notiz zur Version; ohne Notiz steht nichts da. Lange Notizen scrollen. */
+/** The version note; without a note nothing is shown. Long notes scroll. */
 export function VersionNote({ version }: { version: Version }) {
   if (!version.note) return null;
   return (

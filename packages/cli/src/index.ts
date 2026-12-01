@@ -1,8 +1,8 @@
-// Einstieg des Bundles (`dist/kiste.mjs`) und von `pnpm --filter @kiste/cli start`; die Logik steht in `run.ts`.
+// Entry point of the bundle (`dist/kiste.mjs`) and of `pnpm --filter @kiste/cli start`; the logic is in `run.ts`.
 import { homedir } from "node:os";
 import { run } from "./run.ts";
 
-/** Home des Benutzers; `os.homedir()` wirft, wenn weder `HOME` gesetzt ist noch die UID einen Eintrag hat (distroless). */
+/** The user's home; `os.homedir()` throws if neither `HOME` is set nor the UID has an entry (distroless). */
 function safeHomedir(): string | undefined {
   try {
     return homedir();
@@ -14,9 +14,9 @@ function safeHomedir(): string | undefined {
 let interrupt: AbortController | undefined;
 
 /**
- * Strg+C und SIGTERM brechen laufende Anfragen ab (`cancelled`), statt den Prozess mitten im Upload zu beenden. Die
- * Behandlung hängt erst am ersten Zugriff: Ein Befehl, der nichts abbrechen kann (`login` wartet auf stdin), soll
- * Strg+C weiter wie gewohnt beantworten. `once`: Das zweite Signal beendet den Prozess, falls das Abbrechen hängt.
+ * Ctrl+C and SIGTERM cancel running requests (`cancelled`) instead of ending the process in the middle of an upload.
+ * The handler is installed only on first access: a command that cannot cancel anything (`login` waits on stdin) should
+ * keep answering Ctrl+C as usual. `once`: the second signal ends the process in case cancelling hangs.
  */
 function interruptSignal(): AbortSignal {
   if (!interrupt) {
@@ -29,7 +29,7 @@ function interruptSignal(): AbortSignal {
   return interrupt.signal;
 }
 
-// `exitCode` statt `process.exit`: Ausgaben an eine Pipe gehen sonst evtl. verloren.
+// `exitCode` instead of `process.exit`: output to a pipe might otherwise be lost.
 process.exitCode = await run(process.argv.slice(2), {
   env: process.env,
   stdin: process.stdin,

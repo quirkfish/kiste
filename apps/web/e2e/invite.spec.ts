@@ -8,9 +8,9 @@ import {
 } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 
-// Die Seite zum Annehmen von Einladungen und Reset-Links (F-71, ADR 0017, #202): Die eingeladene Person öffnet den Link
-// in einem anonymen Browser (`visitor`), das Token steht nur im Fragment und verschwindet beim Öffnen aus der Adresse.
-// Einladungen und Konten entstehen über die API-Helfer; über die Oberfläche geht nur, was der Test prüft.
+// The page for accepting invitations and reset links (F-71, ADR 0017): the invited person opens the link in an
+// anonymous browser (`visitor`), the token is only in the fragment and disappears from the address on opening.
+// Invitations and accounts are created through the API helpers; only what the test checks goes through the UI.
 
 const ANNA: Person = { handle: "anna", name: "Anna Berg", password: "anna-password-1234" };
 
@@ -25,7 +25,7 @@ test("invitation: the link opens the form without the fragment, creating the acc
 
   await visitor.goto(url);
   await expect(visitor.getByRole("heading", { name: "Accept invitation" })).toBeVisible();
-  // Das Token ist aus der Adresse verschwunden: kein `#` mehr.
+  // The token has disappeared from the address: no `#` any more.
   await expect(visitor).toHaveURL(`${baseURL}/einladung`);
   expect(visitor.url()).not.toContain("#");
   await expect(visitor.getByLabel("Name")).toHaveValue(ANNA.name);
@@ -106,7 +106,7 @@ test("reset: the link sets a new password; signing in works with the new one, no
   await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "User menu" })).toContainText(`@${ANNA.handle}`);
 
-  // Ohne Cookie und ohne `Origin`, wie ein frischer Browser.
+  // Without a cookie and without `Origin`, like a fresh browser.
   const login = (password: string) =>
     request.post("/api/v1/auth/login", { data: { handle: ANNA.handle, password } });
   expect((await login(ANNA.password)).status()).toBe(401);

@@ -1,6 +1,6 @@
-// Werte aus den Metadaten einer Version für die Detailseite. `metadata` und `provenance` sind frei
-// befüllbar (Agenten setzen sie per API), auch `metadata.auto` kann der Nutzer überschreiben: Alles
-// wird deshalb defensiv gelesen, statt einem Typ zu vertrauen.
+// Values from a version's metadata for the detail page. `metadata` and `provenance` are free-form (agents set them via
+// the API), and the user may overwrite `metadata.auto` too: everything is therefore read defensively instead of trusting
+// a type.
 import type { Notice, Version, VersionFile } from "@kiste/api";
 import { normalizeMime, PREVIEW_GLB_KIND } from "@kiste/core";
 import {
@@ -19,15 +19,15 @@ const text = (value: unknown) => (typeof value === "string" && value.trim() ? va
 const num = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
-/** Hauptdatei einer Version (jede hat genau eine; die erste Datei als Notnagel). */
+/** A version's main file (each has exactly one; the first file as a fallback). */
 export const mainFile = <F extends Pick<VersionFile, "role">>(version: {
   files: readonly F[];
 }): F | undefined => version.files.find((file) => file.role === "main") ?? version.files[0];
 
-/** Ist es ein SVG (Vektorbild)? Parameter und Schreibweise des MIME-Typs zählen nicht (`normalizeMime`). */
+/** Is it an SVG (vector image)? Parameters and spelling of the MIME type do not matter (`normalizeMime`). */
 export const isSvg = (mime: string) => normalizeMime(mime) === "image/svg+xml";
 
-/** Bildformate, die der Bild-Viewer zeigt (F-30): Der Browser stellt sie als `<img>` dar. */
+/** Image formats the image viewer shows (F-30): the browser renders them as `<img>`. */
 const VIEWABLE_IMAGE_TYPES = [
   "image/png",
   "image/jpeg",
@@ -36,7 +36,7 @@ const VIEWABLE_IMAGE_TYPES = [
   "image/svg+xml",
 ];
 
-/** Die Hauptdatei, wenn sie ein Bild ist, das der Viewer zeigen kann (nach ihrem Typ, nicht nach dem Asset-Typ). */
+/** The main file if it is an image the viewer can show (by its type, not by the asset type). */
 export const viewableImage = <F extends Pick<VersionFile, "role" | "mime">>(version: {
   files: readonly F[];
 }): F | undefined => {
@@ -45,11 +45,11 @@ export const viewableImage = <F extends Pick<VersionFile, "role" | "mime">>(vers
 };
 
 /**
- * Kennzahlen eines 3D-Modells laut ausgelesenen Metadaten: Dreiecke und Kantenlängen der Bounding Box in Metern (Breite,
- * Höhe, Tiefe mit Y oben). Bei OBJ und STL (`auto.model.unitAssumed`) stehen die Maße in Datei-Einheiten und -Achsen da;
- * sie werden mit `orientation` (sonst `metadata.model`, ohne Angabe Y oben, Meter) umgerechnet, damit auch ein gerade erst
- * ausprobierte Angabe sofort gilt. `fromPreview`: Sie stammen aus der mitgelieferten Vorschau (`preview-glb`), weil die
- * Hauptdatei kein glTF, OBJ oder STL ist; sie beschreiben dann die Vorschau, nicht die Hauptdatei.
+ * Key figures of a 3D model according to the extracted metadata: triangles and bounding box edge lengths in metres
+ * (width, height, depth with Y up). For OBJ and STL (`auto.model.unitAssumed`) the dimensions are in file units and axes;
+ * they are converted with `orientation` (otherwise `metadata.model`, by default Y up, metres) so that a setting just
+ * tried out applies right away. `fromPreview`: they come from the bundled preview (`preview-glb`) because the main file
+ * is not a glTF, OBJ or STL; they then describe the preview, not the main file.
  */
 export function modelStats(
   version: Pick<Version, "metadata">,
@@ -73,7 +73,7 @@ export function modelStats(
   };
 }
 
-/** Einheiten der Maße-Anzeige mit ihrer Länge in Metern, von klein nach groß. */
+/** Units of the dimensions display with their length in metres, from small to large. */
 const LENGTH_UNITS = [
   { unit: "mm", meters: 0.001, below: 0.1 },
   { unit: "cm", meters: 0.01, below: 1 },
@@ -81,9 +81,9 @@ const LENGTH_UNITS = [
 ] as const;
 
 /**
- * Kantenlängen (in Metern) lesbar in einer passenden Einheit nach der längsten Kante: unter 10 cm in Millimetern, unter
- * 1 m in Zentimetern, sonst in Metern, z. B. `20 × 41.3 × 16 mm` oder `2 × 1 × 0.5 m`. Zwei Nachkommastellen, bei kleinen
- * Maßen aber mindestens zwei signifikante Stellen: Ein Draht von 0,4 mm wird zu `0.4 mm`, nicht zu `0 mm`.
+ * Edge lengths (in metres) readable in a fitting unit based on the longest edge: under 10 cm in millimetres, under 1 m in
+ * centimetres, otherwise in metres, e.g. `20 × 41.3 × 16 mm` or `2 × 1 × 0.5 m`. Two decimals, but at least two
+ * significant digits for small dimensions: a 0.4 mm wire becomes `0.4 mm`, not `0 mm`.
  */
 export const formatSize = (size: readonly number[], locale?: string) => {
   const longest = Math.max(0, ...size.map((v) => Math.abs(v)));
@@ -96,7 +96,7 @@ export const formatSize = (size: readonly number[], locale?: string) => {
   return `${size.map((v) => number.format(v / meters)).join(" × ")} ${unit}`;
 };
 
-/** Breite und Höhe laut ausgelesenen Metadaten; `undefined`, wenn sie fehlen. */
+/** Width and height according to the extracted metadata; `undefined` if missing. */
 export function imageSize(
   version: Pick<Version, "metadata">,
 ): { width: number; height: number } | undefined {
@@ -105,7 +105,7 @@ export function imageSize(
   return width && height ? { width, height } : undefined;
 }
 
-/** Die Bezeichner der automatisch gelesenen Werte; die Oberfläche übersetzt sie. */
+/** The identifiers of the automatically extracted values; the UI translates them. */
 export const FACT_KEYS = [
   "size",
   "format",
@@ -131,9 +131,9 @@ export type Fact = { key: FactKey; value: string };
 const TOOLS: Record<string, string> = { comfyui: "ComfyUI", a1111: "Automatic1111" };
 
 /**
- * Automatisch ausgelesene Werte (F-5) lesbar aufbereitet: Größe und Format der Hauptdatei, Bildgröße,
- * Kennzahlen eines 3D-Modells (mit `modelSource`, wenn sie aus der Vorschau stammen) und die Einstellungen der
- * KI-Erzeugung. Was fehlt, erscheint nicht.
+ * Automatically extracted values (F-5) prepared for reading: size and format of the main file, image size, key figures
+ * of a 3D model (with `modelSource` if they come from the preview) and the AI generation settings. Whatever is missing
+ * does not appear.
  */
 export function autoFacts(version: Version, locale?: string): Fact[] {
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
@@ -164,28 +164,28 @@ export function autoFacts(version: Version, locale?: string): Fact[] {
   add("textures", num(model.textures));
   add("animations", num(model.animations));
   add("boundingBox", stats.size && formatSize(stats.size, locale));
-  // Aus der Vorschau gemessen, nicht an der Hauptdatei (`.blend`): Sonst läsen sich die Werte oben (neben dem Format der
-  // Hauptdatei) als deren Eigenschaften. Der Wert ist der Name der Rendition, wie ihn auch die API und die CLI kennen.
+  // Measured from the preview, not from the main file (`.blend`): otherwise the values above (next to the main file's
+  // format) would read as its properties. The value is the rendition's name, as the API and the CLI know it too.
   add("modelSource", stats.fromPreview ? PREVIEW_GLB_KIND : undefined);
-  // Kollisions- und Hilfsformen, die der Viewer ausblendet und die Kennzahlen oben nicht enthalten (#272).
+  // Collision and helper shapes the viewer hides and that the key figures above do not include.
   add("hiddenNodes", num(model.hiddenNodes));
 
   const tool = text(generator.tool);
   add("tool", tool && (TOOLS[tool] ?? tool));
   add("model", text(generator.model));
-  // Seeds über 2^53 stehen als Text da, sonst würden sie gerundet.
+  // Seeds above 2^53 are kept as text, otherwise they would be rounded.
   const seed = num(generator.seed);
   add("seed", seed === undefined ? text(generator.seed) : String(seed));
   add("steps", num(generator.steps));
   add("sampler", text(generator.sampler));
   add("cfg", num(generator.cfg));
 
-  // Die Größe steht vorn: Sie gilt für jede Datei, auch wenn nichts ausgelesen werden konnte.
+  // The size comes first: it applies to every file, even if nothing could be extracted.
   if (main) facts.unshift({ key: "size", value: formatBytes(main.size, locale) });
   return facts;
 }
 
-/** Prompt und Negativ-Prompt: aus der KI-Erzeugung der Datei, sonst vom Agenten in der Herkunft gesetzt. */
+/** Prompt and negative prompt: from the file's AI generation, otherwise set by the agent in the provenance. */
 export function promptOf(version: Version): { prompt?: string; negativePrompt?: string } {
   const generator = record(record(version.metadata.auto).generator);
   return {
@@ -194,7 +194,7 @@ export function promptOf(version: Version): { prompt?: string; negativePrompt?: 
   };
 }
 
-/** Der Seed der KI-Erzeugung: vom Agenten in der Herkunft gesetzt, sonst aus der Datei gelesen; Seeds über 2^53 stehen als Text da. */
+/** The seed of the AI generation: set by the agent in the provenance, otherwise read from the file; seeds above 2^53 are kept as text. */
 export function seedOf(version: Version): string | undefined {
   const generator = record(record(version.metadata.auto).generator);
   const seed = [version.provenance.seed, generator.seed].find(
@@ -204,8 +204,8 @@ export function seedOf(version: Version): string | undefined {
 }
 
 /**
- * Hinweise des Auslesens, z. B. „Datei zu groß“; sie erklären, warum Werte fehlen. Als Codes (ADR 0011), bei älteren
- * Versionen als Sätze; anzeigen mit `noticeText`.
+ * Notices from extraction, e.g. "File too large"; they explain why values are missing. As codes (ADR 0011), as
+ * sentences for older versions; display with `noticeText`.
  */
 export function metadataWarnings(version: Version): (Notice | string)[] {
   const warnings = record(version.metadata.auto).warnings;
@@ -214,11 +214,11 @@ export function metadataWarnings(version: Version): (Notice | string)[] {
     : [];
 }
 
-/** Freie Metadaten ohne die automatisch gelesenen; `undefined`, wenn es keine gibt. */
+/** Free-form metadata without the automatically extracted values; `undefined` if there is none. */
 export function freeMetadata(version: Version): Json | undefined {
   const { auto: _, ...free } = version.metadata;
   return Object.keys(free).length > 0 ? free : undefined;
 }
 
-/** Lesbares JSON für die Anzeige; als Text, nie als HTML. */
+/** Readable JSON for display; as text, never as HTML. */
 export const prettyJson = (value: unknown) => JSON.stringify(value, null, 2);

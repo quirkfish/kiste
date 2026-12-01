@@ -16,7 +16,7 @@ import { sync } from "./sync.ts";
 import { update } from "./update.ts";
 import { whoami } from "./whoami.ts";
 
-/** Alle Befehle. Ein neuer Befehl ist eine Datei in diesem Ordner und ein Eintrag hier. */
+/** All commands. A new command is a file in this folder and an entry here. */
 export const COMMANDS: readonly Command[] = [
   login,
   whoami,

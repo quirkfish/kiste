@@ -1,49 +1,49 @@
-// Namenskonventionen der Game-Engines für Knoten, deren Mesh die Engine nicht zeichnet (Kollision, Occluder, Navmesh).
-// Der 3D-Viewer blendet solche Knoten samt Kindern aus, und die Modell-Kennzahlen zählen sie nicht mit (#272): Sonst
-// flimmern deckungsgleiche Kollisionsformen durch das Modell, und die Dreieckszahl ist zu hoch. Browserfest; Server
-// (`metadata.ts`) und Web (`load-model.ts`) nutzen dieselbe Regel.
+// Game engine naming conventions for nodes whose mesh the engine does not draw (collision, occluder, navmesh). The 3D
+// viewer hides such nodes with their children, and the model metrics do not count them: otherwise coincident collision
+// shapes flicker through the model and the triangle count is too high. Browser-safe; server (`metadata.ts`) and web
+// (`load-model.ts`) use the same rule.
 
 /**
- * Godot 4, Import-Hints als Suffix des Knotennamens, deren Knoten beim Import kein sichtbares Mesh behält:
- * - `colonly`, `convcolonly`: nur Kollision (StaticBody3D), das Mesh wird entfernt.
- * - `occonly`: nur Occluder (OccluderInstance3D), das Mesh wird entfernt.
- * - `navmesh`: wird zur NavigationRegion3D, das Mesh wird entfernt.
- * - `noimp`: der Knoten wird samt Kindern gar nicht importiert.
- * Sichtbar bleiben `col`, `convcol` (Mesh *und* Kollision), `occ` (Mesh und Occluder), `rigid`, `vehicle`, `wheel`.
+ * Godot 4 import hints as a suffix of the node name whose node keeps no visible mesh on import:
+ * - `colonly`, `convcolonly`: collision only (StaticBody3D), the mesh is removed.
+ * - `occonly`: occluder only (OccluderInstance3D), the mesh is removed.
+ * - `navmesh`: becomes a NavigationRegion3D, the mesh is removed.
+ * - `noimp`: the node and its children are not imported at all.
+ * Visible are `col`, `convcol` (mesh *and* collision), `occ` (mesh and occluder), `rigid`, `vehicle`, `wheel`.
  *
- * Wie Godot vergleicht (`_teststr` in `editor/import/3d/resource_importer_scene.cpp`, Godot 4.x): Groß/Klein egal;
- * am Ende abgeschnitten werden Ziffern, Leerzeichen und `_` (Blender hängt bei Duplikaten `.001` an, Godot macht aus
- * dem Punkt einen `_`; darum hier auch `.`); dann gilt `-hint` oder `_hint` am Ende oder `$hint` irgendwo im Namen.
- * Quellen: https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/node_type_customization.html
- * und https://github.com/godotengine/godot/blob/master/editor/import/3d/resource_importer_scene.cpp
+ * How Godot compares (`_teststr` in `editor/import/3d/resource_importer_scene.cpp`, Godot 4.x): case-insensitive;
+ * trailing digits, spaces and `_` are cut off (Blender appends `.001` to duplicates, Godot turns the dot into `_`;
+ * hence `.` here too); then `-hint` or `_hint` at the end or `$hint` anywhere in the name counts.
+ * Sources: https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/node_type_customization.html
+ * and https://github.com/godotengine/godot/blob/master/editor/import/3d/resource_importer_scene.cpp
  */
 const GODOT_HIDDEN_HINTS = ["colonly", "convcolonly", "occonly", "navmesh", "noimp"] as const;
 
 /**
- * Unreal Engine, Präfix + Name des sichtbaren Meshes (optional `_NN`): `UCX_` (konvex), `UBX_` (Quader), `USP_` (Kugel),
- * `UCP_` (Kapsel). Das sind reine Kollisionsformen, Unreal zeichnet sie nicht. Groß/Klein ist hier egal; nach dem
- * Präfix muss ein Name folgen.
- * Quelle: https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-static-mesh-pipeline-in-unreal-engine
- * (Abschnitt „Collision“).
+ * Unreal Engine, prefix + name of the visible mesh (optional `_NN`): `UCX_` (convex), `UBX_` (box), `USP_` (sphere),
+ * `UCP_` (capsule). These are pure collision shapes; Unreal does not draw them. Case-insensitive; a name must follow
+ * the prefix.
+ * Source: https://dev.epicgames.com/documentation/en-us/unreal-engine/fbx-static-mesh-pipeline-in-unreal-engine
+ * (section "Collision").
  */
 const UNREAL_COLLISION = /^(UCX|UBX|USP|UCP)_./i;
 
 /**
- * Längere Namen sind nie ein Hinweis. Die Namen stammen aus hochgeladenen Dateien und werden auf dem Server synchron
- * geprüft: Die Grenze hält die Prüfung jedes Namens kurz, egal wie lang er ist.
+ * Longer names are never a hint. The names come from uploaded files and are checked synchronously on the server: the
+ * limit keeps the check of each name short, however long it is.
  */
 export const MAX_HINT_NAME_LENGTH = 256;
 
-/** Ziffern, Leerzeichen und Steuerzeichen, `_` und `.`: Was Godot (plus `.`) am Ende eines Namens abschneidet. */
+/** Digits, spaces and control characters, `_` and `.`: what Godot (plus `.`) cuts off at the end of a name. */
 const isTrailing = (code: number) =>
   code <= 32 || (code >= 48 && code <= 57) || code === 95 || code === 46;
 
-/** Ist ein Knoten dieses Namens einer, den Godot oder Unreal nicht zeichnet (Kollision, Occluder, Navmesh, nicht importiert)? */
+/** Is a node of this name one that Godot or Unreal does not draw (collision, occluder, navmesh, not imported)? */
 export function isHiddenByEngine(name: string): boolean {
   if (name.length > MAX_HINT_NAME_LENGTH) return false;
   if (UNREAL_COLLISION.test(name)) return true;
   const lower = name.toLowerCase();
-  // Von hinten statt mit einem Regex wie /[\d\s_.]+$/: Der bräuchte bei langen Folgen solcher Zeichen quadratisch Zeit.
+  // From the end instead of a regex like /[\d\s_.]+$/: that would take quadratic time on long runs of such characters.
   let end = lower.length;
   while (end > 0 && isTrailing(lower.charCodeAt(end - 1))) end--;
   const trimmed = lower.slice(0, end);

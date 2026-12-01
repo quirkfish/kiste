@@ -4,17 +4,17 @@ import { expect, test } from "vitest";
 import { errorText, hardError, isChunkError, isNetworkError } from "@/lib/errors";
 import "./i18n";
 
-test("hardError: nur ein Fehler ohne Daten ersetzt die Seite, ein gescheitertes Auffrischen nicht", () => {
+test("hardError: only an error without data replaces the page, a failed refetch does not", () => {
   expect(hardError({ isError: true, data: undefined })).toBe(true);
-  // Mit Daten (auch leeren oder „falsy“) bleibt die Seite stehen.
+  // With data (even empty or falsy) the page stays.
   expect(hardError({ isError: true, data: [] })).toBe(false);
   expect(hardError({ isError: true, data: 0 })).toBe(false);
   expect(hardError({ isError: false, data: [] })).toBe(false);
-  // Noch am Laden ist kein Fehler.
+  // Still loading is not an error.
   expect(hardError({ isError: false, data: undefined })).toBe(false);
 });
 
-test("hardError: 404 beim Auffrischen zählt auch mit Daten (das Objekt ist weg), andere Fehler nicht", () => {
+test("hardError: a 404 on refetch counts even with data (the object is gone), other errors do not", () => {
   const gone = new KisteApiError(404, { error: { code: "not_found", message: "x" } });
   const broken = new KisteApiError(500, { error: { code: "internal_error", message: "x" } });
   expect(hardError({ isError: true, data: { name: "Hull" }, error: gone })).toBe(true);
@@ -23,11 +23,11 @@ test("hardError: 404 beim Auffrischen zählt auch mit Daten (das Objekt ist weg)
   expect(
     hardError({ isError: true, data: { name: "Hull" }, error: new TypeError("Failed to fetch") }),
   ).toBe(false);
-  // Ohne Fehler (null, solange die Abfrage gelingt) bleibt es dabei.
+  // Without an error (null while the query succeeds) it stays that way.
   expect(hardError({ isError: false, data: { name: "Hull" }, error: null })).toBe(false);
 });
 
-test("errorText: ein Netzwerkfehler heißt „Keine Verbindung“, nicht „Unbekannter Fehler“", () => {
+test("errorText: a network error says “No connection”, not “Unknown error”", () => {
   const [en, de] = [i18n.getFixedT("en"), i18n.getFixedT("de")];
   const offline = new TypeError("Failed to fetch");
   expect(errorText(en, offline)).toBe(
@@ -36,18 +36,18 @@ test("errorText: ein Netzwerkfehler heißt „Keine Verbindung“, nicht „Unbe
   expect(errorText(de, new TypeError("Load failed"))).toBe(
     "Keine Verbindung zum Server. Bitte Verbindung prüfen und erneut versuchen.",
   );
-  // Mit Bereich gilt dessen eigener Text, sonst der allgemeine.
+  // With an area its own text applies, otherwise the general one.
   expect(errorText(en, offline, "uploads")).toBe(en("uploads.errors.network"));
   expect(errorText(en, offline, "comments")).toBe(en("errors.network"));
-  // Alles andere ohne eigenen Text bleibt „unbekannt“, auch ein TypeError aus dem eigenen Code.
-  expect(errorText(en, new Error("kaputt"))).toBe("Unknown error");
+  // Everything else without its own text stays “unknown”, even a TypeError from our own code.
+  expect(errorText(en, new Error("broken"))).toBe("Unknown error");
   expect(errorText(en, new TypeError("x is not a function"))).toBe("Unknown error");
   expect(
     errorText(de, new KisteApiError(500, { error: { code: "internal_error", message: "x" } })),
   ).toBe("Interner Fehler auf dem Server");
 });
 
-test("errors.unauthorized ist neutral, die Einrichtung hat für das Admin-Token einen eigenen Text", () => {
+test("errors.unauthorized is neutral, the setup has its own text for the admin token", () => {
   const unauthorized = new KisteApiError(401, { error: { code: "unauthorized", message: "x" } });
   const [en, de] = [i18n.getFixedT("en"), i18n.getFixedT("de")];
   expect(errorText(en, unauthorized)).toBe(
@@ -60,7 +60,7 @@ test("errors.unauthorized ist neutral, die Einrichtung hat für das Admin-Token 
   expect(errorText(de, unauthorized, "setup")).toBe("Admin-Token ungültig");
 });
 
-test("isChunkError erkennt das Fehlschlagen eines dynamischen Imports in Chrome, Firefox und Safari", () => {
+test("isChunkError detects a failed dynamic import in Chrome, Firefox and Safari", () => {
   const chunk = [
     new TypeError("Failed to fetch dynamically imported module: https://kiste/assets/a.js"),
     new TypeError("error loading dynamically imported module: https://kiste/assets/a.js"),
@@ -68,11 +68,11 @@ test("isChunkError erkennt das Fehlschlagen eines dynamischen Imports in Chrome,
     Object.assign(new Error("Loading chunk 7 failed."), { name: "ChunkLoadError" }),
   ];
   expect(chunk.map(isChunkError)).toEqual([true, true, true, true]);
-  const other = [new Error("kaputt"), new TypeError("Failed to fetch"), new KisteApiError(500, {})];
+  const other = [new Error("broken"), new TypeError("Failed to fetch"), new KisteApiError(500, {})];
   expect(other.map(isChunkError)).toEqual([false, false, false]);
 });
 
-test("isNetworkError erkennt, dass der Server nicht erreichbar ist, nicht aber andere Fehler", () => {
+test("isNetworkError detects an unreachable server, but not other errors", () => {
   const network = [
     new TypeError("Failed to fetch"),
     new TypeError("Load failed"),
@@ -80,7 +80,7 @@ test("isNetworkError erkennt, dass der Server nicht erreichbar ist, nicht aber a
   ];
   expect(network.map(isNetworkError)).toEqual([true, true, true]);
   const other = [
-    new Error("Failed to fetch"), // kein TypeError
+    new Error("Failed to fetch"), // not a TypeError
     new TypeError("Cannot read properties of undefined (reading 'fetch')"),
     new TypeError("Failed to fetch dynamically imported module: https://kiste/assets/a.js"),
     new KisteApiError(502, undefined),
@@ -88,9 +88,9 @@ test("isNetworkError erkennt, dass der Server nicht erreichbar ist, nicht aber a
   expect(other.map(isNetworkError)).toEqual([false, false, false, false]);
 });
 
-test("errorText: „behoben in“ älter als die kommentierte Version, in beiden Sprachen", () => {
+test("errorText: “fixed in” older than the commented version, in both languages", () => {
   const error = new KisteApiError(422, {
-    error: { code: "fixed_in_before_comment", message: "Version 1 ist älter als …" },
+    error: { code: "fixed_in_before_comment", message: "Version 1 is older than …" },
   });
   expect(errorText(i18n.getFixedT("en"), error, "comments")).toBe(
     "The version that fixes it is older than the commented version. Choose that version or a later one.",

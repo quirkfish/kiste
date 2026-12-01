@@ -1,6 +1,6 @@
--- Mitgliedschaft in Projekten mit Rolle (F-72, ADR 0016): eine Zeile je Mensch und Projekt, `role` aus `PROJECT_ROLES`
--- (geprüft im Code, kein CHECK). Keine Zeile heißt kein Zugriff; die Tabelle beginnt leer, ein Backfill gibt es nicht
--- (heute gibt es nur den ersten Admin, und ein globaler Admin sieht alles).
+-- Project membership with a role (F-72, ADR 0016): one row per human and project, `role` from `PROJECT_ROLES`
+-- (checked in code, no CHECK). No row means no access; the table starts empty, there is no backfill (today there is
+-- only the first admin, and a global admin sees everything).
 CREATE TABLE `project_members` (
 	`project_id` text NOT NULL,
 	`user_id` text NOT NULL,

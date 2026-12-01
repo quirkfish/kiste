@@ -1,5 +1,5 @@
-// Wann Mutationen offline pausieren (#173, `lib/mutation-mode.ts`): Entscheidungen scheitern sofort mit Meldung und werden
-// nach der Verbindung nicht nachgeholt; das gilt auch für die zurückgehaltenen Aktionen an Sets (ADR 0020).
+// When mutations pause offline (`lib/mutation-mode.ts`): decisions fail at once with a message and are not replayed
+// once the connection is back; the same holds for the held actions on sets (ADR 0020).
 import type { Candidate } from "@kiste/api";
 import { onlineManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
@@ -17,14 +17,14 @@ import {
   version,
 } from "./test-utils";
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const HULL = hit("space-boys", "Hull", { currentVersion: 1 });
-const SET = hit("space-boys", "Anchor Run", {
+const SPACE = project("moonbase", { name: "Moonbase" });
+const HULL = hit("moonbase", "Hull", { currentVersion: 1 });
+const SET = hit("moonbase", "Anchor Run", {
   id: "set1",
   kind: "candidate_set",
   currentVersion: 12,
 });
-const SET_PATH = "/p/space-boys/sets/anchor-run";
+const SET_PATH = "/p/moonbase/sets/anchor-run";
 const OFFLINE = "No connection to the server. Check your connection and try again.";
 
 const STATUS = `POST /assets/${HULL.id}/versions/1/status`;
@@ -47,7 +47,7 @@ const server = (extra: Partial<FakeState> = {}) =>
     ...extra,
   });
 
-/** Öffnet den Kontaktabzug des Sets und wartet, bis das Raster da ist. */
+/** Opens the set's contact sheet and waits until the grid is there. */
 async function openSet(extra: Partial<FakeState> = {}) {
   const calls = server(extra);
   renderApp(SET_PATH);
@@ -57,41 +57,41 @@ async function openSet(extra: Partial<FakeState> = {}) {
 
 const count = (all: Call[], route: string) => all.filter((c) => c.route === route).length;
 const tile = (n: number) => document.querySelector(`li[data-number="${n}"]`) as HTMLElement;
-/** Lässt laufende Anfragen und Timer eine Weile laufen: Was nachgeholt würde, wäre danach unterwegs. */
+/** Lets pending requests and timers run for a while: anything that would be replayed would be on its way by then. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
-/** Kommt die Verbindung zurück, geht keine weitere Anfrage dieser Route raus (die eine gescheiterte bleibt die einzige). */
+/** When the connection returns, no further request goes out on this route (the one failed request stays the only one). */
 async function nothingResumes(all: Call[], route: string) {
   onlineManager.setOnline(true);
   await settle();
   expect(count(all, route)).toBe(1);
 }
 
-test("der Query-Client lässt den Netzmodus der Mutationen beim Standard von TanStack Query (`online`)", () => {
+test("the query client leaves the mutations' network mode at the TanStack Query default (`online`)", () => {
   const { queryClient } = createAppRouter();
   expect(queryClient.getDefaultOptions().mutations?.networkMode).toBeUndefined();
 });
 
-test("Entscheidung: Freigeben (`useSetStatus`) scheitert offline sofort mit Meldung; nach der Verbindung wird nichts nachgeholt", async () => {
+test("decision: approving (`useSetStatus`) fails offline at once with a message; nothing is replayed once connected", async () => {
   const calls = server({ offline: [STATUS] });
-  renderApp("/p/space-boys/a/hull");
+  renderApp("/p/moonbase/a/hull");
   const group = within(await screen.findByRole("group", { name: "Status of version 1" }));
 
   onlineManager.setOnline(false);
   fireEvent.click(group.getByRole("button", { name: "Approve" }));
   expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE);
   expect(count(calls, STATUS)).toBe(1);
-  // Die Schaltfläche ist wieder frei, der Status unverändert.
+  // The button is enabled again, the status unchanged.
   expect(group.getByRole("button", { name: "Approve" })).toBeTruthy();
 
   await nothingResumes(calls, STATUS);
 });
 
-test("Aktionen an Sets (Nehmen) scheitern offline sofort mit Hinweis; nach der Verbindung wird nichts nachgeholt", async () => {
+test("actions on sets (take) fail offline at once with a notice; nothing is replayed once connected", async () => {
   const calls = await openSet({ offline: [DECISION] });
   onlineManager.setOnline(false);
   fireEvent.click(within(tile(1)).getByRole("button", { name: "Take candidate 1" }));
-  // Die 5 s Rückhalt überspringt der Test: So geht es auch beim Verlassen der Seite raus.
+  // The test skips the 5 s hold: this is also how it goes out when leaving the page.
   await act(() => heldActions.flush());
   const notice = document.querySelector("[data-slot=held-notice]") as HTMLElement;
   expect(notice.dataset.state).toBe("failed");

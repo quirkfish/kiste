@@ -1,31 +1,31 @@
--- Nachtragung alter Rohmaterial-Sets aus der Herkunft (ADR 0021, Abschnitt „Altbestand“, #309), ohne Audit-Zeilen wie
--- 0027 und 0028. Agenten haben aus Kandidaten erst das Asset gebaut und die gebaute Version mit
--- `provenance.sources: ["<projekt>/<set>#<n>"]` hochgeladen; diese Sets warten noch ohne Favorit im Eingang.
--- - Betrachtet werden Sets ohne Entscheidung (`set_outcome`) und ohne Favorit.
--- - Gezählt wird eine Version eines nicht archivierten Assets der Art `asset` im Projekt des Sets, deren
---   `provenance.sources` eine Liste ist, deren Zeichenketten genau einen Kandidaten nennen: `<projekt>/<set>#<n>` oder
---   `<projekt>/<set>@<n>`, abgeglichen mit dem heutigen Slug von Projekt und Set, Kandidat n vorhanden. Andere Einträge
---   (Verweise auf Assets, Kandidaten, die es nicht gibt) stören nicht; nennt eine Version mehrere Kandidaten, auch
---   verschiedener Sets oder Projekte, zählt sie nicht.
--- - Über den ADR hinaus bleiben Sets, die schon Rohmaterial sind (`set_raw`), wie sie sind: Sie sind nach #307 angelegt,
---   ihre gebauten Versionen meldet der Agent mit `set_built`, und `sources` gilt nur für den Altbestand (ADR 0021). Alle
---   älteren Sets haben seit Migration 0029 `set_raw` 0.
--- - Ebenfalls über den ADR hinaus zählt eine Version nicht, die schon Version eines Kandidaten im Ziel ist
---   (`target_version_id`): Eine Version gehört höchstens einem Kandidaten (Migration 0029). Bei den betrachteten Sets ist
---   das immer ein Kandidat eines anderen Sets (die Kopie eines Favoriten oder einer Wahl, oder eine mit `set_built`
---   gemeldete Version), denn ohne Favorit, Entscheidung und `set_raw` hat kein Kandidat eines Sets eine Version im Ziel.
--- - Sind die gezählten Versionen eines Sets alle von einem Asset A und nennen sie alle Kandidat n, und hat das Set kein
---   Ziel oder das Ziel A, wird es Rohmaterial (`set_raw`) mit Ziel A; die jüngste dieser Versionen (größte Nummer) wird
---   die Version von Kandidat n im Ziel, Favorit und Wahl werden n. Sonst ändert sich nichts: die aktuelle Version von A,
---   die Status, die Entscheidung (bleibt leer), Threads, `updated_at`.
+-- Backfill of old raw sets from provenance (ADR 0021, section "Legacy data"), without audit rows like 0027 and 0028.
+-- Agents first built the asset from candidates and uploaded the built version with
+-- `provenance.sources: ["<project>/<set>#<n>"]`; these sets are still waiting in the inbox without a favorite.
+-- - Sets without a decision (`set_outcome`) and without a favorite are considered.
+-- - A version counts if it belongs to a non-archived asset of kind `asset` in the set's project and its
+--   `provenance.sources` is a list whose strings name exactly one candidate: `<project>/<set>#<n>` or
+--   `<project>/<set>@<n>`, matched against today's slug of project and set, candidate n existing. Other entries
+--   (references to assets, candidates that do not exist) do not matter; if a version names several candidates, even of
+--   different sets or projects, it does not count.
+-- - Beyond the ADR, sets that are already raw (`set_raw`) stay as they are: they were created after raw sets existed,
+--   the agent reports their built versions with `set_built`, and `sources` applies only to legacy data (ADR 0021). All
+--   older sets have `set_raw` 0 since migration 0029.
+-- - Also beyond the ADR, a version that is already a candidate's version in the target (`target_version_id`) does not
+--   count: a version belongs to at most one candidate (migration 0029). For the sets considered this is always a
+--   candidate of another set (the copy of a favorite or a pick, or a version reported with `set_built`), because
+--   without favorite, decision and `set_raw` no candidate of a set has a version in the target.
+-- - If the counted versions of a set all belong to one asset A and all name candidate n, and the set has no target or
+--   target A, it becomes raw (`set_raw`) with target A; the newest of these versions (largest number) becomes the version
+--   of candidate n in the target, favorite and pick become n. Nothing else changes: the current version of A, the
+--   statuses, the decision (stays empty), threads, `updated_at`.
 --
--- `sources` ist frei und ungeprüft, und die Migration läuft in der Transaktion beim Start des Servers: Ein Fehler hielte
--- ihn an. Kaputtes JSON, `sources`, das keine Liste ist, und Einträge, die keine Zeichenketten sind, werden darum ohne
--- Fehler übersprungen. `json_type` steht hinter `json_valid` in einem CASE (die Reihenfolge der Bedingungen eines WHERE
--- ist nicht zugesagt), und `json_each` liest nur die so geprüften Listen aus der temporären Tabelle
--- `raw_backfill_sources`, nie die Spalte `provenance` selbst. `raw_backfill_refs` hält die Verweise aller Kandidaten in
--- beiden Formen (der Schlüssel beginnt mit `ref`, das ist der Index für den Abgleich), `raw_backfill` je Set Asset,
--- Kandidat und Version; die Updates lesen nur noch sie. Alle drei entfallen am Ende.
+-- `sources` is free-form and unchecked, and the migration runs in the transaction at server start: an error would stop
+-- it. Broken JSON, `sources` that is not a list, and entries that are not strings are therefore skipped without an
+-- error. `json_type` sits behind `json_valid` in a CASE (the order of the conditions of a WHERE is not guaranteed), and
+-- `json_each` reads only the lists checked this way from the temporary table `raw_backfill_sources`, never the column
+-- `provenance` itself. `raw_backfill_refs` holds the references of all candidates in both forms (the key starts with
+-- `ref`, which is the index for matching), `raw_backfill` per set asset, candidate and version; the updates read only
+-- these. All three are dropped at the end.
 CREATE TEMP TABLE `raw_backfill_refs` (
 	`ref` text NOT NULL,
 	`candidate_id` text NOT NULL,
@@ -65,7 +65,7 @@ CREATE TEMP TABLE `raw_backfill` (
 --> statement-breakpoint
 INSERT INTO `raw_backfill` (`set_id`, `asset_id`, `candidate_id`, `version_id`)
 WITH `named` AS (
-	-- Je Version die Kandidaten, die ihre Zeichenketten nennen; CROSS JOIN legt die Reihenfolge der Schleifen fest.
+	-- Per version the candidates its strings name; CROSS JOIN fixes the order of the loops.
 	SELECT DISTINCT src.`version_id`, src.`asset_id`, src.`project_id`, src.`number`, r.`set_id`, r.`candidate_id`
 	FROM `raw_backfill_sources` src
 	CROSS JOIN json_each(src.`sources`) e
@@ -73,7 +73,7 @@ WITH `named` AS (
 	WHERE e.`type` = 'text' AND r.`ref` = e.`value`
 ),
 `counted` AS (
-	-- Die gezählten Versionen je Set: genau ein Kandidat genannt, Asset im Projekt des Sets; `newest` 1 ist die jüngste.
+	-- The counted versions per set: exactly one candidate named, asset in the set's project; `newest` 1 is the newest.
 	SELECT n.`version_id`, n.`asset_id`, n.`set_id`, n.`candidate_id`,
 		row_number() OVER (PARTITION BY n.`set_id` ORDER BY n.`number` DESC) AS `newest`
 	FROM `named` n

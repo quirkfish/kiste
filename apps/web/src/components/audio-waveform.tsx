@@ -8,15 +8,15 @@ import {
   WAVEFORM_MAX_BYTES,
 } from "@/lib/waveform";
 
-/** Die Datei, deren Wellenform gezeigt wird: Cache-Schlüssel (`sha256`, sonst die Adresse), Adresse und Größe. */
+/** The file whose waveform is shown: cache key (`sha256`, otherwise the URL), URL and size. */
 export type WaveTarget = { key: string; url: string; size: number };
 
-/** Eine Datei der Version als `WaveTarget`; ohne `sha256` (Gast-Quelle) ist die Adresse der Schlüssel. */
+/** A file of the version as a `WaveTarget`; without `sha256` (guest source) the URL is the key. */
 export function waveTarget(file: { sha256?: string; size: number }, url: string): WaveTarget {
   return { key: file.sha256 ?? url, url, size: file.size };
 }
 
-/** Wird `ref` sichtbar (IntersectionObserver)? Einmal sichtbar, bleibt es `true`. Ohne Observer gilt es als sichtbar. */
+/** Is `ref` visible (IntersectionObserver)? Once visible, it stays `true`. Without an observer it counts as visible. */
 export function useSeen(ref: RefObject<Element | null>, enabled = true): boolean {
   const [seen, setSeen] = useState(false);
   useEffect(() => {
@@ -36,9 +36,9 @@ export function useSeen(ref: RefObject<Element | null>, enabled = true): boolean
 }
 
 /**
- * Die Peaks der Datei, sobald `active` gilt: `resolve` liefert die Datei (oder holt sie erst, z. B. die Version einer
- * Bibliotheks-Karte); `id` bestimmt, wann neu zu laden ist. Dateien über `WAVEFORM_MAX_BYTES` und Fehler ergeben keine
- * Peaks. Beim Entfernen bricht das Laden ab.
+ * The file's peaks as soon as `active` holds: `resolve` returns the file (or fetches it first, e.g. the version of a
+ * library card); `id` determines when to reload. Files above `WAVEFORM_MAX_BYTES` and errors yield no peaks. Unmounting
+ * aborts the load.
  */
 export function usePeaks(
   id: string | undefined,
@@ -49,7 +49,7 @@ export function usePeaks(
   const latest = useRef(resolve);
   latest.current = resolve;
   useEffect(() => {
-    // Ohne Web Audio (alte Browser, jsdom) gibt es keine Wellenform; dann wird auch nichts geholt.
+    // Without Web Audio (old browsers, jsdom) there is no waveform; then nothing is fetched either.
     if (!active || id === undefined || typeof OfflineAudioContext === "undefined") return;
     const controller = new AbortController();
     void (async () => {
@@ -69,8 +69,8 @@ const reducedMotion = () =>
   globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 /**
- * Wie weit `player` ist (0 … 1). Während der Wiedergabe jedes Bild (flüssig), bei `prefers-reduced-motion` nur mit
- * `timeupdate` (einige Male je Sekunde).
+ * How far `player` is (0 … 1). During playback every frame (smooth), with `prefers-reduced-motion` only on
+ * `timeupdate` (a few times per second).
  */
 export function useProgress(player: HTMLAudioElement | null): number {
   const [progress, setProgress] = useState(0);
@@ -110,7 +110,7 @@ export function useProgress(player: HTMLAudioElement | null): number {
   return progress;
 }
 
-/** Ändert sich bei jedem Wechsel des Themes (Klasse `dark` am Dokument): Dann zeichnet das Canvas neu. */
+/** Changes on every theme switch (class `dark` on the document): then the canvas redraws. */
 function useTheme(): string {
   const [theme, setTheme] = useState(() => document.documentElement.className);
   useEffect(() => {
@@ -122,9 +122,9 @@ function useTheme(): string {
 }
 
 /**
- * Die gezeichnete Wellenform (rein dekorativ, `aria-hidden`; bedient wird über Knopf bzw. Player). Farben aus dem Theme:
- * gedämpfter Text, das Gespielte (`progress`, 0 … 1) im Signal; auf der Bühne beides weiß (`--wave`, `--wave-played`).
- * Zeichnet neu, wenn sich Größe, Theme oder Fortschritt ändern.
+ * The drawn waveform (purely decorative, `aria-hidden`; it is operated through the button or player). Colors from the
+ * theme: muted text, the played part (`progress`, 0 … 1) in the signal color; on the stage both white (`--wave`,
+ * `--wave-played`). Redraws when size, theme or progress change.
  */
 export function WaveformCanvas({
   peaks,
@@ -147,12 +147,12 @@ export function WaveformCanvas({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Theme und Größe ändern die Farben bzw. Pixel des Canvas, ohne im Effekt vorzukommen
+  // biome-ignore lint/correctness/useExhaustiveDependencies: theme and size change the canvas colors and pixels without appearing in the effect
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
     const style = getComputedStyle(element);
-    // Auf der Bühne setzt sie `--wave` und `--wave-played` (weiß, ADR 0029); in der Hülle gelten Text und Signal.
+    // On the stage it sets `--wave` and `--wave-played` (white, ADR 0029); in the shell text and signal apply.
     const token = (...names: string[]) =>
       names.map((name) => style.getPropertyValue(name).trim()).find(Boolean);
     drawWaveform(element, peaks, {
@@ -166,10 +166,10 @@ export function WaveformCanvas({
 }
 
 /**
- * Wellenform einer Audio-Kachel (Kontaktabzug, Bibliotheks-Karte) über dem Thumbnail und unter dem Abspielknopf. Das
- * Elternelement ist positioniert; Klicks gehen durch auf die Kachel. Hat die Version ein Thumbnail (`thumb-256`, z. B. ein
- * Spektrogramm vom Agenten), zeigt die Kachel das und hier ist nichts. Die Datei lädt erst, wenn die Kachel ins Bild kommt;
- * bis dahin und ohne Wellenform (zu groß, Fehler) bleibt das Thumbnail mit dem Symbol des Typs.
+ * Waveform of an audio tile (contact sheet, library card) above the thumbnail and below the play button. The parent
+ * element is positioned; clicks pass through to the tile. If the version has a thumbnail (`thumb-256`, e.g. a
+ * spectrogram from the agent), the tile shows that and nothing is drawn here. The file only loads once the tile scrolls
+ * into view; until then and without a waveform (too large, error) the thumbnail with the type icon remains.
  */
 export function AudioWaveformOverlay({
   thumbnail,
@@ -180,7 +180,7 @@ export function AudioWaveformOverlay({
   thumbnail: string | null;
   id: string;
   resolve: () => WaveTarget | undefined | Promise<WaveTarget | undefined>;
-  /** Lage, Größe und Innenabstand über der Vorschau; der Standard passt auf die 4:3-Kachel. */
+  /** Position, size and padding above the preview; the default fits the 4:3 tile. */
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);

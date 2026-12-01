@@ -1,5 +1,5 @@
-// Kandidaten-Sets (F-20–F-22, ADR 0006): Ein Set ist ein Asset der Art `candidate_set`, jeder Kandidat eine Version
-// davon. Metadaten, Thumbnails, Renditions, Kommentare und Volltext laufen dadurch wie bei jeder Version.
+// Candidate sets (F-20–F-22, ADR 0006): a set is an asset of kind `candidate_set`, each candidate a version of it.
+// Metadata, thumbnails, renditions, comments and full text therefore work as for any version.
 import { and, asc, count, desc, eq, gt, inArray, isNull, like, max, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
@@ -54,21 +54,21 @@ import { setVersionStatus } from "./status.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
- * Wer behält, einen Favoriten setzt oder entscheidet: ein Benutzer oder das Admin-Token (`userId: null`). `audit`: Kontext
- * für das Audit-Log (ADR 0018).
+ * Who keeps, sets a favorite or decides: a user or the admin token (`userId: null`). `audit`: context for the audit log
+ * (ADR 0018).
  */
 export type CandidateActor = { userId: string | null; audit?: AuditContext };
 
-/** Anzahl der Kandidaten eines Sets, insgesamt und davon als eigenes Asset behalten (ADR 0020). */
+/** Number of a set's candidates, in total and kept as their own asset (ADR 0020). */
 export type CandidateCounts = { total: number; kept: number };
 
 /**
- * Eine Stufe der Herkunftskette (ADR 0014): der Kandidat `number` des Sets `assetId`, aus dem ein Set hervorging. Ref,
- * Slugs und Name sind die von heute; ein umbenanntes oder verschobenes Set bleibt in der Kette.
+ * One step of the provenance chain (ADR 0014): candidate `number` of set `assetId` that a set came from. Ref, slugs and
+ * name are today's; a renamed or moved set stays in the chain.
  */
 export type DerivedFrom = {
   assetId: string;
-  /** `projekt/set`. */
+  /** `project/set`. */
   ref: string;
   projectSlug: string;
   slug: string;
@@ -77,18 +77,18 @@ export type DerivedFrom = {
 };
 
 /**
- * Das Ziel eines Sets (ADR 0020): das normale Asset, in dem die Wahl als Version liegt, mit Ref, Slugs und Name von heute.
- * `version` ist die Nummer der Version der Wahl dort, `null` ohne Wahl; `currentVersion` die aktuelle Version des Ziels,
- * `null` ohne Version (ADR 0021: Weicht sie von `version` ab, hat etwas die Wahl verdrängt, und „Nehmen“ holt sie zurück).
- * Ein Ziel in einem anderen Projekt als das Set (es wurde verschoben) bleibt verborgen, wie ein Vorgänger in
- * `derivedFrom`: Das Projekt ist die Grenze der Rechte.
+ * The target of a set (ADR 0020): the normal asset in which the pick lies as a version, with today's ref, slugs and name.
+ * `version` is the number of the pick's version there, `null` without a pick; `currentVersion` the target's current
+ * version, `null` without a version (ADR 0021: if it differs from `version`, something has displaced the pick, and "Take"
+ * brings it back). A target in a project other than the set's (it was moved) stays hidden, like a predecessor in
+ * `derivedFrom`: the project is the boundary of rights.
  */
 export type SetTarget = {
   assetId: string;
   projectId: string;
   projectSlug: string;
   slug: string;
-  /** `projekt/asset`. */
+  /** `project/asset`. */
   ref: string;
   name: string;
   version: number | null;
@@ -96,9 +96,9 @@ export type SetTarget = {
 };
 
 /**
- * Die Wahl in einer Entscheidung (ADR 0020, ADR 0021): `number` ist immer gesetzt. Ref und Slugs nennen das Ziel, `null`
- * heißt: noch kein Ziel. `version` ist die Version der Wahl dort (bei `none` die verworfene), `null` heißt: noch nicht
- * gebaut (in einem Rohmaterial-Set).
+ * The pick in a decision (ADR 0020, ADR 0021): `number` is always set. Ref and slugs name the target; `null` means no
+ * target yet. `version` is the pick's version there (for `none` the rejected one); `null` means not built yet (in a raw
+ * set).
  */
 export type SetDecisionPick = {
   number: number;
@@ -109,9 +109,9 @@ export type SetDecisionPick = {
 };
 
 /**
- * Die Entscheidung eines Menschen über ein Set (ADR 0020): `picked` oder `none`. `pick` ist die gespeicherte Wahl
- * (`SetDecisionPick`), `null` ohne Wahl oder mit verborgenem Ziel (siehe `SetTarget`); `favorite` die Nummer des
- * Favoriten des Agenten. `by` ist `null` beim Admin-Token.
+ * A human's decision on a set (ADR 0020): `picked` or `none`. `pick` is the stored pick (`SetDecisionPick`), `null`
+ * without a pick or with a hidden target (see `SetTarget`); `favorite` the number of the agent's favorite. `by` is `null`
+ * for the admin token.
  */
 export type SetDecision = {
   kind: SetDecisionKind;
@@ -124,20 +124,20 @@ export type SetDecision = {
 };
 
 /**
- * Ein Set ist ein Asset; `sharedProvenance` ist seine gemeinsame Herkunft.
+ * A set is an asset; `sharedProvenance` is its shared provenance.
  *
- * - `creator`: Ein Set hat keinen eigenen Ersteller (nur Kandidaten haben `createdBy`); es ist der des ersten Kandidaten,
- *   `null` ohne Kandidaten oder ohne Benutzer (Admin-Token).
- * - `previewSha256s`: die Thumbnails (`LIST_THUMBNAIL_KIND`) der ersten Kandidaten, die eins haben, höchstens
- *   `SET_PREVIEW_SIZE`, nach Nummer; so braucht die Karte in der Liste keine Anfrage je Set.
- * - `previewPending`: Die Vorschau kann sich noch ändern, weil ein Thumbnail-Job eines Kandidaten wartet oder läuft, der
- *   in sie gehört (vor dem letzten Vorschaubild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne
- *   Thumbnail-Job (3D-Modelle, Audio) halten sie nicht offen.
- * - `derivedFrom`: die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom`), leer ohne Vorgänger.
- * - `favorite`, `pick`: Nummern des Favoriten des Agenten und der Wahl (ADR 0020), `null` ohne.
- * - `target`: das Ziel, `null` ohne (oder verborgen, siehe `SetTarget`).
- * - `decision`: die Entscheidung eines Menschen, `null` ohne.
- * - `raw`: ein Rohmaterial-Set (ADR 0021, `assets.set_raw`); Kiste kopiert dort nie einen Kandidaten ins Ziel.
+ * - `creator`: a set has no creator of its own (only candidates have `createdBy`); it is that of the first candidate,
+ *   `null` without candidates or without a user (admin token).
+ * - `previewSha256s`: the thumbnails (`LIST_THUMBNAIL_KIND`) of the first candidates that have one, at most
+ *   `SET_PREVIEW_SIZE`, by number; so the card in the list needs no request per set.
+ * - `previewPending`: the preview may still change because a thumbnail job of a candidate that belongs in it is waiting
+ *   or running (before the last preview image or, while it is not full, any). Candidates without a thumbnail job (3D
+ *   models, audio) do not keep it open.
+ * - `derivedFrom`: the candidates this set came from (`provenance.derivedFrom`), empty without predecessors.
+ * - `favorite`, `pick`: numbers of the agent's favorite and of the pick (ADR 0020), `null` without.
+ * - `target`: the target, `null` without (or hidden, see `SetTarget`).
+ * - `decision`: a human's decision, `null` without.
+ * - `raw`: a raw set (ADR 0021, `assets.set_raw`); Kiste never copies a candidate into the target there.
  */
 export type CandidateSet = Asset & {
   counts: CandidateCounts;
@@ -152,11 +152,12 @@ export type CandidateSet = Asset & {
   raw: boolean;
 };
 
-/** Ein Kandidat ist eine Version; seine `metadata` hat kein `auto.raw` (siehe `listVersionColumns`). */
+/** A candidate is a version; its `metadata` has no `auto.raw` (see `listVersionColumns`). */
 export type Candidate = Version & {
   /**
-   * Die Version, die beim Behalten (ADR 0020) als eigenes Asset entstand; `ref` ist `projekt/asset`. `projectId` ist das heutige Projekt des Ziels
-   * (es kann seitdem umgezogen sein): Wer es nicht sehen darf, bekommt in der Antwort `null` (siehe `toCandidateDto`).
+   * The version that was created as an asset of its own when keeping (ADR 0020); `ref` is `project/asset`. `projectId`
+   * is the target's current project (it may have moved since): whoever may not see it gets `null` in the response (see
+   * `toCandidateDto`).
    */
   promoted: {
     versionId: string;
@@ -164,15 +165,15 @@ export type Candidate = Version & {
     projectId: string;
     ref: string;
     version: number;
-    /** Wer behalten hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber. */
+    /** Who kept it; `null` for the admin token and for older promotions without an author. */
     by: UserRef | null;
     at: Date;
   } | null;
   /**
-   * Die Version des Kandidaten im Ziel seines Sets (ADR 0020), seit er Favorit oder Wahl war; in einem Rohmaterial-Set
-   * (ADR 0021) nur, seit der Agent sie mit `setBuilt` meldete, und eine solche Meldung für einen anderen Kandidaten
-   * desselben Sets nimmt sie ihm wieder (eine nicht gebaute Wahl hat keine). `ref` ist `projekt/asset`, `projectId` das
-   * heutige Projekt des Ziels (wer es nicht sehen darf, bekommt in der Antwort `null`).
+   * The candidate's version in its set's target (ADR 0020), since it was favorite or pick; in a raw set (ADR 0021) only
+   * since the agent reported it with `setBuilt`, and such a report for another candidate of the same set takes it away
+   * again (an unbuilt pick has none). `ref` is `project/asset`, `projectId` the target's current project (whoever may not
+   * see it gets `null` in the response).
    */
   targetVersion: {
     versionId: string;
@@ -181,13 +182,13 @@ export type Candidate = Version & {
     ref: string;
     version: number;
   } | null;
-  /** SHA-256 des Listen-Thumbnails (`LIST_THUMBNAIL_KIND`); `null`, solange keins vorliegt. */
+  /** SHA-256 of the list thumbnail (`LIST_THUMBNAIL_KIND`); `null` while there is none. */
   thumbnailSha256: string | null;
 };
 
-const notFound = () => new DomainError("not_found", "Kandidaten-Set nicht gefunden");
+const notFound = () => new DomainError("not_found", "Candidate set not found");
 
-/** Das Set; ein normales Asset mit dieser ID gilt als nicht gefunden. */
+/** The set; a normal asset with this ID counts as not found. */
 function setOf(db: Conn, id: string): Asset {
   const asset = assetsByIds(db, [id]).get(id);
   if (asset?.kind !== "candidate_set") throw notFound();
@@ -196,7 +197,7 @@ function setOf(db: Conn, id: string): Asset {
 
 const noCandidates = (): CandidateCounts => ({ total: 0, kept: 0 });
 
-/** Zähler für eine ganze Seite von Sets, eine Abfrage. */
+/** Counters for a whole page of sets, one query. */
 export function candidateCountsOf(db: Conn, setIds: string[]): Map<string, CandidateCounts> {
   const result = new Map(setIds.map((id) => [id, noCandidates()]));
   if (setIds.length === 0) return result;
@@ -215,7 +216,7 @@ export function candidateCountsOf(db: Conn, setIds: string[]): Map<string, Candi
   return result;
 }
 
-/** Ersteller des ersten Kandidaten je Set, eine Abfrage für alle Sets. */
+/** Creator of the first candidate per set, one query for all sets. */
 export function setCreatorsOf(db: Conn, setIds: string[]): Map<string, UserRef | null> {
   if (setIds.length === 0) return new Map();
   const rows = db
@@ -231,8 +232,8 @@ export function setCreatorsOf(db: Conn, setIds: string[]): Map<string, UserRef |
 }
 
 /**
- * Die ersten `SET_PREVIEW_SIZE` Thumbnails je Set (nach Kandidaten-Nummer) und ob noch eins dazukommen kann: zwei
- * Abfragen für alle Sets.
+ * The first `SET_PREVIEW_SIZE` thumbnails per set (by candidate number) and whether another one may still come: two
+ * queries for all sets.
  */
 function previewsOf(
   db: Conn,
@@ -259,7 +260,7 @@ function previewsOf(
     .all();
   const previews = new Map<string, { number: number; sha256: string }[]>();
   for (const r of rows) previews.set(r.setId, [...(previews.get(r.setId) ?? []), r]);
-  // Wartende oder laufende Thumbnail-Jobs; ein gescheiterter liefert keins mehr (dann bleibt die Zelle leer).
+  // Waiting or running thumbnail jobs; a failed one delivers none anymore (then the cell stays empty).
   const waiting = db
     .select({ setId: versions.assetId, number: versions.number })
     .from(jobs)
@@ -280,7 +281,7 @@ function previewsOf(
   for (const id of setIds) {
     const shown = previews.get(id) ?? [];
     const next = firstWaiting.get(id);
-    // Ist die Vorschau voll, ändert sie nur noch ein Kandidat vor ihrem letzten Bild.
+    // Once the preview is full, only a candidate before its last image changes it.
     const last = shown.length >= SET_PREVIEW_SIZE ? shown.at(-1)?.number : undefined;
     result.set(id, {
       sha256s: shown.map((p) => p.sha256),
@@ -290,7 +291,7 @@ function previewsOf(
   return result;
 }
 
-/** Die Spalten eines Assets, aus denen die Entscheidung entsteht. */
+/** The columns of an asset the decision is built from. */
 type DecisionColumns = Pick<
   Asset,
   | "setOutcome"
@@ -301,7 +302,7 @@ type DecisionColumns = Pick<
   | "setTargetId"
 >;
 
-/** Favorit, Wahl und Ziel eines Sets (ADR 0020), wie sie `setChoicesOf` liest. */
+/** Favorite, pick and target of a set (ADR 0020), as `setChoicesOf` reads them. */
 export type SetChoices = { favorite: number | null; pick: number | null; target: SetTarget | null };
 
 const NO_CHOICES: SetChoices = { favorite: null, pick: null, target: null };
@@ -315,9 +316,9 @@ const setTargetProject = alias(projects, "set_target_project");
 const setTargetCurrent = alias(versions, "set_target_current");
 
 /**
- * Favorit, Wahl und Ziel je Set, eine Abfrage für alle Sets. Ein Ziel in einem anderen Projekt als das Set bleibt
- * verborgen (`target: null`, siehe `SetTarget`); `target.version` nennt die Version der Wahl nur, wenn sie im Ziel liegt,
- * `target.currentVersion` die aktuelle des Ziels.
+ * Favorite, pick and target per set, one query for all sets. A target in a project other than the set's stays hidden
+ * (`target: null`, see `SetTarget`); `target.version` names the pick's version only if it lies in the target,
+ * `target.currentVersion` the target's current one.
  */
 export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices> {
   if (setIds.length === 0) return new Map();
@@ -372,9 +373,9 @@ export function setChoicesOf(db: Conn, setIds: string[]): Map<string, SetChoices
 }
 
 /**
- * Die Entscheidung aus den Spalten eines Sets und seinen `choices`; `null` ohne. `userOf` kommt von `userRefLookup` über
- * `setOutcomeBy`. Die Wahl steht darin, sobald das Set eine hat (ADR 0021), auch ohne Version oder Ziel; nur ein Ziel in
- * einem anderen Projekt verbirgt sie wie das Ziel selbst.
+ * The decision from a set's columns and its `choices`; `null` without. `userOf` comes from `userRefLookup` via
+ * `setOutcomeBy`. The pick is in it as soon as the set has one (ADR 0021), even without a version or target; only a
+ * target in another project hides it, like the target itself.
  */
 export function toSetDecision(
   row: DecisionColumns,
@@ -405,8 +406,8 @@ export function toSetDecision(
 }
 
 /**
- * Zähler, Ersteller, Vorschau, Kette, Wahl und Entscheidung für ganze Seiten von Sets: je eine Abfrage, unabhängig von der Zahl
- * der Sets.
+ * Counters, creator, preview, chain, pick and decision for whole pages of sets: one query each, independent of the
+ * number of sets.
  */
 const withSetDetails = (db: Conn, sets: Asset[]): CandidateSet[] => {
   if (sets.length === 0) return [];
@@ -441,8 +442,8 @@ export function getCandidateSet(db: Conn, id: string): CandidateSet {
 }
 
 /**
- * Das Asset zu `value`, einer ID oder `projekt/asset`, ohne Rechte zu prüfen; `undefined`, wenn es keins gibt. Für das
- * Ziel eines Sets: Die Route prüft damit, ob der Akteur das Projekt sehen darf, bevor `createCandidateSet` es prüft.
+ * The asset for `value`, an ID or `project/asset`, without checking rights; `undefined` if there is none. For a set's
+ * target: the route uses it to check whether the actor may see the project before `createCandidateSet` checks it.
  */
 export function findAsset(db: Conn, value: string) {
   const columns = {
@@ -465,29 +466,29 @@ export function findAsset(db: Conn, value: string) {
 }
 
 /**
- * Prüft das Ziel `value` (ID oder `projekt/asset`) eines neuen Sets im Projekt `projectId`: ein Asset der Art `asset`
- * desselben Projekts, nicht archiviert; sonst `invalid`. `label` beginnt die Meldung (geerbtes oder angegebenes Ziel).
+ * Checks the target `value` (ID or `project/asset`) of a new set in project `projectId`: an asset of kind `asset` in the
+ * same project, not archived; otherwise `invalid`. `label` starts the message (inherited or given target).
  */
 function checkTarget(db: Conn, projectId: string, value: string, label: string): string {
   const asset = findAsset(db, value);
-  if (!asset) throw new DomainError("invalid", `${label}: Ziel-Asset nicht gefunden`);
+  if (!asset) throw new DomainError("invalid", `${label}: target asset not found`);
   if (asset.kind !== "asset") {
-    throw new DomainError("invalid", `${label}: Ziel muss ein Asset sein, kein Kandidaten-Set`);
+    throw new DomainError("invalid", `${label}: the target must be an asset, not a candidate set`);
   }
   if (asset.projectId !== projectId) {
-    throw new DomainError("invalid", `${label}: Ziel-Asset muss im Projekt des Sets liegen`);
+    throw new DomainError("invalid", `${label}: the target asset must be in the set's project`);
   }
   if (asset.archivedAt) {
-    throw new DomainError("invalid", `${label}: Das Ziel-Asset ist archiviert`);
+    throw new DomainError("invalid", `${label}: the target asset is archived`);
   }
   return asset.id;
 }
 
 /**
- * Das Ziel, das ein Set im Projekt `projectId` von seinen Vorgängern erbt (ADR 0020): das eine Ziel, das sie haben; ohne
- * Ziel bei allen `undefined`. Nennen sie verschiedene, ergibt es `invalid`: Dann sagt der Aufrufer `target`. Ein Ziel,
- * das inzwischen in einem anderen Projekt liegt, zählt nicht, wie es auch der Vorgänger selbst verbirgt
- * (`setChoicesOf`); so nennt die Meldung kein Asset, das der Aufrufer vielleicht nicht sehen darf.
+ * The target a set in project `projectId` inherits from its predecessors (ADR 0020): the one target they have;
+ * `undefined` if none of them has one. If they name different ones, the result is `invalid`: then the caller gives
+ * `target`. A target that now lies in another project does not count, just as the predecessor itself hides it
+ * (`setChoicesOf`); so the message names no asset the caller may not be allowed to see.
  */
 function inheritedTarget(
   db: Conn,
@@ -518,18 +519,18 @@ function inheritedTarget(
       .sort();
     throw new DomainError(
       "invalid",
-      `Die Vorgänger in provenance.derivedFrom haben verschiedene Ziele (${refs.join(", ")}); target nennt das Ziel dieses Sets`,
+      `The predecessors in provenance.derivedFrom have different targets (${refs.join(", ")}); target names this set's target`,
     );
   }
   return distinct[0];
 }
 
 /**
- * Ob ein Set ohne Angabe `raw` Rohmaterial ist (ADR 0021): Es erbt das Kennzeichen seiner Vorgänger, wenn sie
- * übereinstimmen, wie das Ziel (`inheritedTarget`); ohne Vorgänger ist es `false`. Sind sie teils Rohmaterial, teils
- * nicht, ergibt es `invalid` mit `details: { field: "raw" }`: Dann sagt der Aufrufer `raw`. Die Angabe unterscheidet
- * diesen Fehler von den anderen `invalid` beim Anlegen, deren Meldungen Refs zitieren (die CLI gibt nur hier den Hinweis
- * auf `--raw`/`--no-raw`).
+ * Whether a set without a `raw` value is raw material (ADR 0021): it inherits the flag of its predecessors if they agree,
+ * like the target (`inheritedTarget`); without predecessors it is `false`. If some are raw sets and some are not, the
+ * result is `invalid` with `details: { field: "raw" }`: then the caller gives `raw`. The value distinguishes this error
+ * from the other `invalid` errors on creation, whose messages quote refs (the CLI gives the hint about
+ * `--raw`/`--no-raw` only here).
  */
 function inheritedRaw(db: Conn, chain: StoredDerivedFrom[]): boolean {
   const setIds = [...new Set(chain.map((e) => e.set))];
@@ -545,7 +546,7 @@ function inheritedRaw(db: Conn, chain: StoredDerivedFrom[]): boolean {
   if (values.size > 1) {
     throw new DomainError(
       "invalid",
-      "Die Vorgänger in provenance.derivedFrom sind teils Rohmaterial-Sets, teils nicht; raw sagt, ob dieses Set eines ist",
+      "The predecessors in provenance.derivedFrom are partly raw sets, partly not; raw says whether this set is one",
       undefined,
       { field: "raw" },
     );
@@ -554,16 +555,16 @@ function inheritedRaw(db: Conn, chain: StoredDerivedFrom[]): boolean {
 }
 
 /**
- * Neues, leeres Set in einem Projekt. `provenance` ist die gemeinsame Herkunft (z. B. Werkzeug, Workflow); sie geht
- * in jeden Kandidaten ein, der später dazukommt. `provenance.derivedFrom` (`[{ ref: "projekt/set", number: 17 }]`) nennt
- * die Kandidaten, aus denen dieses Set entsteht (ADR 0014): Der Aufruf prüft sie (`resolveDerivedFrom`) und scheitert mit
- * `invalid`, ohne dass etwas entsteht. `target` (ID oder `projekt/asset`) ist das Ziel des Sets (ADR 0020): ein Asset
- * der Art `asset` im selben Projekt, nicht archiviert (sonst `invalid`); ohne `target` erbt ein Set mit `derivedFrom` das
- * eine Ziel seiner Vorgänger in diesem Projekt (verschiedene: `invalid`, die Meldung nennt sie). Das Ziel ändert sich
- * danach nicht mehr. `raw` macht das Set zum Rohmaterial-Set (ADR 0021); ohne Angabe erbt es das Kennzeichen seiner
- * Vorgänger (`inheritedRaw`, verschiedene: `invalid`), sonst `false`, und es ändert sich danach nie. `tags` entstehen
- * wie bei `createAsset` mit dem Set; ein ungültiger Tag lässt das Anlegen scheitern. `audit`: genau eine Zeile
- * `candidate_set.created` (`createAsset` läuft ohne Kontext).
+ * New, empty set in a project. `provenance` is the shared provenance (e.g. tool, workflow); it goes into every candidate
+ * added later. `provenance.derivedFrom` (`[{ ref: "project/set", number: 17 }]`) names the candidates this set comes
+ * from (ADR 0014): the call checks them (`resolveDerivedFrom`) and fails with `invalid` without creating anything.
+ * `target` (ID or `project/asset`) is the set's target (ADR 0020): an asset of kind `asset` in the same project, not
+ * archived (otherwise `invalid`); without `target` a set with `derivedFrom` inherits the one target of its predecessors
+ * in this project (different ones: `invalid`, the message names them). The target never changes afterwards. `raw` makes
+ * the set a raw set (ADR 0021); if omitted it inherits its predecessors' flag (`inheritedRaw`, different ones:
+ * `invalid`), otherwise `false`, and it never changes afterwards. `tags` are created with the set as in `createAsset`;
+ * an invalid tag makes creation fail. `audit`: exactly one `candidate_set.created` row (`createAsset` runs without
+ * context).
  */
 export function createCandidateSet(
   db: Conn,
@@ -587,7 +588,8 @@ export function createCandidateSet(
       targetId = checkTarget(tx, project.id, target, "target");
     } else {
       const inherited = inheritedTarget(tx, project.id, chain);
-      if (inherited) targetId = checkTarget(tx, project.id, inherited, "Ziel der Vorgänger");
+      if (inherited)
+        targetId = checkTarget(tx, project.id, inherited, "Target of the predecessors");
     }
     const raw = rawInput ?? inheritedRaw(tx, chain);
     const created = createAsset(tx, {
@@ -620,7 +622,7 @@ export function createCandidateSet(
   });
 }
 
-/** Sets eines Projekts, neueste zuerst, mit Zählern; blättert wie `listAssets`. */
+/** Sets of a project, newest first, with counters; pages like `listAssets`. */
 export function listCandidateSets(
   db: Conn,
   filter: { project: string; archive?: ArchiveFilter; cursor?: string; limit?: number },
@@ -630,21 +632,21 @@ export function listCandidateSets(
 }
 
 /**
- * Ein Lauf eines Assets (ADR 0021, „Das Asset zeigt seine Läufe“): ein Set, dessen Ziel das Asset ist, mit Ref, Slugs und
- * Name von heute.
+ * A run of an asset (ADR 0021, "The asset shows its runs"): a set whose target is the asset, with today's ref, slugs and
+ * name.
  *
- * - `candidates`: Anzahl seiner Kandidaten, mindestens 1.
- * - `favorite`, `pick`: Nummern des Favoriten des Agenten und der Wahl wie am Set (`setChoicesOf`), `null` ohne.
- * - `decision`: die Art der Entscheidung eines Menschen, `null` ohne.
- * - `raw`: ein Rohmaterial-Set (`assets.set_raw`).
- * - `current`: Die Version der Wahl im Ziel (`candidates.target_version_id`) ist die aktuelle Version des Assets. Weil
- *   eine Version höchstens einem Kandidaten gehört, gilt das für höchstens einen Lauf.
+ * - `candidates`: number of its candidates, at least 1.
+ * - `favorite`, `pick`: numbers of the agent's favorite and of the pick as on the set (`setChoicesOf`), `null` without.
+ * - `decision`: the kind of a human's decision, `null` without.
+ * - `raw`: a raw set (`assets.set_raw`).
+ * - `current`: the pick's version in the target (`candidates.target_version_id`) is the asset's current version. Since a
+ *   version belongs to at most one candidate, this holds for at most one run.
  */
 export type AssetRun = {
   id: string;
   projectSlug: string;
   slug: string;
-  /** `projekt/set`. */
+  /** `project/set`. */
   ref: string;
   name: string;
   createdAt: Date;
@@ -657,11 +659,11 @@ export type AssetRun = {
 };
 
 /**
- * Die Läufe des Assets `assetId` (ADR 0021): die Sets mit diesem Ziel (`set_target_id`) im Projekt des Assets, nicht
- * archiviert, mit mindestens einem Kandidaten; ein Set in einem anderen Projekt fehlt wie bei `setChoicesOf`. Der Lauf der
- * aktuellen Version (`current`) steht zuerst, die übrigen neueste zuerst. Ohne Blättern: Ein Asset hat wenige Läufe, und
- * die Abfragen sind je eine für alle (Index `assets_set_target`). Ein unbekanntes Asset ergibt `not_found`; ein Set ist
- * nie Ziel und hat eine leere Liste.
+ * The runs of asset `assetId` (ADR 0021): the sets with this target (`set_target_id`) in the asset's project, not
+ * archived, with at least one candidate; a set in another project is missing, as with `setChoicesOf`. The run of the
+ * current version (`current`) comes first, the others newest first. No paging: an asset has few runs, and there is one
+ * query each for all (index `assets_set_target`). An unknown asset gives `not_found`; a set is never a target and has an
+ * empty list.
  */
 export function listAssetRuns(db: Conn, assetId: string): AssetRun[] {
   const asset = db
@@ -673,7 +675,7 @@ export function listAssetRuns(db: Conn, assetId: string): AssetRun[] {
     .from(assets)
     .where(eq(assets.id, assetId))
     .get();
-  if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
+  if (!asset) throw new DomainError("not_found", "Asset not found");
   if (asset.kind !== "asset") return [];
   const rows = db
     .select({
@@ -719,16 +721,16 @@ export function listAssetRuns(db: Conn, assetId: string): AssetRun[] {
   return [...runs.filter((r) => r.current), ...runs.filter((r) => !r.current)];
 }
 
-// ---------------------------------------------------------------- Herkunftskette
+// ---------------------------------------------------------------- Provenance chain
 
-/** Wie ein Verweis aus `provenance.derivedFrom` in `shared_provenance` steht; die `set`-ID zählt, die Ref war die von damals. */
+/** How a reference from `provenance.derivedFrom` is stored in `shared_provenance`; the `set` ID counts, the ref was the one at the time. */
 type StoredDerivedFrom = { ref: string; number: number; set: string };
 
 const DerivedFromInput = z
   .array(z.object({ ref: z.string().min(1), number: z.number().int().min(1) }))
   .max(DERIVED_FROM_MAX);
 
-/** Das Set zu `ref` (`projekt/set`) im Projekt `project` mit der Nummer seines jüngsten Kandidaten; sonst `undefined`. */
+/** The set for `ref` (`project/set`) in project `project` with the number of its latest candidate; otherwise `undefined`. */
 function derivedSetOf(db: Conn, project: { id: string; slug: string }, ref: string) {
   const [projectSlug, slug, ...rest] = ref.split("/");
   if (projectSlug !== project.slug || !slug || rest.length > 0) return undefined;
@@ -747,13 +749,12 @@ function derivedSetOf(db: Conn, project: { id: string; slug: string }, ref: stri
 }
 
 /**
- * Prüft `provenance.derivedFrom` eines neuen Sets im Projekt `project` und liefert, was in `shared_provenance` steht:
- * je Verweis die Ref, die Nummer und die ID des Sets (die Ref ändert sich beim Umbenennen oder Verschieben, die ID nicht).
- * Ein Verweis nennt ein Kandidaten-Set **desselben Projekts** (wie das Ziel: So verrät die Antwort nie Name oder
- * Link eines Sets, das ein auf Projekte beschränktes Token nicht sehen darf) und einen Kandidaten, den es gibt.
- * Ein unbekanntes Set, eines aus einem fremden Projekt und ein Asset, das kein Set ist, ergeben dieselbe Meldung; bei
- * einem Kandidaten, den das Set nicht hat, nennt sie die gültigen Nummern. Doppelte Verweise zählen einmal, die
- * Reihenfolge bleibt.
+ * Checks `provenance.derivedFrom` of a new set in project `project` and returns what goes into `shared_provenance`: per
+ * reference the ref, the number and the set's ID (the ref changes on renaming or moving, the ID does not). A reference
+ * names a candidate set **of the same project** (like the target: so the response never reveals the name or link of a
+ * set that a token limited to projects may not see) and a candidate that exists. An unknown set, one from another
+ * project and an asset that is not a set give the same message; for a candidate the set does not have, it names the
+ * valid numbers. Duplicate references count once, the order stays.
  */
 function resolveDerivedFrom(
   db: Conn,
@@ -764,7 +765,7 @@ function resolveDerivedFrom(
   if (!parsed.success) {
     throw new DomainError(
       "invalid",
-      `provenance.derivedFrom: erwartet eine Liste (höchstens ${DERIVED_FROM_MAX}) von { ref: "projekt/set", number: 17 }`,
+      `provenance.derivedFrom: expected a list (at most ${DERIVED_FROM_MAX}) of { ref: "project/set", number: 17 }`,
     );
   }
   const sets = new Map<string, ReturnType<typeof derivedSetOf>>();
@@ -776,15 +777,15 @@ function resolveDerivedFrom(
     if (!set) {
       throw new DomainError(
         "invalid",
-        `provenance.derivedFrom: „${ref}“ ist kein Kandidaten-Set in diesem Projekt`,
+        `provenance.derivedFrom: "${ref}" is not a candidate set in this project`,
       );
     }
     if (number > set.last) {
       throw new DomainError(
         "invalid",
         set.last === 0
-          ? `provenance.derivedFrom: „${ref}“ hat noch keine Kandidaten`
-          : `provenance.derivedFrom: „${ref}“ hat keinen Kandidaten ${number}; vorhanden sind 1 bis ${set.last}`,
+          ? `provenance.derivedFrom: "${ref}" has no candidates yet`
+          : `provenance.derivedFrom: "${ref}" has no candidate ${number}; there are 1 to ${set.last}`,
       );
     }
     if (seen.has(`${set.id}#${number}`)) continue;
@@ -795,8 +796,8 @@ function resolveDerivedFrom(
 }
 
 /**
- * Die Verweise aus `shared_provenance.derivedFrom`, die `resolveDerivedFrom` abgelegt hat. Was anders aussieht (ein freies
- * `derivedFrom` aus der Zeit davor, von Hand geändert), zählt nicht: Lesen bricht daran nie.
+ * The references from `shared_provenance.derivedFrom` that `resolveDerivedFrom` stored. Anything that looks different
+ * (a free-form `derivedFrom` from before, changed by hand) does not count: reading never breaks on it.
  */
 export function storedDerivedFrom(provenance: Record<string, unknown> | null): StoredDerivedFrom[] {
   const list = provenance?.derivedFrom;
@@ -811,9 +812,9 @@ export function storedDerivedFrom(provenance: Record<string, unknown> | null): S
 }
 
 /**
- * Die Kette je Set, mit Ref, Slugs und Name von heute: eine Abfrage für alle Vorgänger einer Seite. Ein Vorgänger in einem
- * anderen Projekt als das Set (eines der beiden wurde verschoben) bleibt verborgen: Das Projekt ist die Grenze der Rechte,
- * und diese Antwort kennt den Aufrufer nicht. Verschiebt man beide, ist die Kette wieder da.
+ * The chain per set, with today's ref, slugs and name: one query for all predecessors of a page. A predecessor in a
+ * project other than the set's (one of the two was moved) stays hidden: the project is the boundary of rights, and this
+ * response does not know the caller. If both are moved, the chain is back.
  */
 function derivedFromOf(db: Conn, sets: Asset[]): Map<string, DerivedFrom[]> {
   const stored = new Map(sets.map((s) => [s.id, storedDerivedFrom(s.sharedProvenance)]));
@@ -857,7 +858,7 @@ function derivedFromOf(db: Conn, sets: Asset[]): Map<string, DerivedFrom[]> {
   );
 }
 
-// ---------------------------------------------------------------- Kandidaten lesen
+// ---------------------------------------------------------------- Reading candidates
 
 const promotedVersion = alias(versions, "promoted_version");
 const promotedAsset = alias(assets, "promoted_asset");
@@ -867,8 +868,8 @@ const targetAsset = alias(assets, "target_asset");
 const targetProject = alias(projects, "target_project");
 
 /**
- * Versionen samt Kandidaten-Zeile; `where` grenzt ein, sortiert wird nach Nummer. Die `metadata` kommt ohne `auto.raw`
- * (siehe `listVersionColumns`); wer die vollständigen Metadaten braucht (Behalten, Favorit, Wahl), liest sie gesondert.
+ * Versions with their candidate row; `where` narrows down, sorted by number. The `metadata` comes without `auto.raw`
+ * (see `listVersionColumns`); whoever needs the full metadata (keeping, favorite, pick) reads it separately.
  */
 const candidateSelect = (db: Conn) =>
   db
@@ -898,7 +899,7 @@ const candidateSelect = (db: Conn) =>
 
 type CandidateRow = ReturnType<ReturnType<typeof candidateSelect>["all"]>[number];
 
-/** Dateien, Ersteller, Behaltende und Thumbnails für alle Zeilen auf einmal. */
+/** Files, creators, keepers and thumbnails for all rows at once. */
 function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
   if (rows.length === 0) return [];
   const details = withVersionDetails(
@@ -965,7 +966,7 @@ function toCandidates(db: Conn, rows: CandidateRow[]): Candidate[] {
   });
 }
 
-/** Kandidaten per ID in der Reihenfolge von `ids`; jede muss zum Set gehören. */
+/** Candidates by ID in the order of `ids`; each must belong to the set. */
 function candidatesOf(db: Conn, setId: string, ids: string[]): Candidate[] {
   const unique = [...new Set(ids)];
   const rows = candidateSelect(db)
@@ -974,13 +975,13 @@ function candidatesOf(db: Conn, setId: string, ids: string[]): Candidate[] {
   const found = new Set(rows.map((r) => r.version.id));
   const missing = unique.filter((id) => !found.has(id));
   if (missing.length > 0) {
-    throw new DomainError("invalid", `Keine Kandidaten dieses Sets: ${missing.join(", ")}`);
+    throw new DomainError("invalid", `Not candidates of this set: ${missing.join(", ")}`);
   }
   const byId = new Map(toCandidates(db, rows).map((c) => [c.id, c]));
   return unique.map((id) => byId.get(id) as Candidate);
 }
 
-/** Kandidaten eines Sets nach Nummer (älteste zuerst). `cursor` ist die Nummer des letzten Kandidaten der vorigen Seite. */
+/** Candidates of a set by number (oldest first). `cursor` is the number of the last candidate of the previous page. */
 export function listCandidates(
   db: Conn,
   setId: string,
@@ -989,7 +990,7 @@ export function listCandidates(
   setOf(db, setId);
   const limit = filter.limit ?? 100;
   if (filter.cursor !== undefined && !/^\d{1,9}$/.test(filter.cursor)) {
-    throw new DomainError("invalid", "Ungültiger Cursor");
+    throw new DomainError("invalid", "Invalid cursor");
   }
   const rows = candidateSelect(db)
     .where(
@@ -1006,11 +1007,11 @@ export function listCandidates(
   return { items, nextCursor: rows.length > limit && last ? String(last.number) : undefined };
 }
 
-// ---------------------------------------------------------------- Kandidaten anlegen
+// ---------------------------------------------------------------- Creating candidates
 
 /**
- * Legt bis zu `CANDIDATES_PER_REQUEST` Kandidaten in einem Zug an (alle oder keiner); die Blobs müssen hochgeladen
- * sein. Die gemeinsame Herkunft des Sets geht in jede Kandidaten-Herkunft ein, deren eigene Werte gewinnen.
+ * Creates up to `CANDIDATES_PER_REQUEST` candidates in one go (all or none); the blobs must be uploaded. The set's shared
+ * provenance goes into every candidate's provenance; the candidate's own values win.
  */
 export function addCandidates(
   db: Conn,
@@ -1018,24 +1019,24 @@ export function addCandidates(
   inputs: VersionInput[],
   createdBy?: string,
 ): Candidate[] {
-  if (inputs.length === 0) throw new DomainError("invalid", "Mindestens ein Kandidat");
+  if (inputs.length === 0) throw new DomainError("invalid", "At least one candidate");
   if (inputs.length > CANDIDATES_PER_REQUEST) {
     throw new DomainError(
       "invalid",
-      `Höchstens ${CANDIDATES_PER_REQUEST} Kandidaten je Request, es waren ${inputs.length}`,
+      `At most ${CANDIDATES_PER_REQUEST} candidates per request, there were ${inputs.length}`,
     );
   }
   return db.transaction((tx) => {
     setOf(tx, setId);
-    // Alle fehlenden Blobs auf einmal melden, nicht nur die des ersten Kandidaten.
+    // Report all missing blobs at once, not only those of the first candidate.
     const missing = missingBlobs(tx, inputs);
     if (missing.length > 0) {
-      throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);
+      throw new DomainError("invalid", `Unknown blobs: ${missing.join(", ")}`);
     }
     const created = inputs.map((input) =>
       insertVersion(tx, { ...input, assetId: setId, createdBy }),
     );
-    // Nur ein neuer Prompt ändert den Index des Sets; meist kommt er ohnehin erst mit dem Metadaten-Job.
+    // Only a new prompt changes the set's index; it usually comes with the metadata job anyway.
     const prompts = created.map((v) => ({ versionId: v.id, before: "", after: v.searchPrompt }));
     if (setPromptsChanged(tx, setId, prompts)) indexAsset(tx, setId);
     return candidatesOf(
@@ -1046,42 +1047,42 @@ export function addCandidates(
   });
 }
 
-// ---------------------------------------------------------------- Entschiedene Sets
+// ---------------------------------------------------------------- Decided sets
 
 /**
- * Das Set, wenn es nicht archiviert ist; ein archiviertes Set ändert weder Favorit noch Entscheidung (wie beim
- * Behalten). `purpose` ergänzt die Meldung.
+ * The set if it is not archived; an archived set changes neither favorite nor decision (as with keeping). `purpose`
+ * completes the message.
  */
 function activeSetOf(db: Conn, id: string, purpose: string): Asset {
   const set = setOf(db, id);
   if (set.archivedAt) {
     throw new DomainError(
       "conflict",
-      `Das Set ist archiviert; ${purpose} erst wiederherstellen`,
+      `The set is archived; restore it first ${purpose}`,
       "set_archived",
     );
   }
   return set;
 }
 
-/** Gründe und Notiz einer Entscheidung `none`: nur bekannte Gründe, jeder einmal, in Listenreihenfolge. */
+/** Reasons and note of a `none` decision: only known reasons, each once, in list order. */
 function checkReasons(input: { reasons?: readonly OutcomeReason[]; note?: string }) {
   const unknown = (input.reasons ?? []).filter((r) => !OUTCOME_REASONS.includes(r));
   if (unknown.length > 0) {
-    throw new DomainError("invalid", `Ungültige Gründe: ${unknown.join(", ")}`);
+    throw new DomainError("invalid", `Invalid reasons: ${unknown.join(", ")}`);
   }
   const note = input.note ?? "";
   if (note.length > OUTCOME_NOTE_MAX_LENGTH) {
-    throw new DomainError("invalid", `Die Notiz hat höchstens ${OUTCOME_NOTE_MAX_LENGTH} Zeichen`);
+    throw new DomainError("invalid", `The note has at most ${OUTCOME_NOTE_MAX_LENGTH} characters`);
   }
   return { reasons: OUTCOME_REASONS.filter((r) => input.reasons?.includes(r)), note };
 }
 
 /**
- * Die Sets unter `decided` (ID und Zeit der Entscheidung in Millisekunden), auf die ein Folge-Set folgte: ein Set mit
- * `provenance.derivedFrom` darauf, das nach der Entscheidung angelegt wurde. Damit endet das Warten auf den Agenten.
- * Auch ein archiviertes Folge-Set zählt. Eine Abfrage über die Sets, die seit der ältesten Entscheidung entstanden und
- * `derivedFrom` nennen; gelesen wird die Herkunft mit `storedDerivedFrom`.
+ * The sets under `decided` (ID and time of the decision in milliseconds) that a follow-up set followed: a set with
+ * `provenance.derivedFrom` on it, created after the decision. This ends the wait for the agent. An archived follow-up set
+ * counts too. One query over the sets created since the oldest decision that name `derivedFrom`; the provenance is read
+ * with `storedDerivedFrom`.
  */
 export function setsWithFollowUp(db: Conn, decided: { setId: string; at: number }[]): Set<string> {
   if (decided.length === 0) return new Set();
@@ -1107,12 +1108,12 @@ export function setsWithFollowUp(db: Conn, decided: { setId: string; at: number 
   return followed;
 }
 
-// ---------------------------------------------------------------- Behalten
+// ---------------------------------------------------------------- Keeping
 
 /**
- * Legt den Kandidaten als neue, aktuelle Version von `targetId` an (Behalten, Favorit, Wahl): dieselben Blobs, Notiz,
- * `metadata` (vollständig, samt `auto`) und Renditions des Kandidaten, Herkunft die des Kandidaten plus
- * `candidate: { set, number }`, Ersteller der des Kandidaten, Status Entwurf. Ohne Index und Jobs (Sache des Aufrufers).
+ * Creates the candidate as a new, current version of `targetId` (keeping, favorite, pick): the candidate's blobs, note,
+ * `metadata` (complete, with `auto`) and renditions, its provenance plus `candidate: { set, number }`, its creator,
+ * status draft. Without index and jobs (the caller's business).
  */
 function copyCandidate(
   tx: Conn,
@@ -1150,8 +1151,8 @@ function copyCandidate(
 }
 
 /**
- * Ziel beim Behalten (ADR 0020): ein neues Asset im Projekt des Sets. In ein bestehendes Asset kommt ein Kandidat nur als
- * Favorit oder Wahl (`setFavorite`, `decideSet`).
+ * Target when keeping (ADR 0020): a new asset in the set's project. A candidate goes into an existing asset only as
+ * favorite or pick (`setFavorite`, `decideSet`).
  */
 export type PromoteTarget = {
   kind: "new-asset";
@@ -1161,15 +1162,14 @@ export type PromoteTarget = {
 };
 
 /**
- * Behält Kandidaten (F-22, ADR 0020) als neues Asset, in der angegebenen Reihenfolge als dessen Versionen. Jede neue
- * Version verweist auf dieselben Blobs und bekommt Notiz, Metadaten (samt `auto`) und Renditions des Kandidaten, braucht
- * also nichts neu zu berechnen. Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`, Ersteller bleibt,
- * wer den Kandidaten angelegt hat; wer behält, steht in `promoted_by` (beim Admin-Token leer), mit einem gemeinsamen
- * Zeitpunkt für alle Kandidaten der Anfrage. Jeder Kandidat lässt sich nur einmal behalten, die Wahl des Sets gar nicht
- * (`conflict`, sie liegt schon im Ziel; ein Kandidat, der erst danach die Wahl wird, bleibt behalten). Ein archiviertes
- * Set ergibt `conflict` (`set_archived`): erst wiederherstellen. Die gelieferten Versionen haben wie Listen kein
- * `auto.raw` (siehe `listVersionColumns`). `actor.audit`: `asset.created` (`createAsset` mit dem Kontext, ADR 0018),
- * danach eine Zeile `candidates.promoted` am Set.
+ * Keeps candidates (F-22, ADR 0020) as a new asset, as its versions in the given order. Every new version points to the
+ * same blobs and gets the candidate's note, metadata (with `auto`) and renditions, so nothing needs to be computed again.
+ * Its provenance is the candidate's plus `candidate: { set, number }`; the creator stays whoever created the candidate;
+ * whoever keeps is in `promoted_by` (empty for the admin token), with one shared time for all candidates of the request.
+ * Each candidate can be kept only once, the set's pick not at all (`conflict`, it is already in the target; a candidate
+ * that becomes the pick only afterwards stays kept). An archived set gives `conflict` (`set_archived`): restore it first.
+ * Like lists, the returned versions have no `auto.raw` (see `listVersionColumns`). `actor.audit`: `asset.created`
+ * (`createAsset` with the context, ADR 0018), then one `candidates.promoted` row on the set.
  */
 export function promoteCandidates(
   db: Conn,
@@ -1177,24 +1177,24 @@ export function promoteCandidates(
   setId: string,
   input: { ids: string[]; target: PromoteTarget },
 ): { asset: Asset; versions: Version[] } {
-  if (input.ids.length === 0) throw new DomainError("invalid", "Mindestens ein Kandidat");
+  if (input.ids.length === 0) throw new DomainError("invalid", "At least one candidate");
   if (new Set(input.ids).size !== input.ids.length) {
-    throw new DomainError("invalid", "Jeden Kandidaten nur einmal angeben");
+    throw new DomainError("invalid", "Give each candidate only once");
   }
   if (input.target.kind !== "new-asset") {
-    throw new DomainError("invalid", "Kandidaten lassen sich nur als neues Asset behalten");
+    throw new DomainError("invalid", "Candidates can only be kept as a new asset");
   }
   return db.transaction((tx) => {
     const set = setOf(tx, setId);
     if (set.archivedAt) {
       throw new DomainError(
         "conflict",
-        "Das Set ist archiviert; zum Behalten erst wiederherstellen",
+        "The set is archived; restore it first to keep candidates",
         "set_archived",
       );
     }
     const chosen = candidatesOf(tx, setId, input.ids);
-    // Die Kandidaten aus `candidatesOf` haben keine `auto.raw`; die neue Version bekommt die Metadaten vollständig.
+    // The candidates from `candidatesOf` have no `auto.raw`; the new version gets the complete metadata.
     const metadataOf = new Map(
       tx
         .select({ id: versions.id, metadata: versions.metadata })
@@ -1212,22 +1212,22 @@ export function promoteCandidates(
     if (done.length > 0) {
       throw new DomainError(
         "conflict",
-        `Bereits behalten: Kandidat ${done.map((c) => c.number).join(", ")}`,
+        `Already kept: candidate ${done.map((c) => c.number).join(", ")}`,
       );
     }
-    // Die Wahl liegt schon im Ziel (auch die bei „Keiner passt“ verworfene); ein verdrängter Favorit lässt sich behalten.
+    // The pick is already in the target (also the one rejected with "None fits"); a displaced favorite can be kept.
     const pick = chosen.find((c) => c.id === set.setPickId);
     if (pick) {
       throw new DomainError(
         "conflict",
-        `Kandidat ${pick.number} ist die Wahl des Sets und liegt schon im Ziel; behalten lassen sich die anderen`,
+        `Candidate ${pick.number} is the set's pick and already in the target; the others can be kept`,
       );
     }
 
     const { kind: _, ...asset } = input.target;
     const targetId = createAsset(tx, { ...asset, project: set.projectId }, actor.audit).id;
 
-    // Ein Zeitpunkt für die ganze Anfrage: `promoted_at` und zugleich `created_at` der neuen Versionen.
+    // One time for the whole request: `promoted_at` and also `created_at` of the new versions.
     const promotedAt = new Date();
     const created = chosen.map((candidate) => {
       const versionId = copyCandidate(tx, setId, candidate, {
@@ -1262,7 +1262,7 @@ export function promoteCandidates(
         },
       };
     });
-    // Wie in Listen ohne `auto.raw`: Die Antwort nennt bis zu 100 Versionen; die rohen Chunks stehen in jeder einzeln.
+    // As in lists without `auto.raw`: the response names up to 100 versions; the raw chunks are in each one separately.
     const versionRows = tx
       .select(listVersionColumns())
       .from(versions)
@@ -1276,32 +1276,32 @@ export function promoteCandidates(
   });
 }
 
-// ---------------------------------------------------------------- Favorit und Entscheidung (ADR 0020)
+// ---------------------------------------------------------------- Favorite and decision (ADR 0020)
 
-/** Was ein Favorit oder eine Entscheidung ergab: das Set und die neu angelegten Versionen im Ziel (für ihre Jobs). */
+/** What a favorite or a decision produced: the set and the newly created versions in the target (for their jobs). */
 export type PickResult = { set: CandidateSet; createdVersionIds: string[] };
 
-/** Wo eine Wahl im Ziel liegt: das Ziel und die Version des Kandidaten dort. */
+/** Where a pick lies in the target: the target and the candidate's version there. */
 type PickPlace = {
   targetId: string;
-  /** Das Ziel entstand eben (Name aus dem Set, `suggestName`). */
+  /** The target was just created (name from the set, `suggestName`). */
   targetIsNew: boolean;
   versionId: string;
   versionNumber: number;
   /**
-   * Die Version wurde angelegt; sonst lag sie schon im Ziel (bei `makePick` wurde sie wieder aktuell, bei `confirmPick`
-   * bleibt die aktuelle Version des Ziels).
+   * The version was created; otherwise it was already in the target (with `makePick` it became current again, with
+   * `confirmPick` the target's current version stays).
    */
   created: boolean;
 };
 
 /**
- * Was `makePick` oder `confirmPick` ergab: der Kandidat und seine Version im Ziel. `place` ist `null` bei einem nicht
- * gebauten Kandidaten eines Rohmaterial-Sets (ADR 0021, `pickUnbuilt`): Er wurde nur die Wahl.
+ * What `makePick` or `confirmPick` produced: the candidate and its version in the target. `place` is `null` for an
+ * unbuilt candidate of a raw set (ADR 0021, `pickUnbuilt`): it only became the pick.
  */
 type Picked = { candidate: Candidate; place: PickPlace | null };
 
-/** Der Kandidat `number` des Sets; `invalid`, wenn es ihn nicht gibt. */
+/** Candidate `number` of the set; `invalid` if it does not exist. */
 function candidateByNumber(db: Conn, setId: string, number: number): Candidate {
   const [candidate] = toCandidates(
     db,
@@ -1310,12 +1310,12 @@ function candidateByNumber(db: Conn, setId: string, number: number): Candidate {
       .all(),
   );
   if (!candidate) {
-    throw new DomainError("invalid", `Das Set hat keinen Kandidaten ${number}`);
+    throw new DomainError("invalid", `The set has no candidate ${number}`);
   }
   return candidate;
 }
 
-/** Die Nummer der Version mit der ID `id`; `null` ohne. */
+/** The number of the version with ID `id`; `null` without. */
 function numberOf(db: Conn, id: string | null): number | null {
   if (id === null) return null;
   return (
@@ -1323,13 +1323,13 @@ function numberOf(db: Conn, id: string | null): number | null {
   );
 }
 
-/** Der Status der Version mit der ID `id`. */
+/** The status of the version with ID `id`. */
 const statusOf = (db: Conn, id: string) =>
   db.select({ status: versions.status }).from(versions).where(eq(versions.id, id)).get()?.status;
 
 /**
- * Die Version, die „Keiner passt“ verwirft: die der Wahl im Ziel; ist die Wahl in einem Rohmaterial-Set nicht gebaut, die
- * des Favoriten (ADR 0021). `null` ohne Wahl oder ohne Version.
+ * The version "None fits" rejects: the pick's version in the target; if the pick in a raw set is not built, the
+ * favorite's (ADR 0021). `null` without a pick or without a version.
  */
 function rejectedPickVersion(tx: Conn, set: Asset) {
   const number = numberOf(tx, set.setPickId);
@@ -1341,19 +1341,19 @@ function rejectedPickVersion(tx: Conn, set: Asset) {
 }
 
 /**
- * „Keiner passt“ an einem Set mit Wahl (ADR 0020): Die Version der Wahl im Ziel wird verworfen, mit `note` als
- * Begründung; ist die Wahl in einem Rohmaterial-Set nicht gebaut, die Version des Favoriten im Ziel, wenn es eine gibt
- * (ADR 0021). Eine schon verworfene bleibt, wie sie ist; ein Ziel, das inzwischen in einem anderen Projekt liegt, ändert
- * das Set nicht (wie `checkPickTarget`), die Entscheidung gilt trotzdem. Ohne Wahl geschieht nichts.
+ * "None fits" on a set with a pick (ADR 0020): the pick's version in the target is rejected, with `note` as the reason;
+ * if the pick in a raw set is not built, the favorite's version in the target, if there is one (ADR 0021). An already
+ * rejected one stays as it is; a target that now lies in another project does not change the set (like
+ * `checkPickTarget`), the decision still counts. Without a pick nothing happens.
  */
 function rejectPick(tx: Conn, actor: CandidateActor, set: Asset, note: string, shown?: number) {
   const version = rejectedPickVersion(tx, set);
-  // `shown`: die Version, die der Mensch ansieht (wie `version` bei `picked`). Weicht sie ab (der Agent hat die Wahl
-  // verlegt), bricht die Transaktion ab, auch die Entscheidung wird nicht geschrieben.
+  // `shown`: the version the human is looking at (like `version` for `picked`). If it differs (the agent moved the
+  // pick), the transaction aborts, and the decision is not written either.
   if (shown !== undefined && version?.version !== shown) {
     throw new DomainError(
       "conflict",
-      `Die Version der Wahl im Ziel hat sich geändert (angezeigt: ${shown}, jetzt: ${version?.version ?? "keine"})`,
+      `The pick's version in the target has changed (shown: ${shown}, now: ${version?.version ?? "none"})`,
       "version_changed",
     );
   }
@@ -1370,8 +1370,8 @@ function rejectPick(tx: Conn, actor: CandidateActor, set: Asset, note: string, s
 }
 
 /**
- * Das Ziel eines Sets nimmt eine Wahl auf: nicht archiviert (`conflict`, `target_archived`) und im Projekt des Sets
- * (`conflict`, `target_moved`: es wurde verschoben, und das Set schreibt nicht in ein anderes Projekt).
+ * The target of a set takes a pick: not archived (`conflict`, `target_archived`) and in the set's project (`conflict`,
+ * `target_moved`: it was moved, and the set does not write into another project).
  */
 function checkPickTarget(db: Conn, set: Asset, targetId: string) {
   const target = db
@@ -1379,27 +1379,27 @@ function checkPickTarget(db: Conn, set: Asset, targetId: string) {
     .from(assets)
     .where(eq(assets.id, targetId))
     .get();
-  if (!target) throw new Error(`Ziel ${targetId} des Sets ${set.id} fehlt`);
+  if (!target) throw new Error(`Target ${targetId} of set ${set.id} is missing`);
   if (target.archivedAt) {
     throw new DomainError(
       "conflict",
-      "Das Ziel-Asset des Sets ist archiviert; erst wiederherstellen",
+      "The set's target asset is archived; restore it first",
       "target_archived",
     );
   }
   if (target.projectId !== set.projectId) {
     throw new DomainError(
       "conflict",
-      "Das Ziel-Asset des Sets liegt inzwischen in einem anderen Projekt; zurück verschieben oder ein neues Set anlegen",
+      "The set's target asset is now in another project; move it back or create a new set",
       "target_moved",
     );
   }
 }
 
 /**
- * Ein nicht gebauter Kandidat eines Rohmaterial-Sets wird die Wahl (ADR 0021), und nur das: Kiste kopiert nichts, legt
- * kein Ziel an und lässt die aktuelle Version des Ziels, wie sie ist. Bauen wird ihn der Agent; darum bittet ihn der
- * Thread aus `syncPickThread`.
+ * An unbuilt candidate of a raw set becomes the pick (ADR 0021), and only that: Kiste copies nothing, creates no target
+ * and leaves the target's current version as it is. The agent will build it; the thread from `syncPickThread` asks it
+ * to.
  */
 function pickUnbuilt(tx: Conn, set: Asset, candidate: Candidate): Picked {
   tx.update(assets).set({ setPickId: candidate.id }).where(eq(assets.id, set.id)).run();
@@ -1407,11 +1407,11 @@ function pickUnbuilt(tx: Conn, set: Asset, candidate: Candidate): Picked {
 }
 
 /**
- * Macht den Kandidaten zur Wahl des Sets (ADR 0020): Liegt er schon als Version im Ziel (`target_version_id`), wird
- * diese wieder aktuell; sonst wird er eine neue, aktuelle Version des Ziels (`copyCandidate`). Hat das Set noch kein
- * Ziel, entsteht vorher eines im Projekt des Sets, benannt nach dem Set ohne Laufangabe (`suggestName`; `audit`:
- * `asset.created`), und wird das Ziel des Sets. In einem Rohmaterial-Set wird ein nicht gebauter Kandidat nur die Wahl
- * (`pickUnbuilt`, ADR 0021). Ohne eigene Transaktion, ohne Jobs.
+ * Makes the candidate the set's pick (ADR 0020): if it already lies in the target as a version (`target_version_id`),
+ * that version becomes current again; otherwise it becomes a new, current version of the target (`copyCandidate`). If
+ * the set has no target yet, one is created first in the set's project, named after the set without the run suffix
+ * (`suggestName`; `audit`: `asset.created`), and becomes the set's target. In a raw set an unbuilt candidate only
+ * becomes the pick (`pickUnbuilt`, ADR 0021). Without its own transaction, without jobs.
  */
 function makePick(tx: Conn, set: Asset, candidate: Candidate, audit?: AuditContext): Picked {
   if (!candidate.targetVersion && set.setRaw) return pickUnbuilt(tx, set, candidate);
@@ -1431,7 +1431,7 @@ function makePick(tx: Conn, set: Asset, candidate: Candidate, audit?: AuditConte
     } else {
       checkPickTarget(tx, set, targetId);
     }
-    // Die Kandidaten aus `candidateSelect` haben kein `auto.raw`; die neue Version bekommt die Metadaten vollständig.
+    // The candidates from `candidateSelect` have no `auto.raw`; the new version gets the complete metadata.
     const metadata =
       tx
         .select({ metadata: versions.metadata })
@@ -1450,13 +1450,13 @@ function makePick(tx: Conn, set: Asset, candidate: Candidate, audit?: AuditConte
   return { candidate, place: { ...place, targetIsNew } };
 }
 
-/** Die Art des Benutzers `userId`; `undefined` beim Admin-Token (`null`). */
+/** The kind of user `userId`; `undefined` for the admin token (`null`). */
 const kindOf = (db: Conn, userId: string | null) =>
   userId === null
     ? undefined
     : db.select({ kind: users.kind }).from(users).where(eq(users.id, userId)).get()?.kind;
 
-/** Ziel und Version einer Wahl für das Audit-Log. */
+/** Target and version of a pick for the audit log. */
 const pickTargetOf = (tx: Conn, place: PickPlace) => ({
   target: {
     assetId: place.targetId,
@@ -1466,26 +1466,26 @@ const pickTargetOf = (tx: Conn, place: PickPlace) => ({
   versionNumber: place.versionNumber,
 });
 
-/** Nur Benutzer der Art `agent` (sonst `forbidden`, `agent_only`, auch beim Admin-Token); `what` setzt die Meldung fort. */
+/** Only users of kind `agent` (otherwise `forbidden`, `agent_only`, also for the admin token); `what` continues the message. */
 function checkAgent(db: Conn, actor: CandidateActor, what: string) {
   if (kindOf(db, actor.userId) !== "agent") {
     throw new DomainError(
       "forbidden",
-      `Nur Agenten ${what}; Menschen entscheiden mit PUT /candidate-sets/{id}/decision`,
+      `Only agents ${what}; humans decide with PUT /candidate-sets/{id}/decision`,
       "agent_only",
     );
   }
 }
 
 /**
- * Der Agent setzt seinen Favoriten im Set (ADR 0020): Kandidat `number` wird die Wahl (`makePick`: eine neue, aktuelle
- * Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset) und der Favorit; ein
- * früherer Favorit wird so ersetzt. In einem Rohmaterial-Set (ADR 0021) nur ein gebauter Kandidat (sonst `invalid`,
- * `not_built`); seine gebaute Version wird die aktuelle, kopiert wird nie. Nur Benutzer der Art `agent` (sonst
- * `forbidden`, `agent_only`, auch beim Admin-Token); ein entschiedenes Set (irgendein `set_outcome`) ergibt `conflict`
- * (`set_decided`), ein archiviertes `set_archived`, ein unbekannter Kandidat `invalid`. Alles in einer Transaktion.
- * `actor.audit`: `set.favorite_set`, dazu `asset.created` für ein neues Ziel. Die Jobs einer neuen Version reiht
- * `favorite` ein (`versions.ts`).
+ * The agent sets its favorite in the set (ADR 0020): candidate `number` becomes the pick (`makePick`: a new, current
+ * version of the target or its existing one there current again, without a target a new asset) and the favorite; an
+ * earlier favorite is replaced. In a raw set (ADR 0021) only a built candidate (otherwise `invalid`, `not_built`); its
+ * built version becomes the current one, nothing is ever copied. Only users of kind `agent` (otherwise `forbidden`,
+ * `agent_only`, also for the admin token); a decided set (any `set_outcome`) gives `conflict` (`set_decided`), an
+ * archived one `set_archived`, an unknown candidate `invalid`. All in one transaction. `actor.audit`:
+ * `set.favorite_set`, plus `asset.created` for a new target. `favorite` queues the jobs of a new version
+ * (`versions.ts`).
  */
 export function setFavorite(
   db: Conn,
@@ -1494,12 +1494,12 @@ export function setFavorite(
   number: number,
 ): PickResult {
   return db.transaction((tx) => {
-    checkAgent(tx, actor, "setzen einen Favoriten");
-    const set = activeSetOf(tx, setId, "für einen Favoriten");
+    checkAgent(tx, actor, "set a favorite");
+    const set = activeSetOf(tx, setId, "to set a favorite");
     if (set.setOutcome !== null) {
       throw new DomainError(
         "conflict",
-        "Das Set ist schon entschieden; für einen neuen Favoriten ein Folge-Set anlegen",
+        "The set is already decided; create a follow-up set for a new favorite",
         "set_decided",
       );
     }
@@ -1507,14 +1507,15 @@ export function setFavorite(
     if (set.setRaw && !candidate.targetVersion) {
       throw new DomainError(
         "invalid",
-        `Kandidat ${number} ist noch nicht gebaut; erst die gebaute Version ins Ziel hochladen und mit PUT /candidate-sets/{id}/built melden`,
+        `Candidate ${number} is not built yet; first upload the built version to the target and report it with PUT /candidate-sets/{id}/built`,
         "not_built",
       );
     }
     const previous = numberOf(tx, set.setFavoriteId);
     const { place } = makePick(tx, set, candidate, actor.audit);
-    // Außerhalb von Rohmaterial-Sets legt `makePick` die Version an, darin ist der Kandidat gebaut (oben geprüft).
-    if (!place) throw new Error(`Favorit ${number} des Sets ${setId} ohne Version im Ziel`);
+    // Outside raw sets `makePick` creates the version; inside them the candidate is built (checked above).
+    if (!place)
+      throw new Error(`Favorite ${number} of set ${setId} without a version in the target`);
     tx.update(assets).set({ setFavoriteId: candidate.id }).where(eq(assets.id, setId)).run();
     recordAudit(tx, actor.audit, () => ({
       action: "set.favorite_set",
@@ -1528,12 +1529,12 @@ export function setFavorite(
   });
 }
 
-/** Was der Agent mit `setBuilt` meldet (ADR 0021): den Kandidaten, das Ziel (ID oder `projekt/asset`) und die Version. */
+/** What the agent reports with `setBuilt` (ADR 0021): the candidate, the target (ID or `project/asset`) and the version. */
 export type SetBuiltInput = { number: number; asset?: string; version?: number };
 
 /**
- * Was `setBuilt` ergab: das Set, der Kandidat `number`, die Nummer seiner Version im Ziel und ob er die Wahl des Sets ist
- * (sonst hat ein Mensch inzwischen anders gewählt).
+ * What `setBuilt` produced: the set, candidate `number`, the number of its version in the target and whether it is the
+ * set's pick (otherwise a human has picked differently in the meantime).
  */
 export type SetBuiltResult = {
   set: CandidateSet;
@@ -1543,16 +1544,16 @@ export type SetBuiltResult = {
 };
 
 /**
- * Das Ziel einer gebauten Version (`setBuilt`): Hat das Set eins, nennt `asset` es oder fehlt (sonst `invalid`,
- * `target_mismatch`), und es muss die Version aufnehmen können (`checkPickTarget`). Ohne Ziel nennt `asset` eines (sonst
- * `invalid`), geprüft wie `target` beim Anlegen (`checkTarget`); es wird das Ziel des Sets.
+ * The target of a built version (`setBuilt`): if the set has one, `asset` names it or is omitted (otherwise `invalid`,
+ * `target_mismatch`), and it must be able to take the version (`checkPickTarget`). Without a target `asset` names one
+ * (otherwise `invalid`), checked like `target` on creation (`checkTarget`); it becomes the set's target.
  */
 function builtTarget(tx: Conn, set: Asset, asset: string | undefined): string {
   if (set.setTargetId !== null) {
     if (asset !== undefined && findAsset(tx, asset)?.id !== set.setTargetId) {
       throw new DomainError(
         "invalid",
-        "asset ist nicht das Ziel des Sets; ohne asset gilt das Ziel",
+        "asset is not the set's target; without asset the target applies",
         "target_mismatch",
       );
     }
@@ -1562,7 +1563,7 @@ function builtTarget(tx: Conn, set: Asset, asset: string | undefined): string {
   if (asset === undefined) {
     throw new DomainError(
       "invalid",
-      "Das Set hat noch kein Ziel; asset nennt das Asset, in das die Version gebaut wurde",
+      "The set has no target yet; asset names the asset the version was built into",
     );
   }
   const targetId = checkTarget(tx, set.projectId, asset, "asset");
@@ -1571,16 +1572,16 @@ function builtTarget(tx: Conn, set: Asset, asset: string | undefined): string {
 }
 
 /**
- * Der Agent meldet, dass er aus Kandidat `number` eines Rohmaterial-Sets eine Version des Ziels gebaut hat (ADR 0021):
- * `version` (ohne Angabe die aktuelle des Ziels) wird die Version des Kandidaten im Ziel (`target_version_id`). Hat das
- * Set noch kein Ziel, wird `asset` es (`builtTarget`). Eine Version gehört höchstens einem Kandidaten: Hatte sie ein
- * anderer Kandidat desselben Sets, verliert er sie; gehört sie einem Kandidaten eines anderen Sets, ergibt es `conflict`
- * (`version_taken`). Favorit, Wahl, Entscheidung, die aktuelle Version des Ziels und der Thread „Gewählt …“ bleiben, wie
- * sie sind; erlaubt ist es auch nach einer Entscheidung.
+ * The agent reports that it built a version of the target from candidate `number` of a raw set (ADR 0021): `version`
+ * (if omitted the target's current one) becomes the candidate's version in the target (`target_version_id`). If the set
+ * has no target yet, `asset` becomes it (`builtTarget`). A version belongs to at most one candidate: if another
+ * candidate of the same set had it, that one loses it; if it belongs to a candidate of another set, the result is
+ * `conflict` (`version_taken`). Favorite, pick, decision, the target's current version and the "Picked …" thread stay
+ * as they are; it is allowed even after a decision.
  *
- * Nur Benutzer der Art `agent` (sonst `forbidden`, `agent_only`, auch beim Admin-Token); ein archiviertes Set ergibt
- * `conflict` (`set_archived`), ein Set, das kein Rohmaterial ist, `conflict` (`set_not_raw`), ein unbekannter Kandidat
- * oder eine unbekannte Version `invalid`. Alles in einer Transaktion. `actor.audit`: `set.built`.
+ * Only users of kind `agent` (otherwise `forbidden`, `agent_only`, also for the admin token); an archived set gives
+ * `conflict` (`set_archived`), a set that is not raw `conflict` (`set_not_raw`), an unknown candidate or an unknown
+ * version `invalid`. All in one transaction. `actor.audit`: `set.built`.
  */
 export function setBuilt(
   db: Conn,
@@ -1589,12 +1590,12 @@ export function setBuilt(
   input: SetBuiltInput,
 ): SetBuiltResult {
   return db.transaction((tx) => {
-    checkAgent(tx, actor, "melden gebaute Versionen");
-    const set = activeSetOf(tx, setId, "für eine gebaute Version");
+    checkAgent(tx, actor, "report built versions");
+    const set = activeSetOf(tx, setId, "to report a built version");
     if (!set.setRaw) {
       throw new DomainError(
         "conflict",
-        "Das Set ist kein Rohmaterial-Set; dort wird der Favorit selbst die Version im Ziel (PUT /candidate-sets/{id}/favorite)",
+        "The set is not a raw set; there the favorite itself becomes the version in the target (PUT /candidate-sets/{id}/favorite)",
         "set_not_raw",
       );
     }
@@ -1618,8 +1619,8 @@ export function setBuilt(
       throw new DomainError(
         "invalid",
         input.version === undefined
-          ? "Das Ziel hat noch keine Version; erst die gebaute Version hochladen"
-          : `Das Ziel hat keine Version ${input.version}`,
+          ? "The target has no version yet; upload the built version first"
+          : `The target has no version ${input.version}`,
       );
     }
     const holder = tx
@@ -1631,7 +1632,7 @@ export function setBuilt(
     if (holder && holder.setId !== setId) {
       throw new DomainError(
         "conflict",
-        `Version ${version.number} des Ziels gehört schon einem Kandidaten eines anderen Sets`,
+        `Version ${version.number} of the target already belongs to a candidate of another set`,
         "version_taken",
       );
     }
@@ -1665,39 +1666,39 @@ export function setBuilt(
 }
 
 /**
- * Eine Entscheidung (ADR 0020, ADR 0021): einen Kandidaten nehmen (`picked`) oder „Keiner passt“ (`none`) mit Gründen
- * und Notiz. `makeCurrent` bei `picked`: „Nehmen“ (`true`) macht die Version des Kandidaten zur aktuellen des Ziels,
- * „Passt“ (`false`, ohne Angabe) bestätigt ihn nur als Wahl.
+ * A decision (ADR 0020, ADR 0021): take a candidate (`picked`) or "None fits" (`none`) with reasons and note.
+ * `makeCurrent` for `picked`: "Take" (`true`) makes the candidate's version the target's current one, "Looks good"
+ * (`false`, the default) only confirms it as the pick.
  */
 export type DecisionInput =
   | { kind: "picked"; number: number; makeCurrent?: boolean; version?: number }
   | { kind: "none"; reasons?: readonly OutcomeReason[]; note?: string; version?: number };
 
 /**
- * Der Text des Threads „Gewählt …“ (ADR 0021): wenn ein Mensch einen anderen Kandidaten als den Favoriten des Agenten
- * wählt („Passt“ oder „Nehmen“) oder in einem Rohmaterial-Set einen nicht gebauten (`build`; dann soll der Agent daraus
- * eine neue Version bauen). Ohne Favoriten, oder wenn er die Wahl ist, fehlt „statt …“.
+ * The text of the "Picked …" thread (ADR 0021): when a human picks a candidate other than the agent's favorite ("Looks
+ * good" or "Take") or, in a raw set, an unbuilt one (`build`; then the agent should build a new version from it).
+ * Without a favorite, or if the favorite is the pick, "instead of …" is left out.
  */
 export const pickThreadBody = (pick: number, favorite: number | null, build = false) => {
   const choice =
     favorite === null || favorite === pick
-      ? `Gewählt: #${pick}.`
-      : `Gewählt: #${pick} statt deines Favoriten #${favorite}.`;
-  return build ? `${choice} Bau daraus eine neue Version.` : choice;
+      ? `Picked: #${pick}.`
+      : `Picked: #${pick} instead of your favorite #${favorite}.`;
+  return build ? `${choice} Build a new version from it.` : choice;
 };
 
 /**
- * „Passt“ (ADR 0021): Der Kandidat wird die Wahl des Sets, und am Ziel ändert sich nichts, auch nicht die aktuelle
- * Version. Er muss schon als Version im Ziel liegen (sonst `conflict`, `not_in_target`: Nur „Nehmen“ kopiert); das Ziel
- * prüft `checkPickTarget` wie bei `makePick`. In einem Rohmaterial-Set wird ein nicht gebauter Kandidat einfach die Wahl
- * (`pickUnbuilt`). Ohne eigene Transaktion.
+ * "Looks good" (ADR 0021): the candidate becomes the set's pick, and nothing changes on the target, not even the current
+ * version. It must already lie in the target as a version (otherwise `conflict`, `not_in_target`: only "Take" copies);
+ * `checkPickTarget` checks the target as with `makePick`. In a raw set an unbuilt candidate simply becomes the pick
+ * (`pickUnbuilt`). Without its own transaction.
  */
 function confirmPick(tx: Conn, set: Asset, candidate: Candidate): Picked {
   if (!candidate.targetVersion) {
     if (set.setRaw) return pickUnbuilt(tx, set, candidate);
     throw new DomainError(
       "conflict",
-      `Kandidat ${candidate.number} liegt noch nicht als Version im Ziel; „Nehmen“ (makeCurrent: true) macht ihn dazu`,
+      `Candidate ${candidate.number} is not in the target as a version yet; "Take" (makeCurrent: true) puts it there`,
       "not_in_target",
     );
   }
@@ -1717,8 +1718,8 @@ function confirmPick(tx: Conn, set: Asset, candidate: Candidate): Picked {
 }
 
 /**
- * Ziel und Version einer Entscheidung `picked` für das Audit-Log: wie beim Favoriten; bei einer nicht gebauten Wahl
- * (ADR 0021) ohne Version und mit Ziel nur, wenn das Set eins hat.
+ * Target and version of a `picked` decision for the audit log: as with the favorite; for an unbuilt pick (ADR 0021)
+ * without a version, and with a target only if the set has one.
  */
 function decidedTargetOf(tx: Conn, set: Asset, picked: Picked) {
   if (picked.place) return pickTargetOf(tx, picked.place);
@@ -1728,30 +1729,28 @@ function decidedTargetOf(tx: Conn, set: Asset, picked: Picked) {
 }
 
 /**
- * Ein Mensch entscheidet über das Set (ADR 0020, ADR 0021); eine frühere Entscheidung wird ersetzt, samt
- * Art, Gründen, Notiz, Urheber und Zeit. Nicht für Benutzer der Art `agent` (`forbidden`, `agent_decision_forbidden`);
- * ein archiviertes Set ergibt `conflict` (`set_archived`).
+ * A human decides on the set (ADR 0020, ADR 0021); an earlier decision is replaced, with kind, reasons, note, author and
+ * time. Not for users of kind `agent` (`forbidden`, `agent_decision_forbidden`); an archived set gives `conflict`
+ * (`set_archived`).
  *
- * - `picked` mit `makeCurrent` („Nehmen“): Kandidat `number` wird die Wahl (`makePick`), seine Version im Ziel die
- *   aktuelle, auch bei der bisherigen Wahl.
- * - `picked` ohne `makeCurrent` („Passt“): Kandidat `number` wird die Wahl (`confirmPick`), die aktuelle Version des
- *   Ziels bleibt; ohne Version im Ziel `conflict` (`not_in_target`).
- * - Beide: Die Version der Wahl im Ziel wird freigegeben (`approved`, ADR 0025), auch eine verworfene; eine schon
- *   freigegebene bleibt ohne neuen Verlaufseintrag. In einem Rohmaterial-Set nur, wenn `version` die Version nennt, die
- *   der Mensch ansieht; ohne `version` dort wird eine verworfene wieder Entwurf. Nennt `version` eine andere (oder gibt
- *   es keine): `conflict` (`version_changed`), nichts wird geschrieben.
- * - Beide in einem Rohmaterial-Set mit einem nicht gebauten Kandidaten: Er wird nur die Wahl (`pickUnbuilt`), ohne
- *   Kopie, ohne Ziel, ohne Änderung an der aktuellen Version und ohne Freigabe; der Thread bittet den
- *   Agenten, ihn zu bauen.
- * - `none`: Gibt es eine Wahl, wird ihre Version im Ziel verworfen (bei einer nicht gebauten Wahl die des Favoriten,
- *   `rejectPick`), mit der Notiz als Begründung (eine schon verworfene bleibt, wie sie ist; spätere Versionen auch; ein
- *   Ziel in einem anderen Projekt bleibt unberührt). Die Wahl bleibt gespeichert. Nennt `version` eine andere als die
- *   Version, die verworfen würde (oder gibt es keine): `conflict` (`version_changed`), nichts wird geschrieben.
+ * - `picked` with `makeCurrent` ("Take"): candidate `number` becomes the pick (`makePick`), its version in the target
+ *   the current one, also for the previous pick.
+ * - `picked` without `makeCurrent` ("Looks good"): candidate `number` becomes the pick (`confirmPick`), the target's
+ *   current version stays; without a version in the target `conflict` (`not_in_target`).
+ * - Both: the pick's version in the target is approved (`approved`, ADR 0025), also a rejected one; an already approved
+ *   one stays without a new history entry. In a raw set only if `version` names the version the human is looking at;
+ *   without `version` a rejected one becomes draft again there. If `version` names another one (or there is none):
+ *   `conflict` (`version_changed`), nothing is written.
+ * - Both in a raw set with an unbuilt candidate: it only becomes the pick (`pickUnbuilt`), without a copy, without a
+ *   target, without a change to the current version and without approval; the thread asks the agent to build it.
+ * - `none`: if there is a pick, its version in the target is rejected (for an unbuilt pick the favorite's,
+ *   `rejectPick`), with the note as the reason (an already rejected one stays as it is; later versions too; a target in
+ *   another project stays untouched). The pick stays stored. If `version` names a version other than the one that
+ *   would be rejected (or there is none): `conflict` (`version_changed`), nothing is written.
  *
- * Danach folgt der Thread „Gewählt: …“ aus der Entscheidung (`syncPickThread`). Alles in einer Transaktion.
- * `actor.audit`: `set.decided` mit Art, Nummer, `makeCurrent` und der ersetzten Entscheidung, dazu `asset.created` für ein
- * neues Ziel und `version.status_changed` für einen Statuswechsel. Die Jobs einer neuen Version reiht `decide` ein
- * (`versions.ts`).
+ * Then the "Picked: …" thread follows from the decision (`syncPickThread`). All in one transaction. `actor.audit`:
+ * `set.decided` with kind, number, `makeCurrent` and the replaced decision, plus `asset.created` for a new target and
+ * `version.status_changed` for a status change. `decide` queues the jobs of a new version (`versions.ts`).
  */
 export function decideSet(
   db: Conn,
@@ -1760,7 +1759,7 @@ export function decideSet(
   input: DecisionInput,
 ): PickResult {
   if (!SET_DECISIONS.includes(input.kind)) {
-    throw new DomainError("invalid", `Ungültige Entscheidung „${input.kind}“`);
+    throw new DomainError("invalid", `Invalid decision "${input.kind}"`);
   }
   const { reasons, note } =
     input.kind === "none" ? checkReasons(input) : { reasons: [] as OutcomeReason[], note: "" };
@@ -1768,11 +1767,11 @@ export function decideSet(
     if (kindOf(tx, actor.userId) === "agent") {
       throw new DomainError(
         "forbidden",
-        "Agenten entscheiden nicht über ein Set; sie setzen ihren Favoriten (PUT /candidate-sets/{id}/favorite)",
+        "Agents do not decide on a set; they set their favorite (PUT /candidate-sets/{id}/favorite)",
         "agent_decision_forbidden",
       );
     }
-    const set = activeSetOf(tx, setId, "für eine Entscheidung");
+    const set = activeSetOf(tx, setId, "to decide");
     const statusActor = { userId: actor.userId, audit: actor.audit };
     let picked: Picked | undefined;
     let number = numberOf(tx, set.setPickId);
@@ -1783,21 +1782,21 @@ export function decideSet(
         : confirmPick(tx, set, candidate);
       number = input.number;
       const { place } = picked;
-      // `version`: die Version im Ziel, die der Mensch ansieht. Passt sie nicht mehr (der Agent hat den Kandidaten mit
-      // `set_built` umgehängt), bricht die Transaktion ab, auch die Entscheidung wird nicht geschrieben.
+      // `version`: the version in the target the human is looking at. If it no longer fits (the agent moved the
+      // candidate with `set_built`), the transaction aborts, and the decision is not written either.
       if (input.version !== undefined && place?.versionNumber !== input.version) {
         throw new DomainError(
           "conflict",
-          `Die Version im Ziel hat sich geändert (angezeigt: ${input.version}, jetzt: ${place?.versionNumber ?? "keine"})`,
+          `The version in the target has changed (shown: ${input.version}, now: ${place?.versionNumber ?? "none"})`,
           "version_changed",
         );
       }
       if (place) {
-        // ADR 0025: Die Entscheidung eines Menschen gibt die Version der Wahl frei, die er gesehen hat. In einem
-        // Rohmaterial-Set bestimmt der Agent mit `set_built`, welche Version zum Kandidaten gehört; dort nur, wenn
-        // die Anfrage sie nennt (`version`). Sonst: wie vor ADR 0025, eine verworfene wird Entwurf. Eine schon
-        // freigegebene bleibt (`setVersionStatus` schreibt dann nichts). Nicht-Rohmaterial: die Version ist die Kopie
-        // des Kandidaten (`makePick`), `set_built` weist solche Sets ab (`set_not_raw`).
+        // ADR 0025: a human's decision approves the pick's version they saw. In a raw set the agent decides with
+        // `set_built` which version belongs to the candidate; there only if the request names it (`version`).
+        // Otherwise: as before ADR 0025, a rejected one becomes draft. An already approved one stays
+        // (`setVersionStatus` then writes nothing). Not raw: the version is the candidate's copy (`makePick`), and
+        // `set_built` refuses such sets (`set_not_raw`).
         if (!set.setRaw || input.version !== undefined) {
           setVersionStatus(tx, statusActor, place.targetId, place.versionNumber, {
             status: "approved",
@@ -1811,7 +1810,7 @@ export function decideSet(
     } else {
       rejectPick(tx, statusActor, set, note, input.version);
     }
-    // `updated_at` rückt von selbst vor: Die Entscheidung zählt als Aktivität des Sets.
+    // `updated_at` advances by itself: the decision counts as activity of the set.
     tx.update(assets)
       .set({
         setOutcome: input.kind,
@@ -1843,9 +1842,9 @@ export function decideSet(
 }
 
 /**
- * Der Text des Threads, den der Stand eines Sets verlangt (ADR 0021), `null` ohne: Ist die Entscheidung `picked` und
- * weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut (`unbuilt`), fragt ein
- * Thread den Agenten nach. Die eine Stelle für diese Bedingung.
+ * The thread text a set's state calls for (ADR 0021), `null` without: if the decision is `picked` and the pick differs
+ * from the agent's favorite or is unbuilt in a raw set (`unbuilt`), a thread follows up with the agent. The one place
+ * for this condition.
  */
 function pickThreadText(state: {
   decision: SetDecisionKind | null;
@@ -1861,12 +1860,12 @@ function pickThreadText(state: {
 }
 
 /**
- * Der Thread zur Wahl folgt aus der Entscheidung (ADR 0021), am Ende jeder `decideSet`. Verlangt sie einen
- * (`pickThreadText`), gibt es danach genau einen offenen zur Wahl: Der offene in `set_pick_thread_id` bleibt, wenn er
- * zur Wahl gehört (an ihrem Kandidaten oder, bei älteren Threads, an ihrer Version im Ziel); sonst wird er erledigt, und
- * am Kandidaten der Wahl entsteht ein neuer, den sich das Set merkt. Der Kandidat ist vom Agenten des Sets, so steht der
- * Thread in dessen offenem Feedback (Gruppe des Sets). Verlangt sie keinen, wird ein offener erledigt. Autor und wer
- * erledigt, ist der Mensch (`userId`, beim Admin-Token leer).
+ * The pick's thread follows from the decision (ADR 0021), at the end of every `decideSet`. If it calls for one
+ * (`pickThreadText`), there is exactly one open thread for the pick afterwards: the open one in `set_pick_thread_id`
+ * stays if it belongs to the pick (on its candidate or, for older threads, on its version in the target); otherwise it
+ * is resolved, and a new one is created on the pick's candidate, which the set remembers. The candidate is from the
+ * set's agent, so the thread is in that agent's open feedback (the set's group). If it calls for none, an open one is
+ * resolved. Author and resolver is the human (`userId`, empty for the admin token).
  */
 function syncPickThread(tx: Conn, userId: string | null, setId: string) {
   const set = tx
@@ -1880,7 +1879,7 @@ function syncPickThread(tx: Conn, userId: string | null, setId: string) {
     .from(assets)
     .where(eq(assets.id, setId))
     .get();
-  if (!set) throw new Error(`Set ${setId} fehlt`);
+  if (!set) throw new Error(`Set ${setId} is missing`);
   const pick =
     set.pickId === null
       ? undefined

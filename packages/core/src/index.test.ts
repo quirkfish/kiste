@@ -14,13 +14,13 @@ import {
 } from "./index.ts";
 
 describe("newId", () => {
-  test("liefert UUIDv7", () => {
+  test("returns UUIDv7", () => {
     expect(newId()).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );
   });
 
-  test("ist streng aufsteigend, auch viele pro Millisekunde", () => {
+  test("is strictly ascending, even many per millisecond", () => {
     const ids = Array.from({ length: 10_000 }, () => newId());
     expect([...ids].sort()).toEqual(ids);
     expect(new Set(ids).size).toBe(ids.length);
@@ -29,8 +29,8 @@ describe("newId", () => {
 
 describe("slugify", () => {
   test.each([
-    ["Bergeschlepper Rumpf", "bergeschlepper-rumpf"],
-    ["Größe & Übermaß", "groesse-uebermass"],
+    ["Salvage Tug Hull", "salvage-tug-hull"],
+    ["Größe & Übermaß", "groesse-uebermass"], // German umlauts and ß are transliterated
     ["  Café  Noir!! ", "cafe-noir"],
     ["***", "item"],
     ["a".repeat(80), "a".repeat(64)],
@@ -39,44 +39,44 @@ describe("slugify", () => {
   });
 });
 
-describe("suggestName (#117)", () => {
+describe("suggestName", () => {
   test.each([
-    ["Anker, Lauf 1", "Anker"],
-    ["Anker Lauf 2", "Anker"],
-    ["Anker Run 3", "Anker"],
-    ["Anker, Run 3", "Anker"],
-    ["Anker - Lauf 12", "Anker"],
-    ["Anker – Lauf 12", "Anker"],
-    ["Anker: Lauf 4", "Anker"],
-    ["Anker (Lauf 1)", "Anker"],
-    ["Anker [Run 7]", "Anker"],
-    ["Schiff, Lauf 2", "Schiff"],
-    ["Raumschiff Mark 2, Lauf 3", "Raumschiff Mark 2"],
-    ["anker lauf 1", "anker"],
-    ["  Anker, Lauf 1  ", "Anker"],
-  ])("%j wird zu %j", (name, expected) => {
+    ["Anchor, Lauf 1", "Anchor"],
+    ["Anchor Lauf 2", "Anchor"],
+    ["Anchor Run 3", "Anchor"],
+    ["Anchor, Run 3", "Anchor"],
+    ["Anchor - Lauf 12", "Anchor"],
+    ["Anchor – Lauf 12", "Anchor"],
+    ["Anchor: Lauf 4", "Anchor"],
+    ["Anchor (Lauf 1)", "Anchor"],
+    ["Anchor [Run 7]", "Anchor"],
+    ["Ship, Lauf 2", "Ship"],
+    ["Spaceship Mark 2, Lauf 3", "Spaceship Mark 2"],
+    ["anchor lauf 1", "anchor"],
+    ["  Anchor, Lauf 1  ", "Anchor"],
+  ])("%j becomes %j", (name, expected) => {
     expect(suggestName(name)).toBe(expected);
   });
 
   test.each([
-    // „Run“ ohne Nummer gehört zum Namen.
+    // "Run" without a number belongs to the name.
     ["Anchor Run", "Anchor Run"],
-    // Nur am Ende: In der Mitte ist es Teil des Namens.
-    ["Lauf 1 Anker", "Lauf 1 Anker"],
-    ["Anker Lauf 1 final", "Anker Lauf 1 final"],
-    // Keine Nummer, kein Lauf.
-    ["Anker Lauf 1a", "Anker Lauf 1a"],
-    ["Anker Laufwerk 3", "Anker Laufwerk 3"],
-    // Bliebe nichts übrig, bleibt der Name, wie er ist.
+    // Only at the end: in the middle it is part of the name.
+    ["Lauf 1 Anchor", "Lauf 1 Anchor"],
+    ["Anchor Lauf 1 final", "Anchor Lauf 1 final"],
+    // No number, no run ("Laufwerk" is German for drive).
+    ["Anchor Lauf 1a", "Anchor Lauf 1a"],
+    ["Anchor Laufwerk 3", "Anchor Laufwerk 3"],
+    // If nothing would remain, the name stays as it is.
     ["Lauf 2", "Lauf 2"],
     ["Run 12", "Run 12"],
     ["", ""],
-  ])("%j bleibt %j", (name, expected) => {
+  ])("%j stays %j", (name, expected) => {
     expect(suggestName(name)).toBe(expected);
   });
 
-  test("der Vorschlag enthält keine Kandidatennummer: derselbe Name für einen und für viele Kandidaten", () => {
-    expect(suggestName("Anker, Lauf 1")).not.toMatch(/\d/);
+  test("the suggestion contains no candidate number: the same name for one and for many candidates", () => {
+    expect(suggestName("Anchor, Lauf 1")).not.toMatch(/\d/);
   });
 });
 
@@ -86,12 +86,12 @@ describe("normalizeMime", () => {
     ["image/png; charset=binary", "image/png"],
     ["image/png;charset=binary", "image/png"],
     ["image/svg+xml;charset=utf-8", "image/svg+xml"],
-    // Schreibweise und Leerraum
+    // Case and whitespace
     ["IMAGE/PNG", "image/png"],
     [" Image/PNG ; charset=binary", "image/png"],
     ["\tText/Markdown\t", "text/markdown"],
     ["Model/glTF+JSON; charset=utf-8", "model/gltf+json"],
-    // Parameter mit Semikolon in Anführungszeichen ändern nichts: Es zählt der Teil vor dem ersten `;`.
+    // Parameters with a semicolon in quotes change nothing: the part before the first `;` counts.
     ['application/vnd.api+json; profile="a;b"', "application/vnd.api+json"],
     ["application/x-blender", "application/x-blender"],
   ])("%j → %s", (value, expected) => {
@@ -116,26 +116,26 @@ describe("normalizeMime", () => {
     expect(normalizeMime(value)).toBe("application/octet-stream");
   });
 
-  test("ist idempotent", () => {
+  test("is idempotent", () => {
     for (const value of ["Image/PNG; charset=binary", "", "x", "text/plain"]) {
       expect(normalizeMime(normalizeMime(value))).toBe(normalizeMime(value));
     }
   });
 });
 
-describe("gltfFormat und isGltf", () => {
+describe("gltfFormat and isGltf", () => {
   const file = (path: string, mime = "application/octet-stream") => ({ path, mime });
 
   test.each([
-    // Die Endung entscheidet, in jeder Schreibweise und mit Verzeichnis.
+    // The extension decides, in any case and with a directory.
     ["hull.glb", "application/octet-stream", "glb"],
     ["models/Hull.GLTF", "application/octet-stream", "gltf"],
     ["hull.glb", "model/gltf+json", "glb"],
-    // Ohne passende Endung der MIME-Typ, auch mit Parametern und in anderer Schreibweise.
+    // Without a matching extension the MIME type, also with parameters and in another case.
     ["hull.bin", "model/gltf-binary", "glb"],
     ["hull", "Model/glTF+JSON; charset=utf-8", "gltf"],
     ["hull.glb.bak", "model/gltf-binary", "glb"],
-  ])("%s mit %s ist %s", (path, mime, format) => {
+  ])("%s with %s is %s", (path, mime, format) => {
     expect(gltfFormat(file(path, mime))).toBe(format);
     expect(isGltf(file(path, mime))).toBe(true);
   });
@@ -147,7 +147,7 @@ describe("gltfFormat und isGltf", () => {
     ["glb", "application/octet-stream"],
     ["hull.png", "image/png"],
     ["hull", ""],
-  ])("%s mit %j ist kein glTF", (path, mime) => {
+  ])("%s with %j is not glTF", (path, mime) => {
     expect(gltfFormat(file(path, mime))).toBeUndefined();
     expect(isGltf(file(path, mime))).toBe(false);
   });
@@ -165,7 +165,7 @@ describe("deriveAssetType", () => {
     ["application/octet-stream", "README.MD", "text"],
     ["application/json", "a.json", "text"],
     ["application/zip", "a.zip", "other"],
-    // Parameter und Schreibweise des MIME-Typs zählen nicht.
+    // Parameters and case of the MIME type do not matter.
     ["image/png; charset=binary", "a.dat", "image"],
     ["Application/JSON; charset=utf-8", "a.dat", "text"],
     ["MODEL/GLTF-BINARY", "a.bin", "model"],
@@ -175,7 +175,7 @@ describe("deriveAssetType", () => {
     expect(deriveAssetType(mime, path)).toBe(type);
   });
 
-  // Ein Browser nennt für `.flac` unter Windows oft keinen Typ, `curl -T` schickt `application/octet-stream`.
+  // A browser on Windows often names no type for `.flac`, `curl -T` sends `application/octet-stream`.
   const AUDIO_FILES = ["a.flac", "a.wav", "a.mp3", "a.ogg", "a.oga", "a.opus", "a.m4a", "a.aac"];
   test.each(
     AUDIO_FILES.flatMap((path) => [
@@ -196,7 +196,7 @@ describe("deriveAssetType", () => {
     expect(deriveAssetType(mime, path)).toBe("audio");
   });
 
-  test("ein genannter anderer Typ gewinnt über die Audio-Endung", () => {
+  test("a named other type wins over the audio extension", () => {
     expect(deriveAssetType("video/ogg", "a.ogg")).toBe("video");
     expect(deriveAssetType("application/zip", "a.wav")).toBe("other");
     expect(deriveAssetType("", "wav")).toBe("other");
@@ -228,7 +228,7 @@ describe("audioMimeOf", () => {
 });
 
 describe("PROJECT_COLORS (ADR 0029)", () => {
-  test("zehn verschiedene Schlüssel, in der Reihenfolge der Vergabe", () => {
+  test("ten distinct keys, in order of assignment", () => {
     expect(PROJECT_COLORS).toEqual([
       "amber",
       "teal",
@@ -248,11 +248,11 @@ describe("PROJECT_COLORS (ADR 0029)", () => {
 describe("nextProjectColor (ADR 0029)", () => {
   const next = (...used: ProjectColor[]) => nextProjectColor(used);
 
-  test("ohne Projekte die erste Farbe, danach die nächste in der Reihenfolge", () => {
+  test("without projects the first color, then the next in order", () => {
     expect(next()).toBe("amber");
     expect(next("amber")).toBe("teal");
     expect(next("amber", "teal")).toBe("violet");
-    // Eins nach dem anderen vergeben: jede Farbe genau einmal, in der Reihenfolge der Palette.
+    // Assigned one after another: every color exactly once, in palette order.
     const used: ProjectColor[] = [];
     for (const color of PROJECT_COLORS) {
       expect(nextProjectColor(used)).toBe(color);
@@ -260,31 +260,31 @@ describe("nextProjectColor (ADR 0029)", () => {
     }
   });
 
-  test("Lücken: die erste Farbe der Reihenfolge, die niemand benutzt, nicht die nach der letzten", () => {
+  test("gaps: the first color in order that nobody uses, not the one after the last", () => {
     expect(next("teal")).toBe("amber");
     expect(next("amber", "violet")).toBe("teal");
     expect(next("amber", "teal", "cobalt")).toBe("violet");
     expect(next("brick")).toBe("amber");
-    // Auch eine mehrfach benutzte Farbe ist benutzt, und die Reihenfolge der Liste ist gleichgültig.
+    // A color used several times is used too, and the order of the list does not matter.
     expect(next("teal", "teal", "amber", "amber", "violet")).toBe("cobalt");
     expect(next("violet", "amber", "teal")).toBe("cobalt");
   });
 
-  test("alle vergeben: die am seltensten benutzte, bei Gleichstand die frühere der Reihenfolge", () => {
+  test("all taken: the least used one, on a tie the earlier one in order", () => {
     expect(nextProjectColor(PROJECT_COLORS)).toBe("amber");
     expect(next(...PROJECT_COLORS, "amber")).toBe("teal");
     expect(next(...PROJECT_COLORS, "amber", "teal")).toBe("violet");
-    // Alle zweimal, nur `moss` einmal: die seltenste, auch wenn sie spät in der Reihenfolge steht.
+    // All twice, only `moss` once: the rarest, even if it comes late in the order.
     const twice = PROJECT_COLORS.flatMap((color) => (color === "moss" ? [color] : [color, color]));
     expect(nextProjectColor(twice)).toBe("moss");
-    // Zwei gleich seltene (`sky` und `olive` einmal, die übrigen zweimal): die frühere.
+    // Two equally rare (`sky` and `olive` once, the others twice): the earlier one.
     const tie = PROJECT_COLORS.flatMap((color) =>
       color === "sky" || color === "olive" ? [color] : [color, color],
     );
     expect(nextProjectColor(tie)).toBe("sky");
   });
 
-  test("verändert die Eingabe nicht", () => {
+  test("does not change the input", () => {
     const used: readonly ProjectColor[] = Object.freeze(["teal", "amber", "teal"]);
     expect(nextProjectColor(used)).toBe("violet");
     expect(used).toEqual(["teal", "amber", "teal"]);

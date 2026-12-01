@@ -1,5 +1,5 @@
-// Projekte, Assets, Blobs und Versionen.
-// ponytail: synchron, weil better-sqlite3 nur synchrone Transaktionen kennt; für Postgres (P2) async machen.
+// Projects, assets, blobs and versions.
+// ponytail: synchronous, because better-sqlite3 only knows synchronous transactions; make it async for Postgres (P2).
 import { isDeepStrictEqual } from "node:util";
 import {
   and,
@@ -51,7 +51,7 @@ import { indexAsset, setAssetTags, setPromptsChanged, tagsOf } from "./search.ts
 import { type AssetUsage, usageOf } from "./usage.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
-/** Erster freier Slug: `base`, `base-2`, `base-3`, … */
+/** First free slug: `base`, `base-2`, `base-3`, … */
 function freeSlug(base: string, taken: (slug: string) => boolean): string {
   for (let i = 1; ; i++) {
     const slug = i === 1 ? base : `${base}-${i}`;
@@ -60,13 +60,13 @@ function freeSlug(base: string, taken: (slug: string) => boolean): string {
 }
 
 function checkSlug(slug: string, taken: boolean) {
-  if (slugify(slug) !== slug) throw new DomainError("invalid", `Ungültiger Slug „${slug}“`);
-  if (taken) throw new DomainError("conflict", `Slug „${slug}“ ist bereits vergeben`);
+  if (slugify(slug) !== slug) throw new DomainError("invalid", `Invalid slug "${slug}"`);
+  if (taken) throw new DomainError("conflict", `Slug "${slug}" is already taken`);
 }
 
 /**
- * Archiv-Filter für Listen: nur aktive, nur archivierte oder alle. `trash` (nur Assets, ADR 0024): der Papierkorb;
- * Assets darin sind auch archiviert, erscheinen aber weder unter `archived` noch unter `all`.
+ * Archive filter for lists: only active, only archived or all. `trash` (assets only, ADR 0024): the trash; assets in it
+ * are archived too, but appear neither under `archived` nor under `all`.
  */
 export type ArchiveFilter = "active" | "archived" | "all" | "trash";
 
@@ -79,17 +79,17 @@ function archiveCondition(
   return undefined;
 }
 
-/** Wie `archiveCondition` für Assets, mit dem Papierkorb (ADR 0024). */
+/** Like `archiveCondition` for assets, with the trash (ADR 0024). */
 function assetArchiveCondition(filter: ArchiveFilter) {
   if (filter === "trash") return isNotNull(assets.deletedAt);
   return and(archiveCondition(assets.archivedAt, filter), isNull(assets.deletedAt));
 }
 
-// ---------------------------------------------------------------- Projekte
+// ---------------------------------------------------------------- Projects
 
 export type Project = typeof projects.$inferSelect;
 
-/** Vergeben ist ein Slug, den ein Projekt trägt oder der die ID eines Projekts ist: Ein Projekt gilt eindeutig. */
+/** A slug is taken if a project carries it or it is a project's ID: a project is identified unambiguously. */
 const projectSlugTaken = (db: Conn, slug: string) =>
   db
     .select({ id: projects.id })
@@ -98,25 +98,25 @@ const projectSlugTaken = (db: Conn, slug: string) =>
     .get() !== undefined;
 
 /**
- * Projekt per ID oder Slug, die ID zuerst (ADR 0016): Glich ein Slug früher der ID eines anderen Projekts, träfen
- * `authorize` und Handler sonst verschiedene Projekte.
+ * Project by ID or slug, the ID first (ADR 0016): if a slug once equaled another project's ID, `authorize` and handlers
+ * would otherwise hit different projects.
  */
 const findProject = (db: Conn, idOrSlug: string) =>
   db.select().from(projects).where(eq(projects.id, idOrSlug)).get() ??
   db.select().from(projects).where(eq(projects.slug, idOrSlug)).get();
 
 /**
- * Was gilt, wenn der Slug eines neuen Projekts schon vergeben ist: `suffix` (Web-UI) nimmt für einen Slug aus dem Namen
- * den ersten freien mit angehängter Zahl (`space-boys-2`), ein angegebener ergibt 409 `conflict`. `fail` (Agenten,
- * ADR 0020) ergibt für beide 409 `slug_taken` mit dem vorhandenen Projekt in `details.project` (`id`, `slug`, `name`):
- * So erkennt ein Agent in einer neuen Sitzung, dass es das Projekt schon gibt.
+ * What applies when a new project's slug is already taken: `suffix` (web UI) takes the first free one with an appended
+ * number for a slug from the name (`moonbase-2`); a given one gives 409 `conflict`. `fail` (agents, ADR 0020) gives 409
+ * `slug_taken` for both, with the existing project in `details.project` (`id`, `slug`, `name`): so an agent in a new
+ * session recognizes that the project already exists.
  */
 export type TakenSlug = "suffix" | "fail";
 
 /**
- * `color`: ohne Angabe die nächste freie Farbe der Palette (`nextProjectColor`) über alle Projekte, auch archivierte
- * (ADR 0029). `audit`: Kontext des Handelnden; dann steht `project.created` im Audit-Log, in derselben Transaktion.
- * `takenSlug`: siehe `TakenSlug`, Standard `suffix`.
+ * `color`: if omitted, the next free palette color (`nextProjectColor`) across all projects, archived ones included
+ * (ADR 0029). `audit`: the actor's context; then `project.created` is in the audit log, in the same transaction.
+ * `takenSlug`: see `TakenSlug`, default `suffix`.
  */
 export function createProject(
   db: Conn,
@@ -126,12 +126,12 @@ export function createProject(
 ) {
   return db.transaction((tx) => {
     const wanted = input.slug ?? slugify(input.name);
-    // Das Projekt, das der Slug als Referenz träfe (eine ID zuerst, wie `getProject`): damit arbeitet der Agent weiter.
+    // The project the slug would hit as a reference (an ID first, like `getProject`): the agent continues with it.
     const existing = options.takenSlug === "fail" ? findProject(tx, wanted) : undefined;
     if (existing) {
       throw new DomainError(
         "conflict",
-        `Slug „${wanted}“ ist bereits vergeben: Projekt „${existing.name}“ (${existing.slug})`,
+        `Slug "${wanted}" is already taken: project "${existing.name}" (${existing.slug})`,
         "slug_taken",
         { project: { id: existing.id, slug: existing.slug, name: existing.name } },
       );
@@ -162,18 +162,18 @@ export function createProject(
 }
 
 /**
- * Projekt per ID oder Slug (eine ID gewinnt). Mit `allowed` (erlaubte Projekt-IDs eines beschränkten Tokens, ADR 0008)
- * gilt ein anderes Projekt als nicht gefunden, mit derselben Meldung, damit nichts über fremde Projekte durchsickert.
+ * Project by ID or slug (an ID wins). With `allowed` (allowed project IDs of a restricted token, ADR 0008) another
+ * project counts as not found, with the same message, so nothing leaks about other projects.
  */
 export function getProject(db: Conn, idOrSlug: string, allowed?: readonly string[]): Project {
   const project = findProject(db, idOrSlug);
   if (!project || (allowed && !allowed.includes(project.id))) {
-    throw new DomainError("not_found", "Projekt nicht gefunden");
+    throw new DomainError("not_found", "Project not found");
   }
   return project;
 }
 
-/** Projekte nach Name; `ids` beschränkt auf diese (erlaubte Projekte eines Tokens). */
+/** Projects by name; `ids` limits to these (allowed projects of a token). */
 export function listProjects(
   db: Conn,
   filter: { archive?: ArchiveFilter; ids?: readonly string[] } = {},
@@ -191,12 +191,12 @@ export function listProjects(
     .all();
 }
 
-/** Worauf eine Route verweist: Projekt (ID oder Slug), Asset, Kandidaten-Set oder Kommentar. */
+/** What a route refers to: project (ID or slug), asset, candidate set or comment. */
 export type ProjectBound = "project" | "asset" | "candidate_set" | "comment";
 
 /**
- * ID des Projekts, zu dem das Objekt gehört, oder `undefined`, wenn es das Objekt nicht gibt. Grundlage der
- * Projektbeschränkung von Tokens (ADR 0008); ein Kandidaten-Set ist nur ein Asset der Art `candidate_set`.
+ * ID of the project the object belongs to, or `undefined` if the object does not exist. Basis of the project restriction
+ * of tokens (ADR 0008); a candidate set is just an asset of kind `candidate_set`.
  */
 export function owningProjectId(db: Conn, kind: ProjectBound, id: string): string | undefined {
   if (kind === "project") return findProject(db, id)?.id;
@@ -220,7 +220,7 @@ export function owningProjectId(db: Conn, kind: ProjectBound, id: string): strin
     .get()?.projectId;
 }
 
-/** Name, Slug, Typ bzw. Farbe als `{ from, to }`, nur die Felder aus `keys`, deren Wert sich ändert. */
+/** Name, slug, type or color as `{ from, to }`, only the fields from `keys` whose value changes. */
 function changedFields<T, K extends keyof T>(before: T, patch: Partial<T>, keys: readonly K[]) {
   const changed: { [P in K]?: { from: T[P]; to: T[P] } } = {};
   for (const key of keys) {
@@ -231,13 +231,13 @@ function changedFields<T, K extends keyof T>(before: T, patch: Partial<T>, keys:
   return changed;
 }
 
-/** Ob `patch` die Beschreibung ändert; im Audit-Log steht dann nur `description: true`, nie der Text. */
+/** Whether `patch` changes the description; the audit log then only has `description: true`, never the text. */
 const descriptionChanged = (before: { description: string }, patch: { description?: string }) =>
   patch.description !== undefined && patch.description !== before.description;
 
 /**
- * Ändert Name, Slug, Beschreibung oder Farbe. `audit`: `project.updated` mit den geänderten Feldern; ändert sich kein
- * Wert, steht nichts im Audit-Log.
+ * Changes name, slug, description or color. `audit`: `project.updated` with the changed fields; if no value changes,
+ * nothing goes into the audit log.
  */
 export function updateProject(
   db: Conn,
@@ -271,8 +271,8 @@ export function updateProject(
 }
 
 /**
- * Archiviert ein Projekt oder holt es zurück; `archived_at` wird bei jedem Aufruf neu gesetzt. `audit`:
- * `project.archived` bzw. `project.unarchived`, nur bei einem Wechsel des Zustands.
+ * Archives a project or brings it back; `archived_at` is set anew on every call. `audit`: `project.archived` or
+ * `project.unarchived`, only when the state changes.
  */
 export function setProjectArchived(
   db: Conn,
@@ -308,7 +308,7 @@ const assetSlugTaken = (db: Conn, projectId: string, slug: string) =>
     .where(and(eq(assets.projectId, projectId), eq(assets.slug, slug)))
     .get() !== undefined;
 
-/** Asset mit Projekt-Slug und Status/Nummer der aktuellen Version. */
+/** Asset with project slug and status/number of the current version. */
 const assetSelect = (db: Conn) =>
   db
     .select({
@@ -322,13 +322,13 @@ const assetSelect = (db: Conn) =>
     .leftJoin(versions, eq(versions.id, assets.currentVersionId));
 
 type AssetRow = NonNullable<ReturnType<ReturnType<typeof assetSelect>["get"]>>;
-/** Löschvorschlag (ADR 0024): seit wann, von wem (`null` beim Admin-Token) und warum. */
+/** Deletion suggestion (ADR 0024): since when, by whom (`null` for the admin token) and why. */
 export type DeletionSuggestion = { at: Date; by: UserRef | null; reason: string };
-/** „Gebraucht für“ (ADR 0028): Zweck, seit wann, von wem (`null` beim Admin-Token). */
+/** "Needed for" (ADR 0028): purpose, since when, by whom (`null` for the admin token). */
 export type Needed = { purpose: string; at: Date; by: UserRef | null };
 /**
- * `openComments`: Anzahl offener Wurzelkommentare über alle Versionen; `usage`: „im Spiel“ (ADR 0023);
- * `deletionSuggestion`: `null` ohne Vorschlag; `needed`: `null` ohne „Gebraucht für“.
+ * `openComments`: number of open root comments across all versions; `usage`: "in game" (ADR 0023);
+ * `deletionSuggestion`: `null` without a suggestion; `needed`: `null` without "needed for".
  */
 export type Asset = AssetRow & {
   tags: string[];
@@ -340,7 +340,7 @@ export type Asset = AssetRow & {
 
 const NEVER_USED: AssetUsage = { state: "never", versions: [], modified: false };
 
-/** Tags und Kommentarzähler für eine ganze Seite, je eine Abfrage. */
+/** Tags and comment counters for a whole page, one query each. */
 function withDetails(db: Conn, rows: AssetRow[]): Asset[] {
   const ids = rows.map((r) => r.id);
   const tags = tagsOf(db, ids);
@@ -371,11 +371,11 @@ function withDetails(db: Conn, rows: AssetRow[]): Asset[] {
 
 export function getAsset(db: Conn, id: string): Asset {
   const [asset] = withDetails(db, assetSelect(db).where(eq(assets.id, id)).all());
-  if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
+  if (!asset) throw new DomainError("not_found", "Asset not found");
   return asset;
 }
 
-/** Mehrere Assets per ID, z. B. für Suchtreffer. */
+/** Several assets by ID, e.g. for search hits. */
 export function assetsByIds(db: Conn, ids: string[]): Map<string, Asset> {
   if (ids.length === 0) return new Map();
   return new Map(
@@ -383,7 +383,7 @@ export function assetsByIds(db: Conn, ids: string[]): Map<string, Asset> {
   );
 }
 
-/** SHA-256 des Listen-Thumbnails der aktuellen Version je Asset; Assets ohne Thumbnail fehlen. */
+/** SHA-256 of the current version's list thumbnail per asset; assets without a thumbnail are missing. */
 export function thumbnailsOf(db: Conn, assetIds: string[]): Map<string, string> {
   if (assetIds.length === 0) return new Map();
   const rows = db
@@ -402,8 +402,8 @@ export function thumbnailsOf(db: Conn, assetIds: string[]): Map<string, string> 
 }
 
 /**
- * Das Raster (`metadata.spritesheet`) der aktuellen Version je Asset, eine Abfrage für alle; wie `thumbnailsOf` über
- * `current_version_id`. Nur gültige Raster, so wie sie gespeichert sind (ohne aufgelöste Standardwerte).
+ * The grid (`metadata.spritesheet`) of the current version per asset, one query for all; like `thumbnailsOf` via
+ * `current_version_id`. Only valid grids, as stored (without resolved defaults).
  */
 export function spriteSheetsOf(db: Conn, assetIds: string[]): Map<string, SpriteSheet> {
   if (assetIds.length === 0) return new Map();
@@ -430,8 +430,8 @@ export function spriteSheetsOf(db: Conn, assetIds: string[]): Map<string, Sprite
 }
 
 /**
- * Ersteller der aktuellen Version je Asset, eine Abfrage für alle (Kandidaten-Sets: `setCreatorsOf`); `null` ohne Version
- * oder wenn sie ohne Benutzer entstand (Admin-Token).
+ * Creator of the current version per asset, one query for all (candidate sets: `setCreatorsOf`); `null` without a
+ * version or if it was created without a user (admin token).
  */
 export function currentCreatorsOf(db: Conn, assetIds: string[]): Map<string, UserRef | null> {
   if (assetIds.length === 0) return new Map();
@@ -448,7 +448,7 @@ export function currentCreatorsOf(db: Conn, assetIds: string[]): Map<string, Use
   return new Map(rows.map((r) => [r.assetId, userOf(r.createdBy)]));
 }
 
-/** Asset per Referenz `projekt-slug/asset-slug`; mit `allowed` gilt eines aus einem anderen Projekt als nicht gefunden. */
+/** Asset by reference `project-slug/asset-slug`; with `allowed` one from another project counts as not found. */
 export function getAssetByRef(db: Conn, ref: string, allowed?: readonly string[]): Asset {
   const [projectSlug, assetSlug, ...rest] = ref.split("/");
   const row =
@@ -458,7 +458,7 @@ export function getAssetByRef(db: Conn, ref: string, allowed?: readonly string[]
           .get()
       : undefined;
   if (!row || (allowed && !allowed.includes(row.projectId))) {
-    throw new DomainError("not_found", `Asset „${ref}“ nicht gefunden`);
+    throw new DomainError("not_found", `Asset "${ref}" not found`);
   }
   return getAsset(db, row.id);
 }
@@ -469,20 +469,20 @@ export type AssetInput = {
   type?: AssetType;
   slug?: string;
   description?: string;
-  /** Wie bei `setAssetTags` normalisiert; ein ungültiger Tag lässt das ganze Anlegen scheitern (`invalid`). */
+  /** Normalized as in `setAssetTags`; an invalid tag makes the whole creation fail (`invalid`). */
   tags?: string[];
 };
 
 /**
- * Neues Asset; `kind` und `sharedProvenance` setzt nur `createCandidateSet` (ADR 0006). `audit`: `asset.created`; die
- * Tags beim Anlegen schreiben keine eigene Zeile.
+ * New asset; only `createCandidateSet` sets `kind` and `sharedProvenance` (ADR 0006). `audit`: `asset.created`; the
+ * tags on creation write no row of their own.
  */
 export function createAsset(
   db: Conn,
   input: AssetInput & { kind?: AssetKind; sharedProvenance?: Record<string, unknown> },
   audit?: AuditContext,
 ): Asset {
-  // Eine Transaktion: Scheitert ein Tag, gibt es auch das Asset nicht.
+  // One transaction: if a tag fails, the asset does not exist either.
   return db.transaction((tx) => {
     const project = getProject(tx, input.project);
     const slug =
@@ -511,7 +511,7 @@ export function createAsset(
   });
 }
 
-/** Die Zeile `asset.created` zu einem eben angelegten Asset (auch für `createVersions` mit Ziel `asset`). */
+/** The `asset.created` row for a just-created asset (also for `createVersions` with target `asset`). */
 export function assetCreatedEvent(db: Conn, asset: { id: string; name: string; type: AssetType }) {
   return {
     action: "asset.created" as const,
@@ -523,23 +523,23 @@ export function assetCreatedEvent(db: Conn, asset: { id: string; name: string; t
 export type AssetFilter = {
   project?: string;
   /**
-   * Nur Assets dieser Projekte (erlaubte Projekte eines Tokens, ADR 0008); nicht Teil der API. Ein anderes `project`
-   * gilt als nicht gefunden.
+   * Only assets of these projects (allowed projects of a token, ADR 0008); not part of the API. Another `project`
+   * counts as not found.
    */
   projectIds?: readonly string[];
-  /** Standard `asset`: Kandidaten-Sets erscheinen nur, wenn ausdrücklich verlangt (ADR 0006). */
+  /** Default `asset`: candidate sets appear only when explicitly asked for (ADR 0006). */
   kind?: AssetKind;
   type?: AssetType;
   status?: VersionStatus;
   archive?: ArchiveFilter;
-  /** ID des letzten Assets der vorigen Seite. */
+  /** ID of the last asset of the previous page. */
   cursor?: string;
   limit?: number;
 };
 
 /**
- * Neueste zuerst. Die Seite endet vor `cursor`; da IDs zeitlich sortiert sind,
- * verschieben neu angelegte Assets keine späteren Seiten.
+ * Newest first. The page ends before `cursor`; since IDs are sorted by time, newly created assets do not shift later
+ * pages.
  */
 export function listAssets(db: Conn, filter: AssetFilter = {}) {
   const limit = filter.limit ?? 50;
@@ -566,8 +566,8 @@ export function listAssets(db: Conn, filter: AssetFilter = {}) {
 }
 
 /**
- * Ändert Name, Slug, Beschreibung oder Typ. `audit`: `asset.updated` mit den geänderten Feldern; ändert sich kein Wert,
- * steht nichts im Audit-Log.
+ * Changes name, slug, description or type. `audit`: `asset.updated` with the changed fields; if no value changes,
+ * nothing goes into the audit log.
  */
 export function updateAsset(
   db: Conn,
@@ -581,7 +581,7 @@ export function updateAsset(
       checkSlug(patch.slug, assetSlugTaken(tx, asset.projectId, patch.slug));
     }
     if (Object.keys(patch).length > 0) {
-      // Ein ausdrücklich gesetzter Typ bleibt, auch wenn spätere Versionen andere Dateien haben.
+      // An explicitly set type stays, even if later versions have other files.
       const typeAuto = patch.type === undefined ? asset.typeAuto : false;
       tx.update(assets)
         .set({ ...patch, typeAuto })
@@ -602,14 +602,14 @@ export function updateAsset(
   });
 }
 
-/** Aktivität (F-43): Kommentare, Statuswechsel und Tags setzen `updated_at`, auf das die Sortierung `updated` schaut. */
+/** Activity (F-43): comments, status changes and tags set `updated_at`, which the `updated` sort order looks at. */
 export function touchAsset(db: Conn, assetId: string) {
   db.update(assets).set({ updatedAt: new Date() }).where(eq(assets.id, assetId)).run();
 }
 
 /**
- * Archiviert ein Asset oder holt es zurück; `archived_at` wird bei jedem Aufruf neu gesetzt. `audit`: `asset.archived`
- * bzw. `asset.unarchived`, nur bei einem Wechsel des Zustands.
+ * Archives an asset or brings it back; `archived_at` is set anew on every call. `audit`: `asset.archived` or
+ * `asset.unarchived`, only when the state changes.
  */
 export function setAssetArchived(
   db: Conn,
@@ -622,7 +622,7 @@ export function setAssetArchived(
     if (before.deletedAt) {
       throw new DomainError(
         "conflict",
-        "Das Asset liegt im Papierkorb; zurückholen statt aus dem Archiv holen",
+        "The asset is in the trash; restore it from the trash instead of unarchiving it",
         "trashed",
       );
     }
@@ -642,8 +642,8 @@ export function setAssetArchived(
 }
 
 /**
- * Verschiebt ein Asset; ist der Slug im Zielprojekt vergeben, bekommt es einen freien. `audit`: zwei Zeilen
- * `asset.moved`, `out` im Quell- und `in` im Zielprojekt (Referenz vorher bzw. nachher); im eigenen Projekt keine.
+ * Moves an asset; if the slug is taken in the target project, it gets a free one. `audit`: two `asset.moved` rows,
+ * `out` in the source and `in` in the target project (reference before and after); none within the same project.
  */
 export function moveAsset(db: Conn, id: string, project: string, audit?: AuditContext): Asset {
   return db.transaction((tx) => {
@@ -675,12 +675,12 @@ export function moveAsset(db: Conn, id: string, project: string, audit?: AuditCo
   });
 }
 
-// ---------------------------------------------------------------- Blobs und Versionen
+// ---------------------------------------------------------------- Blobs and versions
 
 /**
- * Legt den Datensatz zu einem gespeicherten Blob an; vorhandene Blobs bleiben unverändert. Den MIME-Typ normalisiert
- * sie (`normalizeMime`), was der Uploader auch als `Content-Type` schickte: `blobs.mime` hat nie Parameter oder
- * Großbuchstaben, und fehlt er, steht dort `application/octet-stream`.
+ * Creates the record for a stored blob; existing blobs stay unchanged. It normalizes the MIME type (`normalizeMime`)
+ * that the uploader sent as `Content-Type`: `blobs.mime` never has parameters or uppercase, and if it is missing it holds
+ * `application/octet-stream`.
  */
 export function registerBlob(
   db: Conn,
@@ -700,11 +700,11 @@ export function getBlob(db: Conn, sha256: string) {
 
 export type VersionFileInput = { path: string; sha256: string; role: "main" | "extra" };
 
-/** Relativer Pfad mit `/`, ohne `..`, `.` oder leere Teile (Pfade landen später in Downloads und Exporten). */
+/** Relative path with `/`, without `..`, `.` or empty parts (paths later end up in downloads and exports). */
 function checkPath(path: string) {
   const parts = path.split("/");
   if (path.includes("\\") || parts.some((p) => p === "" || p === "." || p === "..")) {
-    throw new DomainError("invalid", `Ungültiger Dateipfad „${path}“`);
+    throw new DomainError("invalid", `Invalid file path "${path}"`);
   }
 }
 
@@ -712,7 +712,7 @@ export type RenditionInput = { kind: string; sha256: string };
 
 export type VersionInput = {
   files: VersionFileInput[];
-  /** Vom Uploader mitgelieferte Renditions (F-82); für diese Arten wird nichts erzeugt. */
+  /** Renditions supplied by the uploader (F-82); nothing is generated for these kinds. */
   renditions?: RenditionInput[];
   note?: string;
   metadata?: Record<string, unknown>;
@@ -721,14 +721,14 @@ export type VersionInput = {
 };
 
 /**
- * Prüft eine Version ohne Datenbank: genau eine Hauptdatei, gültige und eindeutige Pfade und Rendition-Arten, ein gültiges
- * `metadata.spritesheet`, gültige `metadata.checks` und ein gültiges `metadata.model` (falls angegeben).
+ * Checks a version without a database: exactly one main file, valid and unique paths and rendition kinds, a valid
+ * `metadata.spritesheet`, valid `metadata.checks` and a valid `metadata.model` (if given).
  */
 export function checkVersionInput(input: VersionInput) {
   const { files } = input;
   const main = files.filter((f) => f.role === "main");
   if (main.length !== 1 || !main[0]) {
-    throw new DomainError("invalid", "Eine Version braucht genau eine Hauptdatei");
+    throw new DomainError("invalid", "A version needs exactly one main file");
   }
   for (const f of files) checkPath(f.path);
   checkMetadata(input.metadata);
@@ -737,19 +737,19 @@ export function checkVersionInput(input: VersionInput) {
   const uploaded = input.renditions ?? [];
   for (const r of uploaded) {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r.kind)) {
-      throw new DomainError("invalid", `Ungültige Rendition-Art „${r.kind}“`);
+      throw new DomainError("invalid", `Invalid rendition kind "${r.kind}"`);
     }
   }
   if (new Set(uploaded.map((r) => r.kind)).size !== uploaded.length) {
-    throw new DomainError("invalid", "Jede Rendition-Art nur einmal");
+    throw new DomainError("invalid", "Each rendition kind only once");
   }
   if (new Set(files.map((f) => f.path)).size !== files.length) {
-    throw new DomainError("invalid", "Dateipfade müssen eindeutig sein");
+    throw new DomainError("invalid", "File paths must be unique");
   }
   return main[0];
 }
 
-/** Blobs, die (noch) nicht hochgeladen sind, unter den Dateien und Renditions einer oder mehrerer Versionen. */
+/** Blobs that are not uploaded (yet), among the files and renditions of one or more versions. */
 export function missingBlobs(db: Conn, inputs: VersionInput[]): string[] {
   const shas = [
     ...new Set(inputs.flatMap((v) => [...v.files, ...(v.renditions ?? [])].map((f) => f.sha256))),
@@ -766,15 +766,15 @@ export function missingBlobs(db: Conn, inputs: VersionInput[]): string[] {
   return shas.filter((sha) => !known.has(sha));
 }
 
-/** Text eines Werts, wenn er einer ist; alles andere (Zahl, Objekt, fehlt) zählt nicht. */
+/** The text of a value if it is one; anything else (number, object, missing) does not count. */
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 const fieldOf = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
 /**
- * Prompt einer Version für den Volltextindex (`versions.search_prompt`): `metadata.auto.generator.prompt` (aus der Datei
- * ausgelesen, z. B. ComfyUI) und `provenance.prompt`, mit Leerzeichen dazwischen, außen ohne. Wie die Migration 0018,
- * die ältere Zeilen damit füllt.
+ * Prompt of a version for the full-text index (`versions.search_prompt`): `metadata.auto.generator.prompt` (read from the
+ * file, e.g. ComfyUI) and `provenance.prompt`, with a space in between, trimmed. Like migration 0018, which fills older
+ * rows with it.
  */
 export function searchPromptOf(
   metadata: Record<string, unknown>,
@@ -785,8 +785,8 @@ export function searchPromptOf(
 }
 
 /**
- * Index nachführen, nachdem sich der Prompt einer Version geändert haben kann (`before` → `after`). Ein normales Asset
- * zeigt den Prompt der aktuellen Version, ein Kandidaten-Set die aller Kandidaten (`setPromptsChanged`).
+ * Updates the index after a version's prompt may have changed (`before` → `after`). A normal asset shows the prompt of
+ * the current version, a candidate set those of all candidates (`setPromptsChanged`).
  */
 function indexAfterPromptChange(db: Conn, versionId: string, before: string, after: string) {
   if (before === after) return;
@@ -805,11 +805,11 @@ function indexAfterPromptChange(db: Conn, versionId: string, before: string, aft
 }
 
 /**
- * Legt eine Version an und macht sie zur aktuellen, ohne eigene Transaktion und ohne den Volltextindex
- * (`indexAsset`); beides ist Sache des Aufrufers. Bei einem Kandidaten-Set (ADR 0006) entsteht dazu der Kandidat,
- * und die gemeinsame Herkunft des Sets geht in seine ein (eigene Werte gewinnen); `candidate` sagt es dem Aufrufer. Ein
- * entschiedenes Set (ADR 0020) ergibt `conflict` mit dem Grund `set_decided`.
- * `createdAt` setzt nur das Behalten (ein Zeitpunkt für alle Versionen einer Anfrage), sonst gilt die Uhr.
+ * Creates a version and makes it the current one, without its own transaction and without the full-text index
+ * (`indexAsset`); both are the caller's business. For a candidate set (ADR 0006) the candidate is created as well, and
+ * the set's shared provenance goes into its own (own values win); `candidate` tells the caller. A decided set
+ * (ADR 0020) gives `conflict` with the reason `set_decided`. Only keeping sets `createdAt` (one time for all versions of
+ * a request); otherwise the clock applies.
  */
 export function insertVersion(
   db: Conn,
@@ -829,19 +829,19 @@ export function insertVersion(
     .from(assets)
     .where(eq(assets.id, input.assetId))
     .get();
-  if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
-  // Ein entschiedenes Set bekommt keine Kandidaten mehr (ADR 0020), auf keinem Weg: Der Agent legt ein Folge-Set an.
+  if (!asset) throw new DomainError("not_found", "Asset not found");
+  // A decided set gets no more candidates (ADR 0020), by no path: the agent creates a follow-up set.
   if (asset.kind === "candidate_set" && asset.setOutcome !== null) {
     throw new DomainError(
       "conflict",
-      "Das Set ist schon entschieden; weitere Kandidaten gehören in ein Folge-Set (provenance.derivedFrom)",
+      "The set is already decided; further candidates belong in a follow-up set (provenance.derivedFrom)",
       "set_decided",
     );
   }
 
   const missing = missingBlobs(db, [input]);
   if (missing.length > 0) {
-    throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);
+    throw new DomainError("invalid", `Unknown blobs: ${missing.join(", ")}`);
   }
 
   const isCandidate = asset.kind === "candidate_set";
@@ -913,14 +913,14 @@ export function insertVersion(
 }
 
 /**
- * Neue, unveränderliche Version; wird zur aktuellen Version des Assets. Bei einem Kandidaten-Set ist sie ein neuer
- * Kandidat (siehe `insertVersion`).
+ * New, immutable version; becomes the asset's current version. For a candidate set it is a new candidate (see
+ * `insertVersion`).
  */
 export function createVersion(db: Conn, input: VersionInput & { assetId: string }): Version {
   return db.transaction((tx) => {
     const version = insertVersion(tx, input);
-    // Ein Asset zeigt im Index die neue, jetzt aktuelle Version. Bei einem Set ändert ein neuer Kandidat den Index nur
-    // mit einem Prompt, den noch kein Kandidat hat (wie `addCandidates`).
+    // An asset shows the new, now current version in the index. For a set a new candidate changes the index only with a
+    // prompt that no candidate has yet (like `addCandidates`).
     const prompt = { versionId: version.id, before: "", after: version.searchPrompt };
     if (!version.candidate || setPromptsChanged(tx, input.assetId, [prompt])) {
       indexAsset(tx, input.assetId);
@@ -929,7 +929,7 @@ export function createVersion(db: Conn, input: VersionInput & { assetId: string 
   });
 }
 
-/** Asset samt erster Version in einer Transaktion: scheitert die Version, gibt es auch kein Asset. */
+/** Asset with its first version in one transaction: if the version fails, there is no asset either. */
 export function createAssetWithVersion(db: Conn, asset: AssetInput, version: VersionInput) {
   return db.transaction((tx) => {
     const { id } = createAsset(tx, asset);
@@ -957,12 +957,12 @@ const versionFilesOf = (db: Conn, versionIds: string[]) =>
     .all();
 
 function withFiles(db: Conn, version: typeof versions.$inferSelect | undefined, label: string) {
-  if (!version) throw new DomainError("not_found", `Version ${label} nicht gefunden`);
+  if (!version) throw new DomainError("not_found", `Version ${label} not found`);
   const files = versionFilesOf(db, [version.id]).map(({ versionId: _, ...f }) => f);
   return { ...version, files, creator: userRefLookup(db, [version.createdBy])(version.createdBy) };
 }
 
-/** Version `number` eines Assets mit Dateien (Hauptdatei zuerst). */
+/** Version `number` of an asset with files (main file first). */
 export function getVersion(db: Conn, assetId: string, number: number) {
   const version = db
     .select()
@@ -994,7 +994,7 @@ export function listRenditions(db: Conn, versionId: string) {
     .all();
 }
 
-/** Erzeugte Rendition speichern; eine vorhandene (z. B. mitgelieferte) bleibt unangetastet. */
+/** Stores a generated rendition; an existing one (e.g. supplied) stays untouched. */
 export function addGeneratedRendition(db: Conn, versionId: string, kind: string, sha256: string) {
   db.insert(renditions)
     .values({ versionId, kind, blobSha256: sha256, source: "generated" })
@@ -1003,12 +1003,12 @@ export function addGeneratedRendition(db: Conn, versionId: string, kind: string,
 }
 
 /**
- * Mitgelieferte Rendition an eine Version hängen, die es schon gibt. Beim Anlegen einer Version gehen Renditions mit
- * (`renditions` an `createVersion`); für alles, was vorher hochgeladen wurde, gab es keinen Weg — und damit für die
- * Audio- und Video-Versionen keine Wellenform, denn `createThumbnails` erzeugt nur aus Bildern (ADR 0022).
+ * Attaches a supplied rendition to a version that already exists. When a version is created, renditions go along
+ * (`renditions` on `createVersion`); for anything uploaded before, there was no way, and so no waveform for audio and
+ * video versions, because `createThumbnails` only generates from images (ADR 0022).
  *
- * Eine vorhandene Art bleibt, wie sie ist: `false` heißt „gab es schon“, nichts wurde überschrieben. So ist ein
- * wiederholter Lauf harmlos, und `renditions/regenerate` (nur erzeugte) kommt dieser nicht in die Quere.
+ * An existing kind stays as it is: `false` means "already there", nothing was overwritten. So a repeated run is
+ * harmless, and `renditions/regenerate` (generated ones only) does not get in its way.
  */
 export function addUploadedRendition(
   db: Conn,
@@ -1021,7 +1021,7 @@ export function addUploadedRendition(
     .from(blobs)
     .where(eq(blobs.sha256, sha256))
     .get();
-  if (!known) throw new DomainError("invalid", `Unbekannte Blobs: ${sha256}`);
+  if (!known) throw new DomainError("invalid", `Unknown blobs: ${sha256}`);
   return (
     db
       .insert(renditions)
@@ -1031,7 +1031,7 @@ export function addUploadedRendition(
   );
 }
 
-/** Vor dem Neu-Erzeugen: nur erzeugte Renditions entfernen, mitgelieferte behalten. */
+/** Before regenerating: remove only generated renditions, keep supplied ones. */
 export function deleteGeneratedRenditions(db: Conn, versionId: string) {
   db.delete(renditions)
     .where(and(eq(renditions.versionId, versionId), eq(renditions.source, "generated")))
@@ -1039,10 +1039,10 @@ export function deleteGeneratedRenditions(db: Conn, versionId: string) {
 }
 
 /**
- * Spalten einer Version für Listen: `metadata` ohne `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze
- * Workflow, schnell Zehntausende Bytes je Bild). Eine Liste mit 100 Kandidaten wäre sonst Megabytes groß, und die
- * Web-App lädt sie oft neu. SQLite entfernt den Schlüssel, `raw` gelangt gar nicht erst nach JavaScript. Vollständig
- * steht `metadata` nur bei einer einzelnen Version (`getVersion`).
+ * Columns of a version for lists: `metadata` without `auto.raw`, the unchanged PNG text chunks (with ComfyUI the whole
+ * workflow, easily tens of thousands of bytes per image). A list of 100 candidates would otherwise be megabytes, and the
+ * web app reloads it often. SQLite removes the key, so `raw` never even reaches JavaScript. Only a single version
+ * (`getVersion`) has the complete `metadata`.
  */
 export const listVersionColumns = () => ({
   ...getTableColumns(versions),
@@ -1051,7 +1051,7 @@ export const listVersionColumns = () => ({
   ),
 });
 
-/** Versionen mit Dateien (Hauptdatei zuerst) und Ersteller, je eine Abfrage für alle; Reihenfolge wie `rows`. */
+/** Versions with files (main file first) and creator, one query each for all; order as in `rows`. */
 export function withVersionDetails(db: Conn, rows: (typeof versions.$inferSelect)[]): Version[] {
   if (rows.length === 0) return [];
   const files = new Map<string, Version["files"]>();
@@ -1068,7 +1068,7 @@ export function withVersionDetails(db: Conn, rows: (typeof versions.$inferSelect
   return rows.map((v) => ({ ...v, files: files.get(v.id) ?? [], creator: creatorOf(v.createdBy) }));
 }
 
-/** Alle Versionen eines Assets, älteste zuerst; ihre `metadata` ohne `auto.raw` (siehe `listVersionColumns`). */
+/** All versions of an asset, oldest first; their `metadata` without `auto.raw` (see `listVersionColumns`). */
 export function listVersions(db: Conn, assetId: string): Version[] {
   getAsset(db, assetId);
   const rows = db
@@ -1081,9 +1081,8 @@ export function listVersions(db: Conn, assetId: string): Version[] {
 }
 
 /**
- * Macht eine ältere Version wieder zur aktuellen (F-12); nichts wird gelöscht. Ein Kandidaten-Set hat keine
- * fachlich aktuelle Version, dort ist das ungültig. `audit`: `version.made_current`, nur wenn sich die aktuelle Version
- * tatsächlich ändert.
+ * Makes an older version current again (F-12); nothing is deleted. A candidate set has no current version in the domain
+ * sense; there this is invalid. `audit`: `version.made_current`, only if the current version actually changes.
  */
 export function makeVersionCurrent(
   db: Conn,
@@ -1096,7 +1095,7 @@ export function makeVersionCurrent(
     if (asset.kind === "candidate_set") {
       throw new DomainError(
         "invalid",
-        "Ein Kandidaten-Set hat keine aktuelle Version; ein Kandidat kommt als Favorit oder Wahl ins Ziel oder wird als eigenes Asset behalten",
+        "A candidate set has no current version; a candidate goes into the target as favorite or pick or is kept as an asset of its own",
       );
     }
     const version = getVersion(tx, assetId, number);
@@ -1123,7 +1122,7 @@ export function makeVersionCurrent(
   });
 }
 
-/** Schreibt automatisch ermittelte Metadaten nach `metadata.auto`; vom Nutzer gesetzte Werte dort gewinnen. */
+/** Writes automatically determined metadata to `metadata.auto`; values set there by the user win. */
 export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string, unknown>) {
   const row = db
     .select({
@@ -1134,31 +1133,31 @@ export function setAutoMetadata(db: Conn, versionId: string, auto: Record<string
     .from(versions)
     .where(eq(versions.id, versionId))
     .get();
-  if (!row) throw new DomainError("not_found", "Version nicht gefunden");
+  if (!row) throw new DomainError("not_found", "Version not found");
   const userAuto = (row.metadata.auto ?? {}) as Record<string, unknown>;
   const metadata = { ...row.metadata, auto: { ...auto, ...userAuto } };
   const searchPrompt = searchPromptOf(metadata, row.provenance);
   db.update(versions).set({ metadata, searchPrompt }).where(eq(versions.id, versionId)).run();
-  // Der Prompt kommt oft erst hier an (Job). Neu indiziert wird nur, wenn er sich ändert und im Index steht: bei der
-  // aktuellen Version, bei einem Kandidaten nur, wenn das Set damit einen Prompt gewinnt oder verliert. Sonst indizierte
-  // jeder Job eines Sets alle Kandidaten neu, bei einem Lauf mit 100 Bildern 100-mal.
+  // The prompt often arrives only here (job). It is re-indexed only if it changes and is in the index: for the current
+  // version, for a candidate only if the set gains or loses a prompt with it. Otherwise every job of a set would
+  // re-index all candidates, 100 times for a run of 100 images.
   indexAfterPromptChange(db, versionId, row.searchPrompt, searchPrompt);
 }
 
-/** Nutzer-Metadaten ohne `auto`: Nur sie zählen im Audit-Log als geänderte Metadaten. */
+/** User metadata without `auto`: only it counts as changed metadata in the audit log. */
 function userMetadata(metadata: Record<string, unknown> | null | undefined) {
   const { auto: _, ...rest } = metadata ?? {};
   return rest;
 }
 
 /**
- * Nur Notiz und Metadaten sind änderbar; Dateien und Herkunft bleiben unveränderlich, der Status ändert sich
- * allein über `setVersionStatus` (mit Verlauf). `metadata` ersetzt die Nutzer-Metadaten, `metadata.auto` bleibt
- * erhalten, wenn es nicht mitkommt. `spritesheet` setzt (bzw. mit `null` entfernt) nur `metadata.spritesheet` und lässt
- * die übrigen Metadaten stehen; ein ungültiges Raster, auch in `metadata`, ist `invalid`, ebenso ungültige `metadata.checks`.
- * `model` setzt bzw. entfernt ebenso nur `metadata.model` (Ausrichtung und Einheit eines OBJ/STL, #286); ungültig ist
- * es `invalid`, auch in `metadata`. `audit`: `version.updated` mit den geänderten Feldern (`note`, `metadata` ohne
- * `auto`), nie ihr Inhalt; ändert sich keins, steht nichts im Audit-Log.
+ * Only note and metadata can be changed; files and provenance stay immutable, the status changes only via
+ * `setVersionStatus` (with history). `metadata` replaces the user metadata; `metadata.auto` is kept if it is not sent.
+ * `spritesheet` sets (or with `null` removes) only `metadata.spritesheet` and leaves the other metadata; an invalid grid,
+ * also in `metadata`, is `invalid`, as are invalid `metadata.checks`. `model` likewise sets or removes only
+ * `metadata.model` (orientation and unit of an OBJ/STL); invalid, it is `invalid`, also in `metadata`. `audit`:
+ * `version.updated` with the changed fields (`note`, `metadata` without `auto`), never their content; if none changes,
+ * nothing goes into the audit log.
  */
 export function updateVersion(
   db: Conn,
@@ -1184,12 +1183,12 @@ export function updateVersion(
       ...patch.metadata,
     };
     if (patch.spritesheet !== undefined) {
-      // Nur das Raster: Die übrigen Metadaten (die mitgeschickten oder die gespeicherten) bleiben, wie sie sind.
+      // Only the grid: the other metadata (sent or stored) stays as it is.
       const { spritesheet: _, ...rest } = metadata ?? version.metadata;
       metadata = spritesheet ? { ...rest, spritesheet } : rest;
     }
     if (patch.model !== undefined) {
-      // Ebenso nur Ausrichtung und Einheit.
+      // Likewise only orientation and unit.
       const { model: _, ...rest } = metadata ?? version.metadata;
       metadata = model ? { ...rest, model } : rest;
     }
@@ -1203,7 +1202,7 @@ export function updateVersion(
     if (Object.keys(set).length > 0) {
       tx.update(versions).set(set).where(eq(versions.id, version.id)).run();
     }
-    // Eigene Werte in `metadata.auto` können den Prompt ersetzen.
+    // Own values in `metadata.auto` can replace the prompt.
     indexAfterPromptChange(tx, version.id, version.searchPrompt, searchPrompt);
     const fields: ("note" | "metadata")[] = [];
     if (patch.note !== undefined && patch.note !== version.note) fields.push("note");

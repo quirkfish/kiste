@@ -23,9 +23,9 @@ export const update: Command = {
       ["--untag <name>", "Remove this tag, repeatable; the other tags stay"],
     ]),
     "",
-    'Tag names are lowercased, "/" makes them hierarchical (stil/rost); a tag to remove that the asset does not',
+    'Tag names are lowercased, "/" makes them hierarchical (style/rust); a tag to remove that the asset does not',
     "have is ignored. Works the same on a candidate set (project/set), e.g. to say what it is for:",
-    '  kiste update space-boys/sound-ui-ready --description "Ready sound of the arcade menu" --tag sound/ui',
+    '  kiste update moonbase/sound-ui-ready --description "Ready sound of the arcade menu" --tag sound/ui',
     "Needs the scopes read and write. With --json the output is the asset (or set) as the API returns it.",
   ].join("\n"),
   options: {
@@ -35,7 +35,7 @@ export const update: Command = {
     untag: { type: "string", multiple: true },
   },
   async run(ctx, { values, positionals }) {
-    // Erst alles prüfen, was lokal geht: Ein Tippfehler soll nichts ändern und keine Anmeldung brauchen.
+    // First check everything that can be checked locally: a typo should change nothing and need no login.
     if (positionals.length !== 1) {
       throw usageError(
         "update takes one argument: the asset or candidate set (project/asset or project/set).",
@@ -47,7 +47,7 @@ export const update: Command = {
     const description = await textOption(values, "description");
     const add = tagsOption(values, "tag");
     const remove = tagsOption(values, "untag");
-    // „Schiff“ hinzufügen und „schiff“ entfernen ist derselbe Tag: lieber ein Fehler als ein verlorener Tag.
+    // Adding "Ship" and removing "ship" is the same tag: better an error than a lost tag.
     const both = add.find((tag) => remove.includes(tag));
     if (both !== undefined) {
       throw usageError(`"${both}" is given to both --tag and --untag; use one of them.`);
@@ -60,13 +60,13 @@ export const update: Command = {
     const connection = await resolveConnection(ctx);
     const { server } = connection;
     const client = createApiClient(ctx, connection);
-    // Ein Kandidaten-Set ist ein Asset der Art `candidate_set`: dieselben Routen ändern Name, Beschreibung und Tags.
+    // A candidate set is an asset of kind `candidate_set`: the same routes change name, description and tags.
     const asset = await resolveAsset(server, client, ref);
 
     let updated = asset;
-    // `PUT` ersetzt die Liste: die vorhandenen Tags lesen, ändern, zurückschreiben. Wer gleichzeitig Tags ändert,
-    // verliert dabei seine Änderung (ponytail: letzter Schreiber gewinnt; ein Tag-Abgleich am Server bräuchte eine neue Route).
-    // Die Tags zuerst: Sie können am Server noch scheitern (mehr als 100), Name und Beschreibung nach der Prüfung kaum.
+    // `PUT` replaces the list: read the existing tags, change them, write them back. Whoever changes tags at the same
+    // time loses their change (ponytail: last writer wins; reconciling tags on the server would need a new route).
+    // Tags first: they can still fail on the server (more than 100), name and description hardly after the check.
     if (changesTags) {
       const tags = [...new Set([...asset.tags, ...add])].filter((tag) => !remove.includes(tag));
       updated = await call(

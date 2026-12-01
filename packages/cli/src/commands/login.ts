@@ -34,14 +34,14 @@ export const login: Command = {
         'No server given. Usage: kiste login <url> (e.g. "kiste login http://localhost:3000").',
       );
 
-    // Prüfen, bevor etwas gespeichert wird: Ein falsches Token überschreibt keine funktionierende Anmeldung.
+    // Check before anything is saved: a wrong token does not overwrite a working login.
     const token = await readSecret(ctx.rt.stdin, ctx.rt.stderr, `Token for ${server}: `);
     ctx.out.addSecret(token);
     const me = await call(
       server,
       createApiClient(ctx, { server, token }).api.GET("/auth/me"),
     ).catch((err) => {
-      // Die Meldung der anderen Befehle rät zu `kiste login`; hier wurde gerade ein Token eingegeben.
+      // The other commands' message suggests `kiste login`; here a token was just entered.
       if (err instanceof CliError && err.code === "unauthorized") {
         throw err.with(
           err.code,

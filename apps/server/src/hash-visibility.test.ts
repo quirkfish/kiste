@@ -1,14 +1,14 @@
-// Hash-Sichtbarkeit (ADR 0008, ADR 0016, #178): `GET /blobs/{sha256}` prüft kein Projekt, nur die Boden-Regel. Das
-// trägt nur, wenn man einen SHA-256 ausschließlich aus Antworten kennt, die man sehen durfte. Dieser Test belegt das für
-// jede lesende Route der Scope-Tabelle: Ein Betrachter von A bekommt in keiner Antwort einen Blob, den nur B hat. Die
-// Routen kommen aus `ROUTE_ACCESS`; eine neue lesende Route ist von selbst dabei.
+// Hash visibility (ADR 0008, ADR 0016): `GET /blobs/{sha256}` checks no project, only the floor rule. That only holds
+// if one knows a SHA-256 exclusively from responses one was allowed to see. This test proves that for every reading
+// route of the scope table: a viewer of A gets no blob in any response that only B has. The routes come from
+// `ROUTE_ACCESS`; a new reading route is included automatically.
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 import { pathObject } from "./access.ts";
 import { ROUTE_ACCESS } from "./scopes.ts";
 import { requestFor, TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "./testing.ts";
 
-/** Ein PNG in eigener Farbe, damit jedes Bild (und sein Thumbnail) ein eigener Blob ist. */
+/** A PNG in its own color, so every image (and its thumbnail) is a blob of its own. */
 const png = (r: number, g: number, b: number) =>
   sharp({ create: { width: 64, height: 48, channels: 3, background: { r, g, b } } })
     .png()
@@ -23,17 +23,17 @@ const blobHashes = (t: ReturnType<typeof testApp>) =>
   );
 
 /**
- * Inhalte in einem Projekt: ein Asset mit Bild (Datei `a.txt` wie der Platzhalter von `requestFor`, als PNG), Status,
- * Tag und Kommentar, ein zweites Asset, ein Set mit zwei Kandidaten (die Wahl im Ziel, der andere als eigenes Asset
- * behalten), ein Folge-Set mit `derivedFrom`. `shade` färbt die Bilder je Projekt anders.
+ * Content in a project: an asset with an image (file `a.txt` like the placeholder of `requestFor`, as PNG), status,
+ * tag and comment, a second asset, a set with two candidates (the pick in the target, the other kept as an asset of
+ * its own), a follow-up set with `derivedFrom`. `shade` colors the images differently per project.
  */
 async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) {
   const image = async (i: number) => t.upload(await png(shade, i * 40, 255 - shade), "image/png");
   const asset = (
     await t.api("POST", "/assets", {
       project: slug,
-      name: "Anker",
-      tags: ["rost"],
+      name: "Anchor",
+      tags: ["rust"],
       version: { files: [{ path: "a.txt", sha256: await image(1), role: "main" }] },
     })
   ).body;
@@ -42,14 +42,14 @@ async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) 
   });
   await t.api("POST", `/assets/${asset.id}/versions/1/status`, { status: "review" });
   const comment = (
-    await t.api("POST", `/assets/${asset.id}/comments`, { body: "Mehr Rost", version: 1 })
+    await t.api("POST", `/assets/${asset.id}/comments`, { body: "More rust", version: 1 })
   ).body;
   await t.api("POST", "/assets", {
     project: slug,
-    name: "Kabine",
+    name: "Cabin",
     version: { files: [{ path: "k.png", sha256: await image(3), role: "main" }] },
   });
-  const set = (await t.api("POST", `/projects/${slug}/candidate-sets`, { name: "Lauf" })).body;
+  const set = (await t.api("POST", `/projects/${slug}/candidate-sets`, { name: "Run" })).body;
   const added = (
     await t.api("POST", `/candidate-sets/${set.id}/candidates`, {
       candidates: [
@@ -58,10 +58,10 @@ async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) 
       ],
     })
   ).body;
-  // #2 als eigenes Asset behalten, #1 nehmen: Die Wahl wird eine Version des Ziels (ein neues Asset, ADR 0020).
+  // Keep #2 as an asset of its own, take #1: the pick becomes a version of the target (a new asset, ADR 0020).
   const kept = await t.api("POST", `/candidate-sets/${set.id}/promote`, {
     ids: [added.items[1].id],
-    target: { kind: "new-asset", name: "Behalten" },
+    target: { kind: "new-asset", name: "Kept" },
   });
   const decided = await t.api("PUT", `/candidate-sets/${set.id}/decision`, {
     kind: "picked",
@@ -69,15 +69,15 @@ async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) 
     makeCurrent: true,
   });
   if (kept.status !== 201 || decided.status !== 200 || !decided.body.target) {
-    throw new Error(`Testdaten: Behalten ${kept.status}, Entscheidung ${decided.status}`);
+    throw new Error(`test data: keeping ${kept.status}, decision ${decided.status}`);
   }
   await t.api("POST", `/projects/${slug}/candidate-sets`, {
     name: "Folge",
     provenance: { derivedFrom: [{ ref: `${slug}/${set.slug}`, number: 1 }] },
   });
-  await t.drain(); // Metadaten und Thumbnails
+  await t.drain(); // metadata and thumbnails
   for (const [name, id] of Object.entries({ asset: asset.id, comment: comment.id, set: set.id })) {
-    if (typeof id !== "string") throw new Error(`Testdaten: ${name} nicht angelegt`);
+    if (typeof id !== "string") throw new Error(`test data: ${name} not created`);
   }
   return {
     project: slug,
@@ -89,8 +89,8 @@ async function fill(t: ReturnType<typeof testApp>, slug: string, shade: number) 
   };
 }
 
-describe("Hash-Sichtbarkeit", () => {
-  test("kein SHA-256 eines nur in B vorhandenen Blobs in einer Antwort an einen Betrachter von A", async () => {
+describe("hash visibility", () => {
+  test("no SHA-256 of a blob only present in B in any response to a viewer of A", async () => {
     const t = testApp();
     const a = (await t.api("POST", "/projects", { name: "A" })).body;
     await t.api("POST", "/projects", { name: "B" });
@@ -98,7 +98,7 @@ describe("Hash-Sichtbarkeit", () => {
     const hashesOfA = blobHashes(t);
     const inB = await fill(t, "b", 200);
     const onlyB = [...blobHashes(t)].filter((sha) => !hashesOfA.has(sha));
-    // Dateien und Thumbnails von B: zwei Versionen, ein zweites Asset, zwei Kandidaten, je mit Renditions.
+    // Files and thumbnails of B: two versions, a second asset, two candidates, each with renditions.
     expect(onlyB.length).toBeGreaterThanOrEqual(10);
 
     const viewer = t.user("vera", { projects: { [a.id]: "viewer" } });
@@ -108,7 +108,7 @@ describe("Hash-Sichtbarkeit", () => {
     );
     expect(reading.length).toBeGreaterThan(20);
 
-    /** Alle Anfragen einer Route: Pfadrouten mit Objekten aus A (Assets auch mit dem Set), sonst Listen. */
+    /** All requests of a route: path routes with objects from A (assets also with the set), otherwise lists. */
     function requests(key: string, objects: typeof inA) {
       const access = ROUTE_ACCESS.get(key);
       if (typeof access !== "object") return [];
@@ -150,8 +150,8 @@ describe("Hash-Sichtbarkeit", () => {
       }
     }
     expect(leaks).toEqual([]);
-    // Gegenproben: Der Betrachter sieht Hashes aus A, und dieselben Anfragen mit Objekten aus B nennen dem Admin-Token
-    // Hashes aus B (der Test findet also, was er sucht).
+    // Cross-checks: the viewer sees hashes from A, and the same requests with objects from B name hashes from B to the
+    // admin token (so the test finds what it looks for).
     expect(sawA).toBe(true);
     let sawB = false;
     for (const [key] of reading) {

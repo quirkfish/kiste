@@ -1,21 +1,20 @@
-// Kommentar- und Benutzer-Endpunkte des Fake-Servers (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers:
-// Rechte (eigene Kommentare, Admins auch fremde), 409 beim Löschen eines Wurzelkommentars mit Antworten anderer,
-// Zähler `openComments` am Asset.
+// Comment and user endpoints of the fake server (see `test-utils.tsx`), modelled on the real server: permissions
+// (own comments, admins also those of others), 409 when deleting a root comment with replies by others, and the
+// asset's `openComments` counter.
 import type { Comment, SearchHit, UserRef, Version } from "@kiste/api";
 import { type Anchor, anchorPixels } from "@kiste/core/anchors";
 import { mentionedHandles } from "@kiste/core/mentions";
 
 export type FakeUser = { id: string; handle: string; name: string; kind: string; isAdmin: boolean };
 
-export const CONFLICT_MESSAGE =
-  "Der Kommentar hat Antworten anderer; löschen kann ihn dann nur ein Admin";
+export const CONFLICT_MESSAGE = "The comment has replies by others; only an admin can delete it";
 
 const NOW = Date.parse("2026-01-01T00:00:00.000Z");
 
 const error = (status: number, code: string, message = code) =>
   Response.json({ error: { code, message } }, { status });
 
-/** Kommentar mit Standardwerten: offener Wurzelkommentar der Admin-Token (ohne Autor) zu Version 1. */
+/** Comment with defaults: an open root comment by the admin token (no author) on version 1. */
 export function comment(assetId: string, id: string, fields: Partial<Comment> = {}): Comment {
   return {
     id,
@@ -24,7 +23,7 @@ export function comment(assetId: string, id: string, fields: Partial<Comment> = 
     version: 1,
     parentId: null,
     author: null,
-    body: "Kommentar",
+    body: "Some comment",
     anchor: null,
     anchorPx: null,
     state: fields.parentId ? null : "open",
@@ -47,11 +46,11 @@ type Data = {
   me: FakeUser;
 };
 
-/** Wie auf dem Server (derselbe Parser): bekannte Handles aus `@handle` im Text, klein geschrieben und ohne Doppelte. */
+/** As on the server (same parser): known handles from `@handle` in the text, lower-cased and without duplicates. */
 const mentionsIn = (body: string, users: UserRef[]) =>
   mentionedHandles(body).filter((handle) => users.some((user) => user.handle === handle));
 
-/** Zähler und Aktivität des Assets nach einer Änderung an seinen Kommentaren. */
+/** Updates the asset's counter and activity after a change to its comments. */
 function touch(data: Data, assetId: string) {
   const asset = data.assets.find((a) => a.id === assetId);
   if (!asset) return;
@@ -61,7 +60,7 @@ function touch(data: Data, assetId: string) {
   asset.updatedAt = new Date(NOW + (data.comments.length + 1) * 60_000).toISOString();
 }
 
-/** Die Bildgröße einer Version laut `metadata.auto.image`, wie der Server sie für `anchorPx` liest. */
+/** A version's image size from `metadata.auto.image`, as the server reads it for `anchorPx`. */
 function imageSizeOf(version: Version) {
   const image = (
     version.metadata.auto as { image?: { width?: number; height?: number } } | undefined
@@ -69,7 +68,7 @@ function imageSizeOf(version: Version) {
   return image?.width && image.height ? { width: image.width, height: image.height } : null;
 }
 
-/** `GET/POST /assets/{id}/comments`, `PATCH/DELETE /comments/{id}`, `…/resolve`, `…/reopen` und `GET /users`. */
+/** `GET/POST /assets/{id}/comments`, `PATCH/DELETE /comments/{id}`, `…/resolve`, `…/reopen` and `GET /users`. */
 export function commentsApi(
   data: Data,
   route: string,
@@ -99,7 +98,7 @@ export function commentsApi(
       const all = data.comments.filter(
         (c) => c.assetId === asset.id && (!version || c.version === Number(version)),
       );
-      // Seitenweise wie der Server; der Cursor ist hier die Zahl der schon gelieferten Kommentare.
+      // Paged like the server; here the cursor is the number of comments already delivered.
       const start = Number(query.get("cursor") ?? 0);
       const limit = Number(query.get("limit") ?? 100);
       return Response.json({
@@ -109,15 +108,15 @@ export function commentsApi(
     }
     if (method === "POST") {
       const text = String(body?.body ?? "");
-      if (text.trim() === "") return error(422, "invalid", "Kommentar ist leer");
+      if (text.trim() === "") return error(422, "invalid", "Comment is empty");
       const parent = data.comments.find((c) => c.id === body?.parentId);
       if (body?.parentId && (!parent || parent.parentId !== null || parent.assetId !== asset.id)) {
-        return error(422, "invalid", "Antwort auf einen Kommentar, den es nicht gibt");
+        return error(422, "invalid", "Reply to a comment that does not exist");
       }
       const number = parent?.version ?? Number(body?.version ?? asset.currentVersion);
       const target = data.versions[asset.id]?.find((v) => v.number === number);
-      if (!target) return error(422, "invalid", `Version ${number} gehört nicht zu diesem Asset`);
-      // Nur Wurzelkommentare tragen einen Anker; `anchorPx` rechnet der Server aus der Bildgröße der Version.
+      if (!target) return error(422, "invalid", `Version ${number} does not belong to this asset`);
+      // Only root comments carry an anchor; the server computes `anchorPx` from the version's image size.
       const anchor = parent ? null : ((body?.anchor ?? null) as Anchor | null);
       const created = comment(asset.id, `c${data.comments.length + 1}`, {
         versionId: target.id,
@@ -148,7 +147,7 @@ export function commentsApi(
   if (!action && method === "PATCH") {
     if (!mayChange) return error(403, "forbidden");
     const text = String(body?.body ?? "");
-    if (text.trim() === "") return error(422, "invalid", "Kommentar ist leer");
+    if (text.trim() === "") return error(422, "invalid", "Comment is empty");
     if (text !== found.body) {
       Object.assign(found, {
         body: text,
@@ -173,12 +172,12 @@ export function commentsApi(
   }
   if (action && method === "POST") {
     if (found.parentId !== null) {
-      return error(422, "invalid", "Nur Wurzelkommentare sind offen oder erledigt");
+      return error(422, "invalid", "Only root comments are open or resolved");
     }
     if (action === "resolve") {
       const number = body?.version === undefined ? null : Number(body.version);
       if (number !== null && !data.versions[found.assetId]?.some((v) => v.number === number)) {
-        return error(422, "invalid", `Version ${number} gehört nicht zu diesem Asset`);
+        return error(422, "invalid", `Version ${number} does not belong to this asset`);
       }
       Object.assign(found, {
         state: "resolved",

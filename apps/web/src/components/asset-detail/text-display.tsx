@@ -43,20 +43,20 @@ import {
 import { languageOf, TEXT_LIMIT, type TextLanguage } from "@/lib/text-source";
 import { cn } from "@/lib/utils";
 
-// react-markdown mit remark-gfm steckt erst hinter diesem Import: Nur Markdown-Dateien laden den Chunk.
+// react-markdown with remark-gfm sits behind this import: only Markdown files load the chunk.
 const MarkdownView = lazy(() => import("@/components/asset-detail/markdown-view"));
 
-/** Fließtext bricht um, Quelltext nicht: Beim Quelltext zählt die Zeile, beim Fließtext das Lesen. */
+/** Prose wraps, source code does not: in source the line matters, in prose the reading. */
 const WRAPPED_BY_DEFAULT: readonly TextLanguage[] = ["plaintext", "markdown"];
 
 const NO_TOKENS: readonly TokenLine[] = [];
 
 /**
- * Die Farben der Zeilen von `lines`, sobald sie fertig sind (zuerst die oberen). Bis dahin und wenn `enabled`
- * fehlt oder das Einfärben scheitert (Chunk nicht ladbar), bleibt der Text ohne Farbe lesbar.
+ * The colours of the lines of `lines` once they are ready (top ones first). Until then, and when `enabled` is off or
+ * highlighting fails (chunk not loadable), the text stays readable without colour.
  */
 function useTokens(lines: string[], language: TextLanguage, enabled: boolean) {
-  // Die Zeilen gehören zum Ergebnis: Nach einem Wechsel (anderer Text, Quelltext statt Markdown) stehen alte Farben nie an falschen Zeilen.
+  // The lines are part of the result: after a switch (different text, source instead of Markdown) old colours never land on the wrong lines.
   const [state, setState] = useState<{ lines: string[]; tokens: readonly TokenLine[] }>({
     lines,
     tokens: NO_TOKENS,
@@ -81,7 +81,7 @@ function useTokens(lines: string[], language: TextLanguage, enabled: boolean) {
   return state.lines === lines ? state.tokens : NO_TOKENS;
 }
 
-/** Wodurch eine Zeile hervorgehoben ist: gewählt (Auswahl), Ort eines Kommentars in Arbeit (Entwurf) oder Zeilen eines Threads. */
+/** Why a line is highlighted: selected (selection), location of a comment in progress (draft) or lines of a thread. */
 type Tint = "selection" | "draft" | "thread";
 const TINT: Record<Tint, string> = {
   selection: "bg-signal/20",
@@ -90,8 +90,8 @@ const TINT: Record<Tint, string> = {
 };
 
 /**
- * Die Marker der Threads, die an dieser Zeile beginnen, in der Zeilenspalte links der Nummer. Mehrere stehen nebeneinander
- * nach links. Die Spalte nimmt Tasten und Zeiger nicht vom Text: `indent-0`, denn die Zeile rückt ihren Text ein.
+ * The markers of threads starting at this line, in the line gutter left of the number. Several sit side by side towards
+ * the left. The gutter does not take keys and pointer from the text: `indent-0`, because the line indents its text.
  */
 function LineMarkers({ marks }: { marks: readonly Pin[] }) {
   return (
@@ -104,10 +104,10 @@ function LineMarkers({ marks }: { marks: readonly Pin[] }) {
 }
 
 /**
- * Eine Zeile; ändert sich weder Text noch Farbe, bleibt sie beim Nachfärben der anderen unberührt. Das Zeilenende
- * steht im Text: Ohne es fielen Leerzeilen beim Markieren und Kopieren weg (leere Blöcke ergeben keinen Umbruch).
- * Die Nummer ist ein leeres Element (`.line-no`, der Zähler steht im CSS): Ein Klick darauf wählt die Zeile für einen
- * Kommentar. `marks` sind die Marker der Threads, `tint` die Hervorhebung.
+ * One line; if neither text nor colour changes, it stays untouched while the others are re-coloured. The line ending is
+ * part of the text: without it, empty lines would be lost when selecting and copying (empty blocks produce no line
+ * break). The number is an empty element (`.line-no`, the counter is in CSS): a click on it selects the line for a
+ * comment. `marks` are the thread markers, `tint` the highlight.
  */
 const Line = memo(function Line({
   n,
@@ -129,7 +129,7 @@ const Line = memo(function Line({
       {tokens
         ? tokens.map((token, i) =>
             token.style ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: Token haben keine Identität; ihre Stelle in der Zeile ist ihre Kennung
+              // biome-ignore lint/suspicious/noArrayIndexKey: tokens have no identity; their position in the line is their key
               <span key={i} className="code-token" style={token.style}>
                 {token.text}
               </span>
@@ -149,11 +149,11 @@ type CodeViewProps = {
   language: TextLanguage;
   highlight: boolean;
   wrap: boolean;
-  /** Kommentare zu Zeilen (F-53): die Seite und ihre Threads, sonst `null`. */
+  /** Comments on lines (F-53): the page and its threads, otherwise `null`. */
   pins: PinsApi | null;
-  /** Gibt es Zeilenkommentare? Dann zeigt die Zeilenspalte Marker. */
+  /** Are there line comments? Then the gutter shows markers. */
   marked: boolean;
-  /** Lassen sich Zeilen für einen Kommentar wählen (die Rolle erlaubt es)? Dann sind die Nummern anklickbar. */
+  /** Can lines be selected for a comment (the role allows it)? Then the numbers are clickable. */
   commentable: boolean;
   selection?: LineSelection;
   onSelectLine: (line: number, extend: boolean) => void;
@@ -162,7 +162,7 @@ type CodeViewProps = {
 const within = (range: { from: number; to: number } | undefined, line: number) =>
   !!range && line >= range.from && line <= range.to;
 
-/** Zeilen mit Nummern und Farben; scrollt für sich und nimmt mit Fokus die Pfeiltasten an. */
+/** Lines with numbers and colours; scrolls on its own and takes the arrow keys when focused. */
 function CodeView({
   name,
   lines,
@@ -179,7 +179,7 @@ function CodeView({
   const tokens = useTokens(lines, language, highlight);
   const digits = String(lines.length).length;
 
-  // Die Marker nach ihrer ersten Zeile; jede Zeile bekommt immer dieselbe Liste, solange sich die Threads nicht ändern.
+  // Markers by their first line; each line always gets the same list as long as the threads do not change.
   const marks = useMemo(() => {
     const byLine = new Map<number, Pin[]>();
     for (const pin of marked ? (pins?.pins ?? []) : []) {
@@ -189,7 +189,7 @@ function CodeView({
     }
     return byLine;
   }, [pins?.pins, marked]);
-  // Hervorgehoben: die gewählten Zeilen, der Ort des Kommentars in Arbeit, die Zeilen des gewählten oder überfahrenen Threads.
+  // Highlighted: the selected lines, the location of the comment in progress, the lines of the selected or hovered thread.
   const draft = pins?.draft?.kind === "lines" ? lineSpan(pins.draft) : undefined;
   const threads = [pins?.hovered, pins?.selected?.id].flatMap((id) => {
     const anchor = id ? pins?.pinOf(id)?.anchor : undefined;
@@ -204,7 +204,7 @@ function CodeView({
           ? "thread"
           : undefined;
 
-  // Ein Klick auf eine Zeilennummer (Umschalt: Bereich); die Zeile weiß ihre Nummer selbst.
+  // A click on a line number (Shift: range); the line knows its own number.
   const numberAt = (event: MouseEvent) => {
     const target = event.target as HTMLElement;
     return target.classList.contains("line-no")
@@ -214,7 +214,7 @@ function CodeView({
 
   return (
     <section
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: Ein scrollender Bereich muss den Fokus nehmen können, damit die Tastatur ihn bewegt
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be able to take focus so the keyboard can scroll it
       tabIndex={0}
       aria-label={t("viewer.text.content", { name })}
       className={cn(
@@ -222,17 +222,17 @@ function CodeView({
         "overflow-auto rounded-xl border bg-secondary/40 outline-none focus-visible:ring-3 focus-visible:ring-ring",
       )}
     >
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: der Weg mit der Maus zu den Zeilen; mit der Tastatur wählt man sie in der Leiste über dem Text */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the mouse path to the lines; with the keyboard you select them in the bar above the text */}
       <pre
         className={cn(
           "code-lines font-mono text-[13px] leading-5",
-          // Mit Zeilenmarkern bekommt die Zeilenspalte links Platz für sie.
+          // With line markers the gutter gets room for them on the left.
           marked ? "py-3 pr-3 pl-10" : "p-3",
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "w-max min-w-full whitespace-pre",
         )}
         style={{ "--digits": digits } as CSSProperties}
         data-commentable={commentable || undefined}
-        // Umschalt-Klick auf eine Nummer wählt einen Bereich, ohne den Text daneben zu markieren.
+        // Shift-click on a number selects a range without selecting the text next to it.
         onMouseDown={
           commentable
             ? (event) => {
@@ -252,7 +252,7 @@ function CodeView({
         <code>
           {lines.map((text, i) => (
             <Line
-              // biome-ignore lint/suspicious/noArrayIndexKey: Zeilen haben keine Identität; ihre Nummer ist ihre Stelle
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines have no identity; their number is their position
               key={i}
               n={i + 1}
               text={text}
@@ -269,7 +269,7 @@ function CodeView({
 
 type CopyState = "idle" | "copied" | "failed";
 
-/** Kopiert den Text in die Zwischenablage und meldet das Ergebnis auch Screenreadern. */
+/** Copies the text to the clipboard and also reports the result to screen readers. */
 function CopyButton({ text }: { text: string }) {
   const { t } = useTranslation();
   const [state, setState] = useState<CopyState>("idle");
@@ -296,16 +296,16 @@ function CopyButton({ text }: { text: string }) {
 
 export type TextDisplayProps = ViewerProps & {
   file: SourceFile;
-  /** Der Anfang der Datei: höchstens `TEXT_LIMIT` Bytes. */
+  /** The start of the file: at most `TEXT_LIMIT` bytes. */
   text: string;
-  /** Die Datei ist länger als `text`. */
+  /** The file is longer than `text`. */
   truncated: boolean;
 };
 
 /**
- * Text-Viewer (F-32): Werkzeugleiste mit Umbruch und Kopieren (bei Markdown dazu der Wechsel zwischen
- * gerenderter Ansicht und Quelltext), darunter der Text mit Zeilennummern und Hervorhebung. Ist die Datei größer als
- * der geladene Anfang oder die Zeilengrenze, steht ein Hinweis mit Download darüber.
+ * Text viewer (F-32): toolbar with wrapping and copying (for Markdown also switching between rendered view and source),
+ * with the text below, with line numbers and highlighting. If the file is larger than the loaded start or the line
+ * limit, a hint with a download sits above it.
  */
 export default function TextDisplay({ asset, version, file, text, truncated }: TextDisplayProps) {
   const { t, i18n } = useTranslation();
@@ -314,19 +314,19 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
   const prepared = useMemo(() => prepareText(text, language), [text, language]);
   const [source, setSource] = useState(false);
   const [wrap, setWrap] = useState(WRAPPED_BY_DEFAULT.includes(language));
-  // Die gewählten Zeilen für einen Kommentar (F-53), bevor daraus ein Ort (`pins.draft`) wird.
+  // The lines selected for a comment (F-53), before they become a location (`pins.draft`).
   const [selection, setSelection] = useState<LineSelection>();
   const pins = usePins();
   const locale = i18n.resolvedLanguage;
 
   const markdown = language === "markdown";
-  // Sehr großes Markdown würde beim Rendern die Seite anhalten: dann nur der Quelltext.
+  // Very large Markdown would freeze the page while rendering: then source only.
   const renderable = markdown && text.length <= MARKDOWN_MAX_CHARS;
   const rendered = renderable && !source;
   const highlight = language !== "plaintext" && prepared.text.length <= HIGHLIGHT_MAX_CHARS;
   const number = new Intl.NumberFormat(locale);
 
-  // Gerendertes Markdown ist nie abgeschnitten: Es ist kürzer als `TEXT_LIMIT` und hat weniger Zeilen als die Grenze.
+  // Rendered Markdown is never truncated: it is shorter than `TEXT_LIMIT` and has fewer lines than the limit.
   const notice = prepared.more
     ? t("viewer.text.truncatedLines", { lines: number.format(prepared.lines.length) })
     : truncated
@@ -335,16 +335,16 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
           size: formatBytes(file.size, locale),
         })
       : undefined;
-  // Zeilenkommentare gelten für die Quellansicht und nur, wenn die gezeigten Zeilen die der Datei sind: Einzeiliges JSON
-  // wird eingerückt, und dann sind ihre Nummern nicht die der Datei, auf die sich ein Agent bezieht. Der Server nimmt
-  // einen Anker `lines` nur für Textdateien (nach MIME-Typ und Endung); ein Asset, das jemand auf „Text“ gestellt hat,
-  // obwohl die Datei etwas anderes ist, bekäme 422 `anchor_invalid`.
+  // Line comments apply to the source view and only when the shown lines are those of the file: single-line JSON gets
+  // indented, and then its numbers are not those of the file an agent refers to. The server accepts a `lines` anchor
+  // only for text files (by MIME type and extension); an asset someone set to "Text" although the file is something
+  // else would get 422 `anchor_invalid`.
   const reindented = prepared.text !== text;
   const marked =
     !!pins && !rendered && !reindented && deriveAssetType(file.mime, file.path) === "text";
-  // Zeilen wählen darf, wer kommentieren darf; die Marker sieht jede Rolle.
+  // Whoever may comment may select lines; every role sees the markers.
   const commentable = marked && !!pins?.canPlace;
-  // Was bei dieser Datei nicht geht, steht neben den Knöpfen, damit niemand die Ursache sucht.
+  // What does not work for this file is shown next to the buttons, so nobody has to look for the cause.
   const limits = [
     markdown && !renderable && t("viewer.text.renderOff"),
     !rendered && language !== "plaintext" && !highlight && t("viewer.text.highlightOff"),
@@ -357,7 +357,7 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
   };
 
   return (
-    // `minmax(0, 1fr)`: Eine lange Zeile oder ein Codeblock weitet die Spalte nicht über die Seite hinaus (am Handy), er scrollt in sich.
+    // `minmax(0, 1fr)`: a long line or code block does not widen the column beyond the page (on phones); it scrolls inside.
     <section
       aria-label={t("viewer.text.label")}
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
@@ -387,7 +387,7 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
             <ToolButton
               label={t("viewer.text.pins.comment")}
               pressed={!!selection}
-              // Der Weg für Tastatur und Berührung: Die Zeilen lassen sich in der Leiste eintippen.
+              // The path for keyboard and touch: the lines can be typed into the bar.
               onClick={() => setSelection((on) => (on ? undefined : { anchor: 1, from: 1, to: 1 }))}
             >
               <MessageSquareTextIcon />

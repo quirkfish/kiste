@@ -1,6 +1,6 @@
-// Nachtragen eines Rasters (`metadata.spritesheet`) aus dem Viewer. Wie `PinsProvider` ein Kontext: Die Detailseite und
-// die Einzelansicht eines Kandidaten stellen ihn, der lazy geladene Bild-Viewer liest ihn. Ohne Provider (Gastseite,
-// Vergleich, Vorschau) gibt es kein Nachtragen.
+// Adding a grid (`metadata.spritesheet`) after the fact from the viewer. A context like `PinsProvider`: the detail page
+// and a candidate's single view provide it, the lazily loaded image viewer reads it. Without a provider (guest page,
+// comparison, preview) there is no editing.
 import type { Asset, Candidate, Version } from "@kiste/api";
 import { unwrap } from "@kiste/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,25 +11,25 @@ import { useCan } from "@/lib/can";
 import { isSheetImage, type SpriteSheet } from "@/lib/sprite-sheet";
 
 export type SpriteEditing = {
-  /** Darf speichern (Rolle Bearbeiter); ohne lässt sich ein Raster nur ausprobieren. */
+  /** May save (editor role); without it a grid can only be tried out. */
   canSave: boolean;
-  /** Setzt das Raster der gezeigten Version bzw. des gezeigten Kandidaten; `null` entfernt es. */
+  /** Sets the grid of the shown version or candidate; `null` removes it. */
   save: (sheet: SpriteSheet | null) => Promise<void>;
-  /** Nur in einem Kandidaten-Set: setzt das Raster für alle Bild-Kandidaten (`count` viele). */
+  /** Only in a candidate set: sets the grid for all image candidates (`count` of them). */
   saveAll?: (sheet: SpriteSheet) => Promise<void>;
   count?: number;
 };
 
 const Editing = createContext<SpriteEditing | null>(null);
 
-/** Was der Viewer nachtragen darf; `null` ohne Provider. */
+/** What the viewer may add; `null` without a provider. */
 export const useSpriteEdit = () => use(Editing);
 
 /**
- * Stellt das Nachtragen für die gezeigte Version (`shown`) bereit; mit `candidates` (Kandidaten-Set) auch „für alle
- * Kandidaten übernehmen“. Gespeichert wird über `PATCH /assets/{id}/versions/{n}` mit `spritesheet` (die übrigen
- * Metadaten bleiben); die Antworten landen sofort in den Caches von Versionen und Kandidaten, damit das Flipbook ohne
- * Neuladen erscheint, danach frischt alles im Hintergrund auf.
+ * Provides grid editing for the shown version (`shown`); with `candidates` (candidate set) also "Apply to all
+ * candidates". Saves via `PATCH /assets/{id}/versions/{n}` with `spritesheet` (other metadata stays); the responses go
+ * straight into the version and candidate caches so the flipbook appears without a reload, then everything refreshes
+ * in the background.
  */
 export function SpriteEditProvider({
   asset,
@@ -56,7 +56,7 @@ export function SpriteEditProvider({
   async function saveTo(sheet: SpriteSheet | null, list: readonly { number: number }[]) {
     const done: Version[] = [];
     try {
-      // Nacheinander: Ein Set hat bis zu einigen hundert Kandidaten, das soll den Server nicht fluten.
+      // One after another: a set has up to a few hundred candidates, which should not flood the server.
       for (const { number } of list) done.push(await patch(number, sheet));
     } finally {
       applyVersions(queryClient, asset.id, done);

@@ -9,7 +9,7 @@ import { stringOption } from "../options.ts";
 import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from "../uploads.ts";
 import type { Subcommand } from "./command.ts";
 
-/** Kandidatennummern der Kommandozeile: positive ganze Zahlen, jede nur einmal, höchstens so viele wie ein Request. */
+/** Candidate numbers from the command line: positive integers, each only once, at most as many as one request takes. */
 function parseNumbers(args: string[]): number[] {
   const numbers = args.map((arg) => {
     if (!/^[1-9]\d*$/.test(arg)) {
@@ -25,13 +25,13 @@ function parseNumbers(args: string[]): number[] {
   return numbers;
 }
 
-/** Die Seitengröße von `GET /candidate-sets/{id}`, höchstens. */
+/** The maximum page size of `GET /candidate-sets/{id}`. */
 const CANDIDATES_PAGE_SIZE = 200;
 
 /**
- * Die IDs der Kandidaten zu ihren Nummern: Das Behalten braucht IDs, die Kommandozeile kennt Nummern. Blättert durch
- * das Set (nach Nummer sortiert, 200 je Seite), bis alle gefunden sind. Eine unbekannte Nummer ist ein Aufruffehler,
- * und es ist noch nichts behalten.
+ * The IDs of the candidates for their numbers: keeping needs IDs, the command line knows numbers. Pages through the set
+ * (sorted by number, 200 per page) until all are found. An unknown number is a usage error, and nothing has been kept
+ * yet.
  */
 async function candidateIds(
   server: string,
@@ -54,7 +54,7 @@ async function candidateIds(
       if (wanted.has(candidate.number)) found.set(candidate.number, candidate.id);
     }
     cursor = found.size === wanted.size ? undefined : page.nextCursor;
-    // Ein Server, der denselben Cursor noch einmal nennt, ließe die Schleife ewig laufen.
+    // A server that returns the same cursor again would make the loop run forever.
     if (cursor !== undefined && cursors.has(cursor)) {
       throw new CliError("server", `${server} sent the same page cursor twice. Try again later.`);
     }
@@ -67,7 +67,7 @@ async function candidateIds(
       `${set.ref} has no candidate ${unknown.join(", ")}. Nothing was kept. The numbers are in the output of "kiste show ${set.ref}".`,
     );
   }
-  // In der Reihenfolge der Kommandozeile: So werden die Kandidaten zu Versionen.
+  // In the order of the command line: this is how the candidates become versions.
   return numbers.map((n) => found.get(n) ?? "");
 }
 
@@ -90,12 +90,12 @@ export const setPromote: Subcommand = {
   ].join("\n"),
   options: {
     new: { type: "string" },
-    // Nur noch für die Meldung: `--asset` (neue Versionen eines bestehenden Assets) entfiel mit ADR 0020.
+    // Only for the message: `--asset` (new versions of an existing asset) was dropped with ADR 0020.
     asset: { type: "string" },
     "idempotency-key": { type: "string" },
   },
   async run(ctx, { values, positionals }) {
-    // Vor allem anderen: Wer das frühere `--asset` nimmt, soll erfahren, was stattdessen gilt.
+    // Before anything else: whoever uses the former `--asset` should learn what applies instead.
     if (values.asset !== undefined) {
       throw usageError(
         "set promote has no --asset any more: a candidate goes into an existing asset only as the agent's favorite (kiste set favorite <project/set> <number>, into the set's target) or as a human's pick. To keep candidates as an asset of their own, use --new <name>. Nothing was kept.",
@@ -121,7 +121,7 @@ export const setPromote: Subcommand = {
     const { server } = connection;
     const client = createApiClient(ctx, connection);
     const set = await resolveCandidateSet(server, client, ref);
-    // Alle Nummern prüfen, bevor etwas behalten wird.
+    // Check all numbers before anything is kept.
     const ids = await candidateIds(server, client, set, numbers);
     const target = { kind: "new-asset" as const, name };
 
@@ -141,8 +141,8 @@ export const setPromote: Subcommand = {
         describeFailure(server, err),
         `Candidate set ${set.ref} not found.`,
       );
-      // Ohne Antwort weiß niemand, ob der Server behalten hat: Wer es noch einmal versucht, nimmt denselben Schlüssel
-      // (sonst käme „schon behalten“, obwohl es gelang).
+      // Without an answer nobody knows whether the server kept them: whoever tries again uses the same key
+      // (otherwise "already kept" would come although it worked).
       if (givenKey === undefined && outcomeUnknown(err, failure)) {
         throw withHint(
           failure,

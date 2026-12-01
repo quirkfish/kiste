@@ -1,5 +1,5 @@
-// Upload-Absichten (F-61, ADR 0009): Was aus einer Datei wird, die später ohne Anmeldung über eine vorsignierte URL
-// kommt. Signieren und die HTTP-Seite liegen im Server, das Einlösen samt Anlegen der Version in `versions.ts`.
+// Upload intents (F-61, ADR 0009): what becomes of a file that arrives later without authentication via a presigned
+// URL. Signing and the HTTP side live in the server, redeeming including creating the version in `versions.ts`.
 import { and, eq, isNull } from "drizzle-orm";
 import { DomainError, type IssuerKind, newId } from "../index.ts";
 import {
@@ -13,13 +13,13 @@ import {
 import type { Conn } from "./index.ts";
 import { assets, projects, uploadIntents, versions } from "./schema.ts";
 
-/** So lange gilt eine Upload-URL ab dem Anlegen der Absicht. */
+/** How long an upload URL is valid from the creation of the intent. */
 export const UPLOAD_INTENT_TTL_MS = 60 * 60 * 1000;
 
 /**
- * Ziel beim Anlegen: neue Version eines Assets (bei einem Kandidaten-Set ein Kandidat, wie bei
- * `POST /assets/{id}/versions`), neues Asset in einem Projekt (ID oder Slug), Kandidat eines Sets oder ein reiner Blob
- * ohne Projekt (#182), etwa eine Rendition, deren SHA-256 danach in `renditions` einer anderen Absicht steht.
+ * Target on creation: a new version of an asset (for a candidate set a candidate, as with `POST /assets/{id}/versions`),
+ * a new asset in a project (ID or slug), a candidate of a set or a bare blob without a project, say a rendition whose
+ * SHA-256 is then in the `renditions` of another intent.
  */
 export type UploadTargetInput =
   | { kind: "version"; assetId: string }
@@ -27,37 +27,37 @@ export type UploadTargetInput =
   | { kind: "candidate"; setId: string }
   | { kind: "blob" };
 
-/** Gespeichertes Ziel: das Projekt eines neuen Assets als ID, damit ein späterer neuer Slug nichts ändert. */
+/** Stored target: the project of a new asset as an ID, so a later new slug changes nothing. */
 export type UploadTarget =
   | { kind: "version"; assetId: string }
   | ({ kind: "asset"; projectId: string } & Omit<AssetInput, "project">)
   | { kind: "candidate"; setId: string }
   | { kind: "blob" };
 
-/** Ziele, die in einem Projekt liegen; nur für sie gibt es ein 404 und eine Rollenprüfung im Projekt. */
+/** Targets that lie in a project; only they have a 404 and a role check in the project. */
 export type ProjectUploadTarget = Exclude<UploadTarget, { kind: "blob" }>;
 
 export type UploadIntent = typeof uploadIntents.$inferSelect;
 
 export type UploadIntentInput = {
   target: UploadTargetInput;
-  /** Pfad der hochgeladenen Datei in der Version, z. B. `bild.png`. */
+  /** Path of the uploaded file in the version, e.g. `image.png`. */
   path: string;
   mime?: string;
   note?: string;
   metadata?: Record<string, unknown>;
   provenance?: Record<string, unknown>;
-  /** Mitgelieferte Renditions als schon hochgeladene Blobs. */
+  /** Supplied renditions as already uploaded blobs. */
   renditions?: RenditionInput[];
-  /** Womit die Absicht angelegt wird; `issuedBy` und `tokenId` müssen dazu passen. */
+  /** What the intent is created with; `issuedBy` and `tokenId` must match it. */
   issuerKind: IssuerKind;
-  /** Benutzer, der die Absicht anlegt; `null` beim Admin-Token. */
+  /** User who creates the intent; `null` for the admin token. */
   issuedBy: string | null;
-  /** Token, mit dem er sie anlegt; `null` bei Session und Admin-Token. */
+  /** Token they create it with; `null` for session and admin token. */
   tokenId: string | null;
 };
 
-/** Ob Benutzer und Token zur Art des Ausstellers passen (siehe `ISSUER_KINDS`). */
+/** Whether user and token match the kind of issuer (see `ISSUER_KINDS`). */
 export function issuerConsistent(issuer: {
   kind: string;
   userId: string | null;
@@ -75,20 +75,20 @@ export function issuerConsistent(issuer: {
   }
 }
 
-/** Die Meldungen der REST-Routen für ein unbekanntes Ziel. */
+/** The messages of the REST routes for an unknown target. */
 const NOT_FOUND = {
-  version: "Asset nicht gefunden",
-  asset: "Projekt nicht gefunden",
-  candidate: "Kandidaten-Set nicht gefunden",
+  version: "Asset not found",
+  asset: "Project not found",
+  candidate: "Candidate set not found",
 } as const;
 
-/** Die Meldung der REST-Route für ein unbekanntes Ziel dieser Art. */
+/** The REST route's message for an unknown target of this kind. */
 export const uploadTargetNotFound = (kind: ProjectUploadTarget["kind"]) => NOT_FOUND[kind];
 
 /**
- * Projekt des Ziels einer Anfrage, bevor die Absicht entsteht (für die Rollenprüfung, ADR 0016): `asset` das Projekt im
- * Ziel, `version` das des Assets, `candidate` das des Sets; `undefined`, wenn es das Ziel nicht gibt. Ein Blob hat kein
- * Projekt, auch hier `undefined` (fail closed): Für ihn gilt allein die Boden-Regel, die der Aufrufer selbst prüft.
+ * Project of a request's target before the intent exists (for the role check, ADR 0016): `asset` the project in the
+ * target, `version` that of the asset, `candidate` that of the set; `undefined` if the target does not exist. A blob has
+ * no project, so `undefined` here too (fail closed): only the floor rule applies to it, which the caller checks itself.
  */
 export function uploadInputProject(db: Conn, input: UploadTargetInput): string | undefined {
   switch (input.kind) {
@@ -104,8 +104,8 @@ export function uploadInputProject(db: Conn, input: UploadTargetInput): string |
 }
 
 /**
- * Projekt des Ziels, wie es jetzt ist (ein Asset kann umgezogen sein); `undefined`, wenn es das Ziel nicht gibt, und
- * für einen Blob (kein Projekt; wer ihn einlöst, prüft die Boden-Regel, siehe `uploadInputProject`).
+ * Project of the target as it is now (an asset may have moved); `undefined` if the target does not exist, and for a blob
+ * (no project; whoever redeems it checks the floor rule, see `uploadInputProject`).
  */
 export function uploadTargetProject(db: Conn, target: UploadTarget): string | undefined {
   switch (target.kind) {
@@ -141,15 +141,15 @@ function resolveTarget(
   return target;
 }
 
-/** Was nur eine Version trägt; zusammen mit dem Ziel `blob` ein Fehler statt still verworfen. */
+/** What only a version carries; together with the target `blob` an error instead of silently dropped. */
 const VERSION_ONLY = ["note", "metadata", "provenance", "renditions"] as const;
 
 /**
- * Legt eine Upload-Absicht an, gültig `UPLOAD_INTENT_TTL_MS`. Das Ziel muss existieren; mit `allowed` (erlaubte
- * Projekte eines Tokens, ADR 0008) gilt eines aus einem anderen Projekt als nicht gefunden, mit der Meldung der
- * REST-Route. Pfad, Renditions und die geprüften Metadaten (`spritesheet`, `checks`, `model`) werden schon hier geprüft, damit ein Fehler nicht erst nach dem Upload auffällt.
- * Beim Ziel `blob` gibt es kein Projekt (die Rolle prüft der Aufrufer mit der Boden-Regel); `path` nennt dann nur die
- * Datei, und Notiz, Metadaten, Herkunft oder Renditions sind `invalid`.
+ * Creates an upload intent, valid for `UPLOAD_INTENT_TTL_MS`. The target must exist; with `allowed` (allowed projects of
+ * a token, ADR 0008) one from another project counts as not found, with the REST route's message. Path, renditions and
+ * the checked metadata (`spritesheet`, `checks`, `model`) are checked here already, so an error does not show up only
+ * after the upload. For target `blob` there is no project (the caller checks the role with the floor rule); `path` then
+ * only names the file, and note, metadata, provenance or renditions are `invalid`.
  */
 export function createUploadIntent(
   db: Conn,
@@ -159,19 +159,19 @@ export function createUploadIntent(
 ): UploadIntent {
   const issuer = { kind: input.issuerKind, userId: input.issuedBy, tokenId: input.tokenId };
   if (!issuerConsistent(issuer))
-    throw new Error(`Aussteller passt nicht zusammen: ${JSON.stringify(issuer)}`);
+    throw new Error(`Issuer does not fit together: ${JSON.stringify(issuer)}`);
   if (input.target.kind === "blob") {
     const given = VERSION_ONLY.filter((field) => input[field] !== undefined);
     if (given.length > 0) {
       throw new DomainError(
         "invalid",
-        `Beim Ziel blob gibt es keine Version; nicht erlaubt: ${given.join(", ")}`,
+        `Target blob has no version; not allowed: ${given.join(", ")}`,
       );
     }
   }
   const target = resolveTarget(db, input.target, allowed);
   const renditions = input.renditions ?? [];
-  // Der Blob der Hauptdatei kommt erst mit dem Upload; für die Prüfung von Pfad und Renditions zählt er nicht.
+  // The main file's blob comes only with the upload; it does not count for checking path and renditions.
   checkVersionInput({
     files: [{ path: input.path, sha256: "", role: "main" }],
     renditions,
@@ -179,7 +179,7 @@ export function createUploadIntent(
   });
   const missing = missingBlobs(db, [{ files: [], renditions }]);
   if (missing.length > 0) {
-    throw new DomainError("invalid", `Unbekannte Blobs: ${missing.join(", ")}`);
+    throw new DomainError("invalid", `Unknown blobs: ${missing.join(", ")}`);
   }
   return db
     .insert(uploadIntents)
@@ -207,8 +207,8 @@ export function getUploadIntent(db: Conn, id: string): UploadIntent | undefined 
 }
 
 /**
- * Markiert die Absicht als benutzt, wenn sie es noch nicht ist, in einer Anweisung: Von zwei gleichzeitigen Aufrufen
- * bekommt genau einer die Absicht, der andere `undefined`. Den Ablauf prüft der Aufrufer beim Beginn des Uploads.
+ * Marks the intent as used if it is not yet, in one statement: of two simultaneous calls exactly one gets the intent,
+ * the other `undefined`. The caller checks the expiry at the start of the upload.
  */
 export function claimUploadIntent(
   db: Conn,
@@ -223,15 +223,15 @@ export function claimUploadIntent(
     .get();
 }
 
-/** Hält fest, welche Version (bzw. welchen Kandidaten) das Einlösen der Absicht angelegt hat; in dessen Transaktion. */
+/** Records which version (or which candidate) redeeming the intent created; in its transaction. */
 export function setUploadIntentVersion(db: Conn, id: string, versionId: string): void {
   db.update(uploadIntents).set({ versionId }).where(eq(uploadIntents.id, id)).run();
 }
 
 /**
- * Was das Einlösen einer Absicht angelegt hat, wie es jetzt ist: eine Version oder, in einem Kandidaten-Set, ein
- * Kandidat (`assetId` ist dann die Set-ID), mit der Referenz `projekt/asset` und dem Projekt für die Rechteprüfung.
- * `undefined`, solange die Absicht unbenutzt ist, und bei Absichten, die vor #56 benutzt wurden.
+ * What redeeming an intent created, as it is now: a version or, in a candidate set, a candidate (`assetId` is then the
+ * set ID), with the reference `project/asset` and the project for the rights check. `undefined` while the intent is
+ * unused, and for intents used before results were recorded.
  */
 export function uploadIntentResult(
   db: Conn,

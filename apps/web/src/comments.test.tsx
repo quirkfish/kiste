@@ -17,53 +17,53 @@ import {
   version,
 } from "./test-utils";
 
-const SPACE = project("space-boys", { name: "Space Boys" });
-const HULL = hit("space-boys", "Hull", { currentVersion: 2, openComments: 2 });
+const SPACE = project("moonbase", { name: "Moonbase" });
+const HULL = hit("moonbase", "Hull", { currentVersion: 2, openComments: 2 });
 const V1 = version(HULL.id, 1, { note: "first sketch" });
 const V2 = version(HULL.id, 2, { note: "with texture" });
 
-const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
-const ANNA = { id: "u3", handle: "anna", name: "Anna Schmidt", kind: "human" } as const;
+const ROBIN = { id: "u1", handle: "robin", name: "Robin", kind: "human" } as const;
+const ANNA = { id: "u3", handle: "anna", name: "Anna Smith", kind: "human" } as const;
 const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
-const USERS: UserRef[] = [ANNA, COMFY, RAINER];
+const USERS: UserRef[] = [ANNA, COMFY, ROBIN];
 
-const BODY_1 = "Der Rumpf ist **zu dunkel**, @rainer bitte prüfen.";
-// Version 1: ein offener Thread mit Antwort eines Agenten, dazu ein erledigter, den die Version 2 behebt.
+const BODY_1 = "The hull is **too dark**, @robin please check.";
+// Version 1: an open thread with an agent's reply, plus a resolved one that version 2 fixes.
 const C1 = comment(HULL.id, "c1", {
   version: 1,
   author: ANNA,
   body: BODY_1,
-  mentions: ["rainer"],
+  mentions: ["robin"],
   createdAt: "2026-01-03T10:00:00.000Z",
 });
 const C2 = comment(HULL.id, "c2", {
   version: 1,
   parentId: "c1",
   author: COMFY,
-  body: "Neu gerendert, mehr Licht.",
+  body: "Re-rendered, more light.",
   createdAt: "2026-01-03T11:00:00.000Z",
 });
 const C5 = comment(HULL.id, "c5", {
   version: 1,
   author: ANNA,
-  body: "Logo fehlt",
+  body: "Logo missing",
   state: "resolved",
   resolvedBy: null,
   resolvedAt: "2026-01-04T09:00:00.000Z",
   resolvedInVersion: 2,
   createdAt: "2026-01-03T12:00:00.000Z",
 });
-// Version 2: ein eigener offener Kommentar und ein erledigter des Admin-Tokens.
+// Version 2: an own open comment and a resolved one by the admin token.
 const C3 = comment(HULL.id, "c3", {
   version: 2,
-  author: RAINER,
-  body: "Textur sieht gut aus.",
+  author: ROBIN,
+  body: "Texture looks good.",
   createdAt: "2026-01-04T10:00:00.000Z",
 });
 const C4 = comment(HULL.id, "c4", {
   version: 2,
   author: null,
-  body: "Kante links ausgefranst",
+  body: "Left edge frayed",
   state: "resolved",
   resolvedBy: ANNA,
   resolvedAt: "2026-01-04T11:00:00.000Z",
@@ -85,8 +85,8 @@ const server = (extra: Partial<FakeState> = {}) =>
   });
 
 const main = async () => within(await screen.findByRole("main"));
-/** Öffnet die Detailseite und wartet, bis das Panel „Kommentare“ geladen ist. */
-async function open(path = "/p/space-boys/a/hull", extra: Partial<FakeState> = {}) {
+/** Opens the detail page and waits until the “Comments” panel has loaded. */
+async function open(path = "/p/moonbase/a/hull", extra: Partial<FakeState> = {}) {
   const calls = server(extra);
   const router = renderApp(path);
   const page = await main();
@@ -95,7 +95,7 @@ async function open(path = "/p/space-boys/a/hull", extra: Partial<FakeState> = {
   await waitFor(() => expect(comments.queryByRole("status", { name: "Loading …" })).toBeNull());
   return { calls, router, page, comments };
 }
-/** Der Thread, in dem dieser Text (oder dieses Element) steht, auch der einer Antwort. */
+/** The thread containing this text (or element), also that of a reply. */
 function thread(text: string | RegExp | HTMLElement) {
   const element = text instanceof HTMLElement ? text : screen.getByText(text);
   const item = element.closest("li");
@@ -112,7 +112,7 @@ const write = (value: string, name?: string) =>
   fireEvent.change(field(name), { target: { value } });
 const press = (target: Element, init: KeyboardEventInit) =>
   fireEvent.keyDown(target, { bubbles: true, cancelable: true, ...init });
-/** Der Löschen-Knopf der Rückfrage (daneben stehen die „Löschen“ der Kommentare selbst). */
+/** The Delete button of the confirmation (next to it are the comments' own “Delete” buttons). */
 const confirmDelete = (t: ReturnType<typeof within>) =>
   within(t.getByText(/Delete this comment/).parentElement as HTMLElement).getByRole("button", {
     name: "Delete",
@@ -121,100 +121,100 @@ const asset = `/assets/${HULL.id}/comments`;
 const writeButton = (comments: ReturnType<typeof within>) =>
   comments.getByRole("button", { name: /Write a comment/ });
 
-// Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner (viel langsamer, alle Dateien parallel)
-// braucht er dafür mehrere Sekunden. Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
-test("zeigt die Threads der angezeigten Version; erledigte sind eingeklappt, andere Versionen nur ein Hinweis", async () => {
+// The file's first test loads the route chunks cold; on a slow CI runner (all files in parallel) that takes several
+// seconds. Hence a generous timeout; the default 5 s stay for all the others.
+test("shows the threads of the displayed version; resolved ones are collapsed, other versions only a notice", async () => {
   const { comments } = await open();
 
   const openList = comments.getByRole("list", { name: "Open threads and status changes" });
   expect(within(openList).getAllByRole("listitem")).toHaveLength(1);
-  expect(await comments.findByText("Textur sieht gut aus.")).toBeTruthy();
-  // Autor mit Art (für Screenreader), Zeit und Versionsbezug.
-  const mine = thread("Textur sieht gut aus.");
-  expect(mine.getByText("Rainer")).toBeTruthy();
+  expect(await comments.findByText("Texture looks good.")).toBeTruthy();
+  // Author with kind (for screen readers), time and version reference.
+  const mine = thread("Texture looks good.");
+  expect(mine.getByText("Robin")).toBeTruthy();
   expect(mine.getByText("(Person)")).toBeTruthy();
   expect(mine.getByText("Version 2")).toBeTruthy();
   expect(mine.getByText(/2026/).tagName).toBe("TIME");
-  // Die Threads der Version 1 stehen nicht da, aber der Hinweis darauf.
+  // Version 1's threads are not shown, but the notice about them is.
   expect(comments.queryByText(/Rumpf/)).toBeNull();
   expect(comments.getByText("1 open thread on other versions.")).toBeTruthy();
 
-  // Erledigtes ist zu, bis man es aufklappt.
+  // Resolved threads stay collapsed until expanded.
   const toggle = comments.getByRole("button", { name: "1 resolved thread" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(comments.queryByText("Kante links ausgefranst")).toBeNull();
+  expect(comments.queryByText("Left edge frayed")).toBeNull();
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  const resolved = thread(await comments.findByText("Kante links ausgefranst"));
-  // Ohne Benutzer kam der Kommentar vom Admin-Token; erledigt hat ihn Anna.
+  const resolved = thread(await comments.findByText("Left edge frayed"));
+  // Without a user the comment came from the admin token; Anna resolved it.
   expect(resolved.getAllByText("Admin token")).toHaveLength(1);
   expect(resolved.getByText("Resolved by")).toBeTruthy();
-  expect(resolved.getByText("Anna Schmidt")).toBeTruthy();
+  expect(resolved.getByText("Anna Smith")).toBeTruthy();
   expect(resolved.getByRole("button", { name: "Reopen" })).toBeTruthy();
   expect(resolved.queryByRole("button", { name: "Reply" })).toBeNull();
   fireEvent.click(toggle);
-  expect(comments.queryByText("Kante links ausgefranst")).toBeNull();
+  expect(comments.queryByText("Left edge frayed")).toBeNull();
 }, 30_000);
 
-test("Version 1 über die Adresse: Thread mit Antwort, Mensch und Agent, Erwähnung als Text", async () => {
-  const { comments } = await open("/p/space-boys/a/hull?v=1");
+test("version 1 via the URL: thread with reply, human and agent, mention as text", async () => {
+  const { comments } = await open("/p/moonbase/a/hull?v=1");
 
-  const t = thread(await comments.findByText("zu dunkel"));
-  expect(t.getByText("zu dunkel").tagName).toBe("STRONG");
-  // Der Mensch mit Namen (Handle im Titel), der Agent mit seiner Art.
-  expect(t.getByText("Anna Schmidt").parentElement?.getAttribute("title")).toBe("@anna");
-  expect(t.getByText("Anna Schmidt").nextElementSibling?.textContent).toBe("(Person)");
+  const t = thread(await comments.findByText("too dark"));
+  expect(t.getByText("too dark").tagName).toBe("STRONG");
+  // The human with name (handle in the title), the agent with its kind.
+  expect(t.getByText("Anna Smith").parentElement?.getAttribute("title")).toBe("@anna");
+  expect(t.getByText("Anna Smith").nextElementSibling?.textContent).toBe("(Person)");
   const replies = t.getByRole("list", { name: "Replies" });
   expect(within(replies).getByText("ComfyUI Bot")).toBeTruthy();
   expect(within(replies).getByText("(Agent)")).toBeTruthy();
   expect(within(replies).getByText("ComfyUI Bot").parentElement?.getAttribute("title")).toBe(
     "@comfy-bot",
   );
-  // @rainer ist hervorgehoben, aber weder Link noch Eingabe.
-  const mention = t.getByText("@rainer");
+  // @robin is highlighted but neither a link nor an input.
+  const mention = t.getByText("@robin");
   expect(mention.tagName).toBe("SPAN");
   expect(mention.className).toContain("mention");
   expect(mention.closest("a")).toBeNull();
-  // Die angezeigte Version steht als Text, die erledigte Version 2 ist ein Link dorthin.
+  // The displayed version is text, the fixing version 2 is a link to it.
   expect(t.getByText("Version 1").closest("a")).toBeNull();
   fireEvent.click(comments.getByRole("button", { name: "1 resolved thread" }));
-  const done = thread(await comments.findByText("Logo fehlt"));
+  const done = thread(await comments.findByText("Logo missing"));
   expect(done.getByText("fixed in")).toBeTruthy();
   expect(done.getByRole("link", { name: "Version 2" }).getAttribute("href")).toBe(
-    // Der Link bleibt in den Kommentaren (Reiter, ADR 0029).
-    "/p/space-boys/a/hull?v=2&tab=comments",
+    // The link stays in the comments (tab, ADR 0029).
+    "/p/moonbase/a/hull?v=2&tab=comments",
   );
-  expect(done.getByText("Admin token")).toBeTruthy(); // erledigt ohne Benutzer
+  expect(done.getByText("Admin token")).toBeTruthy(); // resolved without a user
 });
 
-test("„Alle Versionen“ zeigt die Threads aller Versionen mit Link zur jeweiligen Version", async () => {
+test("“All versions” shows the threads of all versions with a link to each version", async () => {
   const { comments } = await open();
-  await comments.findByText("Textur sieht gut aus.");
+  await comments.findByText("Texture looks good.");
 
   fireEvent.click(comments.getByRole("checkbox", { name: "All versions" }));
-  const old = thread(await comments.findByText("zu dunkel"));
-  expect(comments.getByText("Textur sieht gut aus.")).toBeTruthy();
+  const old = thread(await comments.findByText("too dark"));
+  expect(comments.getByText("Texture looks good.")).toBeTruthy();
   expect(old.getByRole("link", { name: "Version 1" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/hull?v=1&tab=comments",
+    "/p/moonbase/a/hull?v=1&tab=comments",
   );
-  expect(thread("Textur sieht gut aus.").getByText("Version 2").closest("a")).toBeNull();
-  // Der Hinweis auf andere Versionen entfällt, erledigte Threads aller Versionen stehen im Einklapper.
+  expect(thread("Texture looks good.").getByText("Version 2").closest("a")).toBeNull();
+  // The notice about other versions disappears; resolved threads of all versions are in the collapsible.
   expect(comments.queryByText(/other versions/)).toBeNull();
   expect(comments.getByRole("button", { name: "2 resolved threads" })).toBeTruthy();
 
   fireEvent.click(comments.getByRole("checkbox", { name: "All versions" }));
-  expect(comments.queryByText("zu dunkel")).toBeNull();
+  expect(comments.queryByText("too dark")).toBeNull();
 });
 
-test("ohne Kommentare steht ein Hinweis da; mit dem Umschalter für alle Versionen ein anderer", async () => {
-  const { comments } = await open("/p/space-boys/a/hull", { comments: [] });
+test("without comments a notice shows; with the all-versions toggle a different one", async () => {
+  const { comments } = await open("/p/moonbase/a/hull", { comments: [] });
   expect(await comments.findByText("No comments on version 2 yet.")).toBeTruthy();
   expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull();
   fireEvent.click(comments.getByRole("checkbox", { name: "All versions" }));
   expect(comments.getByText("No comments yet.")).toBeTruthy();
 });
 
-test("kommentieren: Editor mit Fokus, Kommentar zur angezeigten Version, danach wieder zu", async () => {
+test("commenting: editor with focus, comment on the displayed version, closed afterwards", async () => {
   const { comments, calls: all } = await open();
   const before = calls(all, "GET /assets/by-ref").length;
 
@@ -224,38 +224,38 @@ test("kommentieren: Editor mit Fokus, Kommentar zur angezeigten Version, danach 
   await waitFor(() => expect(document.activeElement).toBe(field()));
   expect(comments.getByText(/Comment on version 2\./)).toBeTruthy();
   expect(comments.queryByRole("button", { name: /Write a comment/ })).toBeNull();
-  // Leer lässt sich nichts abschicken.
+  // Nothing can be sent while empty.
   const submit = comments.getByRole("button", { name: "Comment" }) as HTMLButtonElement;
   expect(submit.disabled).toBe(true);
   write("   ");
   expect(submit.disabled).toBe(true);
 
-  write("  Schöne Kanten.  ");
+  write("  Nice edges.  ");
   expect(submit.disabled).toBe(false);
   fireEvent.click(submit);
 
-  const added = thread(await comments.findByText("Schöne Kanten.", { selector: "p" }));
+  const added = thread(await comments.findByText("Nice edges.", { selector: "p" }));
   expect(calls(all, `POST ${asset}`).map((c) => c.body)).toEqual([
-    { body: "Schöne Kanten.", version: 2 },
+    { body: "Nice edges.", version: 2 },
   ]);
-  expect(added.getByText("Rainer")).toBeTruthy();
-  // Der Editor ist zu, der Fokus kehrt zur Schaltfläche zurück.
+  expect(added.getByText("Robin")).toBeTruthy();
+  // The editor is closed, focus returns to the button.
   await waitFor(() => expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull());
   expect(document.activeElement).toBe(writeButton(comments));
-  // Kommentare und Asset (Zähler für die Liste) sind neu geladen.
+  // Comments and asset (counter for the list) are reloaded.
   expect(calls(all, `GET ${asset}`).length).toBeGreaterThanOrEqual(2);
   expect(calls(all, "GET /assets/by-ref").length).toBeGreaterThan(before);
 });
 
-test("Abbrechen verwirft den Entwurf und gibt den Fokus zurück; ein Fehler lässt den Text stehen", async () => {
-  const { comments } = await open("/p/space-boys/a/hull", {
+test("Cancel discards the draft and returns focus; an error keeps the text", async () => {
+  const { comments } = await open("/p/moonbase/a/hull", {
     failing: [`POST ${asset}`],
   });
 
   fireEvent.click(writeButton(comments));
   write("Entwurf");
   fireEvent.click(comments.getByRole("button", { name: "Comment" }));
-  // Der Server antwortet mit 500: Meldung im Formular, der Text bleibt.
+  // The server answers 500: message in the form, the text stays.
   expect((await comments.findByRole("alert")).textContent).toBe("Internal server error");
   expect(field().value).toBe("Entwurf");
   expect((comments.getByRole("button", { name: "Comment" }) as HTMLButtonElement).disabled).toBe(
@@ -265,17 +265,17 @@ test("Abbrechen verwirft den Entwurf und gibt den Fokus zurück; ein Fehler läs
   fireEvent.click(comments.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
   expect(document.activeElement).toBe(writeButton(comments));
-  // Ein neuer Editor beginnt leer und ohne die alte Meldung.
+  // A new editor starts empty and without the old message.
   fireEvent.click(writeButton(comments));
   expect(field().value).toBe("");
   expect(comments.queryByRole("alert")).toBeNull();
 });
 
-test("antworten: Antwort an den Wurzelkommentar, ohne eigene Version", async () => {
+test("replying: reply to the root comment, without its own version", async () => {
   const { comments, calls: all } = await open();
-  await comments.findByText("Textur sieht gut aus.");
+  await comments.findByText("Texture looks good.");
 
-  const t = thread("Textur sieht gut aus.");
+  const t = thread("Texture looks good.");
   fireEvent.click(t.getByRole("button", { name: "Reply" }));
   await waitFor(() => expect(document.activeElement).toBe(field("Reply")));
   write("Danke!", "Reply");
@@ -286,47 +286,47 @@ test("antworten: Antwort an den Wurzelkommentar, ohne eigene Version", async () 
   expect(calls(all, `POST ${asset}`).map((c) => c.body)).toEqual([
     { body: "Danke!", parentId: "c3" },
   ]);
-  expect(replies.getByText("Rainer")).toBeTruthy();
+  expect(replies.getByText("Robin")).toBeTruthy();
   await waitFor(() => expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull());
   expect(document.activeElement).toBe(t.getByRole("button", { name: "Reply" }));
 });
 
-test("eigene Kommentare bearbeiten: Änderung, Marke „bearbeitet“, Abbrechen und Esc", async () => {
-  const { comments, calls: all } = await open("/p/space-boys/a/hull", asRole("editor"));
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+test("editing own comments: change, “edited” mark, Cancel and Esc", async () => {
+  const { comments, calls: all } = await open("/p/moonbase/a/hull", asRole("editor", "moonbase"));
+  const t = thread(await comments.findByText("Texture looks good."));
 
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
   await waitFor(() => expect(document.activeElement).toBe(field("Edit comment")));
-  expect(field("Edit comment").value).toBe("Textur sieht gut aus.");
-  expect(field("Edit comment").selectionStart).toBe("Textur sieht gut aus.".length);
-  // Unverändert schließt Esc, mit Änderung nicht (der Entwurf bliebe sonst ohne Rückfrage auf der Strecke).
+  expect(field("Edit comment").value).toBe("Texture looks good.");
+  expect(field("Edit comment").selectionStart).toBe("Texture looks good.".length);
+  // Unchanged, Esc closes; with a change it does not (the draft would otherwise be lost without asking).
   press(field("Edit comment"), { key: "Escape" });
   expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(t.getByRole("button", { name: "Edit" })));
 
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
-  write("Textur sieht sehr gut aus.", "Edit comment");
+  write("Texture looks very good.", "Edit comment");
   press(field("Edit comment"), { key: "Escape" });
-  expect(field("Edit comment").value).toBe("Textur sieht sehr gut aus.");
+  expect(field("Edit comment").value).toBe("Texture looks very good.");
   fireEvent.click(t.getByRole("button", { name: "Cancel" }));
-  expect(t.getByText("Textur sieht gut aus.")).toBeTruthy();
+  expect(t.getByText("Texture looks good.")).toBeTruthy();
   expect(calls(all, "PATCH /comments/c3")).toHaveLength(0);
 
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
-  write("Textur sieht sehr gut aus.", "Edit comment");
+  write("Texture looks very good.", "Edit comment");
   fireEvent.click(t.getByRole("button", { name: "Save" }));
-  expect(await t.findByText("Textur sieht sehr gut aus.", { selector: "p" })).toBeTruthy();
+  expect(await t.findByText("Texture looks very good.", { selector: "p" })).toBeTruthy();
   expect(calls(all, "PATCH /comments/c3").map((c) => c.body)).toEqual([
-    { body: "Textur sieht sehr gut aus." },
+    { body: "Texture looks very good." },
   ]);
   expect(t.getByText("edited")).toBeTruthy();
   await waitFor(() => expect(document.activeElement).toBe(t.getByRole("button", { name: "Edit" })));
 });
 
-test("Speichern ohne Änderung schickt nichts an den Server (auch bei Zeilenumbruch am Ende)", async () => {
-  const mine = comment(HULL.id, "c6", { version: 2, author: RAINER, body: "Nur ein Satz.\n" });
-  const { comments, calls: all } = await open("/p/space-boys/a/hull", { comments: [mine] });
-  const t = thread(await comments.findByText("Nur ein Satz."));
+test("saving without a change sends nothing to the server (also with a trailing line break)", async () => {
+  const mine = comment(HULL.id, "c6", { version: 2, author: ROBIN, body: "Just one sentence.\n" });
+  const { comments, calls: all } = await open("/p/moonbase/a/hull", { comments: [mine] });
+  const t = thread(await comments.findByText("Just one sentence."));
 
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
   fireEvent.click(t.getByRole("button", { name: "Save" }));
@@ -335,37 +335,37 @@ test("Speichern ohne Änderung schickt nichts an den Server (auch bei Zeilenumbr
   expect(t.queryByText("edited")).toBeNull();
 });
 
-test("fremde Kommentare ändern nur Admins; Erledigen und Antworten dürfen alle", async () => {
-  const { comments } = await open("/p/space-boys/a/hull?v=1", asRole("editor"));
-  const foreign = thread(await comments.findByText("zu dunkel"));
+test("only admins change others' comments; everyone may resolve and reply", async () => {
+  const { comments } = await open("/p/moonbase/a/hull?v=1", asRole("editor", "moonbase"));
+  const foreign = thread(await comments.findByText("too dark"));
   expect(foreign.queryByRole("button", { name: "Edit" })).toBeNull();
   expect(foreign.queryByRole("button", { name: "Delete" })).toBeNull();
   expect(foreign.getByRole("button", { name: "Reply" })).toBeTruthy();
   expect(foreign.getByRole("button", { name: "Resolve" })).toBeTruthy();
   cleanup();
 
-  const admin = await open("/p/space-boys/a/hull?v=1");
-  const t = thread(await admin.comments.findByText("zu dunkel"));
-  // Der Admin ändert beide Kommentare des Threads: Wurzel und Antwort.
+  const admin = await open("/p/moonbase/a/hull?v=1");
+  const t = thread(await admin.comments.findByText("too dark"));
+  // The admin changes both comments of the thread: root and reply.
   expect(t.getAllByRole("button", { name: "Edit" })).toHaveLength(2);
   expect(t.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
 });
 
-test("„bearbeitet von“: fremde Bearbeitung mit Namen, eigene und ohne Urheber nur „bearbeitet“, unbearbeitet nichts", async () => {
+test("“edited by”: edits by others with a name, own and authorless edits only “edited”, unedited nothing", async () => {
   const EDITED = "2026-01-05T09:00:00.000Z";
   const items = [
     comment(HULL.id, "e1", {
       version: 2,
       author: ANNA,
-      body: "Moderiert",
+      body: "Moderated",
       editedAt: EDITED,
-      editedBy: RAINER,
+      editedBy: ROBIN,
       createdAt: "2026-01-04T10:00:00.000Z",
     }),
     comment(HULL.id, "e2", {
       version: 2,
       author: ANNA,
-      body: "Selbst geändert",
+      body: "Edited by herself",
       editedAt: EDITED,
       editedBy: ANNA,
       createdAt: "2026-01-04T10:10:00.000Z",
@@ -373,7 +373,7 @@ test("„bearbeitet von“: fremde Bearbeitung mit Namen, eigene und ohne Urhebe
     comment(HULL.id, "e3", {
       version: 2,
       author: ANNA,
-      body: "Ohne Urheber geändert",
+      body: "Edited without an author",
       editedAt: EDITED,
       editedBy: null,
       createdAt: "2026-01-04T10:20:00.000Z",
@@ -381,67 +381,68 @@ test("„bearbeitet von“: fremde Bearbeitung mit Namen, eigene und ohne Urhebe
     comment(HULL.id, "e4", {
       version: 2,
       author: ANNA,
-      body: "Unverändert",
+      body: "Unedited",
       createdAt: "2026-01-04T10:30:00.000Z",
     }),
-    // Eine Antwort, die ein Admin geändert hat: dieselbe Angabe.
+    // A reply an admin changed: the same label.
     comment(HULL.id, "e5", {
       version: 2,
       parentId: "e4",
       author: COMFY,
-      body: "Antwort, moderiert",
+      body: "Reply, moderated",
       editedAt: EDITED,
-      editedBy: RAINER,
+      editedBy: ROBIN,
       createdAt: "2026-01-04T10:40:00.000Z",
     }),
   ];
-  const { comments } = await open("/p/space-boys/a/hull", { comments: items });
+  const { comments } = await open("/p/moonbase/a/hull", { comments: items });
   const meta = (text: string) =>
     within(
       (comments.getByText(text).closest("div.grid") as HTMLElement).querySelector(
         "p",
       ) as HTMLElement,
     );
-  await comments.findByText("Moderiert");
-  const moderated = meta("Moderiert").getByText("edited by Rainer");
+  await comments.findByText("Moderated");
+  const moderated = meta("Moderated").getByText("edited by Robin");
   expect(moderated.getAttribute("title")).toMatch(/2026/);
-  expect(meta("Selbst geändert").getByText("edited")).toBeTruthy();
-  expect(meta("Selbst geändert").queryByText(/edited by/)).toBeNull();
-  expect(meta("Ohne Urheber geändert").getByText("edited")).toBeTruthy();
-  expect(meta("Ohne Urheber geändert").queryByText(/edited by/)).toBeNull();
-  expect(meta("Unverändert").queryByText(/edited/)).toBeNull();
-  expect(meta("Antwort, moderiert").getByText("edited by Rainer")).toBeTruthy();
+  expect(meta("Edited by herself").getByText("edited")).toBeTruthy();
+  expect(meta("Edited by herself").queryByText(/edited by/)).toBeNull();
+  expect(meta("Edited without an author").getByText("edited")).toBeTruthy();
+  expect(meta("Edited without an author").queryByText(/edited by/)).toBeNull();
+  expect(meta("Unedited").queryByText(/edited/)).toBeNull();
+  expect(meta("Reply, moderated").getByText("edited by Robin")).toBeTruthy();
   cleanup();
 
+  // German strings from de.json.
   await i18n.changeLanguage("de");
   try {
     server({ comments: items });
-    renderApp("/p/space-boys/a/hull");
+    renderApp("/p/moonbase/a/hull");
     const page = await main();
     const de = within(await page.findByRole("region", { name: "Kommentare" }));
-    await de.findByText("Moderiert");
-    expect(de.getAllByText("bearbeitet von Rainer")).toHaveLength(2);
+    await de.findByText("Moderated");
+    expect(de.getAllByText("bearbeitet von Robin")).toHaveLength(2);
     expect(de.getAllByText("bearbeitet")).toHaveLength(2);
   } finally {
     await i18n.changeLanguage("en");
   }
 });
 
-test("bearbeitet ein Admin einen fremden Kommentar, steht danach „bearbeitet von“ mit seinem Namen", async () => {
-  const { comments } = await open("/p/space-boys/a/hull?v=1");
-  const t = thread(await comments.findByText("zu dunkel"));
+test("when an admin edits someone else's comment, “edited by” with their name shows afterwards", async () => {
+  const { comments } = await open("/p/moonbase/a/hull?v=1");
+  const t = thread(await comments.findByText("too dark"));
   fireEvent.click(t.getAllByRole("button", { name: "Edit" })[0] as HTMLElement);
-  write("Der Rumpf ist etwas dunkel.", "Edit comment");
+  write("The hull is a bit dark.", "Edit comment");
   fireEvent.click(t.getByRole("button", { name: "Save" }));
-  expect(await t.findByText("edited by Rainer")).toBeTruthy();
+  expect(await t.findByText("edited by Robin")).toBeTruthy();
 });
 
-test("löschen fragt nach; Abbrechen behält den Kommentar, Bestätigen löscht ihn samt Antworten", async () => {
-  const { comments, calls: all } = await open("/p/space-boys/a/hull?v=1");
-  const t = thread(await comments.findByText("zu dunkel"));
+test("deleting asks first; Cancel keeps the comment, confirming deletes it with its replies", async () => {
+  const { comments, calls: all } = await open("/p/moonbase/a/hull?v=1");
+  const t = thread(await comments.findByText("too dark"));
 
   fireEvent.click(t.getAllByRole("button", { name: "Delete" })[0] as HTMLElement);
-  // Beim Öffnen steht der Fokus auf „Abbrechen“, und die Frage nennt die Antworten, die mitgehen.
+  // On opening, focus is on “Cancel”, and the question names the replies that go with it.
   expect(t.getByText("Delete this comment with 1 reply?")).toBeTruthy();
   await waitFor(() =>
     expect(document.activeElement).toBe(t.getByRole("button", { name: "Cancel" })),
@@ -455,31 +456,31 @@ test("löschen fragt nach; Abbrechen behält den Kommentar, Bestätigen löscht 
 
   fireEvent.click(t.getAllByRole("button", { name: "Delete" })[0] as HTMLElement);
   fireEvent.click(confirmDelete(t));
-  await waitFor(() => expect(comments.queryByText("zu dunkel")).toBeNull());
+  await waitFor(() => expect(comments.queryByText("too dark")).toBeNull());
   expect(calls(all, "DELETE /comments/c1")).toHaveLength(1);
-  expect(comments.queryByText("Neu gerendert, mehr Licht.")).toBeNull();
-  // Der gelöschte Thread nimmt den Fokus mit; er geht zur Schaltfläche für neue Kommentare.
+  expect(comments.queryByText("Re-rendered, more light.")).toBeNull();
+  // The deleted thread takes focus with it; it moves to the new-comment button.
   await waitFor(() => expect(document.activeElement).toBe(writeButton(comments)));
 });
 
-test("löschen mit Antworten anderer: 409 vom Server, die Meldung steht übersetzt im Thread, der Kommentar bleibt", async () => {
-  const own = comment(HULL.id, "c6", { version: 2, author: RAINER, body: "Mein Wurzelkommentar" });
+test("deleting with replies from others: 409 from the server, the translated message shows in the thread, the comment stays", async () => {
+  const own = comment(HULL.id, "c6", { version: 2, author: ROBIN, body: "My root comment" });
   const reply = comment(HULL.id, "c7", {
     version: 2,
     parentId: "c6",
     author: ANNA,
-    body: "Antwort von Anna",
+    body: "Reply from Anna",
   });
-  const { comments, calls: all } = await open("/p/space-boys/a/hull", {
-    ...asRole("editor"),
+  const { comments, calls: all } = await open("/p/moonbase/a/hull", {
+    ...asRole("editor", "moonbase"),
     comments: [own, reply],
   });
-  const t = thread(await comments.findByText("Mein Wurzelkommentar"));
+  const t = thread(await comments.findByText("My root comment"));
 
   fireEvent.click(t.getAllByRole("button", { name: "Delete" })[0] as HTMLElement);
   fireEvent.click(confirmDelete(t));
 
-  // Nicht der (deutsche) Text des Servers und nicht der allgemeine Konflikttext, sondern der eigene, in beiden Sprachen.
+  // Not the server's text and not the generic conflict text, but a specific one, in both languages (German from de.json).
   const alert = await t.findByRole("alert");
   expect(alert.textContent).toBe(
     "This comment has replies from others; only an admin can delete it.",
@@ -494,34 +495,34 @@ test("löschen mit Antworten anderer: 409 vom Server, die Meldung steht überset
     await act(() => i18n.changeLanguage("en"));
   }
   expect(calls(all, "DELETE /comments/c6")).toHaveLength(1);
-  // Nichts ist gelöscht, die Nachfrage ist zu, und der Fokus ist wieder bei „Löschen“.
-  expect(t.getByText("Mein Wurzelkommentar")).toBeTruthy();
-  expect(t.getByText("Antwort von Anna")).toBeTruthy();
+  // Nothing is deleted, the confirmation is closed, and focus is back on “Delete”.
+  expect(t.getByText("My root comment")).toBeTruthy();
+  expect(t.getByText("Reply from Anna")).toBeTruthy();
   expect(t.queryByText(/Delete this comment/)).toBeNull();
   await waitFor(() =>
     expect(document.activeElement).toBe(t.getAllByRole("button", { name: "Delete" })[0]),
   );
 });
 
-test("erledigen ohne spätere Version geht mit einem Tipp; wieder öffnen holt den Thread zurück", async () => {
+test("resolving without a later version takes one click; reopening brings the thread back", async () => {
   const { comments, calls: all } = await open();
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
 
   fireEvent.click(t.getByRole("button", { name: "Resolve" }));
-  await waitFor(() => expect(comments.queryByText("Textur sieht gut aus.")).toBeNull());
+  await waitFor(() => expect(comments.queryByText("Texture looks good.")).toBeNull());
   expect(calls(all, "POST /comments/c3/resolve").map((c) => c.body)).toEqual([{}]);
   await waitFor(() => expect(document.activeElement).toBe(writeButton(comments)));
   expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull();
 
-  // Jetzt unter „erledigt“, mit Wer und Wann; wieder öffnen bringt ihn zurück.
+  // Now under “resolved”, with who and when; reopening brings it back.
   fireEvent.click(comments.getByRole("button", { name: "2 resolved threads" }));
-  const resolved = thread(await comments.findByText("Textur sieht gut aus."));
+  const resolved = thread(await comments.findByText("Texture looks good."));
   expect(resolved.getByText("Resolved by")).toBeTruthy();
   fireEvent.click(resolved.getByRole("button", { name: "Reopen" }));
   await waitFor(() =>
     expect(
       within(comments.getByRole("list", { name: "Open threads and status changes" })).getByText(
-        "Textur sieht gut aus.",
+        "Texture looks good.",
       ),
     ).toBeTruthy(),
   );
@@ -529,29 +530,29 @@ test("erledigen ohne spätere Version geht mit einem Tipp; wieder öffnen holt d
   expect(comments.getByRole("button", { name: "1 resolved thread" })).toBeTruthy();
 });
 
-test("erledigen mit späteren Versionen: wahlweise die Version, die es behebt", async () => {
-  const { comments, calls: all } = await open("/p/space-boys/a/hull?v=1");
-  const t = thread(await comments.findByText("zu dunkel"));
+test("resolving with later versions: optionally the version that fixes it", async () => {
+  const { comments, calls: all } = await open("/p/moonbase/a/hull?v=1");
+  const t = thread(await comments.findByText("too dark"));
 
   fireEvent.click(t.getAllByRole("button", { name: "Resolve" })[0] as HTMLElement);
-  // Es gibt eine spätere Version: erst die Wahl, noch nichts gesendet.
+  // There is a later version: first the choice, nothing sent yet.
   const select = t.getByLabelText("Fixed in") as HTMLSelectElement;
   expect([...select.options].map((o) => o.textContent)).toEqual(["Not specified", "Version 2"]);
   expect(calls(all, "POST /comments/c1/resolve")).toHaveLength(0);
   fireEvent.change(select, { target: { value: "2" } });
   fireEvent.click(t.getByRole("button", { name: "Resolve" }));
 
-  await waitFor(() => expect(comments.queryByText("zu dunkel")).toBeNull());
+  await waitFor(() => expect(comments.queryByText("too dark")).toBeNull());
   expect(calls(all, "POST /comments/c1/resolve").map((c) => c.body)).toEqual([{ version: 2 }]);
   fireEvent.click(comments.getByRole("button", { name: "2 resolved threads" }));
-  const resolved = thread(await comments.findByText("zu dunkel"));
+  const resolved = thread(await comments.findByText("too dark"));
   expect(resolved.getByRole("link", { name: "Version 2" })).toBeTruthy();
-  expect(resolved.getByText("Rainer")).toBeTruthy(); // der Fake erledigt als angemeldeter Benutzer
+  expect(resolved.getByText("Robin")).toBeTruthy(); // the fake resolves as the signed-in user
 });
 
-test("Erledigen ohne Auswahl lässt die Version offen; Abbrechen schließt die Wahl", async () => {
-  const { comments, calls: all } = await open("/p/space-boys/a/hull?v=1");
-  const t = thread(await comments.findByText("zu dunkel"));
+test("Resolve without a choice leaves the version open; Cancel closes the choice", async () => {
+  const { comments, calls: all } = await open("/p/moonbase/a/hull?v=1");
+  const t = thread(await comments.findByText("too dark"));
 
   fireEvent.click(t.getAllByRole("button", { name: "Resolve" })[0] as HTMLElement);
   fireEvent.click(t.getByRole("button", { name: "Cancel" }));
@@ -562,43 +563,43 @@ test("Erledigen ohne Auswahl lässt die Version offen; Abbrechen schließt die W
 
   fireEvent.click(t.getAllByRole("button", { name: "Resolve" })[0] as HTMLElement);
   fireEvent.click(t.getByRole("button", { name: "Resolve" }));
-  await waitFor(() => expect(comments.queryByText("zu dunkel")).toBeNull());
+  await waitFor(() => expect(comments.queryByText("too dark")).toBeNull());
   expect(calls(all, "POST /comments/c1/resolve").map((c) => c.body)).toEqual([{}]);
 });
 
-test("ein Fehler beim Erledigen steht im Thread; der Thread bleibt offen", async () => {
-  const { comments } = await open("/p/space-boys/a/hull", {
+test("an error while resolving shows in the thread; the thread stays open", async () => {
+  const { comments } = await open("/p/moonbase/a/hull", {
     failing: ["POST /comments/c3/resolve"],
   });
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
   fireEvent.click(t.getByRole("button", { name: "Resolve" }));
   expect((await t.findByRole("alert")).textContent).toBe("Internal server error");
   expect(t.getByRole("button", { name: "Resolve" })).toBeTruthy();
 });
 
-test("@-Vervollständigung: Pfeile wählen, Enter fügt ein, der Cursor steht dahinter", async () => {
+test("@ completion: arrows choose, Enter inserts, the cursor is placed after it", async () => {
   const { comments, calls: all } = await open();
   fireEvent.click(writeButton(comments));
   const input = field();
 
-  // ARIA-Combobox mit Listbox; zu ist sie, solange keine Erwähnung angefangen ist.
+  // ARIA combobox with listbox; closed as long as no mention has been started.
   expect(input.getAttribute("aria-autocomplete")).toBe("list");
   expect(input.getAttribute("aria-expanded")).toBe("false");
   const listbox = document.getElementById(input.getAttribute("aria-controls") ?? "") as HTMLElement;
   expect(listbox.getAttribute("role")).toBe("listbox");
   expect(listbox.hidden).toBe(true);
 
-  write("Hallo @");
+  write("Hello @");
   const options = await screen.findAllByRole("option");
   expect(options.map((o) => o.textContent)).toEqual([
-    "Anna Schmidt@anna(Person)",
+    "Anna Smith@anna(Person)",
     "ComfyUI Bot@comfy-bot(Agent)",
-    "Rainer@rainer(Person)",
+    "Robin@robin(Person)",
   ]);
   expect(input.getAttribute("aria-expanded")).toBe("true");
   expect(listbox.hidden).toBe(false);
   expect(screen.getByText("3 suggestions").getAttribute("role")).toBe("status");
-  // Die erste Option ist vorgewählt; `aria-activedescendant` zeigt auf die gewählte.
+  // The first option is preselected; `aria-activedescendant` points to the selected one.
   expect(options.map((o) => o.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
   expect(input.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
 
@@ -606,76 +607,76 @@ test("@-Vervollständigung: Pfeile wählen, Enter fügt ein, der Cursor steht da
   expect(options.map((o) => o.getAttribute("aria-selected"))).toEqual(["false", "true", "false"]);
   expect(input.getAttribute("aria-activedescendant")).toBe(options[1]?.id);
   press(input, { key: "ArrowUp" });
-  press(input, { key: "ArrowUp" }); // am Anfang geht es zum Ende
+  press(input, { key: "ArrowUp" }); // at the start it wraps to the end
   expect(input.getAttribute("aria-activedescendant")).toBe(options[2]?.id);
-  press(input, { key: "ArrowDown" }); // und vom Ende zurück zum Anfang
+  press(input, { key: "ArrowDown" }); // and from the end back to the start
   expect(input.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
 
-  expect(press(input, { key: "ArrowDown" })).toBe(false); // die Pfeile gehören der Liste, nicht dem Cursor
+  expect(press(input, { key: "ArrowDown" })).toBe(false); // the arrows belong to the list, not the cursor
   expect(press(input, { key: "Enter" })).toBe(false);
-  expect(input.value).toBe("Hallo @comfy-bot ");
-  await waitFor(() => expect(input.selectionStart).toBe("Hallo @comfy-bot ".length));
+  expect(input.value).toBe("Hello @comfy-bot ");
+  await waitFor(() => expect(input.selectionStart).toBe("Hello @comfy-bot ".length));
   expect(input.getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryAllByRole("option")).toHaveLength(0);
   expect(document.activeElement).toBe(input);
   expect(calls(all, "GET /users").length).toBeGreaterThan(0);
 });
 
-test("@-Vervollständigung: Tippen grenzt ein (Handle oder Name), Tab fügt ein, Enter ohne Liste macht eine neue Zeile", async () => {
+test("@ completion: typing narrows (handle or name), Tab inserts, Enter without a list makes a new line", async () => {
   const { comments } = await open();
   fireEvent.click(writeButton(comments));
   const input = field();
 
-  write("Siehe @ru");
-  // Nichts passt: keine Liste, und Enter bleibt dem Textfeld.
+  write("See @ru");
+  // Nothing matches: no list, and Enter stays with the text field.
   await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
   expect(press(input, { key: "Enter" })).toBe(true);
 
-  write("Siehe @comfyui");
-  // „comfyui“ ist der Anfang des Namens, nicht des Handles (`comfy-bot`).
+  write("See @comfyui");
+  // “comfyui” is the start of the name, not of the handle (`comfy-bot`).
   expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
     "ComfyUI Bot@comfy-bot(Agent)",
   ]);
   press(input, { key: "Tab" });
-  expect(input.value).toBe("Siehe @comfy-bot ");
+  expect(input.value).toBe("See @comfy-bot ");
 
-  // Mitten im Text: Was hinter dem Cursor steht, bleibt.
-  write("Hallo @an und weiter");
+  // In the middle of the text: what follows the cursor stays.
+  write("Hello @an and more");
   input.setSelectionRange(9, 9);
   fireEvent.select(input);
-  await screen.findByRole("option", { name: /Anna Schmidt/ });
+  await screen.findByRole("option", { name: /Anna Smith/ });
   press(input, { key: "Enter" });
-  expect(input.value).toBe("Hallo @anna und weiter");
-  await waitFor(() => expect(input.selectionStart).toBe("Hallo @anna ".length));
+  expect(input.value).toBe("Hello @anna and more");
+  await waitFor(() => expect(input.selectionStart).toBe("Hello @anna ".length));
 });
 
-test("@-Vervollständigung: Esc schließt nur die Liste; Klick fügt ein; eine E-Mail-Adresse löst nichts aus", async () => {
+test("@ completion: Esc closes only the list; click inserts; an email address triggers nothing", async () => {
   const { comments } = await open();
   fireEvent.click(writeButton(comments));
   const input = field();
 
   write("@r");
-  await screen.findByRole("option", { name: /Rainer/ });
+  await screen.findByRole("option", { name: /Robin/ });
   expect(press(input, { key: "Escape" })).toBe(false);
   expect(screen.queryAllByRole("option")).toHaveLength(0);
-  // Der Editor bleibt, der Text auch, und dieselbe Erwähnung öffnet die Liste nicht neu …
+  // The editor stays, so does the text, and the same mention does not reopen the list …
   expect(field().value).toBe("@r");
   write("@ra");
   expect(screen.queryAllByRole("option")).toHaveLength(0);
-  // … eine neue schon.
+  // … a new one does.
   write("@ra @a");
-  const option = await screen.findByRole("option", { name: /Anna Schmidt/ });
-  // Klick wählt aus, ohne dass das Feld den Fokus verliert.
+  const option = await screen.findByRole("option", { name: /Anna Smith/ });
+  // A click selects without the field losing focus.
   expect(fireEvent.mouseDown(option)).toBe(false);
   fireEvent.click(option);
   expect(input.value).toBe("@ra @anna ");
   expect(document.activeElement).toBe(input);
 
-  write("mail an a@b");
+  write("mail to a@b");
   expect(input.getAttribute("aria-expanded")).toBe("false");
 });
 
-test("@-Vervollständigung: Anfragen folgen dem Tippen mit Verzug, nicht jedem Tastendruck", async () => {
+test("@ completion: requests follow typing with a delay, not every keystroke", async () => {
   const { comments, calls: all } = await open();
   fireEvent.click(writeButton(comments));
 
@@ -684,17 +685,17 @@ test("@-Vervollständigung: Anfragen folgen dem Tippen mit Verzug, nicht jedem T
     expect(calls(all, "GET /users").some((c) => c.query.get("prefix") === "comf")).toBe(true),
   );
   const prefixes = calls(all, "GET /users").map((c) => c.query.get("prefix"));
-  // Die Zwischenstände („c“, „co“, „com“) gingen nie an den Server.
+  // The intermediate states (“c”, “co”, “com”) never reached the server.
   expect(prefixes.filter((p) => p && p !== "comf")).toEqual([]);
   expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
     "ComfyUI Bot@comfy-bot(Agent)",
   ]);
 });
 
-test("Vorschau: Markdown mit hervorgehobener Erwähnung, HTML als Text; zurück zum Text mit Fokus", async () => {
+test("preview: Markdown with a highlighted mention, HTML as text; back to the text with focus", async () => {
   const { comments } = await open();
   fireEvent.click(writeButton(comments));
-  const text = "Hallo @rainer, **fett** <script>window.__pwned = 1</script>";
+  const text = "Hello @robin, **bold** <script>window.__pwned = 1</script>";
   write(text);
 
   const toggle = comments.getByRole("button", { name: "Preview" });
@@ -703,11 +704,11 @@ test("Vorschau: Markdown mit hervorgehobener Erwähnung, HTML als Text; zurück 
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
   const preview = within(await comments.findByRole("group", { name: "Comment preview" }));
-  expect((await preview.findByText("@rainer")).className).toContain("mention");
-  expect(preview.getByText("fett").tagName).toBe("STRONG");
+  expect((await preview.findByText("@robin")).className).toContain("mention");
+  expect(preview.getByText("bold").tagName).toBe("STRONG");
   expect(preview.getByText(/<script>window\.__pwned = 1<\/script>/)).toBeTruthy();
   expect(document.querySelector(".markdown script")).toBeNull();
-  // Auch aus der Vorschau lässt sich abschicken.
+  // Sending works from the preview too.
   expect((comments.getByRole("button", { name: "Comment" }) as HTMLButtonElement).disabled).toBe(
     false,
   );
@@ -716,102 +717,102 @@ test("Vorschau: Markdown mit hervorgehobener Erwähnung, HTML als Text; zurück 
   await waitFor(() => expect(document.activeElement).toBe(field()));
   expect(field().value).toBe(text);
 
-  // Leer gibt es nichts zu zeigen.
+  // Empty, there is nothing to show.
   write("");
   fireEvent.click(toggle);
   expect(await comments.findByText("Nothing to preview")).toBeTruthy();
 });
 
-test("Strg+Enter schickt den Kommentar ab", async () => {
+test("Ctrl+Enter sends the comment", async () => {
   const { comments, calls: all } = await open();
   fireEvent.click(writeButton(comments));
-  write("Per Tastatur");
+  write("By keyboard");
   press(field(), { key: "Enter", ctrlKey: true });
-  await comments.findByText("Per Tastatur", { selector: "p" });
+  await comments.findByText("By keyboard", { selector: "p" });
   expect(calls(all, `POST ${asset}`)).toHaveLength(1);
 });
 
-const EVIL = `# Titel
+const EVIL = `# Title
 
 <script>window.__pwned = 1</script>
 
 <img src="x" onerror="window.__pwned = 2"> <iframe src="https://evil.example"></iframe>
 
-[a](javascript:window.__pwned=3) [b](https://example.com/doku) ![Pixel](https://tracker.example/pixel.png)
+[a](javascript:window.__pwned=3) [b](https://example.com/docs) ![Pixel](https://tracker.example/pixel.png)
 
-<a href="javascript:window.__pwned=4" onclick="window.__pwned=5">html link</a> @rainer`;
+<a href="javascript:window.__pwned=4" onclick="window.__pwned=5">html link</a> @robin`;
 
-test("Markdown mit HTML führt nichts aus: kein Script, kein Bild, kein Handler, nur sichere Links", async () => {
+test("Markdown with HTML executes nothing: no script, no image, no handler, only safe links", async () => {
   const evil = comment(HULL.id, "c8", {
     version: 2,
     author: ANNA,
     body: EVIL,
-    mentions: ["rainer"],
+    mentions: ["robin"],
   });
-  const { comments } = await open("/p/space-boys/a/hull", { comments: [evil] });
+  const { comments } = await open("/p/moonbase/a/hull", { comments: [evil] });
   const t = thread(await comments.findByText(/<script>window\.__pwned = 1<\/script>/));
 
   const region = screen.getByRole("region", { name: "Comments" });
   expect(region.querySelector("script, img, iframe, object, embed, style, form")).toBeNull();
   expect(region.querySelector("[onerror], [onclick], [onload]")).toBeNull();
   expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
-  // Das HTML steht als Text da, und die Überschrift gliedert die Seite nicht (nur der Titel des Assets ist eine h1).
+  // The HTML shows as text, and the heading does not structure the page (only the asset title is an h1).
   expect(t.getByText(/<img src="x" onerror="window\.__pwned = 2">/)).toBeTruthy();
-  expect(t.getByText("Titel").tagName).toBe("P");
+  expect(t.getByText("Title").tagName).toBe("P");
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-  // Links: nur https mit rel/target; `javascript:` bleibt Text, ein Bild erscheint als Link ohne Laden.
+  // Links: only https with rel/target; `javascript:` stays text, an image appears as a link without loading.
   expect(t.queryByRole("link", { name: "a" })).toBeNull();
   const link = t.getByRole("link", { name: "b" });
-  expect(link.getAttribute("href")).toBe("https://example.com/doku");
+  expect(link.getAttribute("href")).toBe("https://example.com/docs");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer nofollow");
   expect(t.getByRole("link", { name: "Pixel" }).getAttribute("href")).toBe(
     "https://tracker.example/pixel.png",
   );
-  expect(t.getByText("@rainer").className).toContain("mention");
+  expect(t.getByText("@robin").className).toContain("mention");
 });
 
-test("Erwähnungen: nur die Handles, die der Server erkannt hat, sind hervorgehoben", async () => {
+test("mentions: only the handles the server recognized are highlighted", async () => {
   const mixed = comment(HULL.id, "c9", {
     version: 2,
     author: ANNA,
-    body: "@rainer und @niemand, `@rainer` im Code",
-    mentions: ["rainer"],
+    body: "@robin and @nobody, `@robin` in code",
+    mentions: ["robin"],
   });
-  const { comments } = await open("/p/space-boys/a/hull", { comments: [mixed] });
-  const t = thread(await comments.findByText(/und @niemand/));
+  const { comments } = await open("/p/moonbase/a/hull", { comments: [mixed] });
+  const t = thread(await comments.findByText(/and @nobody/));
   const marked = [...document.querySelectorAll(".mention")].map((el) => el.textContent);
-  expect(marked).toEqual(["@rainer"]);
-  expect(t.getByText("@rainer", { selector: "code" })).toBeTruthy();
+  expect(marked).toEqual(["@robin"]);
+  expect(t.getByText("@robin", { selector: "code" })).toBeTruthy();
 });
 
-test("Kürzel c öffnet den Editor und tippt kein c hinein; ein zweites c holt den Fokus zurück", async () => {
+test("shortcut c opens the editor without typing a c; a second c brings focus back", async () => {
   const { comments } = await open();
-  await comments.findByText("Textur sieht gut aus.");
+  await comments.findByText("Texture looks good.");
 
   expect(press(document.body, { key: "c" })).toBe(false);
   await waitFor(() => expect(document.activeElement).toBe(field()));
   expect(field().value).toBe("");
-  // Der Fokus ist woanders (eine Schaltfläche): c bringt ihn zurück in den schon offenen Editor.
+  // Focus is elsewhere (a button): c brings it back into the already open editor.
   comments.getAllByRole("button", { name: "Reply" })[0]?.focus();
   press(document.body, { key: "c" });
   expect(document.activeElement).toBe(field());
   expect(screen.getAllByRole("combobox", { name: "New comment" })).toHaveLength(1);
-  // Esc im leeren Editor schließt ihn und gibt den Fokus zurück.
+  // Esc in the empty editor closes it and returns focus.
   press(field(), { key: "Escape" });
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(writeButton(comments)));
 });
 
-test("in Eingabefeldern, im Tag-Feld und in der Viewer-Bühne öffnet c nichts", async () => {
+test("in input fields, the tag field and the viewer stage, c opens nothing", async () => {
   const { page, comments } = await open();
-  await comments.findByText("Textur sieht gut aus.");
+  await comments.findByText("Texture looks good.");
 
   press(page.getByLabelText("Add tag"), { key: "c" });
-  // Die Bühne des Bild-Viewers nimmt Tasten selbst an.
+  // The image viewer's stage handles keys itself.
   press(await page.findByRole("application", { name: "Image view: Hull" }), { key: "c" });
   expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
 
-  // Gegenprobe: Von der Seite aus öffnet c den Editor; in dessen Feld geschieht nichts mehr.
+  // Counter-check: from the page, c opens the editor; in its field nothing further happens.
   press(document.body, { key: "c" });
   const draft = field();
   write("cc");
@@ -820,9 +821,9 @@ test("in Eingabefeldern, im Tag-Feld und in der Viewer-Bühne öffnet c nichts",
   expect(screen.getAllByRole("combobox", { name: "New comment" })).toHaveLength(1);
 });
 
-test("? zeigt die Kürzel dieser Seite", async () => {
+test("? shows this page's shortcuts", async () => {
   const { page, comments } = await open();
-  await comments.findByText("Textur sieht gut aus.");
+  await comments.findByText("Texture looks good.");
 
   press(page.getByLabelText("Add tag"), { key: "?", shiftKey: true });
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -833,11 +834,11 @@ test("? zeigt die Kürzel dieser Seite", async () => {
   expect(dialog.getByText("Show this overview")).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  // Der Hinweis im Panel erklärt, wie man dorthin kommt.
+  // The hint in the panel explains how to get there.
   expect(comments.getByText("Show keyboard shortcuts")).toBeTruthy();
 });
 
-test("auf Seiten ohne Kürzel tut ? nichts", async () => {
+test("on pages without shortcuts ? does nothing", async () => {
   server();
   renderApp("/");
   await screen.findByRole("heading", { name: "Start", level: 1 });
@@ -845,9 +846,9 @@ test("auf Seiten ohne Kürzel tut ? nichts", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("scheitert das Laden der Kommentare, zeigt das Panel den Fehler, der Rest der Seite bleibt", async () => {
+test("if loading the comments fails, the panel shows the error, the rest of the page stays", async () => {
   const all = server({ failing: [`GET ${asset}`] });
-  renderApp("/p/space-boys/a/hull");
+  renderApp("/p/moonbase/a/hull");
   const page = await main();
   const comments = within(await page.findByRole("region", { name: "Comments" }));
 
@@ -855,22 +856,22 @@ test("scheitert das Laden der Kommentare, zeigt das Panel den Fehler, der Rest d
   expect(alert.textContent).toContain("Internal server error");
   expect(page.getByRole("region", { name: "Versions" })).toBeTruthy();
   expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeTruthy();
-  // Schreiben geht trotzdem; „Erneut versuchen“ fragt noch einmal.
+  // Writing still works; “Try again” asks once more.
   expect(writeButton(comments)).toBeTruthy();
   const before = calls(all, `GET ${asset}`).length;
   fireEvent.click(comments.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(calls(all, `GET ${asset}`).length).toBeGreaterThan(before));
 }, 30_000);
 
-test("viele Kommentare: das Panel holt alle Seiten, auch den Thread auf der letzten", async () => {
+test("many comments: the panel fetches all pages, including the thread on the last", async () => {
   const resolved = Array.from({ length: COMMENTS_MAX_PAGE_SIZE }, (_, i) =>
     comment(HULL.id, `r${i}`, { version: 2, state: "resolved", body: `Erledigt ${i}` }),
   );
-  const last = comment(HULL.id, "last", { version: 2, body: "Ganz am Ende" });
-  const { comments, calls: all } = await open("/p/space-boys/a/hull", {
+  const last = comment(HULL.id, "last", { version: 2, body: "At the very end" });
+  const { comments, calls: all } = await open("/p/moonbase/a/hull", {
     comments: [...resolved, last],
   });
-  expect(await comments.findByText("Ganz am Ende")).toBeTruthy();
+  expect(await comments.findByText("At the very end")).toBeTruthy();
   expect(
     comments.getByRole("button", { name: `${COMMENTS_MAX_PAGE_SIZE} resolved threads` }),
   ).toBeTruthy();
@@ -880,7 +881,7 @@ test("viele Kommentare: das Panel holt alle Seiten, auch den Thread auf der letz
   ]);
 });
 
-/** Ändert Kommentare, als täte es jemand anderes: direkt beim Fake-Server, ohne die Oberfläche. */
+/** Changes comments as if someone else did: directly on the fake server, bypassing the UI. */
 async function elsewhere(method: string, path: string) {
   await fetch(new URL(`/api/v1${path}`, window.location.origin), {
     method,
@@ -889,84 +890,82 @@ async function elsewhere(method: string, path: string) {
   });
 }
 
-test("Entwurf einer Änderung übersteht Erledigen und Wiederöffnen des Threads", async () => {
+test("an edit draft survives resolving and reopening the thread", async () => {
   const { comments } = await open();
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
-  write("Textur sieht noch besser aus.", "Edit comment");
+  write("Texture looks even better.", "Edit comment");
 
-  // Erledigen verschiebt den Thread in die Liste „erledigt“: Der Entwurf geht mit, die Liste klappt dafür auf.
+  // Resolving moves the thread to the “resolved” list: the draft goes along, and the list expands for it.
   fireEvent.click(t.getByRole("button", { name: "Resolve" }));
   await waitFor(() =>
     expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull(),
   );
-  expect(field("Edit comment").value).toBe("Textur sieht noch besser aus.");
+  expect(field("Edit comment").value).toBe("Texture looks even better.");
   expect(
     comments.getByRole("button", { name: "2 resolved threads" }).getAttribute("aria-expanded"),
   ).toBe("true");
-  // Den Fokus hatte „Erledigen“; er geht zum Editor-Knopf, nicht ins Leere.
+  // “Resolve” had focus; it moves to the editor's button, not into nowhere.
   await waitFor(() => expect(document.activeElement).toBe(writeButton(comments)));
 
   fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Reopen" }));
   await waitFor(() =>
     expect(comments.getByRole("list", { name: "Open threads and status changes" })).toBeTruthy(),
   );
-  expect(field("Edit comment").value).toBe("Textur sieht noch besser aus.");
-  // Speichern schließt den Editor und vergisst den Entwurf.
+  expect(field("Edit comment").value).toBe("Texture looks even better.");
+  // Saving closes the editor and forgets the draft.
   fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Save" }));
-  expect(
-    await comments.findByText("Textur sieht noch besser aus.", { selector: "p" }),
-  ).toBeTruthy();
+  expect(await comments.findByText("Texture looks even better.", { selector: "p" })).toBeTruthy();
   expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull();
 });
 
-test("erledigt jemand anderes den Thread, bleiben die angefangene Antwort und ihr Fokus", async () => {
+test("if someone else resolves the thread, the started reply and its focus stay", async () => {
   const { comments, router } = await open();
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
   fireEvent.click(t.getByRole("button", { name: "Reply" }));
-  write("Halb fertige Antwort", "Reply");
+  write("Half-finished reply", "Reply");
   await waitFor(() => expect(document.activeElement).toBe(field("Reply")));
 
   await elsewhere("POST", "/comments/c3/resolve");
   await refetchOnce(router.options.context.queryClient);
 
-  // Der Thread steht jetzt unter „erledigt“; die Liste ist offen, weil er einen Entwurf hat.
+  // The thread is now under “resolved”; the list is open because it has a draft.
   await waitFor(() =>
     expect(comments.queryByRole("list", { name: "Open threads and status changes" })).toBeNull(),
   );
   expect(thread(field("Reply")).getByText("Resolved by")).toBeTruthy();
-  expect(field("Reply").value).toBe("Halb fertige Antwort");
+  expect(field("Reply").value).toBe("Half-finished reply");
   await waitFor(() => expect(document.activeElement).toBe(field("Reply")));
 });
 
-/** Der Umschalter der Liste „erledigt“ und ob sie offen ist. */
+/** The toggle of the “resolved” list and whether it is open. */
 const resolvedToggle = (comments: ReturnType<typeof within>, count: number) =>
   comments.getByRole("button", { name: `${count} resolved threads` });
 
-test("nach Erledigen mit offener Änderung und Speichern klappt der Umschalter die Liste wieder zu", async () => {
+test("after resolving with an open edit and saving, the toggle collapses the list again", async () => {
   const { comments } = await open();
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
-  write("Textur passt.", "Edit comment");
+  write("Texture is fine.", "Edit comment");
   fireEvent.click(t.getByRole("button", { name: "Resolve" }));
   await waitFor(() =>
     expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("true"),
   );
 
   fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Save" }));
-  expect(await comments.findByText("Textur passt.", { selector: "p" })).toBeTruthy();
+  expect(await comments.findByText("Texture is fine.", { selector: "p" })).toBeTruthy();
   await waitFor(() => expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull());
 
   fireEvent.click(resolvedToggle(comments, 2));
   expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
-  expect(comments.queryByText("Textur passt.")).toBeNull();
+  expect(comments.queryByText("Texture is fine.")).toBeNull();
   fireEvent.click(resolvedToggle(comments, 2));
-  expect(await comments.findByText("Textur passt.", { selector: "p" })).toBeTruthy();
+  expect(await comments.findByText("Texture is fine.", { selector: "p" })).toBeTruthy();
 });
 
-test("erledigt jemand anderes während einer Antwort: nach dem Abschicken klappt der Umschalter zu", async () => {
+test("if someone else resolves during a reply: after sending, the toggle collapses", async () => {
   const { comments, router } = await open();
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
   fireEvent.click(t.getByRole("button", { name: "Reply" }));
   write("Erledigt, danke", "Reply");
   await elsewhere("POST", "/comments/c3/resolve");
@@ -983,37 +982,37 @@ test("erledigt jemand anderes während einer Antwort: nach dem Abschicken klappt
   expect(comments.queryByText("Erledigt, danke")).toBeNull();
 });
 
-test("die Liste „erledigt“ lässt sich auch mit offenem Editor zuklappen; der Entwurf bleibt", async () => {
+test("the “resolved” list can be collapsed with an open editor too; the draft stays", async () => {
   const { comments, router } = await open();
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
   fireEvent.click(t.getByRole("button", { name: "Reply" }));
-  write("Noch nicht fertig", "Reply");
+  write("Not done yet", "Reply");
   await elsewhere("POST", "/comments/c3/resolve");
   await refetchOnce(router.options.context.queryClient);
   await waitFor(() =>
     expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("true"),
   );
 
-  // Zuklappen bleibt zu, auch wenn die Liste danach neu lädt; Aufklappen zeigt den Entwurf wieder.
+  // Collapsed stays collapsed even if the list reloads; expanding shows the draft again.
   fireEvent.click(resolvedToggle(comments, 2));
   expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull();
   await refetchOnce(router.options.context.queryClient);
   expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(resolvedToggle(comments, 2));
-  expect(field("Reply").value).toBe("Noch nicht fertig");
-  // Abbrechen schließt den Editor; die Liste bleibt, wie die Person sie gestellt hat.
+  expect(field("Reply").value).toBe("Not done yet");
+  // Cancel closes the editor; the list stays as the person set it.
   fireEvent.click(thread(field("Reply")).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull();
   fireEvent.click(resolvedToggle(comments, 2));
   expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
 });
 
-test("ein Thread ohne Fokus nimmt ihn nach dem Umzug niemandem weg", async () => {
+test("a thread without focus takes it from no one after moving", async () => {
   const { comments, router } = await open();
-  const t = thread(await comments.findByText("Textur sieht gut aus."));
+  const t = thread(await comments.findByText("Texture looks good."));
   fireEvent.click(t.getByRole("button", { name: "Reply" }));
-  write("Antwort für später", "Reply");
-  // Jetzt schreibt die Person einen neuen Kommentar; die Antwort bleibt offen.
+  write("Reply for later", "Reply");
+  // Now the person writes a new comment; the reply stays open.
   fireEvent.click(writeButton(comments));
   write("Neuer Gedanke");
   await waitFor(() => expect(document.activeElement).toBe(field()));
@@ -1021,44 +1020,44 @@ test("ein Thread ohne Fokus nimmt ihn nach dem Umzug niemandem weg", async () =>
   await elsewhere("POST", "/comments/c3/resolve");
   await refetchOnce(router.options.context.queryClient);
   await waitFor(() => expect(thread(field("Reply")).getByText("Resolved by")).toBeTruthy());
-  expect(field("Reply").value).toBe("Antwort für später");
+  expect(field("Reply").value).toBe("Reply for later");
   expect(document.activeElement).toBe(field());
   expect(field().value).toBe("Neuer Gedanke");
 });
 
-test("gelöschte Threads: der neue Kommentar bleibt mit Fokus, auch nach eigenem Löschen", async () => {
+test("deleted threads: the new comment keeps focus, also after deleting one's own", async () => {
   const { comments, router } = await open();
-  await comments.findByText("Textur sieht gut aus.");
+  await comments.findByText("Texture looks good.");
   fireEvent.click(writeButton(comments));
-  write("Entwurf bleibt");
+  write("Draft stays");
 
-  // Jemand anderes löscht den Thread.
+  // Someone else deletes the thread.
   await elsewhere("DELETE", "/comments/c3");
   await refetchOnce(router.options.context.queryClient);
-  await waitFor(() => expect(comments.queryByText("Textur sieht gut aus.")).toBeNull());
-  expect(field().value).toBe("Entwurf bleibt");
+  await waitFor(() => expect(comments.queryByText("Texture looks good.")).toBeNull());
+  expect(field().value).toBe("Draft stays");
   expect(document.activeElement).toBe(field());
 
-  // Ein eigener Thread wird gelöscht, während der neue Kommentar offen ist: Der Fokus geht in dessen Feld.
+  // An own thread is deleted while the new comment is open: focus goes into its field.
   fireEvent.click(comments.getByRole("checkbox", { name: "All versions" }));
   fireEvent.click(comments.getByRole("button", { name: "2 resolved threads" }));
-  const t = thread(await comments.findByText("Logo fehlt"));
+  const t = thread(await comments.findByText("Logo missing"));
   fireEvent.click(t.getAllByRole("button", { name: "Delete" })[0] as HTMLElement);
   fireEvent.click(confirmDelete(t));
-  await waitFor(() => expect(comments.queryByText("Logo fehlt")).toBeNull());
+  await waitFor(() => expect(comments.queryByText("Logo missing")).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(field()));
-  expect(field().value).toBe("Entwurf bleibt");
+  expect(field().value).toBe("Draft stays");
 });
 
-test("neuer Kommentar zu einer älteren Version: er gehört zu der angezeigten", async () => {
-  const { comments, calls: all } = await open("/p/space-boys/a/hull?v=1");
-  await comments.findByText("zu dunkel");
+test("new comment on an older version: it belongs to the displayed one", async () => {
+  const { comments, calls: all } = await open("/p/moonbase/a/hull?v=1");
+  await comments.findByText("too dark");
   fireEvent.click(writeButton(comments));
   expect(comments.getByText(/Comment on version 1\./)).toBeTruthy();
-  write("Auch hier");
+  write("Here too");
   fireEvent.click(comments.getByRole("button", { name: "Comment" }));
-  await comments.findByText("Auch hier", { selector: "p" });
+  await comments.findByText("Here too", { selector: "p" });
   expect(calls(all, `POST ${asset}`).map((c) => c.body)).toEqual([
-    { body: "Auch hier", version: 1 },
+    { body: "Here too", version: 1 },
   ]);
 });

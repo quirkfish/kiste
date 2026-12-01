@@ -2,14 +2,14 @@ import { readFile } from "node:fs/promises";
 import type { Context } from "hono";
 import { errorBody } from "./errors.ts";
 
-/** Pfad, unter dem der Server die CLI ausliefert (ADR 0010). */
+/** Path under which the server serves the CLI (ADR 0010). */
 export const CLI_BUNDLE_PATH = "/cli/kiste.mjs";
 
 /**
- * `GET /cli/kiste.mjs`: die gebündelte CLI (`packages/cli/dist/kiste.mjs`), ohne Anmeldung, damit `curl -o kiste.mjs`
- * genügt. Fehlt die Datei (nicht gebaut), antwortet die Route mit 404 und JSON; der SPA-Fallback darf sie nie als HTML
- * ausliefern, sonst lädt jemand eine Webseite als Programm herunter. Die Datei wird bei jeder Anfrage gelesen: Sie ist
- * klein, wird selten geholt, und ein Neubau gilt ohne Neustart des Servers.
+ * `GET /cli/kiste.mjs`: the bundled CLI (`packages/cli/dist/kiste.mjs`), without sign-in, so that `curl -o kiste.mjs`
+ * is enough. If the file is missing (not built), the route answers 404 with JSON; the SPA fallback must never serve
+ * it as HTML, or someone downloads a web page as a program. The file is read on every request: it is small, rarely
+ * fetched, and a rebuild takes effect without restarting the server.
  */
 export function cliBundleRoute(path: string | undefined) {
   return async (c: Context) => {
@@ -17,21 +17,18 @@ export function cliBundleRoute(path: string | undefined) {
     try {
       bundle = path ? await readFile(path) : undefined;
     } catch (err) {
-      // Nicht vorhanden oder ein Ordner; jeder andere Fehler (Rechte, Platte) ist ein Serverfehler.
+      // Missing or a directory; any other error (permissions, disk) is a server error.
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== "ENOENT" && code !== "EISDIR") throw err;
     }
     if (!bundle) {
-      return c.json(
-        errorBody("not_found", "Die CLI ist in dieser Installation nicht enthalten"),
-        404,
-      );
+      return c.json(errorBody("not_found", "The CLI is not included in this installation"), 404);
     }
     return c.body(new Uint8Array(bundle), 200, {
       "Content-Type": "text/javascript; charset=utf-8",
-      // Der Inhalt ist ein Programm, kein Dokument: nie als etwas anderes deuten.
+      // The content is a program, not a document: never interpret it as anything else.
       "X-Content-Type-Options": "nosniff",
-      // Nach einem Update des Servers soll `curl` die neue CLI holen, nicht eine zwischengespeicherte.
+      // After a server update, `curl` should fetch the new CLI, not a cached one.
       "Cache-Control": "no-cache",
     });
   };

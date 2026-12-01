@@ -9,7 +9,7 @@ import { box, hitRow, libraryFilters } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../../../packages/cli/src/index.ts", import.meta.url));
 
-// Die Zwischenablage gehört der Seite, die kopiert hat; der Test liest sie wieder.
+// The clipboard belongs to the page that copied; the test reads it back.
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
 const wav = (name: string) => ({
@@ -19,7 +19,7 @@ const wav = (name: string) => ({
 
 type Status = "approved" | "review" | "rejected";
 
-/** Die Form einer Marke, wie der Browser sie zeichnet: Kreis, abgerundetes Quadrat oder Quadrat. */
+/** The shape of a mark as the browser draws it: circle, rounded square or square. */
 const shapeOf = (mark: Locator) =>
   mark.evaluate((el) => {
     const { width } = el.getBoundingClientRect();
@@ -29,14 +29,14 @@ const shapeOf = (mark: Locator) =>
   });
 
 /**
- * Hintergrundmusik für ein Spiel im Weltraum, wie ein Agent sie ablegt: Beschreibung und Tags tragen die Suche. Zwei
- * freigegeben (eines mit zwei der drei gesuchten Wörter), eines in Prüfung, ein Entwurf, eines verworfen.
+ * Soundtrack for a game in space, as an agent files it: description and tags carry the search. Two approved (one with
+ * two of the three searched words), one in review, one draft, one rejected.
  */
 async function seedMusic(baseURL: string) {
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
+  await data.createProject("Space Crew");
   const make = async (name: string, description: string, tags: string[], status?: Status) => {
-    const asset = await data.createFile("space-boys", name, wav(name), tags);
+    const asset = await data.createFile("space-crew", name, wav(name), tags);
     unwrap(
       await data.client.api.PATCH("/assets/{id}", {
         params: { path: { id: asset.id } },
@@ -55,43 +55,38 @@ async function seedMusic(baseURL: string) {
   };
   await make(
     "Hangar-Ambience",
-    "Ein ruhiger Ambient-Teppich für den Hangar, Weltraum-Atmosphäre.",
-    ["audio/ambient", "ruhig", "weltraum"],
+    "A calm ambient bed for the hangar, cosmic atmosphere.",
+    ["audio/ambient", "calm", "cosmic"],
     "approved",
   );
   await make(
-    "Lagerhalle-Drone",
-    "Drone-Layer für das Lager, klingt nach Weltraum.",
+    "Warehouse-Drone",
+    "Drone layer for the warehouse, sounds cosmic.",
     ["audio/drone"],
     "approved",
   );
+  await make("Cosmic-Drone", "Dark drone layer for suspense scenes.", ["audio/drone"], "review");
+  await make("Title-Theme", "Main theme, epic. Soundtrack for the title screen.", []);
   await make(
-    "Weltraum-Drone",
-    "Dunkler Drone-Layer für Spannungsszenen.",
-    ["audio/drone"],
-    "review",
-  );
-  await make("Titelmelodie", "Hauptthema, episch. Hintergrundmusik für den Titelbildschirm.", []);
-  await make(
-    "Ruhige Wellen",
-    "Ruhige Hintergrundmusik, Weltraum, aber viel zu laut.",
+    "Calm Waves",
+    "Calm soundtrack, cosmic, but far too loud.",
     ["audio/ambient"],
     "rejected",
   );
-  // Name, Beschreibung und Tags sind sofort durchsuchbar; die Suche wartet trotzdem auf den Stand des Servers.
+  // Name, description and tags are searchable at once; the search still waits for the server's state.
   await expect
-    .poll(async () => (await data.search({ q: "weltraum", match: "any", kind: "any" })).length)
+    .poll(async () => (await data.search({ q: "cosmic", match: "any", kind: "any" })).length)
     .toBe(4);
   return data;
 }
 
-/** Teilt den angezeigten Befehl in Wörter, wie die Shell es täte: einfache und doppelte Anführungszeichen halten zusammen. */
+/** Splits the shown command into words as the shell would: single and double quotes hold together. */
 const wordsOf = (command: string) =>
   [...command.matchAll(/"([^"]*)"|'((?:[^']|'\\'')*)'|(\S+)/g)].map(
     (m) => m[1] ?? m[2]?.replaceAll("'\\''", "'") ?? m[3] ?? "",
   );
 
-/** Führt den angezeigten Befehl mit der echten CLI aus (`--json`) und liefert die Namen der Treffer in ihrer Reihenfolge. */
+/** Runs the shown command with the real CLI (`--json`) and returns the names of the hits in their order. */
 async function namesFromCli(command: string, server: string) {
   const [kiste, ...args] = wordsOf(command);
   expect(kiste).toBe("kiste");
@@ -105,48 +100,45 @@ test("library: search by need finds assets with only some of the words, approved
   page,
   baseURL,
 }) => {
-  test.setTimeout(60_000); // Der Start der echten CLI kommt dazu.
+  test.setTimeout(60_000); // Starting the real CLI adds to it.
   await setupAdmin(page);
   await seedMusic(baseURL);
 
-  // Mit Suchbegriff gilt sonst die Relevanz (#319); dieser Test prüft „Freigegebene zuerst“.
+  // With a search term relevance applies otherwise; this test checks "Approved first".
   await page.goto("/bibliothek?sort=approved");
   const names = page.locator("main [data-hit-name]");
-  await expect(names).toHaveCount(4); // das verworfene Asset ist ausgeblendet
-  await page
-    .getByRole("searchbox", { name: "Search text" })
-    .fill("Hintergrundmusik ruhig Weltraum");
-  await expect(page).toHaveURL(/\/bibliothek\?.*q=Hintergrundmusik(\+|%20)ruhig(\+|%20)Weltraum/);
+  await expect(names).toHaveCount(4); // the rejected asset is hidden
+  await page.getByRole("searchbox", { name: "Search text" }).fill("soundtrack calm cosmic");
+  await expect(page).toHaveURL(/\/bibliothek\?.*q=soundtrack(\+|%20)calm(\+|%20)cosmic/);
 
-  // Das Asset mit zwei der drei Wörter steht vorn (freigegeben, mehr Wörter), dann das mit einem, dann in Prüfung, dann der Entwurf.
+  // The asset with two of the three words comes first (approved, more words), then the one with one, then the one in
+  // review, then the draft.
   await expect(names).toHaveText([
     "Hangar-Ambience",
-    "Lagerhalle-Drone",
-    "Weltraum-Drone",
-    "Titelmelodie",
+    "Warehouse-Drone",
+    "Cosmic-Drone",
+    "Title-Theme",
   ]);
   const hangar = hitRow(page, "Hangar-Ambience");
   await expect(hangar.locator("mark").first()).toBeVisible();
   await expect(hangar.getByText(/^Matches in .*description/)).toBeVisible();
   await expect(hangar.getByText("Approved")).toBeVisible();
-  await expect(hitRow(page, "Titelmelodie").getByText("Draft")).toBeVisible();
-  // Das verworfene Asset trifft sogar alle drei Wörter, bleibt aber ausgeblendet; der Hinweis sagt es.
+  await expect(hitRow(page, "Title-Theme").getByText("Draft")).toBeVisible();
+  // The rejected asset even matches all three words but stays hidden; the notice says so.
   await expect(page.getByText("1 rejected hit hidden")).toBeVisible();
   await expect(page.getByText("2 approved")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sort by: Approved first" })).toBeVisible();
 
-  // Der angezeigte Befehl fragt dasselbe: Die echte CLI liefert damit dieselben Treffer in derselben Reihenfolge (die
-  // Oberfläche blendet nur das verworfene aus, das die CLI wie die API ans Ende stellt).
+  // The shown command asks the same: the real CLI returns the same hits in the same order with it (the UI only hides
+  // the rejected one, which the CLI, like the API, puts at the end).
   const command = await page
     .getByRole("region", { name: "Agent view" })
     .locator("code")
     .innerText();
-  expect(command).toBe(
-    'kiste search "Hintergrundmusik ruhig Weltraum" --any --sort approved --kind any',
-  );
+  expect(command).toBe('kiste search "soundtrack calm cosmic" --any --sort approved --kind any');
   const fromCli = await namesFromCli(command, baseURL);
   expect(fromCli.slice(0, -1)).toEqual(await names.allTextContents());
-  expect(fromCli.at(-1)).toBe("Ruhige Wellen");
+  expect(fromCli.at(-1)).toBe("Calm Waves");
 });
 
 test("library: select hits, copy the references, download one; the brief takes the references", async ({
@@ -155,20 +147,20 @@ test("library: select hits, copy the references, download one; the brief takes t
 }) => {
   await setupAdmin(page);
   await seedMusic(baseURL);
-  await page.goto("/bibliothek?q=weltraum");
+  await page.goto("/bibliothek?q=cosmic");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
 
   await page.getByRole("checkbox", { name: "Select Hangar-Ambience" }).check();
   const bar = page.getByRole("region", { name: "Selection" });
   await expect(bar.getByText("1 selected")).toBeVisible();
-  // Ein Asset: Herunterladen liefert die Hauptdatei.
+  // One asset: download returns the main file.
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     bar.getByRole("link", { name: "Download" }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("hangar-ambience.wav");
 
-  await page.getByRole("checkbox", { name: "Select Weltraum-Drone" }).check();
+  await page.getByRole("checkbox", { name: "Select Cosmic-Drone" }).check();
   await expect(bar.getByText("2 selected")).toBeVisible();
   await expect(bar.getByRole("link", { name: "Download" })).toBeHidden();
   await expect(bar.getByRole("button", { name: "Download" })).toHaveAttribute(
@@ -177,21 +169,21 @@ test("library: select hits, copy the references, download one; the brief takes t
   );
   await bar.getByRole("button", { name: "Copy reference" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    "space-boys/hangar-ambience\nspace-boys/weltraum-drone",
+    "space-crew/hangar-ambience\nspace-crew/cosmic-drone",
   );
 
-  // „Nichts Passendes dabei?“: ein Brief aus Suchtext und Referenzen, bearbeitbar, kopierbar; Kiste startet nichts.
+  // "Nothing suitable?": a brief from search text and references, editable, copyable; Kiste starts nothing.
   const brief = page.getByRole("textbox", { name: "Brief" });
   await expect(brief).toHaveValue(
     [
-      "Create a new asset: weltraum",
-      "References (for orientation, do not copy): space-boys/hangar-ambience, space-boys/weltraum-drone",
-      'Deliver the results as a candidate set in Kiste: kiste set create space-boys "<name>, run 1"',
+      "Create a new asset: cosmic",
+      "References (for orientation, do not copy): space-crew/hangar-ambience, space-crew/cosmic-drone",
+      'Deliver the results as a candidate set in Kiste: kiste set create space-crew "<name>, run 1"',
     ].join("\n"),
   );
-  await brief.fill("Meine Fassung");
+  await brief.fill("My version");
   await page.getByRole("button", { name: "Copy brief" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Meine Fassung");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("My version");
   await expect(page.getByText("Nothing is assigned or started.")).toBeVisible();
 
   await bar.getByRole("button", { name: "Clear selection" }).click();
@@ -208,14 +200,14 @@ test("library: usable with the keyboard alone — search, hits, selection, previ
   const names = page.locator("main [data-hit-name]");
   await expect(names).toHaveCount(4);
 
-  // ⌘K/Strg+K ins Suchfeld, ↓ zu den Treffern.
+  // ⌘K/Ctrl+K into the search field, ↓ to the hits.
   await page.keyboard.press("Control+K");
-  await page.keyboard.type("weltraum");
+  await page.keyboard.type("cosmic");
   await expect(names).toHaveCount(3);
   await page.keyboard.press("ArrowDown");
   await expect(names.first()).toBeFocused();
 
-  // x wählt aus und sagt es an; j zieht den Fokus zum nächsten Treffer.
+  // x selects and announces it; j moves the focus to the next hit.
   await page.keyboard.press("x");
   const bar = page.getByRole("region", { name: "Selection" });
   await expect(bar.getByText("1 selected")).toBeVisible();
@@ -224,32 +216,32 @@ test("library: usable with the keyboard alone — search, hits, selection, previ
   ).toBeAttached();
   await page.keyboard.press("j");
   await expect(names.nth(1)).toBeFocused();
-  await expect(hitRow(page, "Lagerhalle-Drone")).toHaveAttribute("aria-current", "true");
+  await expect(hitRow(page, "Warehouse-Drone")).toHaveAttribute("aria-current", "true");
   await expect(hitRow(page, "Hangar-Ambience")).not.toHaveAttribute("aria-current", "true");
 
-  // Die Leertaste zeigt die Vorschau des Treffers am Cursor, der Fokus bleibt in der Liste; Esc schließt sie.
+  // The space bar shows the preview of the hit at the cursor, the focus stays in the list; Esc closes it.
   await page.keyboard.press(" ");
   const preview = page.getByRole("complementary", { name: "Preview" });
-  await expect(preview.getByRole("heading", { name: "Lagerhalle-Drone" })).toBeVisible();
+  await expect(preview.getByRole("heading", { name: "Warehouse-Drone" })).toBeVisible();
   await expect(names.nth(1)).toBeFocused();
   await page.keyboard.press("k");
   await expect(preview.getByRole("heading", { name: "Hangar-Ambience" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
 
-  // Der Knopf in der Zeile öffnet die Vorschau mit Fokus darin; Esc bringt ihn zum Knopf zurück.
-  const opener = page.getByRole("button", { name: "Preview of Weltraum-Drone" });
+  // The button in the row opens the preview with the focus inside; Esc brings it back to the button.
+  const opener = page.getByRole("button", { name: "Preview of Cosmic-Drone" });
   await opener.focus();
   await page.keyboard.press("Enter");
-  await expect(preview.getByRole("heading", { name: "Weltraum-Drone" })).toBeFocused();
+  await expect(preview.getByRole("heading", { name: "Cosmic-Drone" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
   await expect(opener).toBeFocused();
 
-  // Enter auf dem Link öffnet das Asset.
+  // Enter on the link opens the asset.
   await names.first().focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/p\/space-boys\/a\/hangar-ambience$/);
+  await expect(page).toHaveURL(/\/p\/space-crew\/a\/hangar-ambience$/);
 });
 
 test("library: recently viewed shows the assets opened last, only without a search text", async ({
@@ -263,16 +255,16 @@ test("library: recently viewed shows the assets opened last, only without a sear
   await expect(page.locator("main [data-hit-name]")).toHaveCount(4);
   await expect(page.getByRole("region", { name: "Recently viewed" })).toBeHidden();
 
-  // Das Asset öffnen, dann zurück: Die Asset-Seite hat es sich gemerkt.
-  await hitRow(page, "Titelmelodie").getByRole("link", { name: "Titelmelodie" }).click();
-  await expect(page.getByRole("heading", { name: "Titelmelodie", level: 1 })).toBeVisible();
+  // Open the asset, then go back: the asset page remembered it.
+  await hitRow(page, "Title-Theme").getByRole("link", { name: "Title-Theme" }).click();
+  await expect(page.getByRole("heading", { name: "Title-Theme", level: 1 })).toBeVisible();
   await page.goBack();
   const recent = page.getByRole("region", { name: "Recently viewed" });
-  await expect(recent.getByRole("link", { name: "Titelmelodie" })).toHaveAttribute(
+  await expect(recent.getByRole("link", { name: "Title-Theme" })).toHaveAttribute(
     "href",
-    "/p/space-boys/a/titelmelodie",
+    "/p/space-crew/a/title-theme",
   );
-  await page.getByRole("searchbox", { name: "Search text" }).fill("weltraum");
+  await page.getByRole("searchbox", { name: "Search text" }).fill("cosmic");
   await expect(recent).toBeHidden();
 });
 
@@ -283,15 +275,15 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   test.setTimeout(60_000);
   await setupAdmin(page);
   const admin = seed(baseURL);
-  await admin.createProject("Space Boys");
+  await admin.createProject("Space Crew");
   const comfy = await seedAsAgent(baseURL, "comfy-bot", "ComfyUI");
-  const rainer = await seedAsHuman(page, baseURL);
-  // Je ein Asset von Mensch, Agent und Admin-Token (ohne Benutzer); dazu ein Set des Agenten mit fünf Kandidaten, von
-  // denen er #3 als Favoriten gesetzt hat (ADR 0020): Das ist die Wahl, und ihr Ziel ist ein Asset mehr in der Liste.
-  await rainer.createNote("space-boys", "Rainer-Notiz");
-  await comfy.createNote("space-boys", "Agent-Notiz");
-  await admin.createNote("space-boys", "Token-Notiz");
-  const { set } = await comfy.createCandidateSet("space-boys", "Wing", 5);
+  const human = await seedAsHuman(page, baseURL);
+  // One asset each from a human, an agent and the admin token (no user); plus an agent set with five candidates, of
+  // which it made #3 the favorite (ADR 0020): that is the pick, and its target is one more asset in the list.
+  await human.createNote("space-crew", "Human-Note");
+  await comfy.createNote("space-crew", "Agent-Note");
+  await admin.createNote("space-crew", "Token-Note");
+  const { set } = await comfy.createCandidateSet("space-crew", "Wing", 5);
   await comfy.setFavorite(set.id, 3);
 
   const setRequests: string[] = [];
@@ -302,32 +294,32 @@ test("library: a page of sets needs no request per set; the creator shows by sha
   await page.goto("/bibliothek?view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(5);
 
-  // Tabelle: eine Spalte „Creator“; der Agent ist ein abgerundetes Quadrat, der Mensch ein Kreis, ohne Benutzer fehlt die Marke.
+  // Table: a "Creator" column; the agent is a rounded square, the human a circle, without a user there is no mark.
   await expect(page.getByRole("columnheader", { name: "Creator" })).toBeVisible();
-  const agentMark = hitRow(page, "Agent-Notiz").getByRole("img", { name: "Agent" });
-  await expect(hitRow(page, "Agent-Notiz").getByText("ComfyUI")).toBeVisible();
+  const agentMark = hitRow(page, "Agent-Note").getByRole("img", { name: "Agent" });
+  await expect(hitRow(page, "Agent-Note").getByText("ComfyUI")).toBeVisible();
   expect(await shapeOf(agentMark)).toBe("rounded square");
-  const humanMark = hitRow(page, "Rainer-Notiz").getByRole("img", { name: "Person" });
-  await expect(hitRow(page, "Rainer-Notiz").getByText("E2E Admin")).toBeVisible();
+  const humanMark = hitRow(page, "Human-Note").getByRole("img", { name: "Person" });
+  await expect(hitRow(page, "Human-Note").getByText("E2E Admin")).toBeVisible();
   expect(await shapeOf(humanMark)).toBe("circle");
-  await expect(hitRow(page, "Token-Notiz").getByRole("img")).toHaveCount(0);
-  // Das Set trägt den Ersteller seines ersten Kandidaten und die Wahl; ohne Entscheidung ist sie der Favorit des Agenten.
+  await expect(hitRow(page, "Token-Note").getByRole("img")).toHaveCount(0);
+  // The set carries the creator of its first candidate and the pick; without a decision it is the agent's favorite.
   const wing = hitRow(page, "Wing").filter({ hasText: "Candidate set" });
   await expect(wing.getByRole("img", { name: "Agent" })).toBeVisible();
   await expect(wing.getByText("Agent's favorite: #3")).toBeVisible();
   await expect(wing.getByText(/Picked/)).toHaveCount(0);
 
-  // Das Raster zeigt den Ersteller ebenso.
+  // The grid shows the creator as well.
   await page.getByRole("radio", { name: "Grid" }).click();
   await expect(page).toHaveURL(/\/bibliothek$/);
-  const card = hitRow(page, "Agent-Notiz");
+  const card = hitRow(page, "Agent-Note");
   await expect(card.getByText("ComfyUI")).toBeVisible();
   expect(await shapeOf(card.getByRole("img", { name: "Agent" }))).toBe("rounded square");
-  expect(await shapeOf(hitRow(page, "Rainer-Notiz").getByRole("img", { name: "Person" }))).toBe(
+  expect(await shapeOf(hitRow(page, "Human-Note").getByRole("img", { name: "Person" }))).toBe(
     "circle",
   );
 
-  // Die Vorschau eines Sets kommt aus dem Treffer, und auf keiner dieser Seiten gab es eine Anfrage je Set.
+  // A set's preview comes from the hit, and none of these pages made a request per set.
   await page.getByRole("radio", { name: "List" }).click();
   await wing.getByRole("button", { name: "Preview of Wing" }).click();
   const preview = page.getByRole("complementary", { name: "Preview" });
@@ -340,15 +332,15 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
   page,
   baseURL,
 }) => {
-  test.setTimeout(90_000); // Hintergrund-Jobs und WebGL brauchen auf dem langsamen Runner Zeit.
+  test.setTimeout(90_000); // Background jobs and WebGL need time on a slow runner.
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Space Boys");
-  await data.createImage("space-boys", "Hull", ["schiff"]);
-  await data.createNote("space-boys", "Notiz");
-  await data.createBox("space-boys", "Quader");
-  await data.createCandidateSet("space-boys", "Wing", 5);
-  // Prompt und Thumbnail kommen aus Hintergrund-Jobs.
+  await data.createProject("Space Crew");
+  await data.createImage("space-crew", "Hull", ["ship"]);
+  await data.createNote("space-crew", "Note");
+  await data.createBox("space-crew", "Cube");
+  await data.createCandidateSet("space-crew", "Wing", 5);
+  // Prompt and thumbnail come from background jobs.
   await expect.poll(async () => (await data.search({ q: "spaceship" })).length).toBe(1);
   await expect
     .poll(async () => (await data.search({ q: "hull" }))[0]?.thumbnailSha256)
@@ -359,13 +351,13 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
   const preview = page.getByRole("complementary", { name: "Preview" });
   const open = (name: string) => page.getByRole("button", { name: `Preview of ${name}` }).click();
 
-  // Bild: das Bild selbst, Maße und Prompt aus den ausgelesenen Metadaten, die Referenz zum Kopieren.
+  // Image: the image itself, size and prompt from the extracted metadata, the reference to copy.
   await open("Hull");
   const image = preview.getByRole("img", { name: "Hull" });
   await expect
     .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 20_000 })
     .toBeGreaterThan(0);
-  // Das Bild steht auf der Bühne (ADR 0029, Abschnitt 5): dunkel und neutral, auch im hellen Theme.
+  // The image stands on the stage (ADR 0029, section 5): dark and neutral, also in the light theme.
   const stage = preview.locator("[data-slot=stage]");
   await expect(stage.getByRole("img", { name: "Hull" })).toBeVisible();
   expect(await stage.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
@@ -374,19 +366,19 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
   await expect(
     preview.getByText("lowpoly spaceship hull, orange paint, studio light"),
   ).toBeVisible();
-  await expect(preview.getByText("space-boys/hull")).toBeVisible();
+  await expect(preview.getByText("space-crew/hull")).toBeVisible();
   await preview.getByRole("button", { name: "Copy reference" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("space-boys/hull");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("space-crew/hull");
 
-  // Text: die ersten Zeilen.
-  await open("Notiz");
-  await expect(preview.getByRole("heading", { name: "Notiz" })).toBeVisible();
-  await expect(preview.locator("pre")).toHaveText("Notiz");
-  // Text bleibt Lesefläche in der Hülle, ohne Bühne.
+  // Text: the first lines.
+  await open("Note");
+  await expect(preview.getByRole("heading", { name: "Note" })).toBeVisible();
+  await expect(preview.locator("pre")).toHaveText("Note");
+  // Text stays a reading area in the shell, without a stage.
   await expect(preview.locator("[data-slot=stage]")).toHaveCount(0);
 
-  // 3D: der vorhandene Viewer, klein und mit laufendem Turntable.
-  await open("Quader");
+  // 3D: the existing viewer, small and with the turntable running.
+  await open("Cube");
   await expect(preview.getByRole("application")).toBeVisible({ timeout: 20_000 });
   await expect(preview.locator("[data-slot=stage][role=application]")).toBeVisible();
   await expect(preview.getByRole("button", { name: "Turntable" })).toHaveAttribute(
@@ -395,12 +387,12 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
   );
   expect((await box(preview.getByRole("application"))).height).toBeLessThanOrEqual(260);
 
-  // Set: die Zahl der Kandidaten (aus dem Treffer; ohne Favorit keine Wahl), der Link führt zur Seite des Sets.
+  // Set: the number of candidates (from the hit; no favorite, no pick), the link leads to the set's page.
   await open("Wing");
   await expect(preview.getByText("5 candidates", { exact: true })).toBeVisible();
   await expect(hitRow(page, "Wing").getByText(/Picked/)).toHaveCount(0);
   await preview.getByRole("link", { name: "Open contact sheet" }).click();
-  await expect(page).toHaveURL(/\/p\/space-boys\/sets\/wing$/);
+  await expect(page).toHaveURL(/\/p\/space-crew\/sets\/wing$/);
 });
 
 test("library: grid view, the kind of hits and the facets live in the address", async ({
@@ -409,7 +401,7 @@ test("library: grid view, the kind of hits and the facets live in the address", 
 }) => {
   await setupAdmin(page);
   const data = await seedMusic(baseURL);
-  await data.createCandidateSet("space-boys", "Wing", 3);
+  await data.createCandidateSet("space-crew", "Wing", 3);
 
   await page.goto("/bibliothek?view=list");
   await expect(page.getByRole("table", { name: "Hits" })).toBeVisible();
@@ -419,7 +411,7 @@ test("library: grid view, the kind of hits and the facets live in the address", 
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(page.getByRole("table")).toBeHidden();
   await expect(hitRow(page, "Hangar-Ambience").getByText("Approved")).toBeVisible();
-  await hitRow(page, "Weltraum-Drone").getByRole("checkbox").check();
+  await hitRow(page, "Cosmic-Drone").getByRole("checkbox").check();
   await expect(
     page.getByRole("region", { name: "Selection" }).getByText("1 selected"),
   ).toBeVisible();
@@ -442,25 +434,25 @@ test("library on a phone: a list instead of a table, the preview is a sheet from
   await page.setViewportSize({ width: 390, height: 844 });
   await setupAdmin(page);
   await seedMusic(baseURL);
-  await page.goto("/bibliothek?q=weltraum&view=list");
+  await page.goto("/bibliothek?q=cosmic&view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
   const overflows = () =>
     page.evaluate(() => document.querySelector("main")?.scrollWidth !== window.innerWidth);
   expect(await overflows()).toBe(false);
 
-  // Eine Spalte: keine Kopfzeile, Name und Status stehen untereinander.
+  // One column: no header row, name and status are stacked.
   await expect(page.getByRole("columnheader")).toHaveCount(0);
   const hangar = hitRow(page, "Hangar-Ambience");
   const name = await box(hangar.getByRole("link", { name: "Hangar-Ambience" }));
   const status = await box(hangar.getByText("Approved"));
   expect(Math.abs(name.x - status.x)).toBeLessThan(2);
   expect(status.y).toBeGreaterThan(name.y);
-  // Die Ziele sind auch auf dem Handy mindestens 44 px groß.
+  // The targets are at least 44 px on the phone too.
   const checkbox = await box(hangar.getByRole("checkbox").locator(".."));
   expect(checkbox.width).toBeGreaterThanOrEqual(44);
   expect(checkbox.height).toBeGreaterThanOrEqual(44);
 
-  // Die Vorschau kommt als Blatt von unten, über die ganze Breite; ein Tipp daneben schließt sie.
+  // The preview comes as a sheet from below, across the full width; a tap beside it closes it.
   await page.getByRole("button", { name: "Preview of Hangar-Ambience" }).click();
   const preview = page.getByRole("complementary", { name: "Preview" });
   await expect(preview.getByRole("heading", { name: "Hangar-Ambience" })).toBeVisible();

@@ -1,5 +1,5 @@
-// Herkunftskette eines Kandidaten-Sets (ADR 0014, 0020): `provenance.derivedFrom` nennt die Kandidaten, aus denen ein Set
-// hervorging.
+// Provenance chain of a candidate set (ADR 0014, 0020): `provenance.derivedFrom` names the candidates a set came
+// from.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,23 +28,23 @@ beforeEach(() => {
 
 const sha = (i: number) => i.toString(16).padStart(64, "0");
 
-/** Projekt Space Boys, der Agent `comfy-bot`, die Menschen Rainer und Anna, ein Set „Anker-Lauf“ mit `n` Kandidaten des Agenten. */
+/** Project Moonbase, the agent `comfy-bot`, the humans Alex and Anna, a set "Anchor-Run" with `n` candidates of the agent. */
 function seed(n = 5) {
-  const project = createProject(db, { name: "Space Boys" });
+  const project = createProject(db, { name: "Moonbase" });
   const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-  const rainer = addHuman(db, "rainer");
+  const alex = addHuman(db, "alex");
   const anna = addHuman(db, "anna");
-  const set = createCandidateSet(db, { project: project.id, name: "Anker-Lauf" });
+  const set = createCandidateSet(db, { project: project.id, name: "Anchor-Run" });
   const inputs = Array.from({ length: n }, (_, k) => {
     registerBlob(db, { sha256: sha(k + 1), size: 100, mime: "image/png" });
-    return { files: [{ path: `anker_${k + 1}.png`, sha256: sha(k + 1), role: "main" as const }] };
+    return { files: [{ path: `anchor_${k + 1}.png`, sha256: sha(k + 1), role: "main" as const }] };
   });
   addCandidates(db, set.id, inputs, bot.id);
-  return { project, bot, rainer, anna, set };
+  return { project, bot, alex, anna, set };
 }
 
-describe("Herkunftskette: provenance.derivedFrom", () => {
-  /** Ein weiteres Set im Projekt, mit `n` Kandidaten und eventuell einer Herkunft. */
+describe("Provenance chain: provenance.derivedFrom", () => {
+  /** Another set in the project, with `n` candidates and possibly a provenance. */
   function run(project: string, name: string, n: number, provenance?: Record<string, unknown>) {
     const created = createCandidateSet(db, { project, name, provenance });
     const inputs = Array.from({ length: n }, (_, k) => {
@@ -55,47 +55,47 @@ describe("Herkunftskette: provenance.derivedFrom", () => {
     return created;
   }
 
-  test("wird geprüft und mit der aufgelösten Set-ID abgelegt; die Antwort liefert die Kette mit Name", () => {
+  test("is checked and stored with the resolved set ID; the response returns the chain with the name", () => {
     const { project, set } = seed(3);
     const next = createCandidateSet(db, {
       project: project.id,
-      name: "Anker-Lauf 2",
+      name: "Anchor-Run 2",
       provenance: {
         tool: "comfyui",
         derivedFrom: [
-          { ref: "space-boys/anker-lauf", number: 3 },
-          { ref: "space-boys/anker-lauf", number: 1 },
+          { ref: "moonbase/anchor-run", number: 3 },
+          { ref: "moonbase/anchor-run", number: 1 },
         ],
       },
     });
-    // Abgelegt: die übrige Herkunft bleibt, jeder Verweis trägt dazu die ID des Sets (die Ref ändert sich, die ID nicht).
+    // Stored: the rest of the provenance stays, and each reference also carries the set's ID (the ref changes, the ID does not).
     expect(next.sharedProvenance).toEqual({
       tool: "comfyui",
       derivedFrom: [
-        { ref: "space-boys/anker-lauf", number: 3, set: set.id },
-        { ref: "space-boys/anker-lauf", number: 1, set: set.id },
+        { ref: "moonbase/anchor-run", number: 3, set: set.id },
+        { ref: "moonbase/anchor-run", number: 1, set: set.id },
       ],
     });
     expect(next.derivedFrom).toEqual([
       {
         assetId: set.id,
-        ref: "space-boys/anker-lauf",
-        projectSlug: "space-boys",
-        slug: "anker-lauf",
-        name: "Anker-Lauf",
+        ref: "moonbase/anchor-run",
+        projectSlug: "moonbase",
+        slug: "anchor-run",
+        name: "Anchor-Run",
         number: 3,
       },
       {
         assetId: set.id,
-        ref: "space-boys/anker-lauf",
-        projectSlug: "space-boys",
-        slug: "anker-lauf",
-        name: "Anker-Lauf",
+        ref: "moonbase/anchor-run",
+        projectSlug: "moonbase",
+        slug: "anchor-run",
+        name: "Anchor-Run",
         number: 1,
       },
     ]);
     expect(getCandidateSet(db, next.id).derivedFrom).toEqual(next.derivedFrom);
-    // Jeder Kandidat des Folge-Sets trägt sie mit, wie die übrige gemeinsame Herkunft.
+    // Every candidate of the follow-up set carries it along, like the rest of the shared provenance.
     registerBlob(db, { sha256: sha(900), size: 1, mime: "image/png" });
     const [candidate] = addCandidates(db, next.id, [
       { files: [{ path: "a.png", sha256: sha(900), role: "main" }] },
@@ -103,7 +103,7 @@ describe("Herkunftskette: provenance.derivedFrom", () => {
     expect(candidate?.provenance.derivedFrom).toEqual(next.sharedProvenance?.derivedFrom);
   });
 
-  test("ohne derivedFrom: keine Kette und die Herkunft bleibt, wie sie war; eine leere Liste ist erlaubt", () => {
+  test("without derivedFrom: no chain and the provenance stays as it was; an empty list is allowed", () => {
     const { project } = seed(1);
     const plain = createCandidateSet(db, {
       project: project.id,
@@ -114,98 +114,98 @@ describe("Herkunftskette: provenance.derivedFrom", () => {
     expect(plain.derivedFrom).toEqual([]);
     const empty = createCandidateSet(db, {
       project: project.id,
-      name: "Leer",
+      name: "Empty",
       provenance: { derivedFrom: [] },
     });
     expect([empty.sharedProvenance, empty.derivedFrom]).toEqual([{ derivedFrom: [] }, []]);
-    expect(createCandidateSet(db, { project: project.id, name: "Ohne" }).sharedProvenance).toEqual(
-      {},
-    );
+    expect(
+      createCandidateSet(db, { project: project.id, name: "Without" }).sharedProvenance,
+    ).toEqual({});
   });
 
-  test("doppelte Verweise zählen einmal; fremde Schlüssel und eine mitgeschickte ID zählen nicht", () => {
+  test("duplicate references count once; foreign keys and a sent ID do not count", () => {
     const { project, set } = seed(3);
-    const other = run(project.id, "Anderer Lauf", 2);
+    const other = run(project.id, "Other Run", 2);
     const next = createCandidateSet(db, {
       project: project.id,
-      name: "Folge",
+      name: "Follow-up",
       provenance: {
         derivedFrom: [
-          { ref: "space-boys/anker-lauf", number: 2, note: "dieser", set: other.id },
-          { ref: "space-boys/anker-lauf", number: 2 },
-          { ref: "space-boys/anderer-lauf", number: 1 },
+          { ref: "moonbase/anchor-run", number: 2, note: "this one", set: other.id },
+          { ref: "moonbase/anchor-run", number: 2 },
+          { ref: "moonbase/other-run", number: 1 },
         ],
       },
     });
     expect(next.sharedProvenance?.derivedFrom).toEqual([
-      { ref: "space-boys/anker-lauf", number: 2, set: set.id },
-      { ref: "space-boys/anderer-lauf", number: 1, set: other.id },
+      { ref: "moonbase/anchor-run", number: 2, set: set.id },
+      { ref: "moonbase/other-run", number: 1, set: other.id },
     ]);
   });
 
-  test("Kette über zwei Stufen: Lauf 1 → Kandidat 2 → Lauf 2 → Kandidat 1 → Lauf 3", () => {
+  test("chain over two steps: Run 1 → candidate 2 → Run 2 → candidate 1 → Run 3", () => {
     const { project, set: first } = seed(3);
-    const second = run(project.id, "Lauf 2", 2, {
-      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 2 }],
+    const second = run(project.id, "Run 2", 2, {
+      derivedFrom: [{ ref: "moonbase/anchor-run", number: 2 }],
     });
-    const third = run(project.id, "Lauf 3", 1, {
-      derivedFrom: [{ ref: "space-boys/lauf-2", number: 1 }],
+    const third = run(project.id, "Run 3", 1, {
+      derivedFrom: [{ ref: "moonbase/run-2", number: 1 }],
     });
     const chain = (id: string) =>
       getCandidateSet(db, id).derivedFrom.map((d) => [d.name, d.ref, d.number]);
     expect(chain(first.id)).toEqual([]);
-    expect(chain(second.id)).toEqual([["Anker-Lauf", "space-boys/anker-lauf", 2]]);
-    expect(chain(third.id)).toEqual([["Lauf 2", "space-boys/lauf-2", 1]]);
-    // Auch die Liste kennt sie.
+    expect(chain(second.id)).toEqual([["Anchor-Run", "moonbase/anchor-run", 2]]);
+    expect(chain(third.id)).toEqual([["Run 2", "moonbase/run-2", 1]]);
+    // The list knows it too.
     expect(
-      listCandidateSets(db, { project: "space-boys" }).items.map((s) => [
+      listCandidateSets(db, { project: "moonbase" }).items.map((s) => [
         s.name,
         s.derivedFrom.length,
       ]),
     ).toEqual([
-      ["Lauf 3", 1],
-      ["Lauf 2", 1],
-      ["Anker-Lauf", 0],
+      ["Run 3", 1],
+      ["Run 2", 1],
+      ["Anchor-Run", 0],
     ]);
   });
 
-  test("ein umbenanntes Set bleibt in der Kette, mit seiner heutigen Ref und seinem Namen", () => {
+  test("a renamed set stays in the chain, with its current ref and name", () => {
     const { project, set } = seed(2);
-    const next = run(project.id, "Folge", 1, {
-      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }],
+    const next = run(project.id, "Follow-up", 1, {
+      derivedFrom: [{ ref: "moonbase/anchor-run", number: 1 }],
     });
-    updateAsset(db, set.id, { slug: "erster-lauf", name: "Erster Lauf" });
+    updateAsset(db, set.id, { slug: "erster-run", name: "First Run" });
     expect(getCandidateSet(db, next.id).derivedFrom[0]).toMatchObject({
       assetId: set.id,
-      ref: "space-boys/erster-lauf",
-      name: "Erster Lauf",
+      ref: "moonbase/erster-run",
+      name: "First Run",
       number: 1,
     });
   });
 
-  test("ein Vorgänger in einem anderen Projekt (ein Set wurde verschoben) bleibt verborgen, bis beide wieder zusammen sind", () => {
+  test("a predecessor in another project (a set was moved) stays hidden until both are together again", () => {
     const { project, set } = seed(2);
-    const next = run(project.id, "Folge", 1, {
-      derivedFrom: [{ ref: "space-boys/anker-lauf", number: 1 }],
+    const next = run(project.id, "Follow-up", 1, {
+      derivedFrom: [{ ref: "moonbase/anchor-run", number: 1 }],
     });
-    const elsewhere = createProject(db, { name: "Woanders" });
+    const elsewhere = createProject(db, { name: "Elsewhere" });
     const chain = (id: string) => getCandidateSet(db, id).derivedFrom.map((d) => d.ref);
 
-    // Das Projekt ist die Grenze der Rechte: Name und Link eines Sets aus einem anderen Projekt nennt die Antwort nie.
+    // The project is the boundary of rights: the response never names the name and link of a set from another project.
     moveAsset(db, set.id, elsewhere.id);
     expect(chain(next.id)).toEqual([]);
     expect(
-      listCandidateSets(db, { project: "space-boys" }).items.flatMap((s) => s.derivedFrom),
+      listCandidateSets(db, { project: "moonbase" }).items.flatMap((s) => s.derivedFrom),
     ).toEqual([]);
 
-    // Wer beide verschiebt, behält die Kette, mit den Refs von heute.
+    // Whoever moves both keeps the chain, with today's refs.
     moveAsset(db, next.id, elsewhere.id);
-    expect(chain(next.id)).toEqual(["woanders/anker-lauf"]);
+    expect(chain(next.id)).toEqual(["elsewhere/anchor-run"]);
   });
 
-  test("ein Set mit freiem `derivedFrom` aus der Zeit davor macht nichts kaputt: keine Kette", () => {
+  test("a set with a free-form `derivedFrom` from before breaks nothing: no chain", () => {
     const { set } = seed(1);
-    for (const old of ['"vom alten lauf"', '[1, "x", null]', '[{"ref":"a/b","number":1}]']) {
+    for (const old of ['"from the old run"', '[1, "x", null]', '[{"ref":"a/b","number":1}]']) {
       db.$client
         .prepare("UPDATE assets SET shared_provenance = ? WHERE id = ?")
         .run(`{"derivedFrom":${old}}`, set.id);
@@ -213,58 +213,58 @@ describe("Herkunftskette: provenance.derivedFrom", () => {
     }
   });
 
-  describe("Fehler: 422, ohne dass ein Set entsteht", () => {
+  describe("Errors: 422, without a set being created", () => {
     const create = (project: string, derivedFrom: unknown) =>
-      createCandidateSet(db, { project, name: "Folge", provenance: { derivedFrom } });
+      createCandidateSet(db, { project, name: "Follow-up", provenance: { derivedFrom } });
     const invalid = (message: RegExp) =>
       expect.objectContaining({ code: "invalid", message: expect.stringMatching(message) });
     const names = (project: string) => listCandidateSets(db, { project }).items.map((s) => s.name);
 
-    test("kein Set, ein normales Asset, ein Set in einem anderen Projekt und ein unbekanntes Set: dieselbe Meldung", () => {
+    test("no set, a normal asset, a set in another project and an unknown set: the same message", () => {
       const { project } = seed(2);
-      createAsset(db, { project: project.id, name: "Anker" });
-      const other = createProject(db, { name: "Geheim" });
-      run(other.id, "Tresor-Lauf", 1);
+      createAsset(db, { project: project.id, name: "Anchor" });
+      const other = createProject(db, { name: "Secret" });
+      run(other.id, "Vault-Run", 1);
       for (const ref of [
-        "space-boys/anker",
-        "geheim/tresor-lauf",
-        "space-boys/gibt-es-nicht",
+        "moonbase/anchor",
+        "secret/vault-run",
+        "moonbase/does-not-exist",
         "unsinn",
       ]) {
         expect(() => create(project.id, [{ ref, number: 1 }]), ref).toThrow(
-          invalid(new RegExp(`„${ref}“.*kein Kandidaten-Set in diesem Projekt`)),
+          invalid(new RegExp(`"${ref}".*is not a candidate set in this project`)),
         );
       }
-      expect(names(project.id)).toEqual(["Anker-Lauf"]);
+      expect(names(project.id)).toEqual(["Anchor-Run"]);
     });
 
-    test("ein Kandidat, den das Set nicht hat: die Meldung nennt die gültigen Nummern", () => {
+    test("a candidate the set does not have: the message names the valid numbers", () => {
       const { project } = seed(3);
-      run(project.id, "Leer", 0);
-      expect(() => create(project.id, [{ ref: "space-boys/anker-lauf", number: 4 }])).toThrow(
-        invalid(/„space-boys\/anker-lauf“ hat keinen Kandidaten 4; vorhanden sind 1 bis 3/),
+      run(project.id, "Empty", 0);
+      expect(() => create(project.id, [{ ref: "moonbase/anchor-run", number: 4 }])).toThrow(
+        invalid(/"moonbase\/anchor-run" has no candidate 4; there are 1 to 3/),
       );
-      expect(() => create(project.id, [{ ref: "space-boys/leer", number: 1 }])).toThrow(
-        invalid(/„space-boys\/leer“ hat noch keine Kandidaten/),
+      expect(() => create(project.id, [{ ref: "moonbase/empty", number: 1 }])).toThrow(
+        invalid(/"moonbase\/empty" has no candidates yet/),
       );
-      // Ein gültiger Verweis rettet einen ungültigen nicht: alle oder keiner.
+      // A valid reference does not save an invalid one: all or none.
       expect(() =>
         create(project.id, [
-          { ref: "space-boys/anker-lauf", number: 1 },
-          { ref: "space-boys/anker-lauf", number: 99 },
+          { ref: "moonbase/anchor-run", number: 1 },
+          { ref: "moonbase/anchor-run", number: 99 },
         ]),
-      ).toThrow(invalid(/vorhanden sind 1 bis 3/));
-      expect(names(project.id)).toEqual(["Leer", "Anker-Lauf"]);
+      ).toThrow(invalid(/there are 1 to 3/));
+      expect(names(project.id)).toEqual(["Empty", "Anchor-Run"]);
     });
 
-    test("eine falsche Form: keine Liste, kein Objekt, keine Ref, keine ganze Nummer ab 1, zu viele", () => {
+    test("a wrong shape: no list, no object, no ref, no integer of at least 1, too many", () => {
       const { project } = seed(1);
-      const ok = { ref: "space-boys/anker-lauf", number: 1 };
+      const ok = { ref: "moonbase/anchor-run", number: 1 };
       for (const bad of [
-        "space-boys/anker-lauf#1",
+        "moonbase/anchor-run#1",
         { ref: ok.ref, number: 1 },
         [null],
-        ["space-boys/anker-lauf"],
+        ["moonbase/anchor-run"],
         [{ number: 1 }],
         [{ ref: "", number: 1 }],
         [{ ref: ok.ref }],
@@ -275,14 +275,14 @@ describe("Herkunftskette: provenance.derivedFrom", () => {
         Array.from({ length: DERIVED_FROM_MAX + 1 }, () => ok),
       ]) {
         expect(() => create(project.id, bad), JSON.stringify(bad).slice(0, 60)).toThrow(
-          invalid(/provenance\.derivedFrom: erwartet/),
+          invalid(/provenance\.derivedFrom: expected/),
         );
       }
-      expect(names(project.id)).toEqual(["Anker-Lauf"]);
+      expect(names(project.id)).toEqual(["Anchor-Run"]);
     });
 
-    test("das Projekt des neuen Sets muss es geben: not_found wie bisher", () => {
-      expect(() => create("gibt-es-nicht", [])).toThrow(
+    test("the project of the new set must exist: not_found as before", () => {
+      expect(() => create("does-not-exist", [])).toThrow(
         expect.objectContaining({ code: "not_found" }),
       );
     });

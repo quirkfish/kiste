@@ -55,20 +55,20 @@ const VersionParams = AssetParam.extend({
     .number()
     .int()
     .min(1)
-    .openapi({ param: { name: "n", in: "path" }, description: "Versionsnummer" }),
+    .openapi({ param: { name: "n", in: "path" }, description: "Version number" }),
 });
-const tags = ["Versionen"];
+const tags = ["Versions"];
 
-/** Die Felder von `PATCH …/versions/{n}`, deren Fehler fachlich sind, mit Schema und Meldung des Kerns. */
+/** The fields of `PATCH …/versions/{n}` whose errors are semantic, with core's schema and message. */
 const CONVENTIONS = {
   spritesheet: { shape: SpriteSheetShape, message: spriteSheetMessage },
   model: { shape: ModelOrientationShape, message: modelOrientationMessage },
 } as const;
 
 /**
- * Ein Fehler allein im Raster (`spritesheet`) oder allein in Ausrichtung und Einheit (`model`) von
- * `PATCH …/versions/{n}` ist fachlich, kein Formatfehler: 422 `invalid` wie ein ungültiges `metadata.spritesheet` bzw.
- * `metadata.model`, mit derselben Meldung. Alles andere bleibt eine ungültige Anfrage (400).
+ * An error only in the grid (`spritesheet`) or only in orientation and unit (`model`) of `PATCH …/versions/{n}` is
+ * semantic, not a format error: 422 `invalid` like an invalid `metadata.spritesheet` or `metadata.model`, with the
+ * same message. Everything else stays an invalid request (400).
  */
 const conventionHook: RequestHook = (result, c) => {
   const issues = result.success ? [] : result.error.issues;
@@ -78,7 +78,7 @@ const conventionHook: RequestHook = (result, c) => {
     issues.every((issue) => issue.path[0] === field)
   ) {
     const { shape, message } = CONVENTIONS[field];
-    // Die Meldung aus dem Feld selbst: Die Fehler der Union mit `null` sagen nur „ungültig“.
+    // The message from the field itself: the errors of the union with `null` only say "invalid".
     const input = (result as { data?: Record<string, unknown> }).data?.[field];
     const parsed = shape.safeParse(input);
     return c.json(
@@ -98,10 +98,10 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       path: "/assets/{id}/versions",
       tags,
       description:
-        "Die `metadata` der Versionen hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow); es steht nur bei `GET /assets/{id}/versions/{n}`.",
+        "The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`.",
       request: { params: AssetParam },
       responses: {
-        200: json(z.object({ items: z.array(VersionSchema) }), "Versionen, älteste zuerst"),
+        200: json(z.object({ items: z.array(VersionSchema) }), "Versions, oldest first"),
         ...errorResponses(404),
       },
     }),
@@ -114,11 +114,11 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       path: "/assets/{id}/versions",
       tags,
       summary:
-        "Neue Version aus hochgeladenen Blobs; wird zur aktuellen. Bei einem Kandidaten-Set ein neuer Kandidat",
+        "New version from uploaded blobs; becomes the current one. For a candidate set a new candidate",
       middleware: [idempotent(db)] as const,
       request: { params: AssetParam, ...jsonBody(VersionCreate), headers: IdempotencyHeaders },
       responses: {
-        201: replayable(json(VersionSchema, "Angelegt")),
+        201: replayable(json(VersionSchema, "Created")),
         ...errorResponses(404),
         ...idempotencyErrors(),
       },
@@ -140,7 +140,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       path: "/assets/{id}/versions/{n}",
       tags,
       description:
-        "Mit vollständiger `metadata`, auch `auto.raw` (die rohen PNG-Textchunks); die Versionsliste lässt es weg.",
+        "With complete `metadata`, including `auto.raw` (the raw PNG text chunks); the version list leaves it out.",
       request: { params: VersionParams },
       responses: { 200: json(VersionSchema, "Version"), ...errorResponses(404) },
     }),
@@ -156,9 +156,9 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       path: "/assets/{id}/versions/{n}",
       tags,
       summary:
-        "Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)",
+        "Change note or metadata (files and provenance are immutable; `POST …/status` sets the status)",
       description:
-        "Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen, ebenso `model` nur `metadata.model` (Ausrichtung und Einheit eines OBJ/STL). Ein ungültiges Raster bzw. eine ungültige Angabe, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.",
+        "The route rejects unknown fields, `status` too, with 400. `metadata` replaces the free metadata (`metadata.auto` stays if it does not come along); `spritesheet` only sets `metadata.spritesheet` (with `null`: removes it) and leaves the other metadata in place, likewise `model` only `metadata.model` (orientation and unit of an OBJ/STL). An invalid grid or value, also in `metadata`, is 422 `invalid`. For candidate sets `n` is the candidate number.",
       request: {
         params: VersionParams,
         ...jsonBody(
@@ -168,11 +168,11 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
               metadata: Json,
               spritesheet: orNull(
                 SpriteSheetSchema,
-                "Raster des Sprite-Sheets (`metadata.spritesheet`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben",
+                "Set the sprite sheet grid (`metadata.spritesheet`) or remove it with `null`; the other metadata stays",
               ),
               model: orNull(
                 ModelOrientationSchema,
-                "Ausrichtung und Einheit eines OBJ/STL (`metadata.model`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben",
+                "Set orientation and unit of an OBJ/STL (`metadata.model`) or remove them with `null`; the other metadata stays",
               ),
             })
             .partial()
@@ -180,7 +180,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
             .openapi("VersionUpdate"),
         ),
       },
-      responses: { 200: json(VersionSchema, "Geändert"), ...errorResponses(404, 422) },
+      responses: { 200: json(VersionSchema, "Changed"), ...errorResponses(404, 422) },
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
@@ -196,10 +196,10 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       method: "post",
       path: "/assets/{id}/versions/{n}/make-current",
       tags,
-      summary: "Ältere Version wieder zur aktuellen machen; bei Kandidaten-Sets 422",
+      summary: "Make an older version the current one again; 422 for candidate sets",
       request: { params: VersionParams },
       responses: {
-        200: json(AssetSchema, "Asset mit neuer aktueller Version"),
+        200: json(AssetSchema, "Asset with a new current version"),
         ...errorResponses(404, 422),
       },
     }),
@@ -212,11 +212,11 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
   const RenditionList = z
     .object({
       status: z.enum(["none", "pending", "done", "failed"]).openapi({
-        description: "Stand der automatischen Erzeugung; `none`: nichts zu erzeugen",
+        description: "State of the automatic generation; `none`: nothing to generate",
       }),
       error: z.union([NoticeSchema, z.string()]).optional().openapi({
         description:
-          "Bei `failed`: der Fehler als Code mit Parametern; bei Fehlern von vor den Codes deren Text (Deutsch)",
+          "With `failed`: the error as a code with parameters; for errors from before the codes, their text (German)",
       }),
       items: z.array(RenditionSchema),
     })
@@ -227,7 +227,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       method: "get",
       path: "/assets/{id}/versions/{n}/renditions",
       tags,
-      summary: "Thumbnails und andere abgeleitete Dateien; Download über /blobs/{sha256}",
+      summary: "Thumbnails and other derived files; download via /blobs/{sha256}",
       request: { params: VersionParams },
       responses: { 200: json(RenditionList, "Renditions"), ...errorResponses(404) },
     }),
@@ -242,19 +242,19 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       method: "post",
       path: "/assets/{id}/versions/{n}/renditions",
       tags,
-      summary: "Mitgelieferte Rendition an eine vorhandene Version hängen",
+      summary: "Attach a supplied rendition to an existing version",
       description:
-        "Für Renditions, die es beim Anlegen der Version noch nicht gab (ADR 0022): Der Blob wird wie immer zuerst hochgeladen (`POST /uploads` bzw. MCP `upload_rendition`), diese Route verbindet ihn mit der Version. Vor allem für `thumb-256` an Audio- und Video-Versionen, denn der Server erzeugt Thumbnails nur aus Bildern — ohne eins bleibt die Kachel in jeder Liste ein Typ-Symbol.\n\nEine vorhandene Art bleibt unangetastet: Dann antwortet die Route `200` statt `201`, und nichts wurde überschrieben. Ein wiederholter Lauf ist damit harmlos, und `renditions/regenerate` fasst mitgelieferte weiter nicht an.",
+        "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.",
       request: {
         params: VersionParams,
         body: {
           content: { "application/json": { schema: RenditionInput } },
-          description: "Art und Blob der Rendition",
+          description: "Kind and blob of the rendition",
         },
       },
       responses: {
-        200: json(RenditionList, "Die Art gab es schon; unverändert"),
-        201: json(RenditionList, "Angehängt"),
+        200: json(RenditionList, "The kind already existed; unchanged"),
+        201: json(RenditionList, "Attached"),
         ...errorResponses(404),
       },
     }),
@@ -272,11 +272,11 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       method: "post",
       path: "/assets/{id}/versions/{n}/renditions/regenerate",
       tags,
-      summary: "Erzeugte Renditions neu erzeugen; mitgelieferte bleiben",
+      summary: "Regenerate generated renditions; supplied ones stay",
       description:
-        "Reiht den Thumbnail-Job und den Metadaten-Job der Version ein. Der Metadaten-Job holt nach, was beim ersten Auslesen fehlte (z. B. Maße aus `preview-glb`); schon ausgelesene Werte in `metadata.auto` bleiben.",
+        "Queues the version's thumbnail job and metadata job. The metadata job catches up on what was missing on the first read (e.g. dimensions from `preview-glb`); values already in `metadata.auto` stay.",
       request: { params: VersionParams },
-      responses: { 202: json(RenditionList, "Neu-Erzeugung eingeplant"), ...errorResponses(404) },
+      responses: { 202: json(RenditionList, "Regeneration scheduled"), ...errorResponses(404) },
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
@@ -286,14 +286,14 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     },
   );
 
-  // Pfade dürfen `/` enthalten (z. B. `textures/hull.png`), daher eigene Route statt createRoute.
+  // Paths may contain `/` (e.g. `textures/hull.png`), hence a route of its own instead of createRoute.
   router.get("/assets/:id/versions/:n{[0-9]+}/files/:path{.+}", async (c) => {
     const version = getVersion(db, c.req.param("id"), Number(c.req.param("n")));
     const path = c.req.param("path");
     const file = version.files.find((f) => f.path === path);
-    if (!file) throw new DomainError("not_found", `Datei „${path}“ nicht gefunden`);
+    if (!file) throw new DomainError("not_found", `File "${path}" not found`);
     const res = await serveBlob(c, blobs, file, path.split("/").at(-1));
-    // Anzeigen im Viewer und Herunterladen sind dieselbe Route: Beides zählt als Abruf (F-75).
+    // Showing in the viewer and downloading are the same route: both count as a fetch (F-75).
     if (deliversContent(c, res)) {
       access.record(auditContext(c), () => ({
         action: "file.downloaded",
@@ -307,15 +307,15 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     method: "get",
     path: "/assets/{id}/versions/{n}/files/{path}",
     tags,
-    summary: "Datei einer Version herunterladen (Range, ETag); `path` darf `/` enthalten",
+    summary: "Download a file of a version (range, ETag); `path` may contain `/`",
     request: {
       params: VersionParams.extend({
         path: z.string().openapi({ param: { name: "path", in: "path" } }),
       }),
     },
     responses: {
-      200: { description: "Datei mit Content-Disposition-Dateinamen" },
-      206: { description: "Teilbereich" },
+      200: { description: "File with a Content-Disposition file name" },
+      206: { description: "Partial content" },
       ...errorResponses(404),
     },
   });

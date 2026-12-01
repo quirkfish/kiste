@@ -1,4 +1,4 @@
-// Request-Log: Format, Stufe und Fehlercode samt Akteur bei abgewiesenen Anfragen (ADR 0018, #211).
+// Request log: format, level, and error code with actor for rejected requests (ADR 0018).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Writable } from "node:stream";
@@ -29,7 +29,7 @@ type Line = {
   actor?: { auth: string; userId?: string; tokenId?: string };
 };
 
-/** Logger, der alles auffängt: `raw` ist die gesamte Ausgabe, `lines()` die Request-Zeilen. */
+/** Logger that captures everything: `raw` is the whole output, `lines()` the request lines. */
 function capture() {
   const out = { raw: "" };
   const sink = new Writable({
@@ -44,7 +44,7 @@ function capture() {
       .filter(Boolean)
       .map((l) => JSON.parse(l) as Line)
       .filter((l) => l.msg === "request");
-  /** Die (einzige) Request-Zeile seit `mark()`. */
+  /** The (only) request line since `mark()`. */
   let seen = 0;
   const mark = () => {
     seen = lines().length;
@@ -57,7 +57,7 @@ function capture() {
   return { logger: pino({ level: "trace" }, sink), out, lines, mark, last };
 }
 
-/** Eine kleine App mit dem Request-Log und frei wählbaren Antworten. */
+/** A small app with the request log and freely chosen responses. */
 function miniApp(log: ReturnType<typeof capture>) {
   const app = new Hono<Env>();
   app.use(requestId());
@@ -69,8 +69,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Format und Stufe", () => {
-  test("bisheriges Format; Erfolg auf info, Healthcheck auf debug", async () => {
+describe("format and level", () => {
+  test("previous format; success on info, healthcheck on debug", async () => {
     const log = capture();
     const t = testApp({ logger: log.logger });
 
@@ -95,8 +95,8 @@ describe("Format und Stufe", () => {
   });
 });
 
-describe("Anmeldung", () => {
-  const ADMIN = { handle: "rainerxy", name: "Rainer", password: "geheim-genug-123" };
+describe("sign-in", () => {
+  const ADMIN = { handle: "robinxy", name: "Robin", password: "secret-enough-123" };
 
   async function setUp() {
     const log = capture();
@@ -116,41 +116,41 @@ describe("Anmeldung", () => {
     return { log, login };
   }
 
-  test("falsches Passwort und Sperre auf warn mit code, ohne Passwort und Handle", async () => {
+  test("wrong password and lock on warn with code, without password and handle", async () => {
     const { log, login } = await setUp();
 
     log.mark();
-    expect((await login(ADMIN.handle, "falsches-pw-0")).status).toBe(401);
+    expect((await login(ADMIN.handle, "wrong-pw-0")).status).toBe(401);
     const wrong = log.last();
     expect(wrong).toMatchObject({ level: LEVEL.warn, status: 401, code: "invalid_credentials" });
     expect(wrong).not.toHaveProperty("actor");
 
-    // Unbekannter Handle bis zur Sperre.
+    // Unknown handle until the lock.
     for (let i = 0; i < 10; i++) {
       log.mark();
-      expect((await login("niemandxy", `rate-pw-${i}`)).status).toBe(401);
+      expect((await login("nobodyxy", `rate-pw-${i}`)).status).toBe(401);
       expect(log.last()).toMatchObject({ level: LEVEL.warn, code: "invalid_credentials" });
     }
     log.mark();
-    expect((await login("niemandxy", "rate-pw-x")).status).toBe(429);
+    expect((await login("nobodyxy", "rate-pw-x")).status).toBe(429);
     expect(log.last()).toMatchObject({ level: LEVEL.warn, status: 429, code: "locked" });
 
-    for (const secret of [ADMIN.handle, ADMIN.password, "niemandxy", "falsches-pw", "rate-pw"]) {
+    for (const secret of [ADMIN.handle, ADMIN.password, "nobodyxy", "wrong-pw", "rate-pw"]) {
       expect(log.out.raw).not.toContain(secret);
     }
   });
 });
 
-describe("Akteur", () => {
-  test("403 mit Token nennt auth token, Benutzer- und Token-ID, nie das Token", async () => {
+describe("actor", () => {
+  test("403 with a token names auth token, user and token ID, never the token", async () => {
     const log = capture();
     const t = testApp({ logger: log.logger });
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
     const anna = t.user("anna", { projects: { [project.slug]: "editor" } });
     const token = t.token(anna.id, { scopes: ["read"] });
 
     log.mark();
-    const res = await token.request("POST", "/assets", { project: project.id, name: "Anker" });
+    const res = await token.request("POST", "/assets", { project: project.id, name: "Anchor" });
     expect([res.status, res.body.error.code]).toEqual([403, "insufficient_scope"]);
     expect(log.last()).toMatchObject({
       level: LEVEL.warn,
@@ -173,13 +173,13 @@ describe("Akteur", () => {
     }
   });
 
-  test("403 admin_required mit Session nennt auth session und die Benutzer-ID, nicht den Handle", async () => {
+  test("403 admin_required with a session names auth session and the user ID, not the handle", async () => {
     const log = capture();
     const t = testApp({ logger: log.logger });
     const bertaxy = t.user("bertaxy");
 
     log.mark();
-    const res = await bertaxy.request("POST", "/projects", { name: "Neu" });
+    const res = await bertaxy.request("POST", "/projects", { name: "New" });
     expect([res.status, res.body.error.code]).toEqual([403, "admin_required"]);
     const line = log.last();
     expect(line).toMatchObject({
@@ -192,11 +192,11 @@ describe("Akteur", () => {
     expect(log.out.raw).not.toContain(bertaxy.cookie.split("=")[1]);
   });
 
-  test("Admin-Token: auth admin ohne Benutzer- und Token-ID", async () => {
+  test("admin token: auth admin without user and token ID", async () => {
     const log = capture();
     const t = testApp({ logger: log.logger });
     log.mark();
-    expect((await t.api("GET", "/projects/gibts-nicht")).status).toBe(404);
+    expect((await t.api("GET", "/projects/does-not-exist")).status).toBe(404);
     const line = log.last();
     expect(line).toMatchObject({ level: LEVEL.info, code: "not_found", actor: { auth: "admin" } });
     expect(Object.keys(line.actor ?? {})).toEqual(["auth"]);
@@ -204,14 +204,14 @@ describe("Akteur", () => {
 });
 
 describe("401", () => {
-  test("mit abgelehnten Anmeldedaten warn, ohne Anmeldedaten info; nie ein Akteur", async () => {
+  test("warn with rejected credentials, info without credentials; never an actor", async () => {
     const log = capture();
     const t = testApp({ logger: log.logger });
     const me = (headers: Record<string, string>) => t.app.request("/api/v1/auth/me", { headers });
 
     const rejected: Record<string, string>[] = [
-      { Authorization: "Bearer kiste_falsch-falsch-falsch" },
-      { Cookie: "kiste_session=abgelaufen-oder-falsch" },
+      { Authorization: "Bearer kiste_wrong-wrong-wrong" },
+      { Cookie: "kiste_session=expired-or-wrong" },
     ];
     for (const headers of rejected) {
       log.mark();
@@ -220,8 +220,8 @@ describe("401", () => {
       expect(line).toMatchObject({ level: LEVEL.warn, status: 401, code: "unauthorized" });
       expect(line).not.toHaveProperty("actor");
     }
-    expect(log.out.raw).not.toContain("falsch-falsch");
-    expect(log.out.raw).not.toContain("abgelaufen-oder-falsch");
+    expect(log.out.raw).not.toContain("wrong-wrong");
+    expect(log.out.raw).not.toContain("expired-or-wrong");
 
     log.mark();
     expect((await me({})).status).toBe(401);
@@ -231,16 +231,16 @@ describe("401", () => {
   });
 });
 
-describe("vorsignierte URLs", () => {
-  test("falsche Signatur, abgelaufen und benutzt auf warn; ohne Signatur, Query und details", async () => {
+describe("presigned URLs", () => {
+  test("wrong signature, expired and used on warn; without signature, query and details", async () => {
     const log = capture();
     const t = testApp({ logger: log.logger });
-    const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
-    const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anker" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
+    const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anchor" })).body;
     const intent = async () => {
       const res = await t.api("POST", "/upload-intents", {
         target: { kind: "version", assetId: asset.id },
-        path: "bild.png",
+        path: "image.png",
       });
       expect(res.status).toBe(201);
       return res.body as { url: string; expiresAt: string };
@@ -291,20 +291,20 @@ describe("vorsignierte URLs", () => {
     expect(log.out.raw).not.toContain("sig=");
     expect(log.out.raw).not.toContain("?");
     expect(log.out.raw).not.toContain("details");
-    expect(log.out.raw).not.toContain("Die URL wurde schon benutzt");
+    expect(log.out.raw).not.toContain("The URL has already been used");
   });
 });
 
-describe("verdächtig, Schwärzung und unlesbare Antworten", () => {
-  test("markSuspicious und link_invalid auf warn, gewöhnliches 404 auf info", async () => {
+describe("suspicious, redaction and unreadable responses", () => {
+  test("markSuspicious and link_invalid on warn, ordinary 404 on info", async () => {
     const log = capture();
     const app = miniApp(log);
     app.get("/marked", (c) => {
       markSuspicious(c, "x");
-      return c.json(errorBody("not_found", "Nicht gefunden"), 404);
+      return c.json(errorBody("not_found", "Not found"), 404);
     });
-    app.get("/link", (c) => c.json(errorBody("link_invalid", "Link ungültig"), 404));
-    app.get("/plain", (c) => c.json(errorBody("not_found", "Nicht gefunden"), 404));
+    app.get("/link", (c) => c.json(errorBody("link_invalid", "Link invalid"), 404));
+    app.get("/plain", (c) => c.json(errorBody("not_found", "Not found"), 404));
 
     log.mark();
     await app.request("/marked");
@@ -324,37 +324,37 @@ describe("verdächtig, Schwärzung und unlesbare Antworten", () => {
     expect(plain).not.toHaveProperty("reason");
   });
 
-  test("PATH_REDACTIONS schwärzt das Token im Pfad", async () => {
+  test("PATH_REDACTIONS redacts the token in the path", async () => {
     const log = capture();
     const app = miniApp(log);
-    app.get("/geheim/:token/datei", (c) => c.text("ok"));
-    const rule = { pattern: /^\/geheim\/[^/]+/, replacement: "/geheim/***" };
+    app.get("/secret/:token/file", (c) => c.text("ok"));
+    const rule = { pattern: /^\/secret\/[^/]+/, replacement: "/secret/***" };
     PATH_REDACTIONS.push(rule);
     try {
       log.mark();
-      expect((await app.request("/geheim/GAST-TOKEN-4711/datei")).status).toBe(200);
-      expect(log.last()).toMatchObject({ level: LEVEL.info, path: "/geheim/***/datei" });
-      expect(log.out.raw).not.toContain("GAST-TOKEN-4711");
+      expect((await app.request("/secret/GUEST-TOKEN-4711/file")).status).toBe(200);
+      expect(log.last()).toMatchObject({ level: LEVEL.info, path: "/secret/***/file" });
+      expect(log.out.raw).not.toContain("GUEST-TOKEN-4711");
     } finally {
       PATH_REDACTIONS.splice(PATH_REDACTIONS.indexOf(rule), 1);
     }
   });
 
-  test("details mit Geheimnis nie im Log; unlesbare oder leere Antwort ohne code", async () => {
+  test("details with a secret never in the log; unreadable or empty response without code", async () => {
     const log = capture();
     const app = miniApp(log);
     const secret = "kiste_GEHEIMES-TOKEN-0815";
     app.post("/validate", (c) =>
       c.json(
-        errorBody("validation_failed", `Ungültig: ${secret}`, [
+        errorBody("validation_failed", `Invalid: ${secret}`, [
           { path: ["token"], received: secret },
         ]),
         400,
       ),
     );
-    app.get("/broken", (c) => c.body("{kein json", 400, { "Content-Type": "application/json" }));
+    app.get("/broken", (c) => c.body("{not json", 400, { "Content-Type": "application/json" }));
     app.get("/empty", (c) => c.body(null, 400, { "Content-Type": "application/json" }));
-    app.get("/text", (c) => c.text("Fehler", 400));
+    app.get("/text", (c) => c.text("Error", 400));
     app.get("/odd", (c) => c.json({ error: { code: `${secret} <b>` } }, 400));
 
     log.mark();
@@ -370,9 +370,9 @@ describe("verdächtig, Schwärzung und unlesbare Antworten", () => {
       expect(line).toMatchObject({ level: LEVEL.info, status: 400 });
       expect(line).not.toHaveProperty("code");
     }
-    // Die Antwort selbst bleibt für den Client lesbar.
-    expect(await (await app.request("/broken")).text()).toBe("{kein json");
+    // The response itself stays readable for the client.
+    expect(await (await app.request("/broken")).text()).toBe("{not json");
     expect(log.out.raw).not.toContain("GEHEIMES-TOKEN");
-    expect(log.out.raw).not.toContain("Ungültig");
+    expect(log.out.raw).not.toContain("Invalid");
   });
 });

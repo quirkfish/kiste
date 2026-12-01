@@ -20,8 +20,8 @@ import { suggestHandle } from "@/lib/agents";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
- * Dialog zum Anlegen (ohne `agent`) oder Umbenennen eines Agenten; `children` ist der Auslöser. Beim Umbenennen ändert
- * sich nur der Name, der Handle bleibt (ADR 0008). Beim Schließen verschwindet das Formular samt Eingaben und Fehlern.
+ * Dialog for creating (without `agent`) or renaming an agent; `children` is the trigger. Renaming changes only the
+ * name, the handle stays (ADR 0008). Closing discards the form with its input and errors.
  */
 export function AgentDialog({ agent, children }: { agent?: Agent; children: ReactNode }) {
   const { t } = useTranslation();
@@ -49,7 +49,7 @@ function AgentForm({ agent, onSaved }: { agent?: Agent; onSaved: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [name, setName] = useState(agent?.name ?? "");
-  // Der Handle folgt dem Namen, bis er von Hand geändert wird; nach dem Anlegen ist er fest.
+  // The handle follows the name until it is edited by hand; after creation it is fixed.
   const [handleEdit, setHandleEdit] = useState<string>();
   const handle = handleEdit ?? suggestHandle(name);
 

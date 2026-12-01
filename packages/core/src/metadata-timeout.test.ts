@@ -1,4 +1,4 @@
-// Das Zeitlimit des Auslesens (METADATA_TIMEOUT_MS): sharp oder glTF-Transform hängt, das Ergebnis ist ein Hinweis, kein Fehler.
+// The time limit of extraction (METADATA_TIMEOUT_MS): sharp or glTF-Transform hangs; the result is a warning, not an error.
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { PREVIEW_GLB_KIND } from "./index.ts";
 import { applyAutoMetadata, METADATA_TIMEOUT_MS } from "./metadata.ts";
 import { type BlobStore, createLocalBlobStore } from "./storage.ts";
 
-// Nur in dieser Datei: sharp liest Bilder nie zu Ende, und glTF-Transform kommt nicht über eine `.glb` hinweg.
+// Only in this file: sharp never finishes reading images, and glTF-Transform does not get past a `.glb`.
 vi.mock("sharp", () => ({ default: () => ({ metadata: () => new Promise(() => {}) }) }));
 vi.mock("@gltf-transform/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@gltf-transform/core")>()),
@@ -22,8 +22,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// Eigenes Test-Timeout: Sonst schneidet das Standard-Timeout (5 s) das `waitFor` unten (10 s) ab.
-test("hängt das Auslesen, steht nach dem Zeitlimit ein Hinweis da", {
+// Own test timeout: otherwise the default timeout (5 s) cuts off the `waitFor` below (10 s).
+test("if extraction hangs, a warning is there after the time limit", {
   timeout: 20_000,
 }, async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-timeout-"));
@@ -39,7 +39,7 @@ test("hängt das Auslesen, steht nach dem Zeitlimit ein Hinweis da", {
     files: [{ path: "a.png", sha256, role: "main" }],
   });
 
-  // Nur die Zeitgeber, nicht Streams und Dateizugriffe: Erst wenn das Zeitlimit läuft, wird die Zeit vorgestellt.
+  // Only the timers, not streams and file access: time is advanced only once the time limit is running.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const result = applyAutoMetadata(db, blobs, version.id);
   await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1), { timeout: 10_000 });
@@ -50,7 +50,7 @@ test("hängt das Auslesen, steht nach dem Zeitlimit ein Hinweis da", {
   });
 });
 
-test("hängt das Auslesen der Vorschau, steht ein Hinweis zur Vorschau da, nicht zur Hauptdatei", {
+test("if extracting the preview hangs, the warning is about the preview, not the main file", {
   timeout: 20_000,
 }, async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-timeout-"));
@@ -68,7 +68,7 @@ test("hängt das Auslesen der Vorschau, steht ein Hinweis zur Vorschau da, nicht
     renditions: [{ kind: PREVIEW_GLB_KIND, sha256 }],
   });
 
-  // Die `.blend` wird nicht gelesen, es läuft nur der Zeitgeber der Vorschau.
+  // The `.blend` is not read; only the preview's timer runs.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const result = applyAutoMetadata(db, blobs, version.id);
   await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1), { timeout: 10_000 });
@@ -79,13 +79,13 @@ test("hängt das Auslesen der Vorschau, steht ein Hinweis zur Vorschau da, nicht
   });
 });
 
-test("hängt der Strom eines OBJ, steht nach dem Zeitlimit ein Hinweis da, und der Leser hört auf", {
+test("if an OBJ stream hangs, a warning is there after the time limit, and the reader stops", {
   timeout: 20_000,
 }, async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "kiste-meta-timeout-"));
   const db = openDb(dataDir);
   const local = createLocalBlobStore(join(dataDir, "blobs"));
-  // Ein Strom, der ein Stück liefert und dann nichts mehr: wie ein Speicher, der hängt.
+  // A stream that delivers one chunk and then nothing more: like a storage that hangs.
   let stream: Readable | undefined;
   const blobs: BlobStore = {
     ...local,
@@ -111,7 +111,7 @@ test("hängt der Strom eines OBJ, steht nach dem Zeitlimit ein Hinweis da, und d
   expect((await result).metadata.auto).toEqual({
     warnings: [{ code: "metadata_timeout", params: { seconds: METADATA_TIMEOUT_MS / 1000 } }],
   });
-  // Kommt danach doch noch etwas, liest es niemand mehr: Der Leser bricht ab und gibt den Strom frei.
+  // If something still arrives afterwards, nobody reads it: the reader aborts and releases the stream.
   stream?.push("v 2 0 0\n");
   await vi.waitFor(() => expect(stream?.destroyed).toBe(true));
 });

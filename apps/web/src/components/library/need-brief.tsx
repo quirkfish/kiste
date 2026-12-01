@@ -7,9 +7,9 @@ import type { AssetSearch } from "@/lib/asset-search";
 import { briefText } from "@/lib/brief";
 
 /**
- * „Nichts Passendes dabei?“: ein kopierbarer Brief aus Suchtext, Typ und gewählten Referenzen, den man einem Agenten gibt.
- * Der Text folgt der Suche und lässt sich vor dem Kopieren ändern; wer ihn geändert hat, behält ihn (mit „Text zurücksetzen“
- * kehrt er zur Vorlage zurück). Die Oberfläche startet nichts und weist nichts zu.
+ * "Nothing suitable?": a copyable brief from search text, type and selected references, to hand to an agent. The text
+ * follows the search and can be edited before copying; once edited it is kept ("Reset text" returns to the template).
+ * The UI starts nothing and assigns nothing.
  */
 export function NeedBrief({ search, refs }: { search: AssetSearch; refs: readonly string[] }) {
   const { t } = useTranslation();

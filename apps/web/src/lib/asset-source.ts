@@ -1,30 +1,30 @@
-// Woher die Viewer die Dateien und Renditions einer Version holen (F-76, ADR 0019). Angemeldete Menschen lesen über die
-// Session-API (`sessionSource`); die Gastseite setzt eine eigene Quelle ein, ohne dass die Viewer sich ändern. Ohne React:
-// Den Kontext dazu stellt `components/asset-detail/asset-source-context.ts`.
+// Where the viewers get the files and renditions of a version (F-76, ADR 0019). Signed-in people read through the
+// session API (`sessionSource`); the guest page plugs in its own source without the viewers changing. No React: the
+// context for it lives in `components/asset-detail/asset-source-context.ts`.
 import type { RenditionList, VersionFile } from "@kiste/api";
 import type { QueryKey, UseQueryOptions } from "@tanstack/react-query";
 import { blobUrl, fileUrl, renditionsQuery } from "@/api";
 
 /**
- * Eine Datei der Version, so weit die Viewer sie lesen. `sha256` fehlt bei Quellen ohne Hash (Gast-Links); nur die
- * Session-Quelle braucht ihn.
+ * A file of the version, as far as the viewers read it. `sha256` is missing for sources without a hash (guest links);
+ * only the session source needs it.
  */
 export type SourceFile = Pick<VersionFile, "path" | "size" | "mime" | "role"> & {
   sha256?: string;
 };
 
-/** Eine Rendition, so weit die Viewer sie lesen; `sha256` und `source` liest nur die Session-Quelle. */
+/** A rendition, as far as the viewers read it; only the session source reads `sha256` and `source`. */
 export type SourceRendition = { kind: string; mime: string; size: number } & {
   sha256?: string;
   source?: RenditionList["items"][number]["source"];
 };
 
-/** Die Renditions einer Version und der Stand ihrer Erzeugung (wie `RenditionList`, mit `SourceRendition`). */
+/** The renditions of a version and the state of their generation (like `RenditionList`, with `SourceRendition`). */
 export type SourceRenditionList = Pick<RenditionList, "status" | "error"> & {
   items: SourceRendition[];
 };
 
-/** Die Abfrage der Renditions-Liste; `useQuery(source.renditions())`, auch mit weiteren Optionen (`enabled`). */
+/** The query for the rendition list; `useQuery(source.renditions())`, also with further options (`enabled`). */
 export type RenditionsQueryOptions = UseQueryOptions<
   SourceRenditionList,
   Error,
@@ -32,41 +32,41 @@ export type RenditionsQueryOptions = UseQueryOptions<
   QueryKey
 >;
 
-/** Woher die Viewer die Dateien und Renditions **einer** Version holen. */
+/** Where the viewers get the files and renditions of **one** version. */
 export type AssetSource = {
   /**
-   * Adresse der Datei unter `path` (darf `/` enthalten, z. B. `textures/hull.png`); `''` ist das Verzeichnis der Dateien
-   * mit abschließendem `/`, unter dem ein `.gltf` Buffer und Texturen nachladen darf.
+   * URL of the file at `path` (may contain `/`, e.g. `textures/hull.png`); `''` is the directory of the files with a
+   * trailing `/`, from which a `.gltf` may load buffers and textures.
    */
   fileUrl(path: string): string;
-  /** Adresse einer Rendition (Thumbnail, `preview-glb`). */
+  /** URL of a rendition (thumbnail, `preview-glb`). */
   renditionUrl(rendition: SourceRendition): string;
-  /** Die Abfrage der Renditions-Liste der Version. */
+  /** The query for the version's rendition list. */
   renditions(): RenditionsQueryOptions;
   /**
-   * Cache-Schlüssel des Inhalts einer Datei für den Text-Viewer. Der Inhalt einer Datei ändert sich nie, solange der
-   * Schlüssel gleich bleibt; darum lädt der Text-Viewer ihn nie neu.
+   * Cache key of a file's content for the text viewer. A file's content never changes while the key stays the same;
+   * that is why the text viewer never reloads it.
    */
   fileKey(file: SourceFile): QueryKey;
 };
 
-/** Der Wert oder ein Programmierfehler: Was hier fehlt, liefert die Session-API immer. */
+/** The value, or a programming error: the session API always supplies what is missing here. */
 function required<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw new Error(`sessionSource: ${what} fehlt`);
   return value;
 }
 
 /**
- * Die Quelle für angemeldete Menschen: Dateien und Renditions über die Session-API (`fileUrl`, `blobUrl`), die
- * Renditions-Liste über `renditionsQuery` (mit Nachfragen, solange Jobs laufen), der Inhalt einer Datei unter ihrem Hash
- * (dieselbe Datei in zwei Versionen kommt aus dem Cache). Ohne `assetId` ist es ein Programmierfehler: Dann wirft sie.
+ * The source for signed-in people: files and renditions through the session API (`fileUrl`, `blobUrl`), the rendition
+ * list through `renditionsQuery` (polling while jobs run), a file's content under its hash (the same file in two
+ * versions comes from the cache). Without `assetId` it is a programming error and throws.
  */
 export function sessionSource(assetId: string | undefined, version: number): AssetSource {
   const id = required(assetId, "asset.id");
   return {
     fileUrl: (path) => fileUrl(id, version, path),
     renditionUrl: (rendition) => blobUrl(required(rendition.sha256, "rendition.sha256")),
-    // `RenditionList` ist eine `SourceRenditionList`; nur der Schlüssel ist dort ein veränderliches Array statt `QueryKey`.
+    // `RenditionList` is a `SourceRenditionList`; only its key is a mutable array there instead of a `QueryKey`.
     renditions: () => renditionsQuery(id, version) as RenditionsQueryOptions,
     fileKey: (file) => ["file-text", required(file.sha256, "file.sha256")],
   };

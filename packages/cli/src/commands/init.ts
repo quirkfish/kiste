@@ -24,7 +24,7 @@ import {
 } from "../usage.ts";
 import type { Command } from "./command.ts";
 
-/** Ein Name in der Form des ADR 0026 (klein, `[a-z0-9-]`, höchstens 64 Zeichen); bleibt nichts Brauchbares, `default`. */
+/** A name in the form of ADR 0026 (lowercase, `[a-z0-9-]`, at most 64 characters); if nothing usable remains, `default`. */
 export function consumerFromDirectory(name: string): string {
   const slug = name
     .toLowerCase()
@@ -41,7 +41,7 @@ const FROM: Record<RepoNameSource, string> = {
   directory: "the current directory",
 };
 
-/** Wo die Einstellungen eines Projekts einen Verbraucher abmelden, mit den Beschriftungen der englischen Oberfläche. */
+/** Where a project's settings unregister a consumer, with the labels of the English UI. */
 const SIGN_OFF_HINT = `a project admin can sign it off in the project's settings ("Consumers", "Sign off")`;
 
 export const init: Command = {
@@ -83,7 +83,7 @@ export const init: Command = {
       );
     }
     const dir = resolve(".");
-    // Wie `pull` und `sync`: die nächste `kiste.json` hier oder darüber; eine zweite darunter teilte die Liste.
+    // Like `pull` and `sync`: the nearest `kiste.json` here or above; a second one below would split the list.
     const found = await findManifest(dir);
     if (!found) {
       const file = join(dir, MANIFEST_NAME);
@@ -147,8 +147,8 @@ export const init: Command = {
       return;
     }
 
-    // Je Projekt erst unter dem neuen Namen melden, dann den alten abmelden: So ist kein Asset dazwischen „nicht mehr im
-    // Spiel“ (#379). Ein Projekt, das nicht umzieht, behält die Liste des alten Namens.
+    // Per project, first report under the new name, then unregister the old one: so no asset is "no longer in game" in
+    // between. A project that does not move keeps the old name's list.
     const { kept, missing, modified, byProject } = await checkManifest(file, manifest);
     const connection = await resolveConnection(ctx);
     const client = createApiClient(ctx, connection);
@@ -182,7 +182,7 @@ export const init: Command = {
       const off = await attempt(project, previous, []);
       if (!off.ok) lingering.push({ project, reason: reason(off) });
     }
-    // Nichts umgezogen: Die Datei bleibt, der Befehl lässt sich wiederholen.
+    // Nothing moved: the file stays, the command can be repeated.
     if (moved.length === 0 && firstError !== undefined) throw firstError;
 
     const written = moved.length > 0;
@@ -216,7 +216,7 @@ export const init: Command = {
           : `${file} still names the consumer ${plain(previous)}: no project could be moved.`,
       ].join("\n"),
     );
-    // Auf stderr in jeder Betriebsart, auch mit --quiet und --json.
+    // On stderr in every mode, including --quiet and --json.
     for (const s of skipped) {
       ctx.out.alert(
         written

@@ -12,9 +12,9 @@ import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
 
 /**
- * Benutzer (F-70, F-71, ADR 0017): alle Menschen, auch deaktivierte, mit Deaktivieren, Aktivieren und Admin-Recht. Nur
- * für Admins; das Tor des Verwaltungsbereichs (`admin.tsx`) zeigt allen anderen die 404-Seite. Agenten stehen nebenan.
- * Darunter die Einladungen mit „Person einladen“ (#204).
+ * Users (F-70, F-71, ADR 0017): all people, including deactivated ones, with deactivate, activate and admin rights. Admins
+ * only; the admin area's gate (`admin.tsx`) shows everyone else the 404 page. Agents are on the neighbouring tab. Below
+ * that the invitations with "Invite person".
  */
 export const Route = createFileRoute("/_app/admin/users")({ component: UsersPage });
 

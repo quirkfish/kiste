@@ -8,9 +8,9 @@ import { useCan } from "@/lib/can";
 import { cn } from "@/lib/utils";
 
 /**
- * Name (die Überschrift der Seite) und Beschreibung eines Assets oder Kandidaten-Sets, an Ort und Stelle bearbeitbar.
- * Nur der geänderte Wert geht an den Server, der Slug bleibt: So halten bestehende Links. Danach steht das Asset sofort
- * unter seiner Adresse (`useAssetUpdate`). Ändern dürfen Bearbeiter und mehr; alle anderen sehen nur den Text.
+ * Name (the page heading) and description of an asset or candidate set, editable in place. Only the changed value goes
+ * to the server, the slug stays, so existing links keep working. Afterwards the asset is immediately at its URL
+ * (`useAssetUpdate`). Editors and up may change it; everyone else sees just the text.
  */
 export function AssetTitle({ asset }: { asset: Asset }) {
   return (
@@ -21,7 +21,7 @@ export function AssetTitle({ asset }: { asset: Asset }) {
   );
 }
 
-/** Speichert eine Änderung am Asset; danach steht es sofort unter seiner Adresse. */
+/** Saves a change to the asset; afterwards it is immediately at its URL. */
 function usePatch(asset: Asset) {
   const update = useAssetUpdate();
   return async (body: { name: string } | { description: string }) =>
@@ -30,7 +30,7 @@ function usePatch(asset: Asset) {
     );
 }
 
-/** Der Name als Überschrift der Seite, an Ort und Stelle bearbeitbar (ab Bearbeiter). */
+/** The name as the page heading, editable in place (editor and up). */
 export function AssetName({ asset, className }: { asset: Asset; className?: string }) {
   const { t } = useTranslation();
   const patch = usePatch(asset);
@@ -45,7 +45,7 @@ export function AssetName({ asset, className }: { asset: Asset; className?: stri
       editable={editable}
       onSave={(name) => patch({ name })}
     >
-      {/* `title`: Kürzt der Aufrufer den Namen (Kopf der Asset-Seite), steht er beim Zeigen ganz da. */}
+      {/* `title`: if the caller truncates the name (asset page header), it is shown in full on hover. */}
       <h1 title={asset.name} className={cn("break-words font-semibold text-2xl", className)}>
         {asset.name}
       </h1>
@@ -53,7 +53,7 @@ export function AssetName({ asset, className }: { asset: Asset; className?: stri
   );
 }
 
-/** Die Beschreibung, an Ort und Stelle bearbeitbar (ab Bearbeiter); ohne Text ein leiser Hinweis. */
+/** The description, editable in place (editor and up); without text a quiet hint. */
 export function AssetDescription({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
   const patch = usePatch(asset);

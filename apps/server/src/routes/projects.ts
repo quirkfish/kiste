@@ -40,21 +40,20 @@ export const ProjectSchema = z
   })
   .openapi("Project", {
     description:
-      "`role` ist die wirksame Rolle des Anfragenden in diesem Projekt (ADR 0016), nie `null`: die Mitgliedschaft bei Menschen, `project_admin` bei globalen Admins und beim Admin-Token, `editor` bei Agenten; ein API-Token wirkt höchstens als `editor`. Token-Scopes verengen sie nicht.",
+      "`role` is the requester's effective role in this project (ADR 0016), never `null`: the membership for humans, `project_admin` for global admins and the admin token, `editor` for agents; an API token acts at most as `editor`. Token scopes do not narrow it.",
   });
 
 /**
- * Die wirksame Rolle des Akteurs in einem Projekt, das er sieht. Ein sichtbares Projekt hat immer eine; fehlt sie, ist
- * die Sichtbarkeit falsch geprüft worden: ein Programmfehler (500), keine Antwort mit `role: null`.
+ * The actor's effective role in a project it sees. A visible project always has one; if it is missing, the visibility
+ * was checked wrongly: a bug (500), not a response with `role: null`.
  */
 function visibleRole(actor: Actor, projectId: string): Role {
   const role = roleOf(actor, projectId);
-  if (!role)
-    throw new Error(`Projekt ${projectId} ist für den Akteur nicht sichtbar, hat also keine Rolle`);
+  if (!role) throw new Error(`Project ${projectId} is not visible to the actor, so it has no role`);
   return role;
 }
 
-/** DTO eines Projekts mit der wirksamen Rolle von `actor` darin. */
+/** DTO of a project with the effective role of `actor` in it. */
 export const toProjectDto = (p: Project, actor: Actor): z.infer<typeof ProjectSchema> => ({
   id: p.id,
   slug: p.slug,
@@ -67,7 +66,7 @@ export const toProjectDto = (p: Project, actor: Actor): z.infer<typeof ProjectSc
   role: visibleRole(actor, p.id),
 });
 
-/** Body von `POST /projects`, auch die Eingaben des MCP-Werkzeugs `create_project`. */
+/** Body of `POST /projects`, also the inputs of the MCP tool `create_project`. */
 export const ProjectCreate = z
   .object({
     name: Name,
@@ -80,10 +79,10 @@ const ProjectUpdate = ProjectCreate.partial().openapi("ProjectUpdate");
 const ProjectParam = z.object({
   project: z
     .string()
-    .openapi({ param: { name: "project", in: "path" }, description: "ID oder Slug" }),
+    .openapi({ param: { name: "project", in: "path" }, description: "ID or slug" }),
 });
 
-const tags = ["Projekte"];
+const tags = ["Projects"];
 
 export function projectRoutes(db: Db) {
   const router = createRouter();
@@ -97,7 +96,7 @@ export function projectRoutes(db: Db) {
       responses: {
         200: json(
           z.object({ items: z.array(ProjectSchema) }),
-          "Projekte, nach Name sortiert; bei einem beschränkten Token nur seine",
+          "Projects, sorted by name; for a restricted token only its own",
         ),
         ...errorResponses(),
       },
@@ -116,21 +115,21 @@ export function projectRoutes(db: Db) {
       path: "/projects",
       tags,
       description:
-        "Globale Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung (gespeicherte Projektliste leer) mit Scope `write` (ADR 0020). Jede andere Anmeldung bekommt 403 `admin_required`, jedes andere API-Token 403 `token_not_allowed`: ein auf Projekte beschränktes Agenten-Token und jedes persönliche Token, auch das eines Admins. Das neue Projekt hat keine Mitglieder; globale Admins sehen es wie jedes Projekt, ein Agenten-Token ohne Projektbeschränkung erreicht es sofort als Bearbeiter. Slug vergeben (angegeben oder aus dem Namen; auch gleich der ID eines Projekts): Ein Agent bekommt 409 `slug_taken`, `error.details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`). Eine Anmeldung und das Admin-Token bekommen bei einem Slug aus dem Namen den ersten freien mit angehängter Zahl (`space-boys-2`), bei einem angegebenen 409 `conflict`. Ohne `color` bekommt das Projekt die nächste freie Farbe der Palette (`ProjectColor`).",
+        "Global admins (admin sign-in or admin token) and agent tokens without project restriction (stored project list empty) with scope `write` (ADR 0020). Any other sign-in gets 403 `admin_required`, any other API token 403 `token_not_allowed`: an agent token restricted to projects and every personal token, even an admin's. The new project has no members; global admins see it like every project, an agent token without project restriction reaches it right away as editor. Slug taken (given or derived from the name; also equal to the ID of a project): an agent gets 409 `slug_taken`, `error.details.project` names the existing project (`id`, `slug`, `name`). A sign-in and the admin token get the first free slug with an appended number (`moonbase-2`) for a slug derived from the name, 409 `conflict` for a given one. Without `color` the project gets the next free color of the palette (`ProjectColor`).",
       middleware: [projectCreatorOnly, idempotent(db)] as const,
       request: { ...jsonBody(ProjectCreate), headers: IdempotencyHeaders },
       responses: {
-        201: replayable(json(ProjectSchema, "Angelegt")),
+        201: replayable(json(ProjectSchema, "Created")),
         ...errorResponses(),
         ...idempotencyErrors(
-          "Slug vergeben oder gleich der ID eines Projekts (`conflict`, bei Agenten `slug_taken` mit dem vorhandenen Projekt in `error.details.project`)",
+          "Slug taken or equal to the ID of a project (`conflict`, for agents `slug_taken` with the existing project in `error.details.project`)",
         ),
       },
     }),
     (c) => {
       const actor = c.get("actor");
       const project = createProject(db, c.req.valid("json"), auditContext(c), {
-        // Ein Agent erkennt am 409, dass es sein Projekt schon gibt (ADR 0020); die Web-UI hängt eine Zahl an.
+        // An agent recognizes from the 409 that its project already exists (ADR 0020); the web UI appends a number.
         takenSlug: actor.user?.kind === "agent" ? "fail" : "suffix",
       });
       return c.json(toProjectDto(project, actor), 201);
@@ -143,7 +142,7 @@ export function projectRoutes(db: Db) {
       path: "/projects/{project}",
       tags,
       request: { params: ProjectParam },
-      responses: { 200: json(ProjectSchema, "Projekt"), ...errorResponses(404) },
+      responses: { 200: json(ProjectSchema, "Project"), ...errorResponses(404) },
     }),
     (c) => c.json(toProjectDto(getProject(db, c.req.valid("param").project), c.get("actor")), 200),
   );
@@ -154,19 +153,19 @@ export function projectRoutes(db: Db) {
       path: "/projects/{project}",
       tags,
       description:
-        "Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Name, Beschreibung und Farbe (`color`) ändert jeder Projekt-Admin. Den Slug ändern nur globale Admins: Ein abweichender `slug` ergibt sonst 403 `admin_required` ohne Änderung; der bisherige Slug ist erlaubt. 409: Slug vergeben oder gleich der ID eines Projekts.",
+        "From project admin, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`). Any project admin changes name, description and color (`color`). Only global admins change the slug: a different `slug` otherwise yields 403 `admin_required` without a change; the current slug is allowed. 409: slug taken or equal to the ID of a project.",
       request: { params: ProjectParam, ...jsonBody(ProjectUpdate) },
-      responses: { 200: json(ProjectSchema, "Geändert"), ...errorResponses(404, 409, 422) },
+      responses: { 200: json(ProjectSchema, "Changed"), ...errorResponses(404, 409, 422) },
     }),
     (c) => {
       const patch = c.req.valid("json");
       const current = getProject(db, c.req.valid("param").project);
-      // Der Slug ist die Adresse jedes Assets; seine Kollisionsantwort verriete fremde Projekte (ADR 0016).
+      // The slug is the address of every asset; its collision response would reveal other projects (ADR 0016).
       if (patch.slug !== undefined && patch.slug !== current.slug && !c.get("actor").isAdmin) {
         throw new ApiError(
           403,
           "admin_required",
-          "Den Slug eines Projekts ändern nur Admins (Admin-Anmeldung oder Admin-Token)",
+          "Only admins (admin sign-in or admin token) change the slug of a project",
         );
       }
       const updated = updateProject(db, current.id, patch, auditContext(c));
@@ -181,10 +180,10 @@ export function projectRoutes(db: Db) {
         path: `/projects/{project}/${action}`,
         tags,
         description:
-          "Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`).",
+          "From project admin, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`).",
         request: { params: ProjectParam },
         responses: {
-          200: json(ProjectSchema, action === "archive" ? "Archiviert" : "Wiederhergestellt"),
+          200: json(ProjectSchema, action === "archive" ? "Archived" : "Restored"),
           ...errorResponses(404),
         },
       }),

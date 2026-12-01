@@ -9,7 +9,7 @@ const CREATE = "/api/v1/projects";
 
 const jsonBody = (request: Recorded | undefined) => JSON.parse(request?.body.toString() || "null");
 
-/** Das Projekt, wie der Server es nach dem Anlegen liefert; ohne Farbe im Body vergibt er `amber`, hier die nächste freie. */
+/** The project as the server returns it after creation; without a color in the body it assigns `amber`, here the next free one. */
 const projectOf = (body: {
   name: string;
   slug?: string;
@@ -27,7 +27,7 @@ const projectOf = (body: {
   role: "editor",
 });
 
-/** Ein Server, der anlegt, was die Anfrage nennt; mit `reject` antwortet er statt dessen mit einem Fehler. */
+/** A server that creates what the request names; with `reject` it answers with an error instead. */
 function createServer(reject?: Response) {
   return recordingFetch({
     [`POST ${CREATE}`]: (request) =>
@@ -36,10 +36,18 @@ function createServer(reject?: Response) {
 }
 
 describe("project create", () => {
-  test("legt an mit Name, Slug und Beschreibung in einer Anfrage mit Idempotency-Key; die Ausgabe nennt den nächsten Schritt", async () => {
+  test("creates with name, slug and description in one request with an Idempotency-Key; the output names the next step", async () => {
     const { fetch, requests } = createServer();
     const result = await kiste(
-      ["project", "create", "Moon Base", "--slug", "moon", "--description", "Alles für den Mond"],
+      [
+        "project",
+        "create",
+        "Moon Base",
+        "--slug",
+        "moon",
+        "--description",
+        "Everything for the moon",
+      ],
       { env, fetch },
     );
     expect(result.code).toBe(0);
@@ -47,22 +55,22 @@ describe("project create", () => {
     expect(result.stdout).toBe(
       [
         "Created project moon (Moon Base)",
-        "Description: Alles für den Mond",
+        "Description: Everything for the moon",
         "Upload into it with: kiste push <file> --new moon",
         "Or start a candidate set with: kiste set create moon <name>",
         "",
       ].join("\n"),
     );
     expect(requests.map(jsonBody)).toEqual([
-      { name: "Moon Base", slug: "moon", description: "Alles für den Mond" },
+      { name: "Moon Base", slug: "moon", description: "Everything for the moon" },
     ]);
     expect(requests[0]?.headers.get("idempotency-key")).toMatch(/^[0-9a-f]{32}$/);
     expect(requests[0]?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
   });
 
-  test("--json: das Projekt wie die API es liefert; --description @datei liest die Datei; ein eigener Schlüssel geht mit", async () => {
+  test("--json: the project as the API returns it; --description @file reads the file; a key of one's own goes along", async () => {
     const dir = tempDir();
-    writeFileSync(join(dir, "projekt.md"), "Ein Spiel\n");
+    writeFileSync(join(dir, "project.md"), "A game\n");
     const { fetch, requests } = createServer();
     const result = await kiste(
       [
@@ -70,7 +78,7 @@ describe("project create", () => {
         "create",
         "Moon Base",
         "--description",
-        `@${join(dir, "projekt.md")}`,
+        `@${join(dir, "project.md")}`,
         "--idempotency-key",
         "projekt-1",
         "--json",
@@ -80,13 +88,13 @@ describe("project create", () => {
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
     expect(JSON.parse(result.stdout)).toEqual(
-      projectOf({ name: "Moon Base", description: "Ein Spiel" }),
+      projectOf({ name: "Moon Base", description: "A game" }),
     );
-    expect(requests.map(jsonBody)).toEqual([{ name: "Moon Base", description: "Ein Spiel" }]);
+    expect(requests.map(jsonBody)).toEqual([{ name: "Moon Base", description: "A game" }]);
     expect(requests[0]?.headers.get("idempotency-key")).toBe("projekt-1");
   });
 
-  test("--color schickt die Farbe mit, --json zeigt die vergebene; ohne --color geht keine mit (ADR 0029)", async () => {
+  test("--color sends the color, --json shows the assigned one; without --color none is sent (ADR 0029)", async () => {
     const { fetch, requests } = createServer();
     const withColor = await kiste(
       ["project", "create", "Moon Base", "--color", "orchid", "--json"],
@@ -97,7 +105,7 @@ describe("project create", () => {
     );
     expect(withColor.code, withColor.stderr).toBe(0);
     expect(JSON.parse(withColor.stdout)).toMatchObject({ name: "Moon Base", color: "orchid" });
-    // Jede Farbe der Palette geht durch.
+    // Every color of the palette goes through.
     for (const color of PROJECT_COLORS) {
       const result = await kiste(["project", "create", "Moon Base", "--color", color, "--json"], {
         env,
@@ -105,8 +113,8 @@ describe("project create", () => {
       });
       expect(result.code, color).toBe(0);
     }
-    // Ohne `--color` fehlt der Schlüssel im Body ganz: Ein Server ohne Farben (vor ADR 0029) lehnt ihn nicht ab, und
-    // der neue vergibt die nächste freie.
+    // Without `--color` the key is missing from the body entirely: a server without colors (before ADR 0029) does not
+    // reject it, and the new one assigns the next free one.
     const without = await kiste(["project", "create", "Moon Base", "--json"], { env, fetch });
     expect(JSON.parse(without.stdout).color).toBe("teal");
     expect(requests.map(jsonBody)).toEqual([
@@ -117,66 +125,66 @@ describe("project create", () => {
     expect(requests.at(-1)?.body.toString()).not.toContain("color");
   });
 
-  test("Slug vergeben: Exit 1 mit dem vorhandenen Projekt, Code slug_taken auch in --json", async () => {
+  test("slug taken: exit 1 with the existing project, code slug_taken also in --json", async () => {
     const taken = json(
       {
         error: {
           code: "slug_taken",
-          message: "Slug „space-boys“ ist bereits vergeben",
-          details: { project: { id: "p1", slug: "space-boys", name: "Space Boys" } },
+          message: 'Slug "moonbase" is already taken',
+          details: { project: { id: "p1", slug: "moonbase", name: "Moonbase" } },
         },
       },
       409,
     );
     const { fetch, requests } = createServer(taken);
-    const result = await kiste(["project", "create", "Space Boys"], { env, fetch });
+    const result = await kiste(["project", "create", "Moonbase"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe(
-      "kiste: Project space-boys (Space Boys) already exists: the slug is taken, nothing was created. Work in it (e.g. kiste set create space-boys <name>), or choose another name or --slug.\n",
+      "kiste: Project moonbase (Moonbase) already exists: the slug is taken, nothing was created. Work in it (e.g. kiste set create moonbase <name>), or choose another name or --slug.\n",
     );
-    // Ein 409 wiederholt der Client nicht.
+    // The client does not retry a 409.
     expect(requests).toHaveLength(1);
 
-    // Mit --json steht das vorhandene Projekt als Daten im Fehlerobjekt, wie bei REST und MCP: Ein Agent liest den
-    // Slug, ohne die Meldung zu zerlegen.
-    const machine = await kiste(["project", "create", "Space Boys", "--json"], { env, fetch });
+    // With --json the existing project is data in the error object, as in REST and MCP: an agent reads the slug
+    // without parsing the message.
+    const machine = await kiste(["project", "create", "Moonbase", "--json"], { env, fetch });
     expect(machine.code).toBe(1);
     expect(JSON.parse(machine.stdout)).toEqual({
       error: {
         code: "slug_taken",
         serverCode: "slug_taken",
-        message: expect.stringContaining("Project space-boys"),
-        details: { project: { id: "p1", slug: "space-boys", name: "Space Boys" } },
+        message: expect.stringContaining("Project moonbase"),
+        details: { project: { id: "p1", slug: "moonbase", name: "Moonbase" } },
       },
     });
   });
 
-  test("ein Token, das keine Projekte anlegen darf: Exit 1 mit englischer Erklärung und serverCode token_not_allowed", async () => {
+  test("a token that may not create projects: exit 1 with an explanation and serverCode token_not_allowed", async () => {
     const { fetch } = createServer(
       json(
         {
           error: {
             code: "token_not_allowed",
-            message: "Mit diesem API-Token nicht erlaubt",
+            message: "Not allowed with this API token",
           },
         },
         403,
       ),
     );
-    const result = await kiste(["project", "create", "Neu"], { env, fetch });
+    const result = await kiste(["project", "create", "New"], { env, fetch });
     expect(result.code).toBe(1);
     expect(result.stderr).toBe(
       "kiste: This token may not create projects (HTTP 403): only an agent token for all projects can. Ask a human to create the project or to issue such a token.\n",
     );
-    const machine = await kiste(["project", "create", "Neu", "--json"], { env, fetch });
+    const machine = await kiste(["project", "create", "New", "--json"], { env, fetch });
     expect(JSON.parse(machine.stdout).error).toMatchObject({
       code: "forbidden",
       serverCode: "token_not_allowed",
     });
   });
 
-  test("Aufruffehler (Exit 2), bevor etwas gesendet wird", async () => {
+  test("usage errors (exit 2) before anything is sent", async () => {
     const { fetch, requests } = createServer();
     for (const [args, message] of [
       [["project", "create"], "project create takes one argument: the name of the project."],
@@ -185,7 +193,7 @@ describe("project create", () => {
       [["project", "create", "A", "--slug", "Moon Base"], "--slug must be lowercase letters"],
       [["project", "create", "A", "--slug", "moon--base"], 'not "moon--base"'],
       [["project", "create", "A", "--slug", "x".repeat(65)], "at most 64 characters"],
-      [["project", "create", "A", "--idempotency-key", "mit leerzeichen"], "--idempotency-key"],
+      [["project", "create", "A", "--idempotency-key", "with spaces"], "--idempotency-key"],
       [
         ["project", "create", "A", "--color", "pink"],
         `--color must be one of ${PROJECT_COLORS.join(", ")}, not "pink".`,
@@ -202,25 +210,25 @@ describe("project create", () => {
     expect(requests).toEqual([]);
   });
 
-  test("Hilfe: kiste --help listet den Befehl, kiste project --help nennt Optionen, Token und slug_taken", async () => {
+  test("help: kiste --help lists the command, kiste project --help names options, token and slug_taken", async () => {
     expect((await kiste(["--help"])).stdout).toContain("project <create> …");
     const help = (await kiste(["project", "--help"])).stdout;
     for (const text of [
       "project create <name> [--slug <slug>] [--description <text|@file>] [--color <color>] [--idempotency-key <key>]",
-      // Die Hilfe nennt die zehn Schlüssel, in der Reihenfolge der Vergabe, und was ohne `--color` gilt.
+      // The help names the ten keys, in the order of assignment, and what applies without `--color`.
       "--color <color>",
       `The color of the project in the web UI, one of ${PROJECT_COLORS.join(", ")}`,
       "(default: the first of these no project has, else the least used one)",
       "Only an agent",
       "token for all projects",
       "slug_taken",
-      'kiste project create "Space Boys"',
-      // Das Admin-Token darf auch und bekommt bei einem vergebenen Slug aus dem Namen einen freien (ADR 0020 behält
-      // `slug_taken` Agenten vor); die Hilfe verspricht `slug_taken` nur für Agenten-Tokens.
+      'kiste project create "Moonbase"',
+      // The admin token may as well and, for a slug taken by the name, gets a free one (ADR 0020 reserves `slug_taken`
+      // for agents); the help promises `slug_taken` only for agent tokens.
       "or the admin token",
       "With an agent token, a taken slug",
       "The admin token instead gets the first free slug with a number appended",
-      "(space-boys-2)",
+      "(moonbase-2)",
       "error.details.project",
     ]) {
       expect(help, text).toContain(text);

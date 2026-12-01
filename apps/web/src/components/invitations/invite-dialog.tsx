@@ -35,9 +35,8 @@ import { type CreatedLink, LinkCreated } from "./invite-created";
 import { SecretDialog, type SecretGuard } from "./secret-dialog";
 
 /**
- * Dialog „Person einladen“ (F-71, ADR 0017), nur für globale Admins; `children` ist der Auslöser. Erst das Formular, nach
- * dem Ausstellen die einmalige Anzeige des Links (`LinkCreated`). Den Link hält allein der Inhalt des Dialogs; mit dem
- * Schließen ist er weg.
+ * "Invite person" dialog (F-71, ADR 0017), global admins only; `children` is the trigger. First the form, after issuing
+ * the one-time display of the link (`LinkCreated`). Only the dialog's content holds the link; closing discards it.
  */
 export function InviteDialog({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -80,10 +79,10 @@ function InviteDialogBody({ guard }: { guard: SecretGuard }) {
 }
 
 /**
- * Formular einer Einladung: Name-Vorschlag und Notiz (beide optional), Gültigkeit (1, 7 oder 30 Tage) und Mitgliedschaften
- * als Zeilen mit Projekt und Rolle. Ein Projekt steht höchstens in einer Zeile; archivierte bietet es nicht an. Kein
- * Schalter für Admin-Recht (Entscheidung Rainer, #204). Gelingt es, gehen Link und Ablauf an `onCreated`; die Antwort der
- * Mutation, die React Query ablegt, trägt weder Token noch Link.
+ * Invitation form: suggested name and note (both optional), validity (1, 7 or 30 days) and memberships as rows of
+ * project and role. A project appears in at most one row; archived ones are not offered. Deliberately no switch for
+ * admin rights. On success link and expiry go to `onCreated`; the mutation response that React Query stores carries
+ * neither token nor link.
  */
 function InviteForm({
   onCreated,
@@ -98,7 +97,7 @@ function InviteForm({
   const [suggestedName, setSuggestedName] = useState("");
   const [note, setNote] = useState("");
   const [days, setDays] = useState<InvitationDays>(INVITATION_DEFAULT_DAYS);
-  // Jede Zeile hat einen festen Schlüssel: Wechselt ihr Projekt, bleibt sie dieselbe (und behält den Fokus).
+  // Every row has a fixed key: if its project changes it stays the same row (and keeps focus).
   const [rows, setRows] = useState<(MembershipRow & { key: number })[]>([]);
   const lastKey = useRef(0);
 
@@ -112,7 +111,7 @@ function InviteForm({
             body: invitationBody({ suggestedName, note, expiresInDays: days, memberships: rows }),
           }),
         );
-        // Token und Link (der das Token im Fragment trägt) gehen nur an den Dialog.
+        // Token and link (which carries the token in the fragment) go to the dialog only.
         const { token: _token, url, ...invitation } = created;
         onCreated({ url, expiresAt: invitation.expiresAt });
         return invitation;
@@ -227,7 +226,7 @@ function InviteForm({
   );
 }
 
-/** Eine Zeile „Projekt und Rolle“ mit Entfernen; auf dem Handy untereinander, sonst nebeneinander. */
+/** A "project and role" row with remove; stacked on phones, side by side otherwise. */
 function MembershipLine({
   row,
   choices,

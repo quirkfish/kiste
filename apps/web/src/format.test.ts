@@ -8,7 +8,7 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-test("relative Zeit: unter einer Minute ist „diese Minute“, danach wächst die Einheit", () => {
+test("relative time: under a minute is “this minute”, after that the unit grows", () => {
   expect(formatRelative(ago(0), "en", NOW)).toBe("this minute");
   expect(formatRelative(ago(59 * SECOND), "en", NOW)).toBe("this minute");
   expect(formatRelative(ago(MINUTE), "en", NOW)).toBe("1 minute ago");
@@ -23,14 +23,15 @@ test("relative Zeit: unter einer Minute ist „diese Minute“, danach wächst d
   expect(formatRelative(ago(800 * DAY), "en", NOW)).toBe("2 years ago");
 });
 
-test("relative Zeit: Zukunft und Sprache", () => {
+test("relative time: future and language", () => {
   expect(formatRelative(ago(-2 * HOUR), "en", NOW)).toBe("in 2 hours");
+  // German output of Intl.RelativeTimeFormat, deliberately.
   expect(formatRelative(ago(3 * DAY), "de", NOW)).toBe("vor 3 Tagen");
   expect(formatRelative(ago(DAY), "de", NOW)).toBe("gestern");
 });
 
-test("Datum ohne Uhrzeit", () => {
-  // Mittags nach Ortszeit, damit das Datum in jeder Zeitzone stimmt.
+test("date without time", () => {
+  // Noon local time, so the date is right in every time zone.
   const noon = new Date(2026, 5, 15, 12).toISOString();
   expect(formatDate(noon, "en-US")).toBe("Jun 15, 2026");
   expect(formatDate(noon, "de-DE")).toBe("15.06.2026");

@@ -51,107 +51,107 @@ beforeEach(() => {
   db = openDb(join(mkdtempSync(join(tmpdir(), "kiste-candidates-")), "data"));
 });
 
-/** SHA-256 eines erfundenen PNGs Nummer `i` (der Blob-Datensatz genügt, der Inhalt wird nicht gelesen). */
+/** SHA-256 of a made-up PNG number `i` (the blob record is enough, the content is not read). */
 const sha = (i: number) => i.toString(16).padStart(64, "0");
 const blobCount = () => db.$client.prepare("SELECT count(*) AS n FROM blobs").get();
 
-/** `n` Kandidaten-Eingaben mit Seed und Prompt; Kandidat i hat das Bild `sha(i)`. */
+/** `n` candidate inputs with seed and prompt; candidate i has the image `sha(i)`. */
 function inputs(n: number, from = 1) {
   return Array.from({ length: n }, (_, k) => {
     const i = from + k;
     registerBlob(db, { sha256: sha(i), size: 100 + i, mime: "image/png" });
     return {
       files: [{ path: `anker_${i}.png`, sha256: sha(i), role: "main" as const }],
-      provenance: { seed: 1000 + i, prompt: "rostiger anker, lowpoly" },
+      provenance: { seed: 1000 + i, prompt: "rusty anchor, lowpoly" },
     };
   });
 }
 
-/** Projekt Space Boys, ein Agent, ein Set „Anker-Lauf“ mit `n` Kandidaten (ComfyUI-Workflow als gemeinsame Herkunft). */
+/** Project Moonbase, an agent, a set "Anchor-Run" with `n` candidates (ComfyUI workflow as shared provenance). */
 function seed(n = 41) {
-  const project = createProject(db, { name: "Space Boys" });
+  const project = createProject(db, { name: "Moonbase" });
   const bot = addHuman(db, "comfy-bot").id;
   const set = createCandidateSet(db, {
     project: project.id,
-    name: "Anker-Lauf",
+    name: "Anchor-Run",
     description: "Seeds 1001–1041",
-    provenance: { tool: "comfyui", workflow: "anker.json", seed: 0 },
+    provenance: { tool: "comfyui", workflow: "anchor.json", seed: 0 },
   });
   const created = n > 0 ? addCandidates(db, set.id, inputs(n), bot) : [];
   return { project, bot, set, candidates: created };
 }
 
-/** Element `i` einer Liste, das es geben muss. */
+/** Element `i` of a list that must exist. */
 function at<T>(list: T[], i: number): T {
   const item = list[i];
-  if (item === undefined) throw new Error(`Element ${i} fehlt`);
+  if (item === undefined) throw new Error(`Element ${i} is missing`);
   return item;
 }
 
 const byNumber = (list: Candidate[], n: number) => {
   const found = list.find((c) => c.number === n);
-  if (!found) throw new Error(`Kandidat ${n} fehlt`);
+  if (!found) throw new Error(`Candidate ${n} is missing`);
   return found;
 };
 
-describe("Kandidaten-Set anlegen", () => {
-  test("ist ein Asset der Art candidate_set mit gemeinsamer Herkunft und leeren Zählern", () => {
+describe("Creating a candidate set", () => {
+  test("is an asset of kind candidate_set with shared provenance and empty counters", () => {
     const { project, set } = seed(0);
     expect(set).toMatchObject({
       kind: "candidate_set",
       projectId: project.id,
-      projectSlug: "space-boys",
-      slug: "anker-lauf",
-      name: "Anker-Lauf",
+      projectSlug: "moonbase",
+      slug: "anchor-run",
+      name: "Anchor-Run",
       description: "Seeds 1001–1041",
-      sharedProvenance: { tool: "comfyui", workflow: "anker.json", seed: 0 },
+      sharedProvenance: { tool: "comfyui", workflow: "anchor.json", seed: 0 },
       currentVersion: null,
       counts: { total: 0, kept: 0 },
     });
-    // Detail und Referenz funktionieren für beide Arten.
+    // Detail and reference work for both kinds.
     expect(getAsset(db, set.id).kind).toBe("candidate_set");
-    expect(getAssetByRef(db, "space-boys/anker-lauf").id).toBe(set.id);
+    expect(getAssetByRef(db, "moonbase/anchor-run").id).toBe(set.id);
   });
 
-  test("ein normales Asset ist kein Set", () => {
+  test("a normal asset is not a set", () => {
     const { project } = seed(0);
-    const asset = createAsset(db, { project: project.id, name: "Anker" });
+    const asset = createAsset(db, { project: project.id, name: "Anchor" });
     expect(asset.kind).toBe("asset");
     expect(() => getCandidateSet(db, asset.id)).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
-    expect(() => listCandidates(db, "gibt-es-nicht")).toThrow(
+    expect(() => listCandidates(db, "does-not-exist")).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
   });
 
-  test("Liste je Projekt mit Zählern, neueste zuerst; normale Assets fehlen", () => {
+  test("list per project with counters, newest first; normal assets are missing", () => {
     const { project, set, candidates } = seed(3);
-    const other = createCandidateSet(db, { project: project.id, name: "Kabinen-Lauf" });
-    createAsset(db, { project: project.id, name: "Anker" });
-    // Behalten zählt `kept`; der Favorit (ADR 0020) zählt dort nicht mit, er liegt im Ziel.
+    const other = createCandidateSet(db, { project: project.id, name: "Cabins-Run" });
+    createAsset(db, { project: project.id, name: "Anchor" });
+    // Keeping counts `kept`; the favorite (ADR 0020) does not count there, it lies in the target.
     promoteCandidates(db, { userId: null }, set.id, {
       ids: [at(candidates, 1).id],
-      target: { kind: "new-asset", name: "Anker 2" },
+      target: { kind: "new-asset", name: "Anchor 2" },
     });
 
-    const { items } = listCandidateSets(db, { project: "space-boys" });
-    expect(items.map((s) => s.name)).toEqual(["Kabinen-Lauf", "Anker-Lauf"]);
+    const { items } = listCandidateSets(db, { project: "moonbase" });
+    expect(items.map((s) => s.name)).toEqual(["Cabins-Run", "Anchor-Run"]);
     expect(items[1]?.counts).toEqual({ total: 3, kept: 1 });
     expect(items[0]?.counts).toEqual({ total: 0, kept: 0 });
 
-    const first = listCandidateSets(db, { project: "space-boys", limit: 1 });
+    const first = listCandidateSets(db, { project: "moonbase", limit: 1 });
     expect(first.items.map((s) => s.id)).toEqual([other.id]);
     expect(
-      listCandidateSets(db, { project: "space-boys", cursor: first.nextCursor }).items.map(
+      listCandidateSets(db, { project: "moonbase", cursor: first.nextCursor }).items.map(
         (s) => s.id,
       ),
     ).toEqual([set.id]);
   });
 });
 
-describe("Kandidaten anlegen", () => {
-  test("stapelweise: Nummern 1…n, gemeinsame Herkunft in jedem Kandidaten, eigene Werte gewinnen", () => {
+describe("Creating candidates", () => {
+  test("in batches: numbers 1…n, shared provenance in every candidate, own values win", () => {
     const { set, bot, candidates } = seed(41);
     expect(candidates.map((c) => c.number)).toEqual(Array.from({ length: 41 }, (_, i) => i + 1));
     const c7 = byNumber(candidates, 7);
@@ -163,9 +163,9 @@ describe("Kandidaten anlegen", () => {
       createdBy: bot,
       provenance: {
         tool: "comfyui",
-        workflow: "anker.json",
-        seed: 1007, // überschreibt `seed: 0` des Sets
-        prompt: "rostiger anker, lowpoly",
+        workflow: "anchor.json",
+        seed: 1007, // overrides the set's `seed: 0`
+        prompt: "rusty anchor, lowpoly",
       },
       thumbnailSha256: null,
     });
@@ -179,7 +179,7 @@ describe("Kandidaten anlegen", () => {
     });
   });
 
-  test(`höchstens ${CANDIDATES_PER_REQUEST} je Request, mindestens einer`, () => {
+  test(`at most ${CANDIDATES_PER_REQUEST} per request, at least one`, () => {
     const { set } = seed(0);
     expect(() => addCandidates(db, set.id, inputs(CANDIDATES_PER_REQUEST + 1))).toThrow(
       expect.objectContaining({ code: "invalid" }),
@@ -191,7 +191,7 @@ describe("Kandidaten anlegen", () => {
     expect(addCandidates(db, set.id, inputs(1, 101))[0]?.number).toBe(101);
   });
 
-  test("fehlende Blobs: Fehler nennt alle, kein Kandidat entsteht", () => {
+  test("missing blobs: the error names all, no candidate is created", () => {
     const { set } = seed(0);
     const batch = inputs(5);
     batch[2] = { ...at(batch, 2), files: [{ path: "x.png", sha256: sha(900), role: "main" }] };
@@ -206,7 +206,7 @@ describe("Kandidaten anlegen", () => {
     expect(listCandidates(db, set.id).items).toEqual([]);
   });
 
-  test("ein ungültiger Kandidat im Stapel verwirft den ganzen Stapel", () => {
+  test("an invalid candidate in the batch discards the whole batch", () => {
     const { set } = seed(0);
     const batch = inputs(3);
     batch[1] = { ...at(batch, 1), files: [{ path: "../x.png", sha256: sha(2), role: "main" }] };
@@ -216,22 +216,22 @@ describe("Kandidaten anlegen", () => {
     expect(getCandidateSet(db, set.id).counts.total).toBe(0);
   });
 
-  test("an ein normales Asset lassen sich keine Kandidaten anhängen", () => {
+  test("no candidates can be attached to a normal asset", () => {
     const { project } = seed(0);
-    const asset = createAsset(db, { project: project.id, name: "Anker" });
+    const asset = createAsset(db, { project: project.id, name: "Anchor" });
     expect(() => addCandidates(db, asset.id, inputs(1))).toThrow(
       expect.objectContaining({ code: "not_found" }),
     );
   });
 
-  test("eine Version über den allgemeinen Weg (createVersion) wird ebenfalls Kandidat", () => {
+  test("a version via the general path (createVersion) becomes a candidate too", () => {
     const { set } = seed(2);
     const version = createVersion(db, { ...at(inputs(1, 3), 0), assetId: set.id });
-    expect(version.provenance).toMatchObject({ workflow: "anker.json", seed: 1003 });
+    expect(version.provenance).toMatchObject({ workflow: "anchor.json", seed: 1003 });
     expect(listCandidates(db, set.id).items.map((c) => c.number)).toEqual([1, 2, 3]);
   });
 
-  test("„als aktuell markieren“ ist bei Sets ungültig", () => {
+  test('"make current" is invalid for sets', () => {
     const { set } = seed(2);
     expect(() => makeVersionCurrent(db, set.id, 1)).toThrow(
       expect.objectContaining({ code: "invalid" }),
@@ -240,8 +240,8 @@ describe("Kandidaten anlegen", () => {
   });
 });
 
-describe("Lesen", () => {
-  test("Cursor blättert nach Nummer", () => {
+describe("Reading", () => {
+  test("cursor pages by number", () => {
     const { set } = seed(41);
     const seen: number[] = [];
     let cursor: string | undefined;
@@ -261,7 +261,7 @@ describe("Lesen", () => {
     );
   });
 
-  test("Thumbnail des Kandidaten in der Liste", () => {
+  test("the candidate's thumbnail in the list", () => {
     const { set, candidates } = seed(2);
     registerBlob(db, { sha256: sha(500), size: 10, mime: "image/webp" });
     addGeneratedRendition(db, byNumber(candidates, 2).id, "thumb-256", sha(500));
@@ -272,81 +272,81 @@ describe("Lesen", () => {
   });
 });
 
-describe("Ersteller und Vorschau eines Sets", () => {
-  /** Thumbnail `sha(1000 + n)` für Kandidat `n` eines Sets. */
+describe("Creator and preview of a set", () => {
+  /** Thumbnail `sha(1000 + n)` for candidate `n` of a set. */
   const thumb = (candidate: Candidate, n: number) => {
     registerBlob(db, { sha256: sha(1000 + n), size: 10, mime: "image/webp" });
     addGeneratedRendition(db, candidate.id, "thumb-256", sha(1000 + n));
   };
 
-  test("Ersteller ist der des ersten Kandidaten, ohne Kandidaten oder ohne Benutzer null", () => {
+  test("the creator is that of the first candidate, null without candidates or without a user", () => {
     const { project, bot, set } = seed(3);
     const anna = addHuman(db, "anna").id;
     addCandidates(db, set.id, inputs(1, 10), anna);
-    const empty = createCandidateSet(db, { project: project.id, name: "Leer" });
+    const empty = createCandidateSet(db, { project: project.id, name: "Empty" });
     const admin = createCandidateSet(db, { project: project.id, name: "Per Token" });
     addCandidates(db, admin.id, inputs(1, 20));
 
     const byName = Object.fromEntries(
-      listCandidateSets(db, { project: "space-boys" }).items.map((s) => [s.name, s]),
+      listCandidateSets(db, { project: "moonbase" }).items.map((s) => [s.name, s]),
     );
-    expect(byName["Anker-Lauf"]?.creator).toEqual({
+    expect(byName["Anchor-Run"]?.creator).toEqual({
       id: bot,
       handle: "comfy-bot",
       name: "comfy-bot",
       kind: "human",
     });
-    expect(byName.Leer?.creator).toBeNull();
+    expect(byName.Empty?.creator).toBeNull();
     expect(empty.creator).toBeNull();
     expect(byName["Per Token"]?.creator).toBeNull();
     expect(getCandidateSet(db, set.id).creator?.handle).toBe("comfy-bot");
   });
 
-  test(`Vorschau: die ersten ${SET_PREVIEW_SIZE} Thumbnails nach Nummer, Kandidaten ohne Thumbnail zählen nicht`, () => {
+  test(`preview: the first ${SET_PREVIEW_SIZE} thumbnails by number, candidates without a thumbnail do not count`, () => {
     const { project, set, candidates } = seed(8);
-    const other = createCandidateSet(db, { project: project.id, name: "Kabinen-Lauf" });
+    const other = createCandidateSet(db, { project: project.id, name: "Cabins-Run" });
     const [x] = addCandidates(db, other.id, inputs(1, 50));
     thumb(x as Candidate, 50);
-    // Kandidaten 2, 3, 5, 6, 7, 8 haben ein Thumbnail (1 und 4 noch nicht).
+    // Candidates 2, 3, 5, 6, 7, 8 have a thumbnail (1 and 4 not yet).
     for (const n of [8, 2, 6, 3, 5, 7]) thumb(byNumber(candidates, n), n);
 
-    const sets = listCandidateSets(db, { project: "space-boys" }).items;
+    const sets = listCandidateSets(db, { project: "moonbase" }).items;
     const preview = (name: string) => sets.find((s) => s.name === name)?.previewSha256s;
-    expect(preview("Anker-Lauf")).toEqual([2, 3, 5, 6, 7, 8].map((n) => sha(1000 + n)));
-    expect(preview("Kabinen-Lauf")).toEqual([sha(1050)]);
-    expect(getCandidateSet(db, set.id).previewSha256s).toEqual(preview("Anker-Lauf"));
-    // Ein Kandidat, der später sein Thumbnail bekommt, rückt an seine Stelle.
+    expect(preview("Anchor-Run")).toEqual([2, 3, 5, 6, 7, 8].map((n) => sha(1000 + n)));
+    expect(preview("Cabins-Run")).toEqual([sha(1050)]);
+    expect(getCandidateSet(db, set.id).previewSha256s).toEqual(preview("Anchor-Run"));
+    // A candidate that gets its thumbnail later moves into its place.
     thumb(byNumber(candidates, 1), 1);
     expect(getCandidateSet(db, set.id).previewSha256s).toEqual(
       [1, 2, 3, 5, 6, 7].map((n) => sha(1000 + n)),
     );
-    // Ohne Thumbnails: leer.
+    // Without thumbnails: empty.
     expect(
       getCandidateSet(db, createCandidateSet(db, { project: project.id, name: "N" }).id),
     ).toMatchObject({ previewSha256s: [] });
   });
 
-  test("der Suchfilter `creator` meint denselben Ersteller wie die Karte: den des ersten Kandidaten", () => {
+  test("the search filter `creator` means the same creator as the card: that of the first candidate", () => {
     const { project, set } = seed(2);
     const anna = addHuman(db, "anna").id;
-    // Der neueste Kandidat (die aktuelle Version des Sets) stammt von Anna, das Set vom Agenten.
+    // The newest candidate (the set's current version) is from Anna, the set from the agent.
     addCandidates(db, set.id, inputs(1, 10), anna);
-    const annas = createCandidateSet(db, { project: project.id, name: "Annas Lauf" });
-    addCandidates(db, annas.id, inputs(1, 20), anna);
+    const annasSet = createCandidateSet(db, { project: project.id, name: "Anna's Run" });
+    addCandidates(db, annasSet.id, inputs(1, 20), anna);
 
     const sets = (creator: string) =>
       searchAssets(db, { kind: "candidate_set", creator }).items.map((s) => s.name);
     expect(getCandidateSet(db, set.id).creator?.handle).toBe("comfy-bot");
-    expect(sets("comfy-bot")).toEqual(["Anker-Lauf"]);
-    expect(sets("anna")).toEqual(["Annas Lauf"]);
-    // Bei Assets bleibt es die aktuelle Version.
-    const asset = createAsset(db, { project: project.id, name: "Anker" });
+    expect(sets("comfy-bot")).toEqual(["Anchor-Run"]);
+    expect(sets("anna")).toEqual(["Anna's Run"]);
+    // For assets it stays the current version.
+    const asset = createAsset(db, { project: project.id, name: "Anchor" });
     createVersion(db, { assetId: asset.id, files: at(inputs(1, 30), 0).files, createdBy: anna });
-    expect(searchAssets(db, { creator: "anna" }).items.map((a) => a.name)).toEqual(["Anker"]);
+    expect(searchAssets(db, { creator: "anna" }).items.map((a) => a.name)).toEqual(["Anchor"]);
   });
 
-  test("Vorschau fertig oder nicht: nur wartende Thumbnail-Jobs, die in die Vorschau gehören, halten sie offen", () => {
-    // Mehr Kandidaten als die Vorschau zeigt (SET_PREVIEW_SIZE), damit es ein „außerhalb“ gibt.
+  test("preview done or not: only waiting thumbnail jobs that belong in the preview keep it open", () => {
+    // More candidates than the preview shows (SET_PREVIEW_SIZE), so there is an "outside".
     const { set, candidates } = seed(8);
     const pending = () => getCandidateSet(db, set.id).previewPending;
     const job = (n: number) =>
@@ -355,7 +355,7 @@ describe("Ersteller und Vorschau eines Sets", () => {
         ref: byNumber(candidates, n).id,
         payload: { versionId: byNumber(candidates, n).id },
       });
-    // Ohne Thumbnail-Job (z. B. 3D-Modelle) wartet nichts, auch wenn Bilder fehlen; ein Metadaten-Job zählt nicht.
+    // Without a thumbnail job (e.g. 3D models) nothing waits, even if images are missing; a metadata job does not count.
     expect(pending()).toBe(false);
     enqueueJob(db, { type: JOB_TYPES.metadata, ref: byNumber(candidates, 1).id, payload: {} });
     expect(pending()).toBe(false);
@@ -365,18 +365,18 @@ describe("Ersteller und Vorschau eines Sets", () => {
     finishJob(db, first.id);
     expect(pending()).toBe(false);
 
-    // Volle Vorschau aus den Kandidaten 2–7: ein Job von Kandidat 8 ändert sie nicht mehr, einer von 1 schon.
+    // Full preview from candidates 2–7: a job of candidate 8 no longer changes it, one of 1 does.
     for (const n of [2, 3, 4, 5, 6, 7]) thumb(byNumber(candidates, n), n);
     job(8);
     expect(pending()).toBe(false);
     job(1);
-    expect(listCandidateSets(db, { project: "space-boys" }).items[0]?.previewPending).toBe(true);
+    expect(listCandidateSets(db, { project: "moonbase" }).items[0]?.previewPending).toBe(true);
   });
 
-  test("eine Seite von Sets braucht nicht mehr Abfragen als ein einzelnes Set", () => {
+  test("a page of sets needs no more queries than a single set", () => {
     const { project, bot, set } = seed(5);
     for (let i = 0; i < 9; i++) {
-      const more = createCandidateSet(db, { project: project.id, name: `Lauf ${i}` });
+      const more = createCandidateSet(db, { project: project.id, name: `Run ${i}` });
       addCandidates(db, more.id, inputs(2, 100 + i * 2), bot);
     }
     const prepare = db.$client.prepare.bind(db.$client);
@@ -391,23 +391,23 @@ describe("Ersteller und Vorschau eines Sets", () => {
       return statements;
     };
 
-    const one = queries(() => listCandidateSets(db, { project: "space-boys", limit: 1 }));
-    const page = queries(() => listCandidateSets(db, { project: "space-boys", limit: 10 }));
-    expect(listCandidateSets(db, { project: "space-boys", limit: 10 }).items).toHaveLength(10);
+    const one = queries(() => listCandidateSets(db, { project: "moonbase", limit: 1 }));
+    const page = queries(() => listCandidateSets(db, { project: "moonbase", limit: 10 }));
+    expect(listCandidateSets(db, { project: "moonbase", limit: 10 }).items).toHaveLength(10);
     expect(page).toBe(one);
     expect(queries(() => getCandidateSet(db, set.id))).toBeLessThanOrEqual(one);
   });
 });
 
-describe("Kandidatenlisten ohne auto.raw", () => {
-  /** Ein ComfyUI-Workflow von ~50 KB, wie ihn PNG-Textchunks tragen. */
+describe("Candidate lists without auto.raw", () => {
+  /** A ComfyUI workflow of ~50 KB, as PNG text chunks carry it. */
   const workflow = JSON.stringify({ nodes: "x".repeat(50_000) });
   const withRaw = () => {
     const s = seed(41);
     for (const c of s.candidates) {
       setAutoMetadata(db, c.id, {
         image: { width: 1024, height: 1024 },
-        generator: { tool: "comfyui", prompt: `anker ${c.number}` },
+        generator: { tool: "comfyui", prompt: `anchor ${c.number}` },
         raw: { prompt: "{}", workflow },
       });
     }
@@ -415,7 +415,7 @@ describe("Kandidatenlisten ohne auto.raw", () => {
   };
   const autoOf = (c: Candidate) => c.metadata.auto as Record<string, unknown>;
 
-  test("Liste und Anlegen liefern kein raw, aber die übrigen Auslesewerte", () => {
+  test("list and creation return no raw, but the other extracted values", () => {
     const { set } = withRaw();
     const listed = listCandidates(db, set.id, { limit: 100 }).items;
 
@@ -423,37 +423,37 @@ describe("Kandidatenlisten ohne auto.raw", () => {
     for (const c of listed) {
       expect(autoOf(c)).toEqual({
         image: { width: 1024, height: 1024 },
-        generator: { tool: "comfyui", prompt: `anker ${c.number}` },
+        generator: { tool: "comfyui", prompt: `anchor ${c.number}` },
       });
     }
-    // 41 × 50 KB blieben sonst in der Antwort.
+    // Otherwise 41 × 50 KB would remain in the response.
     expect(JSON.stringify(listed).length).toBeLessThan(100_000);
 
     const added = addCandidates(db, set.id, inputs(1, 100));
     expect(JSON.stringify(added).length).toBeLessThan(5_000);
   });
 
-  test("die einzelne Version behält raw; Übernehmen kopiert es in die neue Version", () => {
+  test("the single version keeps raw; promoting copies it into the new version", () => {
     const { set, candidates } = withRaw();
     const raw = (getVersion(db, set.id, 5).metadata.auto as { raw: { workflow: string } }).raw;
     expect(raw.workflow).toBe(workflow);
 
     const { versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [byNumber(candidates, 5).id],
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
     const promoted = getVersion(db, at(versions, 0).assetId, 1);
     expect((promoted.metadata.auto as { raw: { workflow: string } }).raw.workflow).toBe(workflow);
-    // Die Antwort selbst ist eine Liste von Versionen: ohne raw, wie die Versionsliste.
+    // The response itself is a list of versions: without raw, like the version list.
     expect(at(versions, 0).metadata.auto).toEqual({
       image: { width: 1024, height: 1024 },
-      generator: { tool: "comfyui", prompt: "anker 5" },
+      generator: { tool: "comfyui", prompt: "anchor 5" },
     });
   });
 });
 
-describe("Behalten", () => {
-  /** Kandidat 7 mit Thumbnails (eins erzeugt, eins mitgeliefert), Auto-Metadaten, Notiz und Nutzer-Metadaten. */
+describe("Keeping", () => {
+  /** Candidate 7 with thumbnails (one generated, one supplied), auto metadata, note and user metadata. */
   function seedWithRenditions() {
     const s = seed(41);
     const c7 = byNumber(s.candidates, 7);
@@ -466,27 +466,27 @@ describe("Behalten", () => {
     setAutoMetadata(db, c7.id, {
       width: 1024,
       height: 1024,
-      generator: { tool: "comfyui", prompt: "rostiger anker, lowpoly, zinnober" },
+      generator: { tool: "comfyui", prompt: "rusty anchor, lowpoly, vermilion" },
     });
-    updateVersion(db, s.set.id, 7, { note: "schönster Rost", metadata: { palette: "warm" } });
+    updateVersion(db, s.set.id, 7, { note: "finest rust", metadata: { palette: "warm" } });
     return { ...s, c7 };
   }
 
-  test("als neues Asset: dieselben Blobs, Metadaten, Renditions und Herkunft mit Kandidat", () => {
+  test("as a new asset: the same blobs, metadata, renditions and provenance with candidate", () => {
     const { project, set, bot, c7 } = seedWithRenditions();
     const blobsBefore = blobCount();
 
     const { asset, versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [c7.id],
-      target: { kind: "new-asset", name: "Anker", description: "aus dem Lauf" },
+      target: { kind: "new-asset", name: "Anchor", description: "from the run" },
     });
 
     expect(asset).toMatchObject({
       kind: "asset",
       projectId: project.id,
-      slug: "anker",
-      name: "Anker",
-      description: "aus dem Lauf",
+      slug: "anchor",
+      name: "Anchor",
+      description: "from the run",
       type: "image",
       currentVersion: 1,
     });
@@ -496,17 +496,17 @@ describe("Behalten", () => {
       number: 1,
       status: "draft",
       createdBy: bot,
-      note: "schönster Rost",
+      note: "finest rust",
       files: [{ path: "anker_7.png", sha256: sha(7), role: "main" }],
       metadata: {
         palette: "warm",
-        auto: { width: 1024, generator: { prompt: "rostiger anker, lowpoly, zinnober" } },
+        auto: { width: 1024, generator: { prompt: "rusty anchor, lowpoly, vermilion" } },
       },
       provenance: {
         tool: "comfyui",
-        workflow: "anker.json",
+        workflow: "anchor.json",
         seed: 1007,
-        prompt: "rostiger anker, lowpoly",
+        prompt: "rusty anchor, lowpoly",
         candidate: { set: set.id, number: 7 },
       },
     });
@@ -521,23 +521,23 @@ describe("Behalten", () => {
       versionId: v1.id,
       assetId: asset.id,
       projectId: project.id,
-      ref: "space-boys/anker",
+      ref: "moonbase/anchor",
       version: 1,
-      // Das Admin-Token hinterlässt keinen Urheber; der Zeitpunkt ist der der neuen Version.
+      // The admin token leaves no author; the time is that of the new version.
       by: null,
       at: v1.createdAt,
     });
     expect(getCandidateSet(db, set.id).counts).toEqual({ total: 41, kept: 1 });
-    // Der Prompt der behaltenen Version zählt für die Suche des neuen Assets.
-    expect(searchAssets(db, { q: "zinnober" }).items.map((a) => a.id)).toEqual([asset.id]);
+    // The prompt of the kept version counts for the new asset's search.
+    expect(searchAssets(db, { q: "vermilion" }).items.map((a) => a.id)).toEqual([asset.id]);
   });
 
-  test("`promoted_by` und `promoted_at` stammen vom Übernehmenden, für alle Kandidaten einer Anfrage gleich (#185)", () => {
+  test("`promoted_by` and `promoted_at` come from whoever promotes, the same for all candidates of a request", () => {
     const { set, candidates, bot } = seed(5);
-    const rainer = addHuman(db, "rainer");
-    const { versions } = promoteCandidates(db, { userId: rainer.id }, set.id, {
+    const alex = addHuman(db, "alex");
+    const { versions } = promoteCandidates(db, { userId: alex.id }, set.id, {
       ids: [3, 1, 4].map((n) => byNumber(candidates, n).id),
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
     const promoted = listCandidates(db, set.id)
       .items.filter((c) => c.promoted)
@@ -546,24 +546,24 @@ describe("Behalten", () => {
     const when = promoted[0]?.at;
     expect(when).toBeInstanceOf(Date);
     for (const p of promoted) {
-      expect(p?.by).toMatchObject({ id: rainer.id, handle: "rainer" });
+      expect(p?.by).toMatchObject({ id: alex.id, handle: "alex" });
       expect(p?.at).toEqual(when);
     }
-    // Zugleich die Zeit der neuen Versionen; ihr Ersteller bleibt, wer den Kandidaten angelegt hat.
+    // Also the time of the new versions; their creator stays whoever created the candidate.
     expect(versions.map((v) => v.createdAt)).toEqual([when, when, when]);
     expect(versions.map((v) => v.createdBy)).toEqual([bot, bot, bot]);
     expect(
       db.$client
         .prepare("SELECT DISTINCT promoted_by FROM candidates WHERE promoted_at IS NOT NULL")
         .all(),
-    ).toEqual([{ promoted_by: rainer.id }]);
+    ).toEqual([{ promoted_by: alex.id }]);
   });
 
-  test("mehrere Kandidaten als neues Asset: Versionen 1…n in Auswahlreihenfolge", () => {
+  test("several candidates as a new asset: versions 1…n in selection order", () => {
     const { set, candidates } = seed(5);
     const { versions } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [3, 1, 4].map((n) => byNumber(candidates, n).id),
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
     expect(versions.map((v) => [v.number, v.provenance.candidate])).toEqual([
       [1, { set: set.id, number: 3 }],
@@ -572,26 +572,26 @@ describe("Behalten", () => {
     ]);
   });
 
-  test("Ziel und Auswahl werden geprüft; ein Fehler legt nichts an", () => {
+  test("target and selection are checked; an error creates nothing", () => {
     const { project, set, candidates } = seed(5);
     const c1 = byNumber(candidates, 1).id;
     const c2 = byNumber(candidates, 2).id;
-    const anker = createAsset(db, { project: project.id, name: "Anker" });
-    const otherSet = createCandidateSet(db, { project: project.id, name: "Zweiter Lauf" });
+    const anchor = createAsset(db, { project: project.id, name: "Anchor" });
+    const otherSet = createCandidateSet(db, { project: project.id, name: "Second Run" });
     const foreignCandidate = at(addCandidates(db, otherSet.id, inputs(1, 60)), 0);
     const expectError = (code: string, input: Parameters<typeof promoteCandidates>[3]) =>
       expect(() => promoteCandidates(db, { userId: null }, set.id, input)).toThrow(
         expect.objectContaining({ code }),
       );
 
-    // In ein bestehendes Asset kommt ein Kandidat nur als Favorit oder Wahl (ADR 0020), nicht über das Behalten.
+    // A candidate goes into an existing asset only as favorite or pick (ADR 0020), not via keeping.
     expectError("invalid", {
       ids: [c1],
-      target: { kind: "new-version", assetId: anker.id } as unknown as Parameters<
+      target: { kind: "new-version", assetId: anchor.id } as unknown as Parameters<
         typeof promoteCandidates
       >[3]["target"],
     });
-    expect(getAsset(db, anker.id).currentVersion).toBeNull();
+    expect(getAsset(db, anchor.id).currentVersion).toBeNull();
     expectError("invalid", { ids: [], target: { kind: "new-asset", name: "X" } });
     expectError("invalid", { ids: [c1, c1], target: { kind: "new-asset", name: "X" } });
     expectError("invalid", {
@@ -601,15 +601,15 @@ describe("Behalten", () => {
 
     promoteCandidates(db, { userId: null }, set.id, {
       ids: [c2],
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
     const assetsBefore = listAssets(db, { project: project.id }).items.length;
-    expectError("conflict", { ids: [c1, c2], target: { kind: "new-asset", name: "Kabine" } });
-    // Kandidat 1 wurde nicht behalten, das Asset „Kabine“ nicht angelegt.
+    expectError("conflict", { ids: [c1, c2], target: { kind: "new-asset", name: "Cabin" } });
+    // Candidate 1 was not kept, the asset "Cabin" not created.
     expect(listAssets(db, { project: project.id }).items).toHaveLength(assetsBefore);
     expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toBeNull();
     expect(() =>
-      promoteCandidates(db, { userId: null }, "gibt-es-nicht", {
+      promoteCandidates(db, { userId: null }, "does-not-exist", {
         ids: [c1],
         target: { kind: "new-asset", name: "X" },
       }),
@@ -617,43 +617,43 @@ describe("Behalten", () => {
   });
 });
 
-describe("Behalten, und das Asset zieht um (ADR 0016, #178)", () => {
-  test("`promoted` nennt das heutige Projekt; ein erneutes Behalten bleibt conflict, `counts.kept` zählt mit", () => {
+describe("Keeping, and the asset moves (ADR 0016)", () => {
+  test("`promoted` names today's project; keeping again stays conflict, `counts.kept` counts along", () => {
     const { project, set, candidates } = seed(2);
     const c1 = byNumber(candidates, 1).id;
     const { asset } = promoteCandidates(db, { userId: null }, set.id, {
       ids: [c1],
-      target: { kind: "new-asset", name: "Anker" },
+      target: { kind: "new-asset", name: "Anchor" },
     });
-    const elsewhere = createProject(db, { name: "Woanders" });
+    const elsewhere = createProject(db, { name: "Elsewhere" });
     moveAsset(db, asset.id, elsewhere.id);
 
-    // Der Core liefert das Ziel ungefiltert, mit dem Projekt von heute; ausblenden muss die Antwort an den Akteur.
+    // The core returns the target unfiltered, with today's project; the response to the actor has to hide it.
     expect(byNumber(listCandidates(db, set.id).items, 1).promoted).toMatchObject({
       assetId: asset.id,
       projectId: elsewhere.id,
-      ref: "woanders/anker",
+      ref: "elsewhere/anchor",
     });
     expect(() =>
       promoteCandidates(db, { userId: null }, set.id, {
         ids: [c1],
-        target: { kind: "new-asset", name: "Noch einmal" },
+        target: { kind: "new-asset", name: "Once Again" },
       }),
     ).toThrow(expect.objectContaining({ code: "conflict" }));
     expect(getCandidateSet(db, set.id).counts.kept).toBe(1);
     expect(listAssets(db, { project: project.id }).items.map((a) => a.name)).not.toContain(
-      "Noch einmal",
+      "Once Again",
     );
   });
 });
 
-describe("Behalten aus archivierten Sets", () => {
-  test("ergibt conflict mit eigenem Grund und legt nichts an; nach dem Wiederherstellen geht es", () => {
+describe("Keeping from archived sets", () => {
+  test("gives conflict with its own reason and creates nothing; after restoring it works", () => {
     const { project, set, candidates } = seed(2);
     const c1 = byNumber(candidates, 1).id;
     const keep: Parameters<typeof promoteCandidates>[3] = {
       ids: [c1],
-      target: { kind: "new-asset", name: "Neu" },
+      target: { kind: "new-asset", name: "Fresh" },
     };
 
     setAssetArchived(db, set.id, true);
@@ -670,53 +670,53 @@ describe("Behalten aus archivierten Sets", () => {
   });
 });
 
-describe("Sets in Listen, Zählern und Suche", () => {
-  test("normale Listen und Suche zeigen nur Assets; kind=candidate_set nur Sets", () => {
+describe("Sets in lists, counters and search", () => {
+  test("normal lists and search show only assets; kind=candidate_set only sets", () => {
     const { project, set } = seed(2);
-    const anker = createAsset(db, { project: project.id, name: "Anker" });
+    const anchor = createAsset(db, { project: project.id, name: "Anchor" });
 
-    expect(listAssets(db, { project: project.id }).items.map((a) => a.id)).toEqual([anker.id]);
-    expect(listAssets(db).items.map((a) => a.id)).toEqual([anker.id]);
+    expect(listAssets(db, { project: project.id }).items.map((a) => a.id)).toEqual([anchor.id]);
+    expect(listAssets(db).items.map((a) => a.id)).toEqual([anchor.id]);
     expect(listAssets(db, { kind: "candidate_set" }).items.map((a) => a.id)).toEqual([set.id]);
 
-    expect(searchAssets(db).items.map((a) => a.id)).toEqual([anker.id]);
-    expect(searchAssets(db, { q: "anker" }).items.map((a) => a.id)).toEqual([anker.id]);
+    expect(searchAssets(db).items.map((a) => a.id)).toEqual([anchor.id]);
+    expect(searchAssets(db, { q: "anchor" }).items.map((a) => a.id)).toEqual([anchor.id]);
     const sets = searchAssets(db, { kind: "candidate_set" }).items;
     expect(sets.map((a) => [a.id, a.kind])).toEqual([[set.id, "candidate_set"]]);
-    expect(searchAssets(db, { q: "anker" }).items[0]?.kind).toBe("asset");
+    expect(searchAssets(db, { q: "anchor" }).items[0]?.kind).toBe("asset");
   });
 
-  test("Status-Filter: wirkt auf Assets, bei Sets ohne Wirkung (ADR 0006)", () => {
+  test("status filter: applies to assets, no effect on sets (ADR 0006)", () => {
     const { project, set } = seed(2);
-    const anker = createAsset(db, { project: project.id, name: "Anker" });
+    const anchor = createAsset(db, { project: project.id, name: "Anchor" });
     registerBlob(db, { sha256: sha(900), size: 1, mime: "image/png" });
     createVersion(db, {
-      assetId: anker.id,
-      files: [{ path: "anker.png", sha256: sha(900), role: "main" }],
+      assetId: anchor.id,
+      files: [{ path: "anchor.png", sha256: sha(900), role: "main" }],
     });
-    setVersionStatus(db, { userId: null }, anker.id, 1, { status: "approved" });
+    setVersionStatus(db, { userId: null }, anchor.id, 1, { status: "approved" });
 
     const ids = (f: Parameters<typeof searchAssets>[1]) =>
       searchAssets(db, f).items.map((a) => a.id);
-    expect(ids({ status: "approved" })).toEqual([anker.id]);
+    expect(ids({ status: "approved" })).toEqual([anchor.id]);
     expect(ids({ status: "review" })).toEqual([]);
-    // Der neueste Kandidat ist `draft`; der Filter ändert trotzdem nichts, auch mit Suchbegriff.
+    // The newest candidate is `draft`; the filter still changes nothing, also with a search term.
     expect(ids({ kind: "candidate_set", status: "approved" })).toEqual([set.id]);
     expect(ids({ kind: "candidate_set", status: "review" })).toEqual([set.id]);
-    expect(ids({ kind: "candidate_set", status: "rejected", q: "anker" })).toEqual([set.id]);
+    expect(ids({ kind: "candidate_set", status: "rejected", q: "anchor" })).toEqual([set.id]);
   });
 
-  test("Volltext: ein Set wird über das Prompt-Wort eines beliebigen Kandidaten gefunden", () => {
+  test("full text: a set is found by the prompt word of any candidate", () => {
     const { set } = seed(0);
     const batch = inputs(5);
-    batch[1] = { ...at(batch, 1), provenance: { seed: 2, prompt: "anker mit seepocken" } };
+    batch[1] = { ...at(batch, 1), provenance: { seed: 2, prompt: "anchor with barnacles" } };
     addCandidates(db, set.id, batch);
-    // Kandidat 4 bekommt seinen Prompt erst per Job (Auto-Metadaten); er ist nicht die neueste Version.
+    // Candidate 4 gets its prompt only via a job (auto metadata); it is not the newest version.
     setAutoMetadata(db, byNumber(listCandidates(db, set.id).items, 4).id, {
-      generator: { prompt: "anker im nebel" },
+      generator: { prompt: "anchor in fog" },
     });
 
-    for (const q of ["seepocken", "nebel", "lowpoly"]) {
+    for (const q of ["barnacles", "fog", "lowpoly"]) {
       const { items } = searchAssets(db, { kind: "candidate_set", q });
       expect(
         items.map((a) => a.id),
@@ -724,105 +724,105 @@ describe("Sets in Listen, Zählern und Suche", () => {
       ).toEqual([set.id]);
       expect(items[0]?.highlights?.prompt, q).toContain(`<mark>`);
     }
-    expect(searchAssets(db, { q: "seepocken" }).items).toEqual([]);
+    expect(searchAssets(db, { q: "barnacles" }).items).toEqual([]);
 
-    // Der Gesamtaufbau ergibt denselben Index.
+    // The full rebuild gives the same index.
     rebuildSearchIndex(db);
-    expect(searchAssets(db, { kind: "candidate_set", q: "nebel" }).items.map((a) => a.id)).toEqual([
+    expect(searchAssets(db, { kind: "candidate_set", q: "fog" }).items.map((a) => a.id)).toEqual([
       set.id,
     ]);
   });
 
-  test("neu indiziert wird ein Set nur, wenn es einen Prompt gewinnt oder verliert", () => {
+  test("a set is re-indexed only if it gains or loses a prompt", () => {
     const { set } = seed(0);
     const [c1, c2, c3] = addCandidates(
       db,
       set.id,
       inputs(3).map((input) => ({ ...input, provenance: { seed: input.provenance.seed } })),
     );
-    if (!c1 || !c2 || !c3) throw new Error("Kandidaten fehlen");
+    if (!c1 || !c2 || !c3) throw new Error("Candidates are missing");
     const found = (q: string) => searchAssets(db, { kind: "candidate_set", q }).items.length > 0;
-    // Ein Name, der nur in `assets` steht und erst mit dem nächsten Neuindizieren in den Index kommt: So zeigt die Suche,
-    // ob neu indiziert wurde.
+    // A name that is only in `assets` and reaches the index only with the next re-indexing: so the search shows
+    // whether it was re-indexed.
     const rename = (name: string) =>
       db.$client.prepare("UPDATE assets SET name = ? WHERE id = ?").run(name, set.id);
     const prompt = (c: Candidate, text: string) =>
       setAutoMetadata(db, c.id, { generator: { tool: "comfyui", prompt: text } });
 
-    rename("Erstname");
-    prompt(c1, "zeppelin im nebel");
+    rename("Firstname");
+    prompt(c1, "zeppelin in fog");
     expect(found("zeppelin")).toBe(true);
-    expect(found("Erstname")).toBe(true);
+    expect(found("Firstname")).toBe(true);
 
-    // Derselbe Prompt bei weiteren Kandidaten (ein Lauf, viele Seeds): kein Neuindizieren.
-    rename("Zweitname");
-    prompt(c2, "zeppelin im nebel");
+    // The same prompt for further candidates (one run, many seeds): no re-indexing.
+    rename("Secondname");
+    prompt(c2, "zeppelin in fog");
     addCandidates(db, set.id, [
-      { ...at(inputs(1, 9), 0), provenance: { prompt: "zeppelin im nebel" } },
+      { ...at(inputs(1, 9), 0), provenance: { prompt: "zeppelin in fog" } },
     ]);
-    expect(found("Zweitname")).toBe(false);
+    expect(found("Secondname")).toBe(false);
 
-    // Ein neuer Prompt kommt in den Index, ebenso über neue Kandidaten.
-    prompt(c3, "luftschiff");
-    expect(found("Zweitname")).toBe(true);
-    expect(found("luftschiff")).toBe(true);
-    addCandidates(db, set.id, [{ ...at(inputs(1, 10), 0), provenance: { prompt: "ballon" } }]);
-    expect(found("ballon")).toBe(true);
+    // A new prompt goes into the index, also via new candidates.
+    prompt(c3, "airship");
+    expect(found("Secondname")).toBe(true);
+    expect(found("airship")).toBe(true);
+    addCandidates(db, set.id, [{ ...at(inputs(1, 10), 0), provenance: { prompt: "balloon" } }]);
+    expect(found("balloon")).toBe(true);
 
-    // Ebenso über den allgemeinen Weg (`POST /assets/{id}/versions`, eine Upload-Absicht an das Set).
-    rename("Drittname");
+    // Likewise via the general path (`POST /assets/{id}/versions`, an upload intent for the set).
+    rename("Thirdname");
     const files = (i: number) => at(inputs(1, i), 0).files;
-    createVersion(db, { assetId: set.id, files: files(11), provenance: { prompt: "ballon" } });
-    expect(found("Drittname")).toBe(false);
-    createVersion(db, { assetId: set.id, files: files(12), provenance: { prompt: "kompass" } });
-    expect(found("Drittname")).toBe(true);
-    expect(found("kompass")).toBe(true);
+    createVersion(db, { assetId: set.id, files: files(11), provenance: { prompt: "balloon" } });
+    expect(found("Thirdname")).toBe(false);
+    createVersion(db, { assetId: set.id, files: files(12), provenance: { prompt: "compass" } });
+    expect(found("Thirdname")).toBe(true);
+    expect(found("compass")).toBe(true);
 
-    // Ersetzt eigene Auto-Metadaten den letzten Prompt „luftschiff“, fällt er heraus.
+    // If own auto metadata replaces the last prompt "airship", it drops out.
     updateVersion(db, set.id, c3.number, {
-      metadata: { auto: { generator: { prompt: "zeppelin im nebel" } } },
+      metadata: { auto: { generator: { prompt: "zeppelin in fog" } } },
     });
-    expect(found("luftschiff")).toBe(false);
+    expect(found("airship")).toBe(false);
     expect(found("zeppelin")).toBe(true);
   });
 
-  test("der Index liest den Prompt aus `search_prompt`, nicht aus den Metadaten samt raw", () => {
+  test("the index reads the prompt from `search_prompt`, not from the metadata including raw", () => {
     const { set, candidates } = seed(1);
     setAutoMetadata(db, at(candidates, 0).id, {
-      generator: { prompt: "zinnober" },
+      generator: { prompt: "vermilion" },
       raw: { workflow: JSON.stringify({ text: "workflowwort" }) },
     });
     expect(
       db.$client
         .prepare("SELECT search_prompt FROM versions WHERE id = ?")
         .get(at(candidates, 0).id),
-    ).toEqual({ search_prompt: "zinnober rostiger anker, lowpoly" });
+    ).toEqual({ search_prompt: "vermilion rusty anchor, lowpoly" });
     db.$client
       .prepare("UPDATE versions SET search_prompt = 'umbenannt' WHERE asset_id = ?")
       .run(set.id);
     rebuildSearchIndex(db);
     const ids = (q: string) => searchAssets(db, { kind: "candidate_set", q }).items.length;
-    expect([ids("umbenannt"), ids("zinnober"), ids("workflowwort")]).toEqual([1, 0, 0]);
+    expect([ids("umbenannt"), ids("vermilion"), ids("workflowwort")]).toEqual([1, 0, 0]);
   });
 
-  test("Tag-Vorschläge zählen nur Assets; offene Verwerfungen nur bei Assets", () => {
+  test("tag suggestions count only assets; open rejections only for assets", () => {
     const { project, set } = seed(2);
-    const anker = createAsset(db, { project: project.id, name: "Anker" });
-    setAssetTags(db, anker.id, ["schiff"]);
-    setAssetTags(db, set.id, ["schiff", "lauf"]);
-    expect(suggestTags(db)).toEqual([{ name: "schiff", count: 1 }]);
+    const anchor = createAsset(db, { project: project.id, name: "Anchor" });
+    setAssetTags(db, anchor.id, ["ship"]);
+    setAssetTags(db, set.id, ["ship", "run"]);
+    expect(suggestTags(db)).toEqual([{ name: "ship", count: 1 }]);
 
-    // Den Status eines Kandidaten zu setzen ist technisch möglich, wird aber keine offene Verwerfung.
+    // Setting a candidate's status is technically possible but does not become an open rejection.
     setVersionStatus(db, { userId: null }, set.id, 2, { status: "rejected" });
     expect(openRejections(db)).toEqual([]);
   });
 
-  test("Kommentare an einem Kandidaten zählen für das Set", () => {
+  test("comments on a candidate count for the set", () => {
     const { set } = seed(3);
     const comment = createComment(
       db,
       { userId: null, mayModerate: true },
-      { assetId: set.id, version: 2, body: "Der Rost ist zu orange" },
+      { assetId: set.id, version: 2, body: "The rust is too orange" },
     );
     expect(comment).toMatchObject({ assetId: set.id, version: 2, state: "open" });
     expect(getCandidateSet(db, set.id).openComments).toBe(1);
@@ -832,20 +832,20 @@ describe("Sets in Listen, Zählern und Suche", () => {
   });
 });
 
-describe("Läufe eines Assets (ADR 0021)", () => {
+describe("Runs of an asset (ADR 0021)", () => {
   /**
-   * Projekt Space Boys, der Agent `comfy-bot`, der Mensch Rainer und ein Asset „Anker“ mit einer Version. `run` legt ein
-   * Set mit Ziel Anker und `n` Kandidaten an (Bilder ab `from`) und setzt den Favoriten `favorite`, falls angegeben.
+   * Project Moonbase, the agent `comfy-bot`, the human Alex and an asset "Anchor" with one version. `run` creates a set
+   * with target Anchor and `n` candidates (images from `from`) and sets the favorite `favorite`, if given.
    */
   function runsSeed() {
-    const project = createProject(db, { name: "Space Boys" });
+    const project = createProject(db, { name: "Moonbase" });
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-    const rainer = addHuman(db, "rainer");
-    const anchor = createAsset(db, { project: project.id, name: "Anker" });
+    const alex = addHuman(db, "alex");
+    const anchor = createAsset(db, { project: project.id, name: "Anchor" });
     registerBlob(db, { sha256: sha(999), size: 1, mime: "image/png" });
     createVersion(db, {
       assetId: anchor.id,
-      files: [{ path: "anker.png", sha256: sha(999), role: "main" }],
+      files: [{ path: "anchor.png", sha256: sha(999), role: "main" }],
       createdBy: bot.id,
     });
     let from = 1;
@@ -867,26 +867,26 @@ describe("Läufe eines Assets (ADR 0021)", () => {
       }
       return set;
     }
-    return { project, bot, rainer, anchor, run };
+    return { project, bot, alex, anchor, run };
   }
 
   const summary = (assetId: string) =>
     listAssetRuns(db, assetId).map((r) => [r.name, r.current, r.pick]);
 
-  test("der Lauf der aktuellen Version zuerst, die übrigen neueste zuerst", () => {
-    const { anchor, rainer, run } = runsSeed();
-    const first = run("Anker, Lauf 1", { n: 3, favorite: 1 });
-    const second = run("Anker, Lauf 2", { favorite: 2 });
-    run("Anker, Lauf 3");
+  test("the run of the current version first, the others newest first", () => {
+    const { anchor, alex, run } = runsSeed();
+    const first = run("Anchor, Run 1", { n: 3, favorite: 1 });
+    const second = run("Anchor, Run 2", { favorite: 2 });
+    run("Anchor, Run 3");
     expect(getAsset(db, anchor.id).currentVersion).toBe(3);
 
     const runs = listAssetRuns(db, anchor.id);
     expect(runs[0]).toEqual({
       id: second.id,
-      projectSlug: "space-boys",
-      slug: "anker-lauf-2",
-      ref: "space-boys/anker-lauf-2",
-      name: "Anker, Lauf 2",
+      projectSlug: "moonbase",
+      slug: "anchor-run-2",
+      ref: "moonbase/anchor-run-2",
+      name: "Anchor, Run 2",
       createdAt: second.createdAt,
       candidates: 2,
       favorite: 2,
@@ -896,13 +896,13 @@ describe("Läufe eines Assets (ADR 0021)", () => {
       current: true,
     });
     expect(summary(anchor.id)).toEqual([
-      ["Anker, Lauf 2", true, 2],
-      ["Anker, Lauf 3", false, null],
-      ["Anker, Lauf 1", false, 1],
+      ["Anchor, Run 2", true, 2],
+      ["Anchor, Run 3", false, null],
+      ["Anchor, Run 1", false, 1],
     ]);
 
-    // Umentscheiden im ersten Lauf: Er steht danach vorn, mit Favorit, Wahl und Entscheidung.
-    decideSet(db, { userId: rainer.id }, first.id, {
+    // Deciding again in the first run: it comes first afterwards, with favorite, pick and decision.
+    decideSet(db, { userId: alex.id }, first.id, {
       kind: "picked",
       number: 3,
       makeCurrent: true,
@@ -916,33 +916,33 @@ describe("Läufe eines Assets (ADR 0021)", () => {
       current: true,
     });
     expect(summary(anchor.id)).toEqual([
-      ["Anker, Lauf 1", true, 3],
-      ["Anker, Lauf 3", false, null],
-      ["Anker, Lauf 2", false, 2],
+      ["Anchor, Run 1", true, 3],
+      ["Anchor, Run 3", false, null],
+      ["Anchor, Run 2", false, 2],
     ]);
   });
 
-  test("archivierte, leere und verschobene Sets fehlen, ebenso Sets ohne dieses Ziel", () => {
+  test("archived, empty and moved sets are missing, as are sets without this target", () => {
     const { project, anchor, run } = runsSeed();
-    run("Aktiv");
-    setAssetArchived(db, run("Archiviert").id, true);
-    run("Leer", { n: 0 });
-    moveAsset(db, run("Verschoben").id, createProject(db, { name: "Andere" }).id);
-    const other = createAsset(db, { project: project.id, name: "Kette" });
-    run("Andere Kette", { target: other.id });
-    createCandidateSet(db, { project: project.id, name: "Ohne Ziel" });
+    run("Active");
+    setAssetArchived(db, run("Archived").id, true);
+    run("Empty", { n: 0 });
+    moveAsset(db, run("Moved").id, createProject(db, { name: "Other" }).id);
+    const other = createAsset(db, { project: project.id, name: "Chain" });
+    run("Other Chain", { target: other.id });
+    createCandidateSet(db, { project: project.id, name: "Without Target" });
 
-    expect(listAssetRuns(db, anchor.id).map((r) => r.name)).toEqual(["Aktiv"]);
-    expect(listAssetRuns(db, other.id).map((r) => r.name)).toEqual(["Andere Kette"]);
+    expect(listAssetRuns(db, anchor.id).map((r) => r.name)).toEqual(["Active"]);
+    expect(listAssetRuns(db, other.id).map((r) => r.name)).toEqual(["Other Chain"]);
   });
 
-  test("ein Lauf, dessen Wahl nicht (mehr) die aktuelle Version ist", () => {
+  test("a run whose pick is not (or no longer) the current version", () => {
     const { anchor, bot, run } = runsSeed();
-    run("Anker, Lauf 1", { favorite: 1 });
-    const raw = run("Anker, roh", { raw: true });
+    run("Anchor, Run 1", { favorite: 1 });
+    const raw = run("Anchor, roh", { raw: true });
     expect(summary(anchor.id)).toEqual([
-      ["Anker, Lauf 1", true, 1],
-      ["Anker, roh", false, null],
+      ["Anchor, Run 1", true, 1],
+      ["Anchor, roh", false, null],
     ]);
     expect(listAssetRuns(db, anchor.id)[1]).toMatchObject({
       id: raw.id,
@@ -950,7 +950,7 @@ describe("Läufe eines Assets (ADR 0021)", () => {
       favorite: null,
     });
 
-    // Ein späterer Upload verdrängt die Wahl: Kein Lauf ist der aktuelle, der neueste steht vorn.
+    // A later upload displaces the pick: no run is the current one, the newest comes first.
     registerBlob(db, { sha256: sha(998), size: 1, mime: "image/png" });
     createVersion(db, {
       assetId: anchor.id,
@@ -958,18 +958,18 @@ describe("Läufe eines Assets (ADR 0021)", () => {
       createdBy: bot.id,
     });
     expect(summary(anchor.id)).toEqual([
-      ["Anker, roh", false, null],
-      ["Anker, Lauf 1", false, 1],
+      ["Anchor, roh", false, null],
+      ["Anchor, Run 1", false, 1],
     ]);
-    // Wird die Version der Wahl wieder aktuell, ist es auch der Lauf.
+    // If the pick's version becomes current again, so does the run.
     makeVersionCurrent(db, anchor.id, 2);
-    expect(summary(anchor.id)[0]).toEqual(["Anker, Lauf 1", true, 1]);
+    expect(summary(anchor.id)[0]).toEqual(["Anchor, Run 1", true, 1]);
   });
 
-  test("ein Asset ohne Läufe, ein Set und ein unbekanntes Asset", () => {
+  test("an asset without runs, a set and an unknown asset", () => {
     const { project, run } = runsSeed();
-    const set = run("Anker, Lauf 1", { favorite: 1 });
-    expect(listAssetRuns(db, createAsset(db, { project: project.id, name: "Kette" }).id)).toEqual(
+    const set = run("Anchor, Run 1", { favorite: 1 });
+    expect(listAssetRuns(db, createAsset(db, { project: project.id, name: "Chain" }).id)).toEqual(
       [],
     );
     expect(listAssetRuns(db, set.id)).toEqual([]);

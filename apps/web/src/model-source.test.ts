@@ -4,7 +4,7 @@ import { sessionSource } from "@/lib/asset-source";
 import { allowedUrl, isModel, type ModelSource, modelSource } from "@/lib/model-source";
 import { hit, version } from "./test-utils";
 
-const ASSET = hit("space-boys", "Hull", { type: "model" });
+const ASSET = hit("moonbase", "Hull", { type: "model" });
 const SOURCE = sessionSource(ASSET.id, 2);
 const file = (path: string, mime = "application/octet-stream"): VersionFile => ({
   path,
@@ -28,13 +28,13 @@ const renditions = (...kinds: string[]): RenditionList => ({
 });
 
 describe("isModel", () => {
-  test("glTF und andere Modellformate und Assets vom Typ Modell gehören in den 3D-Viewer", () => {
+  test("glTF, other model formats and assets of type model belong in the 3D viewer", () => {
     const other = { ...ASSET, type: "other" as const };
     expect(isModel(other, withFile("hull.glb"))).toBe(true);
     expect(isModel(other, withFile("ship.blend"))).toBe(true);
     expect(isModel(other, withFile("ship.fbx"))).toBe(true);
     expect(isModel(other, withFile("ship.bin", "model/stl;charset=binary"))).toBe(true);
-    // Unbekannte Endung, aber vom Nutzer als Modell eingeordnet (etwa eine Maya-Szene mit Vorschau).
+    // Unknown extension, but classified as a model by the user (say a Maya scene with a preview).
     expect(isModel(ASSET, withFile("ship.ma"))).toBe(true);
     expect(isModel(other, withFile("ship.ma"))).toBe(false);
     expect(isModel(other, withFile("notes.txt", "text/plain"))).toBe(false);
@@ -42,21 +42,21 @@ describe("isModel", () => {
 });
 
 describe("modelSource", () => {
-  test("glTF als Hauptdatei: die Datei selbst; externe Dateien dürfen aus derselben Version kommen", () => {
+  test("glTF as the main file: the file itself; external files may come from the same version", () => {
     expect(modelSource(SOURCE, withFile("models/hull v2.gltf"), undefined)).toEqual({
       url: `/api/v1/assets/${ASSET.id}/versions/2/files/models/hull%20v2.gltf`,
       base: `/api/v1/assets/${ASSET.id}/versions/2/files/`,
       preview: false,
     });
-    // Auch wenn eine Vorschau mitkam, zeigt der Viewer das glTF selbst.
+    // Even if a preview came along, the viewer shows the glTF itself.
     expect(modelSource(SOURCE, withFile("hull.glb"), renditions("preview-glb"))?.preview).toBe(
       false,
     );
   });
 
-  test("OBJ und STL als Hauptdatei: die Datei selbst, auch mit Vorschau; ein OBJ darf MTL und Texturen der Version laden", () => {
-    expect(modelSource(SOURCE, withFile("nystral mini.obj"), undefined)).toEqual({
-      url: `/api/v1/assets/${ASSET.id}/versions/2/files/nystral%20mini.obj`,
+  test("OBJ and STL as the main file: the file itself, even with a preview; an OBJ may load MTL and textures of the version", () => {
+    expect(modelSource(SOURCE, withFile("pilot mini.obj"), undefined)).toEqual({
+      url: `/api/v1/assets/${ASSET.id}/versions/2/files/pilot%20mini.obj`,
       base: `/api/v1/assets/${ASSET.id}/versions/2/files/`,
       preview: false,
       format: "obj",
@@ -69,7 +69,7 @@ describe("modelSource", () => {
     expect(modelSource(SOURCE, withFile("mini.bin", "model/obj"), undefined)?.format).toBe("obj");
   });
 
-  test("anderes Modellformat: die Rendition preview-glb, ohne sie nichts", () => {
+  test("other model format: the preview-glb rendition, nothing without it", () => {
     const blend = withFile("ship.blend", "application/x-blender");
     expect(modelSource(SOURCE, blend, renditions("thumb-256", "preview-glb"))).toEqual({
       url: "/api/v1/blobs/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
@@ -91,7 +91,7 @@ describe("allowedUrl", () => {
   const preview: ModelSource = { url: `/api/v1/blobs/${PREVIEW}`, preview: true };
   const allowed = (url: string, source = gltf) => allowedUrl(url, source, ORIGIN);
 
-  test("Dateien derselben Version, auch über ../ innerhalb der Version", () => {
+  test("files of the same version, also via ../ within the version", () => {
     expect(allowed(`${FILES}models/hull.gltf`)).toBe(`${ORIGIN}${FILES}models/hull.gltf`);
     expect(allowed(`${FILES}models/textures/hull%20paint.png`)).toBe(
       `${ORIGIN}${FILES}models/textures/hull%20paint.png`,
@@ -100,29 +100,29 @@ describe("allowedUrl", () => {
     expect(allowed(`${ORIGIN}${FILES}hull.bin`)).toBe(`${ORIGIN}${FILES}hull.bin`);
   });
 
-  test("eingebettete Daten bleiben, wie sie sind", () => {
+  test("embedded data stays as it is", () => {
     expect(allowed("data:application/octet-stream;base64,AAAA")).toBe(
       "data:application/octet-stream;base64,AAAA",
     );
     expect(allowed(`blob:${ORIGIN}/0b6e`)).toBe(`blob:${ORIGIN}/0b6e`);
   });
 
-  test("fremde Hosts und andere Pfade des Servers sind gesperrt", () => {
+  test("foreign hosts and other server paths are blocked", () => {
     expect(allowed("https://cdn.example.com/hull.png")).toBeUndefined();
     expect(allowed("//cdn.example.com/hull.png")).toBeUndefined();
     expect(
       allowed("http://kiste.example/api/v1/assets/a1/versions/2/files/hull.bin"),
     ).toBeUndefined();
-    // Aus der Version heraus: andere Version, Renditions, beliebige API-Pfade.
+    // Out of the version: another version, renditions, arbitrary API paths.
     expect(allowed(`${FILES}../../1/files/hull.bin`)).toBeUndefined();
     expect(allowed(`${FILES}models/../../renditions`)).toBeUndefined();
     expect(allowed(`${FILES}%2e%2e/%2e%2e/renditions`)).toBeUndefined();
     expect(allowed("/api/v1/auth/me")).toBeUndefined();
-    // Ein Präfix, das nur so aussieht.
+    // A prefix that only looks like it.
     expect(allowed("/api/v1/assets/a1/versions/2/files-other/hull.bin")).toBeUndefined();
   });
 
-  test("die Vorschau lädt nur sich selbst; eine .glb bringt alles mit", () => {
+  test("the preview loads only itself; a .glb brings everything along", () => {
     expect(allowed(preview.url, preview)).toBe(`${ORIGIN}${preview.url}`);
     expect(allowed("/api/v1/blobs/textures.png", preview)).toBeUndefined();
     expect(allowed(`${FILES}hull.bin`, preview)).toBeUndefined();

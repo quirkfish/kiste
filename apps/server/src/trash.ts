@@ -1,11 +1,11 @@
-// Endgültiges Löschen aus dem Papierkorb samt Dateien (ADR 0024).
+// Final deletion from the trash, including files (ADR 0024).
 import type { AuditContext } from "@kiste/core";
 import { blobRegistered, type Db, purgeAsset } from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 
 /**
- * Löscht ein Asset aus dem Papierkorb und danach die Dateien, auf die nichts mehr zeigt. Eine Datei, die sich nicht
- * löschen lässt, bleibt als Waise liegen; die Zeile ist schon weg.
+ * Deletes an asset from the trash, then the files nothing points to anymore. A file that cannot be deleted stays
+ * behind as an orphan; the row is already gone.
  */
 export async function purgeWithBlobs(
   db: Db,
@@ -16,8 +16,8 @@ export async function purgeWithBlobs(
 ) {
   const { blobs: freed } = purgeAsset(db, id, reason, audit);
   for (const sha of freed) {
-    // ponytail: zwischen Prüfung und Löschen bleibt ein Fenster von Mikrosekunden; eine Sperre gegen das Eintragen
-    // neuer Blobs wäre der Ausweg, falls es je trifft.
+    // ponytail: between the check and the delete there is a window of microseconds; a lock against inserting new
+    // blobs would be the way out if it ever hits.
     if (!blobRegistered(db, sha)) await blobs.delete(sha).catch(() => {});
   }
   return { blobs: freed.length };

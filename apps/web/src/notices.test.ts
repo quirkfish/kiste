@@ -16,8 +16,8 @@ import "./i18n";
 
 const [tEn, tDe] = [i18n.getFixedT("en"), i18n.getFixedT("de")];
 
-test("jeder Code des Servers hat einen Text in beiden Sprachen", () => {
-  // Ein Namensraum für beide: Ein Code in beiden Listen (`blob_missing`) hat einen Text.
+test("every server code has a text in both languages", () => {
+  // One namespace for both: a code in both lists (`blob_missing`) has one text.
   const codes = new Set([...METADATA_WARNING_CODES, ...JOB_ERROR_CODES]);
   for (const code of codes) {
     expect([code, code in en.notices], code).toEqual([code, true]);
@@ -25,26 +25,27 @@ test("jeder Code des Servers hat einen Text in beiden Sprachen", () => {
   }
 });
 
-test("Codes mit Parametern werden übersetzt; unbekannte Codes nennen sich", () => {
+test("codes with parameters are translated; unknown codes name themselves", () => {
   const timeout = { code: "job_timeout", params: { seconds: 120 } };
   expect(noticeText(tEn, timeout)).toBe("Took longer than 120 s and was stopped");
   expect(noticeText(tDe, timeout)).toBe("Dauerte länger als 120 s und wurde abgebrochen");
   expect(noticeText(tEn, { code: "image_unreadable", params: { detail: "bad header" } })).toBe(
     "Image not readable (bad header)",
   );
-  expect(noticeText(tEn, { code: "aus_der_zukunft" })).toBe("Unknown notice (aus_der_zukunft)");
+  expect(noticeText(tEn, { code: "from_the_future" })).toBe("Unknown notice (from_the_future)");
   expect(noticeText(tEn, { code: "blob_missing" })).toBe("The file is missing from storage");
-  // Kistes eigene Fehler kommen nur mit ihrem Code als `detail` (`errorDetail`), nie mit dem deutschen Satz.
+  // Kiste's own errors come only with their code as `detail` (`errorDetail`), never with a sentence.
   expect(noticeText(tEn, { code: "job_failed", params: { detail: "not_found" } })).toBe(
     "Failed: not_found",
   );
-  // Ein Parameter ist nie eine Option von i18next: `lng` wechselt nicht die Sprache.
+  // A parameter is never an i18next option: `lng` does not switch the language.
   expect(noticeText(tEn, { code: "unknown_job_type", params: { type: "x", lng: "de" } })).toBe(
     "Unknown job type “x”",
   );
 });
 
-test("alte deutsche Sätze werden erkannt und in der Sprache der Oberfläche gezeigt", () => {
+test("legacy German sentences are recognized and shown in the UI language", () => {
+  // Legacy German messages stored by older versions: deliberately German input.
   const cases: [string, string][] = [
     [
       "Datei größer als 100 MB, keine automatischen Metadaten",
@@ -69,17 +70,17 @@ test("alte deutsche Sätze werden erkannt und in der Sprache der Oberfläche gez
     expect(typeof notice, legacy).toBe("object");
     expect(noticeText(tEn, notice ?? "")).toBe(english);
   }
-  // Ein anderer Satz (etwa die Meldung von sharp) bleibt, wie er ist.
+  // Any other sentence (such as a message from sharp) stays as it is.
   expect(noticeOf("Input file is missing")).toBe("Input file is missing");
-  // Kein Hinweis: leer, Zahl, Objekt ohne Code; Parameter, die keine sind, entfallen.
+  // Not a notice: empty, number, object without code; parameters that are not valid are dropped.
   for (const value of ["", 3, null, {}, { code: 7 }, ["x"]])
     expect(noticeOf(value)).toBeUndefined();
-  expect(noticeOf({ code: "job_failed", params: { detail: { tief: 1 } } })).toEqual({
+  expect(noticeOf({ code: "job_failed", params: { detail: { deep: 1 } } })).toEqual({
     code: "job_failed",
   });
 });
 
-test("Renditions: Backoff von 2 s bis 30 s, nach 15 Minuten kein Nachfragen mehr", () => {
+test("renditions: backoff from 2 s to 30 s, no more polling after 15 minutes", () => {
   expect(renditionPollInterval(0)).toBe(2000);
   expect(renditionPollInterval(8000)).toBe(2000);
   expect(renditionPollInterval(40_000)).toBe(10_000);
@@ -87,7 +88,7 @@ test("Renditions: Backoff von 2 s bis 30 s, nach 15 Minuten kein Nachfragen mehr
   expect(renditionPollInterval(RENDITION_POLL.giveUpMs - 1)).toBe(30_000);
   expect(renditionPollInterval(RENDITION_POLL.giveUpMs)).toBe(false);
 
-  // Gezählt ab der ersten Antwort `pending`, die die Abfrage sah; ein anderer Stand beendet das Nachfragen.
+  // Counted from the first `pending` response the query saw; any other status ends the polling.
   const pending: RenditionList = { status: "pending", items: [] };
   const query = { state: { data: pending, dataUpdatedAt: 1_000_000 } };
   expect(pollForRenditions(query)).toBe(2000);
@@ -99,7 +100,7 @@ test("Renditions: Backoff von 2 s bis 30 s, nach 15 Minuten kein Nachfragen mehr
     state: { data: { status: "done", items: [] } as RenditionList, dataUpdatedAt: 0 },
   };
   expect(pollForRenditions(done)).toBe(false);
-  // Neue Erzeugung (wieder `pending`, nachdem sie fertig war): Der Backoff beginnt von vorn.
+  // A new generation (`pending` again after it was done): the backoff starts over.
   const again = { state: { data: pending, dataUpdatedAt: 5_000_000 } };
   pollForRenditions(again);
   again.state = { data: { status: "done", items: [] }, dataUpdatedAt: 5_010_000 };
@@ -108,9 +109,9 @@ test("Renditions: Backoff von 2 s bis 30 s, nach 15 Minuten kein Nachfragen mehr
   expect(pollForRenditions(again)).toBe(2000);
 });
 
-test("Upload-Fehler: Arten unterscheidbar, von selbst fortgesetzt wird nur, was an der Verbindung lag", () => {
+test("upload errors: kinds are distinguishable, only connection problems resume by themselves", () => {
   const network = new KisteNetworkError(new TypeError("fetch failed"));
-  const protocol = new KisteProtocolError("kein Hash");
+  const protocol = new KisteProtocolError("no hash");
   const refused = new KisteApiError(422, { error: { code: "invalid", message: "x" } });
   const gateway = new KisteApiError(503, undefined);
   expect(isNetworkError(network)).toBe(true);
@@ -120,19 +121,19 @@ test("Upload-Fehler: Arten unterscheidbar, von selbst fortgesetzt wird nur, was 
     "The server answered unexpectedly. Trying again starts the upload anew.",
   );
   const inProgress = new KisteApiError(409, {
-    error: { code: "idempotency_in_progress", message: "läuft noch" },
+    error: { code: "idempotency_in_progress", message: "still running" },
   });
   expect(uploadErrorText(tEn, inProgress)).toBe(
     "An earlier attempt is still running. Try again in a moment.",
   );
   expect(isResumable(inProgress)).toBe(true);
-  // Eine fremde Upload-Location kommt bei jedem Versuch wieder: nicht von selbst fortsetzen.
-  expect(isResumable(new KisteProtocolError("fremd", { transient: false }))).toBe(false);
+  // A foreign upload location comes back on every attempt: do not resume by itself.
+  expect(isResumable(new KisteProtocolError("foreign", { transient: false }))).toBe(false);
   expect(
     [network, new TypeError("Failed to fetch"), gateway, protocol].map((e) => isResumable(e)),
   ).toEqual([true, true, true, true]);
   const unreadable = new DOMException("x", "NotReadableError");
-  expect([refused, unreadable, new Error("kaputt")].map((e) => isResumable(e))).toEqual([
+  expect([refused, unreadable, new Error("broken")].map((e) => isResumable(e))).toEqual([
     false,
     false,
     false,

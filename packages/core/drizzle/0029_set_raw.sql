@@ -1,8 +1,8 @@
--- Rohmaterial-Sets (ADR 0021, F-22, F-25, #307). `assets.set_raw`, nur bei Sets: Die Kandidaten sind Rohmaterial, aus dem
--- der Agent das Asset erst baut; Kiste kopiert dann nie einen Kandidaten ins Ziel, und der Agent meldet jede gebaute
--- Version mit `set_built`. Bestehende Sets (und alle Assets) bekommen 0, verhalten sich also wie vorher; die Nachtragung
--- aus `provenance.sources` kommt mit #309. Der eindeutige Teilindex auf `candidates.target_version_id` sorgt dafür,
--- dass eine Version höchstens einem Kandidaten gehört; NULL heißt wie bisher „nie im Ziel“ und zählt nicht. Bisher
--- legte jede Kopie in ein Ziel eine eigene Version an, Dubletten gibt es also nicht.
+-- Raw sets (ADR 0021, F-22, F-25). `assets.set_raw`, only for sets: the candidates are raw material from which the
+-- agent first builds the asset; Kiste then never copies a candidate into the target, and the agent reports every built
+-- version with `set_built`. Existing sets (and all assets) get 0, so they behave as before; the backfill from
+-- `provenance.sources` comes with migration 0030. The unique partial index on `candidates.target_version_id` ensures
+-- that a version belongs to at most one candidate; NULL means "never in the target" as before and does not count. Until
+-- now every copy into a target created a version of its own, so there are no duplicates.
 ALTER TABLE `assets` ADD `set_raw` integer DEFAULT false NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX `candidates_target_version` ON `candidates` (`target_version_id`) WHERE "candidates"."target_version_id" IS NOT NULL;

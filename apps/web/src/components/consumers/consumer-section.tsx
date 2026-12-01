@@ -14,9 +14,9 @@ import { hardError } from "@/lib/errors";
 type Consumer = components["schemas"]["UsageConsumerList"]["items"][number];
 
 /**
- * Abschnitt „Verbraucher“ der Projekteinstellungen (ADR 0026, Nr. 6): die Repos, die für das Projekt melden, mit Name, Zahl
- * der Dateien im Spiel und seit wann; für Projekt-Admins (`mayManage`) „Abmelden“ mit Rückfrage. Ohne Verbraucher der
- * Hinweis auf `kiste init` und `kiste sync`. Die Liste sieht jeder im Projekt (ab Betrachter, wie der Server).
+ * "Consumers" section of the project settings (ADR 0026, item 6): the repos reporting for the project, with name, number
+ * of files in game and since when; for project admins (`mayManage`) "Unregister" with a confirmation. Without consumers,
+ * a hint to `kiste init` and `kiste sync`. Everyone in the project sees the list (viewer and up, like the server).
  */
 export function ConsumerSection({ project, mayManage }: { project: string; mayManage: boolean }) {
   const { t } = useTranslation();
@@ -58,8 +58,8 @@ export function ConsumerSection({ project, mayManage }: { project: string; mayMa
 }
 
 /**
- * Ein Verbraucher: Name, „3 Dateien im Spiel · seit 20.11.“ und für Projekt-Admins „Abmelden“ mit Rückfrage; bei `default`
- * der Hinweis, dass dort jede `kiste.json` ohne Namen meldet (#379).
+ * One consumer: name, "3 files in game · since 11/20" and, for project admins, "Unregister" with a confirmation; for
+ * `default` the hint that every `kiste.json` without a name reports there.
  */
 function ConsumerCard({
   project,
@@ -82,7 +82,7 @@ function ConsumerCard({
           params: { path: { project, consumer: name } },
         }),
       ),
-    // Die Zeilen dieses Verbrauchers sind geschlossen: Besetzung, Assets und die Liste der Verbraucher liegen unter `ASSETS_KEY`.
+    // This consumer's rows are gone: cast, assets and the consumer list all live under `ASSETS_KEY`.
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ASSETS_KEY });
       setAsking(false);

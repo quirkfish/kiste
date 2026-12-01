@@ -1,22 +1,22 @@
-// Fehler, die die CLI dem Benutzer zeigt. Alles andere ist ein Programmfehler (siehe `toCliError`).
+// Errors the CLI shows the user. Everything else is a bug (see `toCliError`).
 
-/** Exit-Codes: 0 ok, 1 Fehler zur Laufzeit, 2 falsche Benutzung (Befehl, Option oder Argument). */
+/** Exit codes: 0 ok, 1 runtime error, 2 wrong usage (command, option or argument). */
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_USAGE = 2;
 
 export class CliError extends Error {
-  /** Maschinenlesbar, steht bei `--json` im Fehlerobjekt (z. B. `usage`, `unauthorized`, `network`). */
+  /** Machine-readable, in the error object with `--json` (e.g. `usage`, `unauthorized`, `network`). */
   readonly code: string;
   readonly exitCode: number;
   /**
-   * Der Code des Servers, wenn er einen schickte (z. B. `insufficient_scope`, wo `code` nur `forbidden` sagt). Steht
-   * bei `--json` als `serverCode` im Fehlerobjekt; Menschen sehen ihn nicht.
+   * The server's code if it sent one (e.g. `insufficient_scope`, where `code` only says `forbidden`). In the error
+   * object as `serverCode` with `--json`; humans do not see it.
    */
   readonly serverCode: string | undefined;
   /**
-   * Daten zum Fehler, die ein Programm braucht, ohne die Meldung zu zerlegen (z. B. bei `slug_taken` das vorhandene
-   * Projekt). Steht bei `--json` als `details` im Fehlerobjekt; Menschen lesen es in der Meldung.
+   * Data about the error that a program needs without parsing the message (e.g. the existing project for
+   * `slug_taken`). In the error object as `details` with `--json`; humans read it in the message.
    */
   readonly details: Record<string, unknown> | undefined;
 
@@ -35,20 +35,20 @@ export class CliError extends Error {
     this.details = details;
   }
 
-  /** Derselbe Fehler mit anderem Code und anderer Meldung; Exit-Code, Code des Servers und Daten bleiben. */
+  /** The same error with a different code and message; exit code, server code and details stay. */
   with(code: string, message: string): CliError {
     return new CliError(code, message, this.exitCode, this.serverCode, this.details);
   }
 }
 
-/** Ein Fehler, dessen Ergebnis der Befehl schon ausgegeben hat: `run` setzt nur den Exit-Code und gibt nichts mehr aus. */
+/** An error whose result the command has already printed: `run` only sets the exit code and prints nothing more. */
 export class ReportedError extends CliError {}
 
 export const usageError = (message: string) => new CliError("usage", message, EXIT_USAGE);
 
 /**
- * Macht aus einem beliebigen Fehler einen `CliError`. Stacktraces zeigt die CLI nie; die Meldung läuft wie jede Ausgabe
- * durch `Output` und verliert dort das Token.
+ * Turns any error into a `CliError`. The CLI never shows stack traces; the message goes through `Output` like any
+ * output and loses the token there.
  */
 export function toCliError(err: unknown): CliError {
   if (err instanceof CliError) return err;

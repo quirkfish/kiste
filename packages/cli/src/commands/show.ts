@@ -18,8 +18,8 @@ import type { Command } from "./command.ts";
 const handle = (user: UserRef | null) => (user ? `@${plain(user.handle)}` : "-");
 
 /**
- * Favorit, Wahl, Ziel, Entscheidung und Rohmaterial-Kennzeichen eines Sets (ADR 0020, ADR 0021), wie
- * `GET /candidate-sets/{id}` sie liefert.
+ * Favorite, pick, target, decision and raw-material flag of a set (ADR 0020, ADR 0021), as `GET /candidate-sets/{id}`
+ * returns them.
  */
 type SetChoice = Pick<
   CandidateSet,
@@ -36,11 +36,11 @@ const NO_CHOICE: SetChoice = {
 };
 
 /**
- * Die Zeilen zu Rohmaterial, Ziel, Favorit, Wahl und Entscheidung eines Sets; leer, wo es nichts davon gibt. In einem
- * Rohmaterial-Set ist die Wahl ohne Version im Ziel noch nicht gebaut (ADR 0021): nach einer Entscheidung
- * `decision.pick.version`, davor `target.version`. Ein Ziel in einem anderen Projekt verbirgt beides (`target` und
- * `decision.pick` sind `null`), dann bleibt die Wahl ohne Zusatz, wie bei MCP; ohne Entscheidung ist sie dort gebaut,
- * denn Favorit wird in einem Rohmaterial-Set nur ein gebauter Kandidat.
+ * The lines about raw material, target, favorite, pick and decision of a set; empty where there is none of it. In a
+ * raw-material set, a pick without a version in the target is not built yet (ADR 0021): after a decision
+ * `decision.pick.version`, before it `target.version`. A target in another project hides both (`target` and
+ * `decision.pick` are `null`); then the pick stays without an addition, as in MCP. Without a decision it is built there,
+ * because only a built candidate can become the favorite in a raw-material set.
  */
 function describeChoice(set: SetChoice): string[] {
   const lines: string[] = [];
@@ -88,7 +88,7 @@ function describeAsset(asset: Asset, set: SetChoice): string {
   return lines.join("\n");
 }
 
-/** Selbstprüfung einer Version als „bestanden/gesamt“, z. B. `9/11`; `-` ohne Checks. */
+/** A version's self-check as "passed/total", e.g. `9/11`; `-` without checks. */
 function checksCell(v: Version): string {
   const checks = checksOf(v.metadata);
   if (!checks) return "-";
@@ -98,12 +98,12 @@ function checksCell(v: Version): string {
 
 function describeVersions(asset: Asset, versions: Version[]): string {
   if (versions.length === 0) return "No versions.";
-  // Die Spalte CHECKS nur, wenn eine Version Checks hat: Sonst wäre sie durchweg leer.
+  // The CHECKS column only if a version has checks: otherwise it would be empty throughout.
   const withChecks = versions.some((v) => checksOf(v.metadata));
   const rows = versions.map((v) => {
     const main = v.files.find((f) => f.role === "main");
     return [
-      // Ein Stern: die aktuelle Version.
+      // An asterisk: the current version.
       `v${v.number}${v.number === asset.currentVersion ? "*" : ""}`,
       v.status,
       ...(withChecks ? [checksCell(v)] : []),
@@ -118,11 +118,11 @@ function describeVersions(asset: Asset, versions: Version[]): string {
   return renderTable([...header, "CREATED (UTC)", "NOTE"], rows);
 }
 
-/** Offene Threads: der Wurzelkommentar, darunter seine Antworten eingerückt. */
+/** Open threads: the root comment, its replies indented below it. */
 function describeComments(comments: Comment[]): string {
   const roots = comments.filter((c) => c.parentId === null);
   if (roots.length === 0) return "No open comments.";
-  // Der Ort steht vor dem Text, nach Autor und Zeit: So hält ihn niemand für einen Teil des Kommentars.
+  // The location comes before the text, after author and time: so nobody takes it for part of the comment.
   const line = (c: Comment) =>
     `${handle(c.author)}, ${formatTime(c.createdAt)}${c.anchor ? ` @ ${formatAnchor(c.anchor)}` : ""}: ${excerpt(c.body, 200)}`;
   return roots
@@ -141,7 +141,7 @@ export const show: Command = {
     "Shows the asset, all its versions (the current one marked with *) and the open comment threads.",
     "If a version carries self-checks (metadata.checks), the column CHECKS shows passed/total per version, e.g. 9/11.",
     "Also works for a candidate set; its versions are the candidates. A set that follows from others (kiste set create",
-    "--derived-from) shows them in a line Derived from: space/lauf-1#3,#11 (Lauf 1), as --derived-from takes them.",
+    "--derived-from) shows them in a line Derived from: space/run-1#3,#11 (Run 1), as --derived-from takes them.",
     "A set also shows its target (the asset its pick goes into, with the version of the pick there), the agent's",
     "favorite, the pick (the candidate that counts) and a human's decision, each only when there is one.",
     "A raw-material set (kiste set create --raw) has a line Raw: yes; there the agent builds the target's versions from",
@@ -165,7 +165,7 @@ export const show: Command = {
 
     const asset = await resolveAsset(server, client, ref);
     const path = { id: asset.id };
-    /** Alle offenen Kommentare: Die Liste kommt seitenweise, bis `nextCursor` fehlt. */
+    /** All open comments: the list comes page by page until `nextCursor` is missing. */
     async function openComments() {
       const items: Comment[] = [];
       let cursor: string | undefined;
@@ -182,8 +182,8 @@ export const show: Command = {
       return items;
     }
     /**
-     * Kette, Favorit, Wahl, Ziel und Entscheidung eines Sets: Nur `GET /candidate-sets/{id}` liefert sie (mit einem
-     * Kandidaten, die Liste brauchen wir nicht).
+     * Chain, favorite, pick, target and decision of a set: only `GET /candidate-sets/{id}` returns them (with one
+     * candidate; we do not need the list).
      */
     async function choice(): Promise<SetChoice> {
       if (asset.kind !== "candidate_set") return NO_CHOICE;
@@ -197,7 +197,7 @@ export const show: Command = {
         pick: set.pick ?? null,
         target: set.target ?? null,
         decision: set.decision ?? null,
-        // Ein Server vor ADR 0021 kennt `raw` nicht: Dann ist kein Set Rohmaterial.
+        // A server from before ADR 0021 does not know `raw`: then no set is raw material.
         raw: set.raw === true,
       };
     }

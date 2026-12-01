@@ -7,23 +7,23 @@ const fixture = (name: string) =>
     readFileSync(new URL(`../../../../packages/core/test/fixtures/${name}`, import.meta.url)),
   );
 
-describe("automatische Metadaten nach dem Anlegen einer Version (Job)", () => {
-  test("ComfyUI-PNG und GLB werden ausgewertet", async () => {
+describe("automatic metadata after creating a version (job)", () => {
+  test("ComfyUI PNG and GLB are evaluated", async () => {
     const { api, upload, drain } = testApp();
     await api("POST", "/projects", { name: "P" });
     const png = await upload(fixture("comfyui.png"), "image/png");
     const glb = await upload(fixture("box.glb"), "model/gltf-binary");
 
-    const { body: bild } = await api("POST", "/assets", {
+    const { body: image } = await api("POST", "/assets", {
       project: "p",
-      name: "Rumpf-Konzept",
+      name: "Hull-Konzept",
       version: {
         files: [{ path: "konzept.png", sha256: png, role: "main" }],
         metadata: { stil: "lowpoly" },
       },
     });
     await drain();
-    const v1 = await api("GET", `/assets/${bild.id}/versions/1`);
+    const v1 = await api("GET", `/assets/${image.id}/versions/1`);
     expect(v1.body.metadata).toMatchObject({
       stil: "lowpoly",
       auto: {
@@ -35,9 +35,9 @@ describe("automatische Metadaten nach dem Anlegen einer Version (Job)", () => {
       },
     });
 
-    const { body: modell } = await api("POST", "/assets", { project: "p", name: "Rumpf" });
+    const { body: modell } = await api("POST", "/assets", { project: "p", name: "Hull" });
     const v = await api("POST", `/assets/${modell.id}/versions`, {
-      files: [{ path: "rumpf.glb", sha256: glb, role: "main" }],
+      files: [{ path: "hull.glb", sha256: glb, role: "main" }],
     });
     expect(v.status).toBe(201);
     await drain();
@@ -48,14 +48,14 @@ describe("automatische Metadaten nach dem Anlegen einer Version (Job)", () => {
     });
   });
 
-  test("beschädigte Datei: Version entsteht trotzdem, mit Hinweis", async () => {
+  test("damaged file: the version is created anyway, with a notice", async () => {
     const { api, upload, drain } = testApp();
     await api("POST", "/projects", { name: "P" });
     const broken = await upload(fixture("broken.png"), "image/png");
     const { body: asset } = await api("POST", "/assets", { project: "p", name: "Kaputt" });
 
     const v = await api("POST", `/assets/${asset.id}/versions`, {
-      files: [{ path: "kaputt.png", sha256: broken, role: "main" }],
+      files: [{ path: "broken.png", sha256: broken, role: "main" }],
     });
     expect(v.status).toBe(201);
     await drain();

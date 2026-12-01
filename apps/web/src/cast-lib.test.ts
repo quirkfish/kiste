@@ -13,54 +13,54 @@ import { castEntry } from "./test-cast";
 
 const COUNTS = { waiting: 0, new: 2, in_game: 3, needed: 0, left_game: 1, never: 4 };
 
-test("parseCastSearch: nur bekannte Werte, jeder Schlüssel steht im Ergebnis", () => {
+test("parseCastSearch: only known values, every key is in the result", () => {
   expect(parseCastSearch({})).toEqual({ state: undefined, type: undefined, open: undefined });
-  expect(parseCastSearch({ state: "in_game", type: "audio", open: " anker " })).toEqual({
+  expect(parseCastSearch({ state: "in_game", type: "audio", open: " anchor " })).toEqual({
     state: "in_game",
     type: "audio",
-    open: "anker",
+    open: "anchor",
   });
   expect(parseCastSearch({ state: "all" }).state).toBe("all");
-  expect(parseCastSearch({ state: "bogus", type: "bild", open: "" })).toEqual({
+  expect(parseCastSearch({ state: "bogus", type: "picture", open: "" })).toEqual({
     state: undefined,
     type: undefined,
     open: undefined,
   });
 });
 
-test("shownStates: ohne Abgleich nur „Wartet auf dich“, „Neu“, „Gebraucht“ und „Bestand“ (never)", () => {
+test('shownStates: without a sync only "Waiting for you", "New", "Needed" and "Stock" (never)', () => {
   expect(shownStates(true)).toEqual(["waiting", "new", "in_game", "needed", "left_game", "never"]);
-  // „Gebraucht“ (ADR 0028) braucht keinen Abgleich.
+  // "Needed" (ADR 0028) does not need a sync.
   expect(shownStates(false)).toEqual(["waiting", "new", "needed", "never"]);
 });
 
-test("defaultCastState: der erste nicht leere Zustand in der Rangfolge, sonst „Alle“", () => {
+test('defaultCastState: the first non-empty state in ranking order, otherwise "All"', () => {
   expect(defaultCastState(COUNTS, true)).toBe("new");
   expect(defaultCastState({ ...COUNTS, waiting: 1 }, true)).toBe("waiting");
   expect(defaultCastState({ ...COUNTS, new: 0 }, true)).toBe("in_game");
-  // Ohne Abgleich zählen die Spiel-Zustände nicht mit.
+  // Without a sync the game states do not count.
   expect(defaultCastState({ ...COUNTS, new: 0 }, false)).toBe("never");
   expect(
     defaultCastState({ waiting: 0, new: 0, in_game: 0, needed: 0, left_game: 0, never: 0 }, true),
   ).toBe("all");
 });
 
-test("usageLabel: der Verbraucher vor dem Pfad, wenn er nicht `default` heißt oder es mehrere gibt (ADR 0026)", () => {
-  expect(usageLabel("sfx/boom.wav", "kritzel-spiel")).toBe("kritzel-spiel · sfx/boom.wav");
+test("usageLabel: the consumer before the path when it is not called `default` or there are several (ADR 0026)", () => {
+  expect(usageLabel("sfx/boom.wav", "moonbase-game")).toBe("moonbase-game · sfx/boom.wav");
   expect(usageLabel("sfx/boom.wav", "default")).toBe("sfx/boom.wav");
   expect(usageLabel("sfx/boom.wav", "default", true)).toBe("default · sfx/boom.wav");
   expect(usageLabel("sfx/boom.wav", null)).toBe("sfx/boom.wav");
 });
 
-test("usageDir: das Verzeichnis des Pfads im Spiel; im Wurzelverzeichnis leer", () => {
+test("usageDir: the directory of the in-game path; empty in the root directory", () => {
   expect(usageDir("assets/sfx/boom.wav")).toBe("assets/sfx");
   expect(usageDir("boom.wav")).toBe("");
   expect(usageDir(null)).toBe("");
 });
 
-test("castGroups: im Spiel nach Verzeichnis, sonst nach Typ; Gruppen alphabetisch, Reihenfolge des Servers darin", () => {
+test("castGroups: in game by directory, otherwise by type; groups alphabetical, server order within", () => {
   const game = (name: string, path: string) =>
-    castEntry("kritzel", name, {
+    castEntry("moonbase", name, {
       state: "in_game",
       usage: {
         state: "in_game",
@@ -73,32 +73,32 @@ test("castGroups: im Spiel nach Verzeichnis, sonst nach Typ; Gruppen alphabetisc
       },
     });
   const entries = [
-    game("Zischen", "sfx/zischen.wav"),
-    game("Held", "sprites/held.png"),
+    game("Hiss", "sfx/hiss.wav"),
+    game("Hero", "sprites/hero.png"),
     game("Boom", "sfx/boom.wav"),
   ];
   expect(castGroups(entries, "in_game").map((g) => [g.key, g.entries.map((e) => e.name)])).toEqual([
-    ["sfx", ["Zischen", "Boom"]],
-    ["sprites", ["Held"]],
+    ["sfx", ["Hiss", "Boom"]],
+    ["sprites", ["Hero"]],
   ]);
 
   const typed = [
-    castEntry("kritzel", "Ton", { type: "audio" }),
-    castEntry("kritzel", "Bild", { type: "image" }),
-    castEntry("kritzel", "Ton 2", { type: "audio" }),
+    castEntry("moonbase", "Sound", { type: "audio" }),
+    castEntry("moonbase", "Picture", { type: "image" }),
+    castEntry("moonbase", "Sound 2", { type: "audio" }),
   ];
-  // Die Typen ordnet die Ansicht nach ihrem angezeigten Namen; hier der Schlüssel als Name.
+  // The view sorts types by their displayed name; here the key serves as the name.
   expect(castGroups(typed, "new").map((g) => [g.key, g.entries.map((e) => e.name)])).toEqual([
-    ["audio", ["Ton", "Ton 2"]],
-    ["image", ["Bild"]],
+    ["audio", ["Sound", "Sound 2"]],
+    ["image", ["Picture"]],
   ]);
-  const label = (key: string) => ({ audio: "Ton", image: "Bild" })[key] ?? key;
+  const label = (key: string) => ({ audio: "Sound", image: "Picture" })[key] ?? key;
   expect(castGroups(typed, "new", label).map((g) => g.key)).toEqual(["image", "audio"]);
 });
 
-test("standOf: der Satz zum Stand je Lage", () => {
+test("standOf: the status sentence for each situation", () => {
   const stand = (entry: CastEntry) => standOf(entry, true);
-  // Neu und ersetzt eine Version im Spiel.
+  // New and replaces a version in game.
   expect(
     stand(
       castEntry("k", "A", {
@@ -117,11 +117,11 @@ test("standOf: der Satz zum Stand je Lage", () => {
       }),
     ),
   ).toEqual({ key: "replaces", values: { version: 2 } });
-  // Neu, nie im Spiel.
+  // New, never in game.
   expect(stand(castEntry("k", "A", { state: "new", compareVersion: 1 }))).toEqual({
     key: "notYetInGame",
   });
-  // Das Spiel nutzt eine andere Version als die aktuelle.
+  // The game uses a version other than the current one.
   expect(
     stand(
       castEntry("k", "A", {
@@ -139,7 +139,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
       }),
     ),
   ).toEqual({ key: "gameUses", values: { game: 2, current: 3 } });
-  // Im Spiel mit der aktuellen Version: kein Satz.
+  // In game with the current version: no sentence.
   expect(
     stand(
       castEntry("k", "A", {
@@ -157,7 +157,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
       }),
     ),
   ).toBeUndefined();
-  // Nicht mehr im Spiel, mit und ohne Löschvorschlag.
+  // No longer in game, with and without a deletion suggestion.
   const left = castEntry("k", "A", {
     state: "left_game",
     usage: {
@@ -176,7 +176,7 @@ test("standOf: der Satz zum Stand je Lage", () => {
     deletion: false,
   });
   expect(stand({ ...left, deletionSuggested: true })).toMatchObject({ deletion: true });
-  // Ohne Abgleich weiß Kiste nicht, was im Spiel ist: kein „noch nicht im Spiel“; „ersetzt v1“ bleibt.
+  // Without a sync Kiste does not know what is in game: no "not yet in game"; "replaces v1" stays.
   expect(standOf(castEntry("k", "A", { state: "new" }), false)).toBeUndefined();
   expect(standOf(castEntry("k", "A", { state: "new", compareVersion: 1 }), false)).toEqual({
     key: "replaces",

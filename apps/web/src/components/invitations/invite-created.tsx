@@ -7,15 +7,15 @@ import { formatDateTime } from "@/lib/format";
 import { useFocusOnMount } from "@/lib/hooks";
 import { linkWarnings } from "@/lib/links";
 
-/** Ein neuer Konto-Link mit seinem Klartext; er lebt nur im Zustand des Dialogs, nie im Cache. */
+/** A new account link with its plain text; it lives only in the dialog's state, never in the cache. */
 export type CreatedLink = { url: string; expiresAt: string };
 
 /**
- * Einmalige Anzeige eines Konto-Links (Einladung oder Passwort-Reset, F-71, ADR 0017) nach dem Muster von `TokenCreated`:
- * der Link zum Kopieren, „nur einmal sichtbar“, die Gültigkeit und die Warnung aus `linkWarnings`, wenn er sich nicht zum
- * Weitergeben eignet. Maßgeblich ist der Link aus der Antwort des Servers. Die Adresse scrollt in ihrem Kasten seitlich,
- * statt die Seite zu verbreitern. Der Fokus geht auf die Überschrift, damit der Screenreader sie vorliest; `notes` sind
- * weitere Hinweise (etwa beim Reset-Link).
+ * One-time display of an account link (invitation or password reset, F-71, ADR 0017), modelled on `TokenCreated`: the
+ * link to copy, "visible only once", the validity and the warning from `linkWarnings` if it is not suitable for
+ * sharing. The link from the server's response is authoritative. The address scrolls sideways inside its box instead of
+ * widening the page. Focus goes to the heading so screen readers read it out; `notes` are additional hints (e.g. for the
+ * reset link).
  */
 export function LinkCreated({
   title,

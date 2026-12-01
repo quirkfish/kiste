@@ -1,13 +1,13 @@
-// Der Stand angefangener Uploads großer Dateien (tus), damit ein neuer Lauf von `kiste push` dort weitermacht, wo der
-// frühere endete (Strg+C, längerer Ausfall der Verbindung). Eine kleine JSON-Datei im Zustandsverzeichnis des Benutzers;
-// sie ist nur eine Abkürzung: Fehlt sie, ist sie kaputt oder lässt sie sich nicht schreiben, beginnt der Upload von vorn.
+// The state of started uploads of large files (tus), so that a new run of `kiste push` continues where the earlier one
+// ended (Ctrl+C, a longer connection outage). A small JSON file in the user's state directory; it is only a shortcut:
+// if it is missing, broken or cannot be written, the upload starts from the beginning.
 import { readFile, rm } from "node:fs/promises";
 import { posix, win32 } from "node:path";
 import { writePrivateFile } from "./config.ts";
 
 /**
- * Pfad der Zustandsdatei: `$XDG_STATE_HOME/kiste/uploads.json`, sonst `~/.local/state/kiste/uploads.json`, unter
- * Windows `%LOCALAPPDATA%\kiste\uploads.json`. `undefined`, wenn sich kein Verzeichnis bestimmen lässt (kein Home).
+ * Path of the state file: `$XDG_STATE_HOME/kiste/uploads.json`, otherwise `~/.local/state/kiste/uploads.json`, on
+ * Windows `%LOCALAPPDATA%\kiste\uploads.json`. `undefined` if no directory can be determined (no home).
  */
 export function stateFilePath(
   env: Record<string, string | undefined>,
@@ -19,33 +19,33 @@ export function stateFilePath(
       env.LOCALAPPDATA || (homedir ? win32.join(homedir, "AppData", "Local") : undefined);
     return base ? win32.join(base, "kiste", "uploads.json") : undefined;
   }
-  // Laut XDG-Spezifikation gilt nur ein absoluter Pfad; POSIX-Pfade wie in `configFilePath`.
+  // According to the XDG specification only an absolute path counts; POSIX paths as in `configFilePath`.
   const xdg = env.XDG_STATE_HOME;
   if (xdg && posix.isAbsolute(xdg)) return posix.join(xdg, "kiste", "uploads.json");
   return homedir ? posix.join(homedir, ".local", "state", "kiste", "uploads.json") : undefined;
 }
 
 /**
- * Woran ein angefangener Upload erkannt wird: derselbe Server, dieselbe Datei am selben Ort, unverändert (Größe und
- * Änderungszeit). Ist eines davon anders, gehört der Stand nicht zu dieser Datei.
+ * How a started upload is recognised: the same server, the same file in the same place, unchanged (size and
+ * modification time). If any of these differs, the state does not belong to this file.
  */
 export type UploadKey = { server: string; path: string; size: number; mtimeMs: number };
 
 type Entry = UploadKey & {
-  /** Adresse des tus-Uploads unterhalb der API, z. B. `/uploads/abc` (`onUploadUrl` des Clients). */
+  /** URL of the tus upload below the API, e.g. `/uploads/abc` (the client's `onUploadUrl`). */
   url: string;
-  /** Wann der Stand gespeichert wurde, ISO-8601. */
+  /** When the state was saved, ISO 8601. */
   savedAt: string;
 };
 
-/** Der Server räumt angefangene Uploads nach 7 Tagen auf (ADR 0009); ein älterer Eintrag führt ins Leere. */
+/** The server cleans up started uploads after 7 days (ADR 0009); an older entry leads nowhere. */
 export const UPLOAD_STATE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Dieselbe Datei am selben Ort, unverändert: nur dann führt der Stand weiter. */
+/** The same file in the same place, unchanged: only then does the state lead further. */
 const sameFile = (a: UploadKey, b: UploadKey) =>
   sameLocation(a, b) && a.size === b.size && a.mtimeMs === b.mtimeMs;
 
-/** Derselbe Ort auf demselben Server, gleich ob die Datei seither anders ist: Ein älterer Stand dort ist überholt. */
+/** The same place on the same server, whether or not the file has changed since: an older state there is outdated. */
 const sameLocation = (a: UploadKey, b: UploadKey) => a.server === b.server && a.path === b.path;
 
 function parseEntries(text: string): Entry[] {
@@ -69,13 +69,13 @@ function parseEntries(text: string): Entry[] {
 }
 
 /**
- * Der Speicher für den Stand angefangener Uploads. Nichts hier wirft: Er ist eine Abkürzung, kein Ergebnis. Zugriffe
- * laufen nacheinander (auch die, die ein Rückruf des Upload-Clients anstößt); `settled()` wartet auf alle. Die Datei
- * enthält nie das Token, nur Server, Pfad, Größe, Änderungszeit und Adresse des Uploads.
+ * The store for the state of started uploads. Nothing here throws: it is a shortcut, not a result. Accesses run one
+ * after another (including those triggered by a callback of the upload client); `settled()` waits for all of them. The
+ * file never contains the token, only server, path, size, modification time and URL of the upload.
  */
 export function createUploadStore(path: string | undefined, now: () => number = Date.now) {
   let tail: Promise<unknown> = Promise.resolve();
-  /** Hängt `op` hinter alles Frühere; ein Fehler darin bleibt ohne Folgen (`tail` endet nie mit einem Fehler). */
+  /** Appends `op` after everything earlier; an error in it has no consequences (`tail` never ends with an error). */
   const queue = <T>(op: () => Promise<T>, fallback: T): Promise<T> => {
     const result = tail.then(op).catch(() => fallback);
     tail = result;
@@ -91,17 +91,17 @@ export function createUploadStore(path: string | undefined, now: () => number = 
 
   async function store(entries: Entry[]) {
     if (!path) return;
-    // Ohne Einträge bleibt nichts zurück.
+    // Without entries nothing is left behind.
     if (entries.length === 0) await rm(path, { force: true });
     else await writePrivateFile(path, `${JSON.stringify({ uploads: entries }, null, 2)}\n`);
   }
 
   return {
-    /** Die gespeicherte Adresse des angefangenen Uploads dieser Datei, falls es einen gibt. */
+    /** The saved URL of this file's started upload, if there is one. */
     find: (key: UploadKey) =>
       queue(async () => (await load()).find((e) => sameFile(e, key))?.url, undefined),
 
-    /** Merkt sich die Adresse (ersetzt jeden älteren Stand dieses Ortes, auch den einer früheren Fassung der Datei). */
+    /** Remembers the URL (replaces any older state of this place, including that of an earlier version of the file). */
     save: (key: UploadKey, url: string) =>
       queue(async () => {
         const others = (await load()).filter((e) => !sameLocation(e, key));
@@ -109,7 +109,7 @@ export function createUploadStore(path: string | undefined, now: () => number = 
         await store([...others, entry]);
       }, undefined),
 
-    /** Vergisst den Stand dieses Ortes (fertig oder abgelehnt), auch den einer früheren Fassung der Datei. */
+    /** Forgets the state of this place (finished or rejected), including that of an earlier version of the file. */
     forget: (key: UploadKey) =>
       queue(async () => {
         const entries = await load();
@@ -117,7 +117,7 @@ export function createUploadStore(path: string | undefined, now: () => number = 
         if (others.length !== entries.length) await store(others);
       }, undefined),
 
-    /** Wartet, bis alle angestoßenen Zugriffe fertig sind. */
+    /** Waits until all triggered accesses have finished. */
     settled: () => tail.then(() => undefined),
   };
 }

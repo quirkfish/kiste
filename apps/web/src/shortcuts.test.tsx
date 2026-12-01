@@ -6,7 +6,7 @@ import "./i18n";
 
 afterEach(cleanup);
 
-/** Eine Seite mit dem Kürzel `c` und allem, wo Tasten nicht den Kürzeln gehören. */
+/** A page with the shortcut `c` and every place where keys do not belong to shortcuts. */
 function Page({ onCompose, children }: { onCompose: () => void; children?: ReactNode }) {
   useShortcuts([{ key: "c", description: "common.save", handler: onCompose }]);
   return (
@@ -17,7 +17,7 @@ function Page({ onCompose, children }: { onCompose: () => void; children?: React
       <select aria-label="Select">
         <option>A</option>
       </select>
-      {/* biome-ignore lint/a11y/useSemanticElements: gerade `contenteditable` ist hier der Fall */}
+      {/* biome-ignore lint/a11y/useSemanticElements: `contenteditable` is exactly the case under test */}
       <div
         role="textbox"
         tabIndex={0}
@@ -25,9 +25,9 @@ function Page({ onCompose, children }: { onCompose: () => void; children?: React
         suppressContentEditableWarning
         aria-label="Editable"
       >
-        <span>Kind</span>
+        <span>Child</span>
       </div>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: wie die Viewer-Bühnen */}
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: like the viewer stages */}
       <div role="application" tabIndex={0} aria-label="Stage">
         <button type="button">In the stage</button>
       </div>
@@ -49,35 +49,35 @@ function setup(onCompose = vi.fn(), children?: ReactNode) {
 const press = (target: Element | Window, init: KeyboardEventInit) =>
   fireEvent.keyDown(target, { bubbles: true, cancelable: true, ...init });
 
-test("das Kürzel ruft den Handler und hält das Zeichen vom fokussierten Feld fern", () => {
+test("the shortcut calls the handler and keeps the character out of the focused field", () => {
   const onCompose = setup();
-  // Der Handler holt den Fokus in ein Feld; ohne `preventDefault` landete das „c“ dort.
+  // The handler moves focus into a field; without `preventDefault` the "c" would end up there.
   expect(press(document.body, { key: "c" })).toBe(false);
   expect(onCompose).toHaveBeenCalledOnce();
   press(screen.getByRole("button", { name: "Plain button" }), { key: "c" });
   expect(onCompose).toHaveBeenCalledTimes(2);
-  // Andere Tasten gehören niemandem.
+  // Other keys belong to nobody.
   expect(press(document.body, { key: "x" })).toBe(true);
   expect(onCompose).toHaveBeenCalledTimes(2);
 });
 
-test("in Eingabefeldern, Auswahlen und contenteditable löst das Kürzel nichts aus", () => {
+test("in inputs, selects and contenteditable the shortcut does nothing", () => {
   const onCompose = setup();
   for (const name of ["Text field", "Text area", "Select", "Editable"]) {
     expect(press(screen.getByLabelText(name), { key: "c" }), name).toBe(true);
   }
-  // Auch in einem Kind eines bearbeitbaren Elements.
-  press(screen.getByText("Kind"), { key: "c" });
+  // Also in a child of an editable element.
+  press(screen.getByText("Child"), { key: "c" });
   expect(onCompose).not.toHaveBeenCalled();
 });
 
-test("ein Kontrollkästchen ist kein Texteingabefeld: Danach gelten die Kürzel weiter", () => {
+test("a checkbox is not a text field: shortcuts still apply there", () => {
   const onCompose = setup();
   press(screen.getByRole("checkbox", { name: "Box" }), { key: "c" });
   expect(onCompose).toHaveBeenCalledOnce();
 });
 
-test("auf einer Viewer-Bühne (role=application) und in ihr ruhen die Kürzel", () => {
+test("on and inside a viewer stage (role=application) shortcuts are inactive", () => {
   const onCompose = setup();
   press(screen.getByRole("application", { name: "Stage" }), { key: "c" });
   press(screen.getByRole("button", { name: "In the stage" }), { key: "c" });
@@ -86,7 +86,7 @@ test("auf einer Viewer-Bühne (role=application) und in ihr ruhen die Kürzel", 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("mit Strg, Meta oder Alt, bei Wiederholung, IME und schon Behandeltem ruhen die Kürzel", () => {
+test("with Ctrl, Meta or Alt, on repeat, during IME composition and when already handled, shortcuts are inactive", () => {
   const onCompose = setup();
   press(document.body, { key: "c", ctrlKey: true });
   press(document.body, { key: "c", metaKey: true });
@@ -95,18 +95,18 @@ test("mit Strg, Meta oder Alt, bei Wiederholung, IME und schon Behandeltem ruhen
   press(document.body, { key: "c", isComposing: true });
   expect(onCompose).not.toHaveBeenCalled();
 
-  // Jemand hat die Taste schon behandelt (`preventDefault`): nicht noch einmal.
+  // Someone already handled the key (`preventDefault`): not again.
   const input = screen.getByRole("button", { name: "Plain button" });
   input.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
   press(input, { key: "c" });
   expect(onCompose).not.toHaveBeenCalled();
 
-  // Mit Umschalt (Großbuchstabe) ist es eine andere Taste.
+  // With Shift (upper case) it is a different key.
   press(document.body, { key: "C", shiftKey: true });
   expect(onCompose).not.toHaveBeenCalled();
 });
 
-test("hinter einem offenen Dialog, Menü oder einer Auswahlliste ruhen die Kürzel", () => {
+test("behind an open dialog, menu or listbox shortcuts are inactive", () => {
   const onCompose = setup(
     vi.fn(),
     <>
@@ -129,7 +129,7 @@ test("hinter einem offenen Dialog, Menü oder einer Auswahlliste ruhen die Kürz
   expect(onCompose).not.toHaveBeenCalled();
 });
 
-test("? zeigt die Kürzel der Seite samt dem Kürzel für die Übersicht; Esc schließt sie", () => {
+test("? shows the page's shortcuts including the one for the overview; Esc closes it", () => {
   setup();
   press(document.body, { key: "?", shiftKey: true });
 
@@ -145,7 +145,7 @@ test("? zeigt die Kürzel der Seite samt dem Kürzel für die Übersicht; Esc sc
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("? tut in Eingabefeldern nichts und ohne angemeldete Kürzel auch nicht", () => {
+test("? does nothing in inputs, nor without registered shortcuts", () => {
   setup();
   press(screen.getByLabelText("Text field"), { key: "?", shiftKey: true });
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -153,14 +153,14 @@ test("? tut in Eingabefeldern nichts und ohne angemeldete Kürzel auch nicht", (
 
   render(
     <ShortcutsProvider>
-      <main>Keine Kürzel</main>
+      <main>No shortcuts</main>
     </ShortcutsProvider>,
   );
   press(document.body, { key: "?", shiftKey: true });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("Kürzel gelten nur, solange ihre Seite da ist und sie in der aktuellen Liste stehen", () => {
+test("shortcuts apply only while their page is mounted and they are in the current list", () => {
   function Toggle() {
     const [on, setOn] = useState(true);
     const [count, setCount] = useState(0);
@@ -187,13 +187,13 @@ test("Kürzel gelten nur, solange ihre Seite da ist und sie in der aktuellen Lis
   );
   press(document.body, { key: "t" });
   press(document.body, { key: "t" });
-  expect(screen.getByText("Count 2")).toBeTruthy(); // der Handler sieht jeweils den neuesten Stand
+  expect(screen.getByText("Count 2")).toBeTruthy(); // the handler always sees the latest state
 
   fireEvent.click(screen.getByRole("button", { name: "Switch" }));
   press(document.body, { key: "t" });
   expect(screen.getByText("Count 2")).toBeTruthy();
   press(document.body, { key: "?", shiftKey: true });
-  expect(screen.queryByRole("dialog")).toBeNull(); // ohne Kürzel keine Übersicht
+  expect(screen.queryByRole("dialog")).toBeNull(); // no shortcuts, no overview
 
   unmount();
   render(
@@ -204,21 +204,21 @@ test("Kürzel gelten nur, solange ihre Seite da ist und sie in der aktuellen Lis
   );
   press(document.body, { key: "t" });
   press(document.body, { key: "?", shiftKey: true });
-  // Zwei Stellen mit derselben Taste: Es gilt die erste, die Übersicht zeigt die Taste nur einmal.
+  // Two registrations with the same key: the first wins, the overview lists the key once.
   const keys = within(screen.getByRole("dialog"))
     .getAllByRole("term")
     .map((term) => term.textContent);
   expect(keys).toEqual(["o", "?"]);
 });
 
-test("ohne ShortcutsProvider ist useShortcuts ein Nichtstun", () => {
+test("without ShortcutsProvider useShortcuts is a no-op", () => {
   const onCompose = vi.fn();
   render(<Page onCompose={onCompose} />);
   press(document.body, { key: "c" });
   expect(onCompose).not.toHaveBeenCalled();
 });
 
-test("Enter und Leertaste gehören dem fokussierten Element, das sie auslöst; Buchstaben und Pfeile nicht", () => {
+test("Enter and Space belong to the focused element they activate; letters and arrows do not", () => {
   const onKey = vi.fn();
   function Keys() {
     useShortcuts(
@@ -237,7 +237,7 @@ test("Enter und Leertaste gehören dem fokussierten Element, das sie auslöst; B
         <details>
           <summary>Summary</summary>
         </details>
-        {/* biome-ignore lint/a11y/useSemanticElements: gerade das ARIA-Kästchen ohne <input> ist hier der Fall */}
+        {/* biome-ignore lint/a11y/useSemanticElements: the ARIA checkbox without <input> is exactly the case under test */}
         <div role="checkbox" aria-checked="false" tabIndex={0} aria-label="Custom box" />
         <p>Text</p>
       </main>
@@ -254,30 +254,30 @@ test("Enter und Leertaste gehören dem fokussierten Element, das sie auslöst; B
     return { fired: onKey.mock.calls.length === 1, defaultAllowed: notHandled };
   };
 
-  // Auf der Seite selbst gelten sie als Kürzel (und halten die Seite vom Scrollen ab) …
+  // On the page itself they count as shortcuts (and keep the page from scrolling) …
   expect(fired(screen.getByText("Text"), " ")).toEqual({ fired: true, defaultAllowed: false });
   expect(fired(screen.getByText("Text"), "Enter")).toEqual({ fired: true, defaultAllowed: false });
-  // … auf Schaltflächen löst Enter aus (nativ), Leertaste ebenso, ohne dass ein Kürzel dazwischenfährt.
+  // … on buttons Enter activates (natively), and so does Space, without a shortcut getting in the way.
   const button = screen.getByRole("button", { name: "Button" });
   expect(fired(button, "Enter")).toEqual({ fired: false, defaultAllowed: true });
   expect(fired(button, " ")).toEqual({ fired: false, defaultAllowed: true });
-  // Ein Link löst nur Enter aus; die Leertaste bleibt ein Kürzel.
+  // A link is activated only by Enter; Space stays a shortcut.
   const link = screen.getByRole("link", { name: "Go somewhere" });
   expect(fired(link, "Enter")).toEqual({ fired: false, defaultAllowed: true });
   expect(fired(link, " ")).toEqual({ fired: true, defaultAllowed: false });
-  // Kästchen und Auswahlknöpfe schaltet die Leertaste; Enter bewirkt dort nichts und bleibt Kürzel.
+  // Space toggles checkboxes and radio buttons; Enter does nothing there and stays a shortcut.
   for (const name of ["Box", "Radio", "Custom box"]) {
     const control = screen.getByLabelText(name);
     expect(fired(control, " "), name).toEqual({ fired: false, defaultAllowed: true });
     expect(fired(control, "Enter"), name).toEqual({ fired: true, defaultAllowed: false });
   }
   expect(fired(screen.getByText("Summary"), " ")).toEqual({ fired: false, defaultAllowed: true });
-  // Pfeile und Buchstaben behalten ihr Kürzel auch auf Schaltflächen.
+  // Arrows and letters keep their shortcut on buttons too.
   expect(fired(button, "ArrowRight")).toEqual({ fired: true, defaultAllowed: false });
   expect(fired(button, "x")).toEqual({ fired: true, defaultAllowed: false });
 });
 
-test("auf dem Player des Browsers gehören Leertaste, Enter und Pfeile ihm; Buchstaben bleiben Kürzel", () => {
+test("on the browser's media player Space, Enter and arrows belong to it; letters stay shortcuts", () => {
   const onKey = vi.fn();
   function Keys() {
     useShortcuts(
@@ -289,9 +289,9 @@ test("auf dem Player des Browsers gehören Leertaste, Enter und Pfeile ihm; Buch
     );
     return (
       <main>
-        {/* biome-ignore lint/a11y/useMediaCaption: nur ein Ziel für Tasten */}
+        {/* biome-ignore lint/a11y/useMediaCaption: only a target for key presses */}
         <audio controls aria-label="Player" />
-        {/* biome-ignore lint/a11y/useMediaCaption: nur ein Ziel für Tasten */}
+        {/* biome-ignore lint/a11y/useMediaCaption: only a target for key presses */}
         <audio aria-label="Hidden" />
       </main>
     );
@@ -306,12 +306,12 @@ test("auf dem Player des Browsers gehören Leertaste, Enter und Pfeile ihm; Buch
   expect(onKey).not.toHaveBeenCalled();
   press(player, { key: "f" });
   expect(onKey).toHaveBeenCalledExactlyOnceWith("f");
-  // Ohne `controls` (der unsichtbare Player eines Abspielknopfs) bedient der Browser nichts.
+  // Without `controls` (the hidden player behind a play button) the browser handles nothing.
   press(document.querySelector("audio:not([controls])") as HTMLElement, { key: "ArrowRight" });
   expect(onKey).toHaveBeenLastCalledWith("ArrowRight");
 });
 
-test("die Übersicht nennt Leertaste, Enter, Esc und Pfeile mit ihrem Namen statt eines leeren Feldes", () => {
+test("the overview names Space, Enter, Esc and arrows instead of showing an empty cell", () => {
   function Keys() {
     useShortcuts(
       [" ", "Enter", "Escape", "ArrowLeft", "ArrowRight", "f"].map((key) => ({
@@ -334,10 +334,10 @@ test("die Übersicht nennt Leertaste, Enter, Esc und Pfeile mit ihrem Namen stat
   expect(keys).toEqual(["Space", "Enter", "Esc", "←", "→", "f", "?"]);
 });
 
-test("ein Kürzel der Bühne steht in der Hilfe, wird aber nicht verteilt und verdeckt das gleiche der Seite nicht", () => {
+test("a stage shortcut is listed in the help but not dispatched, and does not shadow the same page shortcut", () => {
   const onPage = vi.fn();
   function Both() {
-    // Wie im Kandidaten-Set: `p` ist dort „Auswahl übernehmen“, im Bild zugleich „Punkt setzen“, das die Bühne selbst behandelt.
+    // As in a candidate set: `p` means "take the pick" there and, in the image, "place a pin", which the stage handles itself.
     useShortcuts([
       { key: "p", description: "viewer.image.pins.shortcut", stage: true },
       { key: "p", description: "common.save", handler: onPage },
@@ -349,7 +349,7 @@ test("ein Kürzel der Bühne steht in der Hilfe, wird aber nicht verteilt und ve
       <Both />
     </ShortcutsProvider>,
   );
-  // Die Taste geht an das Kürzel der Seite; das der Bühne tut nichts.
+  // The key goes to the page shortcut; the stage one does nothing.
   press(document.body, { key: "p" });
   expect(onPage).toHaveBeenCalledOnce();
 
@@ -360,7 +360,7 @@ test("ein Kürzel der Bühne steht in der Hilfe, wird aber nicht verteilt und ve
   expect(help.getByText("Save")).toBeTruthy();
 });
 
-test("nur Kürzel einer Bühne genügen für die Hilfe, lösen aber nichts aus", () => {
+test("stage-only shortcuts are enough for the help but trigger nothing", () => {
   function OnlyStage() {
     useShortcuts([{ key: "p", description: "viewer.image.pins.shortcut", stage: true }]);
     return <main />;
@@ -370,7 +370,7 @@ test("nur Kürzel einer Bühne genügen für die Hilfe, lösen aber nichts aus",
       <OnlyStage />
     </ShortcutsProvider>,
   );
-  expect(press(document.body, { key: "p" })).toBe(true); // nicht behandelt: die Taste bleibt, wo sie ist
+  expect(press(document.body, { key: "p" })).toBe(true); // not handled: the key stays where it is
   press(document.body, { key: "?", shiftKey: true });
   expect(within(screen.getByRole("dialog")).getByText("p")).toBeTruthy();
 });

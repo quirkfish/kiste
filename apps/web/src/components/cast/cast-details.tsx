@@ -19,14 +19,14 @@ import { hardError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 
-// Der aufgeklappte Teil einer Zeile der Besetzung (ADR 0025, Abschnitt 1) aus kleinen Teilen, die der Durchgang (#352)
-// einzeln wiederverwendet: Versionen, Kandidaten des Laufs (mit „Nehmen“, #351), Notiz, Läufe.
+// The expanded part of a cast row (ADR 0025, section 1), made of small parts that the pass reuses individually:
+// versions, candidates of the run (with "Take"), note, runs.
 
-/** Ein Link im aufgeklappten Teil: am Handy 44 px hoch und breit (Tippfläche). */
+/** A link in the expanded part: 44 px tall and wide on phones (tap target). */
 const LINK =
   "inline-flex items-center gap-1 underline-offset-3 hover:underline max-lg:min-h-11 max-lg:min-w-11";
 
-/** Ein Abschnitt mit kleiner Überschrift (Versionen, Kandidaten, Läufe). */
+/** A section with a small heading (versions, candidates, runs). */
 function Strip({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section aria-label={label} className="grid min-w-0 gap-1.5">
@@ -38,15 +38,15 @@ function Strip({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** `projekt/slug` als Teile. */
+/** `project/slug` as parts. */
 const refParts = (ref: string) => {
   const [project = "", slug = ""] = ref.split("/");
   return { project, slug };
 };
 
 /**
- * Lade- und Fehlerzustand eines Abschnitts: solange er lädt ein schmaler Platzhalter, bei einem Fehler die Meldung mit
- * „Erneut versuchen“; sonst `undefined`, und der Abschnitt zeigt seine Daten (ohne Daten nichts).
+ * Loading and error state of a section: a slim placeholder while loading, on error the message with "Try again";
+ * otherwise `undefined`, and the section shows its data (nothing without data).
  */
 function stripState(
   query: {
@@ -77,9 +77,9 @@ function stripState(
 }
 
 /**
- * Die Versionen eines Assets, älteste zuerst, mit der Marke „Im Spiel“ an der Version, die das Spiel benutzt (`inGame`). Ton
- * spielt in der Zeile (der Knopf nennt das Asset: „Rakete v2 abspielen“), die übrigen Typen führen zur Version auf der Seite
- * des Assets.
+ * The versions of an asset, oldest first, with the "In game" badge on the version the game uses (`inGame`). Sound plays
+ * in the row (the button names the asset: "Play Rocket v2"), the other types lead to the version on the asset
+ * page.
  */
 export function VersionStrip({
   assetId,
@@ -90,7 +90,7 @@ export function VersionStrip({
   current,
 }: {
   assetId: string;
-  /** `projekt/asset` */
+  /** `project/asset` */
   assetRef: string;
   assetName: string;
   type: AssetType;
@@ -150,7 +150,7 @@ export function VersionStrip({
   );
 }
 
-/** Favorit (Stern) bzw. Wahl eines Kandidaten als kleine Marke; `compact` zeigt nur das Zeichen (der Text bleibt für Screenreader). */
+/** Favorite (star) or pick of a candidate as a small badge; `compact` shows only the symbol (the text stays for screen readers). */
 function CandidateMark({
   favorite,
   picked,
@@ -176,11 +176,10 @@ function CandidateMark({
 }
 
 /**
- * Die Kandidaten eines Sets als Links auf den Kandidaten auf der Seite des Sets; Favorit und Wahl sind gekennzeichnet. Bilder
- * und die übrigen Typen als Vorschau von 64 px (`Thumbnail` wie Bibliothek und Kandidaten-Raster, ohne Thumbnail das Symbol
- * des Typs) mit Nummer und Marke darauf, damit man sie mit dem Auge vergleicht; Ton als Knopf zum Abspielen mit Nummer.
- * Mit `onTake` steht unter jedem Kandidaten, den man nehmen kann (`canTake`, wie auf der Seite des Sets), „Nehmen“; in einem
- * Rohmaterial-Set dazu derselbe Hinweis wie dort.
+ * The candidates of a set as links to the candidate on the set page; favorite and pick are marked. Images and the other
+ * types as a 64 px preview (`Thumbnail` like library and candidate grid, without a thumbnail the type icon) with number
+ * and badge on it, for comparing by eye; sound as a play button with number. With `onTake`, "Take" appears below each
+ * candidate that can be taken (`canTake`, as on the set page); in a raw set also the same hint as there.
  */
 export function CandidateStrip({
   setId,
@@ -193,16 +192,16 @@ export function CandidateStrip({
   onTake,
 }: {
   setId: string;
-  /** `projekt/set` */
+  /** `project/set` */
   setRef: string;
-  /** Name des Laufs (Überschrift). */
+  /** Name of the run (heading). */
   name: string;
-  /** Name des Assets, für die Knöpfe zum Abspielen („Rakete #2 abspielen“). */
+  /** Name of the asset, for the play buttons ("Play Rocket #2"). */
   assetName: string;
   type: AssetType;
   favorite: number | null;
   pick: number | null;
-  /** „Nehmen“ (ab Bearbeiter); ohne nur zum Ansehen. */
+  /** "Take" (editor and up); without it view only. */
   onTake?: (number: number) => void;
 }) {
   const { t } = useTranslation();
@@ -213,7 +212,7 @@ export function CandidateStrip({
   if (state) return state;
   const data = set.data;
   if (!data || data.candidates.length === 0) return null;
-  /** „Nehmen“ unter einem Kandidaten, wenn es dort geht. */
+  /** "Take" below a candidate, where possible. */
   const take = (number: number, may: boolean) =>
     onTake &&
     may && (
@@ -277,7 +276,7 @@ export function CandidateStrip({
                 )}
               >
                 <Thumbnail sha256={candidate.thumbnailSha256} type={type} />
-                {/* Nummer und Marke liegen auf der Vorschau, unten links. */}
+                {/* Number and badge sit on the preview, bottom left. */}
                 <span className="absolute bottom-0.5 left-0.5 inline-flex items-center gap-0.5 rounded bg-card/90 px-1 font-mono text-[11px] leading-4">
                   #{candidate.number}
                   <CandidateMark favorite={isFavorite} picked={isPick} compact />
@@ -293,10 +292,10 @@ export function CandidateStrip({
   );
 }
 
-/** Ab so vielen Zeichen (oder mit Zeilenumbruch) ist die Notiz gekürzt und lässt sich aufklappen. */
+/** From this many characters (or with a line break) the note is truncated and can be expanded. */
 const NOTE_SHORT = 140;
 
-/** Die Notiz des Laufs bzw. der Version, auf zwei Zeilen gekürzt und aufklappbar. */
+/** The note of the run or version, truncated to two lines and expandable. */
 export function CastNote({ note }: { note: string }) {
   const { t } = useTranslation();
   const [full, setFull] = useState(false);
@@ -322,7 +321,7 @@ export function CastNote({ note }: { note: string }) {
   );
 }
 
-/** Die Läufe des Assets mit Links auf ihre Seiten (wie auf der Seite des Assets); ohne Läufe nichts. */
+/** The asset's runs with links to their pages (as on the asset page); nothing without runs. */
 export function CastRuns({ assetId }: { assetId: string }) {
   const { t } = useTranslation();
   const runs = useQuery(assetRunsQuery(assetId));
@@ -342,9 +341,9 @@ export function CastRuns({ assetId }: { assetId: string }) {
 }
 
 /**
- * Der aufgeklappte Teil einer Zeile: die Urteile (`verdicts`, wenn sie nicht schon an der Zeile stehen), Versionen (die im
- * Spiel markiert), die Kandidaten des Laufs der aktuellen Version mit „Nehmen“ (`onTake`), die Notiz und die Läufe. Ein
- * wartendes Set ohne Ziel zeigt seine eigenen Kandidaten und seine Beschreibung.
+ * The expanded part of a row: the verdicts (`verdicts`, unless already on the row), versions (the one in game
+ * marked), the candidates of the current version's run with "Take" (`onTake`), the note and the runs. A waiting set
+ * without a target shows its own candidates and its description.
  */
 export function CastDetails({
   entry,
@@ -355,7 +354,7 @@ export function CastDetails({
   entry: CastEntry;
   id?: string;
   verdicts?: ReactNode;
-  /** „Nehmen“ an einem Kandidaten (ab Bearbeiter). */
+  /** "Take" on a candidate (editor and up). */
   onTake?: (number: number) => void;
 }) {
   const { t } = useTranslation();

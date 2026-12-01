@@ -1,7 +1,7 @@
-// Gast-Links (F-76, ADR 0019): anlegen, auflisten, widerrufen (einzeln und alle eines Kontos beim Deaktivieren) und die
-// Gültigkeitsprüfung, die an den aktiven Ersteller mit Rolle gebunden ist. Das Token gibt es im Klartext genau einmal, in
-// der Rückgabe des Anlegens; gespeichert ist sein SHA-256. Ob ein Link gilt, steht nie in der Zeile: Widerruf und Ablauf
-// ja, alles andere (Rolle des Erstellers, Archivstand, Projekt des Assets) wird bei jeder Prüfung neu gelesen.
+// Guest links (F-76, ADR 0019): creating, listing, revoking (one at a time and all of an account when it is disabled)
+// and the validity check, which is bound to the active creator with a role. The token exists in plain text exactly
+// once, in the return value of creating; its SHA-256 is stored. Whether a link is valid is never in the row: revocation
+// and expiry are, everything else (creator's role, archive state, asset's project) is read anew on every check.
 import { timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -36,31 +36,31 @@ import {
 } from "./schema.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** `last_accessed_at` wird höchstens so oft geschrieben (N-2), wie `last_used_at` bei API-Tokens (`TOKEN_TOUCH_MS`). */
+/** `last_accessed_at` is written at most this often (N-2), like `last_used_at` for API tokens (`TOKEN_TOUCH_MS`). */
 export const SHARE_LINK_TOUCH_MS = 60 * 1000;
 
 type Person = { id: string; handle: string; name: string; kind: "human" | "agent" };
 
-/** Ein Gast-Link für die Liste am Asset: nie Token oder Hash. */
+/** A guest link for the list on the asset: never token or hash. */
 export type ShareLink = {
   id: string;
   assetId: string;
-  /** Das **jetzige** Projekt des Assets (es kann seit dem Anlegen verschoben worden sein). */
+  /** The asset's **current** project (it may have been moved since creation). */
   projectId: string;
   label: string;
-  /** Nummer der eingefrorenen Version. */
+  /** Number of the frozen version. */
   version: number;
   createdBy: Person;
   createdAt: Date;
   expiresAt: Date;
   revokedAt: Date | null;
-  /** `null` auch, wenn das Admin-Token beim Deaktivieren des Erstellers widerrief. */
+  /** Also `null` if the admin token revoked it when disabling the creator. */
   revokedBy: Person | null;
   lastAccessedAt: Date | null;
   state: ShareLinkState;
 };
 
-/** Ein gültiger Link, wie ihn die Gast-Routen brauchen (#213): Asset und Version kommen aus der Zeile, nie vom Client. */
+/** A valid link as the guest routes need it: asset and version come from the row, never from the client. */
 export type ResolvedShareLink = {
   id: string;
   assetId: string;
@@ -73,13 +73,13 @@ export type ResolvedShareLink = {
 
 export type ShareLinkInput = {
   assetId: string;
-  /** Nummer der Version; ohne Angabe die aktuelle. */
+  /** Number of the version; if omitted the current one. */
   version?: number;
-  /** Ein aktiver Mensch. */
+  /** An active human. */
   createdBy: string;
-  /** Ganze Zahl von 1 bis `SHARE_LINK_MAX_DAYS`, Standard `SHARE_LINK_DEFAULT_DAYS`. */
+  /** Integer from 1 to `SHARE_LINK_MAX_DAYS`, default `SHARE_LINK_DEFAULT_DAYS`. */
   expiresInDays?: number;
-  /** Wird getrimmt, höchstens `SHARE_LINK_LABEL_MAX_LENGTH` Zeichen. */
+  /** Trimmed, at most `SHARE_LINK_LABEL_MAX_LENGTH` characters. */
   label?: string;
 };
 
@@ -87,9 +87,9 @@ const creator = alias(users, "creator");
 const revoker = alias(users, "revoker");
 
 /**
- * Die eine Abfrage hinter Liste, Prüfung und Widerruf: Link, eingefrorene Version, das jetzige Asset samt Projekt, der
- * Ersteller und seine Mitgliedschaft im **jetzigen** Projekt des Assets. Verknüpft wird nur über Primärschlüssel; eine
- * fehlende Version oder Mitgliedschaft (Left Join) lässt den Link ruhen.
+ * The one query behind list, check and revocation: link, frozen version, the current asset with its project, the
+ * creator and their membership in the asset's **current** project. Joined only via primary keys; a missing version or
+ * membership (left join) suspends the link.
  */
 function selectLinks(db: Conn) {
   return db
@@ -140,9 +140,9 @@ function selectLinks(db: Conn) {
 type LinkRow = NonNullable<ReturnType<ReturnType<typeof selectLinks>["get"]>>;
 
 /**
- * Ob die Bindung des Links hält (ADR 0019): Der Ersteller ist ein aktiver Mensch und globaler Admin oder im jetzigen
- * Projekt des Assets mindestens Bearbeiter; das Asset hat `kind = asset`, weder Asset noch Projekt sind archiviert, und
- * die Version gehört zum Asset. Fail closed: Was fehlt, gilt als verletzt.
+ * Whether the link's binding holds (ADR 0019): the creator is an active human and global admin or at least editor in the
+ * asset's current project; the asset has `kind = asset`, neither asset nor project is archived, and the version belongs
+ * to the asset. Fail closed: whatever is missing counts as broken.
  */
 function bindingHolds(row: LinkRow): boolean {
   if (row.creator.kind !== "human" || row.creatorDisabledAt !== null) return false;
@@ -155,8 +155,8 @@ function bindingHolds(row: LinkRow): boolean {
 }
 
 /**
- * Der Zustand einer Zeile, in dieser Rangfolge: `revoked`, `expired` (`expires_at = jetzt` gilt als abgelaufen),
- * `suspended` (Bindung verletzt), sonst `active`. Dieselbe Prüfung entscheidet `resolveShareLink`: Nur `active` gilt.
+ * The state of a row, in this order: `revoked`, `expired` (`expires_at = now` counts as expired), `suspended` (binding
+ * broken), otherwise `active`. The same check decides `resolveShareLink`: only `active` counts.
  */
 function stateOf(row: LinkRow, now: Date): ShareLinkState {
   if (row.revokedAt !== null) return "revoked";
@@ -170,7 +170,7 @@ function toShareLink(row: LinkRow, now: Date): ShareLink {
     assetId: row.assetId,
     projectId: row.projectId,
     label: row.label,
-    // Eine fehlende Version gibt es nur bei kaputten Daten; der Link ruht dann ohnehin.
+    // A missing version exists only with broken data; the link is suspended then anyway.
     version: row.versionNumber ?? 0,
     createdBy: row.creator,
     createdAt: row.createdAt,
@@ -182,20 +182,20 @@ function toShareLink(row: LinkRow, now: Date): ShareLink {
   };
 }
 
-const linkNotFound = () => new DomainError("not_found", "Gast-Link nicht gefunden");
+const linkNotFound = () => new DomainError("not_found", "Guest link not found");
 
-/** Ein Gast-Link als Ziel im Audit-Log: die Link-ID mit der Referenz `projekt/asset`, nie Token oder Etikett. */
+/** A guest link as a target in the audit log: the link ID with the reference `project/asset`, never token or label. */
 const auditTarget = (row: Pick<LinkRow, "id" | "projectId" | "projectSlug" | "assetSlug">) => ({
   projectId: row.projectId,
   target: { type: "share_link" as const, id: row.id, ref: `${row.projectSlug}/${row.assetSlug}` },
 });
 
 /**
- * Legt einen Gast-Link an und liefert das Token im Klartext, das einzige Mal (32 Zufallsbytes als base64url, ohne
- * Präfix), samt dem Link. Fehler: Laufzeit außerhalb 1 bis 90 ganze Tage, Etikett zu lang oder Ersteller kein aktiver
- * Mensch `invalid`; unbekanntes Asset `not_found`; Kandidaten-Set `invalid` (ADR 0006); archiviertes Asset oder Projekt
- * `conflict`; Asset ohne Version `invalid`; unbekannte Version `not_found`. Rollen prüft die Route. Mit Kontext
- * `share_link.created` in derselben Transaktion.
+ * Creates a guest link and returns the token in plain text, the only time (32 random bytes as base64url, without a
+ * prefix), along with the link. Errors: lifetime outside 1 to 90 whole days, label too long or creator not an active
+ * human `invalid`; unknown asset `not_found`; candidate set `invalid` (ADR 0006); archived asset or project `conflict`;
+ * asset without a version `invalid`; unknown version `not_found`. The route checks roles. With context
+ * `share_link.created` in the same transaction.
  */
 export function createShareLink(
   db: Conn,
@@ -207,14 +207,14 @@ export function createShareLink(
   if (!Number.isInteger(days) || days < 1 || days > SHARE_LINK_MAX_DAYS) {
     throw new DomainError(
       "invalid",
-      `Die Laufzeit ist eine ganze Zahl von 1 bis ${SHARE_LINK_MAX_DAYS} Tagen`,
+      `The lifetime is an integer from 1 to ${SHARE_LINK_MAX_DAYS} days`,
     );
   }
   const label = (input.label ?? "").trim();
   if (label.length > SHARE_LINK_LABEL_MAX_LENGTH) {
     throw new DomainError(
       "invalid",
-      `Das Etikett hat höchstens ${SHARE_LINK_LABEL_MAX_LENGTH} Zeichen`,
+      `The label has at most ${SHARE_LINK_LABEL_MAX_LENGTH} characters`,
     );
   }
   return db.transaction((tx) => {
@@ -224,7 +224,7 @@ export function createShareLink(
       .where(eq(users.id, input.createdBy))
       .get();
     if (person?.kind !== "human" || person.disabledAt !== null) {
-      throw new DomainError("invalid", "Gast-Links legt nur ein aktiver Mensch an");
+      throw new DomainError("invalid", "Only an active human creates guest links");
     }
     const asset = tx
       .select({
@@ -237,23 +237,23 @@ export function createShareLink(
       .innerJoin(projects, eq(projects.id, assets.projectId))
       .where(eq(assets.id, input.assetId))
       .get();
-    if (!asset) throw new DomainError("not_found", "Asset nicht gefunden");
+    if (!asset) throw new DomainError("not_found", "Asset not found");
     if (asset.kind !== "asset") {
       throw new DomainError(
         "invalid",
-        "Ein Kandidaten-Set hat keine aktuelle Version und lässt sich nicht teilen",
+        "A candidate set has no current version and cannot be shared",
       );
     }
     if (asset.archivedAt || asset.projectArchivedAt) {
       throw new DomainError(
         "conflict",
-        "Archivierte Assets und Assets archivierter Projekte lassen sich nicht teilen",
+        "Archived assets and assets of archived projects cannot be shared",
       );
     }
     let versionId: string;
     if (input.version === undefined) {
       if (!asset.currentVersionId) {
-        throw new DomainError("invalid", "Das Asset hat noch keine Version");
+        throw new DomainError("invalid", "The asset has no version yet");
       }
       versionId = asset.currentVersionId;
     } else {
@@ -262,7 +262,7 @@ export function createShareLink(
         .from(versions)
         .where(and(eq(versions.assetId, input.assetId), eq(versions.number, input.version)))
         .get();
-      if (!version) throw new DomainError("not_found", "Version nicht gefunden");
+      if (!version) throw new DomainError("not_found", "Version not found");
       versionId = version.id;
     }
 
@@ -290,7 +290,7 @@ export function createShareLink(
   });
 }
 
-/** Alle Links eines Assets, auch abgelaufene, widerrufene und ruhende, neueste zuerst, je mit `state`. */
+/** All links of an asset, including expired, revoked and suspended ones, newest first, each with `state`. */
 export function listShareLinks(db: Conn, assetId: string, now = new Date()): ShareLink[] {
   return selectLinks(db)
     .where(eq(shareLinks.assetId, assetId))
@@ -299,7 +299,7 @@ export function listShareLinks(db: Conn, assetId: string, now = new Date()): Sha
     .map((row) => toShareLink(row, now));
 }
 
-/** Ein Link per ID (für den Widerruf: Projekt und Ersteller), sonst `not_found` „Gast-Link nicht gefunden“. */
+/** A link by ID (for revocation: project and creator), otherwise `not_found` "Guest link not found". */
 export function getShareLink(db: Conn, id: string, now = new Date()): ShareLink {
   const row = selectLinks(db).where(eq(shareLinks.id, id)).get();
   if (!row) throw linkNotFound();
@@ -307,9 +307,9 @@ export function getShareLink(db: Conn, id: string, now = new Date()): ShareLink 
 }
 
 /**
- * Widerruft einen Link (`revokedBy` `null` nur beim Admin-Token); er gilt ab dem nächsten Request nicht mehr. Ein schon
- * widerrufener bleibt unverändert und schreibt keine zweite Zeile. Wer widerrufen darf, prüft die Route. Mit Kontext
- * `share_link.revoked` in derselben Transaktion.
+ * Revokes a link (`revokedBy` `null` only for the admin token); it stops working with the next request. An already
+ * revoked one stays unchanged and writes no second row. The route checks who may revoke. With context
+ * `share_link.revoked` in the same transaction.
  */
 export function revokeShareLink(
   db: Conn,
@@ -333,9 +333,9 @@ export function revokeShareLink(
 }
 
 /**
- * Widerruft alle Links, die `userId` angelegt hat und die weder widerrufen noch abgelaufen sind, auch ruhende (für
- * `setUserDisabled`, in dessen Transaktion). Je Link eine Zeile `share_link.revoked` mit dem Kontext des Handelnden;
- * `revokedBy` ist der handelnde Admin (`null` beim Admin-Token). Liefert die Zahl.
+ * Revokes all links `userId` created that are neither revoked nor expired, suspended ones too (for `setUserDisabled`, in
+ * its transaction). One `share_link.revoked` row per link with the actor's context; `revokedBy` is the acting admin
+ * (`null` for the admin token). Returns the number.
  */
 export function revokeShareLinksOf(
   db: Conn,
@@ -376,11 +376,11 @@ export function revokeShareLinksOf(
 }
 
 /**
- * Der Link zu einem Token, wenn er jetzt gilt, sonst `undefined`, ohne Unterscheidung der Gründe (kein Orakel): unbekannt,
- * widerrufen, abgelaufen, Ersteller kein aktiver Mensch mit Rolle ab Bearbeiter im jetzigen Projekt (oder globaler
- * Admin), Asset kein `asset`, Asset oder Projekt archiviert, Version gehört nicht zum Asset. Eine Abfrage über den
- * eindeutigen Index auf `token_sha256`, ohne Cache; der Treffer wird in konstanter Zeit verglichen. Schreibt nichts
- * (`touchShareLink` ruft der Abruf selbst).
+ * The link for a token if it is valid now, otherwise `undefined`, without distinguishing the reasons (no oracle):
+ * unknown, revoked, expired, creator not an active human with a role of editor or higher in the current project (or
+ * global admin), asset not an `asset`, asset or project archived, version does not belong to the asset. One query via
+ * the unique index on `token_sha256`, without a cache; the hit is compared in constant time. Writes nothing (the guest
+ * request calls `touchShareLink` itself).
  */
 export function resolveShareLink(
   db: Conn,
@@ -405,8 +405,8 @@ export function resolveShareLink(
 }
 
 /**
- * Merkt den Abruf eines Gasts in `last_accessed_at`, höchstens einmal pro Minute (N-2). Nur für gültige Links, nur vom
- * Abruf der Gastsicht (#213). Liefert, ob geschrieben wurde.
+ * Records a guest's access in `last_accessed_at`, at most once per minute (N-2). Only for valid links, only from the
+ * guest view request. Returns whether it wrote.
  */
 export function touchShareLink(db: Conn, id: string, now = new Date()): boolean {
   const due: SQL | undefined = or(
@@ -422,24 +422,24 @@ export function touchShareLink(db: Conn, id: string, now = new Date()): boolean 
   );
 }
 
-// ---------------------------------------------------------------- Gastsicht (#213)
+// ---------------------------------------------------------------- Guest view
 
 /**
- * Renditionsarten, die Gäste sehen und abrufen (ADR 0019): das große Thumbnail und die 3D-Vorschau. Die Art einer
- * Rendition wählt der Uploader frei (`prompt-txt`, `workflow-json`, …); alles außer diesen ist für Gäste nicht da.
- * `thumb-256` ist die Karte der Bibliothek, die Gastseite zeigt keine Karten. Eine Art mehr braucht einen Grund.
+ * Rendition kinds guests see and fetch (ADR 0019): the large thumbnail and the 3D preview. The uploader chooses a
+ * rendition's kind freely (`prompt-txt`, `workflow-json`, …); anything except these does not exist for guests.
+ * `thumb-256` is the library's card, and the guest page shows no cards. One more kind needs a reason.
  */
 export const SHARED_RENDITION_KINDS: readonly string[] = ["thumb-1024", PREVIEW_GLB_KIND];
 
-/** Eine Datei oder Rendition, wie `serveBlob` sie ausliefert. Der SHA-256 bleibt im Server (ETag), nie in der DTO. */
+/** A file or rendition as `serveBlob` delivers it. The SHA-256 stays in the server (ETag), never in the DTO. */
 export type SharedBlob = { sha256: string; size: number; mime: string };
 export type SharedFile = SharedBlob & { path: string };
 export type SharedRendition = SharedBlob & { kind: string };
 
 /**
- * Die Gastsicht einer eingefrorenen Version (ADR 0019, „Gastsicht: Whitelist-DTO“), schon geprüft: `image` nur bei
- * Bildern mit zwei endlichen Maßen größer 0, `model` nur bei Modellen mit gültigen `triangles` oder `size` und bei jedem
- * OBJ/STL (dann mit `up` und `unit` aus `metadata.model`, aufgelöst, damit der Viewer es richtig hinstellt).
+ * The guest view of a frozen version (ADR 0019, "Guest view: whitelist DTO"), already checked: `image` only for images
+ * with two finite dimensions greater than 0, `model` only for models with valid `triangles` or `size` and for every
+ * OBJ/STL (then with `up` and `unit` from `metadata.model`, resolved, so the viewer sets it up correctly).
  */
 export type SharedView = {
   name: string;
@@ -452,17 +452,17 @@ export type SharedView = {
     image?: { width: number; height: number };
     model?: {
       triangles?: number;
-      /** In Metern, Y oben, auch bei OBJ/STL (umgerechnet mit `metadata.model`). */
+      /** In meters, Y up, also for OBJ/STL (converted with `metadata.model`). */
       size?: [number, number, number];
       fromPreview: boolean;
     } & ModelOrientation;
   };
 };
 
-/** Was die Gast-Funktionen vom gültigen Link brauchen: Asset und Version kommen aus der Zeile, nie vom Client. */
+/** What the guest functions need from the valid link: asset and version come from the row, never from the client. */
 export type SharedLink = Pick<ResolvedShareLink, "assetId" | "versionId" | "expiresAt">;
 
-/** Die Hauptdatei einer Version samt Blob; ohne Hauptdatei (kaputte Daten) `undefined`. */
+/** The main file of a version with its blob; without a main file (broken data) `undefined`. */
 function mainFileOf(db: Conn, versionId: string): SharedFile | undefined {
   return db
     .select({ path: versionFiles.path, sha256: blobs.sha256, size: blobs.size, mime: blobs.mime })
@@ -473,10 +473,10 @@ function mainFileOf(db: Conn, versionId: string): SharedFile | undefined {
 }
 
 /**
- * Eine Datei der Version des Links nach Pfad, wenn Gäste sie abrufen dürfen: die Hauptdatei immer, eine `extra`-Datei
- * nur, wenn die Hauptdatei ein `.gltf` ist (nur dort laden Buffer und Texturen relativ nach; ein `.glb` bringt alles
- * mit, andere Formate zeigt der Viewer über `preview-glb`). Sonst `undefined`, auch für einen unbekannten Pfad. Der
- * Pfad wird exakt verglichen; einen Weg zu Dateien anderer Versionen gibt es nicht.
+ * A file of the link's version by path, if guests may fetch it: always the main file, an `extra` file only if the main
+ * file is a `.gltf` (only there do buffers and textures load relatively; a `.glb` brings everything along, other formats
+ * the viewer shows via `preview-glb`). Otherwise `undefined`, also for an unknown path. The path is compared exactly;
+ * there is no way to files of other versions.
  */
 export function sharedFile(db: Conn, link: SharedLink, path: string): SharedFile | undefined {
   const row = db
@@ -498,7 +498,7 @@ export function sharedFile(db: Conn, link: SharedLink, path: string): SharedFile
   return main && gltfFormat(main) === "gltf" ? file : undefined;
 }
 
-/** Eine Rendition der Version des Links nach Art, nur für `SHARED_RENDITION_KINDS`; sonst `undefined`. */
+/** A rendition of the link's version by kind, only for `SHARED_RENDITION_KINDS`; otherwise `undefined`. */
 export function sharedRendition(
   db: Conn,
   link: SharedLink,
@@ -514,9 +514,9 @@ export function sharedRendition(
 }
 
 /**
- * Ein Blatt aus `metadata`, nur wenn es den JSON-Typ `types` hat, sonst `NULL`. Zahlen nur als `integer`/`real`, nicht
- * `true` (das SQLite sonst als 1 liefert). Ist `metadata` kein JSON nach RFC 8259 (etwa mit `NaN`, das SQLite als JSON5
- * sonst läse), gibt es nichts; `case` wertet erst danach aus, eine kaputte Zeile wirft also nicht.
+ * A leaf from `metadata`, only if it has the JSON type `types`, otherwise `NULL`. Numbers only as `integer`/`real`, not
+ * `true` (which SQLite would otherwise return as 1). If `metadata` is not JSON per RFC 8259 (say with `NaN`, which SQLite
+ * would otherwise read as JSON5), there is nothing; `case` evaluates only after that, so a broken row does not throw.
  */
 const leaf = (path: string, types: string) =>
   sql<unknown>`case when json_valid(${versions.metadata}) then case when json_type(${versions.metadata}, ${path}) in (${sql.raw(types)}) then json_extract(${versions.metadata}, ${path}) end end`;
@@ -529,16 +529,16 @@ const finite = (value: unknown): value is number =>
 const BOX_SIZE = "$.auto.model.boundingBox.size";
 
 /**
- * Die Gastsicht zum gültigen Link, oder `undefined`, wenn Asset, Version oder Hauptdatei fehlen (kaputte Daten; die
- * Route antwortet dann wie bei einem ungültigen Link). Gelesen werden nur die Spalten der DTO: Name und Typ des Assets,
- * Nummer der Version, die Hauptdatei, die zugelassenen Renditions und aus `metadata` per `json_extract` genau die
- * Blätter `auto.image.width`, `auto.image.height`, `auto.model.triangles`, `auto.model.boundingBox.size` und
- * `auto.model.source`. Herkunft, Notiz, Status, Ersteller, Tags, Beschreibung, Extra-Dateien, SHA-256 und andere
- * Versionen liest sie gar nicht erst. Jeder Wert aus `metadata` wird geprüft (`metadata.auto` ist frei überschreibbar):
- * `image` nur bei Bildern mit zwei endlichen Zahlen größer 0, `model` nur bei Modellen mit endlichen `triangles` oder
- * genau drei endlichen Kantenlängen; `fromPreview` genau bei `auto.model.source = preview-glb`. Bei OBJ und STL (#286)
- * dazu `model.up` und `model.unit` (gültig, sonst Y oben und Meter) und `size` aus Datei-Einheiten in Meter umgerechnet,
- * wenn `auto.model.unitAssumed` es sagt.
+ * The guest view for the valid link, or `undefined` if asset, version or main file are missing (broken data; the route
+ * then answers as for an invalid link). Only the DTO's columns are read: name and type of the asset, number of the
+ * version, the main file, the allowed renditions and from `metadata` via `json_extract` exactly the leaves
+ * `auto.image.width`, `auto.image.height`, `auto.model.triangles`, `auto.model.boundingBox.size` and
+ * `auto.model.source`. Provenance, note, status, creator, tags, description, extra files, SHA-256 and other versions are
+ * not even read. Every value from `metadata` is checked (`metadata.auto` can be overwritten freely): `image` only for
+ * images with two finite numbers greater than 0, `model` only for models with finite `triangles` or exactly three
+ * finite edge lengths; `fromPreview` exactly for `auto.model.source = preview-glb`. For OBJ and STL also `model.up` and
+ * `model.unit` (valid, otherwise Y up and meters) and `size` converted from file units to meters if
+ * `auto.model.unitAssumed` says so.
  */
 export function getSharedView(db: Conn, link: SharedLink): SharedView | undefined {
   const asset = db
@@ -598,7 +598,7 @@ export function getSharedView(db: Conn, link: SharedLink): SharedView | undefine
     const box = [version.x, version.y, version.z];
     let size =
       version.boxLength === 3 && box.every(finite) ? (box as [number, number, number]) : undefined;
-    // OBJ/STL: Ausrichtung und Einheit, damit Gäste das Modell stehend und in echter Größe sehen (nur gültige Werte).
+    // OBJ/STL: orientation and unit, so guests see the model upright and at real size (valid values only).
     const mesh = meshFormat(main) !== undefined;
     const given = Object.fromEntries(
       Object.entries({ up: version.up, unit: version.unit }).filter(([, v]) => v !== null),

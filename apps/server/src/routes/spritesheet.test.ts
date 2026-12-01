@@ -1,5 +1,5 @@
-// Sprite-Sheets (`metadata.spritesheet`): Prüfen beim Anlegen (Version, Kandidat, Upload-Absicht), Nachtragen und Ändern
-// über `PATCH …/versions/{n}` an Version und Kandidat, Rolle Bearbeiter, Audit `version.updated`, Raster in der Suche.
+// Sprite sheets (`metadata.spritesheet`): checking on creation (version, candidate, upload intent), adding and changing
+// later via `PATCH …/versions/{n}` on version and candidate, role editor, audit `version.updated`, grid in the search.
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
@@ -12,38 +12,37 @@ const auditRows = (t: App) =>
     .prepare("SELECT action, target_type, details FROM audit_events ORDER BY id")
     .all() as { action: string; target_type: string; details: string }[];
 
-/** Projekt, ein Bild-Asset mit Version 1 (Metadaten `farbe`) und ein Set mit einem Kandidaten; dazu Menschen je Rolle. */
+/** Project, an image asset with version 1 (metadata `color`) and a set with one candidate; plus humans per role. */
 async function setup() {
   const t = testApp();
-  await t.api("POST", "/projects", { name: "Space Boys" });
-  const asset = (await t.api("POST", "/assets", { project: "space-boys", name: "Explosion" })).body;
+  await t.api("POST", "/projects", { name: "Moonbase" });
+  const asset = (await t.api("POST", "/assets", { project: "moonbase", name: "Explosion" })).body;
   const sha256 = await t.upload("sheet", "image/png");
   const files = [{ path: "sheet.png", sha256, role: "main" }];
   expect(
-    (await t.api("POST", `/assets/${asset.id}/versions`, { files, metadata: { farbe: "rot" } }))
+    (await t.api("POST", `/assets/${asset.id}/versions`, { files, metadata: { color: "red" } }))
       .status,
   ).toBe(201);
-  const set = (await t.api("POST", "/projects/space-boys/candidate-sets", { name: "VFX-Lauf" }))
-    .body;
+  const set = (await t.api("POST", "/projects/moonbase/candidate-sets", { name: "VFX-Run" })).body;
   const added = await t.api("POST", `/candidate-sets/${set.id}/candidates`, {
     candidates: [{ files, metadata: { spritesheet: SHEET } }],
   });
   expect(added.status).toBe(201);
   const people = {
-    editor: t.user("eddi", { projects: { "space-boys": "editor" } }),
-    commenter: t.user("cora", { projects: { "space-boys": "commenter" } }),
-    viewer: t.user("vera", { projects: { "space-boys": "viewer" } }),
+    editor: t.user("eddi", { projects: { moonbase: "editor" } }),
+    commenter: t.user("cora", { projects: { moonbase: "commenter" } }),
+    viewer: t.user("vera", { projects: { moonbase: "viewer" } }),
   };
   return { ...t, asset, set, files, sha256, people, candidate: added.body.items[0] };
 }
 
-describe("metadata.spritesheet beim Anlegen", () => {
-  test("Kandidat trägt das Raster, wie es kam", async () => {
+describe("metadata.spritesheet on creation", () => {
+  test("a candidate carries the grid as it came", async () => {
     const { candidate } = await setup();
     expect(candidate.metadata.spritesheet).toEqual(SHEET);
   });
 
-  test("ungültig → 422 invalid an Version, Kandidat und Upload-Absicht; nichts entsteht", async () => {
+  test("invalid → 422 invalid on version, candidate and upload intent; nothing is created", async () => {
     const { api, asset, set, files } = await setup();
     const bad = { spritesheet: { columns: 4, rows: 4, frames: 17 } };
     const version = await api("POST", `/assets/${asset.id}/versions`, { files, metadata: bad });
@@ -58,15 +57,15 @@ describe("metadata.spritesheet beim Anlegen", () => {
     for (const res of [version, candidate, intent]) {
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe("invalid");
-      expect(res.body.error.message).toMatch(/^Ungültiges metadata\.spritesheet: /);
+      expect(res.body.error.message).toMatch(/^Invalid metadata\.spritesheet: /);
     }
     expect((await api("GET", `/assets/${asset.id}/versions`)).body.items).toHaveLength(1);
     expect((await api("GET", `/candidate-sets/${set.id}`)).body.candidates).toHaveLength(1);
   });
 });
 
-describe("Nachtragen über PATCH …/versions/{n}", () => {
-  test("an einer Version: setzt nur das Raster, die übrigen Metadaten bleiben; null entfernt es; Audit-Zeile", async () => {
+describe("adding later via PATCH …/versions/{n}", () => {
+  test("on a version: only sets the grid, the other metadata stays; null removes it; audit row", async () => {
     const t = await setup();
     const { asset, people } = t;
     const before = auditRows(t).length;
@@ -74,7 +73,7 @@ describe("Nachtragen über PATCH …/versions/{n}", () => {
       spritesheet: { columns: 8, rows: 8 },
     });
     expect(set.status).toBe(200);
-    expect(set.body.metadata).toMatchObject({ farbe: "rot", spritesheet: { columns: 8, rows: 8 } });
+    expect(set.body.metadata).toMatchObject({ color: "red", spritesheet: { columns: 8, rows: 8 } });
     const rows = auditRows(t).slice(before);
     expect(rows).toEqual([
       {
@@ -84,7 +83,7 @@ describe("Nachtragen über PATCH …/versions/{n}", () => {
       },
     ]);
 
-    // Dasselbe Raster noch einmal ist keine Änderung und schreibt nichts.
+    // The same grid again is no change and writes nothing.
     await people.editor.request("PATCH", `/assets/${asset.id}/versions/1`, {
       spritesheet: { columns: 8, rows: 8 },
     });
@@ -93,11 +92,11 @@ describe("Nachtragen über PATCH …/versions/{n}", () => {
     const removed = await people.editor.request("PATCH", `/assets/${asset.id}/versions/1`, {
       spritesheet: null,
     });
-    expect(removed.body.metadata.farbe).toBe("rot");
+    expect(removed.body.metadata.color).toBe("red");
     expect(removed.body.metadata).not.toHaveProperty("spritesheet");
   });
 
-  test("an einem Kandidaten (n = Kandidaten-Nummer); die Kandidatenliste zeigt es sofort", async () => {
+  test("on a candidate (n = candidate number); the candidate list shows it right away", async () => {
     const { set, people } = await setup();
     const res = await people.editor.request("PATCH", `/assets/${set.id}/versions/1`, {
       spritesheet: { columns: 2, rows: 2, fps: 6 },
@@ -107,7 +106,7 @@ describe("Nachtragen über PATCH …/versions/{n}", () => {
     expect(detail.body.candidates[0].metadata.spritesheet).toEqual({ columns: 2, rows: 2, fps: 6 });
   });
 
-  test("ungültig → 422 invalid, über `spritesheet` wie über `metadata`; nichts ändert sich", async () => {
+  test("invalid → 422 invalid, via `spritesheet` as via `metadata`; nothing changes", async () => {
     const { api, asset, people } = await setup();
     for (const body of [
       { spritesheet: { columns: 0, rows: 4 } },
@@ -116,14 +115,14 @@ describe("Nachtragen über PATCH …/versions/{n}", () => {
     ]) {
       const res = await people.editor.request("PATCH", `/assets/${asset.id}/versions/1`, body);
       expect([res.status, res.body.error.code], JSON.stringify(body)).toEqual([422, "invalid"]);
-      expect(res.body.error.message).toMatch(/^Ungültiges metadata\.spritesheet: \w+ muss /);
+      expect(res.body.error.message).toMatch(/^Invalid metadata\.spritesheet: \w+ must /);
     }
     expect((await api("GET", `/assets/${asset.id}/versions/1`)).body.metadata).toEqual(
       expect.not.objectContaining({ spritesheet: expect.anything() }),
     );
   });
 
-  test("Rolle unter Bearbeiter → 403 insufficient_role", async () => {
+  test("role below editor → 403 insufficient_role", async () => {
     const { asset, set, people } = await setup();
     for (const who of [people.commenter, people.viewer]) {
       for (const id of [asset.id, set.id]) {
@@ -136,17 +135,17 @@ describe("Nachtragen über PATCH …/versions/{n}", () => {
   });
 });
 
-describe("Suche", () => {
-  test("ein Treffer trägt das Raster der aktuellen Version, ohne Raster fehlt das Feld", async () => {
+describe("search", () => {
+  test("a hit carries the grid of the current version, without a grid the field is missing", async () => {
     const { api, asset, people } = await setup();
-    const before = await api("GET", "/search?project=space-boys");
+    const before = await api("GET", "/search?project=moonbase");
     const hitOf = (body: { items: { id: string }[] }) =>
       body.items.find((hit) => hit.id === asset.id);
     expect(hitOf(before.body)).not.toHaveProperty("spritesheet");
     await people.editor.request("PATCH", `/assets/${asset.id}/versions/1`, {
       spritesheet: { columns: 8, rows: 4 },
     });
-    const after = await api("GET", "/search?project=space-boys");
+    const after = await api("GET", "/search?project=moonbase");
     expect(hitOf(after.body)).toMatchObject({ spritesheet: { columns: 8, rows: 4 } });
   });
 });

@@ -6,7 +6,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { useFocusOnMount } from "@/lib/hooks";
 import { tokenSnippets } from "@/lib/tokens";
 
-/** Beschriftung, Kopieren und der Text selbst, der auf dem Handy seitlich scrollt statt die Seite zu verbreitern. */
+/** Label, copy button and the text itself, which scrolls sideways on phones instead of widening the page. */
 function Snippet({
   title,
   hint,
@@ -33,9 +33,9 @@ function Snippet({
 }
 
 /**
- * Einmalige Anzeige des neuen Tokens mit Kopieren und fertigen Schnipseln für CLI, Skripte und MCP (Claude Code). Das
- * Token steht nur hier: Der Server liefert es kein zweites Mal. Der Aufrufer hält es im Zustand und wirft es mit dem
- * Dialog weg. Der Fokus geht auf die Überschrift, damit der Screenreader „Token angelegt“ vorliest.
+ * One-time display of the new token with copy button and ready-made snippets for the CLI, scripts and MCP (Claude
+ * Code). The token appears only here: the server never returns it a second time. The caller keeps it in state and
+ * discards it with the dialog. Focus moves to the heading so the screen reader reads "Token created".
  */
 export function TokenCreated({
   token,
@@ -43,7 +43,7 @@ export function TokenCreated({
   onDone,
 }: {
   token: string;
-  /** Name des Tokens, für die Beschriftung. */
+  /** Name of the token, for the label. */
   name: string;
   onDone: () => void;
 }) {

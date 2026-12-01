@@ -2,8 +2,8 @@ import { setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
-// Das Handy (F-110, ADR 0012): Der Dialog, wenn das Abmelden scheitert, passt auf den Schirm, und seine Knöpfe sind groß
-// genug für den Daumen.
+// The phone (F-110, ADR 0012): the dialog shown when signing out fails fits the screen, and its buttons are large
+// enough for a thumb.
 
 test.describe("phone, 390 × 844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -15,7 +15,7 @@ test.describe("phone, 390 × 844", () => {
         ? route.fulfill({
             status: 500,
             contentType: "application/json",
-            body: JSON.stringify({ error: { code: "internal_error", message: "Kaputt" } }),
+            body: JSON.stringify({ error: { code: "internal_error", message: "Broken" } }),
           })
         : route.continue(),
     );
@@ -30,7 +30,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
     await expectPhoneFit(page, "sign-out failed dialog");
 
-    // Man bleibt angemeldet.
+    // The user stays signed in.
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(/\/$/);

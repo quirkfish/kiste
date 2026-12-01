@@ -24,7 +24,7 @@ const hooks = (signal = new AbortController().signal) => {
   const value: UploadHooks = { signal, onProgress: (sent) => progress.push(sent) };
   return { hooks: value, progress };
 };
-const upload = (f: File, target: UploadTarget, key = "vorgang-1"): Upload => ({
+const upload = (f: File, target: UploadTarget, key = "upload-1"): Upload => ({
   id: 1,
   key,
   file: f,
@@ -35,20 +35,20 @@ const upload = (f: File, target: UploadTarget, key = "vorgang-1"): Upload => ({
 const bodyOf = (calls: ReturnType<typeof fakeServer>, route: string) =>
   calls.find((c) => c.route === route)?.body;
 
-// Kleine Dateien gehen direkt, große in Abschnitten von 8 Byte; Wartezeiten entfallen.
+// Small files go directly, large ones in chunks of 8 bytes; no waiting between retries.
 const TUS = { directLimit: 10, chunkSize: 8, retryDelayMs: 0 };
 const runner = (options = TUS, store = createResumeStore({ userId: "u1" })) =>
   createUploader({ client, store, options });
 
-test("assetName: Dateiname ohne Endung", () => {
-  expect(assetName("rumpf.glb")).toBe("rumpf");
-  expect(assetName("rumpf.v2.glb")).toBe("rumpf.v2");
-  expect(assetName("Anker")).toBe("Anker");
+test("assetName: file name without extension", () => {
+  expect(assetName("hull.glb")).toBe("hull");
+  expect(assetName("hull.v2.glb")).toBe("hull.v2");
+  expect(assetName("Anchor")).toBe("Anchor");
   expect(assetName(".gitignore")).toBe(".gitignore");
   expect(assetName(`${"x".repeat(300)}.png`)).toHaveLength(200);
 });
 
-test("neues Asset: Blob hochladen, dann Asset mit Version 1 aus dem Dateinamen anlegen", async () => {
+test("new asset: upload the blob, then create the asset with version 1 from the file name", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
   const { hooks: h, progress } = hooks();
 
@@ -60,7 +60,7 @@ test("neues Asset: Blob hochladen, dann Asset mit Version 1 aus dem Dateinamen a
     slug: "hull-final",
     version: 1,
   });
-  // Klein: ein PUT, keine tus-Anfragen; der Typ der Datei geht als Content-Type mit.
+  // Small: one PUT, no tus requests; the file's type is sent as Content-Type.
   const put = calls.find((c) => c.route === "PUT /blobs");
   expect(put?.headers.get("content-type")).toBe("image/png");
   expect(calls.some((c) => c.route.includes("/uploads"))).toBe(false);
@@ -72,27 +72,27 @@ test("neues Asset: Blob hochladen, dann Asset mit Version 1 aus dem Dateinamen a
   expect(progress).toEqual([0, 5]);
 });
 
-test("uploadMime: ohne Typ des Browsers bei Audio der Typ zur Endung, sonst der des Browsers", () => {
+test("uploadMime: for audio without a browser type the type for the extension, otherwise the browser's", () => {
   expect(uploadMime(file("x", "Take 1.FLAC"))).toBe("audio/flac");
   expect(uploadMime(file("x", "take.wav", "application/octet-stream"))).toBe("audio/wav");
   expect(uploadMime(file("x", "take.opus"))).toBe("audio/ogg");
-  // Was der Browser nennt, bleibt; andere Dateien ohne Typ auch.
+  // What the browser reports stays; so do other files without a type.
   expect(uploadMime(file("x", "take.flac", "audio/x-flac"))).toBeUndefined();
   expect(uploadMime(file("x", "notes.bin"))).toBeUndefined();
 });
 
-test("Audio ohne Typ des Browsers geht mit dem Typ zur Endung hoch, direkt wie fortsetzbar", async () => {
+test("audio without a browser type is uploaded with the type for its extension, both direct and resumable", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
-  await runner()(upload(file("klein", "take.flac"), PROJECT), hooks().hooks);
+  await runner()(upload(file("small", "take.flac"), PROJECT), hooks().hooks);
   expect(calls.find((c) => c.route === "PUT /blobs")?.headers.get("content-type")).toBe(
     "audio/flac",
   );
-  await runner()(upload(file("0123456789abcdef", "loop.wav"), PROJECT, "vorgang-2"), hooks().hooks);
+  await runner()(upload(file("0123456789abcdef", "loop.wav"), PROJECT, "upload-2"), hooks().hooks);
   const created = calls.find((c) => c.route === "POST /uploads");
   expect(created?.headers.get("upload-metadata")).toBe(`filetype ${btoa("audio/wav")}`);
 });
 
-test("neue Version: Datei als Hauptdatei an das Asset, Notiz getrimmt, leere Notiz entfällt", async () => {
+test("new version: the file becomes the asset's main file, the note is trimmed, a blank note is dropped", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [HULL] });
   const target = (note?: string): UploadTarget => ({
     kind: "version",
@@ -101,7 +101,7 @@ test("neue Version: Datei als Hauptdatei an das Asset, Notiz getrimmt, leere Not
   });
 
   const first = await runner()(
-    upload(file("v2", "hull-v2.png"), target("  mit Textur \n")),
+    upload(file("v2", "hull-v2.png"), target("  with texture \n")),
     hooks().hooks,
   );
   const second = await runner()(upload(file("v3", "hull-v3.png"), target("   ")), hooks().hooks);
@@ -110,15 +110,15 @@ test("neue Version: Datei als Hauptdatei an das Asset, Notiz getrimmt, leere Not
   expect(first).toMatchObject({ assetId: HULL.id, slug: "hull", projectSlug: "moon-base" });
   const posts = calls.filter((c) => c.route === `POST /assets/${HULL.id}/versions`);
   expect(posts.map((c) => c.body)).toEqual([
-    { files: [{ path: "hull-v2.png", sha256: sha("v2"), role: "main" }], note: "mit Textur" },
+    { files: [{ path: "hull-v2.png", sha256: sha("v2"), role: "main" }], note: "with texture" },
     { files: [{ path: "hull-v3.png", sha256: sha("v3"), role: "main" }] },
   ]);
   expect(calls.some((c) => c.route === "POST /assets")).toBe(false);
 });
 
-test("große Datei: fortsetzbar in Abschnitten, Fortschritt je Abschnitt", async () => {
+test("large file: resumable in chunks, progress per chunk", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
-  const content = "0123456789abcdefghij"; // 20 Byte: 8 + 8 + 4
+  const content = "0123456789abcdefghij"; // 20 bytes: 8 + 8 + 4
   const { hooks: h, progress } = hooks();
 
   await runner()(upload(file(content, "big.bin"), PROJECT), h);
@@ -130,7 +130,7 @@ test("große Datei: fortsetzbar in Abschnitten, Fortschritt je Abschnitt", async
   });
 });
 
-/** Nach `after` angenommenen Abschnitten reißt die Verbindung ab, bis `reconnect` gerufen wird. */
+/** After `after` accepted chunks the connection drops until `reconnect` is called. */
 function interruptAfter(after: number) {
   const served = globalThis.fetch;
   const state = { down: false, patches: 0 };
@@ -149,14 +149,14 @@ function interruptAfter(after: number) {
 const patchOffsets = (calls: ReturnType<typeof fakeServer>) =>
   calls.filter((c) => c.route.startsWith("PATCH")).map((c) => c.headers.get("upload-offset"));
 
-test("nach einer Unterbrechung setzt der nächste Versuch an derselben Stelle fort", async () => {
+test("after an interruption the next attempt resumes at the same offset", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
-  const content = "0123456789abcdefghijklmnopqrstuvwxyz"; // 36 Byte: fünf Abschnitte
+  const content = "0123456789abcdefghijklmnopqrstuvwxyz"; // 36 bytes: five chunks
   const connection = interruptAfter(2);
   const run = runner();
   const big = file(content, "big.bin");
 
-  // Erster Versuch: zwei Abschnitte kommen an, dann ist die Verbindung länger weg als die Wiederholungen reichen.
+  // First attempt: two chunks arrive, then the connection stays down longer than the retries last.
   await expect(run(upload(big, PROJECT), hooks().hooks)).rejects.toThrow(KisteNetworkError);
   expect(calls.filter((c) => c.route === "POST /assets")).toHaveLength(0);
 
@@ -164,19 +164,19 @@ test("nach einer Unterbrechung setzt der nächste Versuch an derselben Stelle fo
   const { hooks: h, progress } = hooks();
   const result = await run(upload(big, PROJECT), h);
 
-  // Ein einziger tus-Upload, Offsets lückenlos 0, 8, 16, 24, 32: nichts wurde doppelt gesendet.
+  // A single tus upload, offsets 0, 8, 16, 24, 32 without gaps: nothing was sent twice.
   expect(calls.filter((c) => c.route === "POST /uploads")).toHaveLength(1);
   expect(patchOffsets(calls)).toEqual(["0", "8", "16", "24", "32"]);
   expect(progress[0]).toBe(0);
   expect(progress.at(-1)).toBe(36);
-  // Das Ergebnis ist die vollständige Datei, nicht eine Mischung.
+  // The result is the complete file, not a mix.
   expect(result.version).toBe(1);
   expect(bodyOf(calls, "POST /assets")).toMatchObject({
     version: { files: [{ sha256: sha(content) }] },
   });
 });
 
-test("nach dem Neuladen der Seite setzt die erneut gewählte Datei den Upload fort", async () => {
+test("after a page reload the re-selected file resumes the upload", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
   const content = "0123456789abcdefghijklmnopqrstuvwxyz";
   const connection = interruptAfter(2);
@@ -185,23 +185,23 @@ test("nach dem Neuladen der Seite setzt die erneut gewählte Datei den Upload fo
   );
   expect(localStorage.length).toBe(1);
 
-  // „Neu geladen“: neuer Runner, neuer Speicher, neues File-Objekt mit gleichem Inhalt, Namen und Datum.
+  // "Reloaded": new runner, new store, new File object with the same content, name and date.
   connection.reconnect();
   const result = await runner()(upload(file(content, "big.bin"), PROJECT), hooks().hooks);
 
   expect(result.version).toBe(1);
   expect(calls.filter((c) => c.route === "POST /uploads")).toHaveLength(1);
   expect(patchOffsets(calls)).toEqual(["0", "8", "16", "24", "32"]);
-  // Nach dem Abschluss ist nichts mehr gemerkt.
+  // After completion nothing is remembered.
   expect(localStorage.length).toBe(0);
 });
 
-test("Abbrechen behält den Stand, bis `discard` ihn auf dem Server verwirft und vergisst", async () => {
+test("cancelling keeps the progress until `discard` drops it on the server and forgets it", async () => {
   const calls = fakeServer({
     loggedIn: true,
     projects: [MOON],
     assets: [],
-    uploadsBlocked: new Promise(() => {}), // der erste Abschnitt hängt
+    uploadsBlocked: new Promise(() => {}), // the first chunk hangs
   });
   const controller = new AbortController();
   const run = runner();
@@ -212,7 +212,7 @@ test("Abbrechen behält den Stand, bis `discard` ihn auf dem Server verwirft und
 
   controller.abort();
   await rejected;
-  // Der Lauf selbst verwirft nichts: Das tut die Warteschlange mit `discard`, wenn der Lauf geendet hat.
+  // The run itself discards nothing: the queue does that with `discard` once the run has ended.
   expect(calls.map((c) => c.route)).not.toContain("DELETE /uploads/u1");
   expect(localStorage.length).toBe(1);
 
@@ -222,7 +222,7 @@ test("Abbrechen behält den Stand, bis `discard` ihn auf dem Server verwirft und
   expect(calls.some((c) => c.route === "POST /assets")).toBe(false);
 });
 
-test("discard eines gescheiterten Uploads: verwirft ihn auf dem Server und lokal; ohne Stand und für kleine Dateien tut es nichts", async () => {
+test("discard of a failed upload: drops it on the server and locally; without progress and for small files it does nothing", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
   const content = "0123456789abcdefghijklmnopqrstuvwxyz";
   interruptAfter(2);
@@ -237,14 +237,14 @@ test("discard eines gescheiterten Uploads: verwirft ihn auf dem Server und lokal
   expect(after.map((c) => c.route)).toEqual(["DELETE /uploads/u1"]);
   expect(localStorage.length).toBe(0);
 
-  // Schon verworfen, und eine kleine Datei hat nie einen Stand: keine Anfrage.
+  // Already discarded, and a small file never has progress: no request.
   await run.discard(big);
-  await run.discard(upload(file("klein", "a.png"), PROJECT));
+  await run.discard(upload(file("small", "a.png"), PROJECT));
   expect(after).toHaveLength(1);
   expect(calls.filter((c) => c.route === "POST /uploads")).toHaveLength(1);
 });
 
-test("scheitert nur das Anlegen des Assets, sendet der nächste Versuch die Datei nicht noch einmal", async () => {
+test("if only creating the asset fails, the next attempt does not send the file again", async () => {
   const failing = ["POST /assets"];
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [], failing });
   const run = runner();
@@ -259,36 +259,36 @@ test("scheitert nur das Anlegen des Assets, sendet der nächste Versuch die Date
   expect(calls.filter((c) => c.route === "POST /assets")).toHaveLength(2);
 });
 
-test("das Anlegen trägt den Idempotency-Key des Uploads, bei jedem Versuch denselben", async () => {
+test("creating carries the upload's Idempotency-Key, the same one on every attempt", async () => {
   const failing = ["POST /assets"];
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [HULL], failing });
   const run = runner();
   const image = file("bytes", "hull.png", "image/png");
 
-  await expect(run(upload(image, PROJECT, "vorgang-7"), hooks().hooks)).rejects.toThrow();
+  await expect(run(upload(image, PROJECT, "upload-7"), hooks().hooks)).rejects.toThrow();
   failing.length = 0;
-  await run(upload(image, PROJECT, "vorgang-7"), hooks().hooks);
+  await run(upload(image, PROJECT, "upload-7"), hooks().hooks);
   const version: UploadTarget = {
     kind: "version",
     asset: { id: HULL.id, name: "Hull", slug: "hull", projectSlug: "moon-base" },
   };
-  await run(upload(image, version, "vorgang-8"), hooks().hooks);
+  await run(upload(image, version, "upload-8"), hooks().hooks);
 
   const keys = calls
     .filter((c) => c.route.startsWith("POST /assets"))
     .map((c) => [c.route.replace(HULL.id, "{id}"), c.headers.get("idempotency-key")]);
   expect(keys).toEqual([
-    ["POST /assets", "vorgang-7"],
-    ["POST /assets", "vorgang-7"],
-    ["POST /assets/{id}/versions", "vorgang-8"],
+    ["POST /assets", "upload-7"],
+    ["POST /assets", "upload-7"],
+    ["POST /assets/{id}/versions", "upload-8"],
   ]);
 });
 
-test("ein Protokollfehler beim Fortsetzen vergisst den Stand: der nächste Versuch beginnt von vorn", async () => {
+test("a protocol error while resuming forgets the progress: the next attempt starts over", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
   const served = globalThis.fetch;
   let broken = true;
-  // Der Server bestätigt den letzten Abschnitt ohne Hash (die Antwort ging halb verloren).
+  // The server confirms the last chunk without a hash (the response got half lost).
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -309,7 +309,7 @@ test("ein Protokollfehler beim Fortsetzen vergisst den Stand: der nächste Versu
   expect(calls.filter((c) => c.route === "POST /uploads")).toHaveLength(2);
 });
 
-test("eine andere Datei mit demselben Namen setzt den Upload der ersten nicht fort", async () => {
+test("another file with the same name does not resume the first one's upload", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON], assets: [] });
   const connection = interruptAfter(1);
   const run = runner();
@@ -318,7 +318,7 @@ test("eine andere Datei mit demselben Namen setzt den Upload der ersten nicht fo
   ).rejects.toThrow(KisteNetworkError);
   connection.reconnect();
 
-  // Gleicher Name, gleiche Größe, gleiche Änderungszeit, aber anderer Inhalt.
+  // Same name, same size, same modification time, but different content.
   const result = await run(upload(file("BBBBBBBBBBBBBBBBBBBB", "big.bin"), PROJECT), hooks().hooks);
 
   expect(calls.filter((c) => c.route === "POST /uploads")).toHaveLength(2);

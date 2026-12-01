@@ -1,10 +1,10 @@
-// Zufallsgeheimnisse für Links (ADR 0017 Einladung und Reset, ADR 0019 Gast-Links): 256 Bit, gespeichert wird nur der
-// SHA-256. Kein Argon2: Bei 256 Bit Zufall lohnt kein langsamer Hash. Sessions und API-Tokens haben ihren eigenen Code
-// und bleiben unberührt.
+// Random secrets for links (ADR 0017 invitation and reset, ADR 0019 guest links): 256 bits; only the SHA-256 is
+// stored. No Argon2: with 256 random bits a slow hash gains nothing. Sessions and API tokens have their own code and
+// are not affected.
 import { createHash, randomBytes } from "node:crypto";
 
-/** `prefix` plus 32 Zufallsbytes als base64url (43 Zeichen); das Präfix darf leer sein (Gast-Links). */
+/** `prefix` plus 32 random bytes as base64url (43 characters); the prefix may be empty (guest links). */
 export const newSecret = (prefix: string) => `${prefix}${randomBytes(32).toString("base64url")}`;
 
-/** SHA-256 des Geheimnisses als Hex, so wie es in der Datenbank steht. */
+/** SHA-256 of the secret as hex, as stored in the database. */
 export const hashSecret = (secret: string) => createHash("sha256").update(secret).digest("hex");

@@ -60,7 +60,7 @@ function UploadRow({ upload }: { upload: Upload }) {
               : "uploads.dismissLabel",
             { name: file.name },
           )}
-          // Abbrechen wie Verwerfen eines fehlgeschlagenen Uploads verwirft auch seinen Stand auf dem Server.
+          // Cancelling, like discarding a failed upload, also discards its state on the server.
           onClick={() => void queue.cancel(upload.id)}
         >
           <XIcon />
@@ -75,7 +75,7 @@ function UploadRow({ upload }: { upload: Upload }) {
           aria-valuenow={percent}
           className="h-1.5 overflow-hidden rounded-full bg-secondary"
         >
-          {/* Bei einem Fehler zeigt der Balken, wo der Upload stehen blieb; „Erneut versuchen“ setzt dort fort. */}
+          {/* On error the bar shows where the upload stopped; "Try again" resumes there. */}
           <div
             className={cn(
               "h-full transition-[width]",
@@ -118,8 +118,8 @@ function UploadRow({ upload }: { upload: Upload }) {
 }
 
 /**
- * Upload-Leiste unten rechts (auf dem Handy über die ganze Breite): Fortschritt je Datei, Abbrechen,
- * bei Fehlern „Erneut versuchen“. Solange Uploads laufen, warnt der Browser beim Verlassen der Seite.
+ * Upload bar at the bottom right (full width on phones): progress per file, cancel, and "Try again" on errors. While
+ * uploads are running, the browser warns when leaving the page.
  */
 export function UploadBar() {
   const { t } = useTranslation();

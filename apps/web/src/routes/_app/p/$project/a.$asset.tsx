@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_app/p/$project/a/$asset")({
   component: AssetPage,
 });
 
-/** Merkt sich das geöffnete Asset für „Zuletzt angesehen“ in der Bibliothek (`lib/recent.ts`). */
+/** Remembers the opened asset for "Recently viewed" in the library (`lib/recent.ts`). */
 function Remembered({ asset }: { asset: Asset }) {
   const { me } = Route.useRouteContext();
   useEffect(() => rememberAsset(me.id, asset), [me.id, asset]);
@@ -27,7 +27,7 @@ function AssetPage() {
     <AssetLoader project={project} slug={slug}>
       {(asset) =>
         asset.kind === "candidate_set" ? (
-          // Ein Set hat keine Detailseite, sondern seine eigene Seite; `?v=` (z. B. aus einem Kommentar) wird zum Kandidaten.
+          // A set has no detail page but its own page; `?v=` (e.g. from a comment) becomes the candidate.
           <Navigate
             to="/p/$project/sets/$set"
             params={{ project: asset.projectSlug, set: asset.slug }}
@@ -35,8 +35,8 @@ function AssetPage() {
             replace
           />
         ) : (
-          // Mit `key`: Beim Wechsel zu einem anderen Asset (Link, Zurück-Taste) beginnt die Seite neu; ein angefangener
-          // Kommentar oder ein offener Dialog gehört zum Asset davor.
+          // With `key`: when switching to another asset (link, back button) the page starts over; a started comment or an
+          // open dialog belongs to the previous asset.
           <>
             <Remembered asset={asset} />
             <AssetDetail
@@ -46,7 +46,7 @@ function AssetPage() {
               tab={shownTab(search)}
               thread={search.thread}
               onTabChange={(tab) =>
-                // „Details“ ist der Standard und steht nicht in der Adresse; ein Sprung zu einem Thread gehört zu „Kommentare“.
+                // "Details" is the default and not kept in the URL; a jump to a thread belongs to "Comments".
                 void navigate({
                   search: (prev) => ({
                     ...prev,

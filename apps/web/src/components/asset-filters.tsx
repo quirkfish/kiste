@@ -38,11 +38,11 @@ import { useDebounced, useDraft, useFocusReturn, useWide } from "@/lib/hooks";
 import { SEARCH_SHORTCUT } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
-/** Die Texte der Suche, die erst nach kurzer Ruhe gelten (Suchbegriff, Tag, Ersteller, Zeitraum). */
+/** The search texts that only apply after a short pause (search term, tag, creator, date range). */
 type Texts = { q: string; tag: string; creator: string; from: string; to: string };
 type Drafts = ReturnType<typeof useDraft<Texts>>;
 
-/** Wählbar sind die Projekte, die nicht archiviert sind, und das Projekt der Adresse, auch wenn es archiviert oder unbekannt ist. */
+/** Selectable are the projects that are not archived, plus the project in the URL even if it is archived or unknown. */
 function projectChoices(projects: readonly Project[] | undefined, current: string | undefined) {
   const options = (projects ?? []).filter(
     (project) => !project.archivedAt || project.slug === current,
@@ -51,7 +51,7 @@ function projectChoices(projects: readonly Project[] | undefined, current: strin
   return { options, unknown };
 }
 
-/** Ein Schalter des Popovers: ein Kästchen in Gestalt eines Schiebers; die Beschriftung ist sein Name. */
+/** A switch in the popover: a checkbox shaped like a toggle; the label is its name. */
 function Toggle({
   label,
   checked,
@@ -64,7 +64,7 @@ function Toggle({
   return (
     <label className="relative flex min-h-9 cursor-pointer items-center justify-between gap-3 text-muted-foreground has-checked:text-foreground max-lg:min-h-11">
       <span>{label}</span>
-      {/* Unsichtbar über dem Schieber: Es bleibt ein Kästchen für Tastatur und Screenreader. */}
+      {/* Invisible above the toggle: it remains a checkbox for keyboard and screen readers. */}
       <input
         type="checkbox"
         className="peer absolute inset-0 size-full cursor-pointer opacity-0"
@@ -81,7 +81,7 @@ function Toggle({
   );
 }
 
-/** Ein Abschnitt des Popovers mit Überschrift. */
+/** A section of the popover with a heading. */
 function Group({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
     <section className={cn("grid content-start gap-2", wide && "sm:col-span-2")}>
@@ -92,9 +92,9 @@ function Group({ title, wide, children }: { title: string; wide?: boolean; child
 }
 
 /**
- * Alle Filter der Bibliothek (Popover am Rechner, Blatt auf dem Handy): Art, Typ, Status und Im Spiel als Umschalter,
- * Projekt als Auswahlliste, Tag, Ersteller und Zeitraum als Felder, dazu die Schalter. Auswahlen gelten sofort, Texte nach
- * kurzer Ruhe (`texts`), Enter übernimmt sie gleich.
+ * All library filters (popover on desktop, sheet on phones): kind, type, status and in game as toggles, project as a
+ * select, tag, creator and date range as fields, plus the switches. Selections apply at once, texts after a short
+ * pause (`texts`); Enter applies them immediately.
  */
 function FilterPanel({
   search,
@@ -112,20 +112,20 @@ function FilterPanel({
   const { draft } = texts;
   const editDay = (patch: { from: string } | { to: string }) => {
     const value = "from" in patch ? patch.from : patch.to;
-    // Beim Tippen ergibt schon „0002“ im Jahr ein gültiges Datum: Es wartet auf das Verlassen (siehe `isPlausibleDay`).
+    // While typing, "0002" as a year is already a valid date: it waits for blur (see `isPlausibleDay`).
     if (isPlausibleDay(value)) texts.edit(patch);
     else texts.hold(patch);
   };
-  // Vorschläge erst, wenn das Feld benutzt wird, und nicht bei jedem Tastendruck.
+  // Suggestions only once the field is used, and not on every keystroke.
   const prefix = useDebounced(draft.tag.trim().toLowerCase());
   const suggestions = useQuery({
     ...tagSuggestionsQuery(prefix),
     enabled: tagTouched,
     placeholderData: keepPreviousData,
   });
-  // Ein Set hat keinen Status und keinen Zustand im Spiel (ADR 0006): Bei „Art → Sets“ entfallen sie.
+  // A set has no status and no in-game state (ADR 0006): with "Kind → Sets" they are dropped.
   const sets = search.kind === "candidate_set";
-  // „Alle Wörter“ gibt es erst, wenn es mehr als ein Wort gibt.
+  // "All words" only exists when there is more than one word.
   const words = (search.q ?? "").split(/\s+/).filter(Boolean).length;
   const { options, unknown } = projectChoices(projects.data, search.project);
 
@@ -277,7 +277,7 @@ function FilterPanel({
           />
           <Toggle
             label={t("library.hideRejected")}
-            // Wer den Status „Verworfen“ wählt, sieht sie ohnehin: Die Wahl gilt dann nicht (siehe `AssetBrowser`).
+            // Choosing the status "Rejected" shows them anyway: the switch then does not apply (see `AssetBrowser`).
             checked={search.withRejected !== true && search.status !== "rejected"}
             onChange={(hide) => onChange({ withRejected: hide ? undefined : true })}
           />
@@ -298,16 +298,16 @@ function FilterPanel({
           />
         </div>
       </Group>
-      {/* Enter in einem Feld übernimmt den Text sofort (unsichtbar: Die Felder gelten auch ohne). */}
+      {/* Enter in a field applies the text at once (invisible: the fields apply without it too). */}
       <button type="submit" hidden tabIndex={-1} />
     </form>
   );
 }
 
-/** Ein aktiver Filter als Chip: Der Wert steht darauf, ein Klick entfernt ihn. */
+/** An active filter as a chip: the value is on it, a click removes it. */
 type Chip = { key: string; group?: string; label: ReactNode; text: string; remove: SearchPatch };
 
-/** Die Chips der aktiven Filter, in der Reihenfolge des Popovers; „Verworfene ausblenden“ und „alle Wörter“ nur, wenn sie vom Standard abweichen. */
+/** Chips of the active filters, in popover order; "Hide rejected" and "all words" only when they differ from the default. */
 function useChips(search: AssetSearch): Chip[] {
   const { t, i18n } = useTranslation();
   const projects = useQuery(projectsQuery);
@@ -389,7 +389,7 @@ function useChips(search: AssetSearch): Chip[] {
   return chips;
 }
 
-/** Die Sortierung als Menü: Der Knopf nennt die gewählte. Relevanz braucht einen Suchbegriff, sonst lehnt der Server ab. */
+/** Sorting as a menu: the button names the selected one. Relevance needs a search term, otherwise the server rejects it. */
 function SortMenu({
   search,
   onChange,
@@ -430,13 +430,13 @@ function SortMenu({
   );
 }
 
-/** Die Elemente, die ein Blatt-Dialog per Tab erreicht (für den Umlauf am Rand). */
+/** The elements a sheet dialog reaches by Tab (for wrapping at the edges). */
 const FOCUSABLE =
   "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 /**
- * Das Blatt der Filter auf dem Handy (`PhoneSheet`) als modaler Dialog: Der Fokus geht beim Öffnen auf die Überschrift,
- * bleibt im Blatt (Tab läuft am Rand um), `Esc` und „Fertig“ schließen es, danach steht er wieder auf dem Knopf „Filter“.
+ * The filter sheet on phones (`PhoneSheet`) as a modal dialog: focus goes to the heading on open, stays in the sheet
+ * (Tab wraps at the edges), `Esc` and "Done" close it, after which focus is back on the "Filters" button.
  */
 function FilterSheet({
   id,
@@ -486,8 +486,8 @@ function FilterSheet({
         onKeyDown={onKeyDown}
         className="grid gap-4"
       >
-        {/* Der Kopf bleibt stehen, wenn das Blatt scrollt: „Fertig“ ist so immer mit dem Daumen erreichbar. Er deckt das
-            Polster des Blatts oben mit ab (`-mt-4 pt-4`). */}
+        {/* The header stays put when the sheet scrolls, so "Done" is always within thumb reach. It also covers the
+            sheet's top padding (`-mt-4 pt-4`). */}
         <div className="sticky top-0 z-10 -mx-1 -mt-4 flex items-center gap-2 bg-card px-1 pt-4 pb-2">
           <h2
             ref={title}
@@ -508,11 +508,11 @@ function FilterSheet({
 }
 
 /**
- * Kopf der Bibliothek (ADR 0029, Abschnitt 6): zuerst das Suchfeld („Was brauchst du?“), darunter der Knopf „Filter“ mit
- * der Zahl der aktiven Filter, die aktiven Filter als Chips (einzeln entfernbar), rechts Sortierung (Menü) und Ansicht
- * (Liste oder Raster). Der Knopf „Filter“ öffnet am Rechner ein Popover, auf dem Handy ein Blatt mit denselben Filtern.
- * Alles steht in `search` (der Adresse); `onChange` bekommt nur die Änderung. Texte werden nach kurzer Ruhe übernommen,
- * Auswahlen sofort; geht das Popover oder Blatt zu, gelten angefangene Texte sofort.
+ * Library header (ADR 0029, section 6): first the search field ("What do you need?"), below it the "Filters" button with
+ * the number of active filters, the active filters as chips (removable one by one), on the right sorting (menu) and view
+ * (list or grid). The "Filters" button opens a popover on desktop and a sheet with the same filters on phones.
+ * Everything lives in `search` (the URL); `onChange` only receives the change. Texts are applied after a short pause,
+ * selections at once; when the popover or sheet closes, pending texts apply immediately.
  */
 export function AssetFilters({
   search,
@@ -522,9 +522,9 @@ export function AssetFilters({
 }: {
   search: AssetSearch;
   onChange: (patch: SearchPatch) => void;
-  /** `id` des Suchfelds, damit ⌘K es fokussieren kann. */
+  /** `id` of the search field so ⌘K can focus it. */
   searchFieldId?: string;
-  /** Pfeil nach unten im Suchfeld: der Weg zu den Treffern. */
+  /** Arrow down in the search field: the way to the results. */
   onArrowDown?: () => void;
 }) {
   const { t } = useTranslation();
@@ -544,10 +544,10 @@ export function AssetFilters({
     onChange,
   );
   const chips = useChips(search);
-  // Die Zahl am Knopf zählt die Chips ohne das Projekt (es ist kein Filter, siehe `AssetSearch.project`): Der Zeitraum
-  // ist einer, „alle Wörter“ zählt mit. „Filter zurücksetzen“ folgt derselben Zahl und nimmt auch „alle Wörter“ zurück.
+  // The number on the button counts the chips except the project (it is not a filter, see `AssetSearch.project`): the
+  // date range is one, "all words" counts too. "Reset filters" follows the same number and also resets "all words".
   const count = chips.filter((chip) => chip.key !== "project").length;
-  // Das Blatt gibt den Fokus selbst zurück; das Popover tut es über Radix.
+  // The sheet returns focus itself; the popover does so via Radix.
   useFocusReturn(open && !wide, filterButton);
 
   function setPanel(next: boolean) {
@@ -556,7 +556,7 @@ export function AssetFilters({
   }
   function remove(chip: Chip) {
     onChange(chip.remove);
-    // Der Chip verschwindet: Der Fokus geht auf den Knopf „Filter“ statt an den Seitenanfang.
+    // The chip disappears: focus goes to the "Filters" button instead of the top of the page.
     filterButton.current?.focus();
   }
 
@@ -578,7 +578,7 @@ export function AssetFilters({
 
   return (
     <>
-      {/* biome-ignore lint/a11y/useSemanticElements: <search> kennt nicht jeder Browser (und jsdom nicht) */}
+      {/* biome-ignore lint/a11y/useSemanticElements: not every browser (nor jsdom) knows <search> */}
       <form
         role="search"
         aria-label={t("assets.filters.label")}
@@ -602,7 +602,7 @@ export function AssetFilters({
             onBlur={texts.flush}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown" && onArrowDown) {
-                // Der Text gilt, bevor die Treffer den Fokus bekommen.
+                // The text applies before the results receive focus.
                 texts.flush();
                 e.preventDefault();
                 onArrowDown();

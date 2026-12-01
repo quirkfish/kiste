@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { MODEL_STAGE_SIZE, STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
-// Statisch statt `lazy`: Der Rückfall muss auch dann erscheinen, wenn ein Chunk nicht lädt.
+// Static instead of `lazy`: the fallback must appear even when a chunk fails to load.
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,14 +23,14 @@ import { viewableImage } from "@/lib/version-info";
 import { isVideo } from "@/lib/video";
 
 /**
- * Das Asset, so weit die Viewer es lesen. `id` braucht nur die Session-Quelle (ohne `AssetSourceProvider`); die Gastseite
- * kennt keine IDs. `Asset` und `SearchHit` passen.
+ * The asset, as far as the viewers read it. `id` is only needed by the session source (without `AssetSourceProvider`);
+ * the guest page knows no IDs. `Asset` and `SearchHit` fit.
  */
 export type ViewerAsset = Pick<Asset, "name" | "type"> & { id?: string };
 
 /**
- * Die Version, so weit die Viewer sie lesen: Nummer, Metadaten (Bildgröße, Kennzahlen) und Dateien, diese ohne Pflicht-
- * `sha256`. `id` dient nur als `key` in `Viewer`; `Version` und `Candidate` passen.
+ * The version, as far as the viewers read it: number, metadata (image size, metrics) and files, these without a
+ * mandatory `sha256`. `id` only serves as `key` in `Viewer`; `Version` and `Candidate` fit.
  */
 export type ViewerVersion = Pick<Version, "number" | "metadata"> & {
   files: SourceFile[];
@@ -38,61 +38,61 @@ export type ViewerVersion = Pick<Version, "number" | "metadata"> & {
 };
 
 /**
- * Was jeder Viewer bekommt: das Asset und die angezeigte Version. Adressen und weitere Daten, etwa die Renditions, holt
- * er sich aus der Quelle (`useAssetSource(asset, version)`, dann `useQuery(source.renditions())`); bei der Session-Quelle
- * teilt der Cache die Abfrage mit der Dateiliste.
+ * What every viewer receives: the asset and the displayed version. URLs and further data, such as the renditions, it
+ * gets from the source (`useAssetSource(asset, version)`, then `useQuery(source.renditions())`); with the session
+ * source the cache shares the query with the file list.
  */
 export type ViewerProps = { asset: ViewerAsset; version: ViewerVersion };
 
 type ViewerEntry = {
   matches: (props: ViewerProps) => boolean;
   load: () => Promise<{ default: ComponentType<ViewerProps> }>;
-  /** Größe der Bühne des Viewers; ihr Platzhalter (`StageSkeleton`) steht beim Laden schon so da. Ohne: Lesefläche der Hülle. */
+  /** Size of the viewer's stage; its placeholder (`StageSkeleton`) already has this size while loading. Without: the shell's reading area. */
   stage?: string;
 };
 
 /**
- * Die Viewer in der Reihenfolge der Prüfung; der erste Treffer zeigt die Version. Ein neuer Viewer braucht eine
- * Komponente unter `viewers/` (als Default-Export) und hier einen Eintrag. Wer nichts trifft, bekommt die Dateiinfo mit
- * Download (F-33).
+ * The viewers in the order they are checked; the first match shows the version. A new viewer needs a component under
+ * `viewers/` (as default export) and an entry here. Anything without a match gets the file info with download
+ * (F-33).
  */
 const VIEWERS: ViewerEntry[] = [
   {
-    // Nach dem Typ der Hauptdatei, nicht nach dem Asset-Typ: Der Browser muss die Datei darstellen können.
+    // By the main file's type, not the asset type: the browser must be able to display the file.
     matches: ({ version }) => viewableImage(version) !== undefined,
     load: () => import("./viewers/image-viewer"),
     stage: STAGE_SIZE,
   },
   {
-    // glTF direkt; andere Modellformate über die Vorschau `preview-glb`, die der Viewer erst nachsieht.
+    // glTF directly; other model formats via the `preview-glb` preview, which the viewer looks up first.
     matches: ({ asset, version }) => isModel(asset, version),
     load: () => import("./viewers/model-viewer"),
     stage: MODEL_STAGE_SIZE,
   },
   {
-    // Textdateien jeder Art; was sich beim Laden als Binärdatei zeigt, fällt im Viewer auf die Dateiinfo zurück.
+    // Text files of any kind; whatever turns out to be binary while loading falls back to the file info in the viewer.
     matches: ({ asset, version }) => isText(asset, version),
     load: () => import("./viewers/text-viewer"),
   },
   {
-    // Video nach MIME-Typ; was der Browser nicht abspielen kann, fällt im Viewer auf die Dateiinfo zurück.
+    // Video by MIME type; whatever the browser cannot play falls back to the file info in the viewer.
     matches: ({ asset, version }) => isVideo(asset, version),
     load: () => import("./viewers/video-viewer"),
     stage: STAGE_SIZE,
   },
   {
-    // Audio nach MIME-Typ bzw. Endung; was der Browser nicht abspielen kann, fällt im Viewer auf die Dateiinfo zurück.
+    // Audio by MIME type or extension; whatever the browser cannot play falls back to the file info in the viewer.
     matches: ({ asset, version }) => isAudio(asset, version),
     load: () => import("./viewers/audio-viewer"),
-    // Die Karte des Players ist so hoch wie ihr Inhalt (Name, Wellenform, Player, Tasten): etwa 20 rem.
+    // The player card is as tall as its content (name, waveform, player, buttons): about 20 rem.
     stage: "h-80",
   },
 ];
 
-/** Die geladenen (bzw. ladenden) Komponenten der Viewer; `lazy` merkt sich auch einen Fehlschlag, darum gibt es `retryViewer`. */
+/** The loaded (or loading) viewer components; `lazy` also remembers a failure, hence `retryViewer`. */
 const lazyViewers = new Map<ViewerEntry, LazyExoticComponent<ComponentType<ViewerProps>>>();
 
-/** Der Viewer, der zu dieser Version passt (Asset-Typ, Hauptdatei, …). */
+/** The viewer that matches this version (asset type, main file, …). */
 export function pickViewer(props: ViewerProps): ComponentType<ViewerProps> {
   const entry = VIEWERS.find((viewer) => viewer.matches(props));
   if (!entry) return FileInfoViewer;
@@ -104,19 +104,19 @@ export function pickViewer(props: ViewerProps): ComponentType<ViewerProps> {
   return component;
 }
 
-/** Was steht, bis der Viewer geladen ist: die Bühne in ihrer späteren Größe, für Text ein heller Platzhalter. */
+/** What shows until the viewer has loaded: the stage at its later size, a light placeholder for text. */
 function placeholderOf(props: ViewerProps) {
   const stage = VIEWERS.find((viewer) => viewer.matches(props))?.stage;
   return stage ? <StageSkeleton size={stage} /> : <Skeleton className="aspect-video w-full" />;
 }
 
-/** Vergisst den (gescheiterten) Ladeversuch des Viewers für diese Version: Der nächste `pickViewer` lädt den Chunk neu. */
+/** Forgets the (failed) load attempt of the viewer for this version: the next `pickViewer` loads the chunk again. */
 function retryViewer(props: ViewerProps) {
   const entry = VIEWERS.find((viewer) => viewer.matches(props));
   if (entry) lazyViewers.delete(entry);
 }
 
-/** Hinweis über der Dateiinfo, wenn der Viewer ausgefallen ist; ließ sich nur sein Chunk nicht laden, mit „Erneut versuchen“. */
+/** Notice above the file info when the viewer failed; if only its chunk could not be loaded, with "Try again". */
 function ViewerFailed({ onRetry, ...props }: ViewerProps & { onRetry?: () => void }) {
   const { t } = useTranslation();
   return (
@@ -135,9 +135,9 @@ function ViewerFailed({ onRetry, ...props }: ViewerProps & { onRetry?: () => voi
 }
 
 /**
- * Fängt ab, wenn ein Viewer nicht lädt (Chunk fehlt, Netz weg) oder beim Rendern wirft, und zeigt
- * stattdessen die Dateiinfo mit Download: Die Detailseite mit Versionen, Metadaten und Dateien bleibt
- * bedienbar. Fehler in Ereignis-Handlern fängt eine Boundary nicht; die behandelt der Viewer selbst.
+ * Catches a viewer that does not load (chunk missing, network down) or throws during render, and shows the file info
+ * with download instead: the detail page with versions, metadata and files stays usable. A boundary does not catch
+ * errors in event handlers; the viewer handles those itself.
  */
 class ViewerBoundary extends Component<
   ViewerProps & { children: ReactNode; onRetry: () => void },
@@ -151,7 +151,7 @@ class ViewerBoundary extends Component<
     const { error } = this.state;
     if (!error) return this.props.children;
     const { asset, version, onRetry } = this.props;
-    // Ein Fehler beim Rendern bliebe beim nächsten Versuch derselbe; nur ein Chunk, der nicht kam, kann noch kommen.
+    // A render error would be the same on the next try; only a chunk that did not arrive may still arrive.
     return (
       <ViewerFailed
         asset={asset}
@@ -162,14 +162,14 @@ class ViewerBoundary extends Component<
   }
 }
 
-/** Viewer-Bereich der Detailseite; jeder Viewer wird erst geladen, wenn er gebraucht wird. */
+/** Viewer area of the detail page; each viewer is only loaded when needed. */
 export function Viewer(props: ViewerProps) {
-  // Jeder neue Versuch beginnt mit einer neuen Grenze und einem neuen Ladeversuch des Chunks.
+  // Each new attempt starts with a new boundary and a new attempt to load the chunk.
   const [attempt, setAttempt] = useState(0);
   const Picked = pickViewer(props);
   return (
-    // Beim Versionswechsel beginnt der Viewer neu, statt Zustand oder Fehler der vorigen Version zu behalten. Die ID statt
-    // der Nummer, wo es sie gibt: Zwei Assets haben oft dieselbe Versionsnummer.
+    // On a version switch the viewer starts over instead of keeping state or errors of the previous version. The ID
+    // instead of the number where available: two assets often have the same version number.
     <ViewerBoundary
       key={`${props.version.id ?? props.version.number}/${attempt}`}
       {...props}

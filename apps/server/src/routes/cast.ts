@@ -1,5 +1,5 @@
-// Besetzung eines Projekts und die Marke „gesehen bis“ (ADR 0025, Abschnitte 1 und 2). Die Domänenlogik steckt in `cast`,
-// `castCounts` und `setProjectSeen` (core); hier kommen Akteur, Projektbeschränkung und Rechte dazu.
+// Cast of a project and the "seen until" mark (ADR 0025, sections 1 and 2). The domain logic is in `cast`,
+// `castCounts` and `setProjectSeen` (core); actor, project restriction and permissions are added here.
 import { createRoute, z } from "@hono/zod-openapi";
 import { cast, castCounts, type Db, setProjectSeen, trashCast } from "@kiste/core/db";
 import { accessibleProject, actionableProjects, allowedProjects } from "../access.ts";
@@ -19,29 +19,29 @@ import {
   toCastDto,
 } from "../schemas.ts";
 
-const tags = ["Besetzung"];
+const tags = ["Cast"];
 
 const ProjectParam = z.object({
   project: z
     .string()
-    .openapi({ param: { name: "project", in: "path" }, description: "ID oder Slug" }),
+    .openapi({ param: { name: "project", in: "path" }, description: "ID or slug" }),
 });
 
-/** Der Benutzer, dessen Besetzung es ist; das Admin-Token hat keinen. */
+/** The user whose cast it is; the admin token has none. */
 function castUser(actor: Actor) {
   if (!actor.user) {
     throw new ApiError(
       403,
       "forbidden",
-      "Die Besetzung gibt es nur für Benutzer; das Admin-Token hat keinen",
+      "The cast only exists for users; the admin token has none",
     );
   }
   return actor.user;
 }
 
-const CAST_DESCRIPTION = `Die Besetzung eines Projekts (ADR 0025): jedes Asset der Art \`asset\` genau einmal, mit genau einem Zustand für den Aufrufer (\`waiting\`, \`new\`, \`in_game\`, \`left_game\`, \`never\`). Kandidaten-Sets haben keine eigenen Einträge, außer einem aktiven Set ohne Ziel, das auf eine Entscheidung wartet (\`kind = candidate_set\`, \`waiting\`).
+const CAST_DESCRIPTION = `The cast of a project (ADR 0025): every asset of kind \`asset\` exactly once, with exactly one state for the caller (\`waiting\`, \`new\`, \`in_game\`, \`left_game\`, \`never\`). Candidate sets have no entries of their own, except an active set without a target that is waiting for a decision (\`kind = candidate_set\`, \`waiting\`).
 
-Ohne \`state\` nach dem Rang des Zustands, innerhalb eines Zustands jüngste Änderung zuerst (in \`new\` Assets im Spiel zuerst), geblättert mit \`cursor\`. \`counts\` nennt die Einträge je Zustand und folgt \`type\`, nicht \`state\`. \`asOf\` ist der Wert, den „Alles gesehen“ als \`until\` an \`PUT /projects/{project}/seen\` gibt. Archivierte Assets und Assets im Papierkorb fehlen. Mit Session oder Token (\`read\`); das Admin-Token hat keinen Benutzer und bekommt 403.`;
+Without \`state\` by the rank of the state, within a state most recent change first (in \`new\` assets in game first), paged with \`cursor\`. \`counts\` names the entries per state and follows \`type\`, not \`state\`. \`asOf\` is the value that "Mark all as seen" passes as \`until\` to \`PUT /projects/{project}/seen\`. Archived assets and assets in the trash are missing. With session or token (\`read\`); the admin token has no user and gets 403.`;
 
 export function castRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
@@ -51,11 +51,11 @@ export function castRoutes(db: Db, publicUrl: string) {
       method: "get",
       path: "/projects/{project}/cast",
       tags,
-      summary: "Besetzung des Projekts: jedes Asset einmal mit seinem Zustand",
+      summary: "Cast of the project: every asset once with its state",
       description: CAST_DESCRIPTION,
       request: { params: ProjectParam, query: CastQuery },
       responses: {
-        200: json(CastSchema, "Einträge einer Seite und die Zähler"),
+        200: json(CastSchema, "Entries of a page and the counters"),
         ...errorResponses(404, 422),
       },
     }),
@@ -79,19 +79,19 @@ export function castRoutes(db: Db, publicUrl: string) {
       method: "put",
       path: "/projects/{project}/seen",
       tags,
-      summary: "Alles gesehen: die Marke „gesehen bis“ des Benutzers im Projekt setzen",
+      summary: 'Mark all as seen: set the user\'s "seen until" mark in the project',
       description:
-        "Setzt den letzten Durchgang des Benutzers in diesem Projekt auf `until` (ADR 0025), nie rückwärts und nie in die Zukunft; was danach eintraf, bleibt neu. Nur mit Anmeldung (ein API-Token bekommt 403 `token_not_allowed`), mit jeder Rolle ab Betrachter. Es ist ein persönlicher Anzeigezustand und kein Eintrag im Audit-Log.",
+        "Sets the user's last pass in this project to `until` (ADR 0025), never backwards and never into the future; what arrived after it stays new. Only when signed in (an API token gets 403 `token_not_allowed`), with any role from viewer. It is personal display state and not an entry in the audit log.",
       request: { params: ProjectParam, ...jsonBody(CastSeenBody) },
       responses: {
-        200: json(CastSeenSchema, "Die gespeicherte Marke"),
+        200: json(CastSeenSchema, "The stored mark"),
         ...errorResponses(404),
       },
     }),
     (c) => {
       const actor = c.get("actor");
       const user = castUser(actor);
-      // Sichtbarkeit und Rolle vor dem Schreiben: `setProjectSeen` prüft beides nicht.
+      // Visibility and role before writing: `setProjectSeen` checks neither.
       const project = accessibleProject(db, actor, c.req.valid("param").project, "viewer");
       const seenAt = setProjectSeen(db, user.id, project.id, new Date(c.req.valid("json").until));
       return c.json({ seenAt: seenAt.toISOString() }, 200);
@@ -103,12 +103,12 @@ export function castRoutes(db: Db, publicUrl: string) {
       method: "post",
       path: "/projects/{project}/cast/trash",
       tags,
-      summary: "Aufräumen: einen Zustand der Besetzung in den Papierkorb legen",
+      summary: "Clean up: move one cast state to the trash",
       description:
-        "Legt alle Assets in den Papierkorb, die die Besetzung des Aufrufers gerade im Zustand `left_game` oder `never` (und mit `type` nur dieses Typs) zeigt, mit ihren Läufen (ADR 0027), in einer Transaktion. Neues, Wartendes und Assets im Spiel trifft es nie. Ohne Abgleich mit dem Spiel 409 `not_synced`. Rechte wie `POST /assets/{id}/trash`: ab Bearbeiter, nur per Session.",
+        "Moves all assets to the trash that the caller's cast currently shows in the state `left_game` or `never` (and with `type` only of that type), with their runs (ADR 0027), in one transaction. It never hits new, waiting or in-game assets. Without a sync with the game, 409 `not_synced`. Permissions like `POST /assets/{id}/trash`: from editor, via session only.",
       request: { params: ProjectParam, ...jsonBody(CastTrashBody) },
       responses: {
-        200: json(CastTrashSchema, "So viele liegen jetzt im Papierkorb"),
+        200: json(CastTrashSchema, "This many are now in the trash"),
         ...errorResponses(404, 409),
       },
     }),
@@ -134,10 +134,10 @@ export function castRoutes(db: Db, publicUrl: string) {
       method: "get",
       path: "/cast/counts",
       tags,
-      summary: "Besetzungszahlen je Projekt für Start und Seitenleiste",
+      summary: "Cast counts per project for the start page and sidebar",
       description:
-        "So viele Assets haben die Besetzungen der Projekte in jedem Zustand (`counts`, alle sechs; dieselbe Rechnung wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state`) und wann das Projekt zuletzt mit dem Spiel abgeglichen wurde (`syncedAt`, `null`: nie), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name. Eine Abfrage für alle Projekte, damit der Start nicht je Projekt fragt. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.",
-      responses: { 200: json(CastCountsSchema, "Zähler je Projekt"), ...errorResponses() },
+        "How many assets the casts of the projects have in each state (`counts`, all six; the same computation as `counts` of `GET /projects/{project}/cast` without `type` and `state`) and when the project was last synced with the game (`syncedAt`, `null`: never), with the same project restriction as `GET /inbox/counts`; only visible, active projects, by name. One query for all projects so the start page does not ask per project. With session or token (`read`); the admin token has no user and gets 403.",
+      responses: { 200: json(CastCountsSchema, "Counters per project"), ...errorResponses() },
     }),
     (c) => {
       const actor = c.get("actor");

@@ -3,8 +3,8 @@ import { markdownToPlainText } from "@/lib/markdown-text";
 
 describe("markdownToPlainText", () => {
   it("drops emphasis, code and strikethrough but keeps the words", () => {
-    expect(markdownToPlainText("**Drohnenmine**: a *small* `idle` game, ~~not~~ __done__")).toBe(
-      "Drohnenmine: a small idle game, not done",
+    expect(markdownToPlainText("**Moonbase**: a *small* `idle` game, ~~not~~ __done__")).toBe(
+      "Moonbase: a small idle game, not done",
     );
   });
 
@@ -19,7 +19,7 @@ describe("markdownToPlainText", () => {
 
   it("removes headings, quotes, list markers, tasks and rules, joining lines with spaces", () => {
     const text = [
-      "# Space Boys",
+      "# Moonbase",
       "",
       "> A game about",
       "> boys in space",
@@ -33,7 +33,7 @@ describe("markdownToPlainText", () => {
       "======",
     ].join("\n");
     expect(markdownToPlainText(text)).toBe(
-      "Space Boys A game about boys in space ships aliens planets Setext",
+      "Moonbase A game about boys in space ships aliens planets Setext",
     );
   });
 
@@ -60,37 +60,37 @@ describe("markdownToPlainText", () => {
     const short = markdownToPlainText(text, 30);
     expect(short).toBe("A small idle game about…");
     expect(short.length).toBeLessThanOrEqual(30);
-    // Ohne Wortgrenze in der zweiten Hälfte wird mitten im Wort gekürzt.
+    // Without a word boundary in the second half, it cuts mid-word.
     expect(markdownToPlainText("Supercalifragilistic", 8)).toBe("Superca…");
     expect(markdownToPlainText("abc", 1)).toBe("…");
     expect(markdownToPlainText("abc", 0)).toBe("");
   });
 
   it("removes nested emphasis completely", () => {
-    expect(markdownToPlainText("**Fett mit *kursiv* darin** und mehr")).toBe(
-      "Fett mit kursiv darin und mehr",
+    expect(markdownToPlainText("**Bold with *italic* inside** and more")).toBe(
+      "Bold with italic inside and more",
     );
     expect(markdownToPlainText("*a **b** c*")).toBe("a b c");
-    expect(markdownToPlainText("__unter _strich_ drin__")).toBe("unter strich drin");
+    expect(markdownToPlainText("__under _score_ inside__")).toBe("under score inside");
   });
 
   it("never cuts an emoji or a composed character apart", () => {
     const rockets = markdownToPlainText("ab🚀🚀🚀🚀", 4);
     expect(rockets).toBe("ab🚀…");
     expect(rockets.isWellFormed()).toBe(true);
-    // Ein zerlegtes „ü“ (u + Trema) zählt als ein Zeichen und bleibt „ü“.
+    // A decomposed "ü" (u + combining diaeresis) counts as one character and stays "ü".
     expect(markdownToPlainText("Müller und Söhne", 3)).toBe("Mü…");
     expect(markdownToPlainText("Müller")).toBe("Müller");
-    // Ein Emoji aus mehreren Code Points (Familie mit Verbindern) ist ein Zeichen.
+    // An emoji of several code points (family with joiners) is one character.
     expect(markdownToPlainText("x👨‍👩‍👧y👨‍👩‍👧z", 3)).toBe("x👨‍👩‍👧…");
   });
 
   it("keeps a number at the start of a paragraph line, unless the list starts with 1 or follows a blank line", () => {
-    expect(markdownToPlainText("Das Spiel erschien\n2019. Seitdem wächst es.")).toBe(
-      "Das Spiel erschien 2019. Seitdem wächst es.",
+    expect(markdownToPlainText("The game came out in\n2019. It has grown since.")).toBe(
+      "The game came out in 2019. It has grown since.",
     );
-    expect(markdownToPlainText("Schritte:\n1. graben\n2. bauen")).toBe("Schritte: graben bauen");
-    expect(markdownToPlainText("Schritte:\n\n3. graben\n4. bauen")).toBe("Schritte: graben bauen");
+    expect(markdownToPlainText("Steps:\n1. dig\n2. build")).toBe("Steps: dig build");
+    expect(markdownToPlainText("Steps:\n\n3. dig\n4. build")).toBe("Steps: dig build");
   });
 
   it("keeps the text of a footnote without its marker and drops link definitions", () => {
@@ -102,8 +102,8 @@ describe("markdownToPlainText", () => {
   });
 
   it("handles parentheses in link addresses", () => {
-    expect(markdownToPlainText("Siehe [Wiki](https://de.wikipedia.org/wiki/Foo_(bar)) hier")).toBe(
-      "Siehe Wiki hier",
+    expect(markdownToPlainText("See [Wiki](https://en.wikipedia.org/wiki/Foo_(bar)) here")).toBe(
+      "See Wiki here",
     );
   });
 
@@ -114,7 +114,7 @@ describe("markdownToPlainText", () => {
   });
 
   it("decodes entities and drops HTML comments", () => {
-    expect(markdownToPlainText("Tom &amp; Jerry &#8211; &lt;3 <!-- intern -->")).toBe(
+    expect(markdownToPlainText("Tom &amp; Jerry &#8211; &lt;3 <!-- internal -->")).toBe(
       "Tom & Jerry – <3",
     );
   });

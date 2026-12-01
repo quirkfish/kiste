@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 /**
- * Die Liste der Kandidaten-Sets eines Projekts gibt es nicht mehr (ADR 0025): Die Projektseite zeigt die Besetzung.
- * Alte Links (`…/sets`) führen dorthin; die Seite eines einzelnen Sets bleibt.
+ * A project's list of candidate sets no longer exists (ADR 0025): the project page shows the cast. Old links (`…/sets`)
+ * lead there; the page of a single set stays.
  */
 export const Route = createFileRoute("/_app/p/$project/sets/")({
   beforeLoad: ({ params }) => {

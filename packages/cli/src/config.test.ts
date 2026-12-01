@@ -7,16 +7,16 @@ import { tempDir } from "./testing.ts";
 const posix = process.platform !== "win32";
 
 describe("configFilePath", () => {
-  test("XDG_CONFIG_HOME hat Vorrang", () => {
+  test("XDG_CONFIG_HOME takes precedence", () => {
     expect(configFilePath({ XDG_CONFIG_HOME: "/xdg" }, "linux", "/home/me")).toBe(
       "/xdg/kiste/config.json",
     );
   });
-  test("sonst ~/.config", () => {
+  test("otherwise ~/.config", () => {
     expect(configFilePath({}, "linux", "/home/me")).toBe("/home/me/.config/kiste/config.json");
     expect(configFilePath({}, "darwin", "/Users/me")).toBe("/Users/me/.config/kiste/config.json");
   });
-  test("ein relativer XDG_CONFIG_HOME zählt nicht (XDG-Spezifikation)", () => {
+  test("a relative XDG_CONFIG_HOME does not count (XDG specification)", () => {
     expect(configFilePath({ XDG_CONFIG_HOME: "rel" }, "linux", "/home/me")).toBe(
       "/home/me/.config/kiste/config.json",
     );
@@ -29,16 +29,16 @@ describe("configFilePath", () => {
       "C:\\Users\\me\\AppData\\Roaming\\kiste\\config.json",
     );
   });
-  test("ohne Home und ohne XDG gibt es keinen Pfad", () => {
+  test("without a home and without XDG there is no path", () => {
     expect(configFilePath({}, "linux", undefined)).toBeUndefined();
     expect(configFilePath({}, "win32", undefined)).toBeUndefined();
   });
 });
 
 describe("saveConfig", () => {
-  const login = { server: "http://kiste.test", token: "kiste_geheim-0123456789" };
+  const login = { server: "http://kiste.test", token: "kiste_secret-0123456789" };
 
-  test("schreibt Server und Token; Datei 0600, Verzeichnis 0700", async () => {
+  test("writes server and token; file 0600, directory 0700", async () => {
     const path = join(tempDir(), "kiste", "config.json");
     await saveConfig(path, login);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(login);
@@ -48,9 +48,9 @@ describe("saveConfig", () => {
     }
   });
 
-  // Windows kennt keine POSIX-Rechte.
+  // Windows has no POSIX permissions.
   test.skipIf(!posix)(
-    "ersetzt eine Datei mit weiteren Rechten und zieht ein offenes Verzeichnis zu",
+    "replaces a file with wider permissions and closes an open directory",
     async () => {
       const dir = join(tempDir(), "kiste");
       const path = join(dir, "config.json");
@@ -63,62 +63,62 @@ describe("saveConfig", () => {
     },
   );
 
-  test("lässt keine Temp-Datei zurück, auch beim zweiten Mal nicht", async () => {
+  test("leaves no temp file behind, not even the second time", async () => {
     const dir = join(tempDir(), "kiste");
     await saveConfig(join(dir, "config.json"), login);
-    await saveConfig(join(dir, "config.json"), { ...login, token: "kiste_anderes-0123456789" });
+    await saveConfig(join(dir, "config.json"), { ...login, token: "kiste_other-0123456789" });
     expect(readdirSync(dir)).toEqual(["config.json"]);
   });
 
-  test("scheitert das Schreiben, bleibt die alte Datei und keine Temp-Datei, die Meldung nennt das Token nicht", async () => {
+  test("if writing fails, the old file stays and no temp file, and the message does not name the token", async () => {
     const dir = join(tempDir(), "kiste");
     const path = join(dir, "config.json");
     await saveConfig(path, login);
-    // Ein Ordner an der Stelle der Datei: `rename` scheitert.
+    // A folder in place of the file: `rename` fails.
     const blocked = join(dir, "sub", "config.json");
     mkdirSync(blocked, { recursive: true });
-    const err = await saveConfig(blocked, { ...login, token: "kiste_neu-0123456789" }).catch(
+    const err = await saveConfig(blocked, { ...login, token: "kiste_new-0123456789" }).catch(
       (e) => e,
     );
     expect(err).toMatchObject({ code: "config" });
-    expect(err.message).not.toContain("kiste_neu-0123456789");
+    expect(err.message).not.toContain("kiste_new-0123456789");
     expect(readdirSync(join(dir, "sub"))).toEqual(["config.json"]);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(login);
   });
 
-  test("ohne Verzeichnis (kein Home) ein verständlicher Fehler", async () => {
+  test("without a directory (no home) an understandable error", async () => {
     await expect(saveConfig(undefined, login)).rejects.toMatchObject({ code: "config" });
   });
 });
 
 describe("loadConfig", () => {
-  test("fehlt die Datei, gibt es keine Anmeldung", async () => {
+  test("without the file there is no login", async () => {
     expect(await loadConfig(join(tempDir(), "kiste", "config.json"))).toBeUndefined();
     expect(await loadConfig(undefined)).toBeUndefined();
   });
 
-  test("liest zurück, was saveConfig schrieb", async () => {
+  test("reads back what saveConfig wrote", async () => {
     const path = join(tempDir(), "kiste", "config.json");
     await saveConfig(path, { server: "http://a", token: "b" });
     expect(await loadConfig(path)).toEqual({ server: "http://a", token: "b" });
   });
 
-  test("kaputtes JSON: Meldung ohne Inhalt der Datei (JSON.parse zitiert ihn)", async () => {
+  test("broken JSON: message without the file's content (JSON.parse quotes it)", async () => {
     const path = join(tempDir(), "config.json");
-    writeFileSync(path, '{"server":"http://a","token":"kiste_geheim-0123456789",');
+    writeFileSync(path, '{"server":"http://a","token":"kiste_secret-0123456789",');
     const err = await loadConfig(path).catch((e) => e);
     expect(err).toMatchObject({ code: "config" });
     expect(err.message).toContain(path);
-    expect(err.message).not.toContain("kiste_geheim");
+    expect(err.message).not.toContain("kiste_secret");
   });
 
-  test.each(["[]", "42", "null", '"text"'])("unerwartetes Format %s", async (content) => {
+  test.each(["[]", "42", "null", '"text"'])("unexpected format %s", async (content) => {
     const path = join(tempDir(), "config.json");
     writeFileSync(path, content);
     await expect(loadConfig(path)).rejects.toMatchObject({ code: "config" });
   });
 
-  test("nicht lesbar (hier: ein Ordner) ist ein Konfigurationsfehler", async () => {
+  test("not readable (here: a folder) is a config error", async () => {
     await expect(loadConfig(tempDir())).rejects.toMatchObject({ code: "config" });
   });
 });

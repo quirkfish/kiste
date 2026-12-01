@@ -1,7 +1,7 @@
-// Protokoll unter Last (N-3, #208): 100.000 Versionen und 500.000 Zeilen `audit_events`; jede Seite von `GET /audit`
-// unter 300 ms, jeder Plan über einen Index. Wächter für das Verhalten des Optimierers bei `action IN (…) ORDER BY id
-// DESC LIMIT n` (ADR 0018): Der Plan zeigt dort `USE TEMP B-TREE FOR ORDER BY`, SQLite bricht aber je Wert vorzeitig
-// ab; das belegt nur die Zeit. Ändert ein Update von SQLite das, schlägt dieser Test an.
+// Audit log under load (N-3): 100,000 versions and 500,000 rows of `audit_events`; every page of `GET /audit` under
+// 300 ms, every plan via an index. Guard for the optimizer's behavior with `action IN (…) ORDER BY id DESC LIMIT n`
+// (ADR 0018): the plan shows `USE TEMP B-TREE FOR ORDER BY` there, but SQLite stops early per value; only the time
+// proves that. If an SQLite update changes this, this test fails.
 import { rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { AUDIT_ACTIONS, AUDIT_CATALOG, type AuditAction, actionsWithPrefix } from "@kiste/core";
@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { TEST_TOKEN, testApp } from "./testing.ts";
 
 const LIMIT_MS = 300;
-/** Fälle mit `action IN (…)`: Hier ist die Zeit der Beleg, nicht der Plan. */
+/** Cases with `action IN (…)`: here the time is the proof, not the plan. */
 const IN_LIMIT_MS = 50;
 const ROWS = 500_000;
 const ASSETS = 25_000;
@@ -20,8 +20,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const SPAN_DAYS = 400;
 
 /**
- * Deterministischer Zufall (mulberry32), damit ein roter Lauf wiederholbar ist; kein `Math.random`. Kein LCG mit
- * `% n`: Dessen niedrige Bits wiederholen sich bei festen Aufrufmustern je Zeile, seltene Aktionen kämen nie vor.
+ * Deterministic randomness (mulberry32) so a red run is repeatable; no `Math.random`. No LCG with `% n`: its low bits
+ * repeat with fixed call patterns per row, rare actions would never occur.
  */
 function random(seed: number) {
   let state = seed >>> 0;
@@ -33,7 +33,7 @@ function random(seed: number) {
   };
 }
 
-/** Eine UUIDv7 zum Zeitpunkt `ms`, eindeutig über die laufende Nummer `seq`; aufsteigend, solange `ms` steigt. */
+/** A UUIDv7 at time `ms`, unique via the running number `seq`; ascending as long as `ms` rises. */
 function idAt(ms: number, seq: number) {
   const ts = ms.toString(16).padStart(12, "0");
   return `${ts.slice(0, 8)}-${ts.slice(8)}-7000-8000-${seq.toString(16).padStart(12, "0")}`;
@@ -72,8 +72,8 @@ beforeAll(() => {
        target_id, target_ref, details, request_id, count)
      VALUES (?, ?, ?, ?, ?, ?, 'direct', ?, ?, ?, ?, ?, ?, 1)`,
   );
-  // Schiefe Verteilung wie in der Messung der Planung: 45 % Downloads, 25 % neue Versionen, `member.removed` selten
-  // (0,05 %), der Rest gleich verteilt auf die übrigen Aktionen.
+  // Skewed distribution as in the planning measurement: 45 % downloads, 25 % new versions, `member.removed` rare
+  // (0.05 %), the rest evenly distributed over the other actions.
   const others = AUDIT_ACTIONS.filter(
     (a) => !["file.downloaded", "version.created", "member.removed"].includes(a),
   );
@@ -86,8 +86,8 @@ beforeAll(() => {
           ? "member.removed"
           : (others[roll % others.length] as AuditAction);
 
-  // Großer Seiten-Cache nur für den Seed: Die Indizes auf Akteur und Ziel wachsen in zufälliger Reihenfolge, mit dem
-  // Standard (2 MB) schreibt SQLite ihre Seiten immer wieder aus. Die Messung danach läuft wieder mit dem Standard.
+  // Large page cache only for the seed: the indexes on actor and target grow in random order, with the default (2 MB)
+  // SQLite writes their pages out again and again. The measurement afterwards runs with the default again.
   const cacheSize = raw.pragma("cache_size", { simple: true });
   raw.pragma("cache_size = -262144");
   raw.transaction(() => {
@@ -96,14 +96,14 @@ beforeAll(() => {
       insUser.run(id, `last-${a}`, `Last ${a}`, a % 4 === 0 ? "agent" : "human", start);
       seeded.actorIds.push(id);
     }
-    // 25.000 Assets zu je 4 Versionen, verteilt auf die Projekte.
+    // 25,000 assets of 4 versions each, distributed over the projects.
     for (let i = 0; i < ASSETS; i++) {
       const id = `a${String(i).padStart(6, "0")}`;
       const project = seeded.projectIds[i % PROJECTS] as string;
       insAsset.run(id, project, id, `Asset ${i}`, start, start);
       for (let n = 1; n <= 4; n++) insVersion.run(`${id}v${n}`, id, n, start);
     }
-    // 500.000 Zeilen mit aufsteigenden IDs über 400 Tage; ein Projekt mit 40 %, ein Akteur mit 30 %, 5 % ohne Projekt.
+    // 500,000 rows with ascending IDs over 400 days; one project with 40 %, one actor with 30 %, 5 % without a project.
     const step = (end - start) / ROWS;
     for (let i = 0; i < ROWS; i++) {
       const at = Math.floor(start + i * step);
@@ -146,7 +146,7 @@ beforeAll(() => {
     }
   })();
   raw.pragma(`cache_size = ${cacheSize}`);
-  // Ein Ziel mit mehreren Zeilen: das Ziel einer Zeile aus der Mitte.
+  // A target with several rows: the target of a row from the middle.
   const row = raw
     .prepare(
       "SELECT target_type AS type, target_id AS id FROM audit_events WHERE action = 'version.created' AND id >= ? LIMIT 1",
@@ -163,10 +163,10 @@ afterAll(() => {
   rmSync(dirname(t.dataDir), { recursive: true, force: true });
 });
 
-/** Plan einer Seite: Zeilen, die `audit_events` lesen. */
+/** Plan of a page: rows that read `audit_events`. */
 function planOf(filter: AuditFilter) {
   const page = listAuditQuery(t.db, filter);
-  if (!page) throw new Error("keine Abfrage");
+  if (!page) throw new Error("no query");
   const { sql, params } = page.query.toSQL();
   return (raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[]).map(
     (p) => p.detail,
@@ -174,14 +174,14 @@ function planOf(filter: AuditFilter) {
 }
 
 const timed = async <T>(run: () => T | Promise<T>) => {
-  await run(); // Aufwärmen (Statements, Seiten-Cache)
+  await run(); // warm-up (statements, page cache)
   const begin = performance.now();
   const result = await run();
   return { ms: performance.now() - begin, result };
 };
 
-describe("Protokoll N-3", () => {
-  test("jede Seite unter 300 ms, jeder Plan über einen Index", { timeout: 120_000 }, async () => {
+describe("audit log N-3", () => {
+  test("every page under 300 ms, every plan via an index", { timeout: 120_000 }, async () => {
     expect(raw.prepare("SELECT count(*) AS n FROM versions").get()).toEqual({ n: 100_000 });
     expect(raw.prepare("SELECT count(*) AS n FROM audit_events").get()).toEqual({ n: ROWS });
 
@@ -190,20 +190,20 @@ describe("Protokoll N-3", () => {
     const middle = start + (SPAN_DAYS / 2) * DAY;
     const first = listAudit(t.db, {});
     const filters: Record<string, AuditFilter> = {
-      ersteSeite: {},
-      seite2: { cursor: first.nextCursor },
-      tiefeSeite: { cursor: seeded.ids[ROWS / 2] },
+      firstPage: {},
+      page2: { cursor: first.nextCursor },
+      deepPage: { cursor: seeded.ids[ROWS / 2] },
       limit200: { limit: 200 },
-      projekt: { projectId: bigProject },
-      akteur: { actorId: bigActor },
-      haeufigeAktion: { actions: "file.downloaded" },
-      selteneAktion: { actions: "member.removed" },
-      praefixAsset: { actions: actionsWithPrefix("asset.") },
-      praefixMember: { actions: actionsWithPrefix("member.") },
-      ziel: { target: seeded.target },
-      einTag: { from: new Date(middle), to: new Date(middle + DAY) },
-      dreissigTage: { from: new Date(middle), to: new Date(middle + 30 * DAY) },
-      kombination: {
+      project: { projectId: bigProject },
+      actor: { actorId: bigActor },
+      frequentAction: { actions: "file.downloaded" },
+      rareAction: { actions: "member.removed" },
+      prefixAsset: { actions: actionsWithPrefix("asset.") },
+      prefixMember: { actions: actionsWithPrefix("member.") },
+      target: { target: seeded.target },
+      oneDay: { from: new Date(middle), to: new Date(middle + DAY) },
+      thirtyDays: { from: new Date(middle), to: new Date(middle + 30 * DAY) },
+      combination: {
         projectId: bigProject,
         actorId: bigActor,
         actions: actionsWithPrefix("asset."),
@@ -228,7 +228,7 @@ describe("Protokoll N-3", () => {
       const { ms, result } = await timed(() => listAudit(t.db, filter));
       results[name] = { ms, items: result.items.length, inList };
     }
-    // Die ganze Route für die erste Seite, mit den Nachschlagen für Projekte und Benutzer.
+    // The whole route for the first page, with the lookups for projects and users.
     const route = await timed(async () => {
       const res = await t.app.request("/api/v1/audit", {
         headers: { Authorization: `Bearer ${TEST_TOKEN}` },
@@ -239,19 +239,12 @@ describe("Protokoll N-3", () => {
     results.route = { ms: route.ms, items: route.result.items.length, inList: false };
     expect(route.result.items.some((i) => i.project?.slug)).toBe(true);
 
-    // Die Fälle treffen, was sie sollen: volle Seiten, wo es viele Treffer gibt, und überhaupt Treffer bei den seltenen.
-    for (const name of [
-      "ersteSeite",
-      "seite2",
-      "tiefeSeite",
-      "projekt",
-      "akteur",
-      "praefixAsset",
-    ]) {
+    // The cases hit what they should: full pages where there are many hits, and hits at all for the rare ones.
+    for (const name of ["firstPage", "page2", "deepPage", "project", "actor", "prefixAsset"]) {
       expect(results[name]?.items, name).toBe(50);
     }
     expect(results.limit200?.items).toBe(200);
-    for (const name of ["selteneAktion", "praefixMember", "ziel", "einTag", "kombination"]) {
+    for (const name of ["rareAction", "prefixMember", "target", "oneDay", "combination"]) {
       expect(results[name]?.items, name).toBeGreaterThan(0);
     }
 
@@ -259,11 +252,11 @@ describe("Protokoll N-3", () => {
       expect(ms, `${name}: ${ms.toFixed(1)} ms`).toBeLessThan(inList ? IN_LIMIT_MS : LIMIT_MS);
     }
     console.info(
-      `Protokoll N-3: ${Object.entries(results)
+      `audit log N-3: ${Object.entries(results)
         .map(([name, { ms }]) => `${name} ${ms.toFixed(1)} ms`)
         .join(
           ", ",
-        )}; Seed ${(seeded.seedMs / 1000).toFixed(1)} s, Datei ${seeded.fileMb.toFixed(0)} MB`,
+        )}; seed ${(seeded.seedMs / 1000).toFixed(1)} s, file ${seeded.fileMb.toFixed(0)} MB`,
     );
   });
 });

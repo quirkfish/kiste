@@ -1,7 +1,7 @@
--- Einmalige Links für Konten (F-71, ADR 0017): Einladung (`kind = invite`) und Passwort-Reset (`kind = reset`, nur mit
--- `user_id`, die CHECK-Bedingung erzwingt das). Gespeichert ist nur der SHA-256 des Tokens; der Status ist abgeleitet.
--- NULL heißt bei `created_by` Admin-Token, bei `used_at`, `used_by` und `revoked_at` unbenutzt bzw. nicht widerrufen.
--- Daten sind nicht zu übertragen: Die Tabelle beginnt leer.
+-- One-time links for accounts (F-71, ADR 0017): invitation (`kind = invite`) and password reset (`kind = reset`, only
+-- with `user_id`, enforced by the CHECK constraint). Only the SHA-256 of the token is stored; the status is derived.
+-- NULL means admin token for `created_by`, unused or not revoked for `used_at`, `used_by` and `revoked_at`.
+-- There is no data to carry over: the table starts empty.
 CREATE TABLE `account_links` (
 	`id` text PRIMARY KEY NOT NULL,
 	`kind` text NOT NULL,

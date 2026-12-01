@@ -1,17 +1,17 @@
 /**
- * Warum sich ein Konto-Link (Einladung, Passwort-Reset) nicht ohne Weiteres weitergeben lässt (ADR 0017):
- * - `localhost`: Der Link zeigt auf diesen Rechner (`localhost`, `127.0.0.1`, `[::1]`); andere Personen erreichen ihn nicht.
- * - `http`: Der Link ist unverschlüsselt und zeigt nicht auf diesen Rechner; das Session-Cookie ist dann nicht `Secure`, und
- *   das Passwort ginge beim Annehmen im Klartext über das Netz.
+ * Why an account link (invitation, password reset) cannot simply be passed on (ADR 0017):
+ * - `localhost`: the link points to this machine (`localhost`, `127.0.0.1`, `[::1]`); other people cannot reach it.
+ * - `http`: the link is unencrypted and does not point to this machine; the session cookie is then not `Secure`, and the
+ *   password would travel over the network in clear text on acceptance.
  */
 export type LinkWarning = "localhost" | "http";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**
- * Die Warnung zu einem Link, wie der Server ihn geliefert hat (`url` der Antwort, gebaut aus `KISTE_PUBLIC_URL`), oder
- * `undefined`. Maßgeblich ist bewusst nicht `window.location`: Die Verwaltung kann über eine andere Adresse offen sein als
- * die, die im Link steht. Eine Adresse, die sich nicht lesen lässt, ergibt keine Warnung (sie kommt vom Server).
+ * The warning for a link as the server returned it (`url` in the response, built from `KISTE_PUBLIC_URL`), or
+ * `undefined`. Deliberately not based on `window.location`: the admin pages may be open under another URL than the one in
+ * the link. A URL that cannot be parsed yields no warning (it comes from the server).
  */
 export function linkWarnings(url: string): LinkWarning | undefined {
   let parsed: URL;

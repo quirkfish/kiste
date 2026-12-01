@@ -10,10 +10,10 @@ import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Die Versionsleiste unter der Bühne (ADR 0029): alle Versionen als Streifen, neueste zuerst, zum schnellen Wechseln
- * (`?v=`, der offene Reiter bleibt). Jede trägt Nummer, „aktuell“, Ersteller und Datum; die angezeigte ist hervorgehoben.
- * Am Ende „Neue Version hochladen“ (ab Bearbeiter). Die vollständige Liste mit Vergleich, „Als aktuell markieren“ und
- * Statusverlauf steht im Reiter „Versionen“. Am Handy scrollt der Streifen waagerecht.
+ * The version strip below the stage (ADR 0029): all versions as a strip, newest first, for quick switching (`?v=`, the
+ * open tab stays). Each shows number, "current", creator and date; the displayed one is highlighted. At the end
+ * "Upload new version" (editor and up). The full list with comparison, "Mark as current" and status history is in the
+ * "Versions" tab. On phones the strip scrolls horizontally.
  */
 export function VersionStrip({
   asset,
@@ -29,9 +29,9 @@ export function VersionStrip({
   const { t, i18n } = useTranslation();
   const mayWrite = useCan(asset.projectSlug, "write");
   const list = useRef<HTMLOListElement>(null);
-  // Die gezeigte Version kommt in den sichtbaren Teil des Streifens, beim Laden und bei jedem Wechsel. Nur der Streifen
-  // scrollt (`scrollLeft`), nie die Seite: `scrollIntoView` zöge auch sie mit.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` löst aus, gelesen wird das markierte Element im DOM
+  // Scroll the shown version into the visible part of the strip, on load and on every switch. Only the strip scrolls
+  // (`scrollLeft`), never the page: `scrollIntoView` would drag the page along.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` triggers it; the marked element is read from the DOM
   useEffect(() => {
     const strip = list.current;
     const item = strip?.querySelector<HTMLElement>("[data-shown]");
@@ -44,7 +44,7 @@ export function VersionStrip({
   }, [shown]);
   return (
     <nav aria-label={t("assetPage.strip")} className="min-w-0">
-      {/* `relative`: Bezugspunkt für `offsetLeft` der Einträge. */}
+      {/* `relative`: reference point for the entries' `offsetLeft`. */}
       <ol ref={list} className="relative flex items-center gap-2 overflow-x-auto p-0.5 max-lg:pb-1">
         {[...versions].reverse().map((version) => {
           const isShown = version.number === shown;
@@ -58,7 +58,7 @@ export function VersionStrip({
                 aria-current={isShown ? "true" : undefined}
                 className={cn(
                   "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-button border bg-card px-3 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring max-lg:min-h-11",
-                  // Die gewählte trägt die Projektfarbe (`data-crate` der Seite, ADR 0029), ohne sie die Primärfarbe.
+                  // The selected one carries the project color (`data-crate` of the page, ADR 0029), otherwise the primary color.
                   isShown &&
                     "border-transparent bg-[var(--crate,var(--primary))] text-[var(--crate-ink,var(--primary-foreground))] hover:bg-[var(--crate,var(--primary))]",
                 )}

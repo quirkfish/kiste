@@ -4,9 +4,9 @@ import { SetView } from "@/components/sets/set-view";
 import { parseCandidateSearch } from "@/lib/candidates";
 
 /**
- * Seite eines Kandidaten-Sets (ADR 0020): die Ansicht des Sets (`SetView`), dazu Kopf (Name, Verschieben, Archivieren) und
- * die Einzelansicht. Zustand in der Adresse: `?c=` (Einzelansicht), `?size=` (Kachelgröße). Hinter dem Slug steht ein
- * normales Asset? Dann gehört die Adresse der Detailseite.
+ * Page of a candidate set (ADR 0020): the set's view (`SetView`) plus header (name, move, archive) and the single view.
+ * State in the URL: `?c=` (single view), `?size=` (tile size). Is there a regular asset behind the slug? Then the URL
+ * belongs to the detail page.
  */
 export const Route = createFileRoute("/_app/p/$project/sets/$set")({
   validateSearch: parseCandidateSearch,
@@ -23,7 +23,7 @@ function SetPage() {
       {(asset) =>
         asset.kind === "candidate_set" ? (
           <SetView
-            key={asset.id} // Cursor und Dialog gehören zu einem Set
+            key={asset.id} // cursor and dialog belong to one set
             set={asset}
             search={search}
             onSearchChange={(next, options) =>

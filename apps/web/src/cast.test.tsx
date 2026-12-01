@@ -16,7 +16,7 @@ import {
   version,
 } from "./test-utils";
 
-// jsdom spielt nichts ab: Die Knöpfe „Abspielen“ halten ihr `<audio>` beim Abbau an, das bleibt hier still.
+// jsdom plays nothing: the "Play" buttons pause their `<audio>` on unmount, which stays silent here.
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
 });
@@ -25,8 +25,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Die Projektseite ist die Besetzung (ADR 0025, Abschnitt 1, #349): jedes Asset einmal, nach Zustand.
-const SPACE = project("space-boys", { name: "Space Boys" });
+// The project page is the cast (ADR 0025, section 1): every asset once, by state.
+const SPACE = project("starfield", { name: "Starfield" });
 const SYNCED = "2026-11-28T08:00:00.000Z";
 
 const inGame = (path: string, version = 1, morePaths = 0) => ({
@@ -39,21 +39,21 @@ const inGame = (path: string, version = 1, morePaths = 0) => ({
   consumers: 1,
 });
 
-// Anker wartet wegen eines Laufs: Der Eintrag in „Fragen an dich“ ist das Set, nicht das Asset.
-const ANKER = castEntry("space-boys", "Anker", {
+// Anchor waits because of a run: the entry in "Questions for you" is the set, not the asset.
+const ANCHOR = castEntry("starfield", "Anchor", {
   state: "waiting",
   reasons: ["candidates"],
-  waitingRef: "space-boys/anker-lauf-1",
+  waitingRef: "starfield/anchor-run-1",
 });
-const STILE = castEntry("space-boys", "Stile", {
+const STYLES = castEntry("starfield", "Styles", {
   kind: "candidate_set",
   state: "waiting",
   reasons: ["candidates"],
-  waitingRef: "space-boys/stile",
+  waitingRef: "starfield/styles",
   currentVersion: null,
   status: null,
 });
-const BOOM = castEntry("space-boys", "Boom", {
+const BOOM = castEntry("starfield", "Boom", {
   state: "new",
   type: "audio",
   currentVersion: 3,
@@ -61,22 +61,22 @@ const BOOM = castEntry("space-boys", "Boom", {
   usage: inGame("sfx/boom.wav", 2),
   runs: 3,
 });
-const HELD = castEntry("space-boys", "Held", {
+const HERO = castEntry("starfield", "Hero", {
   state: "in_game",
   status: "approved",
-  usage: inGame("sprites/held.png", 1, 1),
+  usage: inGame("sprites/hero.png", 1, 1),
 });
-const ZISCH = castEntry("space-boys", "Zisch", {
+const HISS = castEntry("starfield", "Hiss", {
   state: "in_game",
   type: "audio",
-  usage: inGame("sfx/zisch.wav"),
+  usage: inGame("sfx/hiss.wav"),
 });
-const ALT = castEntry("space-boys", "Alt", {
+const OLD = castEntry("starfield", "Old", {
   state: "left_game",
   usage: {
     state: "left_game",
     version: 1,
-    path: "sprites/alt.png",
+    path: "sprites/old.png",
     morePaths: 0,
     until: "2026-11-19T10:00:00.000Z",
     consumer: "default",
@@ -84,52 +84,52 @@ const ALT = castEntry("space-boys", "Alt", {
   },
   deletionSuggested: true,
 });
-const SKIZZE = castEntry("space-boys", "Skizze", { status: "rejected" });
-const ENTWURF = castEntry("space-boys", "Entwurf", { type: "text", status: "review" });
-const ALL = [ANKER, STILE, BOOM, HELD, ZISCH, ALT, SKIZZE, ENTWURF];
+const SKETCH = castEntry("starfield", "Sketch", { status: "rejected" });
+const OUTLINE = castEntry("starfield", "Outline", { type: "text", status: "review" });
+const ALL = [ANCHOR, STYLES, BOOM, HERO, HISS, OLD, SKETCH, OUTLINE];
 
 function server(items: CastEntry[] = ALL, fields: Partial<FakeState> = {}) {
   return fakeServer({
     loggedIn: true,
     projects: [SPACE],
-    cast: { "space-boys": { items, syncedAt: SYNCED } },
+    cast: { starfield: { items, syncedAt: SYNCED } },
     ...fields,
   });
 }
 
 const main = async () => within(await screen.findByRole("main"));
 const states = () => within(screen.getByRole("navigation", { name: "States" }));
-/** Die Namen der Zeilen der Liste in ihrer Reihenfolge. */
+/** The names of the list rows in order. */
 const rowNames = () =>
   [...document.querySelectorAll("main [data-cast-row]")].map((row) =>
     row.getAttribute("data-cast-row"),
   );
 const row = (name: string) => {
   const el = document.querySelector(`main [data-cast-row="${name}"]`);
-  if (!el) throw new Error(`Keine Zeile „${name}“`);
+  if (!el) throw new Error(`No row "${name}"`);
   return within(el as HTMLElement);
 };
-/** Öffnet das Menü „…“ einer Zeile (per Tastatur, wie Radix es in jsdom versteht) und gibt es zurück. */
+/** Opens a row's "…" menu (by keyboard, which Radix understands in jsdom) and returns it. */
 const rowMenu = async (name: string) => {
   fireEvent.keyDown(row(name).getByRole("button", { name: `More for ${name}` }), { key: "Enter" });
   return screen.findByRole("menu");
 };
-/** Die Einträge des offenen Menüs, mit ihrer Rolle. */
+/** The entries of the open menu, with their role. */
 const menuItems = (menu: HTMLElement) =>
   [...menu.querySelectorAll("[role^=menuitem]")].map(
     (item) => `${item.getAttribute("role")}: ${item.textContent}`,
   );
-/** Die zugänglichen Namen (hier: `aria-label`) von Elementen. */
+/** The accessible names (here: `aria-label`) of elements. */
 const names = (elements: HTMLElement[]) => elements.map((el) => el.getAttribute("aria-label"));
 const castCalls = (calls: Call[]) =>
-  calls.filter((c) => c.route === "GET /projects/space-boys/cast");
+  calls.filter((c) => c.route === "GET /projects/starfield/cast");
 
-test("Schalter je Zustand mit Zahl und „Alle“; vorgewählt ist der erste nicht leere, nur „Wartet auf dich“ hervorgehoben", async () => {
+test('a switch per state with count, plus "All"; the first non-empty one is preselected, only "Waiting for you" is highlighted', async () => {
   server();
-  renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Anker" });
+  renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Anchor" });
 
-  // Der Name eines Schalters trennt Zustand und Zahl.
+  // A switch's name separates state and count.
   expect(names(states().getAllByRole("link"))).toEqual([
     "Waiting for you, 2",
     "New, 1",
@@ -149,149 +149,149 @@ test("Schalter je Zustand mit Zahl und „Alle“; vorgewählt ist der erste nic
       .hasAttribute("data-hot"),
   ).toBe(true);
   expect(states().getByRole("link", { name: /New/ }).hasAttribute("data-hot")).toBe(false);
-  expect(rowNames()).toEqual(["Anker", "Stile"]);
-  // Darunter der Bestandsstreifen des Projekts aus denselben Zahlen: eine Zelle je Asset, für Screenreader ausgeblendet.
+  expect(rowNames()).toEqual(["Anchor", "Styles"]);
+  // Below it the project's inventory strip from the same counts: one cell per asset, hidden from screen readers.
   const strip = document.querySelector("main [data-slot=inventory-strip]");
   expect(strip?.getAttribute("data-cells")).toBe("8");
   expect(strip?.getAttribute("aria-hidden")).toBe("true");
 });
 
-test("ein Zustand filtert und steht in der Adresse", async () => {
+test("a state filters and is in the address", async () => {
   const calls = server();
-  const router = renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Anker" });
+  const router = renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Anchor" });
 
   fireEvent.click(states().getByRole("link", { name: /In game/ }));
-  await waitFor(() => expect(rowNames()).toEqual(["Zisch", "Held"]));
+  await waitFor(() => expect(rowNames()).toEqual(["Hiss", "Hero"]));
   expect(router.state.location.search).toEqual({ state: "in_game" });
   expect(castCalls(calls).at(-1)?.query.get("state")).toBe("in_game");
-  // Gruppen nach dem Ordner im Spiel, alphabetisch.
+  // Groups by in-game folder, alphabetical.
   const groups = [...document.querySelectorAll("main [data-cast-group]")].map((g) =>
     g.getAttribute("data-cast-group"),
   );
   expect(groups).toEqual(["sfx", "sprites"]);
 });
 
-test("Zeile: Name zur Seite des Assets, Pfad im Spiel mit +n, „bestätigt“ und „verworfen“, keine Marke Entwurf oder In Prüfung", async () => {
+test('row: name links to the asset page, in-game path with +n, "confirmed" and "rejected", no Draft or In review mark', async () => {
   server();
-  renderApp("/p/space-boys?state=all");
-  await (await main()).findByRole("link", { name: "Held" });
+  renderApp("/p/starfield?state=all");
+  await (await main()).findByRole("link", { name: "Hero" });
 
-  expect(row("Held").getByRole("link", { name: "Held" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/held",
+  expect(row("Hero").getByRole("link", { name: "Hero" }).getAttribute("href")).toBe(
+    "/p/starfield/a/hero",
   );
-  expect(row("Held").getByText("sprites/held.png")).toBeTruthy();
-  expect(row("Held").getByText("+1")).toBeTruthy();
-  expect(row("Held").getByText("Confirmed")).toBeTruthy();
-  expect(row("Skizze").getByText("Not in game")).toBeTruthy();
-  expect(row("Skizze").getByText("Rejected")).toBeTruthy();
-  expect(row("Entwurf").queryByText("In review")).toBeNull();
-  expect(row("Entwurf").queryByText("Draft")).toBeNull();
-  // Der Satz zum Stand.
+  expect(row("Hero").getByText("sprites/hero.png")).toBeTruthy();
+  expect(row("Hero").getByText("+1")).toBeTruthy();
+  expect(row("Hero").getByText("Confirmed")).toBeTruthy();
+  expect(row("Sketch").getByText("Not in game")).toBeTruthy();
+  expect(row("Sketch").getByText("Rejected")).toBeTruthy();
+  expect(row("Outline").queryByText("In review")).toBeNull();
+  expect(row("Outline").queryByText("Draft")).toBeNull();
+  // The status sentence.
   expect(row("Boom").getByText(/replaces v2/).textContent).toMatch(/replaces v2 · .+ · 3 runs/);
-  expect(row("Alt").getByText(/in game until/).textContent).toMatch(
+  expect(row("Old").getByText(/in game until/).textContent).toMatch(
     /in game until 11\/19 · deletion suggested/,
   );
 });
 
-test("Zeile: der Verbraucher steht vor dem Pfad, wenn er nicht `default` heißt (ADR 0026); die Gruppe bleibt der Ordner", async () => {
-  const fremd = castEntry("space-boys", "Fremd", {
+test("row: the consumer precedes the path when it is not called `default` (ADR 0026); the group stays the folder", async () => {
+  const foreign = castEntry("starfield", "Foreign", {
     state: "in_game",
-    usage: { ...inGame("sfx/fremd.wav"), consumer: "kritzel-spiel" },
+    usage: { ...inGame("sfx/foreign.wav"), consumer: "web-game" },
   });
-  server([ZISCH, fremd]);
-  renderApp("/p/space-boys?state=in_game");
-  await (await main()).findByRole("link", { name: "Fremd" });
+  server([HISS, foreign]);
+  renderApp("/p/starfield?state=in_game");
+  await (await main()).findByRole("link", { name: "Foreign" });
 
-  expect(row("Fremd").getByText("kritzel-spiel · sfx/fremd.wav")).toBeTruthy();
-  expect(row("Zisch").getByText("sfx/zisch.wav")).toBeTruthy();
-  expect(row("Zisch").queryByText(/default/)).toBeNull();
+  expect(row("Foreign").getByText("web-game · sfx/foreign.wav")).toBeTruthy();
+  expect(row("Hiss").getByText("sfx/hiss.wav")).toBeTruthy();
+  expect(row("Hiss").queryByText(/default/)).toBeNull();
   const groups = [...document.querySelectorAll("main [data-cast-group]")].map((g) =>
     g.getAttribute("data-cast-group"),
   );
   expect(groups).toEqual(["sfx"]);
 });
 
-test("Zeile: `default` neben einem zweiten Verbraucher steht mit Namen da (ADR 0026, #379)", async () => {
-  const geteilt = castEntry("space-boys", "Geteilt", {
+test("row: `default` next to a second consumer is shown by name (ADR 0026)", async () => {
+  const shared = castEntry("starfield", "Shared", {
     state: "in_game",
     usage: { ...inGame("sfx/boom.wav", 1, 1), consumers: 2 },
   });
-  server([ZISCH, geteilt]);
-  renderApp("/p/space-boys?state=in_game");
-  await (await main()).findByRole("link", { name: "Geteilt" });
+  server([HISS, shared]);
+  renderApp("/p/starfield?state=in_game");
+  await (await main()).findByRole("link", { name: "Shared" });
 
-  expect(row("Geteilt").getByText("default · sfx/boom.wav")).toBeTruthy();
-  expect(row("Zisch").queryByText(/default/)).toBeNull();
+  expect(row("Shared").getByText("default · sfx/boom.wav")).toBeTruthy();
+  expect(row("Hiss").queryByText(/default/)).toBeNull();
 });
 
-test("„Alle“: Gruppen sind die Zustände in der Rangfolge, darin Ordner bzw. Typen", async () => {
+test('"All": groups are the states in ranking order, with folders or types inside', async () => {
   server();
-  renderApp("/p/space-boys?state=all");
-  await (await main()).findByRole("link", { name: "Held" });
+  renderApp("/p/starfield?state=all");
+  await (await main()).findByRole("link", { name: "Hero" });
 
   const headings = (await main()).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
   expect(headings).toEqual(["Waiting for you", "New", "In game", "Left the game", "Never in game"]);
   expect(rowNames()).toEqual([
-    "Anker",
-    "Stile",
+    "Anchor",
+    "Styles",
     "Boom",
-    "Zisch",
-    "Held",
-    "Alt",
-    // Nach Typ: Bild vor Text.
-    "Skizze",
-    "Entwurf",
+    "Hiss",
+    "Hero",
+    "Old",
+    // By type: image before text.
+    "Sketch",
+    "Outline",
   ]);
 });
 
-test("Wartet auf dich: der Grund und der Weg zur Frage; ein wartendes Set ohne Ziel führt zu seiner Seite", async () => {
+test("waiting for you: the reason and the way to the question; a waiting set without a target leads to its page", async () => {
   server();
-  renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Anker" });
+  renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Anchor" });
 
-  expect(row("Anker").getByText("Candidates without a favorite")).toBeTruthy();
-  // Die Asset-Adresse des Laufs: Die Asset-Seite leitet ein Set auf seine Seite weiter.
-  expect(row("Anker").getByRole("link", { name: "Open the question" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/anker-lauf-1",
+  expect(row("Anchor").getByText("Candidates without a favorite")).toBeTruthy();
+  // The run's asset address: the asset page redirects a set to its own page.
+  expect(row("Anchor").getByRole("link", { name: "Open the question" }).getAttribute("href")).toBe(
+    "/p/starfield/a/anchor-run-1",
   );
-  expect(row("Stile").getByRole("link", { name: "Stile" }).getAttribute("href")).toBe(
-    "/p/space-boys/sets/stile",
+  expect(row("Styles").getByRole("link", { name: "Styles" }).getAttribute("href")).toBe(
+    "/p/starfield/sets/styles",
   );
-  // Der Weg zur Frage ist die Handlung der Zeile: Er steht nicht in dem Teil, der erst am Zeiger erscheint.
+  // The way to the question is the row's action: it is not in the part that only appears on hover.
   expect(
-    row("Anker")
+    row("Anchor")
       .getByRole("link", { name: "Open the question" })
       .closest("[data-slot=row-actions]"),
   ).toBeNull();
 });
 
-test("Wartet auf dich im Raster: der erste Grund auf der Karte, der Weg zur Frage (ein Set) im Menü „…“", async () => {
+test('waiting for you in the grid: the first reason on the card, the way to the question (a set) in the "…" menu', async () => {
   localStorage.clear();
-  server([ANKER]);
-  renderApp("/p/space-boys?state=waiting&type=image");
-  await (await main()).findByRole("link", { name: "Anker" });
+  server([ANCHOR]);
+  renderApp("/p/starfield?state=waiting&type=image");
+  await (await main()).findByRole("link", { name: "Anchor" });
   const layout = within(screen.getByRole("radiogroup", { name: "View" }));
   expect(layout.getByRole("radio", { name: "Grid" }).getAttribute("aria-checked")).toBe("true");
 
-  expect(row("Anker").getByText("Candidates without a favorite")).toBeTruthy();
-  expect(row("Anker").queryByRole("link", { name: "Open the question" })).toBeNull();
-  const menu = await rowMenu("Anker");
+  expect(row("Anchor").getByText("Candidates without a favorite")).toBeTruthy();
+  expect(row("Anchor").queryByRole("link", { name: "Open the question" })).toBeNull();
+  const menu = await rowMenu("Anchor");
   const question = within(menu).getByRole("menuitem", { name: "Open the question" });
-  // Die Asset-Adresse des Laufs: Die Asset-Seite leitet ein Set auf seine Seite weiter.
-  expect(question.getAttribute("href")).toBe("/p/space-boys/a/anker-lauf-1");
+  // The run's asset address: the asset page redirects a set to its own page.
+  expect(question.getAttribute("href")).toBe("/p/starfield/a/anchor-run-1");
   expect(menuItems(menu)[0]).toBe("menuitem: Open the question");
 });
 
-test("ohne Abgleich: „Bestand“ statt der Spiel-Zustände und ein Hinweis mit kiste init und kiste sync", async () => {
+test('without a sync: "Inventory" instead of the game states, and a hint with kiste init and kiste sync', async () => {
   fakeServer({
     loggedIn: true,
     projects: [SPACE],
-    cast: { "space-boys": { items: [SKIZZE, ENTWURF], syncedAt: null } },
+    cast: { starfield: { items: [SKETCH, OUTLINE], syncedAt: null } },
   });
-  renderApp("/p/space-boys");
+  renderApp("/p/starfield");
   const page = await main();
-  await page.findByRole("link", { name: "Skizze" });
+  await page.findByRole("link", { name: "Sketch" });
 
   expect(names(states().getAllByRole("link"))).toEqual([
     "Waiting for you, 0",
@@ -308,22 +308,22 @@ test("ohne Abgleich: „Bestand“ statt der Spiel-Zustände und ein Hinweis mit
   expect(hint.textContent).toContain("kiste init");
   expect(hint.textContent).toContain("kiste sync");
   expect(page.queryByText(/Synced with the game/)).toBeNull();
-  // Ohne Abgleich weiß Kiste nicht, was im Spiel ist: kein „nicht im Spiel“ an der Zeile (ADR 0025, Nachtrag).
+  // Without a sync Kiste does not know what is in game: no "not in game" on the row (ADR 0025, addendum).
   expect(page.queryByText("Not in game")).toBeNull();
 });
 
-test("ohne Abgleich: „Set up“ klappt kiste init und kiste sync auf; „Hide“ bleibt nach dem Neuladen ausgeblendet, je Benutzer und Projekt", async () => {
+test('without a sync: "Set up" expands kiste init and kiste sync; "Hide" stays hidden after reload, per user and project', async () => {
   fakeServer({
     loggedIn: true,
     projects: [SPACE],
-    cast: { "space-boys": { items: [SKIZZE], syncedAt: null } },
+    cast: { starfield: { items: [SKETCH], syncedAt: null } },
   });
   try {
-    renderApp("/p/space-boys");
+    renderApp("/p/starfield");
     const page = await main();
     const hint = await page.findByRole("note", { name: "Not synced with the game yet" });
     const setup = within(hint).getByRole("button", { name: "Set up" });
-    // Was „Set up“ aufklappt, ist der Absatz mit den Befehlen (`aria-controls`).
+    // What "Set up" expands is the paragraph with the commands (`aria-controls`).
     const details = document.getElementById(setup.getAttribute("aria-controls") ?? "");
     expect(setup.getAttribute("aria-expanded")).toBe("false");
     expect(details?.hidden).toBe(true);
@@ -337,43 +337,43 @@ test("ohne Abgleich: „Set up“ klappt kiste init und kiste sync auf; „Hide�
     expect(page.queryByRole("note")).toBeNull();
     cleanup();
 
-    renderApp("/p/space-boys");
+    renderApp("/p/starfield");
     const again = await main();
-    await again.findByRole("link", { name: "Skizze" });
+    await again.findByRole("link", { name: "Sketch" });
     expect(again.queryByRole("note")).toBeNull();
-    // Ohne Speicher (privates Fenster) steht der Hinweis wieder da, und die Seite rendert.
+    // Without storage (private window) the hint is back, and the page renders.
     cleanup();
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("denied");
     });
-    renderApp("/p/space-boys");
+    renderApp("/p/starfield");
     expect(await (await main()).findByRole("note")).toBeTruthy();
   } finally {
     localStorage.clear();
   }
 });
 
-test("Projektwechsel: „Hide“ gilt nur im Projekt, in dem es geklickt wurde, und der Suchbegriff bleibt nicht stehen", async () => {
+test('switching projects: "Hide" applies only to the project where it was clicked, and the search term does not stay', async () => {
   const MOON = project("moon-base", { name: "Moon Base" });
   fakeServer({
     loggedIn: true,
     projects: [SPACE, MOON],
     cast: {
-      "space-boys": { items: [SKIZZE], syncedAt: null },
+      starfield: { items: [SKETCH], syncedAt: null },
       "moon-base": { items: [castEntry("moon-base", "Brief")], syncedAt: null },
     },
   });
   try {
-    // Beide Projekte sind im Cache: Der Wechsel lädt nichts und ließe eine stehende Komponente stehen.
+    // Both projects are cached: the switch loads nothing and would keep a mounted component mounted.
     const router = renderApp("/p/moon-base");
     await (await main()).findByRole("link", { name: "Brief" });
-    await act(() => router.navigate({ to: "/p/$project", params: { project: "space-boys" } }));
+    await act(() => router.navigate({ to: "/p/$project", params: { project: "starfield" } }));
     const page = await main();
-    await page.findByRole("link", { name: "Skizze" });
+    await page.findByRole("link", { name: "Sketch" });
     fireEvent.click(within(await page.findByRole("note")).getByRole("button", { name: "Hide" }));
     expect(page.queryByRole("note")).toBeNull();
-    fireEvent.change(page.getByRole("searchbox", { name: "Search the library in Space Boys" }), {
-      target: { value: "skizze" },
+    fireEvent.change(page.getByRole("searchbox", { name: "Search the library in Starfield" }), {
+      target: { value: "sketch" },
     });
 
     await act(() => router.navigate({ to: "/p/$project", params: { project: "moon-base" } }));
@@ -388,19 +388,19 @@ test("Projektwechsel: „Hide“ gilt nur im Projekt, in dem es geklickt wurde, 
   }
 });
 
-test("ein Typ ohne Assets: eigener Leertext und kein leerer Streifen", async () => {
+test("a type without assets: its own empty text and no empty strip", async () => {
   server();
-  renderApp("/p/space-boys?type=video");
+  renderApp("/p/starfield?type=video");
   const page = await main();
   expect(await page.findByText("No assets of type “Video” in this project")).toBeTruthy();
   expect(document.querySelector("main [data-slot=inventory-strip]")).toBeNull();
   expect(page.queryByText("Nothing in this state right now.")).toBeNull();
 });
 
-test("der Typ ist ein Umschalter: er filtert Zahlen und Liste und steht in der Adresse; „All“ hebt ihn auf", async () => {
+test('the type is a toggle: it filters counts and list and is in the address; "All" clears it', async () => {
   const calls = server();
-  const router = renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Anker" });
+  const router = renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Anchor" });
   const types = within(screen.getByRole("radiogroup", { name: "Type" }));
   expect(types.getByRole("radio", { name: "All" }).getAttribute("aria-checked")).toBe("true");
 
@@ -412,34 +412,34 @@ test("der Typ ist ein Umschalter: er filtert Zahlen und Liste und steht in der A
 
   fireEvent.click(types.getByRole("radio", { name: "All" }));
   await waitFor(() => expect(router.state.location.search).toEqual({}));
-  await waitFor(() => expect(rowNames()).toEqual(["Anker", "Stile"]));
+  await waitFor(() => expect(rowNames()).toEqual(["Anchor", "Styles"]));
 });
 
-test("Kopf: Abgleich; das Suchfeld springt mit ↵ in die Bibliothek mit Projektfilter und Begriff; die Seitenleiste verlinkt das Projekt", async () => {
+test("header: sync; the search field jumps with ↵ into the library with project filter and term; the sidebar links the project", async () => {
   server();
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/p/starfield");
   const page = await main();
-  await page.findByRole("link", { name: "Anker" });
+  await page.findByRole("link", { name: "Anchor" });
 
   expect(page.getByText(/Synced with the game: /)).toBeTruthy();
-  const field = page.getByRole("searchbox", { name: "Search the library in Space Boys" });
+  const field = page.getByRole("searchbox", { name: "Search the library in Starfield" });
   fireEvent.change(field, { target: { value: " boom " } });
   fireEvent.submit(field);
   await waitFor(() => expect(router.state.location.pathname).toBe("/bibliothek"));
-  expect(router.state.location.search).toEqual({ project: "space-boys", q: "boom" });
+  expect(router.state.location.search).toEqual({ project: "starfield", q: "boom" });
   const sidebar = within(screen.getByRole("navigation", { name: "Projects" }));
-  expect(sidebar.getByRole("link", { name: /^Space Boys/ }).getAttribute("href")).toBe(
-    "/p/space-boys",
+  expect(sidebar.getByRole("link", { name: /^Starfield/ }).getAttribute("href")).toBe(
+    "/p/starfield",
   );
 });
 
-test("Aufklappen (?open=): Versionen mit der im Spiel, Kandidaten des Laufs, Notiz, Läufe", async () => {
+test("expanding (?open=): versions with the one in game, the run's candidates, note, runs", async () => {
   const run: AssetRun = {
     id: "set-boom-3",
-    ref: "space-boys/boom-lauf-3",
-    projectSlug: "space-boys",
-    slug: "boom-lauf-3",
-    name: "Boom, Lauf 3",
+    ref: "starfield/boom-run-3",
+    projectSlug: "starfield",
+    slug: "boom-run-3",
+    name: "Boom, run 3",
     createdAt: SYNCED,
     candidates: 2,
     favorite: 1,
@@ -447,11 +447,11 @@ test("Aufklappen (?open=): Versionen mit der im Spiel, Kandidaten des Laufs, Not
     decision: null,
     raw: false,
     current: true,
-    url: "http://localhost:3000/p/space-boys/sets/boom-lauf-3",
+    url: "http://localhost:3000/p/starfield/sets/boom-run-3",
   };
   const boom = {
     ...BOOM,
-    note: `Explosion kürzer. ${"Lange Begründung. ".repeat(20)}`,
+    note: `Shorter explosion. ${"Long reasoning. ".repeat(20)}`,
     currentRun: {
       id: run.id,
       ref: run.ref,
@@ -470,47 +470,47 @@ test("Aufklappen (?open=): Versionen mit der im Spiel, Kandidaten des Laufs, Not
         { path: `boom${n}.wav`, sha256: "a".repeat(64), role: "main", size: 10, mime: "audio/wav" },
       ],
     });
-  const setHit = hit("space-boys", "Boom, Lauf 3", { id: run.id, kind: "candidate_set" });
+  const setHit = hit("starfield", "Boom, run 3", { id: run.id, kind: "candidate_set" });
   server([boom], {
-    assets: [setHit, hit("space-boys", "Boom", { type: "audio", currentVersion: 3 })],
+    assets: [setHit, hit("starfield", "Boom", { type: "audio", currentVersion: 3 })],
     versions: {
       [BOOM.assetId]: [1, 2, 3].map((n) => audio(BOOM.assetId, n)),
       [run.id]: [candidate(run.id, 1), candidate(run.id, 2)],
     },
     runs: { [BOOM.assetId]: [run] },
   });
-  const router = renderApp("/p/space-boys");
+  const router = renderApp("/p/starfield");
   await (await main()).findByRole("link", { name: "Boom" });
 
   fireEvent.click(within(await rowMenu("Boom")).getByRole("menuitemcheckbox", { name: "History" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ open: "boom" }));
   const details = within(await screen.findByRole("region", { name: "History of Boom" }));
-  // Versionen, Ton abspielbar, die Marke an der Version im Spiel (v2).
+  // Versions, audio playable, the mark on the version in game (v2).
   expect(await details.findByRole("button", { name: "Play Boom v3" })).toBeTruthy();
   const v2 = details.getByRole("button", { name: "Play Boom v2" }).closest("li");
   expect(v2?.textContent).toContain("In game");
-  // Kandidaten des Laufs, der Favorit gekennzeichnet.
+  // The run's candidates, the favorite marked.
   expect(await details.findByRole("link", { name: /#1/ })).toBeTruthy();
   expect(details.getByRole("link", { name: /#1/ }).textContent).toContain("Favorite");
-  // Die Notiz gekürzt, aufklappbar.
+  // The note shortened, expandable.
   fireEvent.click(details.getByRole("button", { name: "Show more" }));
   expect(details.getByRole("button", { name: "Show less" })).toBeTruthy();
-  // Läufe mit Link auf ihre Seiten.
-  expect(details.getByRole("link", { name: "Boom, Lauf 3" }).getAttribute("href")).toBe(
-    "/p/space-boys/sets/boom-lauf-3",
+  // Runs with links to their pages.
+  expect(details.getByRole("link", { name: "Boom, run 3" }).getAttribute("href")).toBe(
+    "/p/starfield/sets/boom-run-3",
   );
 });
 
-test("Blättern: weitere Seiten kommen beim Scrollen dazu und fügen sich in die Gruppen", async () => {
+test("paging: further pages are added on scroll and merge into the groups", async () => {
   const many = Array.from({ length: 60 }, (_, i) =>
-    castEntry("space-boys", `Ding ${String(i).padStart(2, "0")}`, {
+    castEntry("starfield", `Thing ${String(i).padStart(2, "0")}`, {
       state: "in_game",
       usage: inGame(i % 2 ? "b/x.png" : "a/x.png"),
     }),
   );
   server(many);
-  renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Ding 00" });
+  renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Thing 00" });
   expect(rowNames()).toHaveLength(50);
 
   scrollToEnd();
@@ -521,14 +521,14 @@ test("Blättern: weitere Seiten kommen beim Scrollen dazu und fügen sich in die
   expect(groups).toEqual(["a", "b"]);
 });
 
-test("Leerzustand und Fehler mit erneutem Versuch", async () => {
+test("empty state and error with retry", async () => {
   const state = {
     loggedIn: true,
     projects: [SPACE],
-    failing: ["GET /projects/space-boys/cast"],
+    failing: ["GET /projects/starfield/cast"],
   };
   fakeServer(state);
-  renderApp("/p/space-boys");
+  renderApp("/p/starfield");
   const page = await main();
   const alert = await page.findByRole("alert", {}, { timeout: 5000 });
 
@@ -537,29 +537,29 @@ test("Leerzustand und Fehler mit erneutem Versuch", async () => {
   expect(await page.findByText("No assets in this project yet")).toBeTruthy();
 }, 15_000);
 
-test("ohne Abgleich gilt ein Spiel-Zustand in der Adresse wie keiner: der erste nicht leere ist aktiv", async () => {
+test("without a sync a game state in the address counts as none: the first non-empty one is active", async () => {
   fakeServer({
     loggedIn: true,
     projects: [SPACE],
-    cast: { "space-boys": { items: [SKIZZE, ENTWURF], syncedAt: null } },
+    cast: { starfield: { items: [SKETCH, OUTLINE], syncedAt: null } },
   });
-  renderApp("/p/space-boys?state=in_game");
-  await (await main()).findByRole("link", { name: "Skizze" });
+  renderApp("/p/starfield?state=in_game");
+  await (await main()).findByRole("link", { name: "Sketch" });
   expect(states().getByRole("link", { name: "Inventory, 2" }).getAttribute("aria-current")).toBe(
     "page",
   );
 });
 
-test("Aufklappen eines Bildes: die Kandidaten des Laufs als Vorschau mit Nummer und Favorit; Versionen mit Fehler und erneutem Versuch", async () => {
+test("expanding an image: the run's candidates as previews with number and favorite; versions with error and retry", async () => {
   const state = {
-    failing: [`GET /assets/${HELD.assetId}/versions`],
+    failing: [`GET /assets/${HERO.assetId}/versions`],
   };
-  const held = {
-    ...HELD,
+  const hero = {
+    ...HERO,
     currentRun: {
-      id: "set-held",
-      ref: "space-boys/held-lauf",
-      name: "Held, Lauf",
+      id: "set-hero",
+      ref: "starfield/hero-run",
+      name: "Hero, run",
       candidates: 2,
       favorite: 2,
       pick: 2,
@@ -568,32 +568,32 @@ test("Aufklappen eines Bildes: die Kandidaten des Laufs als Vorschau mit Nummer 
       note: "",
     },
   };
-  server([held], {
+  server([hero], {
     ...state,
     assets: [
-      hit("space-boys", "Held"),
-      hit("space-boys", "Held, Lauf", { id: "set-held", kind: "candidate_set" }),
+      hit("starfield", "Hero"),
+      hit("starfield", "Hero, run", { id: "set-hero", kind: "candidate_set" }),
     ],
     versions: {
-      [HELD.assetId]: [version(HELD.assetId, 1)],
-      "set-held": [candidate("set-held", 1), candidate("set-held", 2)],
+      [HERO.assetId]: [version(HERO.assetId, 1)],
+      "set-hero": [candidate("set-hero", 1), candidate("set-hero", 2)],
     },
   });
-  renderApp("/p/space-boys?state=in_game&open=held");
-  const details = within(await screen.findByRole("region", { name: "History of Held" }));
+  renderApp("/p/starfield?state=in_game&open=hero");
+  const details = within(await screen.findByRole("region", { name: "History of Hero" }));
 
   const candidates = within(
-    await details.findByRole("region", { name: "Candidates from Held, Lauf" }),
+    await details.findByRole("region", { name: "Candidates from Hero, run" }),
   );
   const links = await candidates.findAllByRole("link");
   expect(links.map((link) => link.textContent)).toEqual(["#1", "#2Favorite"]);
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
-    "/p/space-boys/sets/held-lauf?c=1",
-    "/p/space-boys/sets/held-lauf?c=2",
+    "/p/starfield/sets/hero-run?c=1",
+    "/p/starfield/sets/hero-run?c=2",
   ]);
   expect(links.every((link) => link.querySelector("img"))).toBe(true);
 
-  // Die Versionen scheitern: Meldung mit „Try again“, danach die Liste.
+  // The versions fail: message with "Try again", then the list.
   const versions = within(details.getByRole("region", { name: "Versions" }));
   const alert = await versions.findByRole("alert", {}, { timeout: 5000 });
   state.failing.length = 0;
@@ -601,11 +601,11 @@ test("Aufklappen eines Bildes: die Kandidaten des Laufs als Vorschau mit Nummer 
   expect(await versions.findByRole("link", { name: "v1" })).toBeTruthy();
 }, 15_000);
 
-// „Alles gesehen“ (ADR 0025, Abschnitt 2, #350): ein Klick für „Neu“, 5 s zurückgehalten, Zahlen in Seitenleiste und
-// auf dem Start.
+// "Seen all" (ADR 0025, section 2): one click for "New", held for 5 s, counts in the sidebar and on the
+// start page.
 const ASOF = "2026-01-01T00:00:00.000Z";
 const seenCalls = (calls: Call[]) =>
-  calls.filter((c) => c.route === "PUT /projects/space-boys/seen");
+  calls.filter((c) => c.route === "PUT /projects/starfield/seen");
 const heldNotices = () =>
   [...document.querySelectorAll<HTMLElement>("[data-slot=held-notice]")].map((n) => ({
     state: n.dataset.state,
@@ -616,46 +616,46 @@ const fakeTimers = () =>
 const elapse = (ms = HOLD_MS) => act(() => vi.advanceTimersByTimeAsync(ms));
 const sidebarProject = () =>
   within(screen.getByRole("navigation", { name: "Projects" })).getByRole("link", {
-    name: /^Space Boys/,
+    name: /^Starfield/,
   });
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-test("Alles gesehen: die Schaltfläche nennt die Zahl des ganzen Projekts, auch mit Typfilter; nach 5 s geht die Marke mit asOf raus, Neu ist leer, die Seitenleiste ohne Zahl", async () => {
+test("seen all: the button names the count of the whole project, even with a type filter; after 5 s the mark goes out with asOf, New is empty, the sidebar has no count", async () => {
   fakeTimers();
   const calls = server([
-    ANKER,
+    ANCHOR,
     BOOM,
-    castEntry("space-boys", "Zisch2", { state: "new", type: "audio" }),
-    HELD,
+    castEntry("starfield", "Hiss2", { state: "new", type: "audio" }),
+    HERO,
   ]);
-  renderApp("/p/space-boys?type=image");
+  renderApp("/p/starfield?type=image");
   const button = await screen.findByRole("button", { name: "Mark 2 in the project as seen" });
-  // Der Typfilter „Bild“ gilt für die Schalter (Boom ist Ton), nicht für die Schaltfläche.
+  // The "Image" type filter applies to the switches (Boom is audio), not to the button.
   expect(states().getByRole("link", { name: /^New, 0/ })).toBeTruthy();
   expect(sidebarProject().textContent).toMatch(/2 new$/);
 
   fireEvent.click(button);
-  expect(heldNotices()).toEqual([{ state: "held", text: "Marked as seen · Space BoysUndo" }]);
+  expect(heldNotices()).toEqual([{ state: "held", text: "Marked as seen · StarfieldUndo" }]);
   expect(screen.queryByRole("button", { name: /as seen$/ })).toBeNull();
   expect(sidebarProject().textContent).not.toMatch(/new$/);
   expect(seenCalls(calls)).toEqual([]);
 
   await elapse();
   await waitFor(() => expect(seenCalls(calls).map((c) => c.body)).toEqual([{ until: ASOF }]));
-  // Die Besetzung und die Zahlen sind danach neu geladen; der Hinweis endet damit.
+  // The cast and the counts are reloaded afterwards; that ends the notice.
   await waitFor(() => expect(heldNotices()).toEqual([]));
   expect(screen.queryByRole("button", { name: /as seen$/ })).toBeNull();
   expect(sidebarProject().textContent).not.toMatch(/new$/);
   expect(calls.filter((c) => c.route === "GET /cast/counts").length).toBeGreaterThan(1);
 });
 
-test("Alles gesehen: Rückgängig binnen 5 s lässt alles, wie es war; der Server hört nichts", async () => {
+test("seen all: undo within 5 s leaves everything as it was; the server hears nothing", async () => {
   fakeTimers();
-  const calls = server([ANKER, BOOM, HELD]);
-  renderApp("/p/space-boys?state=new");
+  const calls = server([ANCHOR, BOOM, HERO]);
+  renderApp("/p/starfield?state=new");
   fireEvent.click(await screen.findByRole("button", { name: "Mark 1 in the project as seen" }));
   await waitFor(() => expect(rowNames()).toEqual([]));
   expect(states().getByRole("link", { name: /^New, 0/ })).toBeTruthy();
@@ -671,12 +671,12 @@ test("Alles gesehen: Rückgängig binnen 5 s lässt alles, wie es war; der Serve
   expect(seenCalls(calls)).toEqual([]);
 });
 
-test("Alles gesehen: was neu war, steht solange in seinem Zustand im Spiel; die Ansicht bleibt bei „Neu“ und Rückgängig stellt sie her", async () => {
+test('seen all: what was new shows in its game state meanwhile; the view stays on "New" and undo restores it', async () => {
   fakeTimers();
-  server([BOOM, HELD, SKIZZE]);
-  const router = renderApp("/p/space-boys");
+  server([BOOM, HERO, SKETCH]);
+  const router = renderApp("/p/starfield");
   fireEvent.click(await screen.findByRole("button", { name: "Mark 1 in the project as seen" }));
-  // „Neu“ bleibt gewählt (die Adresse hält es fest) und ist leer; die Zahl wandert zum Zustand im Spiel.
+  // "New" stays selected (the address keeps it) and is empty; the count moves to the game state.
   await waitFor(() => expect(router.state.location.search).toMatchObject({ state: "new" }));
   await waitFor(() =>
     expect(names(states().getAllByRole("link"))).toEqual([
@@ -691,9 +691,9 @@ test("Alles gesehen: was neu war, steht solange in seinem Zustand im Spiel; die 
   expect(rowNames()).toEqual([]);
   expect(screen.getByText("Nothing in this state right now.")).toBeTruthy();
 
-  // „Alle“ zeigt es unter „Im Spiel“.
+  // "All" shows it under "In game".
   fireEvent.click(states().getByRole("link", { name: /^All/ }));
-  await waitFor(() => expect(rowNames()).toEqual(["Boom", "Held", "Skizze"]));
+  await waitFor(() => expect(rowNames()).toEqual(["Boom", "Hero", "Sketch"]));
   expect(document.querySelectorAll("main section > h2")).toHaveLength(2);
 
   fireEvent.click(states().getByRole("link", { name: /^New/ }));
@@ -704,67 +704,67 @@ test("Alles gesehen: was neu war, steht solange in seinem Zustand im Spiel; die 
   expect(states().getByRole("link", { name: /^New, 1/ })).toBeTruthy();
 });
 
-test("Seitenleiste: der Name des Projekts und „n new“ sind durch ein Komma getrennt", async () => {
+test('sidebar: the project name and "n new" are separated by a comma', async () => {
   server([BOOM]);
-  renderApp("/p/space-boys");
+  renderApp("/p/starfield");
   await screen.findByRole("button", { name: "Mark 1 in the project as seen" });
   expect(
     within(screen.getByRole("navigation", { name: "Projects" })).getByRole("link", {
-      name: "Space Boys, 1 new",
+      name: "Starfield, 1 new",
     }),
   ).toBeTruthy();
 });
 
-test("Seitenleiste: „n new“ je Projekt ist `counts.new` von `GET /cast/counts`; die übrigen Zustände und der Abgleich ändern es nicht", async () => {
-  const kritzel = project("kritzel", { name: "Kritzel" });
-  const stift = (name: string, fields: Partial<CastEntry> = {}) =>
-    castEntry("kritzel", name, fields);
+test('sidebar: "n new" per project is `counts.new` from `GET /cast/counts`; the other states and the sync do not change it', async () => {
+  const sketchbook = project("sketchbook", { name: "Sketchbook" });
+  const entry = (name: string, fields: Partial<CastEntry> = {}) =>
+    castEntry("sketchbook", name, fields);
   const calls = server(ALL, {
-    projects: [SPACE, kritzel],
+    projects: [SPACE, sketchbook],
     cast: {
-      "space-boys": { items: ALL, syncedAt: SYNCED },
-      kritzel: {
+      starfield: { items: ALL, syncedAt: SYNCED },
+      sketchbook: {
         items: [
-          stift("Wartet", { state: "waiting", reasons: ["mentioned"] }),
-          stift("Neu 1", { state: "new" }),
-          stift("Neu 2", { state: "new" }),
-          stift("Neu 3", { state: "new" }),
-          stift("Nie 1"),
+          entry("Waiting", { state: "waiting", reasons: ["mentioned"] }),
+          entry("New 1", { state: "new" }),
+          entry("New 2", { state: "new" }),
+          entry("New 3", { state: "new" }),
+          entry("Never 1"),
         ],
         syncedAt: null,
       },
     },
   });
-  renderApp("/p/space-boys");
+  renderApp("/p/starfield");
   const nav = within(await screen.findByRole("navigation", { name: "Projects" }));
-  // Space Boys hat acht Einträge in fünf Zuständen, davon einen neuen (Boom).
-  expect(await nav.findByRole("link", { name: "Kritzel, 3 new" })).toBeTruthy();
-  expect(nav.getByRole("link", { name: "Space Boys, 1 new" })).toBeTruthy();
-  // Die Zahlen kommen aus der Abfrage für alle Projekte, nicht aus der Besetzung jedes Projekts.
-  expect(calls.filter((c) => c.route === "GET /projects/kritzel/cast")).toEqual([]);
+  // Starfield has eight entries in five states, one of them new (Boom).
+  expect(await nav.findByRole("link", { name: "Sketchbook, 3 new" })).toBeTruthy();
+  expect(nav.getByRole("link", { name: "Starfield, 1 new" })).toBeTruthy();
+  // The counts come from the query for all projects, not from each project's cast.
+  expect(calls.filter((c) => c.route === "GET /projects/sketchbook/cast")).toEqual([]);
 });
 
-test("Alles gesehen: ohne Neues gibt es keine Schaltfläche", async () => {
-  server([ANKER, HELD]);
-  renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Anker" });
+test("seen all: no button without anything new", async () => {
+  server([ANCHOR, HERO]);
+  renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Anchor" });
   expect(screen.queryByRole("button", { name: /as seen$/ })).toBeNull();
   expect(sidebarProject().textContent).not.toMatch(/new$/);
 });
 
-test("der Start nennt die Projekte mit Neuem, je mit „Start pass“ in den Durchgang", async () => {
-  server([ANKER, BOOM]);
+test('the start page names the projects with new items, each with "Start pass" into the pass', async () => {
+  server([ANCHOR, BOOM]);
   renderApp("/");
   const link = await screen.findByRole("link", { name: /^Start pass/ });
-  expect(link.getAttribute("href")).toBe("/p/space-boys/durchgang");
+  expect(link.getAttribute("href")).toBe("/p/starfield/durchgang");
   expect(link.textContent).toBe("Start pass1");
 });
 
-// Urteile an der Zeile (ADR 0025, Abschnitt 3, #351): Passt, Nehmen, Keiner passt, Kommentieren; 5 s zurückgehalten.
-const LAUF = {
-  id: "set-mitlauf",
-  ref: "space-boys/mitlauf-lauf",
-  name: "Mitlauf, Lauf",
+// Verdicts on the row (ADR 0025, section 3): looks good, take, none fits, comment; held for 5 s.
+const RUN = {
+  id: "set-runner",
+  ref: "starfield/runner-run",
+  name: "Runner, run",
   candidates: 2,
   favorite: 1,
   pick: 1,
@@ -772,25 +772,25 @@ const LAUF = {
   raw: false,
   note: "",
 };
-const NEU = castEntry("space-boys", "Neu", { state: "new", currentVersion: 2 });
-const MIT_LAUF = castEntry("space-boys", "Mitlauf", {
+const FRESH = castEntry("starfield", "Fresh", { state: "new", currentVersion: 2 });
+const WITH_RUN = castEntry("starfield", "Runner", {
   state: "new",
   currentVersion: 3,
-  currentRun: LAUF,
+  currentRun: RUN,
 });
 const verdictServer = (items: CastEntry[], fields: Partial<FakeState> = {}) =>
   server(items, {
     assets: [
-      hit("space-boys", "Neu", { currentVersion: 2 }),
-      hit("space-boys", "Mitlauf", { currentVersion: 3 }),
-      hit("space-boys", "Mitlauf, Lauf", { id: "set-mitlauf", kind: "candidate_set" }),
+      hit("starfield", "Fresh", { currentVersion: 2 }),
+      hit("starfield", "Runner", { currentVersion: 3 }),
+      hit("starfield", "Runner, run", { id: "set-runner", kind: "candidate_set" }),
     ],
     versions: {
-      [NEU.assetId]: [version(NEU.assetId, 1), version(NEU.assetId, 2)],
-      [MIT_LAUF.assetId]: [1, 2, 3].map((n) => version(MIT_LAUF.assetId, n)),
-      "set-mitlauf": [candidate("set-mitlauf", 1), candidate("set-mitlauf", 2)],
+      [FRESH.assetId]: [version(FRESH.assetId, 1), version(FRESH.assetId, 2)],
+      [WITH_RUN.assetId]: [1, 2, 3].map((n) => version(WITH_RUN.assetId, n)),
+      "set-runner": [candidate("set-runner", 1), candidate("set-runner", 2)],
     },
-    choices: { "set-mitlauf": { favorite: 1, pick: 1 } },
+    choices: { "set-runner": { favorite: 1, pick: 1 } },
     ...fields,
   });
 const verdictCalls = (calls: Call[]) =>
@@ -800,14 +800,14 @@ const verdictCalls = (calls: Call[]) =>
 const verdicts = (name: string) =>
   within(row(name).getByRole("group", { name: `Verdict on ${name}` }));
 
-test("Passt ohne Lauf: die Zeile verlässt „Neu“ sofort, nach 5 s wird genau die angezeigte Version freigegeben", async () => {
+test('looks good without a run: the row leaves "New" at once, after 5 s exactly the shown version is approved', async () => {
   fakeTimers();
-  const calls = verdictServer([NEU, HELD]);
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Neu" });
+  const calls = verdictServer([FRESH, HERO]);
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Fresh" });
 
-  fireEvent.click(verdicts("Neu").getByRole("button", { name: "Looks good" }));
-  expect(heldNotices()).toEqual([{ state: "held", text: "Looks good: v2 · NeuUndo" }]);
+  fireEvent.click(verdicts("Fresh").getByRole("button", { name: "Looks good" }));
+  expect(heldNotices()).toEqual([{ state: "held", text: "Looks good: v2 · FreshUndo" }]);
   await waitFor(() => expect(rowNames()).toEqual([]));
   expect(states().getByRole("link", { name: /^New, 0/ })).toBeTruthy();
   expect(states().getByRole("link", { name: /^Never in game, 1/ })).toBeTruthy();
@@ -816,84 +816,84 @@ test("Passt ohne Lauf: die Zeile verlässt „Neu“ sofort, nach 5 s wird genau
   await elapse();
   await waitFor(() =>
     expect(verdictCalls(calls)).toEqual([
-      { route: `POST /assets/${NEU.assetId}/versions/2/status`, body: { status: "approved" } },
+      { route: `POST /assets/${FRESH.assetId}/versions/2/status`, body: { status: "approved" } },
     ]),
   );
 });
 
-test("ohne ?state= hält das erste Urteil den gezeigten Zustand in der Adresse fest; die Ansicht springt nicht, wenn danach etwas zu warten beginnt", async () => {
+test("without ?state= the first verdict pins the shown state in the address; the view does not jump when something starts waiting afterwards", async () => {
   fakeTimers();
-  verdictServer([NEU, HELD]);
-  const router = renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Neu" });
+  verdictServer([FRESH, HERO]);
+  const router = renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Fresh" });
   expect(router.state.location.search).toEqual({});
-  fireEvent.click(verdicts("Neu").getByRole("button", { name: "Looks good" }));
+  fireEvent.click(verdicts("Fresh").getByRole("button", { name: "Looks good" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ state: "new" }));
 });
 
-test("Passt mit unentschiedenem Lauf: Entscheidung für die angezeigte Wahl mit der angezeigten Version; Rückgängig binnen 5 s lässt den Server ungestört", async () => {
+test("looks good with an undecided run: decision for the shown pick with the shown version; undo within 5 s leaves the server untouched", async () => {
   fakeTimers();
-  const calls = verdictServer([MIT_LAUF]);
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Mitlauf" });
+  const calls = verdictServer([WITH_RUN]);
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Runner" });
 
-  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "Looks good" }));
-  expect(heldNotices()).toEqual([{ state: "held", text: "Looks good: #1 · Mitlauf, LaufUndo" }]);
+  fireEvent.click(verdicts("Runner").getByRole("button", { name: "Looks good" }));
+  expect(heldNotices()).toEqual([{ state: "held", text: "Looks good: #1 · Runner, runUndo" }]);
   await waitFor(() => expect(rowNames()).toEqual([]));
   await elapse(HOLD_MS - 1000);
   const notice = document.querySelector("[data-slot=held-notice]") as HTMLElement;
   fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
-  await waitFor(() => expect(rowNames()).toEqual(["Mitlauf"]));
+  await waitFor(() => expect(rowNames()).toEqual(["Runner"]));
   await elapse(HOLD_MS * 2);
   expect(verdictCalls(calls)).toEqual([]);
 
-  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "Looks good" }));
+  fireEvent.click(verdicts("Runner").getByRole("button", { name: "Looks good" }));
   await elapse();
   await waitFor(() =>
     expect(verdictCalls(calls)).toEqual([
       {
-        route: "PUT /candidate-sets/set-mitlauf/decision",
+        route: "PUT /candidate-sets/set-runner/decision",
         body: { kind: "picked", number: 1, makeCurrent: false, version: 3 },
       },
     ]),
   );
 });
 
-test("Passt mit 409 version_changed: der Hinweis sagt, dass der Agent eine andere Version geliefert hat, ohne „Erneut versuchen“; die Besetzung lädt neu", async () => {
+test('looks good with 409 version_changed: the notice says the agent delivered a different version, without "Try again"; the cast reloads', async () => {
   fakeTimers();
-  const calls = verdictServer([MIT_LAUF], {
-    conflicts: { "PUT /candidate-sets/set-mitlauf/decision": "version_changed" },
+  const calls = verdictServer([WITH_RUN], {
+    conflicts: { "PUT /candidate-sets/set-runner/decision": "version_changed" },
   });
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Mitlauf" });
-  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "Looks good" }));
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Runner" });
+  fireEvent.click(verdicts("Runner").getByRole("button", { name: "Looks good" }));
   const before = castCalls(calls).length;
   await elapse();
   const notice = await waitFor(() => {
     const el = document.querySelector<HTMLElement>("[data-slot=held-notice][data-state=failed]");
-    if (!el) throw new Error("kein gescheiterter Hinweis");
+    if (!el) throw new Error("no failed notice");
     return within(el);
   });
   expect(notice.getByText(/The agent has delivered a different version/)).toBeTruthy();
   expect(notice.queryByRole("button", { name: "Try again" })).toBeNull();
-  // Die Zeile ist wieder da, die Liste neu geladen.
-  await waitFor(() => expect(rowNames()).toEqual(["Mitlauf"]));
+  // The row is back, the list reloaded.
+  await waitFor(() => expect(rowNames()).toEqual(["Runner"]));
   await waitFor(() => expect(castCalls(calls).length).toBeGreaterThan(before));
 });
 
-test("Keiner passt ohne Lauf verwirft die Version mit Begründung, mit Lauf der Dialog „Keiner passt“", async () => {
+test('none fits without a run rejects the version with a reason, with a run it opens the "None fits" dialog', async () => {
   fakeTimers();
-  const calls = verdictServer([NEU, MIT_LAUF]);
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Neu" });
+  const calls = verdictServer([FRESH, WITH_RUN]);
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Fresh" });
 
-  fireEvent.click(verdicts("Neu").getByRole("button", { name: "None fits …" }));
+  fireEvent.click(verdicts("Fresh").getByRole("button", { name: "None fits …" }));
   const reject = within(await screen.findByRole("dialog", { name: "Reject version 2" }));
-  fireEvent.change(reject.getByRole("textbox"), { target: { value: "zu dunkel" } });
+  fireEvent.change(reject.getByRole("textbox"), { target: { value: "too dark" } });
   fireEvent.click(reject.getByRole("button", { name: "Reject" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  fireEvent.click(verdicts("Mitlauf").getByRole("button", { name: "None fits …" }));
+  fireEvent.click(verdicts("Runner").getByRole("button", { name: "None fits …" }));
   const none = within(await screen.findByRole("dialog", { name: "None fits" }));
   fireEvent.click(none.getByRole("button", { name: "Style" }));
   fireEvent.click(none.getByRole("button", { name: /^None fits/ }));
@@ -903,70 +903,70 @@ test("Keiner passt ohne Lauf verwirft die Version mit Begründung, mit Lauf der 
   await waitFor(() =>
     expect(verdictCalls(calls)).toEqual([
       {
-        route: `POST /assets/${NEU.assetId}/versions/2/status`,
-        body: { status: "rejected", reason: "zu dunkel" },
+        route: `POST /assets/${FRESH.assetId}/versions/2/status`,
+        body: { status: "rejected", reason: "too dark" },
       },
       {
-        route: "PUT /candidate-sets/set-mitlauf/decision",
+        route: "PUT /candidate-sets/set-runner/decision",
         body: { kind: "none", reasons: ["style"], note: "", version: 3 },
       },
     ]),
   );
 });
 
-test("Nehmen an einem Kandidaten im Aufgeklappten; in anderen Zuständen stehen die Urteile im Aufgeklappten", async () => {
+test("take on a candidate in the expanded row; in other states the verdicts are in the expanded row", async () => {
   fakeTimers();
-  const playing = { ...MIT_LAUF, state: "in_game" as const, usage: inGame("a/mitlauf.png", 3) };
+  const playing = { ...WITH_RUN, state: "in_game" as const, usage: inGame("a/runner.png", 3) };
   const calls = verdictServer([playing]);
-  renderApp("/p/space-boys?state=in_game&open=mitlauf");
-  const details = within(await screen.findByRole("region", { name: "History of Mitlauf" }));
-  // Die Zeile selbst hat keine Urteile, das Aufgeklappte schon.
-  expect(details.getByRole("group", { name: "Verdict on Mitlauf" })).toBeTruthy();
-  expect(row("Mitlauf").getAllByRole("group")).toHaveLength(1);
-  // Die Wahl (#1) ist aktuell und lässt sich nicht nehmen, #2 schon.
+  renderApp("/p/starfield?state=in_game&open=runner");
+  const details = within(await screen.findByRole("region", { name: "History of Runner" }));
+  // The row itself has no verdicts, the expanded part does.
+  expect(details.getByRole("group", { name: "Verdict on Runner" })).toBeTruthy();
+  expect(row("Runner").getAllByRole("group")).toHaveLength(1);
+  // The pick (#1) is current and cannot be taken, #2 can.
   expect(await details.findByRole("button", { name: "Take candidate 2" })).toBeTruthy();
   expect(details.queryByRole("button", { name: "Take candidate 1" })).toBeNull();
 
   fireEvent.click(details.getByRole("button", { name: "Take candidate 2" }));
-  expect(heldNotices()).toEqual([{ state: "held", text: "Taken: #2 · Mitlauf, LaufUndo" }]);
+  expect(heldNotices()).toEqual([{ state: "held", text: "Taken: #2 · Runner, runUndo" }]);
   await elapse();
   await waitFor(() =>
     expect(verdictCalls(calls)).toEqual([
       {
-        route: "PUT /candidate-sets/set-mitlauf/decision",
+        route: "PUT /candidate-sets/set-runner/decision",
         body: { kind: "picked", number: 2, makeCurrent: true },
       },
     ]),
   );
 });
 
-test("Wo die Zeile stehen bleibt, zeigt sie das wartende Urteil; ein zweites Urteil über dasselbe Asset ersetzt es, auch an einem anderen Ziel", async () => {
+test("where the row stays, it shows the held verdict; a second verdict on the same asset replaces it, even on another target", async () => {
   fakeTimers();
-  // Der Lauf ist schon entschieden: „Passt“ gibt die Version frei, „Nehmen“ entscheidet den Lauf neu.
+  // The run is already decided: "Looks good" approves the version, "Take" decides the run anew.
   const decided = {
-    ...MIT_LAUF,
+    ...WITH_RUN,
     state: "in_game" as const,
-    usage: inGame("a/mitlauf.png", 3),
-    currentRun: { ...LAUF, decision: "picked" as const },
+    usage: inGame("a/runner.png", 3),
+    currentRun: { ...RUN, decision: "picked" as const },
   };
   const calls = verdictServer([decided]);
-  renderApp("/p/space-boys?state=in_game&open=mitlauf");
-  const details = within(await screen.findByRole("region", { name: "History of Mitlauf" }));
-  const group = within(details.getByRole("group", { name: "Verdict on Mitlauf" }));
+  renderApp("/p/starfield?state=in_game&open=runner");
+  const details = within(await screen.findByRole("region", { name: "History of Runner" }));
+  const group = within(details.getByRole("group", { name: "Verdict on Runner" }));
 
   fireEvent.click(group.getByRole("button", { name: "Looks good" }));
   expect(group.getByText("Your verdict: Looks good: v3")).toBeTruthy();
-  expect(rowNames()).toEqual(["Mitlauf"]);
+  expect(rowNames()).toEqual(["Runner"]);
 
   fireEvent.click(await details.findByRole("button", { name: "Take candidate 2" }));
   expect(group.getByText("Your verdict: Taken: #2")).toBeTruthy();
-  expect(heldNotices()).toEqual([{ state: "held", text: "Taken: #2 · Mitlauf, LaufUndo" }]);
+  expect(heldNotices()).toEqual([{ state: "held", text: "Taken: #2 · Runner, runUndo" }]);
 
   await elapse();
   await waitFor(() =>
     expect(verdictCalls(calls)).toEqual([
       {
-        route: "PUT /candidate-sets/set-mitlauf/decision",
+        route: "PUT /candidate-sets/set-runner/decision",
         body: { kind: "picked", number: 2, makeCurrent: true },
       },
     ]),
@@ -974,74 +974,74 @@ test("Wo die Zeile stehen bleibt, zeigt sie das wartende Urteil; ein zweites Urt
   await waitFor(() => expect(document.querySelector("[data-slot=held-verdict]")).toBeNull());
 });
 
-test("Rollen: ein Betrachter sieht keine Urteile, ein Kommentator nur „Kommentieren“", async () => {
-  verdictServer([NEU], { projects: [{ ...SPACE, role: "viewer" }], me: { isAdmin: false } });
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Neu" });
-  expect(row("Neu").queryByRole("group")).toBeNull();
-  expect(menuItems(await rowMenu("Neu"))).toEqual(["menuitemcheckbox: History"]);
+test('roles: a viewer sees no verdicts, a commenter only "Comment"', async () => {
+  verdictServer([FRESH], { projects: [{ ...SPACE, role: "viewer" }], me: { isAdmin: false } });
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Fresh" });
+  expect(row("Fresh").queryByRole("group")).toBeNull();
+  expect(menuItems(await rowMenu("Fresh"))).toEqual(["menuitemcheckbox: History"]);
   cleanup();
 
-  // Der Kommentator hat keine Tasten an der Zeile, „Kommentieren“ steht im Menü.
-  verdictServer([NEU], { projects: [{ ...SPACE, role: "commenter" }], me: { isAdmin: false } });
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Neu" });
-  expect(row("Neu").queryByRole("group")).toBeNull();
-  const menu = await rowMenu("Neu");
+  // The commenter has no buttons on the row; "Comment" is in the menu.
+  verdictServer([FRESH], { projects: [{ ...SPACE, role: "commenter" }], me: { isAdmin: false } });
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Fresh" });
+  expect(row("Fresh").queryByRole("group")).toBeNull();
+  const menu = await rowMenu("Fresh");
   await waitFor(() =>
     expect(menuItems(menu)).toEqual(["menuitem: Comment", "menuitemcheckbox: History"]),
   );
 });
 
-test("Kommentieren öffnet den Editor für die aktuelle Version; nach dem Absenden lädt die Besetzung neu", async () => {
-  const calls = verdictServer([NEU]);
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Neu" });
-  fireEvent.click(within(await rowMenu("Neu")).getByRole("menuitem", { name: "Comment" }));
-  const dialog = within(await screen.findByRole("dialog", { name: "Comment on Neu v2" }));
+test("comment opens the editor for the current version; after sending, the cast reloads", async () => {
+  const calls = verdictServer([FRESH]);
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Fresh" });
+  fireEvent.click(within(await rowMenu("Fresh")).getByRole("menuitem", { name: "Comment" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Comment on Fresh v2" }));
   fireEvent.change(dialog.getByRole("combobox", { name: "New comment" }), {
-    target: { value: "Etwas heller, bitte" },
+    target: { value: "A bit brighter, please" },
   });
   const before = castCalls(calls).length;
   fireEvent.click(dialog.getByRole("button", { name: "Comment" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(calls.find((c) => c.route === `POST /assets/${NEU.assetId}/comments`)?.body).toEqual({
-    body: "Etwas heller, bitte",
+  expect(calls.find((c) => c.route === `POST /assets/${FRESH.assetId}/comments`)?.body).toEqual({
+    body: "A bit brighter, please",
     version: 2,
   });
   await waitFor(() => expect(castCalls(calls).length).toBeGreaterThan(before));
 });
 
-test("Eine gemeldete Korrektur hat die Urteile an der Zeile, Kandidaten ohne Favorit nur den Weg zur Frage", async () => {
+test("a reported fix has the verdicts on the row, candidates without a favorite only the way to the question", async () => {
   server([
-    { ...NEU, state: "waiting", reasons: ["fix_reported"], waitingRef: "space-boys/neu" },
-    ANKER,
+    { ...FRESH, state: "waiting", reasons: ["fix_reported"], waitingRef: "starfield/fresh" },
+    ANCHOR,
   ]);
-  renderApp("/p/space-boys");
-  await (await main()).findByRole("link", { name: "Neu" });
-  expect(verdicts("Neu").getByRole("button", { name: "Looks good" })).toBeTruthy();
-  expect(row("Anker").queryByRole("group")).toBeNull();
-  expect(row("Anker").getByRole("link", { name: "Open the question" })).toBeTruthy();
+  renderApp("/p/starfield");
+  await (await main()).findByRole("link", { name: "Fresh" });
+  expect(verdicts("Fresh").getByRole("button", { name: "Looks good" })).toBeTruthy();
+  expect(row("Anchor").queryByRole("group")).toBeNull();
+  expect(row("Anchor").getByRole("link", { name: "Open the question" })).toBeTruthy();
 });
 
-test("Eine Handlung je Zeile: in „Neu“ Passt und Keiner passt an der Zeile, im Menü Kommentieren, Gebraucht für … und Verlauf; in anderen Zuständen keine Urteile an der Zeile", async () => {
+test('one action per row: in "New" looks good and none fits on the row, comment, needed for … and history in the menu; no verdicts on the row in other states', async () => {
   const never = {
-    ...NEU,
-    slug: "alt-neu",
-    name: "Liegt",
-    assetId: "liegt",
+    ...FRESH,
+    slug: "old-fresh",
+    name: "Idle",
+    assetId: "idle",
     state: "never" as const,
   };
-  verdictServer([NEU, never]);
-  renderApp("/p/space-boys?state=all");
-  await (await main()).findByRole("link", { name: "Liegt" });
+  verdictServer([FRESH, never]);
+  renderApp("/p/starfield?state=all");
+  await (await main()).findByRole("link", { name: "Idle" });
 
   expect(
-    verdicts("Neu")
+    verdicts("Fresh")
       .getAllByRole("button")
       .map((b) => b.textContent),
   ).toEqual(["Looks good", "None fits …"]);
-  const menu = await rowMenu("Neu");
+  const menu = await rowMenu("Fresh");
   await waitFor(() =>
     expect(menuItems(menu)).toEqual([
       "menuitem: Comment",
@@ -1052,56 +1052,56 @@ test("Eine Handlung je Zeile: in „Neu“ Passt und Keiner passt an der Zeile, 
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
-  // „Nie im Spiel“: keine Urteile an der Zeile, das Menü ohne Kommentieren.
-  expect(row("Liegt").queryByRole("group")).toBeNull();
-  expect(row("Liegt").queryByRole("button", { name: "Looks good" })).toBeNull();
-  expect(menuItems(await rowMenu("Liegt"))).toEqual([
+  // "Never in game": no verdicts on the row, the menu without comment.
+  expect(row("Idle").queryByRole("group")).toBeNull();
+  expect(row("Idle").queryByRole("button", { name: "Looks good" })).toBeNull();
+  expect(menuItems(await rowMenu("Idle"))).toEqual([
     "menuitem: Needed for …",
     "menuitemcheckbox: History",
   ]);
-  // „Gebraucht für …“ öffnet seinen Dialog aus dem Menü.
+  // "Needed for …" opens its dialog from the menu.
   fireEvent.click(screen.getByRole("menuitem", { name: "Needed for …" }));
-  expect(await screen.findByRole("dialog", { name: "What is “Liegt” needed for?" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "What is “Idle” needed for?" })).toBeTruthy();
 });
 
-test("Verlauf im Menü klappt die Zeile auf und wieder zu (?open=)", async () => {
-  server([HELD]);
-  const router = renderApp("/p/space-boys?state=in_game");
-  await (await main()).findByRole("link", { name: "Held" });
-  const history = within(await rowMenu("Held")).getByRole("menuitemcheckbox", {
+test("history in the menu expands and collapses the row (?open=)", async () => {
+  server([HERO]);
+  const router = renderApp("/p/starfield?state=in_game");
+  await (await main()).findByRole("link", { name: "Hero" });
+  const history = within(await rowMenu("Hero")).getByRole("menuitemcheckbox", {
     name: "History",
   });
   expect(history.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(history);
-  await waitFor(() => expect(router.state.location.search).toMatchObject({ open: "held" }));
-  expect(await screen.findByRole("region", { name: "History of Held" })).toBeTruthy();
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ open: "hero" }));
+  expect(await screen.findByRole("region", { name: "History of Hero" })).toBeTruthy();
 
-  const again = within(await rowMenu("Held")).getByRole("menuitemcheckbox", { name: "History" });
+  const again = within(await rowMenu("Hero")).getByRole("menuitemcheckbox", { name: "History" });
   expect(again.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(again);
-  await waitFor(() => expect(screen.queryByRole("region", { name: "History of Held" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("region", { name: "History of Hero" })).toBeNull());
 });
 
-test("Raster: Standard für Bild, 3D und Video, sonst Liste; die Wahl gilt je Typ und bleibt nach dem Neuladen; Raster und Liste zeigen dieselben Einträge", async () => {
+test("grid: default for image, 3D and video, otherwise list; the choice applies per type and survives a reload; grid and list show the same entries", async () => {
   localStorage.clear();
-  const images = ["Eins", "Zwei", "Drei"].map((name) =>
-    castEntry("space-boys", name, { state: "new", currentVersion: 1 }),
+  const images = ["One", "Two", "Three"].map((name) =>
+    castEntry("starfield", name, { state: "new", currentVersion: 1 }),
   );
-  const audio = castEntry("space-boys", "Ton", { type: "audio", state: "new", currentVersion: 1 });
+  const audio = castEntry("starfield", "Sound", { type: "audio", state: "new", currentVersion: 1 });
   server([...images, audio]);
-  renderApp("/p/space-boys?state=new&type=image");
-  await (await main()).findByRole("link", { name: "Eins" });
+  renderApp("/p/starfield?state=new&type=image");
+  await (await main()).findByRole("link", { name: "One" });
   const layout = () => within(screen.getByRole("radiogroup", { name: "View" }));
   expect(layout().getByRole("radio", { name: "Grid" }).getAttribute("aria-checked")).toBe("true");
   const grid = rowNames();
-  expect(grid).toEqual(["Eins", "Zwei", "Drei"]);
-  // Die Karte öffnet mit einem Klick die Seite des Assets: Der Name ist der Link.
-  expect(row("Zwei").getByRole("link", { name: "Zwei" }).getAttribute("href")).toBe(
-    "/p/space-boys/a/zwei",
+  expect(grid).toEqual(["One", "Two", "Three"]);
+  // The card opens the asset page with one click: the name is the link.
+  expect(row("Two").getByRole("link", { name: "Two" }).getAttribute("href")).toBe(
+    "/p/starfield/a/two",
   );
-  // Auch im Raster: die Urteile an der Karte.
-  expect(verdicts("Eins").getByRole("button", { name: "Looks good" })).toBeTruthy();
-  expect(verdicts("Eins").getByRole("button", { name: "None fits …" })).toBeTruthy();
+  // In the grid too: the verdicts on the card.
+  expect(verdicts("One").getByRole("button", { name: "Looks good" })).toBeTruthy();
+  expect(verdicts("One").getByRole("button", { name: "None fits …" })).toBeTruthy();
 
   fireEvent.click(layout().getByRole("radio", { name: "List" }));
   expect(layout().getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
@@ -1109,19 +1109,19 @@ test("Raster: Standard für Bild, 3D und Video, sonst Liste; die Wahl gilt je Ty
   expect(localStorage.getItem("kiste.castLayout.image")).toBe("list");
   cleanup();
 
-  // Nach dem Neuladen bleibt die Wahl für Bilder; ohne Typfilter gilt die Liste.
-  renderApp("/p/space-boys?state=new&type=image");
-  await (await main()).findByRole("link", { name: "Eins" });
+  // After a reload the choice for images stays; without a type filter the list applies.
+  renderApp("/p/starfield?state=new&type=image");
+  await (await main()).findByRole("link", { name: "One" });
   expect(layout().getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
   cleanup();
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Ton" });
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Sound" });
   expect(layout().getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
   localStorage.clear();
 });
 
-test("Raster ohne Speicher im Browser: die Seite rendert mit dem Standard, die Wahl gilt bis zum Neuladen", async () => {
-  // Nur der Speicher der Ansicht verweigert sich; Sprache und Theme lesen ihn ebenfalls.
+test("grid without browser storage: the page renders with the default, the choice lasts until reload", async () => {
+  // Only the view's storage refuses; language and theme read it too.
   const { getItem, setItem } = Storage.prototype;
   const refused = (key: string) => key.startsWith("kiste.castLayout.");
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
@@ -1132,34 +1132,34 @@ test("Raster ohne Speicher im Browser: die Seite rendert mit dem Standard, die W
     if (refused(key)) throw new Error("SecurityError");
     setItem.call(this, key, value);
   });
-  server([castEntry("space-boys", "Eins", { type: "video", state: "new", currentVersion: 1 })]);
-  renderApp("/p/space-boys?state=new&type=video");
-  await (await main()).findByRole("link", { name: "Eins" });
+  server([castEntry("starfield", "One", { type: "video", state: "new", currentVersion: 1 })]);
+  renderApp("/p/starfield?state=new&type=video");
+  await (await main()).findByRole("link", { name: "One" });
   const layout = within(screen.getByRole("radiogroup", { name: "View" }));
   expect(layout.getByRole("radio", { name: "Grid" }).getAttribute("aria-checked")).toBe("true");
   fireEvent.click(layout.getByRole("radio", { name: "List" }));
   expect(layout.getByRole("radio", { name: "List" }).getAttribute("aria-checked")).toBe("true");
 });
 
-test("„Durchgang starten · n“ haftet im Zustand „Neu“ unter der Liste (neben dem im Kopf), sonst nur der im Kopf; beide mit demselben Namen", async () => {
+test('"Start pass · n" sticks below the list in the "New" state (besides the one in the header), otherwise only the header one; both with the same name', async () => {
   const dock = () => document.querySelector("[data-slot=pass-dock]");
-  server([NEU, ANKER]);
-  renderApp("/p/space-boys?state=new");
-  await (await main()).findByRole("link", { name: "Neu" });
-  // Dasselbe Ziel, derselbe Name: Ein Screenreader liest nicht zwei verschiedene Links (und kein „·“).
+  server([FRESH, ANCHOR]);
+  renderApp("/p/starfield?state=new");
+  await (await main()).findByRole("link", { name: "Fresh" });
+  // Same target, same name: a screen reader does not read two different links (and no "·").
   const links = screen.getAllByRole("link", { name: "Start pass, 1 new" });
   expect(links).toHaveLength(2);
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
-    "/p/space-boys/durchgang",
-    "/p/space-boys/durchgang",
+    "/p/starfield/durchgang",
+    "/p/starfield/durchgang",
   ]);
   expect(
     within(dock() as HTMLElement).getByRole("link", { name: "Start pass, 1 new" }),
   ).toBeTruthy();
   cleanup();
-  server([NEU, ANKER]);
-  renderApp("/p/space-boys?state=waiting");
-  await (await main()).findByRole("link", { name: "Anker" });
+  server([FRESH, ANCHOR]);
+  renderApp("/p/starfield?state=waiting");
+  await (await main()).findByRole("link", { name: "Anchor" });
   expect(screen.getAllByRole("link", { name: "Start pass, 1 new" })).toHaveLength(1);
   expect(dock()).toBeNull();
 });

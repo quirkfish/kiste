@@ -1,13 +1,13 @@
-// Wann der Text-Viewer eine Version zeigt (F-32) und welche Sprache er der Datei zuordnet.
-// Ohne Shiki und react-markdown: Die Auswahl des Viewers braucht das schon im Haupt-Bundle.
+// When the text viewer shows a version (F-32) and which language it assigns to the file.
+// No Shiki and no react-markdown: the viewer selection needs this in the main bundle already.
 import type { Asset, VersionFile } from "@kiste/api";
 import { deriveAssetType, normalizeMime } from "@kiste/core";
 import { mainFile } from "@/lib/version-info";
 
-/** So viel einer Datei lädt der Text-Viewer höchstens; den Rest gibt es als Download. */
+/** The text viewer loads at most this much of a file; the rest is available as a download. */
 export const TEXT_LIMIT = 1024 * 1024;
 
-/** Die Sprachen, die der Text-Viewer unterscheidet; `plaintext` bleibt ohne Hervorhebung. */
+/** The languages the text viewer distinguishes; `plaintext` stays without highlighting. */
 export const TEXT_LANGUAGES = [
   "plaintext",
   "markdown",
@@ -27,7 +27,7 @@ const BY_EXTENSION: Record<string, TextLanguage> = {
   json: "json",
   yml: "yaml",
   yaml: "yaml",
-  // Godot-Ressourcen: Szenen und andere Ressourcen teilen ein Textformat; `.gd` ist GDScript.
+  // Godot resources: scenes and other resources share a text format; `.gd` is GDScript.
   tscn: "gdresource",
   tres: "gdresource",
   gd: "gdscript",
@@ -35,7 +35,7 @@ const BY_EXTENSION: Record<string, TextLanguage> = {
   csv: "csv",
 };
 
-/** Hinweise aus dem MIME-Typ, wenn die Endung nichts sagt. Der Server speichert den Typ, wie er kam. */
+/** Hints from the MIME type when the extension says nothing. The server stores the type as it came. */
 const BY_MIME: [RegExp, TextLanguage][] = [
   [/^text\/(x-)?markdown$/, "markdown"],
   [/^application\/(.+\+)?json$/, "json"],
@@ -45,8 +45,8 @@ const BY_MIME: [RegExp, TextLanguage][] = [
 ];
 
 /**
- * Die Sprache einer Datei. Die Endung entscheidet, der MIME-Typ ist nur ein Hinweis: Der Server hält für
- * `.tscn`, `.gd` oder `.yaml` oft nur einen allgemeinen Typ (`application/octet-stream`, `text/plain`).
+ * The language of a file. The extension decides, the MIME type is only a hint: for `.tscn`, `.gd` or `.yaml` the server
+ * often only has a generic type (`application/octet-stream`, `text/plain`).
  */
 export function languageOf(file: Pick<VersionFile, "path" | "mime">): TextLanguage {
   const extension = /\.([^./]+)$/.exec(file.path)?.[1]?.toLowerCase();
@@ -57,9 +57,9 @@ export function languageOf(file: Pick<VersionFile, "path" | "mime">): TextLangua
 }
 
 /**
- * Gehört die Version in den Text-Viewer? Ja bei Textdateien (nach MIME-Typ und Endung, wie der Asset-Typ
- * `text` entsteht) und bei Assets, die jemand auf „Text“ gestellt hat. Was sich als Binärdatei entpuppt,
- * erkennt der Viewer beim Laden und zeigt dann die Dateiinfo.
+ * Does the version belong in the text viewer? Yes for text files (by MIME type and extension, the same way the asset type
+ * `text` is derived) and for assets someone set to "Text". The viewer detects a binary file while loading and then shows
+ * the file info.
  */
 export function isText(
   asset: Pick<Asset, "type">,

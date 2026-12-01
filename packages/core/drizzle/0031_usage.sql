@@ -1,6 +1,6 @@
--- „Im Spiel“ (F-15, ADR 0023, #334). `usage`: je Pfad aus `kiste.json` des Verbrauchers eine Zeile; `until` NULL heißt
--- „im Spiel“, ein gesetztes `until` „seitdem nicht mehr“. `projects.usage_synced_at` NULL heißt „nie gemeldet“. Ein
--- Backfill gibt es nicht: Vor dem ersten `kiste sync` ist jedes Asset „nie im Spiel“.
+-- "In game" (F-15, ADR 0023). `usage`: one row per path from the consumer's `kiste.json`; `until` NULL means "in
+-- game", a set `until` "no longer since then". `projects.usage_synced_at` NULL means "never reported". There is no
+-- backfill: before the first `kiste sync` every asset is "never in the game".
 CREATE TABLE `usage` (
 	`id` text PRIMARY KEY NOT NULL,
 	`project_id` text NOT NULL,

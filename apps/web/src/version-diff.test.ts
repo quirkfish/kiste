@@ -3,7 +3,7 @@ import { truncate, versionDiff } from "@/lib/version-diff";
 import { version } from "./test-utils";
 
 const A = "a";
-/** Version mit ComfyUI-Metadaten; `generator` und `image` lassen sich je Test überschreiben. */
+/** Version with ComfyUI metadata; `generator` and `image` can be overridden per test. */
 const comfy = (
   number: number,
   generator: Record<string, unknown>,
@@ -15,7 +15,7 @@ const comfy = (
     metadata: { auto: { image, generator: { tool: "comfyui", ...generator } } },
   });
 
-test("nur Zeilen mit Unterschied, Prompts zuerst, dann die Werte in der Reihenfolge der Metadaten", () => {
+test("only rows with a difference, prompts first, then the values in metadata order", () => {
   const a = comfy(1, { prompt: "a hull", seed: 1, steps: 20 });
   const b = comfy(
     2,
@@ -31,7 +31,7 @@ test("nur Zeilen mit Unterschied, Prompts zuerst, dann die Werte in der Reihenfo
   ]);
 });
 
-test("gleiche Metadaten: keine Zeile; Werte werden in der Sprache der Oberfläche verglichen und gezeigt", () => {
+test("same metadata: no row; values are compared and shown in the UI language", () => {
   const a = comfy(1, { prompt: "same", seed: 7 });
   expect(versionDiff(a, comfy(2, { prompt: "same", seed: 7 }), "en")).toEqual([]);
   expect(versionDiff(a, version(A, 3), "de")).toContainEqual({
@@ -41,7 +41,7 @@ test("gleiche Metadaten: keine Zeile; Werte werden in der Sprache der Oberfläch
   });
 });
 
-test("ein Wert nur auf einer Seite zählt als Unterschied; die andere Seite bleibt leer", () => {
+test("a value on one side only counts as a difference; the other side stays empty", () => {
   const a = comfy(1, { seed: 1 });
   const b = comfy(2, { seed: 1, sampler: "euler", negativePrompt: "blurry" });
   expect(versionDiff(a, b, "en")).toEqual([
@@ -54,8 +54,8 @@ test("ein Wert nur auf einer Seite zählt als Unterschied; die andere Seite blei
   ]);
 });
 
-test("die Größe wird in Bytes verglichen: Was gleich aussieht, aber nicht gleich groß ist, ist ein Unterschied mit Bytes", () => {
-  // 2.048 und 2.049 Byte heißen beide „2 KB“.
+test("size is compared in bytes: what looks the same but differs in size is a difference shown with bytes", () => {
+  // 2,048 and 2,049 bytes both read "2 KB".
   const a = comfy(1, { seed: 1 }, undefined, 2048);
   const b = comfy(2, { seed: 1 }, undefined, 2049);
   expect(versionDiff(a, b, "en")).toEqual([
@@ -64,13 +64,13 @@ test("die Größe wird in Bytes verglichen: Was gleich aussieht, aber nicht glei
   expect(versionDiff(a, b, "de")).toEqual([
     { key: "size", a: "2 KB (2.048 B)", b: "2 KB (2.049 B)" },
   ]);
-  // Sehen sie verschieden aus, bleibt es beim lesbaren Wert.
+  // If they look different, the readable value stays.
   expect(versionDiff(a, comfy(3, { seed: 1 }, undefined, 5 * 1024 * 1024), "en")).toEqual([
     { key: "size", a: "2 KB", b: "5 MB" },
   ]);
-  // Gleich groß: kein Unterschied.
+  // Same size: no difference.
   expect(versionDiff(a, comfy(4, { seed: 1 }, undefined, 2048), "en")).toEqual([]);
-  // Eine Seite ohne Datei hat keine Größe: Die andere steht allein da.
+  // A side without a file has no size: the other one stands alone.
   expect(versionDiff(a, version(A, 5, { files: [] }), "en")).toContainEqual({
     key: "size",
     a: "2 KB",
@@ -78,7 +78,7 @@ test("die Größe wird in Bytes verglichen: Was gleich aussieht, aber nicht glei
   });
 });
 
-test("der Prompt kommt auch aus der Herkunft, die ein Agent setzt", () => {
+test("the prompt also comes from the provenance an agent sets", () => {
   const a = version(A, 1, { provenance: { prompt: "from the agent" } });
   const b = version(A, 2, { provenance: { prompt: "from the agent, v2" } });
   expect(versionDiff(a, b, "en")).toEqual([
@@ -86,15 +86,15 @@ test("der Prompt kommt auch aus der Herkunft, die ein Agent setzt", () => {
   ]);
 });
 
-test("Kürzen zerreißt kein Zeichen aus zwei UTF-16-Einheiten", () => {
-  expect(truncate("kurz", 10)).toBe("kurz");
+test("truncating never splits a character made of two UTF-16 units", () => {
+  expect(truncate("short", 10)).toBe("short");
   expect(truncate("abcdef", 3)).toBe("abc");
-  // „😀“ besteht aus zwei Einheiten; an der Grenze fällt das ganze Zeichen weg statt nur seiner Hälfte.
+  // "😀" consists of two units; at the limit the whole character is dropped instead of half of it.
   expect(truncate("ab😀cd", 3)).toBe("ab");
   expect(truncate("ab😀cd", 4)).toBe("ab😀");
 });
 
-test("Kennzahlen aus der Vorschau zeigen im Vergleich ihre Quelle", () => {
+test("stats from the preview show their source in the comparison", () => {
   const model = { triangles: 12, boundingBox: { size: [2, 1, 0.5] } };
   const glb = version(A, 1, {
     files: [
@@ -120,14 +120,14 @@ test("Kennzahlen aus der Vorschau zeigen im Vergleich ihre Quelle", () => {
     ],
     metadata: { auto: { model: { ...model, source: "preview-glb" } } },
   });
-  // Dieselben Kennzahlen, aber die eine Seite hat sie an der Vorschau gemessen.
+  // The same stats, but one side measured them on the preview.
   expect(versionDiff(glb, blend, "en")).toEqual([
     { key: "format", a: "model/gltf-binary", b: "application/x-blender" },
     { key: "modelSource", a: undefined, b: "preview-glb" },
   ]);
 });
 
-test("der Seed, den ein Agent in der Herkunft setzt, geht dem aus der Datei vor und zählt im Vergleich", () => {
+test("the seed an agent sets in the provenance wins over the one from the file and counts in the comparison", () => {
   const withSeed = (number: number, provenance: Record<string, unknown>, fileSeed?: number) =>
     version(A, number, {
       provenance,
@@ -136,13 +136,13 @@ test("der Seed, den ein Agent in der Herkunft setzt, geht dem aus der Datei vor 
       ],
       metadata: { auto: { generator: { tool: "comfyui", seed: fileSeed } } },
     });
-  // Nur die Herkunft nennt einen Seed.
+  // Only the provenance names a seed.
   expect(versionDiff(withSeed(1, { seed: 7 }), withSeed(2, { seed: 8 }), "en")).toEqual([
     { key: "seed", a: "7", b: "8" },
   ]);
-  // Die Herkunft geht der Datei vor: Gleicher Seed dort, anderer in der Datei, ist kein Unterschied.
+  // The provenance wins over the file: the same seed there and a different one in the file is no difference.
   expect(versionDiff(withSeed(1, { seed: 7 }, 1), withSeed(2, { seed: 7 }, 2), "en")).toEqual([]);
-  // Ohne Seed in der Herkunft zählt der aus der Datei, wie bisher.
+  // Without a seed in the provenance, the one from the file counts.
   expect(versionDiff(withSeed(1, {}, 1), withSeed(2, {}, 2), "en")).toEqual([
     { key: "seed", a: "1", b: "2" },
   ]);

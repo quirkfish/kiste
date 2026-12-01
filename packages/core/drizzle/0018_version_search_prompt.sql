@@ -1,8 +1,8 @@
--- Prompt je Version für den Volltextindex (#90): Der Index las ihn bisher per `json_extract` aus den ganzen Metadaten,
--- samt `auto.raw` (bei ComfyUI der ganze Workflow), und das bei jedem Kandidaten eines Sets für jeden neuen Kandidaten.
--- Jetzt steht er hier, abgeleitet wie `searchPromptOf` (packages/core/src/db/catalog.ts): `metadata.auto.generator.prompt`
--- und `provenance.prompt`, nur Text, mit Leerzeichen dazwischen, außen ohne Leerzeichen. Der Index stimmt danach weiter:
--- Er hatte dieselben Prompts (Zahlen statt Text als Prompt fielen bisher mit hinein, sie gelten jetzt als keiner).
+-- Prompt per version for the full-text index: the index used to read it via `json_extract` from the whole metadata,
+-- including `auto.raw` (with ComfyUI the whole workflow), and that for every candidate of a set for every new candidate.
+-- Now it is stored here, derived like `searchPromptOf` (packages/core/src/db/catalog.ts): `metadata.auto.generator.prompt`
+-- and `provenance.prompt`, text only, with a space in between, without surrounding spaces. The index stays correct
+-- afterwards: it had the same prompts (numbers instead of text as a prompt used to be included, now they count as none).
 ALTER TABLE `versions` ADD `search_prompt` text DEFAULT '' NOT NULL;--> statement-breakpoint
 UPDATE `versions` SET `search_prompt` = trim(
 	coalesce(CASE WHEN json_type(`metadata`, '$.auto.generator.prompt') = 'text'

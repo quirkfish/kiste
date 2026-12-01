@@ -12,10 +12,9 @@ import { hardError } from "@/lib/errors";
 import { sortMembers } from "@/lib/members";
 
 /**
- * Abschnitt „Mitglieder“ der Projekteinstellungen: Hinweise, wer nicht in der Liste steht (globale Admins ohne eigene
- * Mitgliedschaft, Agenten), „Mitglied hinzufügen“ (in Projektfarbe wie „Speichern“ darüber) und die Liste. Nur für
- * Projekt-Admins und globale Admins gerendert;
- * die Mitglieder-API antwortet allen anderen mit 403.
+ * "Members" section of the project settings: hints on who is not in the list (global admins without their own
+ * membership, agents), "Add member" (in the project colour like "Save" above) and the list. Rendered only for project
+ * admins and global admins; the members API answers everyone else with 403.
  */
 export function MemberSection({ project, isAdmin }: { project: Project; isAdmin: boolean }) {
   const { t } = useTranslation();
@@ -44,7 +43,7 @@ export function MemberSection({ project, isAdmin }: { project: Project; isAdmin:
           {isAdmin && (
             <>
               {" "}
-              {/* Am Handy 44 px hoch (Tippfläche). */}
+              {/* 44 px high on phones (touch target). */}
               <Link
                 to="/admin/agents"
                 className="items-center underline underline-offset-2 hover:text-foreground max-lg:inline-flex max-lg:min-h-11"
@@ -66,7 +65,7 @@ export function MemberSection({ project, isAdmin }: { project: Project; isAdmin:
   );
 }
 
-/** Die Mitglieder als Karten, nach Rolle absteigend, dann nach Name. */
+/** The members as cards, by role descending, then by name. */
 function MemberList({ project, members }: { project: Project; members: Member[] }) {
   const { t } = useTranslation();
   const me = useQuery(meQuery);

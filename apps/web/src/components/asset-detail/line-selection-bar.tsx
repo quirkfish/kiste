@@ -5,16 +5,16 @@ import { Button } from "@/components/ui/button";
 import { pinPlace } from "@/lib/pins";
 import type { LineSelection } from "@/lib/text-lines";
 
-/** Eine Zahl aus einem Zahlenfeld; `undefined`, solange sie keine ganze Zahl ist (leeres Feld beim Tippen). */
+/** A number from a number input; `undefined` while it is not an integer (empty field while typing). */
 const wholeNumber = (value: string) => {
   const number = Number.parseInt(value, 10);
   return Number.isFinite(number) ? number : undefined;
 };
 
 /**
- * Die gewählten Zeilen eines Textes als Formular (F-53): von und bis zum Eintippen (der Weg ohne Maus, auch für
- * Berührung) und „Kommentar zu Zeilen 12–14“. Ein Klick auf eine Zeilennummer füllt es aus. Die Zahlen bleiben
- * im Text (1 bis `lineCount`); ein Ende vor dem Anfang rückt den Anfang nach.
+ * The selected lines of a text as a form (F-53): from and to for typing (the way without a mouse, also for touch) and
+ * "Comment on lines 12–14". A click on a line number fills it in. The numbers stay within the text (1 to `lineCount`);
+ * an end before the start moves the start along.
  */
 export function LineSelectionBar({
   selection,
@@ -24,13 +24,13 @@ export function LineSelectionBar({
 }: {
   selection: LineSelection;
   lineCount: number;
-  /** Neue Auswahl; `undefined` hebt sie auf. */
+  /** New selection; `undefined` clears it. */
   onChange: (selection: LineSelection | undefined) => void;
   onComment: () => void;
 }) {
   const { t } = useTranslation();
-  // Ein leeres Feld (beim Tippen einer neuen Zahl) ist keine Zahl und ändert die Auswahl nicht: Es zeigt seinen Text, bis
-  // eine Zahl dasteht oder das Feld verlassen wird.
+  // An empty field (while typing a new number) is not a number and does not change the selection: it shows its text
+  // until a number is there or the field is left.
   const [typed, setTyped] = useState<{ from?: string; to?: string }>({});
   const place = pinPlace(t, {
     anchor: { kind: "lines", from: selection.from, to: selection.to },
@@ -38,7 +38,7 @@ export function LineSelectionBar({
   });
   const clamp = (value: number) => Math.min(lineCount, Math.max(1, value));
 
-  /** Eine Eingabe in `field`: eine Zahl ändert die Auswahl, alles andere bleibt als Text im Feld. */
+  /** Input in `field`: a number changes the selection, anything else stays as text in the field. */
   const edit = (field: "from" | "to", text: string) => {
     const number = wholeNumber(text);
     if (number === undefined) return setTyped({ ...typed, [field]: text });

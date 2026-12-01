@@ -5,12 +5,12 @@ import { afterEach, expect, test, vi } from "vitest";
 import { formatDate } from "./lib/format";
 import { apiToken, fakeServer, project, renderApp, secretOf, type } from "./test-utils";
 
-const MOON = project("moon-base", { name: "Moon Base" });
-const SPACE = project("space-boys", { name: "Space Boys" });
+const MOON = project("asteroid-belt", { name: "Asteroid Belt" });
+const SPACE = project("moonbase", { name: "Moonbase" });
 const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00:00:00.000Z" });
 const DAY = 24 * 60 * 60 * 1000;
 const at = (offset: number) => new Date(Date.now() + offset).toISOString();
-/** Heutiges Datum (lokal) wie im vorbelegten Namen. */
+/** Today's date (local) as in the prefilled name. */
 const today = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -29,7 +29,7 @@ const checkbox = (name: string | RegExp) =>
   dialog().getByRole("checkbox", { name }) as HTMLInputElement;
 const items = async () => within(await screen.findByRole("list", { name: "API tokens" }));
 
-/** Die Caches des Query-Clients als Text: Daten der Queries und Zustand der Mutationen. */
+/** The query client's caches as text: query data and mutation state. */
 function cacheDump(queryClient: ReturnType<typeof renderApp>["options"]["context"]["queryClient"]) {
   return JSON.stringify([
     queryClient
@@ -43,7 +43,7 @@ function cacheDump(queryClient: ReturnType<typeof renderApp>["options"]["context
   ]);
 }
 
-test("Liste: Präfix, Scopes, Projekte mit Namen, Ablauf und letzte Nutzung; widerrufene und abgelaufene ohne Widerrufen", async () => {
+test("list: prefix, scopes, project names, expiry and last use; revoked and expired ones without revoke", async () => {
   const expires = at(30 * DAY);
   fakeServer({
     loggedIn: true,
@@ -73,12 +73,12 @@ test("Liste: Präfix, Scopes, Projekte mit Namen, Ablauf und letzte Nutzung; wid
   expect(laptop?.getByText("Read")).toBeTruthy();
   expect(laptop?.getByText("Write")).toBeTruthy();
   expect(laptop?.queryByText("Comment")).toBeNull();
-  await waitFor(() => expect(laptop?.getByText("Moon Base, Space Boys")).toBeTruthy());
+  await waitFor(() => expect(laptop?.getByText("Asteroid Belt, Moonbase")).toBeTruthy());
   expect(laptop?.getByText(formatDate(expires, "en"))).toBeTruthy();
   expect(laptop?.getByText("3 days ago")).toBeTruthy();
   expect(laptop?.getByRole("button", { name: "Revoke token Laptop" })).toBeTruthy();
 
-  expect(old?.getAllByText("Revoked").length).toBe(2); // Zustand und Zeile „Revoked: yesterday“
+  expect(old?.getAllByText("Revoked").length).toBe(2); // state and the line "Revoked: yesterday"
   expect(old?.getByText("yesterday")).toBeTruthy();
   expect(old?.queryByRole("button")).toBeNull();
   expect(stale?.getByText("Expired")).toBeTruthy();
@@ -86,31 +86,31 @@ test("Liste: Präfix, Scopes, Projekte mit Namen, Ablauf und letzte Nutzung; wid
 
   expect(fresh?.getByText("All projects")).toBeTruthy();
   expect(fresh?.getByText("Comment")).toBeTruthy();
-  expect(fresh?.getAllByText("Never").length).toBe(2); // läuft nicht ab, nie benutzt
+  expect(fresh?.getAllByText("Never").length).toBe(2); // never expires, never used
   expect(fresh?.queryByText("Revoked")).toBeNull();
 });
 
-test("keine Tokens: Hinweis statt Liste", async () => {
+test("no tokens: a notice instead of the list", async () => {
   fakeServer({ loggedIn: true });
   renderApp("/tokens");
   expect(await screen.findByText("No tokens yet")).toBeTruthy();
   expect(screen.queryByRole("list", { name: "API tokens" })).toBeNull();
 });
 
-test("Anlegen: Voreinstellung ist Name mit Datum, alle drei Scopes, 90 Tage und alle Projekte; ohne Scope geht es nicht", async () => {
+test("create: defaults are a dated name, all three scopes, 90 days and all projects; no scope is not allowed", async () => {
   fakeServer({ loggedIn: true, projects: [MOON, OLD] });
   renderApp("/tokens");
 
   fireEvent.click(await screen.findByRole("button", { name: "New token" }));
   await screen.findByRole("dialog", { name: "New token" });
-  await dialog().findByRole("checkbox", { name: "Moon Base" });
+  await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
 
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(`Command line ${today()}`);
   expect(checkbox(/^Read/).checked).toBe(true);
   expect(checkbox(/^Write/).checked).toBe(true);
   expect(checkbox(/^Comment/).checked).toBe(true);
-  expect(checkbox("Moon Base").checked).toBe(false);
-  // Archivierte Projekte bietet der Dialog nicht an.
+  expect(checkbox("Asteroid Belt").checked).toBe(false);
+  // The dialog does not offer archived projects.
   expect(dialog().queryByRole("checkbox", { name: "Old Stuff" })).toBeNull();
   expect((screen.getByLabelText("Expires") as HTMLSelectElement).value).toBe("90");
   expect(
@@ -129,20 +129,20 @@ test("Anlegen: Voreinstellung ist Name mit Datum, alle drei Scopes, 90 Tage und 
   fireEvent.click(checkbox(/^Comment/));
   expect(submit.disabled).toBe(false);
 
-  fireEvent.click(checkbox("Moon Base"));
+  fireEvent.click(checkbox("Asteroid Belt"));
   expect(dialog().getByText(/^Only the selected project\./)).toBeTruthy();
 });
 
-test("Anlegen: Name, Scopes, Projekte (als IDs) und Ablauf gehen an den Server", async () => {
+test("create: name, scopes, projects (as IDs) and expiry are sent to the server", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON, SPACE] });
   renderApp("/tokens");
 
   fireEvent.click(await screen.findByRole("button", { name: "New token" }));
-  await dialog().findByRole("checkbox", { name: "Moon Base" });
+  await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
   type("Name", "  Laptop CLI ");
-  // Abwählen geht: ohne „Write“.
+  // Unchecking works: without "Write".
   fireEvent.click(checkbox(/^Write/));
-  fireEvent.click(checkbox("Space Boys"));
+  fireEvent.click(checkbox("Moonbase"));
   fireEvent.change(screen.getByLabelText("Expires"), { target: { value: "365" } });
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
 
@@ -158,12 +158,12 @@ test("Anlegen: Name, Scopes, Projekte (als IDs) und Ablauf gehen an den Server",
   );
 });
 
-test("Anlegen ohne Eingabe: vorbelegter Name, alle drei Scopes, alle Projekte, 90 Tage", async () => {
+test("create without input: prefilled name, all three scopes, all projects, 90 days", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [MOON] });
   renderApp("/tokens");
 
   fireEvent.click(await screen.findByRole("button", { name: "New token" }));
-  await dialog().findByRole("checkbox", { name: "Moon Base" });
+  await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
 
   await screen.findByRole("dialog", { name: "Token created" });
@@ -176,13 +176,13 @@ test("Anlegen ohne Eingabe: vorbelegter Name, alle drei Scopes, alle Projekte, 9
   expect(Math.abs(Date.parse(body.expiresAt ?? "") - (Date.now() + 90 * DAY))).toBeLessThan(60_000);
 });
 
-test("Anlegen mit „Never“: kein Ablauf; ein Fehler bleibt im Dialog, die Eingaben auch", async () => {
+test('create with "Never": no expiry; an error stays in the dialog, and so does the input', async () => {
   const state = { loggedIn: true, projects: [MOON], failing: ["POST /tokens"] };
   const calls = fakeServer(state);
   renderApp("/tokens");
 
   fireEvent.click(await screen.findByRole("button", { name: "New token" }));
-  await dialog().findByRole("checkbox", { name: "Moon Base" });
+  await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
   type("Name", "Laptop");
   fireEvent.change(screen.getByLabelText("Expires"), { target: { value: "never" } });
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
@@ -190,7 +190,7 @@ test("Anlegen mit „Never“: kein Ablauf; ein Fehler bleibt im Dialog, die Ein
   expect((await dialog().findByRole("alert")).textContent).toBe("Internal server error");
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Laptop");
   expect(screen.queryByRole("dialog", { name: "Token created" })).toBeNull();
-  // Nach dem Fehler ist nichts mehr unterwegs: erneut senden und Abbrechen gehen wieder.
+  // After the error nothing is in flight: resubmitting and cancelling work again.
   expect(
     (dialog().getByRole("button", { name: "Create token" }) as HTMLButtonElement).disabled,
   ).toBe(false);
@@ -206,7 +206,7 @@ test("Anlegen mit „Never“: kein Ablauf; ein Fehler bleibt im Dialog, die Ein
   expect(posts[1]?.body).toMatchObject({ name: "Laptop", expiresAt: null });
 });
 
-test("Anfrage läuft: Esc, Klick daneben und Abbrechen schließen den Dialog nicht; danach erscheint das Token", async () => {
+test("request in flight: Esc, an outside click and Cancel do not close the dialog; then the token appears", async () => {
   let respond = () => {};
   const tokensBlocked = new Promise<void>((resolve) => {
     respond = resolve;
@@ -222,11 +222,11 @@ test("Anfrage läuft: Esc, Klick daneben und Abbrechen schließen den Dialog nic
       (dialog().getByRole("button", { name: "Create token" }) as HTMLButtonElement).disabled,
     ).toBe(false),
   );
-  // Radix hört auf Klicks daneben erst nach dem ersten Takt.
+  // Radix listens for outside clicks only after the first tick.
   await new Promise((resolve) => setTimeout(resolve, 10));
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
 
-  // Die Schaltfläche zeigt die laufende Anfrage; Abbrechen ist gesperrt.
+  // The button shows the pending request; Cancel is disabled.
   const submit = (await dialog().findByRole("button", {
     name: "Creating …",
   })) as HTMLButtonElement;
@@ -246,7 +246,7 @@ test("Anfrage läuft: Esc, Klick daneben und Abbrechen schließen den Dialog nic
   expect(screen.getByRole("dialog", { name: "New token" })).toBeTruthy();
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Laptop");
 
-  // Mit der Antwort erscheint das Token, die Sperre ist weg: Esc schließt jetzt (der Klick daneben bleibt bis „Done“ gesperrt).
+  // With the response the token appears and the lock is gone: Esc closes now (an outside click stays blocked until "Done").
   respond();
   await screen.findByRole("dialog", { name: "Token created" });
   expect(screen.getByText(secretOf(1))).toBeTruthy();
@@ -256,14 +256,14 @@ test("Anfrage läuft: Esc, Klick daneben und Abbrechen schließen den Dialog nic
   expect(document.body.textContent).not.toContain(secretOf(1));
 });
 
-test("offline: Anlegen scheitert sofort mit Meldung, statt zu pausieren; später geht keine Anfrage mehr raus", async () => {
+test("offline: create fails at once with a message instead of pausing; no request goes out later", async () => {
   const calls = fakeServer({ loggedIn: true, offline: ["POST /tokens"] });
   renderApp("/tokens");
   await screen.findByText("No tokens yet");
   await screen.findByText("No active projects");
 
   try {
-    // Der Browser ist offline: TanStack Query würde die Mutation sonst pausieren und nach der Verbindung nachholen.
+    // The browser is offline: TanStack Query would otherwise pause the mutation and replay it once reconnected.
     onlineManager.setOnline(false);
     fireEvent.click(screen.getByRole("button", { name: "New token" }));
     await screen.findByRole("dialog", { name: "New token" });
@@ -275,7 +275,7 @@ test("offline: Anlegen scheitert sofort mit Meldung, statt zu pausieren; später
     );
     fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
 
-    // Statt „Creating …“ ohne Ende: die Meldung, Schaltflächen wieder frei.
+    // Instead of an endless "Creating …": the message, buttons enabled again.
     expect((await dialog().findByRole("alert")).textContent).toBe(
       "No connection to the server. Check your connection and try again.",
     );
@@ -288,7 +288,7 @@ test("offline: Anlegen scheitert sofort mit Meldung, statt zu pausieren; später
     );
     expect(calls.filter((c) => c.route === "POST /tokens").length).toBe(1);
 
-    // Der Dialog lässt sich schließen; kommt die Verbindung wieder, holt nichts das Anlegen nach.
+    // The dialog can be closed; when the connection returns, nothing replays the creation.
     fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
     await closed();
     onlineManager.setOnline(true);
@@ -300,7 +300,7 @@ test("offline: Anlegen scheitert sofort mit Meldung, statt zu pausieren; später
   }
 });
 
-test("offline: Widerrufen scheitert sofort mit Meldung; nach Abbrechen und Verbindung wird nichts nachgeholt", async () => {
+test("offline: revoke fails at once with a message; after cancel and reconnect nothing is replayed", async () => {
   const calls = fakeServer({
     loggedIn: true,
     tokens: [apiToken("t1", { name: "Laptop" })],
@@ -329,7 +329,7 @@ test("offline: Widerrufen scheitert sofort mit Meldung; nach Abbrechen und Verbi
   }
 });
 
-test("einmalige Anzeige: Token und Schnipsel mit Adresse, Kopieren; nach „Done“ ist das Token nirgends mehr", async () => {
+test('one-time display: token and snippet with the address, copy; after "Done" the token is gone everywhere', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   fakeServer({ loggedIn: true, projects: [MOON] });
@@ -339,7 +339,7 @@ test("einmalige Anzeige: Token und Schnipsel mit Adresse, Kopieren; nach „Done
   const origin = window.location.origin;
 
   fireEvent.click(await screen.findByRole("button", { name: "New token" }));
-  await dialog().findByRole("checkbox", { name: "Moon Base" });
+  await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
   type("Name", "Laptop");
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
 
@@ -352,7 +352,7 @@ test("einmalige Anzeige: Token und Schnipsel mit Adresse, Kopieren; nach „Done
       `claude mcp add --transport http kiste ${origin}/mcp --header "Authorization: Bearer ${secret}"`,
     ),
   ).toBeTruthy();
-  // Das Token steht in keinem Cache, auch nicht im Cache der Mutation, die es geholt hat.
+  // The token is in no cache, not even in the cache of the mutation that fetched it.
   expect(cacheDump(queryClient)).not.toContain(secret);
 
   fireEvent.click(dialog().getByRole("button", { name: "Copy token" }));
@@ -374,20 +374,20 @@ test("einmalige Anzeige: Token und Schnipsel mit Adresse, Kopieren; nach „Done
   fireEvent.click(dialog().getByRole("button", { name: "Done" }));
   await closed();
 
-  // Weg aus der Seite, aus den Caches des Query-Clients und aus dem Speicher des Browsers; die Liste hat nur das Präfix.
+  // Gone from the page, from the query client's caches and from browser storage; the list has only the prefix.
   expect(document.body.textContent).not.toContain(secret);
   expect(cacheDump(queryClient)).not.toContain(secret);
   expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(secret);
   expect(await screen.findByText("kiste_Fake0001…")).toBeTruthy();
 
-  // Ein neuer Dialog beginnt mit der Vorbelegung; vom Token ist nichts übrig.
+  // A new dialog starts with the defaults; nothing of the token is left.
   fireEvent.click(screen.getByRole("button", { name: "New token" }));
   await screen.findByRole("dialog", { name: "New token" });
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(`Command line ${today()}`);
   expect(document.body.textContent).not.toContain(secret);
 });
 
-test("einmalige Anzeige: Esc schließt und verwirft das Token, ein Klick daneben nicht", async () => {
+test("one-time display: Esc closes and discards the token, an outside click does not", async () => {
   fakeServer({ loggedIn: true });
   const router = renderApp("/tokens");
   const { queryClient } = router.options.context;
@@ -406,7 +406,7 @@ test("einmalige Anzeige: Esc schließt und verwirft das Token, ein Klick daneben
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
   await screen.findByRole("dialog", { name: "Token created" });
 
-  // Ein Klick neben den Dialog (auf die Seite dahinter) lässt das Token stehen: Es ließe sich nicht zurückholen.
+  // A click outside the dialog (on the page behind) keeps the token: it could not be retrieved again.
   await new Promise((resolve) => setTimeout(resolve, 10));
   fireEvent.pointerDown(document.body);
   fireEvent.pointerUp(document.body);
@@ -420,7 +420,7 @@ test("einmalige Anzeige: Esc schließt und verwirft das Token, ein Klick daneben
   expect(cacheDump(queryClient)).not.toContain(secret);
 });
 
-test("Widerrufen fragt nach: Abbrechen ändert nichts, Bestätigen widerruft und setzt den Fokus auf das Token", async () => {
+test("revoke asks first: Cancel changes nothing, confirming revokes and moves focus to the token", async () => {
   const calls = fakeServer({
     loggedIn: true,
     tokens: [apiToken("t1", { name: "Laptop" }), apiToken("t2", { name: "Server" })],
@@ -450,14 +450,14 @@ test("Widerrufen fragt nach: Abbrechen ändert nichts, Bestätigen widerruft und
   expect(laptop?.getAllByText("Revoked").length).toBe(2);
   expect(laptop?.queryByRole("button")).toBeNull();
   expect(server?.getByRole("button", { name: "Revoke token Server" })).toBeTruthy();
-  // Die Schaltfläche ist weg; der Fokus ging auf das Token statt auf die Seite.
-  // Die Listeneinträge der Seitenleiste stehen davor: nur die der Token-Liste zählen.
+  // The button is gone; focus moved to the token instead of the page.
+  // The sidebar's list items come first: only those of the token list count.
   await waitFor(async () =>
     expect(document.activeElement).toBe((await items()).getAllByRole("listitem")[0]),
   );
 });
 
-test("Widerrufen scheitert: Meldung im Dialog, das Token bleibt aktiv", async () => {
+test("revoke fails: message in the dialog, the token stays active", async () => {
   fakeServer({
     loggedIn: true,
     tokens: [apiToken("t1", { name: "Laptop" })],
@@ -474,7 +474,7 @@ test("Widerrufen scheitert: Meldung im Dialog, das Token bleibt aktiv", async ()
   expect(screen.getByRole("button", { name: "Revoke token Laptop" })).toBeTruthy();
 });
 
-test("auf Deutsch: Seite, Dialog und Hinweise", async () => {
+test("in German: page, dialog and notices", async () => {
   fakeServer({ loggedIn: true, projects: [MOON], tokens: [apiToken("t1", { name: "Laptop" })] });
   try {
     await i18n.changeLanguage("de");
@@ -495,11 +495,11 @@ test("auf Deutsch: Seite, Dialog und Hinweise", async () => {
   }
 });
 
-// Persönliche Tokens wirken höchstens mit der Rolle (#191, F-72, ADR 0016). Die Erwartung je Rolle von Hand.
+// Personal tokens act at most with the person's role (F-72, ADR 0016). The expectation per role is written by hand.
 const NEEDS_COMMENTER = "This needs at least the role: Commenter.";
 const NEEDS_EDITOR = "This needs at least the role: Editor.";
 
-/** Öffnet „New token“ als Mensch ohne Admin-Rechte mit den Projekten `projects` (je mit Rolle). */
+/** Opens "New token" as a human without admin rights, with the projects `projects` (each with a role). */
 async function openAs(projects: ReturnType<typeof project>[]) {
   const calls = fakeServer({ loggedIn: true, me: { isAdmin: false }, projects });
   renderApp("/tokens");
@@ -507,7 +507,7 @@ async function openAs(projects: ReturnType<typeof project>[]) {
   await screen.findByRole("dialog", { name: "New token" });
   return calls;
 }
-/** Welche Scopes angehakt und welche gesperrt sind, in der Reihenfolge der Form. */
+/** Which scopes are checked and which are locked, in form order. */
 const scopeState = () =>
   [/^Read/, /^Write/, /^Comment/].map((name) => {
     const box = checkbox(name);
@@ -524,21 +524,21 @@ test.each([
   ["editor", ["on", "on", "on"], [], ["read", "write", "comment"]],
   ["project_admin", ["on", "on", "on"], [], ["read", "write", "comment"]],
 ] as const)(
-  "Token-Formular als %s: nur die Scopes der Rolle, gesperrte mit Hinweis und nie im Body",
+  "token form as %s: only the role's scopes, locked ones with a notice and never in the body",
   async (role, state, notes, sent) => {
-    const calls = await openAs([project("moon-base", { name: "Moon Base", role })]);
-    await dialog().findByRole("checkbox", { name: "Moon Base" });
+    const calls = await openAs([project("asteroid-belt", { name: "Asteroid Belt", role })]);
+    await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
     await waitFor(() => expect(scopeState()).toEqual(state));
     for (const note of [NEEDS_COMMENTER, NEEDS_EDITOR]) {
       expect(dialog().queryByText(note) !== null).toBe((notes as readonly string[]).includes(note));
     }
-    // Für Menschen ohne Admin-Rechte nennt der Hinweis nur die eigenen Projekte.
+    // For humans without admin rights the notice mentions only their own projects.
     expect(
       dialog().getByText(
         "Nothing selected: the token applies to all your projects, including ones you join later.",
       ),
     ).toBeTruthy();
-    // Ein Klick auf ein gesperrtes Kästchen ändert nichts.
+    // Clicking a locked checkbox changes nothing.
     if (state[1] === "locked") {
       fireEvent.click(checkbox(/^Write/));
       expect(scopeState()).toEqual(state);
@@ -549,49 +549,49 @@ test.each([
   },
 );
 
-test("Token-Formular: die Vorbelegung folgt der Projektauswahl", async () => {
+test("token form: the defaults follow the project selection", async () => {
   const calls = await openAs([
-    project("moon-base", { name: "Moon Base", role: "editor" }),
-    project("space-boys", { name: "Space Boys", role: "viewer" }),
+    project("asteroid-belt", { name: "Asteroid Belt", role: "editor" }),
+    project("moonbase", { name: "Moonbase", role: "viewer" }),
   ]);
-  await dialog().findByRole("checkbox", { name: "Moon Base" });
-  // Nichts gewählt: alle Projekte, Moon Base lässt alles zu.
+  await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
+  // Nothing selected: all projects; Asteroid Belt allows everything.
   await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on"]));
-  fireEvent.click(checkbox("Moon Base"));
-  fireEvent.click(checkbox("Space Boys"));
+  fireEvent.click(checkbox("Asteroid Belt"));
+  fireEvent.click(checkbox("Moonbase"));
   expect(scopeState()).toEqual(["on", "on", "on"]);
-  // Moon Base abgewählt: In Space Boys ist die Person nur Betrachter, `write` und `comment` entfallen.
-  fireEvent.click(checkbox("Moon Base"));
+  // Asteroid Belt unchecked: in Moonbase the person is only a viewer, so `write` and `comment` drop out.
+  fireEvent.click(checkbox("Asteroid Belt"));
   expect(scopeState()).toEqual(["on", "locked", "locked"]);
-  // Wieder gewählt: Der Wunsch gilt wieder.
-  fireEvent.click(checkbox("Moon Base"));
+  // Checked again: the earlier choice applies again.
+  fireEvent.click(checkbox("Asteroid Belt"));
   expect(scopeState()).toEqual(["on", "on", "on"]);
-  // Was die Person selbst abwählt, bleibt abgewählt.
+  // What the person unchecks themselves stays unchecked.
   fireEvent.click(checkbox(/^Comment/));
   expect(scopeState()).toEqual(["on", "on", "off"]);
-  fireEvent.click(checkbox("Moon Base"));
+  fireEvent.click(checkbox("Asteroid Belt"));
   expect(scopeState()).toEqual(["on", "locked", "locked"]);
   fireEvent.click(submitButton());
   await screen.findByRole("dialog", { name: "Token created" });
-  expect(sentBody(calls)).toMatchObject({ scopes: ["read"], projects: ["id-space-boys"] });
+  expect(sentBody(calls)).toMatchObject({ scopes: ["read"], projects: ["id-moonbase"] });
 });
 
-test("Token-Formular: ohne Auswahl zählen auch archivierte Projekte", async () => {
+test("token form: without a selection archived projects count too", async () => {
   await openAs([
-    project("space-boys", { name: "Space Boys", role: "viewer" }),
+    project("moonbase", { name: "Moonbase", role: "viewer" }),
     project("old-stuff", {
       name: "Old Stuff",
       role: "editor",
       archivedAt: "2026-01-02T00:00:00.000Z",
     }),
   ]);
-  await dialog().findByRole("checkbox", { name: "Space Boys" });
+  await dialog().findByRole("checkbox", { name: "Moonbase" });
   await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on"]));
-  fireEvent.click(checkbox("Space Boys"));
+  fireEvent.click(checkbox("Moonbase"));
   expect(scopeState()).toEqual(["on", "locked", "locked"]);
 });
 
-test("Token-Formular ohne Projekt: kein Scope erlaubt, „Create token“ gesperrt, ein Hinweis erklärt es", async () => {
+test('token form without a project: no scope allowed, "Create token" disabled, a notice explains why', async () => {
   const calls = await openAs([]);
   await waitFor(() => expect(scopeState()).toEqual(["locked", "locked", "locked"]));
   expect(

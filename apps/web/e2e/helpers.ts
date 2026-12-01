@@ -1,24 +1,23 @@
-// Gemeinsame Helfer der E2E-Tests: die Seitenleiste sowie bei Bildern Maße, Pixelfarben aus Screenshots und echte
-// Berührungen, am Handy die Befunde zu Überlauf und Tippflächen.
+// Shared helpers of the E2E tests: the sidebar, for images sizes, pixel colors from screenshots and real touches, and
+// on the phone the findings on overflow and touch targets.
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures.ts";
 
-/** Die Seitenleiste: Hauptnavigation und Projekte sind darin je eine eigene Navigation. */
+/** The sidebar: the main navigation and the projects are separate navigations inside it. */
 export const sidebar = (page: Page) => page.locator("#sidebar");
-/** Hauptnavigation der Seitenleiste: Start und Bibliothek. */
+/** Main navigation of the sidebar: start page and library. */
 export const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" });
-/** Die Projekte der Seitenleiste. */
+/** The projects in the sidebar. */
 export const projectNav = (page: Page) => page.getByRole("navigation", { name: "Projects" });
 /**
- * Die Hinweise zu den Aktionen an Kandidaten-Sets am oberen Rand (ADR 0020): „Taken: #3 · Set · Undo“, solange die Aktion
- * zurückgehalten wird, danach kurz „Open asset“, gescheitert „Try again“. `data-state` ist `held`, `sending`, `failed` oder
- * `done`.
+ * The notice about actions on candidate sets at the top edge (ADR 0020): "Taken: #3 · Set · Undo" while the action is
+ * held back, then briefly "Open asset", on failure "Try again". `data-state` is `held`, `sending`, `failed` or `done`.
  */
 export const heldNotice = (page: Page) => page.locator("[data-slot=held-notice]");
 
 /**
- * Öffnet auf der Asset-Seite einen Reiter neben der Bühne (ADR 0029): `Details`, `Versions` oder `Comments`. Die Namen
- * tragen eine Zahl dahinter („Versions 2“), darum der Anfang.
+ * Opens a tab next to the stage on the asset page (ADR 0029): `Details`, `Versions` or `Comments`. The names carry a
+ * number after them ("Versions 2"), hence matching the start.
  */
 export async function assetTab(page: Page, name: "Details" | "Versions" | "Comments") {
   const tab = page.getByRole("tab", { name: new RegExp(`^${name}`) });
@@ -26,14 +25,14 @@ export async function assetTab(page: Page, name: "Details" | "Versions" | "Comme
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
-/** Wählt im Menü „…“ der Asset-Seite (ADR 0029) den Eintrag `name`; früher war er ein Knopf im Kopf. */
+/** Picks the entry `name` in the "…" menu of the asset page (ADR 0029). */
 export async function assetAction(page: Page, name: string) {
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
 /**
- * Zeile (Tabelle) oder Karte (Raster) eines Treffers der Bibliothek und der Projektansicht, nach dem vollen Namen.
+ * Row (table) or card (grid) of a hit in the library and the project view, by its full name.
  */
 export const hitRow = (page: Page, name: string) =>
   page
@@ -41,9 +40,9 @@ export const hitRow = (page: Page, name: string) =>
     .filter({ has: page.locator(`[data-hit-name=${JSON.stringify(name)}]`) });
 
 /**
- * Zieht Dateien auf die Seite, wie der Browser es bei einem Drop aus dem Dateimanager meldet (`dragenter`, `dragover`,
- * `drop` an `body`). Gibt zurück, ob die Seite den Drop abgebrochen hat (`preventDefault`): Nur dann öffnet ihn der
- * Browser nicht selbst. Ein echter Drop, der die App durch die Datei ersetzt, lässt sich synthetisch nicht auslösen.
+ * Drags files onto the page the way the browser reports a drop from the file manager (`dragenter`, `dragover`, `drop`
+ * on `body`). Returns whether the page cancelled the drop (`preventDefault`): only then does the browser not open it
+ * itself. A real drop that replaces the app with the file cannot be triggered synthetically.
  */
 export async function dropFiles(
   page: Page,
@@ -72,14 +71,14 @@ export async function dropFiles(
   );
 }
 
-/** Die Maße eines sichtbaren Elements in Pixeln der Seite. */
+/** The size of a visible element in page pixels. */
 export async function box(locator: Locator) {
   const rect = await locator.boundingBox();
-  if (!rect) throw new Error("Element nicht sichtbar");
+  if (!rect) throw new Error("Element not visible");
   return rect;
 }
 
-/** Die verschiedenen Farben (als `r,g,b`) in einem Bereich der Seite, aus einem echten Screenshot. */
+/** The distinct colors (as `r,g,b`) in an area of the page, from a real screenshot. */
 export async function colorsIn(
   page: Page,
   clip: { x: number; y: number; width: number; height: number },
@@ -92,7 +91,7 @@ export async function colorsIn(
       const bitmap = await createImageBitmap(await response.blob());
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("Kein Canvas");
+      if (!context) throw new Error("No canvas");
       context.drawImage(bitmap, 0, 0);
       const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
       const colors = new Set<string>();
@@ -106,7 +105,7 @@ export async function colorsIn(
   }
 }
 
-/** Die Farben (als `r,g,b`) einer einzelnen Pixelzeile der Seite, von links nach rechts, aus einem echten Screenshot. */
+/** The colors (as `r,g,b`) of a single pixel row of the page, left to right, from a real screenshot. */
 export async function pixelRow(page: Page, row: { x: number; y: number; width: number }) {
   const shot = (await page.screenshot({ clip: { ...row, height: 1 } })).toString("base64");
   const reader = await page.context().newPage();
@@ -116,7 +115,7 @@ export async function pixelRow(page: Page, row: { x: number; y: number; width: n
       const bitmap = await createImageBitmap(await response.blob());
       const canvas = new OffscreenCanvas(bitmap.width, 1);
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("Kein Canvas");
+      if (!context) throw new Error("No canvas");
       context.drawImage(bitmap, 0, 0);
       const pixels = context.getImageData(0, 0, bitmap.width, 1).data;
       const colors: string[] = [];
@@ -130,12 +129,12 @@ export async function pixelRow(page: Page, row: { x: number; y: number; width: n
   }
 }
 
-/** Ein Finger: Weg von `from` nach `to` (Pixel der Seite). */
+/** One finger: path from `from` to `to` (page pixels). */
 export type Finger = { from: { x: number; y: number }; to: { x: number; y: number } };
 
 /**
- * Echte Berührungen über CDP, durch dieselbe Eingabeverarbeitung wie ein Finger auf dem Handy (so gilt auch
- * `touch-action`): Alle Finger setzen zugleich auf, bewegen sich in `steps` gleichen Schritten und heben ab.
+ * Real touches through CDP, through the same input handling as a finger on the phone (so `touch-action` applies
+ * too): all fingers touch down at once, move in `steps` equal steps and lift.
  */
 export async function touch(page: Page, fingers: Finger[], steps = 12) {
   const cdp = await page.context().newCDPSession(page);
@@ -157,10 +156,10 @@ export async function touch(page: Page, fingers: Finger[], steps = 12) {
 }
 
 /**
- * Wie verschieden zwei Bildschirmfotos (PNG) eines orangen Modells aussehen: 0 bei gleicher Silhouette, 1 ohne Überlappung
- * (der Anteil der Pixel, die in genau einem der Bilder „Modell“ sind, an allen, die es in einem sind). Nur die Farbe des
- * Modells zählt; das feine Gitter des Bodens und die Kanten (Glättung, Bruchteile eines Pixels) ändern sich mit der Lage der
- * Bühne auf der Seite und bleiben außen vor. Bei verschiedener Größe zählt der gemeinsame Ausschnitt von links oben.
+ * How different two screenshots (PNG) of an orange model look: 0 for the same silhouette, 1 without overlap (the
+ * share of pixels that are "model" in exactly one of the images among all that are in either). Only the model's color
+ * counts; the fine floor grid and the edges (anti-aliasing, fractions of a pixel) change with the stage's position on
+ * the page and are left out. With different sizes, the shared area from the top left counts.
  */
 export async function silhouetteDistance(page: Page, a: Buffer, b: Buffer) {
   const reader = await page.context().newPage();
@@ -177,11 +176,11 @@ export async function silhouetteDistance(page: Page, a: Buffer, b: Buffer) {
         const read = (bitmap: ImageBitmap) => {
           const canvas = new OffscreenCanvas(width, height);
           const context = canvas.getContext("2d");
-          if (!context) throw new Error("Kein Canvas");
+          if (!context) throw new Error("No canvas");
           context.drawImage(bitmap, 0, 0);
           return context.getImageData(0, 0, width, height).data;
         };
-        // Orange: deutlich mehr Rot als Grün und mehr Grün als Blau (grau, weiß und das Blau der Ränder zählen nicht).
+        // Orange: clearly more red than green and more green than blue (gray, white and the blue edges do not count).
         const model = (pixels: Uint8ClampedArray, i: number) =>
           (pixels[i] ?? 0) - (pixels[i + 1] ?? 0) > 30 &&
           (pixels[i + 1] ?? 0) - (pixels[i + 2] ?? 0) > 20;
@@ -203,9 +202,9 @@ export async function silhouetteDistance(page: Page, a: Buffer, b: Buffer) {
 }
 
 /**
- * Wo die Seite waagerecht über den Bildschirm hinausragt, als lesbare Liste (leer: nirgends). Das ist mehr als „scrollt die
- * Seite?“: Ein Element, das über den Rand reicht, fällt auch auf, wenn ein Vorfahre es abschneidet (`overflow: hidden`) und
- * die Seite deshalb nicht scrollt.
+ * Where the page sticks out horizontally beyond the screen, as a readable list (empty: nowhere). That is more than "does
+ * the page scroll?": an element reaching past the edge is caught even when an ancestor clips it (`overflow: hidden`)
+ * and the page therefore does not scroll.
  */
 export async function sidewaysFindings(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -235,14 +234,14 @@ export async function sidewaysFindings(page: Page): Promise<string[]> {
     const outside: Element[] = [];
     for (const el of document.querySelectorAll("body *")) {
       if (!el.checkVisibility({ visibilityProperty: true })) continue;
-      // Die Texte für Screenreader (sr-only) sieht niemand.
+      // Nobody sees the texts for screen readers (sr-only).
       if (el.closest(".sr-only")) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width <= 2 && rect.height <= 2) continue;
       if (rect.left < -0.5 || rect.right > width + 0.5) outside.push(el);
     }
-    // Ein Ausschnitt (ein Bild in einem kleinen Rahmen, der es beschneidet) ragt nicht heraus, solange der Rahmen im Bild
-    // liegt. Anders ein Rahmen, der am Rand der Seite schneidet: Dort fehlt etwas.
+    // A crop (an image in a small frame that clips it) does not stick out as long as the frame is on screen. A frame
+    // that is cut at the edge of the page is different: something is missing there.
     const cropped = (el: Element) => {
       for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
         if (getComputedStyle(box).overflowX === "visible") continue;
@@ -251,7 +250,7 @@ export async function sidewaysFindings(page: Page): Promise<string[]> {
       }
       return false;
     };
-    // Nur das äußerste Element jeder Kette: Es genügt, dass etwas übersteht.
+    // Only the outermost element of each chain: it is enough that something sticks out.
     for (const el of outside) {
       if (cropped(el)) continue;
       if (outside.some((other) => other !== el && other.contains(el))) continue;
@@ -264,16 +263,16 @@ export async function sidewaysFindings(page: Page): Promise<string[]> {
   });
 }
 
-/** Alles, was man antippt oder anklickt. Kästchen und Auswahlknöpfe zählen mit ihrer Beschriftung (dem Label, das trifft). */
+/** Everything you tap or click. Checkboxes and radio buttons count with their label (the label is what gets hit). */
 const TARGETS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
 
 /**
- * Die Bedienelemente der Seite, die in einer Richtung kleiner sind als `minimum` Pixel (Standard 44), als lesbare Liste mit
- * Rolle, Name und Maß. Es zählt die Bounding Box des Elements; bei Kästchen und Auswahlknöpfen die ihres Labels, und eine
- * Tippfläche, die ein absolut gesetztes `::before` oder `::after` über den Rand hinaus vergrößert (die Marker), zählt mit.
- * Links im Fließtext von gerendertem Markdown (`.markdown`) zählen nicht (WCAG 2.5.8, „inline“). `except` nimmt Elemente
- * aus, die eine Selektorliste trifft (nur mit Begründung am Aufruf).
+ * The controls of the page that are smaller than `minimum` pixels (default 44) in one direction, as a readable list
+ * with role, name and size. The element's bounding box counts; for checkboxes and radio buttons that of their label,
+ * and a touch target that an absolutely positioned `::before` or `::after` enlarges beyond the edge (the pins) counts
+ * too. Links in the running text of rendered Markdown (`.markdown`) do not count (WCAG 2.5.8, "inline"). `except`
+ * excludes elements matched by a selector list (only with a reason at the call).
  */
 export async function smallTargets(page: Page, minimum = 44, except = ""): Promise<string[]> {
   return page.evaluate(
@@ -287,7 +286,7 @@ export async function smallTargets(page: Page, minimum = 44, except = ""): Promi
           "";
         return `${el.getAttribute("role") || el.tagName.toLowerCase()} "${name}"`;
       };
-      /** Die Fläche, die ein Finger trifft: das Element samt seinen absolut gesetzten Pseudo-Elementen. */
+      /** The area a finger hits: the element together with its absolutely positioned pseudo-elements. */
       const reach = (el: Element) => {
         const rect = el.getBoundingClientRect();
         let { left, top, right, bottom } = rect;
@@ -313,13 +312,13 @@ export async function smallTargets(page: Page, minimum = 44, except = ""): Promi
         if (el.closest("[inert], [aria-hidden='true']")) continue;
         if (except && el.matches(except)) continue;
         if (getComputedStyle(el).pointerEvents === "none") continue;
-        // Unsichtbar (sr-only): Das ist kein Ziel für einen Finger.
+        // Invisible (sr-only): not a target for a finger.
         if (el.closest(".sr-only")) continue;
-        // Ein Link im Fließtext von gerendertem Markdown ist so hoch wie die Zeile (Ausnahme „inline“ von WCAG 2.5.8);
-        // eine 44 px hohe Fläche risse den Absatz auseinander.
+        // A link in the running text of rendered Markdown is as tall as the line (the "inline" exception of WCAG
+        // 2.5.8); a 44 px tall target would tear the paragraph apart.
         if (el.matches(".markdown :is(p, li, td, th, blockquote) a")) continue;
         let box = reach(el);
-        // Ein Kästchen oder Auswahlknopf: Das Label ist die Tippfläche.
+        // A checkbox or radio button: the label is the touch target.
         if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
           const label = el.labels?.[0];
           if (label && reach(label).width * reach(label).height > box.width * box.height) {
@@ -340,8 +339,8 @@ export async function smallTargets(page: Page, minimum = 44, except = ""): Promi
 }
 
 /**
- * Die Felder zum Schreiben und Auswählen, deren Text kleiner ist als 16 px: iOS zoomt beim Antippen in sie hinein (und
- * lässt die Seite danach vergrößert stehen), das widerspricht „ohne Zoomen“.
+ * The fields for typing and selecting whose text is smaller than 16 px: iOS zooms into them on tap (and leaves the page
+ * zoomed afterwards), which contradicts "without zooming".
  */
 export async function smallFields(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -362,14 +361,8 @@ export async function smallFields(page: Page): Promise<string[]> {
 }
 
 /**
- * Der Befund einer Seite am Handy: nichts ragt seitlich hinaus, jedes Bedienelement ist mindestens 44 px groß, und kein
- * Feld ist so klein geschrieben, dass iOS in es hineinzoomt. Mit
- * `expect.soft`, damit ein Lauf alle Seiten eines Ablaufs meldet statt nur der ersten, und mit dem Ort (`where`) in der
- * Meldung.
- */
-/**
- * Öffnet das Menü „…“ einer Zeile der Besetzung und wählt darin einen Eintrag (ADR 0029: Kommentieren, Gebraucht für …,
- * Verlauf). `History` ist ein Schalter (`menuitemcheckbox`), die übrigen sind `menuitem`.
+ * Opens the "…" menu of a cast row and picks an entry in it (ADR 0029: comment, needed for …, history). `History` is a
+ * toggle (`menuitemcheckbox`), the others are `menuitem`.
  */
 export async function castRowMenu(page: Page, name: string, item: string) {
   await page.getByRole("button", { name: `More for ${name}`, exact: true }).click();
@@ -380,8 +373,13 @@ export async function castRowMenu(page: Page, name: string, item: string) {
   await expect(menu).toHaveCount(0);
 }
 
+/**
+ * The verdict on a page on the phone: nothing sticks out sideways, every control is at least 44 px, and no field has
+ * text so small that iOS zooms into it. With `expect.soft`, so that a run reports all pages of a flow instead of only
+ * the first, and with the place (`where`) in the message.
+ */
 export async function expectPhoneFit(page: Page, where: string, except = "") {
-  // Ein Dialog, der noch einblendet (er wächst von 95 % auf 100 %), ist 5 % zu klein: Gemessen wird danach.
+  // A dialog that is still fading in (it grows from 95 % to 100 %) is 5 % too small: measure afterwards.
   await page.evaluate(() =>
     Promise.all(
       document
@@ -400,8 +398,8 @@ export async function expectPhoneFit(page: Page, where: string, except = "") {
 }
 
 /**
- * Stellt Ränder wie bei einer Kerbe und einem Home-Balken ein (`env(safe-area-inset-*)`, Chromium über CDP): Ohne sie
- * sind die Werte 0, und ein Test sähe nie, ob die Seite sie beachtet.
+ * Sets insets as with a notch and a home indicator (`env(safe-area-inset-*)`, Chromium through CDP): without them the
+ * values are 0, and a test would never see whether the page respects them.
  */
 export async function emulateSafeArea(
   page: Page,
@@ -414,8 +412,7 @@ export async function emulateSafeArea(
 }
 
 /**
- * Öffnet die Filter der Bibliothek, wenn sie zu sind (ADR 0029: Popover am Rechner, Blatt auf dem Handy), und gibt sie
- * zurück.
+ * Opens the library filters if they are closed (ADR 0029: popover on the desktop, sheet on the phone) and returns them.
  */
 export async function libraryFilters(page: Page) {
   const filters = page.getByRole("dialog", { name: "Filters" });

@@ -5,11 +5,10 @@ import { usePins } from "@/components/pins/pins-provider";
 import { type Pin, pinLabel } from "@/lib/pins";
 
 /**
- * Der Marker eines verorteten Threads, verknüpft mit seinem Thread im Panel (F-53): ein Klick wählt den Thread und holt
- * den Fokus dorthin, Überfahren und Fokus heben ihn dort hervor, und die Kopfzeile des Threads holt den Fokus hierher.
- * Name und Zustand folgen dem Thread. Bild, Text und das 3D-Modell setzen ihn nur an seine Stelle (`className`,
- * `style`) und reichen weitere Ereignisse durch; sie brauchen keine eigene Marker-Logik. Außerhalb eines
- * `PinsProvider` gibt es nichts zu verknüpfen: Dann zeigt er sich nicht.
+ * An anchored thread's marker, linked to its thread in the panel (F-53): a click selects the thread and moves focus
+ * there, hover and focus highlight it there, and the thread's header brings focus here. Name and state follow the
+ * thread. Image, text and the 3D model only place it (`className`, `style`) and pass further events through; they need
+ * no marker logic of their own. Outside a `PinsProvider` there is nothing to link: then it does not render.
  */
 export function ThreadMarker({
   pin,

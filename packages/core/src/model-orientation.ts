@@ -1,34 +1,34 @@
-// Ausrichtung und Einheit von OBJ- und STL-Modellen (#286). Beide Formate kennen weder Einheit noch feste Oben-Achse;
-// ohne Angabe läge eine Miniatur aus einem CAD-Programm (Millimeter, Z oben) auf der Seite und wäre 41 m hoch. Konvention:
-// Der Uploader gibt `metadata.model = { up?, unit? }` mit, oder jemand trägt sie im Viewer nach. Ohne Angabe gilt die
-// Konvention von glTF: Y oben, Meter. glTF selbst hat beides festgelegt; dort gilt `metadata.model` nicht.
+// Orientation and unit of OBJ and STL models. Neither format knows a unit or a fixed up axis; without them a miniature
+// from a CAD program (millimeters, Z up) would lie on its side and be 41 m tall. Convention: the uploader supplies
+// `metadata.model = { up?, unit? }`, or someone adds it in the viewer. Without it the glTF convention applies: Y up,
+// meters. glTF itself fixes both; `metadata.model` does not apply there.
 //
-// Browserfest und ohne Zod (`@kiste/core/model-orientation`), wie `spritesheet.ts`: Ein Zod-Objektschema meldet die
-// Content-Security-Policy der Weboberfläche als Verstoß. Das Schema für API und Prüfung beim Speichern steht in
+// Browser-safe and without Zod (`@kiste/core/model-orientation`), like `spritesheet.ts`: a Zod object schema is reported
+// as a violation by the web UI's Content Security Policy. The schema for the API and the check on save is in
 // `model-orientation-schema.ts`.
 
-/** Mögliche Oben-Achsen der Datei. */
+/** Possible up axes of the file. */
 export const MODEL_UP_AXES = ["y", "z"] as const;
 export type ModelUpAxis = (typeof MODEL_UP_AXES)[number];
 
-/** Mögliche Einheiten der Datei und ihre Länge in Metern. */
+/** Possible units of the file and their length in meters. */
 export const MODEL_UNIT_METERS = { mm: 0.001, cm: 0.01, m: 1, in: 0.0254 } as const;
 export type ModelUnit = keyof typeof MODEL_UNIT_METERS;
 export const MODEL_UNITS = Object.keys(MODEL_UNIT_METERS) as ModelUnit[];
 
-/** Ohne Angabe: wie glTF. */
+/** Without a value: like glTF. */
 export const MODEL_DEFAULT_UP: ModelUpAxis = "y";
 export const MODEL_DEFAULT_UNIT: ModelUnit = "m";
 
-/** Ausrichtung und Einheit, wie sie in `metadata.model` stehen (Form: `ModelOrientationSchema`). */
+/** Orientation and unit as stored in `metadata.model` (shape: `ModelOrientationSchema`). */
 export type ModelOrientation = { up?: ModelUpAxis; unit?: ModelUnit };
 
-/** Mit aufgelösten Standardwerten; `given`: Stand etwas (Gültiges) in den Metadaten? */
+/** With resolved defaults; `given`: was something (valid) in the metadata? */
 export type ResolvedModelOrientation = Required<ModelOrientation> & { given: boolean };
 
 const KEYS = new Set(["up", "unit"]);
 
-/** Ist `value` eine gültige Angabe (dieselben Regeln wie `ModelOrientationSchema`)? Der Test hält beide gleich. */
+/** Is `value` a valid value (same rules as `ModelOrientationSchema`)? The test keeps both in line. */
 export function isModelOrientation(value: unknown): value is ModelOrientation {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const entry = value as Record<string, unknown>;
@@ -40,7 +40,7 @@ export function isModelOrientation(value: unknown): value is ModelOrientation {
   );
 }
 
-/** Ausrichtung und Einheit aus den Metadaten einer Version, mit Standardwerten (Y oben, Meter), wenn nichts Gültiges dasteht. */
+/** Orientation and unit from a version's metadata, with defaults (Y up, meters) if nothing valid is there. */
 export function modelOrientationOf(
   metadata: Record<string, unknown> | null | undefined,
 ): ResolvedModelOrientation {
@@ -55,8 +55,8 @@ export function modelOrientationOf(
 }
 
 /**
- * Kantenlängen einer Bounding Box der Datei (Datei-Einheiten, Datei-Achsen) in Metern und in Achsen mit Y oben, wie der
- * Viewer das Modell zeigt: Breite × Höhe × Tiefe. Bei Z oben werden Y und Z getauscht.
+ * Edge lengths of a bounding box of the file (file units, file axes) in meters and in Y-up axes, as the viewer shows
+ * the model: width × height × depth. With Z up, Y and Z are swapped.
  */
 export function sizeInMeters(
   size: readonly [number, number, number],

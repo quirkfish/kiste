@@ -1,6 +1,6 @@
-// Endpunkte der Gast-Links für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers (#212):
-// Anlegen (`POST /share-links`), Liste je Asset und Widerrufen, mit den Rollen- und Zustandsregeln von ADR 0019. Der Link
-// mit dem Token steht nur in der Antwort auf das Anlegen.
+// Guest link endpoints for the fake server (see `test-utils.tsx`), modelled on the real server: create
+// (`POST /share-links`), list per asset and revoke, with the role and state rules of ADR 0019. The link with the token
+// is only in the response to the create request.
 import type { Project, ProjectRole, SearchHit, ShareLink, UserRef, Version } from "@kiste/api";
 import { roleAtLeast, SHARE_LINK_DEFAULT_DAYS, SHARE_LINK_MAX_DAYS } from "@kiste/core";
 
@@ -10,7 +10,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const error = (status: number, code: string) =>
   Response.json({ error: { code, message: code } }, { status });
 
-/** Ersteller der Gast-Links, die ein Test vorgibt, wenn er keinen nennt. */
+/** Creator of the guest links a test sets up, when it names none. */
 export const LINK_CREATOR: UserRef = {
   id: "u-anna",
   handle: "anna",
@@ -18,7 +18,7 @@ export const LINK_CREATOR: UserRef = {
   kind: "human",
 };
 
-/** Gast-Link mit Standardwerten: aktiv, Version 1, ohne Etikett, nie geöffnet, von Anna. */
+/** A guest link with defaults: active, version 1, no label, never opened, by Anna. */
 export function shareLink(id: string, fields: Partial<ShareLink> = {}): ShareLink {
   return {
     id,
@@ -35,12 +35,12 @@ export function shareLink(id: string, fields: Partial<ShareLink> = {}): ShareLin
   };
 }
 
-/** Klartext-Token des `n`-ten Gast-Links, den der Fake anlegt (ab 1): 43 Zeichen base64url wie beim echten. */
+/** Plain-text token of the `n`-th guest link the fake creates (from 1): 43 base64url characters like the real one. */
 export const guestTokenOf = (n: number) =>
   `GuestFake${String(n).padStart(4, "0")}${"g".repeat(30)}`;
 
 export type GuestLinkData = {
-  /** Gast-Links je Asset-ID, neueste zuerst; der Fake ändert sie direkt. */
+  /** Guest links per asset ID, newest first; the fake changes them directly. */
   links: Record<string, ShareLink[]>;
   assets: SearchHit[];
   projects: Project[];
@@ -50,13 +50,13 @@ export type GuestLinkData = {
   created: { count: number };
 };
 
-/** Die Rolle der Person im Projekt des Assets; globale Admins sind überall Projekt-Admin. */
+/** The person's role in the asset's project; global admins are project admin everywhere. */
 function roleOf(data: GuestLinkData, asset: SearchHit): ProjectRole | undefined {
   if (data.me.isAdmin) return "project_admin";
   return data.projects.find((p) => p.id === asset.projectId || p.slug === asset.projectSlug)?.role;
 }
 
-/** `/share-links…` und `GET /assets/{id}/share-links`; `undefined` für alle anderen Routen. */
+/** `/share-links…` and `GET /assets/{id}/share-links`; `undefined` for all other routes. */
 export function guestLinksApi(
   data: GuestLinkData,
   route: string,

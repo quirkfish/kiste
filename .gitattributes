@@ -1,2 +1,2 @@
-# Zeilenenden immer LF, auch bei core.autocrlf=true (Windows): Biome prüft LF, und Tests vergleichen Text bytegenau.
+# Always LF line endings, also with core.autocrlf=true (Windows): Biome checks for LF, and tests compare text byte by byte.
 * text=auto eol=lf

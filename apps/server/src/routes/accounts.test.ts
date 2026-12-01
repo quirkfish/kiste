@@ -6,8 +6,8 @@ import { TEST_PUBLIC_URL, testApp } from "../testing.ts";
 type T = ReturnType<typeof testApp>;
 
 /**
- * Mensch mit Session; mit `password` bekommt er einen Passwort-Hash, ohne den ein Admin für `last_admin` nicht zählt
- * (er könnte sich nicht anmelden).
+ * Human with a session; with `password` they get a password hash, without which an admin does not count for
+ * `last_admin` (they could not sign in).
  */
 function human(
   t: T,
@@ -25,12 +25,12 @@ function human(
 const code = (res: { body: { error?: { code: string } } }) => res.body.error?.code;
 
 describe("GET /accounts", () => {
-  test("alle Menschen samt deaktivierten, keine Agenten, nach Handle, genau die Felder; lastActiveAt aus Session und Token", async () => {
+  test("all humans including disabled ones, no agents, by handle, exactly the fields; lastActiveAt from session and token", async () => {
     const t = testApp();
     t.agent("aa-bot");
     const zora = human(t, "zora");
     const anna = human(t, "anna", { isAdmin: true });
-    // Ohne Session und Token: direkt angelegt.
+    // Without session and token: created directly.
     const idle = { id: newId(), handle: "mia", name: "Mia", kind: "human" as const };
     t.db.insert(schema.users).values(idle).run();
     expect((await t.api("POST", `/accounts/${zora.id}/disable`)).status).toBe(200);
@@ -52,14 +52,14 @@ describe("GET /accounts", () => {
       ].sort(),
     );
     expect(byHandle.get("anna")).toMatchObject({ id: anna.id, isAdmin: true, disabledAt: null });
-    // Session beim Anlegen: `last_seen_at`.
+    // Session on creation: `last_seen_at`.
     expect(typeof (byHandle.get("anna") as { lastActiveAt: unknown }).lastActiveAt).toBe("string");
     expect(byHandle.get("mia")).toMatchObject({ lastActiveAt: null, isAdmin: false });
-    // Deaktiviert: Sessions gelöscht, kein Token, also `null`.
+    // Disabled: sessions deleted, no token, so `null`.
     expect(byHandle.get("zora")).toMatchObject({ lastActiveAt: null });
     expect(typeof (byHandle.get("zora") as { disabledAt: unknown }).disabledAt).toBe("string");
 
-    // Token-Gebrauch zählt.
+    // Token use counts.
     const start = Date.now();
     expect((await t.token(idle.id).request("GET", "/projects")).status).toBe(200);
     const after = (await t.api("GET", "/accounts")).body.items.find(
@@ -69,10 +69,10 @@ describe("GET /accounts", () => {
   });
 });
 
-describe("Deaktivieren und Aktivieren", () => {
-  test("Session sofort 401, Token 401; nach dem Aktivieren geht das Token, die Session nicht; Handle bleibt vergeben", async () => {
+describe("disabling and enabling", () => {
+  test("session 401 right away, token 401; after enabling the token works, the session does not; the handle stays taken", async () => {
     const t = testApp();
-    human(t, "rainer", { isAdmin: true });
+    human(t, "robin", { isAdmin: true });
     const anna = human(t, "anna");
     const token = t.token(anna.id);
     expect((await anna.request("GET", "/auth/me")).status).toBe(200);
@@ -103,8 +103,8 @@ describe("Deaktivieren und Aktivieren", () => {
   });
 });
 
-describe("Letzter Admin", () => {
-  test("einziger aktiver Admin: Herabstufen und Deaktivieren mit dem Admin-Token 409; mit zwei geht es, danach wieder 409", async () => {
+describe("last admin", () => {
+  test("the only active admin: demoting and disabling with the admin token 409; with two it works, afterwards 409 again", async () => {
     const t = testApp();
     const a = human(t, "a", { isAdmin: true });
     for (const [method, path, body] of [
@@ -128,7 +128,7 @@ describe("Letzter Admin", () => {
     expect(code(await t.api("POST", `/accounts/${b.id}/disable`))).toBe("last_admin");
   });
 
-  test("ein deaktivierter Admin zählt nicht mit", async () => {
+  test("a disabled admin does not count", async () => {
     const t = testApp();
     const a = human(t, "a", { isAdmin: true });
     const b = human(t, "b", { isAdmin: true });
@@ -138,7 +138,7 @@ describe("Letzter Admin", () => {
     expect(code(res)).toBe("last_admin");
   });
 
-  test("scheitert `isAdmin`, bleibt auch der Name unverändert", async () => {
+  test("if `isAdmin` fails, the name stays unchanged too", async () => {
     const t = testApp();
     const a = human(t, "a", { isAdmin: true });
     const res = await t.api("PATCH", `/accounts/${a.id}`, { name: "Anders", isAdmin: false });
@@ -150,11 +150,11 @@ describe("Letzter Admin", () => {
   });
 });
 
-describe("Selbständerung", () => {
-  test("eigenes Deaktivieren oder Herabstufen 409 `self_change`, auch mit weiteren Admins und vor `last_admin`", async () => {
+describe("changing oneself", () => {
+  test("disabling or demoting oneself 409 `self_change`, also with other admins and before `last_admin`", async () => {
     const t = testApp();
     const a = human(t, "a", { isAdmin: true });
-    // Allein: `self_change` statt `last_admin`.
+    // Alone: `self_change` instead of `last_admin`.
     expect(code(await a.request("PATCH", `/accounts/${a.id}`, { isAdmin: false }))).toBe(
       "self_change",
     );
@@ -169,13 +169,13 @@ describe("Selbständerung", () => {
       expect(res.status, path).toBe(409);
       expect(code(res)).toBe("self_change");
     }
-    // Name und Beförderung des eigenen Kontos gehen.
+    // Name and promotion of one's own account work.
     const ok = await a.request("PATCH", `/accounts/${a.id}`, { name: " Anna ", isAdmin: true });
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ name: "Anna", isAdmin: true, disabledAt: null });
   });
 
-  test("ein anderer Admin darf; das Admin-Token unterliegt nur `last_admin`", async () => {
+  test("another admin may; the admin token is only subject to `last_admin`", async () => {
     const t = testApp();
     const a = human(t, "a", { isAdmin: true });
     const b = human(t, "b", { isAdmin: true });
@@ -184,7 +184,7 @@ describe("Selbständerung", () => {
     expect((await t.api("POST", `/accounts/${b.id}/disable`)).status).toBe(200);
   });
 
-  test("ein herabgestufter Admin bekommt mit seiner bestehenden Session sofort 403 `admin_required`", async () => {
+  test("a demoted admin gets 403 `admin_required` right away with their existing session", async () => {
     const t = testApp();
     const a = human(t, "a", { isAdmin: true });
     human(t, "b", { isAdmin: true });
@@ -197,10 +197,10 @@ describe("Selbständerung", () => {
   });
 });
 
-describe("Agenten sind keine Konten", () => {
-  test("/accounts/{agentId} 404; /agents/{humanId}/disable 404; Agenten deaktivieren wie bisher", async () => {
+describe("agents are not accounts", () => {
+  test("/accounts/{agentId} 404; /agents/{humanId}/disable 404; disabling agents as before", async () => {
     const t = testApp();
-    const rainer = human(t, "rainer", { isAdmin: true });
+    const robin = human(t, "robin", { isAdmin: true });
     const bot = t.agent("comfy-bot");
     for (const [method, path, body] of [
       ["PATCH", `/accounts/${bot.id}`, { name: "X" }],
@@ -212,12 +212,12 @@ describe("Agenten sind keine Konten", () => {
       expect(res.status, `${method} ${path}`).toBe(404);
       expect(code(res)).toBe("not_found");
     }
-    expect((await t.api("POST", `/agents/${rainer.id}/disable`)).status).toBe(404);
+    expect((await t.api("POST", `/agents/${robin.id}/disable`)).status).toBe(404);
     expect((await t.api("GET", "/accounts")).body.items.map((a: { id: string }) => a.id)).toEqual([
-      rainer.id,
+      robin.id,
     ]);
 
-    // Agent deaktivieren: Sessions gelöscht, Tokens gelten nicht, fehlt in GET /users.
+    // Disabling an agent: sessions deleted, tokens do not apply, missing from GET /users.
     const token = t.token(bot.id);
     createSession(t.db, bot.id);
     const off = await t.api("POST", `/agents/${bot.id}/disable`);
@@ -235,14 +235,14 @@ describe("Agenten sind keine Konten", () => {
 });
 
 describe("PATCH /accounts/{id}: Body", () => {
-  test("`handle`, `email` und leerer Body 400; `name` getrimmt, 1 bis 200 Zeichen", async () => {
+  test("`handle`, `email` and an empty body 400; `name` trimmed, 1 to 200 characters", async () => {
     const t = testApp();
-    human(t, "rainer", { isAdmin: true });
+    human(t, "robin", { isAdmin: true });
     const anna = human(t, "anna");
     for (const body of [
       {},
-      { handle: "neu" },
-      { name: "Anna", handle: "neu" },
+      { handle: "new" },
+      { name: "Anna", handle: "new" },
       { email: "a@example.org" },
       { name: "   " },
       { name: "x".repeat(201) },
@@ -259,10 +259,10 @@ describe("PATCH /accounts/{id}: Body", () => {
   });
 });
 
-describe("Nur für Admins", () => {
-  test("Nicht-Admin-Session (Betrachter, Projekt-Admin) 403 `admin_required`, API-Token 403 `token_not_allowed`", async () => {
+describe("admins only", () => {
+  test("non-admin session (viewer, project admin) 403 `admin_required`, API token 403 `token_not_allowed`", async () => {
     const t = testApp();
-    const rainer = human(t, "rainer", { isAdmin: true });
+    const robin = human(t, "robin", { isAdmin: true });
     const target = human(t, "anna");
     await t.api("POST", "/projects", { name: "A" });
     const viewer = human(t, "betrachter", { projects: { a: "viewer" } });
@@ -279,7 +279,7 @@ describe("Nur für Admins", () => {
         expect(res.status, `${method} ${path}`).toBe(403);
         expect(code(res)).toBe("admin_required");
       }
-      for (const token of [t.token(rainer.id), t.token(viewer.id)]) {
+      for (const token of [t.token(robin.id), t.token(viewer.id)]) {
         const res = await token.request(method, path, body);
         expect(res.status, `${method} ${path}`).toBe(403);
         expect(code(res)).toBe("token_not_allowed");
@@ -294,34 +294,34 @@ describe("Nur für Admins", () => {
 });
 
 describe("PATCH /auth/me", () => {
-  test("ändert den eigenen Namen, sichtbar in /auth/me und als Autor, auch ohne Mitgliedschaft", async () => {
+  test("changes one's own name, visible in /auth/me and as author, even without membership", async () => {
     const t = testApp();
     await t.api("POST", "/projects", { name: "A" });
     const anna = human(t, "anna", { projects: { a: "editor" } });
-    const asset = await t.api("POST", "/assets", { project: "a", name: "Anker" });
-    const files = [{ path: "a.txt", sha256: await t.upload("hallo"), role: "main" }];
+    const asset = await t.api("POST", "/assets", { project: "a", name: "Anchor" });
+    const files = [{ path: "a.txt", sha256: await t.upload("hello"), role: "main" }];
     expect(
       (await anna.request("POST", `/assets/${asset.body.id}/versions`, { files })).status,
     ).toBe(201);
 
-    const res = await anna.request("PATCH", "/auth/me", { name: "  Anna Schmidt  " });
+    const res = await anna.request("PATCH", "/auth/me", { name: "  Anna Smith  " });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       id: anna.id,
       handle: "anna",
-      name: "Anna Schmidt",
+      name: "Anna Smith",
       kind: "human",
       isAdmin: false,
     });
-    expect((await anna.request("GET", "/auth/me")).body.user.name).toBe("Anna Schmidt");
+    expect((await anna.request("GET", "/auth/me")).body.user.name).toBe("Anna Smith");
     const versions = await t.api("GET", `/assets/${asset.body.id}/versions`);
-    expect(versions.body.items[0].creator).toMatchObject({ handle: "anna", name: "Anna Schmidt" });
+    expect(versions.body.items[0].creator).toMatchObject({ handle: "anna", name: "Anna Smith" });
 
-    const loner = human(t, "ohne");
-    expect((await loner.request("PATCH", "/auth/me", { name: "Ohne Projekt" })).status).toBe(200);
+    const loner = human(t, "loner");
+    expect((await loner.request("PATCH", "/auth/me", { name: "No project" })).status).toBe(200);
   });
 
-  test("`handle` im Body 400, ohne Anmeldung 401, fremder Origin 403, API-Token 403 `token_not_allowed`, Admin-Token 403 `forbidden`", async () => {
+  test("`handle` in the body 400, without sign-in 401, foreign origin 403, API token 403 `token_not_allowed`, admin token 403 `forbidden`", async () => {
     const t = testApp();
     const anna = human(t, "anna");
     expect((await anna.request("PATCH", "/auth/me", { name: "A", handle: "b" })).status).toBe(400);
@@ -331,17 +331,17 @@ describe("PATCH /auth/me", () => {
       t.app.request("/api/v1/auth/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json", ...headers },
-        body: JSON.stringify({ name: "Neu" }),
+        body: JSON.stringify({ name: "New" }),
       });
     expect((await send({})).status).toBe(401);
     const foreign = await send({ Cookie: anna.cookie, Origin: "https://boese.example" });
     expect(foreign.status).toBe(403);
     expect((await send({ Cookie: anna.cookie, Origin: TEST_PUBLIC_URL })).status).toBe(200);
 
-    const viaToken = await t.token(anna.id).request("PATCH", "/auth/me", { name: "Neu" });
+    const viaToken = await t.token(anna.id).request("PATCH", "/auth/me", { name: "New" });
     expect(viaToken.status).toBe(403);
     expect(code(viaToken)).toBe("token_not_allowed");
-    const admin = await t.api("PATCH", "/auth/me", { name: "Neu" });
+    const admin = await t.api("PATCH", "/auth/me", { name: "New" });
     expect(admin.status).toBe(403);
     expect(code(admin)).toBe("forbidden");
   });

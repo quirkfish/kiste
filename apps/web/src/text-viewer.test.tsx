@@ -13,14 +13,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const ASSET = hit("space-boys", "Notes", { type: "text" });
+const ASSET = hit("moonbase", "Notes", { type: "text" });
 
-/** Antwort des Servers für die Datei; `size` ist die Größe der ganzen Datei laut Dateiinfo. */
+/** The server's reply for the file. */
 type Served = { body: string | Uint8Array; status?: number };
 function serve(...replies: Served[]) {
   const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => {
     const reply = replies.shift() ?? replies.at(-1);
-    if (!reply) throw new Error("unerwartete Anfrage");
+    if (!reply) throw new Error("unexpected request");
     if (reply.status && reply.status >= 400) {
       return Response.json(
         { error: { code: "not_found", message: "x" } },
@@ -58,25 +58,25 @@ beforeEach(() => {
   vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
 });
 
-test("zeigt eine Textdatei Zeile für Zeile mit der Zahl der Zeilen; Fließtext bricht um", async () => {
-  const fetchMock = serve({ body: "Erste Zeile\n\nDritte Zeile\n" });
+test("shows a text file line by line with the line count; prose wraps", async () => {
+  const fetchMock = serve({ body: "First line\n\nThird line\n" });
   show("notes.txt", { size: 25 });
 
   expect(await screen.findByRole("region", { name: "Text viewer" })).toBeTruthy();
-  expect(lines()).toEqual(["Erste Zeile", "", "Dritte Zeile"]);
+  expect(lines()).toEqual(["First line", "", "Third line"]);
   expect(screen.getByText("3 lines")).toBeTruthy();
   expect(screen.getByRole("region", { name: "Content of notes.txt" })).toBeTruthy();
   expect(button("Wrap lines").getAttribute("aria-pressed")).toBe("true");
-  // Eine kleine Datei kommt ganz, ohne Range-Request, von der Adresse der Version.
+  // A small file comes whole, without a range request, from the version's address.
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
   expect(url).toBe(`/api/v1/assets/${ASSET.id}/versions/1/files/notes.txt`);
   expect(init.headers).toBeUndefined();
-  // Kein Hinweis, nichts abgeschnitten.
+  // No notice, nothing cut off.
   expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
 });
 
-test("Quelltext bricht nicht um; der Schalter wechselt und zeigt seinen Zustand", async () => {
+test("source code does not wrap; the toggle switches and shows its state", async () => {
   serve({ body: "key: value\n" });
   show("ci.yaml");
   await screen.findByRole("region", { name: "Text viewer" });
@@ -92,7 +92,7 @@ test("Quelltext bricht nicht um; der Schalter wechselt und zeigt seinen Zustand"
   expect(pre().className).toContain("whitespace-pre-wrap");
 });
 
-test("Kopieren legt den Text in die Zwischenablage und meldet es", async () => {
+test("copy puts the text on the clipboard and announces it", async () => {
   serve({ body: "a\nb\n" });
   show("notes.txt");
   await screen.findByRole("region", { name: "Text viewer" });
@@ -103,7 +103,7 @@ test("Kopieren legt den Text in die Zwischenablage und meldet es", async () => {
   expect(screen.getByRole("status").textContent).toBe("Copied");
 });
 
-test("einzeiliges JSON wird eingerückt; Kopieren gibt den eingerückten Text", async () => {
+test("single-line JSON is indented; copy yields the indented text", async () => {
   serve({ body: `{"a":[1,2],"seed":12345678901234567890}` });
   show("config.json", { mime: "application/json" });
 
@@ -123,15 +123,15 @@ test("einzeiliges JSON wird eingerückt; Kopieren gibt den eingerückten Text", 
   expect(vi.mocked(navigator.clipboard.writeText).mock.calls[0]?.[0]).toBe(lines().join("\n"));
 });
 
-test("ungültiges JSON bleibt, wie es ist", async () => {
+test("invalid JSON stays as it is", async () => {
   serve({ body: `{"a":1,}` });
   show("config.json", { mime: "application/json" });
   await screen.findByRole("region", { name: "Text viewer" });
   expect(lines()).toEqual([`{"a":1,}`]);
 });
 
-test("eine Datei über 1 MB: nur der Anfang per Range-Request, Hinweis mit Größe und Download", async () => {
-  const fetchMock = serve({ body: "zeile\n".repeat(1000), status: 206 });
+test("a file over 1 MB: only the start via range request, notice with size and download", async () => {
+  const fetchMock = serve({ body: "line\n".repeat(1000), status: 206 });
   show("huge.log", { size: 50_000_000 });
 
   expect(
@@ -147,10 +147,10 @@ test("eine Datei über 1 MB: nur der Anfang per Range-Request, Hinweis mit Grö�
   expect(lines()).toHaveLength(1000);
 });
 
-// 30.000 Zeilen im Dokument.
-// Auf dem NAS-Runner (viel langsamer, alle Dateien parallel) dauert das mehrere Sekunden. Darum ein großzügiges
-// Timeout; die 5 s des Standards bleiben für alle anderen.
-test("mehr Zeilen als die Grenze: nur die ersten, Hinweis mit Download", async () => {
+// 30,000 lines in the document.
+// On a slow runner (all files in parallel) this takes several seconds, hence a generous timeout; the default 5 s stay
+// for all other tests.
+test("more lines than the limit: only the first ones, notice with download", async () => {
   serve({ body: "x\n".repeat(MAX_LINES + 5) });
   show("many.txt", { size: 2 * (MAX_LINES + 5) });
 
@@ -160,67 +160,67 @@ test("mehr Zeilen als die Grenze: nur die ersten, Hinweis mit Download", async (
   expect(screen.getByRole("link", { name: "Download" })).toBeTruthy();
 }, 30_000);
 
-test("eine leere Datei sagt es, statt eine leere Fläche zu zeigen", async () => {
+test("an empty file says so instead of showing a blank area", async () => {
   serve({ body: "" });
   show("empty.txt", { size: 0 });
   expect(await screen.findByText("This file is empty.")).toBeTruthy();
   expect(lines()).toEqual([]);
 });
 
-test("Markdown erscheint gerendert und lässt sich auf den Quelltext umschalten", async () => {
-  serve({ body: "# Titel\n\nText mit **Betonung**.\n" });
+test("Markdown appears rendered and can be switched to source", async () => {
+  serve({ body: "# Title\n\nText with **emphasis**.\n" });
   show("notes.md", { mime: "text/markdown" });
 
-  expect(await screen.findByRole("heading", { name: "Titel", level: 1 })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Title", level: 1 })).toBeTruthy();
   const source = button("Source");
   expect(source.getAttribute("aria-pressed")).toBe("false");
-  // Umbruch und Zeilenzahl gelten nur für den Quelltext.
+  // Wrapping and line count only apply to the source view.
   expect((button("Wrap lines") as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByText(/lines?$/)).toBeNull();
 
   fireEvent.click(source);
   expect(source.getAttribute("aria-pressed")).toBe("true");
-  expect(screen.queryByRole("heading", { name: "Titel" })).toBeNull();
-  expect(lines()).toEqual(["# Titel", "", "Text mit **Betonung**."]);
+  expect(screen.queryByRole("heading", { name: "Title" })).toBeNull();
+  expect(lines()).toEqual(["# Title", "", "Text with **emphasis**."]);
   expect(screen.getByText("3 lines")).toBeTruthy();
   expect((button("Wrap lines") as HTMLButtonElement).disabled).toBe(false);
 
   fireEvent.click(source);
-  expect(screen.getByRole("heading", { name: "Titel" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Title" })).toBeTruthy();
 });
 
-test("Markdown mit Script und Handler führt nichts aus und zeigt es als Text", async () => {
+test("Markdown with script and handler runs nothing and shows it as text", async () => {
   const pwned = vi.fn();
   vi.stubGlobal("pwned", pwned);
   serve({
-    body: `# Hallo\n\n<script>pwned("script")</script>\n\n<img src=x onerror="pwned('onerror')">\n`,
+    body: `# Hello\n\n<script>pwned("script")</script>\n\n<img src=x onerror="pwned('onerror')">\n`,
   });
   const { container } = show("notes.md", { mime: "text/markdown" });
 
-  expect(await screen.findByRole("heading", { name: "Hallo" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Hello" })).toBeTruthy();
   expect(container.querySelector("script, img, [onerror]")).toBeNull();
   expect(screen.getByText(/<script>pwned\("script"\)<\/script>/)).toBeTruthy();
   expect(pwned).not.toHaveBeenCalled();
 });
 
-// Über 128 KB Text im Dokument.
-// Auf dem NAS-Runner (viel langsamer, alle Dateien parallel) dauert das mehrere Sekunden. Darum ein großzügiges
-// Timeout; die 5 s des Standards bleiben für alle anderen.
-test("sehr großes Markdown wird nicht gerendert, sondern als Quelltext gezeigt, mit Hinweis", async () => {
-  // Die Grenze zählt Zeichen: Wenige lange Zeilen reichen, das macht den Test leicht.
+// Over 128 KB of text in the document.
+// On a slow runner (all files in parallel) this takes several seconds, hence a generous timeout; the default 5 s stay
+// for all other tests.
+test("very large Markdown is not rendered but shown as source, with a notice", async () => {
+  // The limit counts characters: a few long lines suffice, which keeps the test light.
   const row = `${"text ".repeat(Math.ceil(MARKDOWN_MAX_CHARS / 5 / 100))}\n`;
-  serve({ body: `# Groß\n${row.repeat(100)}` });
+  serve({ body: `# Large\n${row.repeat(100)}` });
   show("big.md", { size: MARKDOWN_MAX_CHARS + 100, mime: "text/markdown" });
 
   expect(await screen.findByText("Large Markdown files are shown as source.")).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "Groß" })).toBeNull();
-  expect(lines()[0]).toBe("# Groß");
+  expect(screen.queryByRole("heading", { name: "Large" })).toBeNull();
+  expect(lines()[0]).toBe("# Large");
   const source = button("Source") as HTMLButtonElement;
   expect(source.disabled).toBe(true);
   expect(source.getAttribute("aria-pressed")).toBe("true");
 }, 30_000);
 
-test("Godot-Szene: wird hervorgehoben, auch wenn der Server nur einen allgemeinen MIME-Typ hat", async () => {
+test("Godot scene: highlighted even if the server only has a generic MIME type", async () => {
   serve({ body: `[gd_scene load_steps=2 format=3]\n\n[node name="A" type="Node3D"]\n` });
   show("level.tscn", { mime: "application/octet-stream" });
 
@@ -234,11 +234,11 @@ test("Godot-Szene: wird hervorgehoben, auch wenn der Server nur einen allgemeine
   ]);
 });
 
-// Über 256 KB Text im Dokument.
-// Auf dem NAS-Runner (viel langsamer, alle Dateien parallel) dauert das mehrere Sekunden. Darum ein großzügiges
-// Timeout; die 5 s des Standards bleiben für alle anderen.
-test("sehr große Textdateien werden nicht eingefärbt; ein Hinweis sagt es", async () => {
-  // Die Grenze zählt Zeichen: Wenige lange Zeilen reichen; 30.000 Zeilen baut schon der Test zur Zeilengrenze.
+// Over 256 KB of text in the document.
+// On a slow runner (all files in parallel) this takes several seconds, hence a generous timeout; the default 5 s stay
+// for all other tests.
+test("very large text files are not highlighted; a notice says so", async () => {
+  // The limit counts characters: a few long lines suffice; the line-limit test already builds 30,000 lines.
   const rows = 300;
   const body = `key: ${"value ".repeat(Math.ceil(HIGHLIGHT_MAX_CHARS / 6 / rows))}\n`.repeat(rows);
   serve({ body });
@@ -250,7 +250,7 @@ test("sehr große Textdateien werden nicht eingefärbt; ein Hinweis sagt es", as
   expect(document.querySelector(".code-token")).toBeNull();
 }, 30_000);
 
-test("eine Binärdatei, die als Text gilt, zeigt die Dateiinfo statt Zeichensalat", async () => {
+test("a binary file that counts as text shows the file info instead of garbage", async () => {
   serve({ body: new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 1, 2, 3]) });
   show("data.dat", { mime: "application/octet-stream" });
 
@@ -259,17 +259,17 @@ test("eine Binärdatei, die als Text gilt, zeigt die Dateiinfo statt Zeichensala
   expect(document.querySelector(".code-line")).toBeNull();
 });
 
-test("scheitert das Laden, erscheint der Fehler mit Wiederholen; danach der Text", async () => {
-  serve({ body: "", status: 404 }, { body: "Da bin ich\n" });
+test("if loading fails, the error appears with retry; then the text", async () => {
+  serve({ body: "", status: 404 }, { body: "Here I am\n" });
   show("notes.txt");
 
   const alert = await screen.findByRole("alert");
   expect(within(alert).getByText("Not found")).toBeTruthy();
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-  await waitFor(() => expect(lines()).toEqual(["Da bin ich"]));
+  await waitFor(() => expect(lines()).toEqual(["Here I am"]));
 });
 
-test("Zeilen mit CRLF und CR sind ganz normale Zeilen, die Nummern zählen nach dem Text", async () => {
+test("lines with CRLF and CR are ordinary lines, the numbers count by the text", async () => {
   serve({ body: "a\r\nb\rc\n" });
   show("notes.txt");
   await screen.findByRole("region", { name: "Text viewer" });
@@ -277,7 +277,7 @@ test("Zeilen mit CRLF und CR sind ganz normale Zeilen, die Nummern zählen nach 
   expect(document.querySelector("pre")?.getAttribute("style")).toContain("--digits: 1");
 });
 
-test("der Text steht immer als Text im Dokument: spitze Klammern in Dateien bleiben sichtbar und wirkungslos", async () => {
+test("the text is always text in the document: angle brackets in files stay visible and inert", async () => {
   serve({ body: `<script>window.pwned = 1</script>\n<img src=x onerror="window.pwned = 2">\n` });
   const { container } = show("page.txt", { mime: "text/html" });
 

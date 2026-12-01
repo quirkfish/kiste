@@ -1,4 +1,4 @@
-// Hilfen für Tests: App mit frischer Datenbank und bekanntem Admin-Token.
+// Test helpers: app with a fresh database and a known admin token.
 import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,9 +23,9 @@ export const TEST_TOKEN = "test-token-0123456789";
 export const TEST_PUBLIC_URL = "http://localhost:3000";
 
 /**
- * Ein Request auf eine Route der Scope-Tabelle (Schlüssel wie in `ROUTE_ACCESS`), mit Platzhaltern für die Parameter
- * (Version 1, Datei `a.txt`, sonst `x`); `object` ersetzt den Parameter, der das Objekt mit Projekt nennt (Regel
- * `path`, siehe `pathObject`). Ändernde Methoden bekommen `{}` als Body.
+ * A request to a route of the scope table (keys as in `ROUTE_ACCESS`), with placeholders for the parameters
+ * (version 1, file `a.txt`, otherwise `x`); `object` replaces the parameter that names the object with a project (rule
+ * `path`, see `pathObject`). Mutating methods get `{}` as body.
  */
 export function requestFor(key: string, object?: string) {
   const [registered = "", path = ""] = key.split(" ");
@@ -43,7 +43,7 @@ export function requestFor(key: string, object?: string) {
   return { method, path: filled, body: method === "GET" ? undefined : {} };
 }
 
-/** Body einer Antwort: JSON geparst, sonst Text (z. B. von tus), leer `undefined`. */
+/** Body of a response: parsed JSON, otherwise text (e.g. from tus), empty `undefined`. */
 async function bodyOf(res: Response) {
   const text = await res.text();
   if (!text) return undefined;
@@ -58,14 +58,14 @@ export function testApp(
     publicUrl?: string;
     maxUploadBytes?: number;
     auditRetention?: { eventsDays: number; accessDays: number };
-    /** Standard `false`: Die übrigen Tests laufen ohne Aufräumlauf, der sonst auf schon geschlossene Datenbanken träfe. */
+    /** Default `false`: the other tests run without the cleanup run, which would otherwise hit databases already closed. */
     auditPrune?: boolean;
   } = {},
 ) {
   const dataDir = join(mkdtempSync(join(tmpdir(), "kiste-test-")), "data");
   const db = openDb(dataDir);
   const blobs = createLocalBlobStore(join(dataDir, "blobs"));
-  /** Der Guard der App, damit Tests `reset` aufrufen können wie später die Link-Routen. */
+  /** The app's guard, so tests can call `reset` like the link routes later. */
   const guard = createPasswordGuard(db);
   const app = createApp({
     logger: options.logger ?? pino({ level: "silent" }),
@@ -82,8 +82,8 @@ export function testApp(
     auditPrune: options.auditPrune ?? false,
   });
 
-  /** JSON-Request an /api/v1 mit Token; liefert Status und geparsten Body. */
-  // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten; Aufrufer können T angeben.
+  /** JSON request to /api/v1 with a token; returns status and parsed body. */
+  // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses; callers can pass T.
   async function api<T = any>(method: string, path: string, body?: unknown) {
     const res = await app.request(`/api/v1${path}`, {
       method,
@@ -93,32 +93,31 @@ export function testApp(
     return { status: res.status, body: (await bodyOf(res)) as T, res };
   }
 
-  /** Lädt Bytes über PUT /blobs hoch und liefert den SHA-256. */
+  /** Uploads bytes via PUT /blobs and returns the SHA-256. */
   async function upload(data: string | Uint8Array, mime = "application/octet-stream") {
     const res = await app.request("/api/v1/blobs", {
       method: "PUT",
       headers: { Authorization: `Bearer ${TEST_TOKEN}`, "Content-Type": mime },
       body: data,
     });
-    if (res.status >= 300)
-      throw new Error(`Upload fehlgeschlagen: ${res.status} ${await res.text()}`);
+    if (res.status >= 300) throw new Error(`Upload failed: ${res.status} ${await res.text()}`);
     return ((await res.json()) as { sha256: string }).sha256;
   }
 
-  /** ID eines vorhandenen Projekts (ID oder Slug); ein unbekanntes ist ein Fehler im Test, kein `DomainError`. */
+  /** ID of an existing project (ID or slug); an unknown one is a bug in the test, not a `DomainError`. */
   function projectIdOf(idOrSlug: string) {
     try {
       return getProject(db, idOrSlug).id;
     } catch {
       throw new Error(
-        `Testhilfe: Projekt „${idOrSlug}“ gibt es nicht; erst das Projekt anlegen, dann beitreten (user(…, { projects }) oder join)`,
+        `Test helper: project "${idOrSlug}" does not exist; create the project first, then join (user(…, { projects }) or join)`,
       );
     }
   }
 
   /**
-   * Lässt einen Menschen einem vorhandenen Projekt (ID oder Slug) mit `role` beitreten oder ändert seine Rolle, über
-   * `setMember` (wiederholbar). Für Menschen, die vor dem Projekt entstehen, und für Tests, die die Rolle ändern.
+   * Makes a human join an existing project (ID or slug) with `role` or changes their role, via `setMember`
+   * (repeatable). For humans created before the project, and for tests that change the role.
    */
   function joinProject(member: string | { id: string }, project: string, role: ProjectRole) {
     const userId = typeof member === "string" ? member : member.id;
@@ -128,16 +127,16 @@ export function testApp(
     const kind = row?.kind;
     if (kind !== "human") {
       throw new Error(
-        `Testhilfe: nur Menschen treten Projekten bei, ${kind === "agent" ? "Agenten sind keine Mitglieder" : `Benutzer ${userId} gibt es nicht`}`,
+        `Test helper: only humans join projects, ${kind === "agent" ? "agents are not members" : `user ${userId} does not exist`}`,
       );
     }
     setMember(db, { projectId: projectIdOf(project), userId, role });
   }
 
   /**
-   * Legt einen Benutzer direkt in der Datenbank an und liefert einen Fake-Browser mit seinem Session-Cookie. `projects`
-   * (Slug oder ID eines vorhandenen Projekts → Rolle) lässt einen Menschen beitreten; ohne `projects` entsteht keine
-   * Mitgliedschaft, damit ein vergessener Beitritt auffällt, sobald die Rollen gelten (ADR 0016).
+   * Creates a user directly in the database and returns a fake browser with their session cookie. `projects` (slug or
+   * ID of an existing project → role) makes a human join; without `projects` no membership is created, so a forgotten
+   * join shows up as soon as roles apply (ADR 0016).
    */
   function user(
     handle: string,
@@ -150,10 +149,10 @@ export function testApp(
     const kind = options.kind ?? "human";
     if (options.projects && kind === "agent") {
       throw new Error(
-        `Testhilfe: user("${handle}") ist ein Agent; Agenten sind keine Projektmitglieder, also kein \`projects\``,
+        `Test helper: user("${handle}") is an agent; agents are not project members, so no \`projects\``,
       );
     }
-    // Erst alle Projekte auflösen, damit ein unbekanntes keinen halb angelegten Benutzer hinterlässt.
+    // Resolve all projects first, so an unknown one leaves no half-created user behind.
     const memberships = Object.entries(options.projects ?? {}).map(
       ([project, role]) => [projectIdOf(project), role] as const,
     );
@@ -163,7 +162,7 @@ export function testApp(
       .run();
     for (const [projectId, role] of memberships) setMember(db, { projectId, userId: id, role });
     const cookie = `kiste_session=${createSession(db, id)}`;
-    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+    // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
     const request = async (method: string, path: string, body?: unknown): Promise<any> => {
       const res = await app.request(`/api/v1${path}`, {
         method,
@@ -175,9 +174,9 @@ export function testApp(
     return { id, cookie, request };
   }
 
-  /** Client, der `token` als Bearer schickt; `raw` für Anfragen ohne JSON (Uploads, HEAD). */
+  /** Client that sends `token` as bearer; `raw` for requests without JSON (uploads, HEAD). */
   function bearer(token: string) {
-    // biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+    // biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
     const request = async (method: string, path: string, body?: unknown): Promise<any> => {
       const res = await app.request(`/api/v1${path}`, {
         method,
@@ -194,10 +193,10 @@ export function testApp(
     return { token, request, raw };
   }
 
-  /** Legt einen Agenten an, wie `POST /agents`. */
+  /** Creates an agent, like `POST /agents`. */
   const agent = (handle: string) => createAgent(db, { handle, name: handle });
 
-  /** Legt ein API-Token für `userId` an (Standard: alle Scopes, alle Projekte) und liefert einen Client dafür. */
+  /** Creates an API token for `userId` (default: all scopes, all projects) and returns a client for it. */
   function token(
     userId: string,
     options: { scopes?: TokenScope[]; projects?: string[]; expiresAt?: Date; name?: string } = {},

@@ -1,6 +1,6 @@
-// Hinweise und Fehler des Servers als Code mit Parametern (ADR 0011): Metadaten-Warnungen und Fehler der Hintergrund-Jobs.
-// Der Text kommt aus `notices.<code>` in der Sprache der Oberfläche. Ältere Daten haben deutsche Sätze; die bekannten
-// werden erkannt und übersetzt, jeder andere Satz bleibt, wie er ist.
+// Server notices and errors as a code with parameters (ADR 0011): metadata warnings and background job errors. The text
+// comes from `notices.<code>` in the UI language. Older data has German sentences; the known ones are recognized and
+// translated, any other sentence stays as it is.
 import type { Notice } from "@kiste/api";
 import type { TFunction } from "i18next";
 
@@ -9,7 +9,10 @@ const detail = (code: string) => (m: RegExpMatchArray) => ({
   params: { detail: m[1] ?? "" },
 });
 
-/** Die Sätze, die der Server vor den Codes speicherte, und der Code dahinter (Parameter aus dem Satz). */
+/**
+ * The sentences the server stored before the codes, and the code behind each (parameters from the sentence). They are
+ * German on purpose: they must match the legacy data exactly.
+ */
 const LEGACY: [RegExp, (m: RegExpMatchArray) => Notice][] = [
   [
     /^Datei größer als (\d+) MB, keine automatischen Metadaten$/,
@@ -23,7 +26,7 @@ const LEGACY: [RegExp, (m: RegExpMatchArray) => Notice][] = [
   [/^Bild nicht lesbar: (.*)$/s, detail("image_unreadable")],
   [/^KI-Metadaten nicht lesbar: (.*)$/s, detail("generator_unreadable")],
   [/^3D-Modell nicht lesbar: (.*)$/s, detail("model_unreadable")],
-  // Thumbnails gab es nur bis 100 MB, auch damals schon.
+  // Thumbnails only existed up to 100 MB, back then too.
   [/^Bild zu groß für Thumbnails$/, () => ({ code: "image_too_large", params: { maxMb: 100 } })],
   [
     /^Unbekannter Job-Typ „(.*)“$/,
@@ -38,8 +41,8 @@ const isParams = (value: unknown): value is Notice["params"] =>
   Object.values(value).every((v) => typeof v === "string" || typeof v === "number");
 
 /**
- * Ein Hinweis aus den Daten: ein Code mit Parametern, ein alter Satz (erkannt als Code, sonst unverändert) oder
- * `undefined`, wenn es keiner ist (leer, eine Zahl, kaputt). Metadaten sind freies JSON; nichts davon ist garantiert.
+ * A notice from the data: a code with parameters, a legacy sentence (recognized as a code, otherwise unchanged) or
+ * `undefined` if it is none (empty, a number, broken). Metadata is free-form JSON; nothing about it is guaranteed.
  */
 export function noticeOf(value: unknown): Notice | string | undefined {
   if (typeof value === "string") {
@@ -57,8 +60,8 @@ export function noticeOf(value: unknown): Notice | string | undefined {
 }
 
 /**
- * Text zu einem Hinweis in der Sprache der Oberfläche; einen Code, den diese Version nicht kennt, nennt der Text. Die
- * Parameter gehen als `replace` mit, damit keiner als Option von i18next gilt (`lng`, `count` …).
+ * Text for a notice in the UI language; the text names a code this version does not know. The parameters are passed as
+ * `replace` so none of them counts as an i18next option (`lng`, `count` …).
  */
 export function noticeText(t: TFunction, notice: Notice | string): string {
   if (typeof notice === "string") return notice;

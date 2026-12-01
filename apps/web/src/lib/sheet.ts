@@ -1,9 +1,9 @@
 import { WIDE } from "@/lib/hooks";
 
-/** Der Punkt soll im oberen Teil des Bildschirms liegen: darunter steht das Blatt mit dem Editor (und die Tastatur). */
+/** The point should lie in the upper part of the screen: below it is the sheet with the editor (and the keyboard). */
 const UPPER = 0.4;
 
-/** Das nächste Element über `element`, das scrollt; sonst die Seite. */
+/** The nearest element above `element` that scrolls; otherwise the page. */
 function scrollerOf(element: HTMLElement) {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     const { overflowY } = getComputedStyle(parent);
@@ -13,9 +13,9 @@ function scrollerOf(element: HTMLElement) {
 }
 
 /**
- * Am Handy (unter `lg`) steht der Editor zu einem Punkt als Blatt von unten und deckt den unteren Teil des Bildschirms.
- * Der Punkt, den jemand gerade auf `stage` gesetzt hat (`y` Pixel unter ihrer Oberkante), soll darüber zu sehen bleiben:
- * Liegt er tiefer, scrollt die Seite ihn nach oben. Am Rechner und ohne `matchMedia` (jsdom) geschieht nichts.
+ * On a phone (below `lg`) the editor for a point is a sheet from the bottom and covers the lower part of the screen. The
+ * point someone has just placed on `stage` (`y` pixels below its top edge) should stay visible above it: if it lies
+ * lower, the page scrolls it up. On desktop and without `matchMedia` (jsdom) nothing happens.
  */
 export function liftAboveSheet(stage: HTMLElement | null, y: number) {
   if (!stage || window.matchMedia?.(WIDE)?.matches !== false) return;

@@ -1,11 +1,11 @@
-// Kommentare als Threads: Gruppieren, Filtern und die Regeln, wer was darf.
+// Comments as threads: grouping, filtering and the rules for who may do what.
 import type { Comment, ProjectRole, User, Version } from "@kiste/api";
 import { roleAllows } from "@kiste/core";
 
-/** Ein Wurzelkommentar mit seinen Antworten, älteste zuerst. */
+/** A root comment with its replies, oldest first. */
 export type Thread = { root: Comment; replies: Comment[] };
 
-/** Gruppiert die Kommentare eines Assets (älteste zuerst) zu Threads; die Reihenfolge der Wurzeln bleibt. */
+/** Groups an asset's comments (oldest first) into threads; the order of the roots stays. */
 export function buildThreads(comments: readonly Comment[]): Thread[] {
   const replies = new Map<string, Comment[]>();
   for (const comment of comments) {
@@ -19,10 +19,10 @@ export function buildThreads(comments: readonly Comment[]): Thread[] {
 }
 
 /**
- * Darf `me` mit der Rolle `role` im Projekt des Kommentars ihn ändern oder löschen? Wie auf dem Server (ADR 0016):
- * globale Admins und Projekt-Admins des Projekts jeden, sonst nur den eigenen und nur ab Kommentator. Wer nach einem
- * Rollenwechsel Betrachter ist, behält seine Kommentare, ändert sie aber nicht mehr. Ohne Rolle (lädt noch, kein
- * Mitglied) nur globale Admins.
+ * May `me` with role `role` in the comment's project edit or delete it? As on the server (ADR 0016): global admins and
+ * project admins of the project any comment, everyone else only their own and only from commenter up. Someone who is a
+ * viewer after a role change keeps their comments but can no longer edit them. Without a role (still loading, not a
+ * member) only global admins.
  */
 export function mayChange(
   me: User | null | undefined,
@@ -35,6 +35,6 @@ export function mayChange(
   return own && !!role && roleAllows(role, "comment");
 }
 
-/** Versionen, die einen Kommentar zu `commentVersion` beheben können: die späteren, neueste zuerst. */
+/** Versions that can resolve a comment on `commentVersion`: the later ones, newest first. */
 export const fixingVersions = (versions: readonly Version[], commentVersion: number) =>
   versions.filter((version) => version.number > commentVersion).sort((a, b) => b.number - a.number);

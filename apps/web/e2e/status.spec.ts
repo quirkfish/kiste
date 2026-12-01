@@ -5,9 +5,9 @@ import { expect, test } from "./fixtures.ts";
 import { assetTab } from "./helpers.ts";
 
 const panel = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-/** Kopf der Detailseite mit dem Status der angezeigten Version. */
+/** Header of the detail page with the status of the shown version. */
 const head = (page: Page) => page.locator("main header").first();
-/** Die Aktionen am Status der angezeigten Version. */
+/** The status actions of the shown version. */
 const actions = (page: Page, version: number) =>
   page.getByRole("group", { name: `Status of version ${version}` });
 const noOverflow = (page: Page) =>
@@ -17,8 +17,8 @@ const noOverflow = (page: Page) =>
   });
 
 /**
- * Der Weg aus dem Ticket: verwerfen mit Begründung, die Begründung ist sichtbar (Zeitleiste der Kommentare und Verlauf),
- * eine neue Version hochladen: Sie ist wieder ein Entwurf, die verworfene Version bleibt verworfen.
+ * The full flow: reject with a reason, the reason is visible (comment timeline and history), upload a new version: it
+ * is a draft again, the rejected version stays rejected.
  */
 test("status: reject with a reason, the reason shows, a new version starts as a draft again", async ({
   page,
@@ -44,11 +44,11 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
   await dialog.getByRole("button", { name: "Reject", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(head(page).getByText("Rejected", { exact: true })).toBeVisible();
-  // Der Verwerfen-Knopf ist weg; der Fokus ging nicht verloren, sondern auf die Gruppe.
+  // The reject button is gone; the focus was not lost but moved to the group.
   await expect(actions(page, 1).getByRole("button")).toHaveText([/^To review$/, /^Approve/]);
   await expect(actions(page, 1)).toBeFocused();
 
-  // Die Begründung steht als eigener Eintrag zwischen den Kommentaren, mit Urheber und ohne Kommentar-Aktionen ...
+  // The reason is an entry of its own among the comments, with its author and without comment actions ...
   await assetTab(page, "Comments");
   const entry = panel(page, "Comments")
     .getByRole("listitem")
@@ -56,14 +56,14 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
   await expect(entry.getByText("E2E Admin")).toBeVisible();
   await expect(entry.getByText("set the status to")).toBeVisible();
   await expect(entry.getByRole("button")).toHaveCount(0);
-  // ... und im Verlauf der Version.
+  // ... and in the version's history.
   await assetTab(page, "Versions");
   const versions = panel(page, "Versions");
   await versions.getByText("Status history (1 change)").click();
   await expect(versions.getByText("Too dark, edges are jagged")).toBeVisible();
   await expect(versions.getByText("E2E Admin")).toBeVisible();
 
-  // Auch der Server hat den Wechsel mit Akteur und Begründung festgehalten.
+  // The server recorded the change with actor and reason too.
   const history = unwrap(
     await data.client.api.GET("/assets/{id}/status-history", {
       params: { path: { id: hull.id } },
@@ -79,7 +79,7 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
     },
   ]);
 
-  // Neue Version hochladen: Sie wird die aktuelle und ist wieder ein Entwurf.
+  // Upload a new version: it becomes the current one and is a draft again.
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
     page.getByRole("button", { name: "Upload new version", exact: true }).click(),
@@ -96,7 +96,7 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
     /^Approve/,
     /^Reject/,
   ]);
-  // Die verworfene Version 1 bleibt verworfen; ihr Eintrag gehört nicht zu Version 2, „Alle Versionen“ zeigt ihn.
+  // The rejected version 1 stays rejected; its entry does not belong to version 2, "All versions" shows it.
   const asset = unwrap(
     await data.client.api.GET("/assets/{id}", { params: { path: { id: hull.id } } }),
   );
@@ -120,8 +120,8 @@ test("status: reject with a reason, the reason shows, a new version starts as a 
 });
 
 /**
- * Offline pausiert eine Entscheidung nicht (#173, `NEVER_PAUSE`): „Approve“ scheitert sofort mit Meldung, statt in „läuft“
- * hängen zu bleiben, und kommt die Verbindung wieder, geht keine Anfrage nach; der Status auf dem Server bleibt.
+ * Offline, a decision does not pause (`NEVER_PAUSE`): "Approve" fails at once with a message instead of hanging in
+ * "pending", and when the connection comes back no request is sent later; the status on the server stays.
  */
 test("status: offline, approve fails at once with a message; back online, nothing is sent later", async ({
   page,
@@ -143,7 +143,7 @@ test("status: offline, approve fails at once with a message; back online, nothin
 
   await page.context().setOffline(true);
   await actions(page, 1).getByRole("button", { name: "Approve" }).click();
-  // Offline kann auch das Bild in voller Auflösung scheitern (eigener Alert); gesucht ist nur die Meldung der Aktion.
+  // Offline, the full-resolution image can fail too (its own alert); only the action's message is wanted here.
   await expect(
     page.getByRole("main").getByRole("alert").filter({ hasText: "No connection to the server." }),
   ).toHaveText("No connection to the server. Check your connection and try again.");
@@ -153,7 +153,7 @@ test("status: offline, approve fails at once with a message; back online, nothin
   expect(offline).toBeLessThanOrEqual(1);
 
   await page.context().setOffline(false);
-  // Die Verbindung ist zurück (die Seite lädt wieder); eine pausierte Mutation liefe jetzt nach.
+  // The connection is back (the page loads again); a paused mutation would run now.
   await page.waitForTimeout(500);
   expect(sent.length).toBe(offline);
   const asset = unwrap(
@@ -182,7 +182,7 @@ test.describe("on a phone", () => {
     await page.goto("/p/moon-base/a/brief");
     await expect(head(page).getByText("Draft", { exact: true })).toBeVisible();
 
-    // Alle Aktionen liegen im Bild (kein seitliches Scrollen) und sind groß genug zum Tippen.
+    // All actions are on screen (no sideways scrolling) and large enough to tap.
     for (const name of ["To review", "Approve", "Reject"]) {
       const rect = await actions(page, 1).getByRole("button", { name }).boundingBox();
       expect(rect && rect.x >= 0 && rect.x + rect.width <= 375, name).toBe(true);
@@ -199,13 +199,13 @@ test.describe("on a phone", () => {
     const box = await dialog.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= 375).toBe(true);
     expect(box && box.y >= 0 && box.y + box.height <= 812).toBe(true);
-    await dialog.getByLabel("Reason (optional)").fill("Zu lang, bitte kürzen");
+    await dialog.getByLabel("Reason (optional)").fill("Too long, please shorten");
     await dialog.getByRole("button", { name: "Reject", exact: true }).tap();
     await expect(dialog).toBeHidden();
     await expect(head(page).getByText("Rejected", { exact: true })).toBeVisible();
     await assetTab(page, "Comments");
     await expect(
-      panel(page, "Comments").getByRole("listitem").filter({ hasText: "Zu lang, bitte kürzen" }),
+      panel(page, "Comments").getByRole("listitem").filter({ hasText: "Too long, please shorten" }),
     ).toBeVisible();
     expect(await noOverflow(page)).toBe(true);
   });
@@ -223,7 +223,7 @@ test("status: shortcuts a, r, j and k in a real browser; never inside inputs, th
   await page.goto("/p/moon-base/a/hull");
   await expect(page.getByText("Showing version 2 (current)")).toBeVisible();
 
-  // ? zeigt die Kürzel der Seite (die, die jetzt gelten: Freigeben ist es erst, wenn die Version noch nicht freigegeben ist).
+  // ? shows the page's shortcuts (those that apply now: approve only while the version is not approved yet).
   await page.locator("h1").click();
   await page.keyboard.press("Shift+?");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
@@ -238,7 +238,7 @@ test("status: shortcuts a, r, j and k in a real browser; never inside inputs, th
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
 
-  // In Eingabefeldern und auf der Viewer-Bühne sind es Buchstaben.
+  // In input fields and on the viewer stage they are letters.
   const tag = page.getByLabel("Add tag");
   await tag.focus();
   await page.keyboard.type("arjk");
@@ -251,7 +251,7 @@ test("status: shortcuts a, r, j and k in a real browser; never inside inputs, th
   await expect(page).toHaveURL(/\/a\/hull$/);
   await expect(head(page).getByText("Draft", { exact: true })).toBeVisible();
 
-  // j zeigt die vorige, k die nächste Version; am Rand tut k nichts.
+  // j shows the previous, k the next version; at the edge k does nothing.
   await page.locator("h1").click();
   await page.keyboard.press("j");
   await expect(page).toHaveURL(/\?v=1$/);
@@ -262,12 +262,12 @@ test("status: shortcuts a, r, j and k in a real browser; never inside inputs, th
   await expect(page).toHaveURL(/\?v=2$/);
   await expect(page.getByText("Showing version 2 (current)")).toBeVisible();
 
-  // a gibt die angezeigte Version frei, ohne Dialog.
+  // a approves the shown version, without a dialog.
   await page.keyboard.press("a");
   await expect(head(page).getByText("Approved", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toBeHidden();
 
-  // r öffnet den Dialog; darin sind r, a, j und k Text.
+  // r opens the dialog; inside it r, a, j and k are text.
   await page.keyboard.press("r");
   const dialog = page.getByRole("dialog", { name: "Reject version 2" });
   const reason = dialog.getByLabel("Reason (optional)");

@@ -1,5 +1,5 @@
-// Authentifizierung (ADR 0004, ADR 0008): Web-UI per Session-Cookie, Skripte und Agenten per Bearer-Token
-// (Admin-Token oder API-Token). Was ein Akteur darf, prüft `access.ts`.
+// Authentication (ADR 0004, ADR 0008): web UI via session cookie, scripts and agents via bearer token
+// (admin token or API token). What an actor may do is checked by `access.ts`.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
@@ -24,18 +24,17 @@ import { mayModerate } from "./access.ts";
 import { errorBody } from "./errors.ts";
 
 /**
- * Wer einen Request stellt (ADR 0008, ADR 0016):
- * - `admin`: das Admin-Token (Skripte, Ersteinrichtung), ohne Benutzer;
- * - `session`: ein in der Web-UI angemeldeter Mensch;
- * - `token`: ein API-Token eines Menschen (CLI, MCP) oder Agenten.
+ * Who makes a request (ADR 0008, ADR 0016):
+ * - `admin`: the admin token (scripts, initial setup), without a user;
+ * - `session`: a human signed in to the web UI;
+ * - `token`: an API token of a human (CLI, MCP) or agent.
  *
- * `scopes` beschränken nur Tokens; Admin-Token und Session haben alle. `projectIds` ist die Sichtbarkeit: `null` alle
- * Projekte, `[]` keines (nie „leer heißt alle“, das gibt es nur am gespeicherten `api_tokens.project_ids`). Die Rolle
- * in einem sichtbaren Projekt kommt aus `fixedRole` (dieselbe in jedem: Projekt-Admin beim Admin-Token und bei globalen
- * Admins, Bearbeiter bei Agenten) oder aus `roles` (die Mitgliedschaften), höchstens `ceiling` (Bearbeiter bei jedem
- * Token); `roleOf` in `access.ts` rechnet das aus. `isAdmin` sind die Admin-Rechte dieses Requests: Admin-Token oder
- * Admin-Session, nie ein Token, auch nicht das persönliche Token eines Admins. `user.isAdmin` ist dagegen nur das
- * Merkmal des Kontos.
+ * `scopes` only restrict tokens; admin token and session have all. `projectIds` is the visibility: `null` all
+ * projects, `[]` none (never "empty means all", that only exists in the stored `api_tokens.project_ids`). The role
+ * in a visible project comes from `fixedRole` (the same in each: project admin for the admin token and for global
+ * admins, editor for agents) or from `roles` (the memberships), at most `ceiling` (editor for every token); `roleOf`
+ * in `access.ts` computes it. `isAdmin` are the admin rights of this request: admin token or admin session, never a
+ * token, not even an admin's personal token. `user.isAdmin`, by contrast, is only the account's attribute.
  */
 export type Actor = {
   scopes: readonly TokenScope[];
@@ -48,7 +47,7 @@ export type Actor = {
   | { kind: "session"; user: User; isAdmin: boolean }
   | { kind: "token"; user: User; isAdmin: false; tokenId: string }
 );
-/** `projectId`: das Projekt des Objekts im Pfad, wo `authorize` es kennt (Regel `path`, beschränkte Akteure). */
+/** `projectId`: the project of the object in the path, where `authorize` knows it (rule `path`, restricted actors). */
 export type AuthVariables = { actor: Actor; projectId?: string };
 
 const ADMIN: Actor = {
@@ -62,13 +61,13 @@ const ADMIN: Actor = {
   ceiling: null,
 };
 
-/** Die Obergrenze jedes API-Tokens (ADR 0016): Verwaltung, Moderation und Verschieben gehen nur per Session. */
+/** The ceiling of every API token (ADR 0016): administration, moderation and moving only work via session. */
 const TOKEN_CEILING: ProjectRole = "editor";
 
 /**
- * Der Akteur für die Domänenlogik: der handelnde Benutzer (`null` beim Admin-Token), als `createdBy`, Autor,
- * Markierender oder Akteur eines Statuswechsels, und ob er im Projekt `projectId` fremde Kommentare moderieren darf
- * (`mayModerate` in `access.ts`; die Kommentar-Routen geben das Projekt aus dem Kontext mit).
+ * The actor for the domain logic: the acting user (`null` with the admin token), as `createdBy`, author, marker or
+ * actor of a status change, and whether they may moderate other people's comments in project `projectId`
+ * (`mayModerate` in `access.ts`; the comment routes pass the project from the context).
  */
 export const actingUser = (actor: Actor, projectId?: string) => ({
   userId: actor.user?.id ?? null,
@@ -80,8 +79,8 @@ export const SESSION_COOKIE = "kiste_session";
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 
 /**
- * Hash des gültigen Admin-Tokens. Ist `configured` (KISTE_ADMIN_TOKEN) leer, wird beim ersten Start
- * ein Token erzeugt und nur sein Hash gespeichert; `generated` enthält es dann dieses eine Mal.
+ * Hash of the valid admin token. If `configured` (KISTE_ADMIN_TOKEN) is empty, a token is generated on first start
+ * and only its hash is stored; `generated` then contains it this one time.
  */
 export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; generated?: string } {
   if (configured) return { hash: sha256(configured) };
@@ -93,7 +92,7 @@ export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; gen
   return { hash, generated: token };
 }
 
-/** Session-Cookie: `HttpOnly`, `SameSite=Lax`, `Secure` bei HTTPS-Adresse. */
+/** Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` with an HTTPS address. */
 export function sessionCookie(publicUrl: string) {
   const secure = publicUrl.startsWith("https:");
   return {
@@ -112,9 +111,9 @@ export function sessionCookie(publicUrl: string) {
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Die Sichtbarkeit eines Tokens eines Menschen: erst den gespeicherten Wert übersetzen (leer: die ganze Sichtbarkeit
- * des Menschen; sonst die Token-Projekte), dann mit der Sichtbarkeit des Menschen schneiden (`null`: alle). Ein leeres
- * Ergebnis bleibt `[]` und wird nie zu `null`: Ein Token auf A, dessen Mensch nur noch in B ist, sieht nichts.
+ * The visibility of a human's token: first translate the stored value (empty: the human's whole visibility;
+ * otherwise the token projects), then intersect with the human's visibility (`null`: all). An empty result stays
+ * `[]` and never becomes `null`: a token on A whose human is now only in B sees nothing.
  */
 export function tokenReach(
   stored: readonly string[],
@@ -125,16 +124,16 @@ export function tokenReach(
   return stored.filter((id) => visibility.includes(id));
 }
 
-/** Mitgliedschaften eines Menschen als Rollen und Sichtbarkeit, mit einer Abfrage je Request (kein Cache). */
+/** A human's memberships as roles and visibility, with one query per request (no cache). */
 function memberships(db: Db, user: User) {
   const roles = projectRolesOf(db, user.id);
   return { roles, visibility: [...roles.keys()] };
 }
 
 /**
- * Akteur eines gültigen API-Tokens (ADR 0016), nie Admin, wirksam höchstens Bearbeiter. Ein Agent bleibt token-definiert
- * (gespeichert leer: alle Projekte, auch später angelegte; Bearbeiter in jedem). Ein Mensch wirkt als Schnittmenge aus
- * Token-Projekten und seiner Sichtbarkeit, mit seiner Rolle; ein globaler Admin sieht alle (Projekt-Admin überall).
+ * Actor of a valid API token (ADR 0016), never admin, effectively at most editor. An agent stays token-defined
+ * (stored empty: all projects, including ones created later; editor in each). A human acts as the intersection of
+ * token projects and their visibility, with their role; a global admin sees all (project admin everywhere).
  */
 export function tokenActor(db: Db, { apiToken, user }: { apiToken: ApiToken; user: User }): Actor {
   const base = {
@@ -171,9 +170,9 @@ export function tokenActor(db: Db, { apiToken, user }: { apiToken: ApiToken; use
 }
 
 /**
- * Akteur einer Session (ADR 0016): alle Scopes; ein globaler Admin sieht alle Projekte als Projekt-Admin, jeder andere
- * Mensch nur seine Mitgliedschaften mit deren Rolle (ohne: nichts). Eine Session eines Agenten gibt es nur in Tests
- * (Agenten haben kein Passwort); sie hat keine Reichweite und keine Admin-Rechte (fail closed).
+ * Actor of a session (ADR 0016): all scopes; a global admin sees all projects as project admin, any other human only
+ * their memberships with their role (without: nothing). A session of an agent exists only in tests (agents have no
+ * password); it has no reach and no admin rights (fail closed).
  */
 export function sessionActor(db: Db, user: User): Actor {
   const base = { kind: "session", user, scopes: TOKEN_SCOPES, ceiling: null } as const;
@@ -187,14 +186,14 @@ export function sessionActor(db: Db, user: User): Actor {
   return { ...base, isAdmin: false, projectIds: visibility, roles, fixedRole: null };
 }
 
-/** Das Token aus `Authorization: Bearer …`; leer bei einem anderen Schema. */
+/** The token from `Authorization: Bearer …`; empty with another scheme. */
 export const bearerToken = (header: string) =>
   header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
 
 /**
- * Akteur zu einem Bearer-Token: zuerst das Admin-Token, in konstanter Zeit verglichen; jedes andere ist ein API-Token
- * (`kiste_…`). Unbekannt, widerrufen, abgelaufen oder Benutzer deaktiviert: `undefined`, alles dieselbe Antwort. Auch
- * für den MCP-Endpunkt (`mcp.ts`), der außerhalb der API liegt.
+ * Actor for a bearer token: first the admin token, compared in constant time; any other is an API token
+ * (`kiste_…`). Unknown, revoked, expired or user disabled: `undefined`, all the same response. Also used by the
+ * MCP endpoint (`mcp.ts`), which lies outside the API.
  */
 export function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Actor | undefined {
   if (!token) return undefined;
@@ -204,9 +203,9 @@ export function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Acto
 }
 
 /**
- * Wer eine vorsignierte URL ausgestellt hat (ADR 0009): womit (`kind`, wie beim Akteur), der Benutzer (`null` beim
- * Admin-Token) und das Token, mit dem er es tat (`null` bei Session und Admin-Token). Gespeichert ist ein `string`;
- * erst `issuerActor` prüft, ob es eine bekannte Art ist und alles dazu passt.
+ * Who issued a presigned URL (ADR 0009): by what means (`kind`, as for the actor), the user (`null` with the admin
+ * token) and the token they used (`null` with session and admin token). Stored as a `string`; only `issuerActor`
+ * checks whether it is a known kind and everything fits together.
  */
 export type Issuer = { kind: string; userId: string | null; tokenId: string | null };
 
@@ -217,11 +216,11 @@ export const issuerOf = (actor: Actor): Issuer & { kind: Actor["kind"] } => ({
 });
 
 /**
- * Der Aussteller einer vorsignierten URL als Akteur, wie er jetzt dastünde, oder `undefined`, wenn er nicht mehr gilt:
- * ein Token widerrufen oder abgelaufen, der Benutzer deaktiviert (dieselben Regeln wie bei der Anmeldung). Über eine
- * Session ausgestellt zählt nur der Benutzer, nicht die Session; über das Admin-Token ausgestellt gilt bis zum Ablauf.
- * Fail closed: Passen Art, Benutzer und Token nicht zusammen (etwa ein Token-Aussteller ohne Token, weil eine Zeile
- * später geleert wurde, oder ein Token eines anderen Benutzers), gilt er nicht; nie wird daraus das Admin-Token.
+ * The issuer of a presigned URL as an actor, as they would stand now, or `undefined` if they no longer apply: a
+ * token revoked or expired, the user disabled (the same rules as at sign-in). Issued via a session, only the user
+ * counts, not the session; issued via the admin token, it applies until expiry. Fail closed: if kind, user and token
+ * do not fit together (e.g. a token issuer without a token because a row was cleared later, or a token of another
+ * user), it does not apply; it never turns into the admin token.
  */
 export function issuerActor(db: Db, issuer: Issuer, now = new Date()): Actor | undefined {
   if (!issuerConsistent(issuer)) return undefined;
@@ -238,18 +237,18 @@ export function issuerActor(db: Db, issuer: Issuer, now = new Date()): Actor | u
 }
 
 /**
- * Setzt `actor` aus `Authorization: Bearer …` (Admin-Token oder API-Token) oder dem Session-Cookie.
- * Öffentliche Routen (`isPublic`, z. B. `POST /api/v1/auth/login`) gehen auch ohne Anmeldung durch.
+ * Sets `actor` from `Authorization: Bearer …` (admin token or API token) or the session cookie.
+ * Public routes (`isPublic`, e.g. `POST /api/v1/auth/login`) also pass without sign-in.
  *
- * CSRF (N-4): Ändernde Requests mit Cookie oder `Origin` müssen vom eigenen Origin kommen. Anders als
- * Hono `csrf()` gilt das für jeden Content-Type, also auch JSON und Uploads. Bearer-Requests sind
- * ausgenommen, weil Browser das Token nie von selbst mitschicken.
+ * CSRF (N-4): mutating requests with a cookie or `Origin` must come from the own origin. Unlike Hono `csrf()`,
+ * this applies to every content type, including JSON and uploads. Bearer requests are exempt because browsers never
+ * send the token on their own.
  */
 export function authenticate(options: {
   db: Db;
   adminTokenHash: Buffer;
   publicUrl: string;
-  /** Ob der Request an eine Route ohne Anmeldung geht (siehe `PUBLIC_ROUTES`). */
+  /** Whether the request goes to a route without sign-in (see `PUBLIC_ROUTES`). */
   isPublic: (c: Context) => boolean;
 }) {
   const { db, adminTokenHash, isPublic } = options;
@@ -259,7 +258,7 @@ export function authenticate(options: {
   return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
     const unauthorized = () => {
       c.header("WWW-Authenticate", 'Bearer realm="kiste"');
-      return c.json(errorBody("unauthorized", "Nicht angemeldet oder Token ungültig"), 401);
+      return c.json(errorBody("unauthorized", "Not signed in or token invalid"), 401);
     };
 
     const header = c.req.header("authorization");
@@ -274,7 +273,7 @@ export function authenticate(options: {
     const requestOrigin = c.req.header("origin");
     if (!SAFE_METHODS.has(c.req.method) && (token || requestOrigin) && requestOrigin !== origin) {
       return c.json(
-        errorBody("forbidden", `Origin passt nicht zu KISTE_PUBLIC_URL (${origin})`),
+        errorBody("forbidden", `Origin does not match KISTE_PUBLIC_URL (${origin})`),
         403,
       );
     }
@@ -295,20 +294,20 @@ const LOCK_MS = 15 * 60 * 1000;
 
 export type PasswordGuard = ReturnType<typeof createPasswordGuard>;
 
-/** Eintritt einer Sperre: Handle (wie eingegeben), Ende der Sperre und die Request-ID des Versuchs, der sie auslöste. */
+/** A lock kicking in: handle (as entered), end of the lock and the request ID of the attempt that triggered it. */
 export type PasswordLock = { handle: string; lockedUntil: Date; requestId: string | null };
 
 /**
- * Passwortprüfung mit Sperre gegen Durchprobieren: nach 10 Fehlversuchen pro Handle innerhalb von
- * 15 Minuten ist der Handle 15 Minuten gesperrt, auch für das richtige Passwort. Unbekannte Handles
- * zählen genauso, damit die Sperre nicht verrät, welche es gibt. Login und Passwortwechsel teilen den Zähler;
- * `reset(handle)` hebt die Sperre eines Handles von außen auf (z. B. nach einem neuen Passwort per Link).
+ * Password check with a lock against guessing: after 10 failed attempts per handle within 15 minutes, the handle is
+ * locked for 15 minutes, even for the right password. Unknown handles count the same, so the lock does not reveal
+ * which ones exist. Sign-in and password change share the counter; `reset(handle)` lifts the lock of a handle from
+ * outside (e.g. after a new password via link).
  *
- * `onLock(listener)` meldet den Eintritt einer Sperre: genau den Versuch, der den Zähler auf 10 bringt und scheitert,
- * nicht die danach abgewiesenen (`createApp` schreibt daraus `login.locked`). Der Listener darf nicht werfen.
+ * `onLock(listener)` reports a lock kicking in: exactly the attempt that brings the counter to 10 and fails, not the
+ * ones rejected after it (`createApp` writes `login.locked` from it). The listener must not throw.
  */
 export function createPasswordGuard(db: Db) {
-  // ponytail: im Speicher, also pro Prozess und nach Neustart leer; reicht für einen Server (N-2).
+  // ponytail: in memory, so per process and empty after a restart; enough for one server (N-2).
   const failures = new Map<string, { count: number; until: number }>();
   let listener: ((lock: PasswordLock) => void) | undefined;
 
@@ -321,7 +320,7 @@ export function createPasswordGuard(db: Db) {
     const entry = failures.get(handle);
     const active = entry && entry.until > now ? entry : undefined;
     if (active && active.count >= MAX_FAILURES) return "locked";
-    // Vorab zählen, damit parallele Versuche die Grenze nicht überholen; Erfolg setzt zurück.
+    // Count in advance so parallel attempts do not overtake the limit; success resets.
     const counted = { count: (active?.count ?? 0) + 1, until: now + LOCK_MS };
     failures.set(handle, counted);
     if (failures.size > 10_000) {

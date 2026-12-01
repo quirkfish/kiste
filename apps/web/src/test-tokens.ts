@@ -1,6 +1,6 @@
-// Endpunkte der Agenten und API-Tokens für den Fake-Server (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers:
-// eigene Tokens, Agenten (nur für Admins, sonst 403 `admin_required`) und deren Tokens; das Klartext-Token steht nur in der
-// Antwort auf das Anlegen, 409 für ein Token eines deaktivierten Agenten und für einen vergebenen Handle.
+// Agent and API token endpoints for the fake server (see `test-utils.tsx`), modelled on the real server: own tokens,
+// agents (admins only, otherwise 403 `admin_required`) and their tokens. The plaintext token appears only in the response
+// to its creation; 409 for a token of a disabled agent and for a taken handle.
 import type { Agent, ApiToken, Project } from "@kiste/api";
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, RESERVED_HANDLES, TOKEN_SCOPES } from "@kiste/core";
 
@@ -9,7 +9,7 @@ const NOW = "2026-01-01T00:00:00.000Z";
 const error = (status: number, code: string, message = code) =>
   Response.json({ error: { code, message } }, { status });
 
-/** Agent mit Standardwerten: aktiv, Name wie Handle, nie aktiv gewesen; `id` folgt aus dem Handle. */
+/** Agent with defaults: enabled, name equals handle, never active; `id` derives from the handle. */
 export function agent(handle: string, fields: Partial<Agent> = {}): Agent {
   return {
     id: `agent-${handle}`,
@@ -22,7 +22,7 @@ export function agent(handle: string, fields: Partial<Agent> = {}): Agent {
   };
 }
 
-/** Token mit Standardwerten: aktiv, nur `read`, alle Projekte, ohne Ablauf, nie benutzt. */
+/** Token with defaults: active, `read` only, all projects, no expiry, never used. */
 export function apiToken(id: string, fields: Partial<ApiToken> = {}): ApiToken {
   return {
     id,
@@ -38,26 +38,26 @@ export function apiToken(id: string, fields: Partial<ApiToken> = {}): ApiToken {
   };
 }
 
-/** Präfix des `n`-ten Tokens, das der Fake-Server anlegt (ab 1). */
+/** Prefix of the `n`-th token the fake server creates (1-based). */
 const prefixOf = (n: number) => `Fake${String(n).padStart(4, "0")}`;
-/** Klartext des `n`-ten Tokens, das der Fake-Server anlegt (ab 1): `kiste_` und 43 Zeichen wie beim echten. */
+/** Plaintext of the `n`-th token the fake server creates (1-based): `kiste_` and 43 characters, like the real one. */
 export const secretOf = (n: number) => `kiste_${prefixOf(n)}${"x".repeat(35)}`;
 
 export type TokenData = {
   agents: Agent[];
-  /** Eigene Tokens der angemeldeten Person, neueste zuerst. */
+  /** Own tokens of the signed-in person, newest first. */
   tokens: ApiToken[];
-  /** Tokens je Agenten-ID, neueste zuerst. */
+  /** Tokens per agent ID, newest first. */
   agentTokens: Record<string, ApiToken[]>;
   projects: Project[];
   me: { handle: string; isAdmin: boolean };
-  /** Wie viele Tokens der Fake-Server bisher angelegt hat. */
+  /** How many tokens the fake server has created so far. */
   created: { count: number };
 };
 
 /**
- * Prüft die Eingabe wie der Server (Name, Scopes, Projekte, Ablauf in der Zukunft) und legt das Token vorn in `list` an.
- * Die Antwort trägt zusätzlich den Klartext.
+ * Validates the input like the server (name, scopes, projects, expiry in the future) and adds the token at the front of
+ * `list`. The response also carries the plaintext.
  */
 function createToken(
   data: TokenData,
@@ -97,7 +97,7 @@ function revokeToken(list: ApiToken[], id: string): Response {
   return Response.json(token);
 }
 
-/** `/tokens…` und `/agents…`; `undefined` für alle anderen Routen. */
+/** `/tokens…` and `/agents…`; `undefined` for all other routes. */
 export function tokensApi(
   data: TokenData,
   route: string,
@@ -150,7 +150,7 @@ export function tokensApi(
 
   if (!action) {
     if (method !== "PATCH") return undefined;
-    // Wie der Server (strikt): nur der Name, ein `handle` im Body ist ein Fehler.
+    // Strict like the server: only the name; a `handle` in the body is an error.
     if (Object.keys(body ?? {}).some((key) => key !== "name") || !String(body?.name ?? "").trim()) {
       return error(400, "validation_failed");
     }

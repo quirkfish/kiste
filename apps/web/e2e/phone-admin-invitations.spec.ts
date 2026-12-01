@@ -3,9 +3,9 @@ import { createInvitation, inviteMember } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
-// Einladen und Reset-Links am Handy (F-110, ADR 0012, #204), hochkant und quer, jeweils mit `expectPhoneFit`: der
-// Einladungsdialog mit mehreren Projektzeilen, die Anzeige des langen Links (er scrollt in seinem Kasten, die Seite
-// nicht), die Liste der Einladungen und der Reset-Dialog.
+// Invitations and reset links on the phone (F-110, ADR 0012), portrait and landscape, each with `expectPhoneFit`: the
+// invite dialog with several project rows, the display of the long link (it scrolls inside its box, the page does
+// not), the list of invitations and the reset dialog.
 
 const SIZES = [
   { width: 390, height: 844 },
@@ -23,7 +23,7 @@ for (const size of SIZES) {
     }) => {
       await setupAdmin(page);
       const data = seed(baseURL);
-      for (const name of ["Moon Base", "Space Boys", "A project with a rather long name"]) {
+      for (const name of ["Moon Base", "Space Crew", "A project with a rather long name"]) {
         await data.createProject(name);
       }
       await inviteMember(baseURL, {
@@ -53,7 +53,7 @@ for (const size of SIZES) {
       const created = page.getByRole("dialog", { name: "Invitation created" });
       await expect(created).toBeVisible();
       await fits("link display");
-      // Der lange Link scrollt in seinem Kasten, die Seite bleibt so breit wie das Fenster.
+      // The long link scrolls inside its box; the page stays as wide as the window.
       const code = created.locator("code");
       expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
       expect(

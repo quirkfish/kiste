@@ -5,11 +5,11 @@
 @import "@fontsource-variable/hanken-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* Die Bühne (`.stage`, ADR 0029) ist in beiden Themes dunkel: Darin gelten auch die `dark:`-Varianten der Bausteine. */
+/* The stage (`.stage`, ADR 0029) is dark in both themes, so the components' `dark:` variants apply inside it too. */
 @custom-variant dark (&:is(.dark *, .stage, .stage *));
 
 @theme inline {
-  /* Schriften nach ADR 0029: Bricolage (mit der Achse `wdth`) für Titel und große Zahlen, Hanken für die Oberfläche. */
+  /* Fonts per ADR 0029: Bricolage (with the `wdth` axis) for titles and large numbers, Hanken for the interface. */
   --font-heading:
     "Bricolage Grotesque Variable", "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
@@ -27,7 +27,7 @@
   --color-border: var(--border);
   --color-edge: var(--edge);
   --color-destructive: var(--destructive);
-  /* Urteilstaste „Passt“ (ADR 0029, Mockup „Bauteile“): volle grüne Fläche. */
+  /* Verdict key "Fits" (ADR 0029): solid green fill. */
   --color-verdict-pass: var(--verdict-pass);
   --color-verdict-pass-foreground: var(--verdict-pass-foreground);
   --color-accent-foreground: var(--accent-foreground);
@@ -54,7 +54,7 @@
   --color-status-approved-fg: var(--status-approved-fg);
   --color-status-rejected: var(--status-rejected);
   --color-status-rejected-fg: var(--status-rejected-fg);
-  /* Zustände der Besetzung (ADR 0029): Fläche `bg-state-<name>`, Schrift `text-state-<name>-fg`. */
+  /* Cast states (ADR 0029): fill `bg-state-<name>`, text `text-state-<name>-fg`. */
   --color-state-attn: var(--state-attn);
   --color-state-attn-fg: var(--state-attn-fg);
   --color-state-new: var(--state-new);
@@ -69,7 +69,7 @@
   --color-state-never-fg: var(--state-never-fg);
   --color-state-stock: var(--state-stock);
   --color-state-stock-fg: var(--state-stock-fg);
-  /* Bühne (ADR 0029, Abschnitt 5): in beiden Themes dunkel und neutral. */
+  /* Stage (ADR 0029, section 5): dark and neutral in both themes. */
   --color-stage: var(--stage);
   --color-stage-foreground: var(--stage-foreground);
   --color-stage-muted-foreground: var(--stage-muted-foreground);
@@ -79,26 +79,26 @@
   --color-stage-favorite: var(--stage-favorite);
   --color-stage-favorite-foreground: var(--stage-favorite-foreground);
   --color-stage-mark-none: var(--stage-mark-none);
-  /* Projektfarbe: gesetzt über `data-crate="<key>"` (Regeln unten), benutzt als `bg-crate text-crate-ink`. */
+  /* Project color: set via `data-crate="<key>"` (rules below), used as `bg-crate text-crate-ink`. */
   --color-crate: var(--crate);
   --color-crate-ink: var(--crate-ink);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
-  /* shadcn-Bausteine: Schaltflächen und Felder (`rounded-lg`) wie die Taste, Panels und Karten (`rounded-xl`) wie das Panel. */
+  /* shadcn components: buttons and fields (`rounded-lg`) like the key, panels and cards (`rounded-xl`) like the panel. */
   --radius-lg: var(--radius-button);
   --radius-xl: var(--radius-panel);
-  /* Darüber bleibt die Skala monoton: `rounded-2xl` wie Kachel und Bühne, dann größer. */
+  /* Above that the scale stays monotonic: `rounded-2xl` like tile and stage, then larger. */
   --radius-2xl: var(--radius-tile);
   --radius-3xl: 32px;
   --radius-4xl: 36px;
-  /* Die Kante statt weicher Schatten: 3 px `edge` unter Taste, Zeile und Kachel (`shadow-edge`). */
+  /* An edge instead of soft shadows: 3 px `edge` below key, row and tile (`shadow-edge`). */
   --shadow-edge: 0 3px 0 var(--edge);
 }
 
 /*
- * Formen nach ADR 0029 (gleich in beiden Themes): Bühne und Kachel, Panel, Zeile, Taste und kleine Taste, Feld, Pille.
- * Als Klassen `rounded-tile`, `rounded-panel`, `rounded-row`, `rounded-button`, `rounded-button-sm`, `rounded-field`,
- * `rounded-pill`; Tailwind gibt die Werte als Variablen aus.
+ * Shapes per ADR 0029 (the same in both themes): stage and tile, panel, row, key and small key, field, pill.
+ * As classes `rounded-tile`, `rounded-panel`, `rounded-row`, `rounded-button`, `rounded-button-sm`, `rounded-field`,
+ * `rounded-pill`; Tailwind emits the values as variables.
  */
 @theme {
   --radius-tile: 28px;
@@ -111,10 +111,10 @@
 }
 
 /*
- * Farben nach ADR 0029, Abschnitt 4, hell: Grund und Seitenleiste (`--background`, `--sidebar`), die Arbeitsfläche
- * (`--muted`), die Karten darauf (`--card`, `--popover`), Linie, Kante, Text, gedämpfter Text, Tinte (`--primary`) und das
- * Signal für Auswahl und Fokus. Die Werte sind Hex, damit `colors.test.ts` den Kontrast rechnen kann: Jede Textfarbe muss
- * auf jeder Fläche lesbar bleiben.
+ * Colors per ADR 0029, section 4, light: ground and sidebar (`--background`, `--sidebar`), the work surface
+ * (`--muted`), the cards on it (`--card`, `--popover`), line, edge, text, muted text, ink (`--primary`) and the signal
+ * for selection and focus. The values are hex so that `colors.test.ts` can compute the contrast: every text color must
+ * stay readable on every surface.
  */
 :root {
   color-scheme: light;
@@ -137,12 +137,12 @@
   --verdict-pass-foreground: #ffffff;
   --border: #d3dbe3;
   --edge: #cdd6df;
-  /* Rand der Felder: 3:1 gegen Karte und Arbeitsfläche (WCAG 1.4.11), damit ein Feld als Feld erkennbar ist. */
+  /* Field border: 3:1 against card and work surface (WCAG 1.4.11), so that a field is recognizable as one. */
   --input: #7d8d9e;
   --ring: #2c52c4;
   --signal: #2c52c4;
   --signal-foreground: #ffffff;
-  /* Status: Fläche und Text (`bg-status-review text-status-review-fg`). */
+  /* Status: fill and text (`bg-status-review text-status-review-fg`). */
   --status-draft: #eef0f4;
   --status-draft-fg: #3a4252;
   --status-review: #fff1cc;
@@ -151,7 +151,7 @@
   --status-approved-fg: #0e6b40;
   --status-rejected: #fde3e0;
   --status-rejected-fg: #a3281c;
-  /* Zustände der Besetzung: Fläche und Schrift (`bg-state-new text-state-new-fg`). */
+  /* Cast states: fill and text (`bg-state-new text-state-new-fg`). */
   --state-attn: #fcebc2;
   --state-attn-fg: #8f5b00;
   --state-new: #dbe4fb;
@@ -166,20 +166,20 @@
   --state-never-fg: #4f6070;
   --state-stock: #d9e5f0;
   --state-stock-fg: #46688a;
-  /* Bühne: gleich in beiden Themes, deshalb nur hier. */
+  /* Stage: the same in both themes, hence only here. */
   --stage: #0d0d0f;
   --stage-foreground: #ececee;
   --stage-muted-foreground: #a9a9b1;
   --stage-border: #2e2e33;
   --stage-film: #0a0a0b;
   --stage-ring: #93abff;
-  /* Die gelbe Marke des Favoriten im Filmstreifen (Mockup, Richtung D) und die Schrift darauf. */
+  /* The yellow favorite badge in the filmstrip and the text on it. */
   --stage-favorite: #ffd23f;
   --stage-favorite-foreground: #2a2000;
-  /* Das Fettstift-Kreuz „Keiner passt“ auf dem Inhalt; der Ring „Passt“ trägt `stage-favorite`. */
+  /* The grease-pencil cross "None fits" on the content; the "Fits" ring uses `stage-favorite`. */
   --stage-mark-none: #ff6b57;
   --radius: 0.625rem;
-  /* Die Seitenleiste steht ohne eigene Fläche auf dem Grund; der aktive Eintrag trägt die Arbeitsfläche. */
+  /* The sidebar sits on the ground without its own fill; the active entry uses the work surface. */
   --sidebar: #e2e8ee;
   --sidebar-foreground: #14212d;
   --sidebar-primary: #14212d;
@@ -190,7 +190,7 @@
   --sidebar-ring: #2c52c4;
 }
 
-/* Dunkel (ADR 0029): Grund, Arbeitsfläche und Karten werden nach oben heller; Signal und Tinte kehren sich um. */
+/* Dark (ADR 0029): ground, work surface and cards get lighter going up; signal and ink are inverted. */
 .dark {
   color-scheme: dark;
   --background: #0e1318;
@@ -249,11 +249,11 @@
 }
 
 /*
- * Die Bühne (ADR 0029, Abschnitt 5; Baustein `Stage` in `components/ui/stage.tsx`): Sie belegt die semantischen Tokens in
- * ihrem Teilbaum neu, damit Bausteine darin (Taste, Umschalter, Marker, Schieberegler) ohne eigene Varianten auf der
- * dunklen neutralen Fläche stimmen, in beiden Themes gleich. Text, Linie und Ring sind die `stage-*`-Werte; Karten, Füll-
- * und Zeigerflächen sind neutrale Stufen darüber (wie im Mockup, Richtung D). `colors.test.ts` rechnet die Paare nach.
- * Die Wellenform (`--wave`, gespielt `--wave-played`) ist weiß statt in Signal- oder Projektfarbe.
+ * The stage (ADR 0029, section 5; component `Stage` in `components/ui/stage.tsx`) reassigns the semantic tokens in its
+ * subtree, so that components inside it (key, toggle, marker, slider) look right on the dark neutral surface without
+ * variants of their own, the same in both themes. Text, line and ring are the `stage-*` values; cards, fill and thumb
+ * surfaces are neutral steps above it. `colors.test.ts` checks the pairs.
+ * The waveform (`--wave`, played part `--wave-played`) is white instead of the signal or project color.
  */
 .stage {
   color-scheme: dark;
@@ -274,12 +274,12 @@
   --destructive: #ff8e7b;
   --border: var(--stage-border);
   --edge: #000000;
-  /* Feldrand ≥ 3:1 auf Bühne, Karte und Füllfläche (wie `--input` der Hülle). */
+  /* Field border ≥ 3:1 on stage, card and fill surface (like `--input` of the shell). */
   --input: #707078;
   --ring: var(--stage-ring);
   --signal: var(--stage-ring);
   --signal-foreground: var(--stage);
-  /* Urteil, Status und Zustände (`VerdictKey`, `HangTag`, Punkte) in ihrer dunklen Form, wie im Theme „dunkel“. */
+  /* Verdict, status and states (`VerdictKey`, `HangTag`, dots) in their dark form, as in the dark theme. */
   --verdict-pass: #2fa57a;
   --verdict-pass-foreground: #03160d;
   --status-draft: #2a2a30;
@@ -309,9 +309,9 @@
 }
 
 /*
- * Projektfarben (ADR 0029, Abschnitt 3): Fläche `--crate` und Schrift darauf `--crate-ink`. Ein Element mit
- * `data-crate="<key>"` setzt sie für sich und alles darin; so steht jeder Wert genau einmal, und es entsteht kein
- * `style`-Attribut (ADR 0007).
+ * Project colors (ADR 0029, section 3): fill `--crate` and text on it `--crate-ink`. An element with
+ * `data-crate="<key>"` sets them for itself and everything inside; this way every value appears exactly once and no
+ * `style` attribute is needed (ADR 0007).
  */
 [data-crate="amber"] {
   --crate: #e8912d;
@@ -355,9 +355,9 @@
 }
 
 /*
- * Eine Taste gibt beim Drücken 2 px nach (80 ms), ihre Kante (`shadow-edge`) wird um so viel kürzer. Farbe, Fläche,
- * Rand und Ring gehen im selben Takt über, damit `press` den Übergang der Taste ganz trägt. Eine Taste, die ein Menü
- * öffnet, bleibt stehen: Das Menü richtet sich beim Drücken an ihr aus.
+ * A key gives way by 2 px when pressed (80 ms), and its edge (`shadow-edge`) gets that much shorter. Color, fill,
+ * border and ring transition at the same pace, so that `press` carries the key's whole transition. A key that opens a
+ * menu stays put: the menu aligns itself to it on press.
  */
 @utility press {
   transition-property: color, background-color, border-color, outline-color, box-shadow, translate;
@@ -370,11 +370,11 @@
 }
 
 /*
- * Bewegung (ADR 0029, Abschnitt 7): Taste 80 ms, Einblenden 120 ms, Meldung 0,22 s. Mit `prefers-reduced-motion` entfällt
- * jede Bewegung; Zustandswechsel (Farbe, Sichtbarkeit) geschehen sofort. Das ist die einzige Stelle dafür, die Bausteine
- * haben keine eigene Ausnahme.
+ * Motion (ADR 0029, section 7): key 80 ms, fade-in 120 ms, toast 0.22 s. With `prefers-reduced-motion` all motion is
+ * dropped; state changes (color, visibility) happen at once. This is the only place for it, the components have no
+ * exception of their own.
  */
-/* biome-ignore-start lint/complexity/noImportantStyles: Nur so schlägt die Regel jede Dauer der Utilities und Bausteine. */
+/* biome-ignore-start lint/complexity/noImportantStyles: Only this way does the rule beat every duration of the utilities and components. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -391,11 +391,11 @@
     --tw-shadow: 0 3px 0 var(--tw-shadow-color, var(--edge)) !important;
   }
 }
-/* biome-ignore-end lint/complexity/noImportantStyles: Ende der Bewegungsregel. */
+/* biome-ignore-end lint/complexity/noImportantStyles: End of the motion rule. */
 
 /*
- * Der Filmstreifen (ADR 0029, Abschnitt 5; `components/pass/filmstrip.tsx`): eine Lochreihe oben und eine unten, je 4 px
- * hoch und 5 px vom Rand, nur aus CSS.
+ * The filmstrip (ADR 0029, section 5; `components/pass/filmstrip.tsx`): one row of sprocket holes at the top and one at
+ * the bottom, each 4 px high and 5 px from the edge, pure CSS.
  */
 @utility film-perforation {
   background-image:
@@ -409,11 +409,11 @@
 }
 
 /*
- * Das Fettstift-Zeichen eines Urteils (ADR 0029, Abschnitt 5; `components/pass/verdict-mark.tsx`): Jeder Strich hat die
- * Länge 1 (`pathLength`) und wird über `stroke-dashoffset` gezogen, der Ring in 0,4 s, das Kreuz in zwei Strichen
- * nacheinander (je 0,2 s), so lange, wie der Durchgang auf dem beurteilten Asset bleibt (`PASS_TIMING.markDrawMs`). Ohne
- * `data-draw` steht das Zeichen fertig da (Zurückblättern). Mit `prefers-reduced-motion` nimmt die Regel oben die Dauer:
- * Es steht sofort.
+ * The grease-pencil mark of a verdict (ADR 0029, section 5; `components/pass/verdict-mark.tsx`): every stroke has
+ * length 1 (`pathLength`) and is drawn via `stroke-dashoffset`, the ring in 0.4 s, the cross in two strokes one after
+ * the other (0.2 s each), as long as the pass stays on the judged asset (`PASS_TIMING.markDrawMs`). Without
+ * `data-draw` the mark appears finished (paging back). With `prefers-reduced-motion` the rule above removes the
+ * duration: it appears at once.
  */
 .verdict-mark path {
   stroke-dasharray: 1;
@@ -436,7 +436,7 @@
     stroke-dashoffset: 0;
   }
 }
-/* Schriftskala (ADR 0029, Abschnitt 4); Titel und große Zahlen in Bricolage mit 90 % Breite. */
+/* Type scale (ADR 0029, section 4); titles and large numbers in Bricolage at 90 % width. */
 @utility type-page-title {
   font-family: var(--font-heading);
   font-size: 34px;
@@ -484,19 +484,19 @@
   }
   html {
     @apply font-sans;
-    /* Ein Doppeltipp zoomt nicht in die Seite (schnelles Weiterschalten mit den Pfeilen); das Zoomen mit zwei Fingern bleibt. */
+    /* A double tap does not zoom the page (fast stepping with the arrows); two-finger zoom still works. */
     touch-action: manipulation;
   }
 }
 
-/* Zahlen, Seeds, IDs und Befehle stehen in der Mono-Schrift, die Ziffern gleich breit. */
+/* Numbers, seeds, IDs and commands are set in the mono font, with tabular digits. */
 @layer components {
   .mono {
     @apply font-mono tabular-nums;
   }
 }
 
-/* Transparenz-Schachbrett des Bild-Viewers: Die Quadrate (`--checker`) behalten ihre Größe beim Zoomen. */
+/* Transparency checkerboard of the image viewer: the squares (`--checker`) keep their size when zooming. */
 @layer components {
   .checkerboard {
     --checker-a: oklch(1 0 0);
@@ -504,7 +504,7 @@
     background: repeating-conic-gradient(var(--checker-b) 0% 25%, var(--checker-a) 0% 50%);
     background-size: calc(var(--checker) * 2) calc(var(--checker) * 2);
   }
-  /* Dunkel (auf der Bühne der Standard, ADR 0029): die neutralen Stufen des Mockups knapp über der Bühne. */
+  /* Dark (the default on the stage, ADR 0029): neutral steps just above the stage. */
   .checkerboard:is([data-checker="dark"], [data-checker="dark"] *) {
     --checker-a: #1e1e21;
     --checker-b: #161618;
@@ -512,8 +512,8 @@
 }
 
 /*
- * Text-Viewer. Die Zeilennummern kommen aus einem CSS-Zähler: Sie sind nicht auswählbar (beim Kopieren fehlen sie),
- * und ein umbrochener Text rückt unter der Nummer ein. `--digits` ist die Stellenzahl der letzten Zeile.
+ * Text viewer. The line numbers come from a CSS counter: they cannot be selected (copying leaves them out), and
+ * wrapped text is indented below the number. `--digits` is the number of digits of the last line.
  */
 @layer components {
   .code-lines {
@@ -527,7 +527,7 @@
     text-indent: calc(var(--gutter) * -1);
     counter-increment: line;
   }
-  /* Die Nummer ist ein leeres Element mit dem Zähler als Inhalt: Es lässt sich anklicken (Kommentare zu Zeilen, F-53), und kopiert wird sie nicht. */
+  /* The number is an empty element with the counter as content: it can be clicked (comments on lines, F-53) and is not copied. */
   .line-no {
     display: inline-block;
     width: calc(var(--digits, 3) * 1ch);
@@ -546,7 +546,7 @@
   .code-lines[data-commentable] .line-no:hover {
     color: var(--foreground);
   }
-  /* Jeder Token trägt die Farben beider Themes (Shiki, `--shiki-light` und `--shiki-dark`); die Seite wählt. */
+  /* Every token carries the colors of both themes (Shiki, `--shiki-light` and `--shiki-dark`); the page picks one. */
   .code-token {
     color: var(--shiki-light);
   }
@@ -554,7 +554,7 @@
     color: var(--shiki-dark);
   }
 
-  /* Gerendertes Markdown: Tailwinds Preflight nimmt Überschriften, Listen und Tabellen jede Gestalt. */
+  /* Rendered Markdown: Tailwind's Preflight strips headings, lists and tables of all styling. */
   .markdown {
     overflow-wrap: anywhere;
     line-height: 1.65;
@@ -613,7 +613,7 @@
   .markdown pre code {
     @apply rounded-none bg-transparent p-0 text-inherit;
   }
-  /* Eine breite Tabelle scrollt für sich, statt die Seite zu weiten. */
+  /* A wide table scrolls on its own instead of widening the page. */
   .markdown table {
     @apply block max-w-full overflow-x-auto border-collapse;
   }
@@ -623,7 +623,7 @@
   .markdown th {
     @apply bg-secondary text-left font-medium;
   }
-  /* Kommentare: enger gesetzt, und eine Erwähnung ist hervorgehobener Text (kein Link). */
+  /* Comments: set tighter, and a mention is highlighted text (not a link). */
   .markdown-compact {
     line-height: 1.5;
   }

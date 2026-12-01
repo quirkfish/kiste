@@ -1,11 +1,12 @@
-// MIME-Typ einer Datei aus ihrer Endung. Der Server vertraut der Angabe des Uploaders: Ohne `image/png` entstünden weder
-// Thumbnails noch ausgelesene Bildmetadaten, und der Typ des Assets (`deriveAssetType`) hinge allein am Dateinamen. Ein
-// Browser erledigt das bei `File.type` selbst; ein Node-Prozess nicht, und eine Bibliothek dafür wäre mehr als diese Liste.
+// MIME type of a file from its extension. The server trusts what the uploader states: without `image/png` there would be
+// no thumbnails and no extracted image metadata, and the asset type (`deriveAssetType`) would depend on the file name
+// alone. A browser does this itself for `File.type`; a Node process does not, and a library for it would be more than
+// this list.
 import { extname } from "node:path";
 import { AUDIO_MIME_BY_EXTENSION } from "@kiste/core";
 
 const MIME_BY_EXTENSION: Record<string, string> = {
-  // Bilder (die Arten, die der Server als Thumbnail erzeugen kann, siehe `canThumbnail` in `@kiste/core`)
+  // Images (the kinds the server can make thumbnails of, see `canThumbnail` in `@kiste/core`)
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
@@ -23,7 +24,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".mov": "video/quicktime",
-  // Audio: die Tabelle aus `@kiste/core`, die auch der Web-Upload und `deriveAssetType` lesen
+  // Audio: the table from `@kiste/core`, which the web upload and `deriveAssetType` also read
   ...Object.fromEntries(
     Object.entries(AUDIO_MIME_BY_EXTENSION).map(([extension, mime]) => [`.${extension}`, mime]),
   ),
@@ -40,7 +41,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".zip": "application/zip",
 };
 
-/** Der MIME-Typ zur Endung von `path`, sonst `application/octet-stream` (Groß- und Kleinschreibung egal). */
+/** The MIME type for the extension of `path`, otherwise `application/octet-stream` (case-insensitive). */
 export function mimeOfPath(path: string): string {
   return MIME_BY_EXTENSION[extname(path).toLowerCase()] ?? "application/octet-stream";
 }

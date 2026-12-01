@@ -1,4 +1,4 @@
-// Papierkorb, endgültiges Löschen und Löschvorschläge (F-94, ADR 0024).
+// Trash, permanent deletion and deletion suggestions (F-94, ADR 0024).
 import { and, eq, inArray, isNotNull, isNull, lt, notExists, sql } from "drizzle-orm";
 import { type AuditContext, DomainError, NEEDED_PURPOSE_MAX_LENGTH } from "../index.ts";
 import { assetTarget, recordAudit } from "./audit.ts";
@@ -24,18 +24,18 @@ import {
 
 export const DELETION_REASON_MAX_LENGTH = 500;
 
-/** Ein Asset, das „gebraucht für“ etwas ist (ADR 0028), darf weder in den Papierkorb noch vorgeschlagen werden. */
+/** An asset that is "needed for" something (ADR 0028) may neither go to the trash nor be suggested for deletion. */
 function assertNotNeeded(asset: Asset) {
   if (asset.needed) {
     throw new DomainError(
       "conflict",
-      `Das Asset wird gebraucht (${asset.needed.purpose}); erst „Nicht mehr gebraucht“ wählen`,
+      `The asset is needed (${asset.needed.purpose}); choose "No longer needed" first`,
       "needed",
     );
   }
 }
 
-/** Ein Asset im Spiel (offene Zeile in `usage`, ADR 0023) darf weder in den Papierkorb noch vorgeschlagen werden. */
+/** An asset in game (open row in `usage`, ADR 0023) may neither go to the trash nor be suggested for deletion. */
 function assertNotInGame(db: Conn, id: string) {
   const open = db
     .select({ id: usage.id })
@@ -45,15 +45,15 @@ function assertNotInGame(db: Conn, id: string) {
   if (open) {
     throw new DomainError(
       "conflict",
-      "Das Asset ist im Spiel (kiste.json); erst aus dem Spiel nehmen und `kiste sync` laufen lassen",
+      "The asset is in the game (kiste.json); take it out of the game first and run `kiste sync`",
       "in_game",
     );
   }
 }
 
 /**
- * Legt ein Asset in den Papierkorb: archiviert es mit, ein Löschvorschlag ist damit erledigt. Seine Kandidaten-Sets, die
- * noch nicht dort sind, kommen mit demselben Zeitpunkt mit (ADR 0027). `audit`: `asset.trashed` je Asset und Set.
+ * Moves an asset to the trash: archives it too, and a deletion suggestion is resolved with it. Its candidate sets that
+ * are not there yet come along with the same time (ADR 0027). `audit`: `asset.trashed` per asset and set.
  */
 export function trashAsset(db: Conn, id: string, by: string | null, audit?: AuditContext): Asset {
   return db.transaction((tx) => {
@@ -82,7 +82,7 @@ export function trashAsset(db: Conn, id: string, by: string | null, audit?: Audi
       .select({ id: assets.id })
       .from(assets)
       .where(
-        // Nur Läufe im Projekt des Ziels: Ein Set in einem anderen Projekt (Ziel inzwischen verschoben) bleibt, wie es ist.
+        // Only runs in the target's project: a set in another project (target moved since) stays as it is.
         and(
           eq(assets.setTargetId, id),
           eq(assets.projectId, before.projectId),
@@ -92,7 +92,7 @@ export function trashAsset(db: Conn, id: string, by: string | null, audit?: Audi
       .all()
       .map((r) => r.id);
     if (runs.length > 0) {
-      // `archived_at = deleted_at` merkt sich, dass erst der Papierkorb das Set archiviert hat (siehe `restoreAsset`).
+      // `archived_at = deleted_at` remembers that only the trash archived the set (see `restoreAsset`).
       tx.update(assets)
         .set({
           deletedAt: now,
@@ -117,9 +117,8 @@ export function trashAsset(db: Conn, id: string, by: string | null, audit?: Audi
 }
 
 /**
- * Holt ein Asset aus dem Papierkorb zurück, und zwar als aktives (nicht archiviertes), mit den Kandidaten-Sets, die mit
- * ihm hineinkamen (gleicher Zeitpunkt, ADR 0027); ein Set, das schon vorher archiviert war, bleibt archiviert.
- * `audit`: `asset.restored` je Asset und Set.
+ * Restores an asset from the trash, as an active (not archived) one, with the candidate sets that went in with it (same
+ * time, ADR 0027); a set that was archived before stays archived. `audit`: `asset.restored` per asset and set.
  */
 export function restoreAsset(db: Conn, id: string, audit?: AuditContext): Asset {
   return db.transaction((tx) => {
@@ -168,10 +167,10 @@ export function restoreAsset(db: Conn, id: string, audit?: AuditContext): Asset 
 }
 
 /**
- * Löscht ein Asset aus dem Papierkorb endgültig: Versionen, Dateien, Renditions, Kommentare, Tags, Statusverlauf,
- * „im Spiel“-Verlauf, Freigabelinks und Suchindex. Verweise anderer Assets (Ziel eines Sets, Kandidaten) werden geleert.
- * Gibt die Blobs zurück, auf die danach nichts mehr zeigt; ihre Zeilen sind schon weg, die Dateien löscht der Aufrufer.
- * `audit`: `asset.purged` (`reason`: `admin` vorzeitig, `deadline` nach `KISTE_TRASH_DAYS`).
+ * Deletes an asset from the trash permanently: versions, files, renditions, comments, tags, status history, "in game"
+ * history, guest links and search index. References from other assets (a set's target, candidates) are cleared. Returns
+ * the blobs nothing points to anymore; their rows are already gone, the caller deletes the files. `audit`:
+ * `asset.purged` (`reason`: `admin` early, `deadline` after `KISTE_TRASH_DAYS`).
  */
 export function purgeAsset(
   db: Conn,
@@ -184,7 +183,7 @@ export function purgeAsset(
     if (!asset.deletedAt) {
       throw new DomainError(
         "conflict",
-        "Nur Assets im Papierkorb lassen sich endgültig löschen",
+        "Only assets in the trash can be deleted permanently",
         "not_trashed",
       );
     }
@@ -219,14 +218,14 @@ export function purgeAsset(
           : []),
       ].map((r) => r.sha),
     );
-    // Vorher, solange sich Projekt und Referenz noch auflösen lassen.
+    // Before, while project and reference can still be resolved.
     recordAudit(tx, audit, () => ({
       action: "asset.purged",
       ...assetTarget(tx, id),
       details: { name: asset.name, versions: versionIds.length, reason },
     }));
 
-    // Verweise auf dieses Asset, seine Versionen und Kommentare, auch aus anderen Assets.
+    // References to this asset, its versions and comments, also from other assets.
     tx.update(assets)
       .set({
         currentVersionId: null,
@@ -275,8 +274,8 @@ export function purgeAsset(
     tx.delete(searchDocs).where(eq(searchDocs.assetId, id)).run();
     tx.delete(assets).where(eq(assets.id, id)).run();
 
-    // Die Dateien löscht der Aufrufer nach dem Commit, jede erst nach `blobRegistered` (ein Upload desselben Inhalts
-    // kann sie inzwischen neu eingetragen haben).
+    // The caller deletes the files after the commit, each only after `blobRegistered` (an upload of the same content
+    // may have registered it again in the meantime).
     const freed = [...shas].filter(
       (sha) =>
         tx
@@ -298,7 +297,7 @@ export function purgeAsset(
   });
 }
 
-/** Assets, die vor `before` in den Papierkorb kamen, älteste zuerst (für das Aufräumen nach Frist). */
+/** Assets that went to the trash before `before`, oldest first (for the cleanup after the deadline). */
 export function trashedBefore(db: Conn, before: Date, limit: number): string[] {
   return db
     .select({ id: assets.id })
@@ -307,7 +306,7 @@ export function trashedBefore(db: Conn, before: Date, limit: number): string[] {
       and(
         isNotNull(assets.deletedAt),
         lt(assets.deletedAt, before),
-        // Im Spiel (vor ADR 0024 abgelegt oder per Hand) bleibt es liegen, statt jeden Lauf zu blockieren.
+        // In game (trashed before ADR 0024 or by hand) it stays, instead of blocking every run.
         notExists(
           db
             .select({ x: sql`1` })
@@ -323,8 +322,8 @@ export function trashedBefore(db: Conn, before: Date, limit: number): string[] {
 }
 
 /**
- * Schlägt vor, ein Asset zu löschen (Agenten und Menschen ab Bearbeiter); ein neuer Vorschlag ersetzt den alten.
- * `audit`: `asset.deletion_suggested`.
+ * Suggests deleting an asset (agents and humans from editor up); a new suggestion replaces the old one. `audit`:
+ * `asset.deletion_suggested`.
  */
 export function suggestDeletion(
   db: Conn,
@@ -335,7 +334,7 @@ export function suggestDeletion(
   return db.transaction((tx) => {
     const before = getAsset(tx, id);
     if (before.deletedAt) {
-      throw new DomainError("conflict", "Das Asset liegt schon im Papierkorb", "trashed");
+      throw new DomainError("conflict", "The asset is already in the trash", "trashed");
     }
     assertNotInGame(tx, id);
     assertNotNeeded(before);
@@ -357,7 +356,7 @@ export function suggestDeletion(
   });
 }
 
-/** Verwirft einen Löschvorschlag. `audit`: `asset.deletion_suggestion_cleared`, nur wenn es einen gab. */
+/** Dismisses a deletion suggestion. `audit`: `asset.deletion_suggestion_cleared`, only if there was one. */
 export function clearDeletionSuggestion(db: Conn, id: string, audit?: AuditContext): Asset {
   return db.transaction((tx) => {
     const before = getAsset(tx, id);
@@ -379,14 +378,14 @@ export function clearDeletionSuggestion(db: Conn, id: string, audit?: AuditConte
   });
 }
 
-/** Ob es die Zeile eines Blobs (wieder) gibt; vor dem Löschen seiner Datei nach `purgeAsset`. */
+/** Whether a blob's row exists (again); before deleting its file after `purgeAsset`. */
 export function blobRegistered(db: Conn, sha256: string): boolean {
   return db.select({ x: sql`1` }).from(blobs).where(eq(blobs.sha256, sha256)).get() !== undefined;
 }
 
 /**
- * Markiert ein Asset als „gebraucht für“ `purpose` (ADR 0028) oder ersetzt den Zweck; Agenten und Menschen ab Bearbeiter.
- * Nur Assets, keine Kandidaten-Sets; im Papierkorb `trashed`. `audit`: `asset.needed_set`.
+ * Marks an asset as "needed for" `purpose` (ADR 0028) or replaces the purpose; agents and humans from editor up. Only
+ * assets, no candidate sets; in the trash `trashed`. `audit`: `asset.needed_set`.
  */
 export function setNeeded(
   db: Conn,
@@ -397,13 +396,13 @@ export function setNeeded(
   return db.transaction((tx) => {
     const before = getAsset(tx, id);
     if (before.kind !== "asset") {
-      throw new DomainError("invalid", "Nur Assets können gebraucht werden, keine Kandidaten-Sets");
+      throw new DomainError("invalid", "Only assets can be needed, not candidate sets");
     }
     if (before.deletedAt) {
-      throw new DomainError("conflict", "Das Asset liegt im Papierkorb", "trashed");
+      throw new DomainError("conflict", "The asset is in the trash", "trashed");
     }
     const purpose = input.purpose.trim().slice(0, NEEDED_PURPOSE_MAX_LENGTH);
-    if (!purpose) throw new DomainError("invalid", "Der Zweck fehlt");
+    if (!purpose) throw new DomainError("invalid", "The purpose is missing");
     if (before.needed?.purpose === purpose) return before;
     tx.update(assets)
       .set({ neededFor: purpose, neededAt: new Date(), neededBy: input.by })
@@ -418,7 +417,7 @@ export function setNeeded(
   });
 }
 
-/** Nimmt „gebraucht für“ weg (ADR 0028). `audit`: `asset.needed_cleared`. */
+/** Removes "needed for" (ADR 0028). `audit`: `asset.needed_cleared`. */
 export function clearNeeded(db: Conn, id: string, audit?: AuditContext): Asset {
   return db.transaction((tx) => {
     const before = getAsset(tx, id);

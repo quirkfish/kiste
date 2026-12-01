@@ -1,5 +1,5 @@
-// biome-ignore-all lint/a11y/useSemanticElements: Das Raster besteht aus Elementen mit ARIA-Rollen, damit es auf dem Handy zur Liste werden kann (wie `hit-table.tsx`).
-// biome-ignore-all lint/a11y/useFocusableInteractive: Zeilen und Zellen sind Struktur, keine Bedienelemente (kein `grid`); bedient wird, was darin steht.
+// biome-ignore-all lint/a11y/useSemanticElements: the grid is made of elements with ARIA roles so it can become a list on phones (like `hit-table.tsx`).
+// biome-ignore-all lint/a11y/useFocusableInteractive: rows and cells are structure, not controls (no `grid`); what is inside them is operated.
 import type { AuditEvent } from "@kiste/api";
 import { AUDIT_ACTIONS } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
@@ -13,15 +13,15 @@ import { formatDateTime, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
- * Spalten: Zeit, Wer, Was, Ziel. Ist das Raster schmal (Handy), stehen sie untereinander; maßgeblich ist die Breite des
- * Rasters (`@container`), nicht die der Seite. Die Details gehen in beiden Fällen über die ganze Breite.
+ * Columns: time, who, what, target. When the grid is narrow (phone), they stack; what counts is the grid's width
+ * (`@container`), not the page's. The details span the full width in both cases.
  */
 const COLUMNS =
   "grid grid-cols-1 gap-x-4 gap-y-1 @3xl:grid-cols-[8rem_minmax(0,13rem)_minmax(0,1fr)_minmax(0,14rem)]";
 
 const KNOWN = new Set<string>(AUDIT_ACTIONS);
 
-/** Text der Aktion (`audit.action.<objekt>.<verb>`); eine unbekannte Aktion (neuer Server, alte Oberfläche) zeigt ihren Code. */
+/** Text of the action (`audit.action.<object>.<verb>`); an unknown action (newer server, older UI) shows its code. */
 export function useActionText() {
   const { t, i18n } = useTranslation();
   return (action: string) =>
@@ -30,7 +30,7 @@ export function useActionText() {
       : action;
 }
 
-/** Wer gehandelt hat: Admin-Token, System oder die Person mit Marke und `@handle`, dazu „deaktiviert“ und „vorsigniert“. */
+/** Who acted: admin token, system or the person with badge and `@handle`, plus "deactivated" and "presigned". */
 function ActorCell({ event }: { event: AuditEvent }) {
   const { t } = useTranslation();
   const { actor } = event;
@@ -52,8 +52,8 @@ function ActorCell({ event }: { event: AuditEvent }) {
 }
 
 /**
- * Das Ziel: Ein Klick setzt den Filter danach; Projekt, Asset und Version führen über das Pfeilsymbol zusätzlich auf ihre
- * Seite, wenn der Slug des Projekts bekannt ist.
+ * The target: a click sets the filter to it; project, asset and version additionally lead to their page via the arrow
+ * icon if the project slug is known.
  */
 function TargetCell({
   event,
@@ -155,7 +155,7 @@ const AuditRow = memo(function AuditRow({
   );
 });
 
-/** Die Einträge als Raster (`role="table"`), neueste zuerst; auf dem Handy eine Liste ohne Kopfzeile. */
+/** The entries as a grid (`role="table"`), newest first; on phones a list without a header row. */
 export function AuditGrid({
   events,
   onTarget,

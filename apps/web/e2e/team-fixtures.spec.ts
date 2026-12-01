@@ -3,13 +3,13 @@ import { seed, setupAdmin } from "./data.ts";
 import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, guardCsp, test } from "./fixtures.ts";
 
-// Selbsttest der Fixtures für mehrere Kontexte (#197): `openAs`, `visitor`, die CSP-Wache in weiteren Kontexten,
-// `inviteMember` und `apiAs` mit dem Header `Origin` gegen den CSRF-Schutz.
+// Self-test of the fixtures for several contexts: `openAs`, `visitor`, the CSP guard in additional contexts,
+// `inviteMember` and `apiAs` with the `Origin` header against the CSRF protection.
 
-/** Fügt ein Inline-Skript ein; `script-src 'self'` der App-Shell (`APP_SHELL_CSP`, ADR 0007) blockiert es. */
+/** Inserts an inline script; the app shell's `script-src 'self'` (`APP_SHELL_CSP`, ADR 0007) blocks it. */
 async function violateCsp(page: Page) {
   const res = await page.goto("/login");
-  // Vorher am echten Header: Ohne `script-src 'self'` wäre der Verstoß keiner.
+  // First on the real header: without `script-src 'self'` it would not be a violation.
   expect(res?.headers()["content-security-policy"]).toContain("script-src 'self'");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.evaluate(() => {
@@ -30,7 +30,7 @@ test("openAs and visitor have the test server as baseURL and locale en-US", asyn
   await inviteMember(baseURL, viewer);
 
   const member = await openAs(viewer);
-  // Relative Adresse: kommt nur mit `baseURL` beim Test-Server an; der englische Text nur mit `locale`.
+  // Relative address: only reaches the test server with `baseURL`; the English text only with `locale`.
   await member.goto("/");
   await expect(member.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   expect(await member.evaluate(() => navigator.language)).toBe("en-US");
@@ -42,8 +42,8 @@ test("openAs and visitor have the test server as baseURL and locale en-US", asyn
   expect(new URL(visitor.url()).origin).toBe(new URL(baseURL).origin);
 });
 
-// Die Wache an selbst geöffneten Kontexten (nicht an den Fixtures, deren Abbau sonst scheitern ließe): Sie sammelt den
-// Verstoß eines zweiten, angemeldeten und eines anonymen Kontexts.
+// The guard on contexts opened by the test itself (not on the fixtures, whose teardown would otherwise fail): it
+// collects the violation of a second, signed-in context and of an anonymous one.
 test("the CSP guard records a violation in a second and in an anonymous context", async ({
   page,
   browser,
@@ -73,7 +73,7 @@ test("the CSP guard records a violation in a second and in an anonymous context"
   }
 });
 
-// Dieselben Verstöße in den Fixtures selbst: Ihr Abbau lässt den Test scheitern (`test.fail` erwartet genau das).
+// The same violations in the fixtures themselves: their teardown makes the test fail (`test.fail` expects exactly that).
 test.describe("a CSP violation fails the test", () => {
   test.fail();
 
@@ -96,12 +96,12 @@ test("inviteMember creates a member who sees exactly their project; apiAs passes
 }) => {
   await setupAdmin(page);
   const admin = seed(baseURL);
-  await admin.createProject("Space Boys");
+  await admin.createProject("Space Crew");
   await admin.createProject("Moon Base");
   const editor = ROLE_USERS.editor;
   const user = await inviteMember(baseURL, {
     ...editor,
-    memberships: [{ project: "space-boys", role: "editor" }],
+    memberships: [{ project: "space-crew", role: "editor" }],
   });
   expect(user).toMatchObject({ handle: editor.handle, name: editor.name });
 
@@ -112,7 +112,7 @@ test("inviteMember creates a member who sees exactly their project; apiAs passes
     ((await projects.json()).items as { slug: string; role: string }[]).map(
       (p) => `${p.slug} ${p.role}`,
     ),
-  ).toEqual(["space-boys editor"]);
+  ).toEqual(["space-crew editor"]);
 
   const renamed = await apiAs(context, "PATCH", "/api/v1/auth/me", { name: "Renamed Editor" });
   expect(renamed.status(), await renamed.text()).toBe(200);

@@ -4,9 +4,9 @@ import { ACTIVE_TAB, TAB } from "@/components/project-frame";
 import { NotFound } from "@/components/states";
 
 /**
- * Der Verwaltungsbereich (F-70, F-71, F-73, ADR 0017), nur für Admins. Alle anderen bekommen auf jeder Unterseite die
- * 404-Seite, als gäbe es sie nicht; der Menüeintrag fehlt dann auch. Das sichert nichts ab, das tut der Server (403
- * `admin_required`), es erspart nur die Anfragen und einen toten Link.
+ * The admin area (F-70, F-71, F-73, ADR 0017), admins only. Everyone else gets the 404 page on every subpage, as if it did
+ * not exist; the menu entry is missing for them too. This secures nothing, the server does that (403 `admin_required`);
+ * it only saves the requests and a dead link.
  */
 export const Route = createFileRoute("/_app/admin")({
   beforeLoad: ({ context }) => {
@@ -16,14 +16,14 @@ export const Route = createFileRoute("/_app/admin")({
   component: AdminLayout,
 });
 
-/** Die Reiter des Bereichs, in dieser Reihenfolge. */
+/** The area's tabs, in this order. */
 const ADMIN_TABS = [
   { to: "/admin/users", label: "admin.tabs.users" },
   { to: "/admin/agents", label: "admin.tabs.agents" },
   { to: "/admin/audit", label: "admin.tabs.audit" },
 ] as const;
 
-/** Reiter über der Seite; die Seiten behalten ihre eigene Überschrift. Der aktive Reiter trägt `aria-current="page"`. */
+/** Tabs above the page; the pages keep their own heading. The active tab carries `aria-current="page"`. */
 function AdminLayout() {
   const { t } = useTranslation();
   return (

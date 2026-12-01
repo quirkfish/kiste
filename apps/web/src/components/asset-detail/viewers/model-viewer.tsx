@@ -8,23 +8,23 @@ import { ErrorState } from "@/components/states";
 import { hardError } from "@/lib/errors";
 import { directFormat, modelSource } from "@/lib/model-source";
 
-// three.js steckt erst hinter diesem Import: Ohne Modell zum Zeigen (etwa `.blend` ohne Vorschau) wird er nie geladen.
+// three.js sits behind this import only: without a model to show (e.g. `.blend` without a preview) it is never loaded.
 const ModelDisplay = lazy(() => import("@/components/asset-detail/model-display"));
 
 const placeholder = (stage: string) => <StageSkeleton size={stage} />;
 
 /**
- * 3D-Viewer der Detailseite (F-31): ein glTF, OBJ oder STL als Hauptdatei direkt, sonst die mitgelieferte Vorschau
- * `preview-glb` (F-82), ohne sie die Dateiinfo. Die Renditions werden nur gebraucht, wenn die Hauptdatei keins davon
- * ist. Scheitert ihre Abfrage, steht die Fehlermeldung mit „Erneut versuchen“ da: Sonst sähe es aus, als gäbe es
- * keine Vorschau.
+ * 3D viewer of the detail page (F-31): a glTF, OBJ or STL main file directly, otherwise the supplied `preview-glb`
+ * preview (F-82), without it the file info. The renditions are only needed when the main file is none of these. If
+ * their query fails, the error message with "Try again" is shown: otherwise it would look as if there were no
+ * preview.
  */
 export default function ModelViewer({
   asset,
   version,
   compact,
 }: ViewerProps & { compact?: boolean }) {
-  // Die Form der Bühne, damit beim Laden nichts springt: die der Seite oder der Vorschau.
+  // The shape of the stage, so nothing jumps while loading: that of the page or of the preview.
   const stage = compact ? "h-64" : MODEL_STAGE_SIZE;
   const direct = directFormat(version) !== undefined;
   const assetSource = useAssetSource(asset, version);

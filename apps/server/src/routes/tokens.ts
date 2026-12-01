@@ -1,5 +1,5 @@
-// Persönliche API-Tokens (F-74, ADR 0008): Jeder Mensch verwaltet seine eigenen, angemeldet in der Web-UI. Tokens
-// verwalten keine Tokens (`no-token` in der Scope-Tabelle); das Admin-Token hat keinen Benutzer und damit keine.
+// Personal API tokens (F-74, ADR 0008): every human manages their own, signed in to the web UI. Tokens manage no
+// tokens (`no-token` in the scope table); the admin token has no user and therefore none.
 import { createRoute, z } from "@hono/zod-openapi";
 import { createApiToken, type Db, listApiTokens, revokeApiToken } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
@@ -11,10 +11,10 @@ import { ApiTokenCreate, ApiTokenCreated, ApiTokenSchema, toApiTokenDto } from "
 
 export const TokenList = z.object({ items: z.array(ApiTokenSchema) }).openapi("ApiTokenList");
 export const TokenParam = z.object({
-  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID des Tokens" }),
+  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID of the token" }),
 });
 
-/** Eingabe aus `ApiTokenCreate` für `createApiToken`. */
+/** Input from `ApiTokenCreate` for `createApiToken`. */
 export const tokenInput = (userId: string, input: z.infer<typeof ApiTokenCreate>) => ({
   userId,
   name: input.name,
@@ -25,10 +25,10 @@ export const tokenInput = (userId: string, input: z.infer<typeof ApiTokenCreate>
 
 const tags = ["Tokens"];
 
-/** Der angemeldete Mensch; Token-Akteure sperrt schon die Scope-Tabelle, das Admin-Token hat keinen Benutzer. */
+/** The signed-in human; the scope table already blocks token actors, the admin token has no user. */
 function sessionUser(actor: Actor): string {
   if (actor.kind !== "session") {
-    throw new ApiError(403, "forbidden", "Eigene Tokens nur mit Anmeldung, nicht mit einem Token");
+    throw new ApiError(403, "forbidden", "Own tokens only when signed in, not with a token");
   }
   return actor.user.id;
 }
@@ -42,7 +42,7 @@ export function tokenRoutes(db: Db) {
       path: "/tokens",
       tags,
       security: [{ cookieAuth: [] }],
-      summary: "Eigene API-Tokens, neueste zuerst, auch widerrufene und abgelaufene",
+      summary: "Own API tokens, newest first, including revoked and expired ones",
       responses: { 200: json(TokenList, "Tokens"), ...errorResponses(403) },
     }),
     (c) => {
@@ -58,16 +58,16 @@ export function tokenRoutes(db: Db) {
       tags,
       security: [{ cookieAuth: [] }],
       summary:
-        "Eigenes API-Token anlegen, z. B. für CLI oder MCP; das Token steht nur in dieser Antwort",
+        "Create your own API token, e.g. for CLI or MCP; the token appears only in this response",
       description:
-        "Ein Token ist nie Admin, auch nicht das eines Admins, und kann keine Tokens oder Agenten verwalten. `projects` darf nur Projekte nennen, die der Mensch selbst erreicht (ein globaler Admin jedes); ein anderes ergibt 422 `invalid` wie ein unbekanntes. Scopes werden nicht nach der Rolle beschnitten: Was das Token darf, gilt je Request (Scope und Rolle, höchstens Bearbeiter).",
+        "A token is never admin, not even an admin's, and cannot manage tokens or agents. `projects` may only name projects the human reaches themselves (a global admin any); another one yields 422 `invalid` like an unknown one. Scopes are not trimmed by role: what the token may do applies per request (scope and role, at most editor).",
       request: jsonBody(ApiTokenCreate),
-      responses: { 201: json(ApiTokenCreated, "Angelegt"), ...errorResponses(403, 422) },
+      responses: { 201: json(ApiTokenCreated, "Created"), ...errorResponses(403, 422) },
     }),
     (c) => {
       const actor = c.get("actor");
       const userId = sessionUser(actor);
-      // Fremde Projekte wie unbekannte (kein Orakel für Slugs); Agenten-Tokens des Admins bleiben unbeschränkt.
+      // Other projects like unknown ones (no oracle for slugs); the admin's agent tokens stay unrestricted.
       const { token, apiToken } = createApiToken(
         db,
         { ...tokenInput(userId, c.req.valid("json")), allowedProjects: allowedProjects(actor) },
@@ -85,9 +85,9 @@ export function tokenRoutes(db: Db) {
       tags,
       security: [{ cookieAuth: [] }],
       summary:
-        "Eigenes Token widerrufen; es gilt sofort nicht mehr. Nochmals widerrufen ändert nichts",
+        "Revoke your own token; it stops working immediately. Revoking again changes nothing",
       request: { params: TokenParam },
-      responses: { 200: json(ApiTokenSchema, "Widerrufen"), ...errorResponses(403, 404) },
+      responses: { 200: json(ApiTokenSchema, "Revoked"), ...errorResponses(403, 404) },
     }),
     (c) => {
       const userId = sessionUser(c.get("actor"));

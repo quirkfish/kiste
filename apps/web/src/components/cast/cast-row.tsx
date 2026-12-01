@@ -13,7 +13,7 @@ import { type CastEntry, castUsageLabel, standOf } from "@/lib/cast";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Der Ton des Anhängers je Zustand (ADR 0029, `state-*`); `never` ohne Abgleich steht als `stock` (`StateTag`). */
+/** The tag's tone per state (ADR 0029, `state-*`); `never` without a game sync shows as `stock` (`StateTag`). */
 const STATE_TONES: Record<CastEntry["state"], HangTagTone> = {
   waiting: "attn",
   new: "new",
@@ -23,7 +23,7 @@ const STATE_TONES: Record<CastEntry["state"], HangTagTone> = {
   never: "never",
 };
 
-/** Der Name eines Zustands; `never` heißt ohne Abgleich „Bestand“. */
+/** The name of a state; without a game sync `never` is called "Inventory". */
 export function stateLabelKey(state: CastEntry["state"], synced: boolean) {
   return state === "never" && !synced ? "cast.state.stock" : `cast.state.${state}`;
 }
@@ -33,7 +33,7 @@ const REASON_ICONS: Partial<Record<InboxReason, typeof CheckIcon>> = {
   mentioned: MessageSquareIcon,
 };
 
-/** Warum ein Asset auf dich wartet, als Marke (Gründe der Sicht `me`, ADR 0021). */
+/** Why an asset is waiting for you, as a badge (reasons of the `me` view, ADR 0021). */
 export function ReasonChip({ reason, className }: { reason: InboxReason; className?: string }) {
   const { t } = useTranslation();
   const Icon = REASON_ICONS[reason];
@@ -47,7 +47,7 @@ export function ReasonChip({ reason, className }: { reason: InboxReason; classNa
   );
 }
 
-/** „bestätigt“ bzw. „verworfen“; „Entwurf“ und „In Prüfung“ zeigt die Besetzung nicht (ADR 0025). */
+/** "approved" or "rejected"; the cast does not show "Draft" and "In review" (ADR 0025). */
 function VerdictBadge({ status }: { status: CastEntry["status"] }) {
   const { t } = useTranslation();
   if (status === "approved") {
@@ -69,7 +69,7 @@ function VerdictBadge({ status }: { status: CastEntry["status"] }) {
   return null;
 }
 
-/** Der Satz zum Stand: „ersetzt v2 · vor 3 Stunden · 3 Läufe“ (ADR 0025, Abschnitt 1). */
+/** The status sentence: "replaces v2 · 3 hours ago · 3 runs" (ADR 0025, section 1). */
 export function CastStand({
   entry,
   synced,
@@ -101,11 +101,11 @@ export function CastStand({
   );
 }
 
-/** Ein Link in der Zeile: am Handy 44 px (Tippfläche), die Schrift bleibt. */
+/** A link in the row: 44 px on phones (tap target), the font stays. */
 const ROW_LINK =
   "inline-flex min-w-0 items-center wrap-anywhere underline-offset-3 hover:underline max-lg:min-h-11 max-lg:min-w-11";
 
-/** Der Name als Link zur Seite des Assets bzw. Sets. */
+/** The name as a link to the asset or set page. */
 export function CastName({
   entry,
   project,
@@ -134,7 +134,7 @@ export function CastName({
   );
 }
 
-/** Der Anhänger des Zustands (`HangTag`); `never` heißt ohne Abgleich „Bestand“. */
+/** The state tag (`HangTag`); without a game sync `never` is called "Inventory". */
 export function StateTag({ state, synced }: { state: CastEntry["state"]; synced: boolean }) {
   const { t } = useTranslation();
   return (
@@ -145,12 +145,11 @@ export function StateTag({ state, synced }: { state: CastEntry["state"]; synced:
 }
 
 /**
- * Eine Zeile der Besetzung (ADR 0025; Optik ADR 0029, Abschnitt 6): Vorschau, Name als Link zur Seite (Asset bzw. Set),
- * der Pfad im Spiel (mit dem Verbraucher davor, `castUsageLabel`; „+n“ für weitere) oder „nicht im Spiel“, der Anhänger
- * des Zustands, „bestätigt“/„verworfen“, „gebraucht für“, bei „Wartet auf dich“ die Gründe, der Satz zum Stand und rechts
- * die eine Handlung (`actions`, `RowActions`: bei Zeiger oder Fokus, am Handy immer). Aufgeklappt folgt `CastDetails`
- * über die ganze Breite, mit `detailActions` (die Urteile, wenn sie nicht an der Zeile stehen) und „Nehmen“ an den
- * Kandidaten (`onTake`).
+ * A cast row (ADR 0025; look ADR 0029, section 6): preview, name as a link to the page (asset or set), the in-game path
+ * (preceded by the consumer, `castUsageLabel`; "+n" for more) or "not in game", the state tag, "approved"/"rejected",
+ * "needed for", for "Waiting for you" the reasons, the status sentence and on the right the one action (`actions`,
+ * `RowActions`: on hover or focus, always on phones). When expanded, `CastDetails` follows across the full width, with
+ * `detailActions` (the verdicts, unless they are on the row) and "Take" on the candidates (`onTake`).
  */
 export function CastRow({
   entry,
@@ -162,16 +161,16 @@ export function CastRow({
   onTake,
 }: {
   entry: CastEntry;
-  /** Slug des Projekts der Seite. */
+  /** Slug of the page's project. */
   project: string;
-  /** Hat das Projekt einen Abgleich mit dem Spiel? Ohne heißt `never` „Bestand“. */
+  /** Does the project have a game sync? Without one, `never` is called "Inventory". */
   synced: boolean;
   open: boolean;
-  /** Die Handlung der Zeile (`RowActions`). */
+  /** The row's action (`RowActions`). */
   actions?: ReactNode;
-  /** Aktionen oben im aufgeklappten Teil. */
+  /** Actions at the top of the expanded part. */
   detailActions?: ReactNode;
-  /** „Nehmen“ an einem Kandidaten im aufgeklappten Teil. */
+  /** "Take" on a candidate in the expanded part. */
   onTake?: (number: number) => void;
 }) {
   const { t } = useTranslation();
@@ -184,7 +183,7 @@ export function CastRow({
       className="group/row grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-row bg-card p-2 pr-3 shadow-edge ring-1 ring-border transition-shadow duration-120 hover:ring-[var(--crate,var(--ring))] motion-reduce:transition-none data-open:ring-[var(--crate,var(--ring))] lg:grid-cols-[6rem_minmax(0,1.3fr)_minmax(0,1.5fr)_auto] lg:gap-x-4 lg:pr-3.5"
     >
       <CastPreview entry={entry} className="h-12 w-16 rounded-[14px] lg:w-24" />
-      {/* `minmax(0,1fr)`: Eine `auto`-Spur wüchse mit einem langen Namen ohne Leerzeichen über die Zeile hinaus. */}
+      {/* `minmax(0,1fr)`: an `auto` track would grow past the row with a long name without spaces. */}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
         <CastName entry={entry} project={project} className="type-row-title" />
         {usage.path ? (
@@ -197,7 +196,7 @@ export function CastRow({
             )}
           </span>
         ) : (
-          // Ohne Abgleich weiß Kiste nicht, was im Spiel ist (ADR 0025, Nachtrag).
+          // Without a game sync Kiste does not know what is in game (ADR 0025, addendum).
           synced && <span className="text-muted-foreground text-xs">{t("cast.notInGame")}</span>
         )}
       </div>
@@ -228,5 +227,5 @@ export function CastRow({
   );
 }
 
-/** Die Kennung des aufgeklappten Teils eines Eintrags. */
+/** The ID of an entry's expanded part. */
 export const castDetailsId = (entry: Pick<CastEntry, "assetId">) => `cast-details-${entry.assetId}`;

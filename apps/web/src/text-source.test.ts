@@ -11,7 +11,7 @@ const file = (path: string, mime = "application/octet-stream"): VersionFile => (
   mime,
 });
 
-test("languageOf: die Endung bestimmt die Sprache, auch wenn der Server nur einen allgemeinen MIME-Typ hat", () => {
+test("languageOf: the extension decides the language, even when the server only has a generic MIME type", () => {
   expect(languageOf(file("level.tscn"))).toBe("gdresource");
   expect(languageOf(file("materials/ship.tres", "text/plain"))).toBe("gdresource");
   expect(languageOf(file("player.gd"))).toBe("gdscript");
@@ -25,13 +25,13 @@ test("languageOf: die Endung bestimmt die Sprache, auch wenn der Server nur eine
   expect(languageOf(file("note.txt", "application/json"))).toBe("plaintext");
 });
 
-test("languageOf: Groß- und Kleinschreibung der Endung ist egal, nur die letzte Endung zählt", () => {
+test("languageOf: the extension's case does not matter, only the last extension counts", () => {
   expect(languageOf(file("LEVEL.TSCN"))).toBe("gdresource");
   expect(languageOf(file("data.json.txt"))).toBe("plaintext");
   expect(languageOf(file("archive.tar.json"))).toBe("json");
 });
 
-test("languageOf: ohne bekannte Endung gibt der MIME-Typ einen Hinweis, auch mit Parametern", () => {
+test("languageOf: without a known extension the MIME type gives a hint, also with parameters", () => {
   expect(languageOf(file("data", "application/json; charset=utf-8"))).toBe("json");
   expect(languageOf(file("data", "application/vnd.api+json"))).toBe("json");
   expect(languageOf(file("data", "text/markdown"))).toBe("markdown");
@@ -46,8 +46,8 @@ test("languageOf: ohne bekannte Endung gibt der MIME-Typ einen Hinweis, auch mit
   expect(languageOf(file("Makefile", "text/x-makefile"))).toBe("plaintext");
 });
 
-test("isText: Textdateien nach MIME-Typ und Endung, dazu Assets, die jemand auf Text gestellt hat", () => {
-  const asset = hit("space-boys", "Notes", { type: "other" });
+test("isText: text files by MIME type and extension, plus assets someone set to text", () => {
+  const asset = hit("moonbase", "Notes", { type: "other" });
   const shows = (path: string, mime: string, type: "text" | "other" | "image" = "other") =>
     isText({ ...asset, type }, version(asset.id, 1, { files: [file(path, mime)] }));
 
@@ -56,16 +56,16 @@ test("isText: Textdateien nach MIME-Typ und Endung, dazu Assets, die jemand auf 
   expect(shows("level.tscn", "application/octet-stream")).toBe(true);
   expect(shows("player.gd", "application/octet-stream")).toBe(true);
   expect(shows("data", "text/csv; charset=utf-8")).toBe(true);
-  // Auch Quelltext anderer Sprachen: Er bleibt Text, ohne Hervorhebung.
+  // Source code in other languages too: it stays text, without highlighting.
   expect(shows("main.py", "text/x-python")).toBe(true);
 
   expect(shows("ship.zip", "application/zip")).toBe(false);
   expect(shows("clip.mp4", "video/mp4")).toBe(false);
-  // Hat jemand das Asset auf „Text“ gestellt, zeigt der Viewer es, was immer die Datei ist.
+  // If someone set the asset to "text", the viewer shows it, whatever the file is.
   expect(shows("log.dat", "application/octet-stream", "text")).toBe(true);
 });
 
-test("isText: ohne Hauptdatei nicht", () => {
-  const asset = hit("space-boys", "Notes", { type: "text" });
+test("isText: not without a main file", () => {
+  const asset = hit("moonbase", "Notes", { type: "text" });
   expect(isText(asset, version(asset.id, 1, { files: [] }))).toBe(false);
 });

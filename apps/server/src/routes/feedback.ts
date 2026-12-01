@@ -1,6 +1,6 @@
-// Offenes Feedback (F-64, #51): der zentrale Einstieg für Agenten, Grundlage für `kiste feedback` und das
-// MCP-Werkzeug `list_open_feedback`. Die Domänenlogik steckt in `openFeedback` (core); hier kommen Akteur,
-// Projektbeschränkung und die Links in die Web-UI dazu.
+// Open feedback (F-64): the central entry point for agents, basis of `kiste feedback` and the MCP tool
+// `list_open_feedback`. The domain logic is in `openFeedback` (core); actor, project restriction and the links into
+// the web UI are added here.
 import { createRoute } from "@hono/zod-openapi";
 import { type Db, openFeedback } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
@@ -8,27 +8,27 @@ import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
 import { FeedbackQuery, OpenFeedbackSchema, toOpenFeedbackDto } from "../schemas.ts";
 
-const DESCRIPTION = `Was der Akteur als Nächstes bearbeiten soll, Agent oder Mensch, mit Session oder Token:
+const DESCRIPTION = `What the actor should work on next, agent or human, with session or token:
 
-- offene Threads an Versionen und Kandidaten, die er angelegt hat (auch an Versionen aus Favorit, Wahl oder Behalten); ein eigener Wurzelkommentar erst, wenn jemand anderes geantwortet hat,
-- offene Threads, in denen ihn jemand anderes @erwähnt (im Wurzelkommentar oder in einer Antwort),
-- offene Verwerfungen eigener Versionen: offen, solange die verworfene Version die aktuelle ist,
-- die Entscheidung über ein Set (ADR 0020): Hat jemand anderes über ein Set entschieden, in dem der Akteur Kandidaten angelegt hat, steht sie als \`decision\` in der Gruppe des Sets. „Keiner passt“ (\`none\`, mit Gründen und Notiz) bleibt offen, bis der Akteur ein Folge-Set mit \`provenance.derivedFrom\` auf dieses Set anlegt (angelegt nach \`decision.at\`); ein Abruf mit \`since\` zeigt sie nur, wenn sie sich seitdem geändert hat. \`picked\` ist Information und erscheint nur im Fenster des Abrufs.
+- open threads on versions and candidates they created (also on versions from favorite, pick or keeping); an own root comment only once someone else has replied,
+- open threads in which someone else @mentions them (in the root comment or in a reply),
+- open rejections of their own versions: open as long as the rejected version is the current one,
+- the decision on a set (ADR 0020): if someone else has decided on a set in which the actor created candidates, it appears as \`decision\` in the set's group. "None fits" (\`none\`, with reasons and a note) stays open until the actor creates a follow-up set with \`provenance.derivedFrom\` pointing to this set (created after \`decision.at\`); a request with \`since\` only shows it if it has changed since then. \`picked\` is information and appears only in the window of the request.
 
-Ein Thread kommt nur einmal, \`reasons\` nennt die Gründe. Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine.
+A thread comes only once, \`reasons\` names the reasons. Only active assets in active projects; a token restricted to projects sees only its own.
 
-**Abrufen im Kreis.** Der erste Abruf ohne \`since\` liefert alles Offene und die Entscheidungen \`picked\` der letzten 7 Tage. Danach jeweils \`since\` = \`nextSince\` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. \`nextSince\` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, \`since\` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.
+**Polling in a loop.** The first request without \`since\` returns everything open and the \`picked\` decisions of the last 7 days. After that, each time \`since\` = \`nextSince\` of the previous request: then only what has changed since then comes. \`nextSince\` is the server time at the start of the request; a request only reports changes before this time, \`since\` includes its point in time. This way every change falls into exactly one request (exceptions under "Paging"); what happens in the same millisecond as a request comes with the next one.
 
-Als Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads durch andere, eine Verwerfung und die Entscheidung über ein Set (eine neue Entscheidung zählt wieder). Eigene Kommentare, Bearbeitungen, Wiederöffnen und Entscheidungen zählen nicht; ältere Zeilen ohne Urheber (vor der Aufzeichnung, wer wieder geöffnet hat) zählen. Mit \`since\` enthält eine Gruppe nur die geänderten Punkte: \`status\` kann etwa \`rejected\` sein und \`rejection\` trotzdem \`null\`, weil die Verwerfung älter ist.
+Changes are: a new thread, a reply or edit by others, the reopening of a thread by others, a rejection and the decision on a set (a new decision counts again). Own comments, edits, reopenings and decisions do not count; older rows without an author (from before recording who reopened) count. With \`since\` a group contains only the changed items: \`status\` can be \`rejected\`, for example, while \`rejection\` is still \`null\` because the rejection is older.
 
-**Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne \`since\`.
+**Not** recognized as changes are operations without their own timestamp: marking an older rejected version as current again, restoring an asset or project from the archive, moving an asset. What becomes open through them carries old times and only appears in a request without \`since\`.
 
-**Blättern.** Gruppen (Assets bzw. Kandidaten-Sets) nach ihrem ältesten Punkt, älteste zuerst, darin jeder Punkt nach seiner Zeit; je Seite höchstens \`limit\` Gruppen. Weitere Seiten mit \`cursor\` = \`nextCursor\`: Der Cursor trägt Abrufzeit, \`since\` und \`project\` der ersten Seite, Angaben dazu im Request zählen dann nicht. Alle Seiten tragen dasselbe \`nextSince\`; \`since\` erst nach der letzten Seite darauf vorrücken. Ändert sich während des Blätterns etwas, kann eine Gruppe ein zweites Mal kommen, es fehlt aber keine; die Änderung selbst kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch in einem Abruf ohne \`since\` erscheint:
+**Paging.** Groups (assets or candidate sets) by their oldest item, oldest first, within them each item by its time; at most \`limit\` groups per page. Further pages with \`cursor\` = \`nextCursor\`: the cursor carries the request time, \`since\` and \`project\` of the first page, values for them in the request then do not count. All pages carry the same \`nextSince\`; only move \`since\` forward to it after the last page. If something changes while paging, a group can come a second time, but none is missing; the change itself comes with the next request. Exceptions in which something only appears in a request without \`since\`:
 
-- die Vorgänge ohne Zeitstempel oben;
-- eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird: Ihr Thread fehlt auf den restlichen Seiten. Liegt seine letzte Änderung ohne diese Antwort vor \`nextSince\`, meldet ihn auch der nächste Abruf mit \`since\` nicht, sonst schon.
+- the operations without a timestamp above;
+- a reply that is written and deleted again while paging: its thread is missing from the remaining pages. If its last change without this reply lies before \`nextSince\`, the next request with \`since\` does not report it either, otherwise it does.
 
-Links zeigen absolut in die Web-UI. Kommentare kommen als Markdown, rohe Metadaten nie.`;
+Links point absolutely into the web UI. Comments come as Markdown, raw metadata never.`;
 
 export function feedbackRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
@@ -39,13 +39,13 @@ export function feedbackRoutes(db: Db, publicUrl: string) {
       path: "/feedback/open",
       tags: ["Feedback"],
       summary:
-        "Offenes Feedback des Akteurs: Kommentare, Verwerfungen und Entscheidungen über Sets, gruppiert nach Asset bzw. Set",
+        "Open feedback of the actor: comments, rejections and decisions on sets, grouped by asset or set",
       description: DESCRIPTION,
       request: {
         query: FeedbackQuery,
       },
       responses: {
-        200: json(OpenFeedbackSchema, "Offenes Feedback"),
+        200: json(OpenFeedbackSchema, "Open feedback"),
         ...errorResponses(404, 422),
       },
     }),
@@ -55,7 +55,7 @@ export function feedbackRoutes(db: Db, publicUrl: string) {
         throw new ApiError(
           403,
           "forbidden",
-          "Offenes Feedback gibt es nur für Benutzer; das Admin-Token hat keinen",
+          "Open feedback only exists for users; the admin token has none",
         );
       }
       const { since, ...query } = c.req.valid("query");

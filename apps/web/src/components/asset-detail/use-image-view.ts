@@ -15,7 +15,7 @@ import {
   zoomTo,
 } from "@/lib/image-view";
 
-/** Eingepasst (folgt dem Rahmen, auch wenn er sich ändert) oder frei (feste Lage, vom Rahmen begrenzt). */
+/** Fitted (follows the frame, even when it changes) or free (fixed position, bounded by the frame). */
 type ViewState = { fit: true } | ({ fit: false } & View);
 const FIT: ViewState = { fit: true };
 
@@ -25,23 +25,22 @@ const resolve = (state: ViewState, frame: Size, image: ImageBox) =>
 const hasArea = (frame: Size) => frame.width > 0 && frame.height > 0;
 
 /**
- * Lage eines Bildes (`image`) im Rahmen, den das Element in `stage` aufspannt: Einpassen, Zoomen und
- * Verschieben. Die Rechnung steht in `lib/image-view`; hier hängen Zustand und Rahmenmessung daran.
- * Solange Rahmen oder Bildgröße unbekannt sind, gibt es keine `view`. Die Änderungen (`zoomBy`, `panBy`, `pinch`,
- * `fit`, `actual`) melden, ob sich die Lage geändert hat: Nur dann gehören Mausrad und Tasten dem Viewer und nicht
- * der Seite.
+ * Position of an image (`image`) in the frame spanned by the element in `stage`: fitting, zooming and panning. The maths
+ * is in `lib/image-view`; this hooks state and frame measurement onto it. While frame or image size are unknown there
+ * is no `view`. The changes (`zoomBy`, `panBy`, `pinch`, `fit`, `actual`) report whether the position changed: only
+ * then do mouse wheel and keys belong to the viewer rather than the page.
  */
 export function useImageView(image: ImageBox | undefined) {
   const stage = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState<Size>();
   const [state, setViewState] = useState<ViewState>(FIT);
-  // Spiegel von `state` für die Handler: Sie müssen vor dem nächsten Rendern wissen, ob sich die Lage ändert.
+  // Mirror of `state` for the handlers: they must know before the next render whether the position changes.
   const current = useRef(state);
   const setState = useCallback((next: ViewState) => {
     current.current = next;
     setViewState(next);
   }, []);
-  // Änderungen kommen aus langlebigen Handlern (Mausrad) und lesen Rahmen und Bildgröße darum von hier.
+  // Changes come from long-lived handlers (mouse wheel), so they read frame and image size from here.
   const latest = useRef({ frame, image });
   latest.current = { frame, image };
 
@@ -64,8 +63,8 @@ export function useImageView(image: ImageBox | undefined) {
   const view = known && resolve(state, known.frame, known.image);
 
   /**
-   * Neue Lage aus der bisherigen; nahe am Einpassen heißt wieder „eingepasst“ (und folgt dem Rahmen). Gibt zurück, ob
-   * sich die Lage geändert hat.
+   * New position from the previous one; close to fitted counts as "fitted" again (and follows the frame). Returns
+   * whether the position changed.
    */
   const update = useCallback(
     (next: (view: View, frame: Size, image: ImageBox) => View) => {
@@ -82,25 +81,25 @@ export function useImageView(image: ImageBox | undefined) {
   );
 
   return {
-    /** Gehört an das Element, das den Rahmen bildet; es wird gemessen. */
+    /** Belongs on the element that forms the frame; it gets measured. */
     stage,
     view,
-    /** Größe des Rahmens; `undefined`, solange Rahmen oder Bild unbekannt sind (wie bei `view`). */
+    /** Size of the frame; `undefined` while frame or image are unknown (as with `view`). */
     frame: known?.frame,
     isFit: !known || !view || isFit(view, known.frame, known.image),
-    /** Ragt das Bild über den Rahmen hinaus (dann lässt es sich verschieben)? */
+    /** Does the image overflow the frame (so it can be panned)? */
     canPan:
       !!known &&
       !!view &&
       (known.image.width * view.scale > known.frame.width + 0.5 ||
         known.image.height * view.scale > known.frame.height + 0.5),
     fit: useCallback(() => update((_view, frame, image) => fitView(frame, image)), [update]),
-    /** 1:1: ein Bildpixel je Bildschirmpixel, um die Mitte des Rahmens. */
+    /** 1:1: one image pixel per screen pixel, around the centre of the frame. */
     actual: useCallback(
       () => update((view, frame, image) => zoomTo(view, 1, center(frame), frame, image)),
       [update],
     ),
-    /** Um `factor` zoomen, um `around` (Standard: Mitte des Rahmens). */
+    /** Zoom by `factor`, around `around` (default: centre of the frame). */
     zoomBy: useCallback(
       (factor: number, around?: Point) =>
         update((view, frame, image) => zoomAt(view, factor, around ?? center(frame), frame, image)),

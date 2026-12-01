@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCan } from "@/lib/can";
 
-/** In den Papierkorb legen (ADR 0024); ein Asset im Spiel meldet der Server mit `in_game`. */
+/** Move to trash (ADR 0024); the server reports an asset in game with `in_game`. */
 export function useTrash(asset: Asset) {
   const update = useAssetUpdate();
   return useMutation({
@@ -29,7 +29,7 @@ export function useTrash(asset: Asset) {
   });
 }
 
-/** In den Papierkorb legen (ab Bearbeiter, ADR 0024); ein Asset im Spiel meldet der Server mit `in_game`. */
+/** Move to trash (editor and up, ADR 0024); the server reports an asset in game with `in_game`. */
 export function TrashButton({ asset, label }: { asset: Asset; label?: string }) {
   const { t } = useTranslation();
   const mayWrite = useCan(asset.projectSlug, "write");
@@ -47,8 +47,8 @@ export function TrashButton({ asset, label }: { asset: Asset; label?: string }) 
 }
 
 /**
- * Hinweis oben am Asset: im Papierkorb (mit Zurückholen und, für Projekt-Admins, endgültigem Löschen) oder ein
- * Löschvorschlag (mit In-den-Papierkorb und Verwerfen). Sonst nichts.
+ * Notice at the top of the asset: in the trash (with restore and, for project admins, permanent deletion) or a deletion
+ * suggestion (with move to trash and dismiss). Otherwise nothing.
  */
 export function TrashNotice({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
@@ -112,7 +112,7 @@ export function TrashNotice({ asset }: { asset: Asset }) {
   );
 }
 
-/** Endgültig löschen vor Ablauf der Frist: nur Projekt-Admins, mit Bestätigung; danach zurück zur Bibliothek. */
+/** Delete permanently before the period ends: project admins only, with confirmation; then back to the library. */
 export function PurgeDialog({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
   const mayManage = useCan(asset.projectSlug, "manage");

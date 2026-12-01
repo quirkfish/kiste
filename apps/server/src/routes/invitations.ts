@@ -1,6 +1,6 @@
-// Einladungen (F-71, ADR 0017): ausstellen, auflisten und widerrufen, nur mit Admin-Session oder Admin-Token, nie mit
-// einem API-Token (`no-token`). Kein `Idempotency-Key` (ADR 0011 speichert die Antwort, und die enthielte das Token).
-// Das Token steht genau einmal im Klartext in der Antwort des Ausstellens; der Link trägt es im Fragment.
+// Invitations (F-71, ADR 0017): issue, list and revoke, only with an admin session or the admin token, never with an
+// API token (`no-token`). No `Idempotency-Key` (ADR 0011 stores the response, and it would contain the token). The
+// token is in plain text exactly once, in the response of issuing; the link carries it in the fragment.
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   INVITATION_DAYS,
@@ -21,7 +21,7 @@ import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import { orNull, ProjectRole, UserRef, webUrl } from "../schemas.ts";
 
-/** Pfad der Annahme-Seite in der Web-UI (#202); das Token kommt ins Fragment, nie in den Pfad. */
+/** Path of the acceptance page in the web UI; the token goes into the fragment, never into the path. */
 export const INVITATION_PAGE = "/einladung";
 
 export const InvitationSchema = z
@@ -29,11 +29,11 @@ export const InvitationSchema = z
     id: z.string(),
     status: z.enum(["pending", "used", "revoked", "expired"]).openapi({
       description:
-        "Abgeleitet, in dieser Reihenfolge: `used` (angenommen), `revoked`, `expired` (Ablauf erreicht), sonst `pending`",
+        "Derived, in this order: `used` (accepted), `revoked`, `expired` (expiry reached), otherwise `pending`",
     }),
     note: z
       .string()
-      .openapi({ description: "Nur für die Admin-Liste; der Empfänger sieht sie nie" }),
+      .openapi({ description: "Only for the admin list; the recipient never sees it" }),
     suggestedName: z.string().nullable(),
     memberships: z.array(
       z.object({
@@ -41,8 +41,8 @@ export const InvitationSchema = z
         role: ProjectRole,
       }),
     ),
-    createdBy: orNull(UserRef, "Wer eingeladen hat; `null` beim Admin-Token"),
-    usedBy: orNull(UserRef, "Das neue Konto, sobald angenommen"),
+    createdBy: orNull(UserRef, "Who invited; `null` with the admin token"),
+    usedBy: orNull(UserRef, "The new account, once accepted"),
     expiresAt: z.string(),
     usedAt: z.string().nullable(),
     revokedAt: z.string().nullable(),
@@ -52,32 +52,32 @@ export const InvitationSchema = z
 
 const InvitationCreated = InvitationSchema.extend({
   token: z.string().openapi({
-    description: "Das Token im Klartext (`inv_…`), nur in dieser Antwort",
+    description: "The token in plain text (`inv_…`), only in this response",
   }),
   url: z.string().openapi({
     description:
-      "Der Link zum Weitergeben: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, nur in dieser Antwort",
+      "The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response",
   }),
 }).openapi("InvitationCreated");
 
 const InvitationCreate = z
   .object({
     note: z.string().max(INVITATION_NOTE_MAX_LENGTH).optional(),
-    suggestedName: Name.optional().openapi({ description: "Vorbelegung des Namens" }),
+    suggestedName: Name.optional().openapi({ description: "Prefilled name" }),
     expiresInDays: z
       .literal([...INVITATION_DAYS])
       .optional()
-      // Ohne `enum` übernimmt die OpenAPI-Erzeugung nur den ersten Wert eines Literals mit mehreren Werten (der Client
-      // kannte dann nur `1`).
+      // Without `enum`, OpenAPI generation takes only the first value of a literal with several values (the client
+      // then only knew `1`).
       .openapi({
         enum: [...INVITATION_DAYS],
-        description: `Laufzeit in Tagen, Standard ${INVITATION_DEFAULT_DAYS}`,
+        description: `Lifetime in days, default ${INVITATION_DEFAULT_DAYS}`,
       }),
     memberships: z
       .array(
         z
           .object({
-            project: z.string().max(200).openapi({ description: "ID oder Slug" }),
+            project: z.string().max(200).openapi({ description: "ID or slug" }),
             role: ProjectRole,
           })
           .strict(),
@@ -86,14 +86,16 @@ const InvitationCreate = z
       .optional()
       .openapi({
         description:
-          "Mitgliedschaften, die mit dem Konto entstehen; jedes Projekt höchstens einmal, archivierte zählen",
+          "Memberships created with the account; each project at most once, archived ones count",
       }),
   })
   .strict()
   .openapi("InvitationCreate");
 
 const InvitationParam = z.object({
-  id: z.string().openapi({ param: { name: "id", in: "path" }, description: "ID der Einladung" }),
+  id: z
+    .string()
+    .openapi({ param: { name: "id", in: "path" }, description: "ID of the invitation" }),
 });
 
 export const toInvitationDto = (i: Invitation): z.infer<typeof InvitationSchema> => ({
@@ -110,8 +112,8 @@ export const toInvitationDto = (i: Invitation): z.infer<typeof InvitationSchema>
   createdAt: i.createdAt.toISOString(),
 });
 
-const tags = ["Konten"];
-const ADMIN_ONLY = "Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token.";
+const tags = ["Accounts"];
+const ADMIN_ONLY = "Only with admin sign-in or admin token, never with an API token.";
 
 export function invitationRoutes(db: Db, publicUrl: string) {
   const router = createRouter();
@@ -122,11 +124,11 @@ export function invitationRoutes(db: Db, publicUrl: string) {
       path: "/invitations",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Einladung ausstellen; Token und Link stehen nur in dieser Antwort",
-      description: `${ADMIN_ONLY} Einmalig, nie mit Admin-Recht (befördert wird danach per \`PATCH /accounts/{id}\`); den Handle wählt der Eingeladene. Solange es keinen Menschen gibt, 409 \`setup_required\`. Unbekanntes oder doppeltes Projekt 422 \`invalid\`. Kein \`Idempotency-Key\`: Ging die Antwort verloren, widerrufen und neu ausstellen.`,
+      summary: "Issue an invitation; token and link appear only in this response",
+      description: `${ADMIN_ONLY} Single use, never with admin rights (promotion happens afterwards via \`PATCH /accounts/{id}\`); the invitee chooses the handle. As long as there is no human, 409 \`setup_required\`. Unknown or duplicate project 422 \`invalid\`. No \`Idempotency-Key\`: if the response got lost, revoke and issue anew.`,
       request: jsonBody(InvitationCreate),
       responses: {
-        201: json(InvitationCreated, "Ausgestellt"),
+        201: json(InvitationCreated, "Issued"),
         ...errorResponses(403, 409, 422),
       },
     }),
@@ -155,12 +157,12 @@ export function invitationRoutes(db: Db, publicUrl: string) {
       path: "/invitations",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Einladungen, neueste zuerst, mit Status, Aussteller, Konto und Mitgliedschaften",
-      description: `${ADMIN_ONLY} Nie Token oder Hash.`,
+      summary: "Invitations, newest first, with status, issuer, account and memberships",
+      description: `${ADMIN_ONLY} Never the token or hash.`,
       responses: {
         200: json(
           z.object({ items: z.array(InvitationSchema) }).openapi("InvitationList"),
-          "Einladungen",
+          "Invitations",
         ),
         ...errorResponses(403),
       },
@@ -174,10 +176,10 @@ export function invitationRoutes(db: Db, publicUrl: string) {
       path: "/invitations/{id}/revoke",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Einladung widerrufen; idempotent, eine angenommene bleibt angenommen",
+      summary: "Revoke an invitation; idempotent, an accepted one stays accepted",
       description: ADMIN_ONLY,
       request: { params: InvitationParam },
-      responses: { 200: json(InvitationSchema, "Widerrufen"), ...errorResponses(403, 404) },
+      responses: { 200: json(InvitationSchema, "Revoked"), ...errorResponses(403, 404) },
     }),
     (c) => {
       const revoked = revokeInvitation(db, c.req.valid("param").id, undefined, auditContext(c));

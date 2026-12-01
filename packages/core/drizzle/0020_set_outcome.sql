@@ -1,6 +1,6 @@
--- Ausgang eines Laufs (F-25, ADR 0014): `set_outcome` (`refine` | `none`) mit Gründen, Notiz, Basis (Nummern der Favoriten),
--- Urheber und Zeit, nur bei Kandidaten-Sets. NULL heißt ohne Ausgang; so verhalten sich alle bisherigen Sets wie vorher,
--- ein Backfill gibt es nicht. Der Index enthält nur Sets mit Ausgang.
+-- Outcome of a run (F-25, ADR 0014): `set_outcome` (`refine` | `none`) with reasons, note, basis (numbers of the
+-- favorites), author and time, only for candidate sets. NULL means without an outcome; so all existing sets behave as
+-- before, there is no backfill. The index contains only sets with an outcome.
 ALTER TABLE `assets` ADD `set_outcome` text;--> statement-breakpoint
 ALTER TABLE `assets` ADD `set_outcome_reasons` text;--> statement-breakpoint
 ALTER TABLE `assets` ADD `set_outcome_note` text;--> statement-breakpoint

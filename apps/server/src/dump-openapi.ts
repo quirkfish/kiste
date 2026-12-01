@@ -1,5 +1,5 @@
-// Schreibt die OpenAPI-Spezifikation in eine Datei, ohne den Server zu starten.
-// Aufruf: node apps/server/src/dump-openapi.ts <ziel.json>  (siehe `pnpm api:generate`)
+// Writes the OpenAPI specification to a file without starting the server.
+// Usage: node apps/server/src/dump-openapi.ts <target.json>  (see `pnpm api:generate`)
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { createApp } from "./app.ts";
 
 const target = process.argv[2];
 if (!target) {
-  console.error("Aufruf: node dump-openapi.ts <ziel.json>");
+  console.error("Usage: node dump-openapi.ts <target.json>");
   process.exit(1);
 }
 
@@ -23,7 +23,7 @@ const app = createApp({
   uploadDir: join(dir, "uploads"),
   adminTokenHash: Buffer.alloc(32),
   publicUrl: "http://localhost:3000",
-  // Die Datenbank wird gleich geschlossen; ein Aufräumlauf nach der Antwort träfe sie geschlossen an.
+  // The database is closed right away; a cleanup run after the response would find it closed.
   auditPrune: false,
 });
 const spec = await (await app.request("/api/v1/openapi.json")).json();

@@ -1,5 +1,5 @@
-// Zugriffe im Audit-Log (F-75, ADR 0018, Klasse Zugriff): Dateiabrufe über `files/` und Download-URLs, verdichtet je
-// Akteur, Weg, Datei und Fenster; fail-open. `GET /blobs/{sha256}` bleibt eine benannte Lücke.
+// Accesses in the audit log (F-75, ADR 0018, class access): file fetches via `files/` and download URLs, condensed
+// per actor, way, file and window; fail-open. `GET /blobs/{sha256}` stays a named gap.
 import { readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { Writable } from "node:stream";
@@ -12,9 +12,9 @@ import { TEST_TOKEN, testApp } from "./testing.ts";
 const DAY = 24 * 60 * 60 * 1000;
 const WINDOW = AUDIT_ACCESS_WINDOW_MS;
 /**
- * Feste Zeit am Anfang eines Fensters, in der Zukunft: `newId` läuft nie rückwärts, eine Zeit vor der letzten ID ergäbe
- * IDs (und damit `created_at`) aus der echten Uhr. Eine Minute nach Fensterbeginn, damit kein Test über die Grenze rutscht;
- * `setup` rückt sie je Test weiter, weil ein Test die Zeit über das Fenster hinaus stellt.
+ * Fixed time at the start of a window, in the future: `newId` never runs backwards, a time before the last ID would
+ * give IDs (and thus `created_at`) from the real clock. One minute after the start of the window so no test slips over
+ * the boundary; `setup` moves it on per test, because one test sets the time beyond the window.
  */
 let BASE = (Math.floor(Date.now() / WINDOW) + 2) * WINDOW + 60_000;
 const at = (ms: number) => vi.setSystemTime(BASE + ms);
@@ -34,7 +34,7 @@ afterEach(() => {
   }
 });
 
-/** Logger, der alles auffängt. */
+/** Logger that captures everything. */
 function capture() {
   const out = { raw: "" };
   const sink = new Writable({
@@ -51,7 +51,7 @@ function capture() {
   return { logger: pino({ level: "trace" }, sink), lines };
 }
 
-/** Pfad und Query einer absoluten URL, für `app.request`. */
+/** Path and query of an absolute URL, for `app.request`. */
 const local = (url: string) => {
   const { pathname, search } = new URL(url);
   return pathname + search;
@@ -63,28 +63,28 @@ async function setup(options: Parameters<typeof testApp>[0] = {}) {
   at(0);
   const t = testApp(options);
   apps.push(t);
-  const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
-  const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anker" })).body;
+  const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
+  const asset = (await t.api("POST", "/assets", { project: project.id, name: "Anchor" })).body;
   const shaText = await t.upload(TEXT, "text/plain");
-  const shaOther = await t.upload("anderes", "text/plain");
+  const shaOther = await t.upload("other", "text/plain");
   const created = await t.api("POST", `/assets/${asset.id}/versions`, {
     files: [
-      { path: "zahlen.txt", sha256: shaText, role: "main" },
-      { path: "texte/anderes.txt", sha256: shaOther, role: "extra" },
+      { path: "numbers.txt", sha256: shaText, role: "main" },
+      { path: "texts/other.txt", sha256: shaOther, role: "extra" },
     ],
   });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
   const version = getVersion(t.db, asset.id, 1);
-  const filePath = (path = "zahlen.txt") => `/api/v1/assets/${asset.id}/versions/1/files/${path}`;
-  /** Ein Request mit beliebigen Headern (Anmeldung, Range, If-None-Match). */
+  const filePath = (path = "numbers.txt") => `/api/v1/assets/${asset.id}/versions/1/files/${path}`;
+  /** A request with arbitrary headers (authentication, range, If-None-Match). */
   const send = async (path: string, headers: Record<string, string> = {}, method = "GET") =>
     t.app.request(path, { method, headers });
   const admin = { Authorization: `Bearer ${TEST_TOKEN}` };
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
-  /** Stellt eine Download-URL aus (Standard: Admin-Token) und liefert sie. */
+  /** Issues a download URL (default: admin token) and returns it. */
   const downloadUrl = async (
     headers: Record<string, string> = admin,
-    body: Record<string, unknown> = { path: "zahlen.txt" },
+    body: Record<string, unknown> = { path: "numbers.txt" },
   ) => {
     const res = await t.app.request("/api/v1/download-urls", {
       method: "POST",
@@ -94,7 +94,7 @@ async function setup(options: Parameters<typeof testApp>[0] = {}) {
     expect(res.status, await res.clone().text()).toBe(200);
     return (await res.json()) as { url: string; expiresAt: string };
   };
-  /** Die Zugriffszeilen, nach ID (Zeit) sortiert. */
+  /** The access rows, sorted by ID (time). */
   const rows = () =>
     t.db
       .select()
@@ -102,7 +102,7 @@ async function setup(options: Parameters<typeof testApp>[0] = {}) {
       .all()
       .filter((r) => r.action === "file.downloaded" || r.action === "download_url.issued")
       .sort((a, b) => a.id.localeCompare(b.id));
-  /** Zahl der Zeilen und Summe von `count`: Jeder Zugriff erhöht genau eines davon um eins. */
+  /** Number of rows and sum of `count`: every access increases exactly one of them by one. */
   const tally = () => {
     const all = rows();
     return { rows: all.length, accesses: all.reduce((sum, r) => sum + r.count, 0) };
@@ -111,9 +111,9 @@ async function setup(options: Parameters<typeof testApp>[0] = {}) {
 }
 
 describe("GET …/files/{path}", () => {
-  test("200 schreibt eine Zeile; weitere Abrufe im Fenster, auch Range mit 206, erhöhen count und last_at", async () => {
+  test("200 writes a row; further fetches in the window, range with 206 too, increase count and last_at", async () => {
     const t = await setup();
-    const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
+    const vera = t.user("vera", { projects: { moonbase: "viewer" } });
 
     const res = await t.send(t.filePath(), { Cookie: vera.cookie });
     expect(res.status).toBe(200);
@@ -130,8 +130,8 @@ describe("GET …/files/{path}", () => {
       projectId: t.project.id,
       targetType: "version",
       targetId: t.version.id,
-      targetRef: "space-boys/anker@1",
-      details: { number: 1, path: "zahlen.txt" },
+      targetRef: "moonbase/anchor@1",
+      details: { number: 1, path: "numbers.txt" },
       count: 1,
     });
     expect(row?.createdAt.getTime()).toBe(BASE);
@@ -150,10 +150,10 @@ describe("GET …/files/{path}", () => {
     expect(t.rows()[0]?.lastAt?.getTime()).toBe(BASE + 2_000);
   });
 
-  test("andere Datei, anderer Akteur, anderes Token desselben Agenten, anderes via, nächstes Fenster: eigene Zeile", async () => {
+  test("another file, another actor, another token of the same agent, another via, next window: a row of its own", async () => {
     const t = await setup();
-    const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
-    const otto = t.user("otto", { projects: { "space-boys": "viewer" } });
+    const vera = t.user("vera", { projects: { moonbase: "viewer" } });
+    const otto = t.user("otto", { projects: { moonbase: "viewer" } });
     const bot = t.agent("comfy-bot");
     const first = t.token(bot.id);
     const second = t.token(bot.id);
@@ -161,11 +161,11 @@ describe("GET …/files/{path}", () => {
       expect((await t.send(path, headers)).status).toBe(200);
 
     await ok(t.filePath(), { Cookie: vera.cookie });
-    await ok(t.filePath("texte/anderes.txt"), { Cookie: vera.cookie });
+    await ok(t.filePath("texts/other.txt"), { Cookie: vera.cookie });
     await ok(t.filePath(), { Cookie: otto.cookie });
     await ok(t.filePath(), t.bearer(first.token));
     await ok(t.filePath(), t.bearer(second.token));
-    // Dasselbe Token über eine Download-URL: via presigned.
+    // The same token via a download URL: via presigned.
     await ok(local((await t.downloadUrl(t.bearer(first.token))).url), {});
     expect(t.rows().filter((r) => r.action === "file.downloaded")).toHaveLength(6);
 
@@ -175,19 +175,19 @@ describe("GET …/files/{path}", () => {
     expect(downloads).toHaveLength(7);
     expect(downloads.every((r) => r.count === 1)).toBe(true);
     expect(downloads.map((r) => [r.actorId, r.tokenId, r.via, r.details])).toEqual([
-      [vera.id, null, "direct", { number: 1, path: "zahlen.txt" }],
-      [vera.id, null, "direct", { number: 1, path: "texte/anderes.txt" }],
-      [otto.id, null, "direct", { number: 1, path: "zahlen.txt" }],
-      [bot.id, first.id, "direct", { number: 1, path: "zahlen.txt" }],
-      [bot.id, second.id, "direct", { number: 1, path: "zahlen.txt" }],
-      [bot.id, first.id, "presigned", { number: 1, path: "zahlen.txt" }],
-      [vera.id, null, "direct", { number: 1, path: "zahlen.txt" }],
+      [vera.id, null, "direct", { number: 1, path: "numbers.txt" }],
+      [vera.id, null, "direct", { number: 1, path: "texts/other.txt" }],
+      [otto.id, null, "direct", { number: 1, path: "numbers.txt" }],
+      [bot.id, first.id, "direct", { number: 1, path: "numbers.txt" }],
+      [bot.id, second.id, "direct", { number: 1, path: "numbers.txt" }],
+      [bot.id, first.id, "presigned", { number: 1, path: "numbers.txt" }],
+      [vera.id, null, "direct", { number: 1, path: "numbers.txt" }],
     ]);
   });
 
-  test("keine Zeile bei 304, 416, HEAD, 404, 401, 403 und einem Token ohne read", async () => {
+  test("no row for 304, 416, HEAD, 404, 401, 403 and a token without read", async () => {
     const t = await setup();
-    const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
+    const vera = t.user("vera", { projects: { moonbase: "viewer" } });
     const nobody = t.user("nobody");
     const writeOnly = t.token(vera.id, { scopes: ["write"] });
     const cookie = { Cookie: vera.cookie };
@@ -197,22 +197,22 @@ describe("GET …/files/{path}", () => {
       ["304", t.send(t.filePath(), { ...cookie, "If-None-Match": etag }), 304],
       ["416", t.send(t.filePath(), { ...cookie, Range: "bytes=100-" }), 416],
       ["HEAD", t.send(t.filePath(), cookie, "HEAD"), 200],
-      ["HEAD mit Range", t.send(t.filePath(), { ...cookie, Range: "bytes=0-1" }, "HEAD"), 206],
-      ["unbekannte Datei", t.send(t.filePath("fehlt.txt"), cookie), 404],
+      ["HEAD with range", t.send(t.filePath(), { ...cookie, Range: "bytes=0-1" }, "HEAD"), 206],
+      ["unknown file", t.send(t.filePath("missing.txt"), cookie), 404],
       [
         "unbekannte Version",
-        t.send(`/api/v1/assets/${t.asset.id}/versions/9/files/zahlen.txt`, cookie),
+        t.send(`/api/v1/assets/${t.asset.id}/versions/9/files/numbers.txt`, cookie),
         404,
       ],
-      ["kein Mitglied", t.send(t.filePath(), { Cookie: nobody.cookie }), 404],
-      ["ohne Anmeldung", t.send(t.filePath()), 401],
-      ["Token ohne read", t.send(t.filePath(), t.bearer(writeOnly.token)), 403],
+      ["not a member", t.send(t.filePath(), { Cookie: nobody.cookie }), 404],
+      ["without sign-in", t.send(t.filePath()), 401],
+      ["token without read", t.send(t.filePath(), t.bearer(writeOnly.token)), 403],
     ];
     for (const [name, res, status] of cases) expect((await res).status, name).toBe(status);
     expect(t.rows()).toEqual([]);
   });
 
-  test("mit dem Admin-Token: auth admin ohne Benutzer", async () => {
+  test("with the admin token: auth admin without a user", async () => {
     const t = await setup();
     expect((await t.send(t.filePath(), t.admin)).status).toBe(200);
     expect(t.rows()).toEqual([
@@ -230,12 +230,12 @@ describe("GET …/files/{path}", () => {
 });
 
 describe("GET /downloads/{id}", () => {
-  test("gültig: Zeile mit dem Aussteller (Token-Präfix) und via presigned, auch für eine Rendition", async () => {
+  test("valid: row with the issuer (token prefix) and via presigned, for a rendition too", async () => {
     const t = await setup();
     const bot = t.agent("comfy-bot");
     const client = t.token(bot.id);
     const created = await t.downloadUrl(t.bearer(client.token));
-    // Wer die URL abruft, ist egal: Sie zählt für ihren Aussteller.
+    // Who fetches the URL does not matter: it counts for its issuer.
     const res = await t.send(local(created.url));
     expect(res.status).toBe(200);
     expect(await res.text()).toBe(TEXT);
@@ -249,17 +249,17 @@ describe("GET /downloads/{id}", () => {
       tokenId: client.id,
       via: "presigned",
       targetId: t.version.id,
-      targetRef: "space-boys/anker@1",
-      details: { number: 1, path: "zahlen.txt" },
+      targetRef: "moonbase/anchor@1",
+      details: { number: 1, path: "numbers.txt" },
       count: 2,
     });
     expect(download?.tokenPrefix).toMatch(/^.{4,}$/);
     expect(client.token).toContain(download?.tokenPrefix);
 
-    // Eine Rendition: Version 2 mit einem Bild, dessen Thumbnail der Job erzeugt.
+    // A rendition: version 2 with an image whose thumbnail the job creates.
     const shaPng = await t.upload(png, "image/png");
     await t.api("POST", `/assets/${t.asset.id}/versions`, {
-      files: [{ path: "bild.png", sha256: shaPng, role: "main" }],
+      files: [{ path: "image.png", sha256: shaPng, role: "main" }],
     });
     await t.drain();
     const thumb = await t.downloadUrl(t.bearer(client.token), {
@@ -273,13 +273,13 @@ describe("GET /downloads/{id}", () => {
         .filter((r) => r.action === "file.downloaded")
         .at(-1),
     ).toMatchObject({
-      targetRef: "space-boys/anker@2",
+      targetRef: "moonbase/anchor@2",
       details: { number: 2, rendition: "thumb-256" },
       via: "presigned",
     });
   });
 
-  test("keine Zeile bei falscher Signatur", async () => {
+  test("no row for a wrong signature", async () => {
     const t = await setup();
     const { url } = await t.downloadUrl();
     const forged = new URL(url);
@@ -288,7 +288,7 @@ describe("GET /downloads/{id}", () => {
     expect(t.rows().filter((r) => r.action === "file.downloaded")).toEqual([]);
   });
 
-  test("keine Zeile bei abgelaufener URL", async () => {
+  test("no row for an expired URL", async () => {
     const t = await setup();
     const { url, expiresAt } = await t.downloadUrl();
     vi.setSystemTime(Date.parse(expiresAt));
@@ -296,7 +296,7 @@ describe("GET /downloads/{id}", () => {
     expect(t.rows().filter((r) => r.action === "file.downloaded")).toEqual([]);
   });
 
-  test("keine Zeile bei widerrufenem Token des Ausstellers", async () => {
+  test("no row for a revoked token of the issuer", async () => {
     const t = await setup();
     const bot = t.agent("comfy-bot");
     const client = t.token(bot.id);
@@ -306,11 +306,11 @@ describe("GET /downloads/{id}", () => {
     expect(t.rows().filter((r) => r.action === "file.downloaded")).toEqual([]);
   });
 
-  test("keine Zeile bei deaktiviertem Aussteller (Agent mit Token, Mensch mit Session)", async () => {
+  test("no row for a disabled issuer (agent with token, human with session)", async () => {
     const t = await setup();
     const bot = t.agent("comfy-bot");
     const fromBot = await t.downloadUrl(t.bearer(t.token(bot.id).token));
-    const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
+    const vera = t.user("vera", { projects: { moonbase: "viewer" } });
     const fromVera = await t.downloadUrl({ Cookie: vera.cookie });
     await t.api("POST", `/agents/${bot.id}/disable`);
     t.db.$client.prepare("UPDATE users SET disabled_at = ? WHERE id = ?").run(Date.now(), vera.id);
@@ -319,7 +319,7 @@ describe("GET /downloads/{id}", () => {
     expect(t.rows().filter((r) => r.action === "file.downloaded")).toEqual([]);
   });
 
-  test("keine Zeile bei 304 und HEAD", async () => {
+  test("no row for 304 and HEAD", async () => {
     const t = await setup();
     const { url } = await t.downloadUrl();
     const etag = `"${t.version.files[0]?.sha256}"`;
@@ -330,7 +330,7 @@ describe("GET /downloads/{id}", () => {
 });
 
 describe("POST /download-urls", () => {
-  test("schreibt download_url.issued; viele Ausstellungen im Fenster bleiben eine Zeile", async () => {
+  test("writes download_url.issued; many issuances in the window stay one row", async () => {
     const t = await setup();
     const bot = t.agent("comfy-bot");
     const client = t.token(bot.id);
@@ -345,26 +345,26 @@ describe("POST /download-urls", () => {
         projectId: t.project.id,
         targetType: "version",
         targetId: t.version.id,
-        targetRef: "space-boys/anker@1",
-        details: { number: 1, path: "zahlen.txt" },
+        targetRef: "moonbase/anchor@1",
+        details: { number: 1, path: "numbers.txt" },
         count: 1,
       }),
     ]);
     expect(t.rows()[0]?.expiresAt?.getTime()).toBe(BASE + 90 * DAY);
 
-    // Stellvertretend für 10.000: Die Zahl der Zeilen bleibt konstant, `count` zählt jede Ausstellung.
+    // Representative of 10,000: the number of rows stays constant, `count` counts every issuance.
     const ISSUED = 300;
     for (let i = 1; i < ISSUED; i++) await t.downloadUrl(t.bearer(client.token));
     expect(t.rows()).toHaveLength(1);
     expect(t.rows()[0]?.count).toBe(ISSUED);
   });
 
-  test("ein unbekanntes Asset, eine unbekannte Datei oder Rendition schreibt nichts", async () => {
+  test("an unknown asset, an unknown file or rendition writes nothing", async () => {
     const t = await setup();
     for (const body of [
-      { assetId: newId(), version: 1, path: "zahlen.txt" },
-      { assetId: t.asset.id, version: 9, path: "zahlen.txt" },
-      { assetId: t.asset.id, version: 1, path: "fehlt.txt" },
+      { assetId: newId(), version: 1, path: "numbers.txt" },
+      { assetId: t.asset.id, version: 9, path: "numbers.txt" },
+      { assetId: t.asset.id, version: 1, path: "missing.txt" },
       { assetId: t.asset.id, version: 1, rendition: "thumb-256" },
     ]) {
       const res = await t.api("POST", "/download-urls", body);
@@ -374,7 +374,7 @@ describe("POST /download-urls", () => {
   });
 });
 
-test("GET /blobs/{sha256} schreibt keine Zeile (benannte Lücke)", async () => {
+test("GET /blobs/{sha256} writes no row (named gap)", async () => {
   const t = await setup();
   const res = await t.send(`/api/v1/blobs/${t.version.files[0]?.sha256}`, t.admin);
   expect(res.status).toBe(200);
@@ -382,47 +382,47 @@ test("GET /blobs/{sha256} schreibt keine Zeile (benannte Lücke)", async () => {
   expect(t.rows()).toEqual([]);
 });
 
-test("fail-open: ohne Tabelle liefern Dateiabruf, Download-URL und Einlösen weiter aus, mit warn und reqId", async () => {
+test("fail-open: without the table, file fetch, download URL and redemption keep serving, with warn and reqId", async () => {
   const log = capture();
   const t = await setup({ logger: log.logger });
   const { url } = await t.downloadUrl();
-  t.db.$client.exec("ALTER TABLE audit_events RENAME TO audit_events_weg");
+  t.db.$client.exec("ALTER TABLE audit_events RENAME TO audit_events_gone");
 
-  const file = await t.send(t.filePath(), { ...t.admin, "X-Request-Id": "abruf-1" });
+  const file = await t.send(t.filePath(), { ...t.admin, "X-Request-Id": "fetch-1" });
   expect(file.status).toBe(200);
   expect(await file.text()).toBe(TEXT);
-  const presigned = await t.send(local(url), { "X-Request-Id": "abruf-2" });
+  const presigned = await t.send(local(url), { "X-Request-Id": "fetch-2" });
   expect(presigned.status).toBe(200);
   expect(await presigned.text()).toBe(TEXT);
   const issued = await t.app.request("/api/v1/download-urls", {
     method: "POST",
-    headers: { ...t.admin, "Content-Type": "application/json", "X-Request-Id": "abruf-3" },
-    body: JSON.stringify({ assetId: t.asset.id, version: 1, path: "zahlen.txt" }),
+    headers: { ...t.admin, "Content-Type": "application/json", "X-Request-Id": "fetch-3" },
+    body: JSON.stringify({ assetId: t.asset.id, version: 1, path: "numbers.txt" }),
   });
   expect(issued.status).toBe(200);
   expect(((await issued.json()) as { url: string }).url).toMatch(/\/downloads\//);
 
-  const warnings = log.lines().filter((l) => l.level === 40 && l.msg.includes("Audit-Log"));
+  const warnings = log.lines().filter((l) => l.level === 40 && l.msg.includes("audit log"));
   expect(warnings.map((l) => [l.reqId, l.action])).toEqual([
-    ["abruf-1", "file.downloaded"],
-    ["abruf-2", "file.downloaded"],
-    ["abruf-3", "download_url.issued"],
+    ["fetch-1", "file.downloaded"],
+    ["fetch-2", "file.downloaded"],
+    ["fetch-3", "download_url.issued"],
   ]);
 });
 
-test("ein Abruf ist genau ein Schreibvorgang: eine Zeile mehr oder count plus 1", async () => {
+test("a fetch is exactly one write: one more row or count plus 1", async () => {
   const t = await setup();
-  const vera = t.user("vera", { projects: { "space-boys": "viewer" } });
+  const vera = t.user("vera", { projects: { moonbase: "viewer" } });
   const { url } = await t.downloadUrl({ Cookie: vera.cookie });
   const steps: [string, () => Promise<Response>, "row" | "count"][] = [
-    ["erster Abruf", () => t.send(t.filePath(), { Cookie: vera.cookie }), "row"],
-    ["zweiter Abruf", () => t.send(t.filePath(), { Cookie: vera.cookie }), "count"],
+    ["first fetch", () => t.send(t.filePath(), { Cookie: vera.cookie }), "row"],
+    ["second fetch", () => t.send(t.filePath(), { Cookie: vera.cookie }), "count"],
     ["Range", () => t.send(t.filePath(), { Cookie: vera.cookie, Range: "bytes=0-0" }), "count"],
-    ["andere Datei", () => t.send(t.filePath("texte/anderes.txt"), { Cookie: vera.cookie }), "row"],
+    ["another file", () => t.send(t.filePath("texts/other.txt"), { Cookie: vera.cookie }), "row"],
     ["Download-URL", () => t.send(local(url)), "row"],
-    ["Download-URL erneut", () => t.send(local(url)), "count"],
+    ["download URL again", () => t.send(local(url)), "count"],
     [
-      "Ausstellen erneut",
+      "issuing again",
       async () => {
         await t.downloadUrl({ Cookie: vera.cookie });
         return new Response(null, { status: 200 });
@@ -439,24 +439,24 @@ test("ein Abruf ist genau ein Schreibvorgang: eine Zeile mehr oder count plus 1"
   }
 });
 
-// Messung der Planung (nur Ausgabe, kein Grenzwert: Auf dem NAS-Runner hängt jeder Schreibvorgang an `fsync`).
-// Lauf: `KISTE_AUDIT_BENCH=1 npx vitest run apps/server/src/audit-downloads.test.ts -t Messung --silent=false`.
+// Measurement for planning (output only, no limit: on slow runners every write depends on `fsync`).
+// Run: `KISTE_AUDIT_BENCH=1 npx vitest run apps/server/src/audit-downloads.test.ts -t measurement --silent=false`.
 test.skipIf(!process.env.KISTE_AUDIT_BENCH)(
-  "Messung: 2.000 neue und 2.000 verdichtete Zeilen auf 100.000 Zeilen",
+  "measurement: 2,000 new and 2,000 condensed rows on 100,000 rows",
   { timeout: 120_000 },
   async () => {
     vi.useRealTimers();
     const t = testApp();
     apps.push(t);
-    const project = (await t.api("POST", "/projects", { name: "Messung" })).body;
+    const project = (await t.api("POST", "/projects", { name: "Measurement" })).body;
     const audit = (tokenId: string) =>
       ({ auth: "token", actorId: null, tokenId, via: "direct", requestId: null }) as const;
     const event = (i: number) =>
       ({
         action: "file.downloaded",
         projectId: project.id,
-        target: { type: "version", id: `v${i}`, ref: `messung/a@${i}` },
-        details: { number: 1, path: `datei-${i}.png` },
+        target: { type: "version", id: `v${i}`, ref: `measurement/a@${i}` },
+        details: { number: 1, path: `file-${i}.png` },
       }) as const;
     t.db.$client.transaction(() => {
       for (let i = 0; i < 100_000; i++) recordAccess(t.db, audit(`seed-${i % 50}`), event(i));
@@ -467,7 +467,7 @@ test.skipIf(!process.env.KISTE_AUDIT_BENCH)(
       const ms = performance.now() - start;
       console.log(`${label}: 2.000 in ${ms.toFixed(0)} ms, ${(ms / 2_000).toFixed(3)} ms je Zeile`);
     };
-    time("neue Zeilen", (i) => recordAccess(t.db, audit("neu"), event(200_000 + i)));
-    time("Verdichtungen", () => recordAccess(t.db, audit("neu"), event(200_000)));
+    time("new rows", (i) => recordAccess(t.db, audit("new"), event(200_000 + i)));
+    time("condensations", () => recordAccess(t.db, audit("new"), event(200_000)));
   },
 );

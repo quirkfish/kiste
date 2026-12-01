@@ -11,8 +11,8 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Die Farben der Urteile (ADR 0029, Abschnitt 5): bestätigt grün, umgewählt Signalblau, keiner passt rot, kommentiert
- * gelb, offen neutral. `colors.test.ts` prüft, dass sie sich von Arbeitsfläche und Karte abheben (3:1).
+ * The verdict colours (ADR 0029, section 5): confirmed green, re-picked signal blue, none fit red, commented yellow, open
+ * neutral. `colors.test.ts` checks that they stand out from the workspace and the card (3:1).
  */
 const TONES: Record<ProgressTone, string> = {
   confirmed: "bg-state-game-fg",
@@ -23,21 +23,21 @@ const TONES: Record<ProgressTone, string> = {
 };
 
 /**
- * Bis zu so vielen Assets hat jedes einen eigenen Strich mit Sprung; darüber würden die Striche schmaler als etwa 6 px, und
- * hunderte Tabstopps lägen vor dem Inhalt (der erste Durchgang durch kritzel hat gut 250 Assets).
+ * Up to this many assets each gets its own segment with a jump; beyond that the segments would be narrower than about
+ * 6 px, and hundreds of tab stops would precede the content (a first pass can easily have 250 assets).
  */
 export const PROGRESS_BUTTONS = 40;
 
-/** Ab so vielen Stücken stehen sie ohne Lücke: Eine Lücke von 1 px wäre breiter als das Stück. */
+/** From this many pieces on they have no gap: a 1 px gap would be wider than the piece. */
 const GAPLESS = 120;
 
 /**
- * Der Fortschritt des Durchgangs (ADR 0029, Abschnitt 5): bis `PROGRESS_BUTTONS` Assets und in breiter Ansicht ein Strich
- * je Asset in der Farbe seines Urteils, der aktuelle umrandet, ein Klick springt hin (`onJump`); darüber und am Handy (unter
- * `lg`, ein Strich von 8 px wäre kein Ziel für einen Finger) ein Streifen aus gleich breiten Stücken ohne Sprung, das
- * aktuelle in Projektfarbe (`bg-crate`, `data-crate` der Seite) und höher. Der Streifen ist für Screenreader ausgeblendet;
- * der Zähler darunter nennt die Zahlen („27 bestätigt · 1 umgewählt · 4 verworfen · 8 kommentiert · 240 offen“), Urteile
- * nur mit Zahl über 0. `index` -1: kein aktuelles (am Ende).
+ * The pass progress (ADR 0029, section 5): up to `PROGRESS_BUTTONS` assets and in the wide view one segment per asset in
+ * its verdict's colour, the current one outlined, a click jumps there (`onJump`); beyond that and on phones (below `lg`,
+ * an 8 px segment is no target for a finger) a strip of equal-width pieces without jumping, the current one in the
+ * project colour (`bg-crate`, the page's `data-crate`) and taller. The strip is hidden from screen readers; the counter
+ * below names the numbers ("27 confirmed · 1 re-picked · 4 rejected · 8 commented · 240 open"), verdicts only with a
+ * count above 0. `index` -1: no current one (at the end).
  */
 export function ProgressStrip({
   entries,

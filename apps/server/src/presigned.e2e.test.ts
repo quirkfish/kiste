@@ -1,5 +1,5 @@
-// Vorsignierte URLs über echtes HTTP, so wie `curl -T` sie nutzt: eine Datei über dem 50-MB-Limit von PUT /blobs,
-// gestreamt, ohne Token und mit `Expect: 100-continue`; danach der Download über eine Download-URL mit Range.
+// Presigned URLs over real HTTP, as `curl -T` uses them: a file above the 50 MB limit of PUT /blobs, streamed,
+// without a token and with `Expect: 100-continue`; then the download via a download URL with range.
 import { createHash } from "node:crypto";
 import { createReadStream, mkdtempSync, rmSync } from "node:fs";
 import { open } from "node:fs/promises";
@@ -12,17 +12,17 @@ import { createKisteClient, unwrap } from "@kiste/api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { TEST_TOKEN, testApp } from "./testing.ts";
 
-/** Knapp über 51 MB, kein Vielfaches der Abschnittsgröße. */
+/** Just over 51 MB, not a multiple of the chunk size. */
 const SIZE = 51 * 1024 * 1024 + 123;
 
 let server: ReturnType<typeof serve>;
 let baseUrl: string;
 let t: ReturnType<typeof testApp>;
-// Testverzeichnis für die erzeugte Datei; es wird wie das Datenverzeichnis danach gelöscht.
+// Test directory for the generated file; it is deleted afterwards like the data directory.
 const dir = mkdtempSync(join(tmpdir(), "kiste-presigned-"));
 
 beforeAll(async () => {
-  // Die App braucht ihre eigene Adresse (KISTE_PUBLIC_URL), die erst nach dem Start feststeht.
+  // The app needs its own address (KISTE_PUBLIC_URL), which is only fixed after the start.
   server = serve({ fetch: (req, env) => t.app.fetch(req, env), port: 0, hostname: "127.0.0.1" });
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -36,7 +36,7 @@ afterAll(async () => {
   rmSync(dirname(t.dataDir), { recursive: true, force: true });
 });
 
-/** Schreibt `size` Bytes in Abschnitten von 1 MiB (nie die ganze Datei im Speicher) und liefert den SHA-256. */
+/** Writes `size` bytes in chunks of 1 MiB (never the whole file in memory) and returns the SHA-256. */
 async function generate(path: string, size: number) {
   const hash = createHash("sha256");
   const file = await open(path, "w");
@@ -52,7 +52,7 @@ async function generate(path: string, size: number) {
   return hash.digest("hex");
 }
 
-/** Wie `curl -T <datei> <url>`: PUT mit Content-Length und `Expect: 100-continue`, ohne Token und Content-Type. */
+/** Like `curl -T <file> <url>`: PUT with Content-Length and `Expect: 100-continue`, without token and Content-Type. */
 function curlUpload(url: string, path: string, size: number) {
   return new Promise<{ status: number; body: string }>((resolve, reject) => {
     const req = request(url, {
@@ -72,31 +72,31 @@ function curlUpload(url: string, path: string, size: number) {
   });
 }
 
-// Zeitlimit großzügig: Der CI-Runner auf dem NAS schreibt und hasht die 51 MB deutlich langsamer als ein Laptop.
+// Generous time limit: slow CI runners write and hash the 51 MB much more slowly than a laptop.
 const TIMEOUT_MS = 120_000;
 
-test("Datei über 50 MB per vorsignierter URL wie mit `curl -T`; Download-URL mit Range", {
+test("file over 50 MB via a presigned URL as with `curl -T`; download URL with range", {
   timeout: TIMEOUT_MS,
 }, async () => {
   const kiste = createKisteClient({ baseUrl, token: TEST_TOKEN });
-  const project = unwrap(await kiste.api.POST("/projects", { body: { name: "Space Boys" } }));
+  const project = unwrap(await kiste.api.POST("/projects", { body: { name: "Moonbase" } }));
   const asset = unwrap(
-    await kiste.api.POST("/assets", { body: { project: project.slug, name: "Szene" } }),
+    await kiste.api.POST("/assets", { body: { project: project.slug, name: "Scene" } }),
   );
-  const file = join(dir, "szene.bin");
+  const file = join(dir, "scene.bin");
   const sha256 = await generate(file, SIZE);
 
   const intent = await kiste.createUploadIntent({
     target: { kind: "version", assetId: asset.id },
-    path: "szene.bin",
+    path: "scene.bin",
   });
   expect(intent.url.startsWith(`${baseUrl}/api/v1/upload-intents/${intent.id}?sig=`)).toBe(true);
   const uploaded = await curlUpload(intent.url, file, SIZE);
   expect(uploaded.status, uploaded.body).toBe(201);
   expect(JSON.parse(uploaded.body).files).toEqual([
-    { path: "szene.bin", sha256, role: "main", size: SIZE, mime: "application/octet-stream" },
+    { path: "scene.bin", sha256, role: "main", size: SIZE, mime: "application/octet-stream" },
   ]);
-  // Zweite Nutzung: 403, bevor der Body gelesen wird.
+  // Second use: 403 before the body is read.
   const again = await fetch(intent.url, { method: "PUT", body: "x" });
   expect([again.status, ((await again.json()) as { error: { code: string } }).error.code]).toEqual([
     403,
@@ -106,7 +106,7 @@ test("Datei über 50 MB per vorsignierter URL wie mit `curl -T`; Download-URL mi
   const download = await kiste.createDownloadUrl({
     assetId: asset.id,
     version: 1,
-    path: "szene.bin",
+    path: "scene.bin",
   });
   const tail = await fetch(download.url, { headers: { Range: `bytes=${SIZE - 1000}-` } });
   expect(tail.status).toBe(206);

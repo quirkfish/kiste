@@ -1,16 +1,16 @@
-// Verbraucher und Verlauf „im Spiel“ im Fake-Server (siehe `test-utils.tsx`, ADR 0026): `GET /assets/{id}/usage` aus den
-// Zeilen des Tests, `GET /projects/{project}/consumers` und `DELETE /projects/{project}/consumers/{consumer}` wie der Server
-// (Abmelden nur für Projekt-Admins und globale Admins, sonst 403 `insufficient_role`; ein Verbraucher ohne offene Zeile 404).
-// Abmelden schließt die offenen Zeilen dieses Verbrauchers in `usage` und nimmt ihn aus der Liste.
+// Consumers and the "in game" history in the fake server (see `test-utils.tsx`, ADR 0026): `GET /assets/{id}/usage` from
+// the test's rows, `GET /projects/{project}/consumers` and `DELETE /projects/{project}/consumers/{consumer}` like the server
+// (unregistering only for project admins and global admins, otherwise 403 `insufficient_role`; a consumer without an open
+// row is 404). Unregistering closes that consumer's open rows in `usage` and removes it from the list.
 import type { components, Project, ProjectRole } from "@kiste/api";
 
 export type UsageRow = components["schemas"]["UsageList"]["items"][number];
 export type Consumer = components["schemas"]["UsageConsumerList"]["items"][number];
 
 export type UsageData = {
-  /** Zeilen „im Spiel“ je Asset-ID, offene zuerst; der Fake liest und ändert sie direkt. */
+  /** "In game" rows per asset ID, open ones first; the fake reads and changes them directly. */
   usage: Record<string, UsageRow[]>;
-  /** Verbraucher je Projekt-Slug, nach Name; der Fake liest und ändert sie direkt. */
+  /** Consumers per project slug, by name; the fake reads and changes them directly. */
   consumers: Record<string, Consumer[]>;
   projects: Project[];
   me: { isAdmin: boolean };
@@ -22,7 +22,7 @@ const NOW = "2026-01-01T00:00:00.000Z";
 const error = (status: number, code: string) =>
   Response.json({ error: { code, message: code } }, { status });
 
-/** Eine Zeile „im Spiel“ mit Standardwerten: Version 1, Verbraucher `default`, offen seit `NOW`. */
+/** An "in game" row with defaults: version 1, consumer `default`, open since `NOW`. */
 export function usageRow(path: string, fields: Partial<UsageRow> = {}): UsageRow {
   return {
     consumer: "default",
@@ -35,12 +35,12 @@ export function usageRow(path: string, fields: Partial<UsageRow> = {}): UsageRow
   };
 }
 
-/** Ein Verbraucher mit Standardwerten: eine Datei im Spiel seit `NOW`. */
+/** A consumer with defaults: one file in game since `NOW`. */
 export function consumer(name: string, fields: Partial<Consumer> = {}): Consumer {
   return { consumer: name, files: 1, since: NOW, ...fields };
 }
 
-/** Die Routen der Verbraucher und des Verlaufs; `undefined` für alle anderen. */
+/** The routes for consumers and the history; `undefined` for all others. */
 export function usageApi(data: UsageData, route: string) {
   const history = route.match(/^GET \/assets\/([^/]+)\/usage$/);
   if (history) {

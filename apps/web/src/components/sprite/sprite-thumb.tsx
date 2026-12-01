@@ -14,8 +14,8 @@ import { prefersReducedMotion, type ResolvedSpriteSheet } from "@/lib/sprite-she
 import { cn } from "@/lib/utils";
 
 /**
- * Woraus die Kachel animiert: `thumb-1024` (gleichmäßig verkleinert, das Raster bleibt), sonst das Original, sonst das
- * Listen-Thumbnail. Erst wenn die Kachel spielt, fragt sie die Renditions ab; das Bild lädt einmal für alle Frames.
+ * What the tile animates from: `thumb-1024` (scaled down evenly, the grid is preserved), otherwise the original,
+ * otherwise the list thumbnail. The tile queries the renditions only once it plays; the image loads once for all frames.
  */
 function useSheetSource(
   active: boolean,
@@ -33,11 +33,11 @@ function useSheetSource(
 }
 
 /**
- * Animation eines Sprite-Sheets über dem Thumbnail einer Kachel (Kontaktabzug, Bibliothek): Sie spielt, solange der
- * Zeiger über der Kachel (dem umgebenden `<li>`) liegt, der Fokus in ihr steht oder sie die hervorgehobene ist
- * (`current`), und mit „Alle abspielen“ (`PlayAllProvider`) im gemeinsamen Takt aller Kacheln. Bei
- * `prefers-reduced-motion` nur mit „Alle abspielen“, dem ausdrücklichen Klick. Kacheln außerhalb des Bildes ruhen. Sie
- * liegt über der Vorschau (`aspect-4/3` oben in der Kachel) und lässt Klicks durch.
+ * Animation of a sprite sheet over a tile's thumbnail (contact sheet, library): it plays while the pointer is over the
+ * tile (the surrounding `<li>`), focus is inside it or it is the highlighted one (`current`), and with "Play all"
+ * (`PlayAllProvider`) in the shared clock of all tiles. With `prefers-reduced-motion` only via "Play all", the explicit
+ * click. Tiles outside the viewport rest. It lies over the preview (`aspect-4/3` at the top of the tile) and lets clicks
+ * through.
  */
 export function SpriteThumb({
   sheet,
@@ -108,8 +108,8 @@ export function SpriteThumb({
 }
 
 /**
- * Schalter „Alle abspielen“: startet alle sichtbaren Sprite-Kacheln gemeinsam bei Frame 0 (`epoch`) und hält sie wieder
- * an. Er ist der ausdrückliche Klick, der auch bei `prefers-reduced-motion` abspielt.
+ * The "Play all" toggle: starts all visible sprite tiles together at frame 0 (`epoch`) and stops them again. It is the
+ * explicit click that plays even with `prefers-reduced-motion`.
  */
 export function PlayAllToggle({
   epoch,

@@ -9,8 +9,8 @@ import type { AssetSource } from "@/lib/asset-source";
 import { formatDuration, isAudio } from "@/lib/audio";
 import { candidate, fakeServer, hit, hitRow, project, renderApp, version } from "./test-utils";
 
-// jsdom spielt nichts ab: `canPlayType` sagt, was der Test will, `play`/`pause` schalten `paused` und melden die
-// Ereignisse wie ein Browser.
+// jsdom plays nothing: `canPlayType` says what the test wants, `play`/`pause` toggle `paused` and fire the events like
+// a browser.
 let canPlay: CanPlayTypeResult = "maybe";
 const playing = new WeakSet<HTMLMediaElement>();
 beforeEach(() => {
@@ -50,8 +50,8 @@ const audioFile = (path: string, mime: string): VersionFile => ({
   sha256: path.padEnd(64, "0"),
 });
 
-describe("Audio-Viewer", () => {
-  const ASSET = hit("space-boys", "Hangar Ambience", { type: "audio" });
+describe("audio viewer", () => {
+  const ASSET = hit("moonbase", "Hangar Ambience", { type: "audio" });
   const take = version(ASSET.id, 3, { files: [audioFile("take 1.flac", "audio/flac")] });
 
   function show(props: ViewerProps, source?: AssetSource) {
@@ -65,7 +65,7 @@ describe("Audio-Viewer", () => {
   }
   const player = () => document.querySelector("audio") as HTMLAudioElement;
 
-  test("Session-Quelle: Player mit der Adresse der Datei, Dateiinfo, Dauer, Schleife und Download", async () => {
+  test("session source: player with the file's address, file info, duration, loop and download", async () => {
     show({ asset: ASSET, version: take });
     const region = await screen.findByRole("region", { name: "Audio player" });
     const url = `/api/v1/assets/${ASSET.id}/versions/3/files/take%201.flac`;
@@ -76,7 +76,7 @@ describe("Audio-Viewer", () => {
     expect(within(region).getByText("audio/flac · 7.9 KB")).toBeTruthy();
     expect(within(region).getByRole("link", { name: "Download" }).getAttribute("href")).toBe(url);
 
-    // Die Dauer kommt mit den Metadaten der Datei.
+    // The duration arrives with the file's metadata.
     Object.defineProperty(player(), "duration", { value: 75.4, configurable: true });
     fireEvent.loadedMetadata(player());
     expect(within(region).getByText("audio/flac · 7.9 KB · 1:15")).toBeTruthy();
@@ -89,14 +89,14 @@ describe("Audio-Viewer", () => {
     expect(player().loop).toBe(true);
   });
 
-  test("kamen Metadaten oder Fehler schon vor dem Einhängen, gelten sie trotzdem", async () => {
+  test("metadata or errors that arrived before mounting still apply", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(1);
     vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(3725);
     show({ asset: ASSET, version: take });
     expect(await screen.findByText("audio/flac · 7.9 KB · 1:02:05")).toBeTruthy();
     cleanup();
 
-    // jsdom kennt `error` nicht; für diesen Fall ein Fehler „Format nicht unterstützt“.
+    // jsdom does not know `error`; for this case a “format not supported” error.
     Object.defineProperty(HTMLMediaElement.prototype, "error", {
       configurable: true,
       get: () => ({ code: 4 }),
@@ -110,7 +110,7 @@ describe("Audio-Viewer", () => {
     }
   });
 
-  test("Gast-Quelle: Player und Download über die Adressen der Quelle", async () => {
+  test("guest source: player and download via the source's addresses", async () => {
     const BASE = "/api/v1/shared/t0ken/files/";
     const guest: AssetSource = {
       fileUrl: (path) => `${BASE}${encodeURIComponent(path)}`,
@@ -139,7 +139,7 @@ describe("Audio-Viewer", () => {
     );
   });
 
-  test("Format, das der Browser nicht kann: Hinweis und Dateiinfo mit Download statt eines Players", async () => {
+  test("format the browser cannot play: a notice and file info with download instead of a player", async () => {
     canPlay = "";
     show({ asset: ASSET, version: take });
     expect(
@@ -151,11 +151,11 @@ describe("Audio-Viewer", () => {
     expect(screen.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
       `/api/v1/assets/${ASSET.id}/versions/3/files/take%201.flac`,
     );
-    // Der Hinweis „noch keine Vorschau“ widerspräche dem Hinweis oben.
+    // The “no preview yet” notice would contradict the notice above.
     expect(screen.queryByText("There is no preview for this file type yet.")).toBeNull();
   });
 
-  test("scheitert das Laden (error), weicht der Player dem Hinweis", async () => {
+  test("if loading fails (error), the player gives way to the notice", async () => {
     show({ asset: ASSET, version: take });
     await screen.findByRole("region", { name: "Audio player" });
     fireEvent.error(player());
@@ -164,7 +164,7 @@ describe("Audio-Viewer", () => {
     expect(screen.getByRole("link", { name: "Download" })).toBeTruthy();
   });
 
-  test("Audio auch ohne Typ des Uploaders (Endung) und auf „Audio“ gestellte Assets", () => {
+  test("audio even without the uploader's type (by extension), and assets set to “audio”", () => {
     const other = { name: "x", type: "other" as const };
     const flac = {
       number: 1,
@@ -176,7 +176,7 @@ describe("Audio-Viewer", () => {
     const zip = { number: 1, metadata: {}, files: [audioFile("a.zip", "application/zip")] };
     expect(isAudio(other, zip)).toBe(false);
     expect(isAudio({ type: "audio" }, zip)).toBe(true);
-    // Schreibweisen wie `audio/x-wav` sind Audio.
+    // Spellings like `audio/x-wav` are audio.
     expect(isAudio(other, { files: [audioFile("a.wav", "audio/x-wav")] })).toBe(true);
   });
 
@@ -189,15 +189,15 @@ describe("Audio-Viewer", () => {
   });
 });
 
-describe("Kontaktabzug mit Audio", () => {
-  const SPACE = project("space-boys", { name: "Space Boys" });
-  const SET = hit("space-boys", "Engine Run", {
+describe("contact sheet with audio", () => {
+  const SPACE = project("moonbase", { name: "Moonbase" });
+  const SET = hit("moonbase", "Engine Run", {
     id: "set1",
     kind: "candidate_set",
     type: "audio",
     currentVersion: 3,
   });
-  const PATH = "/p/space-boys/sets/engine-run";
+  const PATH = "/p/moonbase/sets/engine-run";
   const takes: Candidate[] = [1, 2, 3].map((n) =>
     candidate("set1", n, {
       thumbnailSha256: null,
@@ -215,12 +215,12 @@ describe("Kontaktabzug mit Audio", () => {
   const tile = (n: number) => document.querySelector(`li[data-number="${n}"]`) as HTMLElement;
   const audioOf = (n: number) => tile(n).querySelector("audio") as HTMLAudioElement;
 
-  test("jede Kachel hat einen Abspielknopf; ein zweiter Start stoppt den ersten; der Klick öffnet nichts", async () => {
+  test("every tile has a play button; a second start stops the first; the click opens nothing", async () => {
     const router = await open();
     for (const n of [1, 2, 3]) {
       expect(within(tile(n)).getByRole("button", { name: `Play candidate ${n}` })).toBeTruthy();
     }
-    // Die Datei lädt erst beim Abspielen; die Adresse ist die des Kandidaten.
+    // The file only loads on playing; the address is the candidate's.
     expect(audioOf(1).getAttribute("preload")).toBe("none");
     expect(audioOf(1).getAttribute("src")).toBe(
       "/api/v1/assets/set1/versions/1/files/engine_1.wav",
@@ -239,25 +239,25 @@ describe("Kontaktabzug mit Audio", () => {
     expect(audioOf(1).paused).toBe(true);
     expect(within(tile(1)).getByRole("button", { name: "Play candidate 1" })).toBeTruthy();
 
-    // Nicht geöffnet.
+    // Not opened.
     expect(router.state.location.search).toEqual({});
 
-    // Pause auf demselben Knopf.
+    // Pause on the same button.
     fireEvent.click(within(tile(2)).getByRole("button", { name: "Pause candidate 2" }));
     await within(tile(2)).findByRole("button", { name: "Play candidate 2" });
     expect(audioOf(2).paused).toBe(true);
   });
 
-  test("Kürzel: Der Fokus auf dem Abspielknopf macht die Kachel zum Cursor; k spielt die hervorgehobene Kachel", async () => {
+  test("shortcuts: focus on the play button makes the tile the cursor; k plays the highlighted tile", async () => {
     await open();
     const press = (target: Element, key: string) =>
       fireEvent.keyDown(target, { key, bubbles: true, cancelable: true });
 
-    // Leertaste auf dem Abspielknopf: kein Kürzel (der Browser löst den Knopf aus).
+    // Space on the play button: no shortcut (the browser triggers the button).
     const play2 = within(tile(2)).getByRole("button", { name: "Play candidate 2" });
     play2.focus();
     expect(press(play2, " ")).toBe(true);
-    // Der Fokus auf dem Knopf macht die Kachel zum Cursor; `k` spielt sie ab und hält sie wieder an.
+    // Focus on the button makes the tile the cursor; `k` plays it and pauses it again.
     await waitFor(() => expect(tile(2).getAttribute("aria-current")).toBe("true"));
     expect(document.activeElement).toBe(play2);
     press(document.body, "k");
@@ -266,7 +266,7 @@ describe("Kontaktabzug mit Audio", () => {
     await within(tile(2)).findByRole("button", { name: "Play candidate 2" });
   });
 
-  test("Einzelansicht: der Player des Kandidaten, k spielt und hält an", async () => {
+  test("single view: the candidate's player, k plays and pauses", async () => {
     fakeServer({ loggedIn: true, projects: [SPACE], assets: [SET], versions: { set1: takes } });
     renderApp(`${PATH}?c=2`);
     await screen.findByRole("heading", { name: "Candidate 2 of 3", level: 2 });
@@ -277,16 +277,16 @@ describe("Kontaktabzug mit Audio", () => {
     await waitFor(() => expect(audio.paused).toBe(false));
     fireEvent.keyDown(document.body, { key: "k", bubbles: true, cancelable: true });
     await waitFor(() => expect(audio.paused).toBe(true));
-    // Pfeile auf dem Player spulen, statt zum nächsten Kandidaten zu blättern.
+    // Arrows on the player seek instead of paging to the next candidate.
     fireEvent.keyDown(audio, { key: "ArrowRight", bubbles: true, cancelable: true });
     expect(screen.getByRole("heading", { name: "Candidate 2 of 3", level: 2 })).toBeTruthy();
   });
 });
 
-test("Bibliothek: die Karte eines Audio-Assets spielt die Hauptdatei der aktuellen Version ab", async () => {
-  const SPACE = project("space-boys", { name: "Space Boys" });
-  const HANGAR = hit("space-boys", "Hangar Ambience", { type: "audio", currentVersion: 2 });
-  const NOTES = hit("space-boys", "Notes", { type: "text", currentVersion: 1 });
+test("library: an audio asset's card plays the main file of the current version", async () => {
+  const SPACE = project("moonbase", { name: "Moonbase" });
+  const HANGAR = hit("moonbase", "Hangar Ambience", { type: "audio", currentVersion: 2 });
+  const NOTES = hit("moonbase", "Notes", { type: "text", currentVersion: 1 });
   fakeServer({
     loggedIn: true,
     projects: [SPACE],
@@ -308,7 +308,7 @@ test("Bibliothek: die Karte eines Audio-Assets spielt die Hauptdatei der aktuell
     `/api/v1/assets/${HANGAR.id}/versions/2/files/hangar%20loop.ogg`,
   );
   expect(audio.paused).toBe(false);
-  // Die Karte öffnet sich nicht und wird nicht ausgewählt.
+  // The card neither opens nor gets selected.
   expect(router.state.location.pathname).toBe("/bibliothek");
   expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
 });

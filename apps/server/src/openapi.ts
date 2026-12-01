@@ -5,42 +5,42 @@ import type { AuthVariables } from "./auth.ts";
 import { ErrorSchema, errorBody } from "./errors.ts";
 
 /**
- * `suspicious`: Grund, den `markSuspicious` setzt; das Request-Log schreibt den Request dann auf `warn`. `requestId`
- * setzt die Middleware `requestId()` der äußeren App (`app.ts`); der Audit-Kontext liest sie (`audit.ts`).
+ * `suspicious`: reason set by `markSuspicious`; the request log then logs the request at `warn`. `requestId` is set
+ * by the `requestId()` middleware of the outer app (`app.ts`); the audit context reads it (`audit.ts`).
  */
 export type Env = { Variables: AuthVariables & RequestIdVariables & { suspicious?: string } };
 
-/** Höchstgröße eines JSON-Bodys der API und des MCP-Endpunkts; Dateien gehen über eigene Routen mit eigenen Grenzen. */
+/** Maximum size of a JSON body of the API and the MCP endpoint; files go through their own routes with their own limits. */
 export const JSON_BODY_LIMIT = 2 * 1024 * 1024;
 
-/** Was ein Router nach dem Prüfen einer Anfrage tut (`defaultHook`); eine Antwort ersetzt die der Route. */
+/** What a router does after validating a request (`defaultHook`); a returned response replaces the route's. */
 export type RequestHook = NonNullable<OpenAPIHonoOptions<Env>["defaultHook"]>;
 
-/** Der Standard jeder Route: Ein Verstoß gegen das Schema der Anfrage ergibt 400. */
+/** The default of every route: a request that violates the schema yields 400. */
 export const invalidRequestHook: RequestHook = (result, c) => {
   if (!result.success) {
-    return c.json(errorBody("validation_failed", "Ungültige Anfrage", result.error.issues), 400);
+    return c.json(errorBody("validation_failed", "Invalid request", result.error.issues), 400);
   }
 };
 
-/** Router mit einheitlicher Antwort auf Validierungsfehler (400), oder mit der Antwort von `hook`. */
+/** Router with a uniform response to validation errors (400), or with the response of `hook`. */
 export function createRouter(hook: RequestHook = invalidRequestHook) {
   return new OpenAPIHono<Env>({ defaultHook: hook });
 }
 
 const ERROR_DESCRIPTIONS = {
-  400: "Ungültige Anfrage",
-  401: "Nicht angemeldet oder Token ungültig",
-  403: "Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF)",
-  404: "Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort)",
-  409: "Konflikt, z. B. Slug vergeben",
-  410: "Nicht mehr gültig",
-  413: "Body zu groß",
-  422: "Fachlich ungültig",
-  429: "Zu viele Fehlversuche",
+  400: "Invalid request",
+  401: "Not signed in or token invalid",
+  403: "Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF)",
+  404: "Not found, or in a project the actor may not see (same response)",
+  409: "Conflict, e.g. slug taken",
+  410: "No longer valid",
+  413: "Body too large",
+  422: "Semantically invalid",
+  429: "Too many failed attempts",
 } as const;
 
-/** Fehlerantworten für die OpenAPI-Beschreibung einer Route. */
+/** Error responses for the OpenAPI description of a route. */
 export function errorResponses(...codes: (keyof typeof ERROR_DESCRIPTIONS)[]) {
   return Object.fromEntries(
     [400, 401, 403, ...codes].map((code) => [
@@ -53,7 +53,7 @@ export function errorResponses(...codes: (keyof typeof ERROR_DESCRIPTIONS)[]) {
   );
 }
 
-/** Eine Fehlerantwort mit eigener Beschreibung, etwa statt der allgemeinen aus `errorResponses`. */
+/** An error response with its own description, e.g. instead of the general one from `errorResponses`. */
 export const errorResponse = (description: string) => ({
   description,
   content: { "application/json": { schema: ErrorSchema } },
@@ -72,18 +72,18 @@ export const Slug = z
   .string()
   .max(64)
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-  .openapi({ example: "space-boys" });
+  .openapi({ example: "moonbase" });
 
 export const Name = z.string().trim().min(1).max(NAME_MAX_LENGTH);
 export const Description = z.string().max(DESCRIPTION_MAX_LENGTH);
 export const Archive = z.enum(["active", "archived", "all"]).default("active").openapi({
-  description: "Nur aktive (Standard), nur archivierte oder alle",
+  description: "Only active (default), only archived, or all",
 });
-/** Wie `Archive`, dazu der Papierkorb (ADR 0024); `archived` und `all` enthalten ihn nicht. */
+/** Like `Archive`, plus the trash (ADR 0024); `archived` and `all` do not include it. */
 export const AssetArchive = z
   .enum(["active", "archived", "all", "trash"])
   .default("active")
   .openapi({
     description:
-      "Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb",
+      "Only active (default), only archived, all, or the trash (`trash`); `archived` and `all` exclude the trash",
   });

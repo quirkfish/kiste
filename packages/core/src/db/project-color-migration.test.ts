@@ -1,9 +1,8 @@
-// Migration 0036: `projects.color` (ADR 0029, #388). Getestet wird der Weg eines Updates: Eine Datenbank im Stand davor
-// bekommt zwölf Projekte (nicht in der Reihenfolge ihres Anlegedatums eingefügt, zwei mit demselben Datum, eines
-// archiviert), dann öffnet `openDb` sie mit allen Migrationen. Jedes Projekt hat danach eine Farbe, vergeben nach
-// Anlegedatum, bei gleichem Datum nach ID; die ersten zehn sind verschieden, das elfte und zwölfte tragen die des ersten
-// und zweiten. Die Palette steht hier als Liste, nicht als `PROJECT_COLORS`: Die Migration kopiert sie und bleibt, wie
-// sie ist, wenn sich die Palette im Code ändert.
+// Migration 0036: `projects.color` (ADR 0029). The test follows an update: a database in the state before gets twelve
+// projects (not inserted in the order of their creation date, two with the same date, one archived), then `openDb`
+// opens it with all migrations. Afterwards every project has a color, assigned by creation date, with the same date by
+// ID; the first ten are distinct, the eleventh and twelfth carry those of the first and second. The palette is a list
+// here, not `PROJECT_COLORS`: the migration copies it and stays as it is when the palette changes in code.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,8 +31,8 @@ type Column = { name: string; notnull: number; dflt_value: string | null };
 const columnsOf = (sqlite: Database.Database, table: string) =>
   sqlite.prepare(`PRAGMA table_info(${table})`).all() as Column[];
 
-test("jedes vorhandene Projekt bekommt eine Farbe nach Anlegedatum, nach zehn wieder von vorn; das nächste neue die dritte", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("every existing project gets a color by creation date, after ten from the start again; the next new one the third", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-project-color-migration-"));
@@ -44,8 +43,8 @@ test("jedes vorhandene Projekt bekommt eine Farbe nach Anlegedatum, nach zehn wi
   migrate(drizzle(sqlite, { schema }), { migrationsFolder: join(root, "before") });
   expect(columnsOf(sqlite, "projects").map((c) => c.name)).not.toContain("color");
 
-  // [ID, Anlegedatum]; die Reihenfolge hier ist die des Einfügens, bewusst durcheinander. `tie-a` und `tie-b` haben
-  // dasselbe Datum, `tie-b` wird zuerst eingefügt: Entscheiden muss die ID.
+  // [ID, creation date]; the order here is the insertion order, deliberately shuffled. `tie-a` and `tie-b` have the
+  // same date, `tie-b` is inserted first: the ID must decide.
   const base = Date.UTC(2026, 0, 1);
   const inserted: [id: string, createdAt: number][] = [
     ["p-12", base + 12_000],
@@ -65,7 +64,7 @@ test("jedes vorhandene Projekt bekommt eine Farbe nach Anlegedatum, nach zehn wi
     "INSERT INTO projects (id, slug, name, created_at, updated_at, archived_at) VALUES (?, ?, ?, ?, ?, ?)",
   );
   for (const [id, createdAt] of inserted) {
-    // `p-09` ist archiviert: Auch dieses Projekt bekommt eine Farbe und zählt in der Reihe mit.
+    // `p-09` is archived: this project gets a color too and counts in the sequence.
     insert.run(
       id,
       id,
@@ -85,7 +84,7 @@ test("jedes vorhandene Projekt bekommt eine Farbe nach Anlegedatum, nach zehn wi
       dflt_value: "'amber'",
     });
 
-    // Nach Anlegedatum, bei gleichem Datum nach ID: p-01, p-02, p-03, p-04, tie-a, tie-b, p-07, p-08, p-09, p-10, p-11, p-12.
+    // By creation date, with the same date by ID: p-01, p-02, p-03, p-04, tie-a, tie-b, p-07, p-08, p-09, p-10, p-11, p-12.
     const byAge = sql.prepare("SELECT id, color FROM projects ORDER BY created_at, id").all() as {
       id: string;
       color: string;
@@ -105,16 +104,16 @@ test("jedes vorhandene Projekt bekommt eine Farbe nach Anlegedatum, nach zehn wi
       "p-12",
     ]);
     expect(byAge.map((p) => p.color)).toEqual([...PALETTE_OF_0036, "amber", "teal"]);
-    // Die Folgerungen des Issues, einzeln: jede Zeile hat eine Farbe, die ersten zehn sind verschieden, das elfte und
-    // zwölfte wiederholen das erste und zweite.
+    // The consequences one by one: every row has a color, the first ten are distinct, the eleventh and twelfth repeat
+    // the first and second.
     expect(new Set(byAge.slice(0, 10).map((p) => p.color)).size).toBe(10);
     expect(byAge[10]?.color).toBe(byAge[0]?.color);
     expect(byAge[11]?.color).toBe(byAge[1]?.color);
-    // Über die Funktionen des Kerns gelesen dasselbe (archiviertes Projekt eingeschlossen).
+    // Read via the core functions, the same (archived project included).
     expect(getProject(db, "p-09")).toMatchObject({ color: "olive", archivedAt: expect.any(Date) });
     expect(listProjects(db, { archive: "all" })).toHaveLength(12);
 
-    // Das nächste neue Projekt: amber und teal sind zweimal vergeben, die übrigen einmal, also die dritte Farbe.
+    // The next new project: amber and teal are taken twice, the others once, so the third color.
     expect(createProject(db, { name: "Neu" }).color).toBe("violet");
   } finally {
     db.$client.close();

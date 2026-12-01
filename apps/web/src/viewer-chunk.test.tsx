@@ -3,16 +3,16 @@ import { afterEach, expect, test, vi } from "vitest";
 import { Viewer } from "@/components/asset-detail/viewer";
 import { hit, version } from "./test-utils";
 
-// Der Chunk des Bild-Viewers lässt sich nicht laden (veraltete Auslieferung, Netz weg).
+// The image viewer's chunk cannot be loaded (stale deployment, network gone).
 vi.mock("@/components/asset-detail/viewers/image-viewer", () => {
   throw new Error("Failed to fetch dynamically imported module");
 });
 
 afterEach(cleanup);
 
-test("lädt der Chunk eines Viewers nicht, erscheint die Dateiinfo mit Download statt eines leeren Bereichs", async () => {
+test("if a viewer's chunk fails to load, the file info with download appears instead of an empty area", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  const asset = hit("space-boys", "Hull");
+  const asset = hit("moonbase", "Hull");
   render(
     <>
       <h1>Hull</h1>

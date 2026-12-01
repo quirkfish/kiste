@@ -9,7 +9,7 @@ import { createAppRouter } from "./router";
 const { router, queryClient } = createAppRouter();
 
 const root = document.getElementById("root");
-if (!root) throw new Error("#root fehlt in index.html");
+if (!root) throw new Error("#root is missing in index.html");
 
 createRoot(root).render(
   <StrictMode>

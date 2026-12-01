@@ -11,7 +11,7 @@ import type { Command } from "./command.ts";
 const who = (user: UserRef | null) => (user ? `@${plain(user.handle)}` : "admin");
 const when = (iso: string) => `${formatTime(iso)} UTC`;
 
-/** Jede Zeile des Texts eingerückt, auch nach Zeilenumbrüchen: Ein Kommentar kann keine Kopfzeile nachahmen. */
+/** Every line of the text indented, also after line breaks: a comment cannot imitate a header line. */
 const indent = (text: string, prefix: string) =>
   text
     .replace(/\r\n/g, "\n")
@@ -38,7 +38,7 @@ function describeThread(group: FeedbackGroup, thread: FeedbackThread): string {
   ].join("\n");
 }
 
-/** Die Gründe einer Entscheidung „Keiner passt“, wie ein Agent sie lesen soll. */
+/** The reasons of a "none fits" decision, as an agent should read them. */
 const OUTCOME_REASONS: Record<string, string> = {
   proportions: "proportions",
   style: "style",
@@ -49,15 +49,15 @@ const OUTCOME_REASONS: Record<string, string> = {
 
 type Decision = NonNullable<FeedbackGroup["decision"]>;
 
-/** Die Zeile `Raw:` eines Rohmaterial-Sets, wenn nichts Bestimmtes zu tun ist. */
+/** The `Raw:` line of a raw-material set when there is nothing specific to do. */
 const RAW_LINE =
   "    Raw: yes, you build the target's versions from the candidates (kiste set built)";
 
 /**
- * Die Zeilen zur Wahl einer Entscheidung. Eine gebaute Wahl nennt ihre Version im Ziel mit Link. Ein Rohmaterial-Set
- * (ADR 0021) hat eine Zeile `Raw:`. Dort kann die Wahl noch nicht gebaut sein (`version` und `url` `null`, ohne Ziel auch
- * `ref`): Dann sagt `Raw:`, was der Agent tun soll. Bei „Keiner passt“ verwirft Kiste dann die Version des Favoriten,
- * falls es eine gibt. Ein Server vor ADR 0021 schickt kein `raw`: Dann ist kein Set Rohmaterial.
+ * The lines about the pick of a decision. A built pick names its version in the target with a link. A raw-material set
+ * (ADR 0021) has a `Raw:` line. There the pick may not be built yet (`version` and `url` are `null`, without a target
+ * also `ref`): then `Raw:` says what the agent should do. On "none fits" Kiste then rejects the favorite's version, if
+ * there is one. A server from before ADR 0021 sends no `raw`: then no set is raw material.
  */
 function describePick(group: FeedbackGroup, decision: Decision): string[] {
   const { pick } = decision;
@@ -87,9 +87,9 @@ function describePick(group: FeedbackGroup, decision: Decision): string[] {
 }
 
 /**
- * Was ein Mensch über ein Set entschieden hat (ADR 0020): einen Kandidaten gewählt (`picked`) oder „Keiner passt“
- * (`none`), mit der Wahl im Ziel, dem Favoriten des Agenten, Gründen und Notiz. Die Zeile heißt `Pick:`, nicht
- * „aktuelle Version“: Nach „Passt“ kann eine spätere Version des Ziels aktuell sein (ADR 0021).
+ * What a human decided about a set (ADR 0020): picked a candidate (`picked`) or "none fits" (`none`), with the pick in
+ * the target, the agent's favorite, reasons and note. The line is called `Pick:`, not "current version": after "Looks
+ * good" a later version of the target can be current (ADR 0021).
  */
 function describeDecision(group: FeedbackGroup, decision: Decision): string {
   const { pick, favorite } = decision;
@@ -118,7 +118,7 @@ function describeGroup(group: FeedbackGroup): string {
     ? "candidate set"
     : `asset, v${group.currentVersion ?? "-"}, ${plain(String(group.status ?? "-"))}`;
   const lines = [`${plain(group.ref)}  ${plain(group.name)}  (${kind})`, `  ${plain(group.url)}`];
-  // Vor den Threads: Die Entscheidung über das Set ist das, was der Agent zuerst wissen muss.
+  // Before the threads: the decision about the set is what the agent needs to know first.
   if (group.decision) lines.push(describeDecision(group, group.decision));
   for (const thread of group.threads) lines.push(describeThread(group, thread));
   if (group.rejection) {
@@ -132,9 +132,9 @@ function describeGroup(group: FeedbackGroup): string {
 }
 
 /**
- * Wie ein Wert in der Shell erscheint: nur Anführungszeichen, wenn ein Zeichen sonst etwas bedeutete. Zuvor `plain`:
- * Ein Zeilenumbruch im Wert (der Server schickt `nextSince`, der Benutzer `--project`) schleuste sonst eine Zeile in das
- * mehrzeilige Ergebnis.
+ * How a value appears in the shell: quotes only if a character would otherwise mean something. `plain` first: a line
+ * break in the value (the server sends `nextSince`, the user `--project`) would otherwise smuggle a line into the
+ * multi-line result.
  */
 const shellWord = (value: string) => {
   const text = plain(value);
@@ -143,7 +143,7 @@ const shellWord = (value: string) => {
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Die Vereinigung zweier Listen nach ID; bei derselben ID gilt `later`. Sortiert nach `order`, wie der Server es tut. */
+/** The union of two lists by ID; for the same ID `later` wins. Sorted by `order`, as the server does. */
 function mergeById<T>(
   earlier: T[],
   later: T[],
@@ -157,12 +157,11 @@ function mergeById<T>(
 }
 
 /**
- * Zwei Fassungen derselben Gruppe, die beim Blättern auf zwei Seiten kamen. Die spätere ist die neuere Sicht, aber die
- * Zusage des Servers (#51) ist, dass nichts verloren geht, und eine nur in der früheren Fassung offene Sache (ein Thread,
- * der erst nach der ersten Seite erledigt oder erneut geändert wurde) darf nicht aus diesem und dem nächsten Abruf fallen.
- * Darum die Vereinigung: Threads nach ID, mit dem Stand der späteren Fassung, wo beide den Thread haben; Verwerfung und
- * Entscheidung der späteren, sonst die der früheren. Ein gerade erledigter Thread steht so höchstens einmal noch als
- * offen da.
+ * Two versions of the same group that came on two pages while paging. The later one is the newer view, but the server
+ * promises that nothing gets lost, and something open only in the earlier version (a thread that was resolved or
+ * changed again only after the first page) must not drop out of this and the next fetch. Hence the union: threads by
+ * ID, with the state of the later version where both have the thread; rejection and decision of the later one,
+ * otherwise those of the earlier one. A thread that was just resolved thus shows up as open at most once more.
  */
 function mergeGroups(earlier: FeedbackGroup, later: FeedbackGroup): FeedbackGroup {
   return {
@@ -180,10 +179,10 @@ function mergeGroups(earlier: FeedbackGroup, later: FeedbackGroup): FeedbackGrou
 }
 
 /**
- * Alle Seiten von `GET /feedback/open`: Die erste mit `project` und `since`, jede weitere nur mit dem Cursor, der beides
- * trägt (Angaben dazu im Request zählen dann nicht). Alle Seiten haben dasselbe `nextSince`, das der ersten gilt. Ändert
- * sich während des Blätterns etwas, kann eine Gruppe auf einer späteren Seite noch einmal kommen (es fehlt aber keine):
- * Dann stehen beide Fassungen vereinigt an der Stelle der ersten da (`mergeGroups`).
+ * All pages of `GET /feedback/open`: the first with `project` and `since`, each further one only with the cursor, which
+ * carries both (values for them in the request then do not count). All pages have the same `nextSince`; the first one's
+ * applies. If something changes while paging, a group can come again on a later page (but none is missing): then both
+ * versions appear merged in the place of the first (`mergeGroups`).
  */
 async function fetchFeedback(ctx: Context, filter: { project?: string; since?: string }) {
   const connection = await resolveConnection(ctx);
@@ -206,7 +205,7 @@ async function fetchFeedback(ctx: Context, filter: { project?: string; since?: s
       groups.set(group.assetId, earlier ? mergeGroups(earlier, group) : group);
     }
     if (!page.nextCursor) break;
-    // Ein Server, der denselben Cursor noch einmal nennt, ließe die Schleife ewig laufen.
+    // A server that returns the same cursor again would make the loop run forever.
     if (cursors.has(page.nextCursor)) {
       throw new CliError(
         "server",
@@ -229,20 +228,20 @@ export const feedback: Command = {
     "candidate sets with your candidates. Grouped by asset or candidate set, each with its link.",
     "",
     "A candidate set can carry the decision a human took on it (after you marked a favorite with kiste set favorite):",
-    "  Decision: picked #3 (your favorite was #2), by @rainer, …   #3 counts; its version in the target is on the",
+    "  Decision: picked #3 (your favorite was #2), by @alex, …     #3 counts; its version in the target is on the",
     "                                                              next line (Pick: project/asset vN)",
-    "  Decision: none fits, by @rainer, …                         no candidate fits; the pick's version is rejected",
+    "  Decision: none fits, by @alex, …                           no candidate fits; the pick's version is rejected",
     'A candidate the human took ("Take") is now the current version of the target. "Looks good" only confirms the',
     "pick and leaves the current version as it is, e.g. a version you uploaded after your favorite.",
     "picked shows up once (within --since, without it the last 7 days). If the human picked another candidate than",
-    'your favorite, the set has an open thread "Gewählt: #3 statt deines Favoriten #2." on that candidate (in the',
+    'your favorite, the set has an open thread "Picked: #3 instead of your favorite #2." on that candidate (in the',
     "set's group: Thread <id>  candidate #3): follow up, then kiste comment --resolve <id>. A new pick or none fits",
     "resolves it. none fits stays here until you create a follow-up set that names its origin:",
     '  kiste set create <project> "<name>" --derived-from <project/set>#<n>[,#<m>…]',
     "A decided set takes no more favorites or candidates.",
     "In a raw-material set (kiste set create --raw) the decision has a line Raw: and Kiste never copies a candidate: a",
     "human can take one you have not built yet. The decision then has the lines Pick: #3 (not built yet) and Raw: (what",
-    'to do), and the thread on #3 reads "Gewählt: #3 statt deines Favoriten #1. Bau daraus eine neue Version." Check',
+    'to do), and the thread on #3 reads "Picked: #3 instead of your favorite #1. Build a new version from it." Check',
     "that it is still open (else the human picked again), build the asset from #3, push it to the target with --provenance",
     `'{"sources": ["<project/set>#3"]}', report it with kiste set built <project/set> 3, then kiste comment --resolve`,
     "<id>. Until then the target stays as it is.",

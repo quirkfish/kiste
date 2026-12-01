@@ -1,5 +1,5 @@
-// Konten, Tokens, Mitglieder und Einladungen im Audit-Log (#206, ADR 0018) auf Ebene der Domänenfunktionen: Nur echte
-// Änderungen schreiben eine Zeile, ohne Kontext entsteht nie eine.
+// Accounts, tokens, members and invitations in the audit log (ADR 0018) at the level of the domain functions: only real
+// changes write a row, and without a context there is never one.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,13 +45,13 @@ const actions = () =>
     .all()
     .map((r) => r.action);
 
-describe("No-ops schreiben nichts", () => {
-  test("gleicher Name, gleicher Zustand, gleiche Rolle, widerrufenes Token, Nicht-Mitglied", () => {
-    const admin = addHuman(db, "rainer", { isAdmin: true });
+describe("No-ops write nothing", () => {
+  test("same name, same state, same role, revoked token, non-member", () => {
+    const admin = addHuman(db, "alex", { isAdmin: true });
     db.update(schema.users).set({ passwordHash: "x" }).run();
     const anna = addHuman(db, "anna");
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-    const project = createProject(db, { name: "Space Boys" });
+    const project = createProject(db, { name: "Moonbase" });
     setMember(db, { projectId: project.id, userId: anna.id, role: "editor" });
     const { apiToken } = createApiToken(db, { userId: bot.id, name: "t", scopes: ["read"] });
     revokeApiToken(db, bot.id, apiToken.id);
@@ -59,7 +59,7 @@ describe("No-ops schreiben nichts", () => {
 
     renameAgent(db, bot.id, "Comfy", AUDIT);
     renameUser(db, anna.id, "anna", AUDIT);
-    updateAccount(db, admin.id, { name: "rainer", isAdmin: true }, null, AUDIT);
+    updateAccount(db, admin.id, { name: "alex", isAdmin: true }, null, AUDIT);
     setUserAdmin(db, anna.id, false, null, AUDIT);
     setUserDisabled(db, bot.id, "agent", true, null, AUDIT);
     setUserDisabled(db, anna.id, "human", false, null, AUDIT);
@@ -69,8 +69,8 @@ describe("No-ops schreiben nichts", () => {
     expect(actions()).toEqual([]);
   });
 
-  test("abgelaufene Einladung widerrufen ändert nichts und schreibt nichts", () => {
-    addHuman(db, "rainer", { isAdmin: true });
+  test("revoking an expired invitation changes nothing and writes nothing", () => {
+    addHuman(db, "alex", { isAdmin: true });
     const issued = new Date("2026-10-01T00:00:00Z");
     const { invitation } = createInvitation(db, { createdBy: null, expiresInDays: 1 }, issued);
     const later = new Date("2026-10-05T00:00:00Z");
@@ -82,12 +82,12 @@ describe("No-ops schreiben nichts", () => {
   });
 });
 
-describe("ohne Kontext", () => {
-  test("schreiben die Funktionen keine Zeile", () => {
+describe("without a context", () => {
+  test("the functions write no row", () => {
     const anna = addHuman(db, "anna");
-    const project = createProject(db, { name: "Space Boys" });
+    const project = createProject(db, { name: "Moonbase" });
     const bot = createAgent(db, { handle: "comfy-bot", name: "Comfy" });
-    renameAgent(db, bot.id, "Neu");
+    renameAgent(db, bot.id, "New");
     renameUser(db, anna.id, "Anna");
     setUserDisabled(db, bot.id, "agent", true);
     setMember(db, { projectId: project.id, userId: anna.id, role: "viewer" });
@@ -97,10 +97,10 @@ describe("ohne Kontext", () => {
   });
 });
 
-describe("mit Kontext", () => {
-  test("Mitgliedschaften: hinzugefügt, Rolle geändert, entfernt, mit Projekt", () => {
+describe("with a context", () => {
+  test("memberships: added, role changed, removed, with project", () => {
     const anna = addHuman(db, "anna");
-    const project = createProject(db, { name: "Space Boys" });
+    const project = createProject(db, { name: "Moonbase" });
     setMember(db, { projectId: project.id, userId: anna.id, role: "viewer" }, AUDIT);
     setMember(db, { projectId: project.id, userId: anna.id, role: "editor" }, AUDIT);
     removeMember(db, project.id, anna.id, AUDIT);

@@ -14,8 +14,8 @@ import { integerOption, stringOption } from "../options.ts";
 import type { Command } from "./command.ts";
 
 /**
- * Der Dateiname aus dem Pfad einer Version (`textures/hull.png` wird `hull.png`). Der Pfad kommt vom Server: Ein
- * Name, der aus dem Verzeichnis herausführte oder das Terminal des Lesers steuerte, wird nicht benutzt.
+ * The file name from a version's path (`textures/hull.png` becomes `hull.png`). The path comes from the server: a name
+ * that would lead out of the directory or control the reader's terminal is not used.
  */
 function fileNameOf(path: string): string {
   const name = path.split(/[/\\]/).at(-1) ?? "";
@@ -28,13 +28,13 @@ function fileNameOf(path: string): string {
   return name;
 }
 
-/** Was unter `path` liegt, ohne Symlinks aufzulösen (ein Link an der Stelle des Ziels zählt als belegt), sonst `undefined`. */
+/** What lies at `path`, without resolving symlinks (a link in the target's place counts as taken), otherwise `undefined`. */
 const entryAt = (path: string) => lstat(path).catch(() => undefined);
 
 /**
- * Führt einen eigenen Aufruf des Dateisystems aus (Anlegen, Schreiben, Umbenennen). Scheitert er (EACCES, ENOSPC …),
- * ist das ein Fehler beim Schreiben von `target`, nie einer des Netzes: Nur der Code kommt in die Meldung, nie der Text
- * samt Pfaden. Fehler, die nicht aus diesen Aufrufen kommen, fasst das nicht an.
+ * Runs one of our own file system calls (create, write, rename). If it fails (EACCES, ENOSPC …), that is an error
+ * writing `target`, never a network error: only the code goes into the message, never the text with its paths. Errors
+ * that do not come from these calls are left alone.
  */
 const onDisk = <T>(target: string, operation: () => Promise<T>): Promise<T> =>
   operation().catch((err: unknown) => {
@@ -42,12 +42,12 @@ const onDisk = <T>(target: string, operation: () => Promise<T>): Promise<T> =>
     throw new CliError("file", `Cannot write ${target} (${code ?? "unknown error"}).`);
   });
 
-/** Wohin die Datei kommt: eine Datei (`-o datei`) oder ein Verzeichnis, in dem sie ihren Namen behält. */
+/** Where the file goes: a file (`-o file`) or a directory in which it keeps its name. */
 type Destination = { dir: string; file?: string };
 
 /**
- * Das Ziel aus `-o` (Verzeichnis, wenn es eins ist oder mit `/` endet; ohne `-o` das aktuelle), geprüft, bevor etwas
- * angefragt wird: Das Verzeichnis muss es geben.
+ * The target from `-o` (a directory if it is one or ends with `/`; without `-o` the current one), checked before
+ * anything is requested: the directory must exist.
  */
 async function planDestination(output: string | undefined): Promise<Destination> {
   if (output === undefined) return { dir: resolve(".") };
@@ -107,7 +107,7 @@ export const pull: Command = {
     const connection = await resolveConnection(ctx);
     const { server } = connection;
     const lookup = createApiClient(ctx, connection);
-    // Ohne Frist je Anfrage (Standard 30 s): Ein Download darf dauern, nur Strg+C bricht ihn ab.
+    // No per-request deadline (default 30 s): a download may take time, only Ctrl+C cancels it.
     const downloader = createApiClient(ctx, connection, { timeoutMs: 0 });
 
     const asset = await resolveAsset(server, lookup, ref);
@@ -130,21 +130,21 @@ export const pull: Command = {
       throw new CliError("exists", `${target} already exists. Use --force to overwrite it.`);
     }
 
-    // Neben dem Ziel, damit das Umbenennen am Ende im selben Dateisystem bleibt und atomar ist.
+    // Next to the target, so that the final rename stays on the same file system and is atomic.
     const temporary = join(dirname(target), `.kiste-${randomBytes(4).toString("hex")}.part`);
     const hash = createHash("sha256");
     let size = 0;
     try {
       const response = await downloader.downloadFile(asset.id, number, main.path);
-      // Die Datei zuerst anlegen: Ein Abbruch beim Öffnen darf sie nicht erst nach dem Aufräumen entstehen lassen.
+      // Create the file first: a cancellation while opening must not let it appear only after the cleanup.
       const file = await onDisk(target, () => open(temporary, "wx"));
       try {
-        // Erst jetzt den Strom lesen: Ein Readable ohne Zuhörer, dessen Quelle abbricht, wirft einen unbehandelten Fehler.
+        // Read the stream only now: a Readable without a listener whose source aborts throws an unhandled error.
         const body = response.body
           ? Readable.fromWeb(response.body as WebReadableStream)
           : Readable.from([]);
-        // Selbst schreiben statt über einen Schreibstrom: So kommt ein Fehler des Dateisystems als solcher aus
-        // `onDisk` und lässt sich nie mit einem Fehler des Netzes aus `body` verwechseln.
+        // Write ourselves instead of through a write stream: that way a file system error comes out of `onDisk` as such
+        // and can never be confused with a network error from `body`.
         await pipeline(
           body,
           async (chunks: AsyncIterable<Buffer>) => {
@@ -157,7 +157,7 @@ export const pull: Command = {
           { signal: ctx.rt.signal },
         );
       } finally {
-        // Die einzige Stelle, die die Datei schließt – auch wenn die Pipeline gar nicht erst beginnt.
+        // The only place that closes the file, even if the pipeline never starts.
         await file.close().catch(() => {});
       }
       const sha256 = hash.digest("hex");
@@ -167,7 +167,7 @@ export const pull: Command = {
           `The downloaded file does not match the SHA-256 the server has on record for ${asset.ref} version ${number} (expected ${shortHash(main.sha256)}…, got ${shortHash(sha256)}…). Nothing was saved.`,
         );
       }
-      // Zwischen der Prüfung am Anfang und jetzt kann das Ziel entstanden sein.
+      // The target may have appeared between the check at the start and now.
       if (!force && (await entryAt(target))) {
         throw new CliError("exists", `${target} already exists. Use --force to overwrite it.`);
       }
@@ -200,10 +200,10 @@ export const pull: Command = {
           ...(recorded ? [`Recorded in ${recorded.file} as ${plain(recorded.path)}.`] : []),
         ].join("\n"),
       );
-      // Auf stderr in jeder Betriebsart; stdout bleibt, wie es war.
+      // On stderr in every mode; stdout stays as it was.
       if (recorded && !recorded.named) ctx.out.alert(UNNAMED_NOTE);
     } catch (err) {
-      // Kein halbes oder falsches Ergebnis: weder die Datei am Ziel noch die Temp-Datei daneben.
+      // No half or wrong result: neither the file at the target nor the temp file next to it.
       await rm(temporary, { force: true }).catch(() => {});
       throw describeFailure(server, err);
     }

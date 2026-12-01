@@ -1,8 +1,8 @@
-// Einmalige Links für Konten (F-71, ADR 0017): Einladungen ausstellen, auflisten, widerrufen; Passwort-Reset-Links
-// ausstellen (#201); beide nachschlagen und annehmen. Das Token gibt es im Klartext genau einmal, in der Rückgabe des
-// Ausstellens; gespeichert ist sein SHA-256.
+// One-time links for accounts (F-71, ADR 0017): issuing, listing and revoking invitations; issuing password reset
+// links; looking up and redeeming both. The token exists in plain text exactly once, in the return value of issuing;
+// its SHA-256 is stored.
 import { timingSafeEqual } from "node:crypto";
-// Argon2id wie bei Setup und Passwortwechsel (`users.ts`).
+// Argon2id as with setup and password change (`users.ts`).
 import { hash } from "@node-rs/argon2";
 import { and, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import {
@@ -45,10 +45,10 @@ import {
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-/** Ausstellen räumt Zeilen weg, die seit mehr als so vielen Tagen abgelaufen sind (Muster der Sessions, kein Job). */
+/** Issuing clears rows that expired more than this many days ago (pattern of the sessions, no job). */
 const CLEANUP_AFTER_MS = 30 * DAY_MS;
 
-/** Abgeleitet, nie gespeichert; geprüft in dieser Reihenfolge. */
+/** Derived, never stored; checked in this order. */
 export type AccountLinkStatus = "used" | "revoked" | "expired" | "pending";
 
 type LinkRow = typeof accountLinks.$inferSelect;
@@ -63,16 +63,16 @@ export function accountLinkStatus(
   return "pending";
 }
 
-/** Eine Einladung für die Admin-Liste: nie Token oder Hash. */
+/** An invitation for the admin list: never token or hash. */
 export type Invitation = {
   id: string;
   status: AccountLinkStatus;
   note: string;
   suggestedName: string | null;
   memberships: { project: { id: string; slug: string; name: string }; role: ProjectRole }[];
-  /** `null` beim Admin-Token. */
+  /** `null` for the admin token. */
   createdBy: UserRef | null;
-  /** Wer die Einladung angenommen hat. */
+  /** Who accepted the invitation. */
   usedBy: UserRef | null;
   expiresAt: Date;
   usedAt: Date | null;
@@ -81,41 +81,41 @@ export type Invitation = {
 };
 
 export type InvitationInput = {
-  /** Aussteller; `null` beim Admin-Token. */
+  /** Issuer; `null` for the admin token. */
   createdBy: string | null;
   note?: string;
   suggestedName?: string | null;
-  /** Eine aus `INVITATION_DAYS`, Standard `INVITATION_DEFAULT_DAYS`. */
+  /** One of `INVITATION_DAYS`, default `INVITATION_DEFAULT_DAYS`. */
   expiresInDays?: number;
-  /** Projekt als ID oder Slug; jedes Projekt höchstens einmal, archivierte zählen. */
+  /** Project as ID or slug; each project at most once, archived ones count. */
   memberships?: { project: string; role: ProjectRole }[];
 };
 
-/** Die eine Meldung für jeden ungültigen Link: unbekannt, benutzt, abgelaufen oder widerrufen (kein Orakel). */
+/** The one message for every invalid link: unknown, used, expired or revoked (no oracle). */
 const linkInvalid = () =>
   new DomainError(
     "not_found",
-    "Der Link ist ungültig, abgelaufen oder schon benutzt; bitte einen neuen anfordern",
+    "The link is invalid, expired or already used; please request a new one",
     "link_invalid",
   );
 
-/** Eine Einladung als Ziel im Audit-Log; sie hat nichts Lesbares außer ihrer ID (das Token nie). */
+/** An invitation as a target in the audit log; it has nothing readable except its ID (never the token). */
 const invitationTarget = (id: string): AuditTarget => ({ type: "invitation", id, ref: id });
 
-/** Löscht Links, die seit mehr als 30 Tagen abgelaufen sind; läuft beim Ausstellen jeder Art mit. */
+/** Deletes links that expired more than 30 days ago; runs along with issuing of any kind. */
 function cleanUpLinks(tx: Conn, now: Date) {
   tx.delete(accountLinks)
     .where(lt(accountLinks.expiresAt, new Date(now.getTime() - CLEANUP_AFTER_MS)))
     .run();
 }
 
-/** Projekt-ID zu ID oder Slug; ein unbekanntes Projekt ist eine ungültige Eingabe (wie bei Tokens). */
+/** Project ID for an ID or slug; an unknown project is invalid input (as with tokens). */
 function resolveProject(db: Conn, idOrSlug: string): string {
   try {
     return getProject(db, idOrSlug).id;
   } catch (err) {
     if (err instanceof DomainError && err.code === "not_found") {
-      throw new DomainError("invalid", `Unbekanntes Projekt „${idOrSlug}“`);
+      throw new DomainError("invalid", `Unknown project "${idOrSlug}"`);
     }
     throw err;
   }
@@ -142,7 +142,7 @@ function toInvitations(db: Conn, rows: LinkRow[], now: Date): Invitation[] {
     status: accountLinkStatus(row, now),
     note: row.note,
     suggestedName: row.suggestedName,
-    // Ein Projekt, das es nicht mehr gibt, fehlt (heute unmöglich: Projekte werden nur archiviert).
+    // A project that no longer exists is missing (impossible today: projects are only archived).
     memberships: row.memberships.flatMap(({ projectId, role }) => {
       const project = projectById.get(projectId);
       return project ? [{ project, role }] : [];
@@ -157,10 +157,10 @@ function toInvitations(db: Conn, rows: LinkRow[], now: Date): Invitation[] {
 }
 
 /**
- * Stellt eine Einladung aus und liefert das Token (`inv_` plus 43 Zeichen) im Klartext, das einzige Mal. Solange es
- * keinen Menschen gibt, `conflict` `setup_required`: Die Annahme legte sonst den ersten Menschen ohne Admin-Recht an.
- * Unbekannte oder doppelte Projekte und unzulässige Werte sind `invalid`. Räumt dabei lange abgelaufene Links weg. Mit
- * Kontext `invitation.created` (nie Token, Notiz oder Name).
+ * Issues an invitation and returns the token (`inv_` plus 43 characters) in plain text, the only time. As long as there
+ * is no human, `conflict` `setup_required`: otherwise accepting would create the first human without admin rights.
+ * Unknown or duplicate projects and inadmissible values are `invalid`. Clears long-expired links along the way. With
+ * context `invitation.created` (never token, note or name).
  */
 export function createInvitation(
   db: Conn,
@@ -172,34 +172,33 @@ export function createInvitation(
   if (note.length > INVITATION_NOTE_MAX_LENGTH) {
     throw new DomainError(
       "invalid",
-      `Die Notiz darf höchstens ${INVITATION_NOTE_MAX_LENGTH} Zeichen haben`,
+      `The note may have at most ${INVITATION_NOTE_MAX_LENGTH} characters`,
     );
   }
   const suggestedName = input.suggestedName?.trim() || null;
   if (suggestedName && suggestedName.length > NAME_MAX_LENGTH) {
-    throw new DomainError("invalid", `Der Name darf höchstens ${NAME_MAX_LENGTH} Zeichen haben`);
+    throw new DomainError("invalid", `The name may have at most ${NAME_MAX_LENGTH} characters`);
   }
   const days = input.expiresInDays ?? INVITATION_DEFAULT_DAYS;
   if (!(INVITATION_DAYS as readonly number[]).includes(days)) {
-    throw new DomainError("invalid", `Laufzeit: ${INVITATION_DAYS.join(", ")} Tage`);
+    throw new DomainError("invalid", `Lifetime: ${INVITATION_DAYS.join(", ")} days`);
   }
   const requested = input.memberships ?? [];
   if (requested.length > INVITATION_MEMBERSHIPS_MAX) {
     throw new DomainError(
       "invalid",
-      `Höchstens ${INVITATION_MEMBERSHIPS_MAX} Mitgliedschaften je Einladung`,
+      `At most ${INVITATION_MEMBERSHIPS_MAX} memberships per invitation`,
     );
   }
   for (const { role } of requested) {
-    if (!PROJECT_ROLES.includes(role))
-      throw new DomainError("invalid", `Ungültige Rolle „${role}“`);
+    if (!PROJECT_ROLES.includes(role)) throw new DomainError("invalid", `Invalid role "${role}"`);
   }
 
   return db.transaction((tx) => {
     if (setupRequired(tx)) {
       throw new DomainError(
         "conflict",
-        "Erst die Ersteinrichtung abschließen, dann einladen",
+        "Complete the initial setup first, then invite",
         "setup_required",
       );
     }
@@ -210,7 +209,7 @@ export function createInvitation(
     const seen = new Set<string>();
     for (const { projectId } of memberships) {
       if (seen.has(projectId)) {
-        throw new DomainError("invalid", "Jedes Projekt höchstens einmal");
+        throw new DomainError("invalid", "Each project at most once");
       }
       seen.add(projectId);
     }
@@ -246,7 +245,7 @@ export function createInvitation(
   });
 }
 
-/** Alle Einladungen (nicht die Reset-Links), neueste zuerst, mit abgeleitetem Status. */
+/** All invitations (not the reset links), newest first, with derived status. */
 export function listInvitations(db: Conn, now = new Date()): Invitation[] {
   const rows = db
     .select()
@@ -258,9 +257,9 @@ export function listInvitations(db: Conn, now = new Date()): Invitation[] {
 }
 
 /**
- * Widerruft eine offene Einladung; idempotent wie `revokeApiToken`. Eine benutzte, widerrufene oder abgelaufene bleibt,
- * wie sie ist (nur eine offene ändert sich, und nur dann schreibt der Kontext `invitation.revoked`). Eine unbekannte ID
- * oder ein Reset-Link ergibt `not_found`.
+ * Revokes an open invitation; idempotent like `revokeApiToken`. A used, revoked or expired one stays as it is (only an
+ * open one changes, and only then does the context write `invitation.revoked`). An unknown ID or a reset link gives
+ * `not_found`.
  */
 export function revokeInvitation(
   db: Conn,
@@ -271,7 +270,7 @@ export function revokeInvitation(
   return db.transaction((tx) => {
     const where = and(eq(accountLinks.id, id), eq(accountLinks.kind, "invite"));
     const row = tx.select().from(accountLinks).where(where).get();
-    if (!row) throw new DomainError("not_found", "Einladung nicht gefunden");
+    if (!row) throw new DomainError("not_found", "Invitation not found");
     if (accountLinkStatus(row, now) !== "pending") {
       return toInvitations(tx, [row], now)[0] as Invitation;
     }
@@ -287,33 +286,32 @@ export function revokeInvitation(
 }
 
 export type PasswordResetInput = {
-  /** Das Konto; nur ein Mensch. */
+  /** The account; only a human. */
   userId: string;
-  /** Aussteller; `null` beim Admin-Token. */
+  /** Issuer; `null` for the admin token. */
   createdBy: string | null;
-  /** Alle nicht widerrufenen persönlichen Tokens des Kontos sofort widerrufen; Standard aus. */
+  /** Revoke all non-revoked personal tokens of the account at once; off by default. */
   revokeTokens?: boolean;
-  /** Ganze Stunden von `RESET_HOURS_MIN` bis `RESET_HOURS_MAX`, Standard `RESET_DEFAULT_HOURS`. */
+  /** Whole hours from `RESET_HOURS_MIN` to `RESET_HOURS_MAX`, default `RESET_DEFAULT_HOURS`. */
   expiresInHours?: number;
 };
 
 export type PasswordResetCreated = {
   id: string;
-  /** Das Token (`rst_` plus 43 Zeichen) im Klartext, nur hier. */
+  /** The token (`rst_` plus 43 characters) in plain text, only here. */
   token: string;
   expiresAt: Date;
-  /** Zahl der dabei widerrufenen Tokens; schon widerrufene zählen nicht. */
+  /** Number of tokens revoked along the way; already revoked ones do not count. */
   revokedTokens: number;
-  /** Zahl der dabei widerrufenen offenen Reset-Links (höchstens einer). */
+  /** Number of open reset links revoked along the way (at most one). */
   supersededLinks: number;
 };
 
 /**
- * Stellt einen Passwort-Reset-Link für einen Menschen aus (ADR 0017), alles in einer Transaktion: Agent und Unbekannte
- * `not_found`, ein deaktiviertes Konto `conflict` `account_disabled`. Ein offener Reset-Link des Kontos wird widerrufen,
- * es ist also höchstens einer offen. Mit `revokeTokens` gelten die persönlichen Tokens schon ab jetzt nicht mehr (und
- * damit auch ihre vorsignierten URLs); Sessions enden erst beim Einlösen (bewusste Lücke, ADR 0017). Mit Kontext
- * `reset.issued` (nie Token oder Link).
+ * Issues a password reset link for a human (ADR 0017), all in one transaction: agents and unknown ones `not_found`, a
+ * disabled account `conflict` `account_disabled`. An open reset link of the account is revoked, so at most one is open.
+ * With `revokeTokens` the personal tokens stop working right now (and with them their presigned URLs); sessions end
+ * only on redemption (deliberate gap, ADR 0017). With context `reset.issued` (never token or link).
  */
 export function createPasswordReset(
   db: Conn,
@@ -325,7 +323,7 @@ export function createPasswordReset(
   if (!Number.isInteger(hours) || hours < RESET_HOURS_MIN || hours > RESET_HOURS_MAX) {
     throw new DomainError(
       "invalid",
-      `Laufzeit: ${RESET_HOURS_MIN} bis ${RESET_HOURS_MAX} ganze Stunden`,
+      `Lifetime: ${RESET_HOURS_MIN} to ${RESET_HOURS_MAX} whole hours`,
     );
   }
   return db.transaction((tx) => {
@@ -333,7 +331,7 @@ export function createPasswordReset(
     if (account.disabledAt) {
       throw new DomainError(
         "conflict",
-        "Das Konto ist deaktiviert; erst aktivieren, dann einen Reset-Link ausstellen",
+        "The account is disabled; enable it first, then issue a reset link",
         "account_disabled",
       );
     }
@@ -378,9 +376,9 @@ export function createPasswordReset(
 }
 
 /**
- * Der Link zu einem Token, wenn er gerade eingelöst werden kann, sonst `link_invalid`. Gesucht wird über den
- * Unique-Index, der Treffer in konstanter Zeit bestätigt. Eine Einladung gilt nur, wenn es schon einen Menschen gibt;
- * ein Reset-Link nur, solange sein Konto ein aktiver Mensch ist. Liefert beim Reset das Konto mit.
+ * The link for a token if it can be redeemed right now, otherwise `link_invalid`. The lookup goes via the unique index,
+ * which confirms a hit in constant time. An invitation counts only if a human already exists; a reset link only as long
+ * as its account is an active human. Returns the account too for a reset.
  */
 function pendingLink(
   db: Conn,
@@ -402,7 +400,7 @@ function pendingLink(
   return { link: row, account };
 }
 
-/** Handle und Name eines aktiven Menschen oder `undefined` (unbekannt, Agent, deaktiviert). */
+/** Handle and name of an active human, or `undefined` (unknown, agent, disabled). */
 function activeHuman(db: Conn, userId: string | null) {
   if (!userId) return undefined;
   return db
@@ -417,20 +415,20 @@ export type AccountLinkLookup =
       kind: "invite";
       expiresAt: Date;
       suggestedName: string | null;
-      /** Handle und Name des Ausstellers; `null` beim Admin-Token. */
+      /** Handle and name of the issuer; `null` for the admin token. */
       invitedBy: { handle: string; name: string } | null;
     }
   | {
       kind: "reset";
       expiresAt: Date;
-      /** Das Konto, dessen Passwort der Link neu setzt. */
+      /** The account whose password the link sets anew. */
       account: { handle: string; name: string };
     };
 
 /**
- * Was die Seite des Links braucht, ohne etwas zu verbrauchen: Art und Ablauf; bei einer Einladung Namensvorschlag und
- * Aussteller, beim Reset Handle und Name des Kontos. Nie Notiz, Projekte oder Rolle: Ein geleakter Link soll nichts über
- * die Projekte verraten. Sonst `link_invalid`.
+ * What the link's page needs, without consuming anything: kind and expiry; for an invitation the name suggestion and the
+ * issuer, for a reset handle and name of the account. Never note, projects or role: a leaked link should reveal nothing
+ * about the projects. Otherwise `link_invalid`.
  */
 export function lookupAccountLink(db: Conn, token: string, now = new Date()): AccountLinkLookup {
   const { link, account } = pendingLink(db, token, now);
@@ -460,25 +458,25 @@ export type RedeemInput = { token: string; password: string; handle?: string; na
 
 export type RedeemResult = {
   kind: AccountLinkKind;
-  /** Das neue Konto (Einladung) oder das Konto des Reset-Links. */
+  /** The new account (invitation) or the account of the reset link. */
   user: User;
-  /** Nur beim Reset: Zahl der beendeten Sessions des Kontos. */
+  /** Only for a reset: number of the account's ended sessions. */
   endedSessions: number;
 };
 
 /**
- * Löst einen Link ein; Session und Cookie macht die Route. Reihenfolge billig vor teuer: Link, Pflichtfelder, Handle und
- * Passwortlänge, erst dann Argon2, und zuletzt eine synchrone Transaktion mit dem Claim (alle Bedingungen im `WHERE`,
- * so verliert der Zweite zweier gleichzeitiger Annahmen). Wirft etwas, rollt alles zurück und der Link bleibt gültig:
- * Eine Handle-Kollision verbrennt die Einladung nicht.
+ * Redeems a link; the route handles session and cookie. Order cheap before expensive: link, required fields, handle and
+ * password length, only then Argon2, and finally a synchronous transaction with the claim (all conditions in the
+ * `WHERE`, so the second of two simultaneous acceptances loses). If something throws, everything rolls back and the link
+ * stays valid: a handle collision does not burn the invitation.
  *
- * - Einladung: legt den Menschen an (`kind human`, nie Admin) samt Mitgliedschaften; `handle` und `name` Pflicht.
- * - Reset: setzt das Passwort des Kontos neu und beendet alle seine Sessions; `handle` oder `name` im Body sind
- *   `invalid` (geprüft nach dem Token, also kein Orakel). Ist das Konto beim Claim deaktiviert, `link_invalid`.
+ * - Invitation: creates the human (`kind human`, never admin) with memberships; `handle` and `name` required.
+ * - Reset: sets the account's password anew and ends all its sessions; `handle` or `name` in the body are `invalid`
+ *   (checked after the token, so no oracle). If the account is disabled at the claim, `link_invalid`.
  *
- * `auditFor` baut den Kontext aus dem handelnden Konto (das neue bzw. zurückgesetzte, ADR 0018), das erst in der
- * Transaktion feststeht. Die Einladung schreibt `user.created`, `invitation.redeemed` und je Mitgliedschaft
- * `member.added`, der Reset `reset.redeemed`; alles in der Transaktion, also bei einem Fehler keine Zeile.
+ * `auditFor` builds the context from the acting account (the new or reset one, ADR 0018), which is known only in the
+ * transaction. The invitation writes `user.created`, `invitation.redeemed` and `member.added` per membership, the reset
+ * `reset.redeemed`; all in the transaction, so no row on an error.
  */
 export async function redeemAccountLink(
   db: Conn,
@@ -492,7 +490,7 @@ export async function redeemAccountLink(
     : redeemInvitation(db, link, input, now, auditFor);
 }
 
-/** Der Claim: setzt `used_at` nur, wenn der Link in diesem Moment noch offen ist; sonst `link_invalid`. */
+/** The claim: sets `used_at` only if the link is still open at this moment; otherwise `link_invalid`. */
 function claim(tx: Conn, linkId: string, now: Date): LinkRow {
   const claimed = tx
     .update(accountLinks)
@@ -521,7 +519,7 @@ async function redeemInvitation(
   const handle = input.handle;
   const name = input.name?.trim();
   if (!handle || !name) {
-    throw new DomainError("invalid", "Für eine Einladung braucht es Handle und Name");
+    throw new DomainError("invalid", "An invitation needs a handle and a name");
   }
   checkHandle(handle);
   assertHandleFree(db, handle);
@@ -529,7 +527,7 @@ async function redeemInvitation(
   const passwordHash = await hash(input.password);
 
   return db.transaction((tx) => {
-    // Zweite Sicherung neben dem 409 beim Ausstellen: Der erste Mensch entsteht nur über den Setup.
+    // Second safeguard next to the 409 on issuing: the first human is created only via the setup.
     if (setupRequired(tx)) throw linkInvalid();
     const claimed = claim(tx, link.id, now);
     assertHandleFree(tx, handle);
@@ -546,7 +544,7 @@ async function redeemInvitation(
       })
       .returning()
       .get();
-    // Ein Projekt, das es nicht mehr gibt, wird übersprungen (heute unmöglich: Projekte werden nur archiviert).
+    // A project that no longer exists is skipped (impossible today: projects are only archived).
     const memberships = claimed.memberships.filter(
       ({ projectId }) =>
         !!tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).get(),
@@ -590,17 +588,14 @@ async function redeemReset(
   auditFor?: (userId: string) => AuditContext,
 ): Promise<RedeemResult> {
   if (input.handle !== undefined || input.name !== undefined) {
-    throw new DomainError(
-      "invalid",
-      "Ein Reset-Link setzt nur das Passwort; Handle und Name bleiben",
-    );
+    throw new DomainError("invalid", "A reset link only sets the password; handle and name stay");
   }
   checkNewPassword(input.password);
   const passwordHash = await hash(input.password);
 
   return db.transaction((tx) => {
     claim(tx, link.id, now);
-    // Prüfung bei der Annahme: Wurde das Konto inzwischen deaktiviert (auch ohne Widerruf), gilt der Link nicht.
+    // Check on acceptance: if the account was disabled in the meantime (even without a revocation), the link is invalid.
     const account = activeHuman(tx, link.userId);
     if (!account) throw linkInvalid();
     const user = tx
@@ -609,10 +604,10 @@ async function redeemReset(
       .where(eq(users.id, account.id))
       .returning()
       .get();
-    // Wie `setPassword` ohne `keepSessionToken`: alle Sessions des Kontos enden, die neue legt die Route an.
+    // Like `setPassword` without `keepSessionToken`: all sessions of the account end, the route creates the new one.
     const endedSessions = tx.delete(sessions).where(eq(sessions.userId, account.id)).run().changes;
     tx.update(accountLinks).set({ usedBy: account.id }).where(eq(accountLinks.id, link.id)).run();
-    // Nicht `setPassword` mit Kontext: eine Änderung, eine Zeile (ADR 0018).
+    // Not `setPassword` with context: one change, one row (ADR 0018).
     recordAudit(tx, auditFor?.(account.id), () => ({
       action: "reset.redeemed",
       projectId: null,

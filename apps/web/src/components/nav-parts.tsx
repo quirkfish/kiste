@@ -1,19 +1,19 @@
-// Bausteine der Seitenleiste (ADR 0029, Abschnitt 1 und 4), die Hauptnavigation und Projekte teilen.
+// Sidebar building blocks (ADR 0029, sections 1 and 4) shared by the main navigation and projects.
 import { useLocation } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { COUNT_PILL, CRATE_COUNT } from "@/components/crate";
 import { navScope } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
-/** Was jede Zeile der Seitenleiste hat: auf dem Handy mindestens 44 px hoch, Fokusring, Text abgeschnitten statt umbrochen. */
+/** What every sidebar row has: at least 44 px high on phones, focus ring, text truncated instead of wrapped. */
 const NAV_ROW = cn(
   "group flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-button px-2.5 text-left font-semibold text-sm",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
 );
 
 /**
- * Start und Bibliothek: am Rechner 42 px hoch; der aktuelle Eintrag (`aria-current`) liegt als helle Fläche mit Kante auf
- * dem Grund. Als Link und als Knopf zu verwenden.
+ * Start and Library: 42 px high on desktop; the current entry (`aria-current`) is a light surface with an edge on the
+ * background. Usable as a link and as a button.
  */
 export const NAV_ITEM = cn(
   NAV_ROW,
@@ -22,9 +22,9 @@ export const NAV_ITEM = cn(
 );
 
 /**
- * Ein Projekt (ADR 0029, Abschnitt 3 und 4): eine Fläche, leicht in Projektfarbe getönt, mit Kante darunter; das aktuelle
- * (`aria-current`) ganz in Projektfarbe mit `--crate-ink`. Die Farbe setzt `data-crate` am Eintrag; ohne bekannte Farbe
- * steht die Zeile neutral.
+ * A project (ADR 0029, sections 3 and 4): a surface lightly tinted in the project colour, with an edge below; the
+ * current one (`aria-current`) fully in the project colour with `--crate-ink`. `data-crate` on the entry sets the
+ * colour; without a known colour the row stays neutral.
  */
 export const PROJECT_ITEM = cn(
   NAV_ROW,
@@ -35,18 +35,18 @@ export const PROJECT_ITEM = cn(
 );
 
 /**
- * Eine leise Zeile ohne Fläche, wie „n leere Projekte“. Sie markiert sich nicht: Zeigt sie auf den Start, setzt der Router
- * dort zwar `aria-current` (richtig, es ist die Seite), die Markierung trägt aber „Start“ oben.
+ * A quiet row without a surface, like "n empty projects". It does not mark itself: if it points to Start, the router
+ * sets `aria-current` there (correct, it is that page), but the marker is carried by "Start" at the top.
  */
 export const QUIET_ITEM = cn(
   NAV_ROW,
   "font-medium text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground lg:min-h-[34px]",
 );
 
-/** Überschrift einer Gruppe der Seitenleiste. */
+/** Heading of a sidebar group. */
 export const NAV_LABEL = "px-3 pt-2 pb-1.5 font-semibold text-muted-foreground text-xs";
 
-/** Gruppe der Seitenleiste als eigene Navigation, benannt nach ihrer Überschrift. */
+/** A sidebar group as its own navigation, named after its heading. */
 export function NavSection({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   return (
@@ -59,18 +59,18 @@ export function NavSection({ label, children }: { label: string; children: React
   );
 }
 
-/** Der Eintrag der Seitenleiste, der zur aktuellen Adresse gehört (siehe `navScope`). */
+/** The sidebar entry belonging to the current address (see `navScope`). */
 export function useNavScope() {
   const { pathname, search } = useLocation();
   return navScope(pathname, search as Record<string, unknown>);
 }
 
 /**
- * Eine Zahl als Marke am Eintrag der Seitenleiste; bei 0 oder solange sie fehlt, steht nichts da. Mit `label` steht es
- * dahinter („3 neu“). Dunkel (`calm` aus) ruft: die „Fragen an dich“ am Start; sonst ist sie zurückhaltend im Ton „neu“,
- * wie „n neu“ an den Projekten, und auf der Fläche des aktuellen Projekts (`onCrate`) umgekehrt in dessen Farbe, wie die
- * Zahl in „Durchgang starten · n“ (`CRATE_COUNT`). Sie schrumpft nie, auch nicht dreistellig: Abgeschnitten wird der
- * Name daneben.
+ * A count as a badge on a sidebar entry; at 0 or while missing nothing is shown. With `label` the label follows it
+ * ("3 new"). Dark (`calm` off) calls for attention: the "Questions for you" on Start; otherwise it is subdued in the
+ * "new" tone, like "n new" on projects, and on the current project's surface (`onCrate`) inverted in its colour, like
+ * the count in "Start pass · n" (`CRATE_COUNT`). It never shrinks, not even at three digits: the name next to it is
+ * truncated instead.
  */
 export function Count({
   value,
@@ -80,7 +80,7 @@ export function Count({
 }: {
   value: number | undefined;
   calm: boolean;
-  /** Steht auf der Fläche in Projektfarbe (das aktuelle Projekt). */
+  /** Sits on the surface in the project colour (the current project). */
   onCrate?: boolean;
   label?: string;
 }) {

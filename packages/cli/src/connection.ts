@@ -1,5 +1,5 @@
-// Mit welchem Server und welchem Token die CLI spricht, und wie sie ihn anspricht: einziger Weg für HTTP ist der
-// generierte Client `@kiste/api`.
+// Which server and which token the CLI talks to, and how it addresses them: the only way to HTTP is the generated
+// client `@kiste/api`.
 import {
   createKisteClient,
   KisteApiError,
@@ -11,8 +11,8 @@ import type { Context } from "./context.ts";
 import { CliError, EXIT_ERROR, usageError } from "./errors.ts";
 
 /**
- * Adresse eines Servers vereinheitlicht (ohne `/` am Ende), oder `undefined`, wenn sie keine ist: nur `http` und
- * `https`, ohne Zugangsdaten, Query oder Fragment (Zugangsdaten in der Adresse würden in Ausgaben auftauchen).
+ * A server URL normalised (without a trailing `/`), or `undefined` if it is not one: only `http` and `https`, without
+ * credentials, query or fragment (credentials in the URL would show up in output).
  */
 export function normalizeServerUrl(input: string): string | undefined {
   let url: URL;
@@ -26,7 +26,7 @@ export function normalizeServerUrl(input: string): string | undefined {
   return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
 
-/** Der Server aus `--server`, `KISTE_SERVER` oder der gespeicherten Anmeldung (in dieser Reihenfolge), falls einer bekannt ist. */
+/** The server from `--server`, `KISTE_SERVER` or the saved login (in this order), if one is known. */
 export async function resolveServer(ctx: Context): Promise<string | undefined> {
   const given = (value: string | undefined, where: string) => {
     const server = normalizeServerUrl(value ?? "");
@@ -54,9 +54,8 @@ export async function resolveServer(ctx: Context): Promise<string | undefined> {
 export type Connection = { server: string; token: string };
 
 /**
- * Server und Token für Befehle, die angemeldet sein müssen. `KISTE_TOKEN` hat Vorrang vor der gespeicherten Anmeldung.
- * Deren Token gilt nur für den Server, für den es gespeichert wurde: Ein anderer Server (etwa ein vertippter
- * `--server`) bekommt es nie zu sehen.
+ * Server and token for commands that require a login. `KISTE_TOKEN` takes precedence over the saved login. The saved
+ * token applies only to the server it was saved for: another server (e.g. a mistyped `--server`) never gets to see it.
  */
 export async function resolveConnection(ctx: Context): Promise<Connection> {
   const server = await resolveServer(ctx);
@@ -66,7 +65,7 @@ export async function resolveConnection(ctx: Context): Promise<Connection> {
       'No server configured. Run "kiste login <url>", or set KISTE_SERVER and KISTE_TOKEN.',
     );
   }
-  // Getrimmt: Ein Zeilenumbruch am Ende (`KISTE_TOKEN=$(cat datei)`) wäre sonst ein ungültiger Header-Wert.
+  // Trimmed: a trailing line break (`KISTE_TOKEN=$(cat file)`) would otherwise be an invalid header value.
   const fromEnv = ctx.rt.env.KISTE_TOKEN?.trim();
   if (fromEnv) {
     ctx.out.addSecret(fromEnv);
@@ -87,9 +86,9 @@ export async function resolveConnection(ctx: Context): Promise<Connection> {
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 /**
- * Client für `connection.server`. Eine Anfrage bricht nach `timeoutMs` ab (Standard 30 s, 0: nie), statt ewig zu
- * warten; ein Signal des Aufrufers und das des Prozesses (`Runtime.signal`, Strg+C) brechen sie ebenfalls ab. Beides
- * ist ein `CliError` (`timeout`, `cancelled`), auch bei Aufrufen, die nicht über `call` laufen (Uploads, Downloads).
+ * Client for `connection.server`. A request is cancelled after `timeoutMs` (default 30 s, 0: never) instead of waiting
+ * forever; a signal of the caller and that of the process (`Runtime.signal`, Ctrl+C) cancel it as well. Both are a
+ * `CliError` (`timeout`, `cancelled`), also for calls that do not go through `call` (uploads, downloads).
  */
 export function createApiClient(
   ctx: Context,
@@ -102,9 +101,9 @@ export function createApiClient(
     baseUrl: connection.server,
     token: connection.token,
     fetch: async (input, init) => {
-      // Signale des Aufrufers (Abbruch eines Uploads): an `init`, oder an der `Request`, wenn der Client sie
-      // selbst baut (openapi-fetch ruft `fetch(request)`). Dazu das des Prozesses (Strg+C). Sie bleiben wirksam, die
-      // Frist kommt dazu.
+      // The caller's signals (cancelling an upload): on `init`, or on the `Request` if the client builds it itself
+      // (openapi-fetch calls `fetch(request)`). Plus the process's signal (Ctrl+C). They stay in effect; the deadline
+      // comes on top.
       const caller = [
         init?.signal,
         input instanceof Request ? input.signal : undefined,
@@ -116,8 +115,8 @@ export function createApiClient(
       try {
         return await doFetch(input, { ...init, signal: AbortSignal.any(signals) });
       } catch (err) {
-        // Was es war, entscheiden die Signale, nicht der Fehler: Ein Aufrufer kann mit jedem Grund abbrechen
-        // (`abort(new Error(…))`), und die Frist meldet `TimeoutError`.
+        // The signals decide what it was, not the error: a caller can abort with any reason (`abort(new Error(…))`),
+        // and the deadline reports `TimeoutError`.
         if (caller.some((signal) => signal.aborted)) throw new CliError("cancelled", "Cancelled");
         if (deadline?.aborted) {
           throw new CliError("timeout", `${connection.server} did not answer in time`);
@@ -130,7 +129,7 @@ export function createApiClient(
 
 type ServerError = { code?: string; message?: string };
 
-/** Code und Meldung des Servers aus dem Fehlerobjekt `{ error: { code, message } }`, wenn es eines ist; Text (z. B. HTML eines Proxys) nie. */
+/** The server's code and message from the error object `{ error: { code, message } }`, if it is one; never text (e.g. a proxy's HTML). */
 function serverError(error: unknown): ServerError {
   const body = (error as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
   return {
@@ -140,9 +139,9 @@ function serverError(error: unknown): ServerError {
 }
 
 /**
- * Wartet auf eine Anfrage des Clients (`call(server, client.api.GET("/auth/me"))`) und liefert ihre Daten. Alles, was
- * schiefgehen kann, wird ein `CliError` mit verständlicher Meldung; unverändert weitergegeben wird nichts, denn
- * Fehlerobjekte von `fetch` und der HTTP-Antwort könnten mehr enthalten, als der Benutzer sehen soll.
+ * Waits for a client request (`call(server, client.api.GET("/auth/me"))`) and returns its data. Everything that can go
+ * wrong becomes a `CliError` with an understandable message; nothing is passed on unchanged, because error objects from
+ * `fetch` and the HTTP response could contain more than the user should see.
  */
 export async function call<T>(
   server: string,
@@ -160,8 +159,8 @@ export async function call<T>(
 }
 
 /**
- * Codes des Servers, die die CLI selbst erklärt, statt den Satz des Servers (Deutsch) zu zeigen. Der Code bleibt der
- * Code des Fehlers, damit Skripte mit `--json` darauf reagieren können.
+ * Server codes the CLI explains itself instead of showing the server's sentence. The code stays the error's code, so
+ * that scripts can react to it with `--json`.
  */
 const EXPLAINED = new Map([
   [
@@ -196,8 +195,8 @@ const EXPLAINED = new Map([
 ]);
 
 /**
- * Eine Fehlerantwort des Servers; seine Meldung (`error.message`) nur, wenn er eine schickte. Sein Code geht als
- * `serverCode` mit, auch wenn der Code der CLI allgemeiner ist (`forbidden` für `insufficient_scope`).
+ * An error response of the server; its message (`error.message`) only if it sent one. Its code goes along as
+ * `serverCode`, even if the CLI's code is more general (`forbidden` for `insufficient_scope`).
  */
 function httpFailure(server: string, status: number, { code, message }: ServerError): CliError {
   const failure = (cliCode: string, text: string) => new CliError(cliCode, text, EXIT_ERROR, code);
@@ -215,7 +214,7 @@ function httpFailure(server: string, status: number, { code, message }: ServerEr
     return failure("forbidden", `Not allowed (HTTP 403)${message ? `: ${message}` : ""}`);
   }
   if (status === 404) {
-    // Mit dem Server in der Meldung: Bei einer falschen Adresse (ein Proxy ohne Kiste dahinter) hilft das mehr als „Not found“.
+    // With the server in the message: for a wrong URL (a proxy without Kiste behind it) this helps more than "Not found".
     return failure("not_found", `${server} answered HTTP 404${message ? `: ${message}` : ""}`);
   }
   return failure("server", `${server} answered HTTP ${status}${message ? `: ${message}` : ""}`);
@@ -225,16 +224,16 @@ const notKiste = (server: string) =>
   new CliError("server", `${server} did not answer like a Kiste server. Check the server URL.`);
 
 /**
- * Aus einem Fehler ohne Antwort-Objekt die Meldung machen: von `fetch` (bei `call`) oder von einer Hilfe des Clients
- * (`uploadBlob`, `uploadVersion`, `createUploadIntent`), die `KisteApiError`, `KisteNetworkError` und
- * `KisteProtocolError` wirft (ADR 0011). Deren Meldungen kommen nicht in die Ausgabe: Sie können Werte aus der Antwort
- * zitieren (Upload-Offset, Location).
+ * Builds the message from an error without a response object: from `fetch` (in `call`) or from a client helper
+ * (`uploadBlob`, `uploadVersion`, `createUploadIntent`) that throws `KisteApiError`, `KisteNetworkError` and
+ * `KisteProtocolError` (ADR 0011). Their messages do not go into the output: they can quote values from the response
+ * (upload offset, Location).
  */
 export function describeFailure(server: string, err: unknown): CliError {
-  // Abbruch und Frist während der Anfrage kommen schon als `CliError` aus `createApiClient`.
+  // Cancellation and the deadline during the request already arrive as `CliError` from `createApiClient`.
   if (err instanceof CliError) return err;
   if (err instanceof KisteApiError) {
-    // `code` gibt es nur, wenn der Server ein Fehlerobjekt schickte; sonst ist die Meldung bloß „HTTP …“.
+    // `code` exists only if the server sent an error object; otherwise the message is just "HTTP …".
     return httpFailure(server, err.status, {
       code: err.code,
       message: err.code === undefined ? undefined : err.message,
@@ -242,7 +241,7 @@ export function describeFailure(server: string, err: unknown): CliError {
   }
   if (err instanceof KisteNetworkError) return networkFailure(server, err.cause);
   if (err instanceof KisteProtocolError) return notKiste(server);
-  // Trifft sie erst das Lesen des Bodys, ist `fetch` schon fertig und es bleibt nur der Name des Fehlers.
+  // If it only hits reading the body, `fetch` has already finished and only the error's name is left.
   const name = (err as Error | undefined)?.name;
   if (name === "TimeoutError") return new CliError("timeout", `${server} did not answer in time`);
   if (name === "AbortError") return new CliError("cancelled", "Cancelled");
@@ -254,7 +253,7 @@ export function describeFailure(server: string, err: unknown): CliError {
   );
 }
 
-/** `fetch failed` mit dem eigentlichen Grund (ECONNREFUSED, ENOTFOUND, Zertifikatsfehler …) in `cause`. */
+/** `fetch failed` with the actual reason (ECONNREFUSED, ENOTFOUND, certificate errors …) in `cause`. */
 function networkFailure(server: string, err: unknown): CliError {
   const cause = (err as { cause?: { code?: unknown; message?: unknown } } | undefined)?.cause;
   const reason =

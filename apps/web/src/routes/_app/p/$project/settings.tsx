@@ -10,10 +10,10 @@ import { LoadingState, NotFound } from "@/components/states";
 import { useCan, useRole } from "@/lib/can";
 
 /**
- * Einstellungen eines Projekts (F-72, ADR 0016, ADR 0026, ADR 0029): das Projekt selbst (Name, Beschreibung, Farbe,
- * Archivieren; die Adresse nur zur Information), die Mitglieder und „Abmelden“ nur für Projekt-Admins und globale
- * Admins, die Verbraucher für jeden im Projekt. Wer das Projekt nicht sieht, bekommt die 404-Seite. Das sichert nichts
- * ab, das tut der Server (403 `insufficient_role`), es erspart nur Anfragen und tote Knöpfe.
+ * A project's settings (F-72, ADR 0016, ADR 0026, ADR 0029): the project itself (name, description, colour, archive; the
+ * URL for information only), the members and signing off consumers only for project admins and global admins, the consumers for
+ * everyone in the project. Whoever cannot see the project gets the 404 page. This secures nothing, the server does that
+ * (403 `insufficient_role`); it only saves requests and dead buttons.
  */
 export const Route = createFileRoute("/_app/p/$project/settings")({ component: SettingsPage });
 
@@ -32,7 +32,7 @@ function Settings({ project }: { project: Project }) {
   const read = useCan(project.slug, "read");
   const manage = useCan(project.slug, "manage");
   const isAdmin = me.data?.isAdmin ?? false;
-  // Solange die Projektliste lädt, ist die Rolle offen: weder die Seite noch ein falsches „nicht gefunden“.
+  // While the project list loads, the role is open: neither the page nor a wrong "not found".
   if (!read) return loading ? <LoadingState rows={1} className="max-w-md" /> : <NotFound />;
   return (
     <>

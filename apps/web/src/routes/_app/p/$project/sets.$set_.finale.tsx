@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 /**
- * Das Finale gibt es nicht mehr (ADR 0020): Alte Links (`…/sets/$set/finale?c=3,11`) führen auf die Seite des Sets, wo
- * man aus allen Kandidaten wählt.
+ * The finale no longer exists (ADR 0020): old links (`…/sets/$set/finale?c=3,11`) lead to the set's page, where one
+ * picks from all candidates.
  */
 export const Route = createFileRoute("/_app/p/$project/sets/$set_/finale")({
   beforeLoad: ({ params }) => {

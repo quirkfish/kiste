@@ -1,11 +1,11 @@
-// Für Tests von Indizes: die Abfragen, die eine Domänenfunktion wirklich stellt, mitschneiden und ihren Plan lesen, statt
-// das SQL im Test nachzubauen.
+// For index tests: record the queries a domain function actually runs and read their plans, instead of rebuilding the
+// SQL in the test.
 import type { Db } from "../src/db/index.ts";
 
 /**
- * Führt `run` aus und liefert `EXPLAIN QUERY PLAN` jeder dabei vorbereiteten Abfrage, deren SQL `match` trifft (Details
- * je Zeile mit Zeilenumbruch verbunden). Die Parameter sind für den Plan Platzhalter (`"x"`); SQLite plant unabhängig
- * von ihren Werten.
+ * Runs `run` and returns `EXPLAIN QUERY PLAN` of every query prepared meanwhile whose SQL matches `match` (the details
+ * of each row joined by newlines). The parameters are placeholders for the plan (`"x"`); SQLite plans independently of
+ * their values.
  */
 export function queryPlans(db: Db, match: RegExp, run: () => void): string[] {
   const client = db.$client;

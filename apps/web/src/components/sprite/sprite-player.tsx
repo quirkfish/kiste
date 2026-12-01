@@ -16,8 +16,8 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Hintergrund der Bühne je Wahl: das Schachbrett wie im Bild-Viewer (Quadrate zu 8 px, auf der Bühne dunkel), die Bühne
- * selbst oder Weiß.
+ * Stage background by choice: the checkerboard as in the image viewer (8 px squares, dark on the stage), the stage
+ * itself, or white.
  */
 const BACKGROUND: Record<SpriteBackground, string> = {
   checker: "checkerboard",
@@ -25,7 +25,7 @@ const BACKGROUND: Record<SpriteBackground, string> = {
   light: "bg-white",
 };
 
-/** Die Tasten der Bühne; sie behandelt sie selbst (`role="application"`), die Hilfe führt sie auf. */
+/** The stage's keys; it handles them itself (`role="application"`), the help lists them. */
 const STAGE_KEYS = [
   { key: " ", description: "viewer.sprite.shortcuts.play", stage: true },
   { key: "ArrowLeft", description: "viewer.sprite.shortcuts.previous", stage: true },
@@ -33,10 +33,10 @@ const STAGE_KEYS = [
 ] as const;
 
 /**
- * Flipbook eines Sprite-Sheets (Viewer): spielt die Frames in einer Schleife ab (bei `prefers-reduced-motion` erst auf
- * Klick), mit Abspielen/Pause, Einzelbild vor und zurück, Bildrate, Schleife, Anzeige `n / N` und wählbarem Hintergrund
- * für Alpha. Auf der fokussierten Bühne: Leertaste oder `k` abspielen/anhalten, ←/→ (auch `,`/`.`) ein Frame zurück/vor,
- * Pos1/Ende erster/letzter Frame. `toolbar` hängt weitere Knöpfe an die Leiste (etwa „Ganzes Sheet“).
+ * Flipbook of a sprite sheet (viewer): plays the frames in a loop (with `prefers-reduced-motion` only on click), with
+ * play/pause, step forward and back, frame rate, loop, an `n / N` display and a selectable background for alpha. On the
+ * focused stage: Space or `k` play/pause, ←/→ (also `,`/`.`) one frame back/forward, Home/End first/last frame.
+ * `toolbar` adds more buttons to the bar (such as "Whole sheet").
  */
 export function SpritePlayer({
   src,
@@ -57,7 +57,7 @@ export function SpritePlayer({
   const [background, setBackground] = useState<SpriteBackground>("checker");
   const [failed, setFailed] = useState(false);
   const { frames } = sheet;
-  // Ändert sich das Raster (Vorschau beim Nachtragen), bleibt der Frame im Bereich und die Bildrate folgt.
+  // When the grid changes (preview while editing), the frame stays in range and the frame rate follows.
   const shown = Math.min(frame, frames - 1);
   useEffect(() => setFps(sheet.fps), [sheet.fps]);
   useShortcuts(STAGE_KEYS);
@@ -74,13 +74,13 @@ export function SpritePlayer({
     );
     return () => clearInterval(id);
   }, [playing, fps, frames, loop]);
-  // Ohne Schleife hält der Player am letzten Frame an.
+  // Without loop the player stops at the last frame.
   useEffect(() => {
     if (playing && !loop && shown === frames - 1) setPlaying(false);
   }, [playing, loop, shown, frames]);
 
   function toggle() {
-    // Am Ende ohne Schleife beginnt „Abspielen“ von vorn.
+    // At the end without loop, "Play" starts from the beginning.
     if (!playing && !loop && shown === frames - 1) setFrame(0);
     setPlaying(!playing);
   }

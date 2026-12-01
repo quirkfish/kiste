@@ -3,12 +3,11 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
 /**
- * Die Wahl eines Sets in Listen (Bibliothek, Suche, Vorschau, Sets eines Projekts; ADR 0020, ADR 0021). „Gewählt: #3“
- * erst nach einer Entscheidung eines Menschen; vorher ist die Wahl der Favorit des Agenten, dann „Favorit des Agenten:
- * #3“. Nach „Keiner passt“ (`decision` `none`) bleibt die Wahl gespeichert, aber ihre Version ist verworfen: dann
- * „Verworfen: #3“, wie die Kachel des Sets. Ohne Wahl nichts. `favorite` (die Läufe eines Assets) nennt nach einer
- * Entscheidung auch einen Favoriten, der nicht die Wahl ist: „Gewählt: #3 · Favorit des Agenten: #1“. Die Zahl der
- * Kandidaten steht dort schon als Marke oder Text.
+ * A set's pick in lists (library, search, preview, a project's sets; ADR 0020, ADR 0021). "Picked: #3" only after a
+ * human decision; before that the pick is the agent's favorite, shown as "Agent's favorite: #3". After "None fits"
+ * (`decision` `none`) the pick stays stored but its version is rejected: then "Rejected: #3", like the set's tile.
+ * Nothing without a pick. `favorite` (an asset's runs) also names, after a decision, a favorite that is not the pick:
+ * "Picked: #3 · Agent's favorite: #1". The number of candidates is already shown there as a badge or text.
  */
 export function SetPick({
   pick,
@@ -27,7 +26,7 @@ export function SetPick({
     decision === null
       ? t("sets.summary.favorite", { number: pick })
       : t(decision === "none" ? "sets.summary.rejected" : "sets.summary.pick", { number: pick });
-  // Ohne Entscheidung ist die Wahl der Favorit; er steht schon da.
+  // Without a decision the pick is the favorite, which is already shown.
   const other =
     decision !== null && favorite !== null && favorite !== pick
       ? t("sets.summary.favorite", { number: favorite })

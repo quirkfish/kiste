@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** Das Formular: Es lebt nur, solange der Dialog offen ist, so beginnt die Begründung bei jedem Öffnen leer. */
+/** The form: it only lives while the dialog is open, so the reason starts empty on every open. */
 function RejectForm({
   pending,
   error,
@@ -56,9 +56,9 @@ function RejectForm({
 }
 
 /**
- * Inhalt des Dialogs zum Verwerfen einer Version: eine Begründung, die leer bleiben darf (der Server speichert dann
- * keine). Sie steht danach im Verlauf der Version und in der Zeitleiste der Kommentare, auch für Agenten. Der Dialog
- * liegt in einem `Dialog` der Aufrufer.
+ * Content of the dialog for rejecting a version: a reason that may stay empty (the server then stores none). It then
+ * appears in the version's history and in the comments timeline, also for agents. The dialog sits inside the caller's
+ * `Dialog`.
  */
 export function RejectDialogContent({
   version,
@@ -70,7 +70,7 @@ export function RejectDialogContent({
   version: number;
   pending: boolean;
   error: Error | null;
-  /** Die Begründung ohne Rand; `undefined`, wenn sie leer ist. */
+  /** The reason trimmed; `undefined` if it is empty. */
   onSubmit: (reason: string | undefined) => void;
 } & Omit<ComponentProps<typeof DialogContent>, "children" | "onSubmit">) {
   const { t } = useTranslation();

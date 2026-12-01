@@ -2,39 +2,39 @@ import type { ParseArgsOptionsConfig } from "node:util";
 import type { Context } from "../context.ts";
 
 export type CommandArgs = {
-  /** Werte der Optionen des Befehls und der globalen Optionen; `parseArgs` prüft sie streng (Unbekanntes ist ein Aufruffehler). */
+  /** Values of the command's and the global options; `parseArgs` checks them strictly (anything unknown is a usage error). */
   values: Record<string, string | boolean | (string | boolean)[] | undefined>;
-  /** Argumente nach dem Namen des Befehls. */
+  /** Arguments after the command name. */
   positionals: string[];
 };
 
 /**
- * Ein Befehl der CLI: eine Datei in `commands/` und ein Eintrag in `commands/index.ts`. Er gibt sein Ergebnis über
- * `ctx.out.result` aus und meldet Fehler als `CliError`; um Exit-Code und Fehlerausgabe kümmert sich `run`.
+ * A CLI command: a file in `commands/` and an entry in `commands/index.ts`. It prints its result through
+ * `ctx.out.result` and reports errors as `CliError`; `run` takes care of the exit code and error output.
  */
 export type Command = {
   name: string;
-  /** Eine Zeile für die Liste in `kiste --help`. */
+  /** One line for the list in `kiste --help`. */
   summary: string;
-  /** Aufruf ohne `kiste`, z. B. `login [url]`. */
+  /** Usage without `kiste`, e.g. `login [url]`. */
   usage: string;
-  /** Ausführlicher Hilfetext für `kiste <name> --help`, unter der Zusammenfassung. */
+  /** Detailed help text for `kiste <name> --help`, below the summary. */
   details?: string;
-  /** Eigene Optionen; die globalen (`--server`, `--json`, `--quiet`) gelten immer. */
+  /** The command's own options; the global ones (`--server`, `--json`, `--quiet`) always apply. */
   options?: ParseArgsOptionsConfig;
   run(ctx: Context, args: CommandArgs): Promise<void>;
 };
 
 /**
- * Ein Unterbefehl eines Befehls wie `set` (`set create`, `set add`, …): eine Datei in `commands/` und ein Eintrag in der
- * Liste des Befehls. Die Optionen aller Unterbefehle gelten zusammen für den Befehl (`parseArgs` kennt nur eine
- * Liste); der Befehl lehnt eine Option ab, die nicht zum gewählten Unterbefehl gehört.
+ * A subcommand of a command like `set` (`set create`, `set add`, …): a file in `commands/` and an entry in the command's
+ * list. The options of all subcommands apply together to the command (`parseArgs` knows only one list); the command
+ * rejects an option that does not belong to the chosen subcommand.
  */
 export type Subcommand = {
   name: string;
-  /** Hilfetext des Unterbefehls für die Hilfe des Befehls: erst die Zeile mit dem Aufruf, dann die Erklärung. */
+  /** The subcommand's text for the command's help: first the usage line, then the explanation. */
   help: string;
   options: ParseArgsOptionsConfig;
-  /** `positionals` sind die Argumente nach dem Namen des Unterbefehls. */
+  /** `positionals` are the arguments after the subcommand name. */
   run(ctx: Context, args: CommandArgs): Promise<void>;
 };

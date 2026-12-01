@@ -1,5 +1,5 @@
-// Bausteine des Flipbooks, die Player (Viewer) und Kacheln teilen: das Canvas, das einen Frame zeichnet, die Uhr, die den
-// Frame weiterzählt, und der gemeinsame Takt von „Alle abspielen“.
+// Flipbook building blocks shared by the player (viewer) and tiles: the canvas that draws a frame, the clock that
+// advances the frame, and the shared clock of "Play all".
 
 import {
   createContext,
@@ -14,18 +14,17 @@ import { clockFrame, frameRect, type ResolvedSpriteSheet } from "@/lib/sprite-sh
 import { cn } from "@/lib/utils";
 
 /**
- * Der Takt von „Alle abspielen“: der Zeitpunkt (`performance.now()`), zu dem alle Kacheln gemeinsam mit Frame 0
- * begannen; `null`, solange der Schalter aus ist. Ein Kontext statt einer Eigenschaft, damit Karten mit `memo` nicht
- * alle neu rendern, wenn nur der Schalter wechselt.
+ * The clock of "Play all": the time (`performance.now()`) at which all tiles started together at frame 0; `null` while
+ * the toggle is off. A context rather than a prop, so that `memo` cards do not all re-render when only the toggle changes.
  */
 const PlayAll = createContext<number | null>(null);
 export const PlayAllProvider = PlayAll.Provider;
 export const usePlayAll = () => use(PlayAll);
 
 /**
- * Der Frame einer Uhr, die bei `epoch` mit Frame 0 begann (`clockFrame`); ohne `epoch` steht sie auf 0. Sie zählt in
- * Schritten von `1000 / fps` ms, rechnet den Frame aber aus der Zeit: Kacheln mit derselben `epoch` zeigen denselben Takt,
- * auch wenn ein Zeitgeber später feuert.
+ * The frame of a clock that started at frame 0 at `epoch` (`clockFrame`); without `epoch` it stays at 0. It ticks in
+ * steps of `1000 / fps` ms but computes the frame from the time: tiles with the same `epoch` stay in sync even if a
+ * timer fires late.
  */
 export function useClockFrame(fps: number, frames: number, epoch: number | null): number {
   const [frame, setFrame] = useState(0);
@@ -42,7 +41,7 @@ export function useClockFrame(fps: number, frames: number, epoch: number | null)
   return frame;
 }
 
-/** Liegt `ref` gerade im sichtbaren Bereich? Ohne IntersectionObserver (jsdom) gilt es als sichtbar. */
+/** Is `ref` currently in the visible area? Without IntersectionObserver (jsdom) it counts as visible. */
 export function useInView(ref: RefObject<Element | null>): boolean {
   const [inView, setInView] = useState(typeof IntersectionObserver === "undefined");
   useEffect(() => {
@@ -58,20 +57,19 @@ export function useInView(ref: RefObject<Element | null>): boolean {
   return inView;
 }
 
-/** Größe einer Zelle in Pixeln des Bildes: Geht die Teilung nicht auf, ist eine Zelle höchstens ein Pixel kleiner. */
+/** Size of a cell in image pixels: if the division is not exact, a cell is at most one pixel smaller. */
 const cellSize = (sheet: ResolvedSpriteSheet, width: number, height: number) => ({
   width: Math.ceil(width / sheet.columns),
   height: Math.ceil(height / sheet.rows),
 });
 
 /**
- * Ein Frame des Sprite-Sheets unter `src`, pixelgenau: Das Canvas hat die Größe einer Zelle in Pixeln des Bildes, wird
- * ohne Glätten gezeichnet und per CSS (`image-rendering: pixelated`) vergrößert – unverzerrt im Seitenverhältnis der
- * Zelle und eingepasst in den Rahmen (`className`, Standard: die ganze Fläche des Elternelements). Dafür ist der Rahmen
- * ein Size-Container: Das Canvas ist so breit wie der Rahmen, höchstens aber so breit, wie es seine Höhe bei diesem
- * Seitenverhältnis erlaubt (`min(100cqw, r · 100cqh)`). Das Bild lädt einmal als verstecktes `<img>`; jeder Frame ist nur
- * ein anderer Ausschnitt davon, kein neues Laden. `data-frame` nennt den Frame (ab 0), `data-loaded` steht, sobald das
- * Bild da ist.
+ * One frame of the sprite sheet at `src`, pixel-exact: the canvas has the size of one cell in image pixels, is drawn
+ * without smoothing and scaled up via CSS (`image-rendering: pixelated`), undistorted in the cell's aspect ratio and
+ * fitted into the frame (`className`, default: the parent's whole area). For that the frame is a size container: the
+ * canvas is as wide as the frame, but at most as wide as its height allows at this aspect ratio
+ * (`min(100cqw, r · 100cqh)`). The image loads once as a hidden `<img>`; each frame is just another crop of it, not a
+ * new load. `data-frame` gives the frame (from 0), `data-loaded` is set once the image is there.
  */
 export function SpriteCanvas({
   src,
@@ -85,7 +83,7 @@ export function SpriteCanvas({
   sheet: ResolvedSpriteSheet;
   frame: number;
   className?: string;
-  /** Name für Screenreader; ohne ist das Canvas Dekoration (`aria-hidden`). */
+  /** Name for screen readers; without it the canvas is decorative (`aria-hidden`). */
   label?: string;
   onLoadChange?: (state: "loaded" | "failed") => void;
 }) {
@@ -100,7 +98,7 @@ export function SpriteCanvas({
     const element = canvas.current;
     if (!ready || !img || !element || img.naturalWidth === 0) return;
     const { naturalWidth: width, naturalHeight: height } = img;
-    // Gleich große Fläche für alle Frames.
+    // Same-sized area for all frames.
     const { width: w, height: h } = cellSize(sheet, width, height);
     if (element.width !== w) element.width = w;
     if (element.height !== h) element.height = h;

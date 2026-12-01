@@ -1,25 +1,25 @@
-// Der Brief der Bibliothek („Nichts Passendes dabei?“): ein Auftrag aus Suchtext, Typ und gewählten Referenzen, den man
-// einem Agenten gibt. Die Vorlage steht in den Übersetzungen (`library.brief`); Kiste startet und weist nichts zu.
+// The library's brief ("Nothing suitable?"): a task built from the search text, type and chosen references, to be given
+// to an agent. The template lives in the translations (`library.brief`); Kiste starts and assigns nothing.
 import { type AssetType, HANDLE_PATTERN } from "@kiste/core";
 import type { TFunction } from "i18next";
 
 export type BriefInput = {
   q?: string;
   type?: AssetType;
-  /** Referenzen `projekt/asset` der gewählten Treffer. */
+  /** References `project/asset` of the chosen results. */
   refs: readonly string[];
-  /** Projekt der Bibliothek (Filter); ohne es gilt das der ersten Referenz. */
+  /** The library's project (filter); without it, that of the first reference applies. */
   project?: string;
 };
 
 /**
- * Das Projekt steht in einem Befehl, den der Agent ausführt, und kann aus der Adresse stammen (ein fremder Link): Es zählt
- * nur, wenn es ein Slug ist (Kleinbuchstaben, Ziffern, `-`), sonst steht der Platzhalter da.
+ * The project ends up in a command the agent runs and may come from the URL (someone else's link): it only counts if it
+ * is a slug (lowercase letters, digits, `-`); otherwise the placeholder stands there.
  */
 const slug = (value: string | undefined) =>
   value && HANDLE_PATTERN.test(value) ? value : undefined;
 
-/** Der Brief als Text, eine Angabe je Zeile; was fehlt, steht nicht da. */
+/** The brief as text, one item per line; whatever is missing is left out. */
 export function briefText(t: TFunction, { q, type, refs, project }: BriefInput): string {
   const target =
     slug(project) ?? slug(refs[0]?.split("/")[0]) ?? t("library.brief.projectPlaceholder");

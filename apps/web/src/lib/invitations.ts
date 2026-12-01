@@ -1,26 +1,26 @@
 import type { Project, ProjectRole } from "@kiste/api";
 import { type INVITATION_DAYS, RESET_DEFAULT_HOURS, RESET_HOURS_MAX } from "@kiste/core";
 
-/** Wahl der Gültigkeit einer Einladung in Tagen (wie der Server, `INVITATION_DAYS`). */
+/** Choice of an invitation's validity in days (as on the server, `INVITATION_DAYS`). */
 export type InvitationDays = (typeof INVITATION_DAYS)[number];
 
-/** Wahl der Gültigkeit eines Reset-Links in Stunden: eine Stunde, ein Tag, eine Woche (der Server erlaubt 1 bis 168). */
+/** Choice of a reset link's validity in hours: an hour, a day, a week (the server allows 1 to 168). */
 export const RESET_HOURS = [1, RESET_DEFAULT_HOURS, RESET_HOURS_MAX] as const;
 export type ResetHours = (typeof RESET_HOURS)[number];
 
-/** Eine Zeile „Projekt und Rolle“ im Einladungsdialog; `project` ist die ID. */
+/** A "project and role" row in the invitation dialog; `project` is the ID. */
 export type MembershipRow = { project: string; role: ProjectRole };
 
-/** Die Rolle einer neuen Zeile: Betrachter, das kleinste Recht. */
+/** The role of a new row: viewer, the lowest permission. */
 export const DEFAULT_INVITE_ROLE: ProjectRole = "viewer";
 
-/** Projekte, die eine Einladung anbietet: alle nicht archivierten (Admins sehen alle). */
+/** Projects an invitation offers: all non-archived ones (admins see all). */
 export const invitableProjects = (projects: readonly Project[]) =>
   projects.filter((project) => !project.archivedAt);
 
 /**
- * Was die Zeile `index` zur Wahl stellt: ihr eigenes Projekt und jedes, das keine andere Zeile schon hat. So lässt sich ein
- * Projekt höchstens einmal wählen (der Server lehnt Doppelte mit 422 ab).
+ * What row `index` offers: its own project and every one no other row has yet. That way a project can be chosen at most
+ * once (the server rejects duplicates with 422).
  */
 export function projectChoices(
   projects: readonly Project[],
@@ -31,7 +31,7 @@ export function projectChoices(
   return projects.filter((project) => !taken.has(project.id));
 }
 
-/** Die nächste Zeile: das erste Projekt, das noch keine Zeile hat, mit der Standardrolle; `undefined`, wenn alle vergeben sind. */
+/** The next row: the first project that has no row yet, with the default role; `undefined` when all are taken. */
 export function nextRow(
   projects: readonly Project[],
   rows: readonly MembershipRow[],
@@ -42,8 +42,8 @@ export function nextRow(
 }
 
 /**
- * Der Body von `POST /invitations`: Name-Vorschlag und Notiz nur, wenn sie etwas enthalten, die Gültigkeit und die
- * Mitgliedschaften immer (auch leer). Nie ein Admin-Recht: Das vergibt nur `PATCH /accounts/{id}` nach der Annahme.
+ * The body of `POST /invitations`: suggested name and note only if they contain something, validity and memberships
+ * always (even empty). Never an admin permission: only `PATCH /accounts/{id}` grants that after acceptance.
  */
 export function invitationBody(input: {
   suggestedName: string;

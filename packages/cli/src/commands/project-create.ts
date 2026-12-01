@@ -9,8 +9,8 @@ import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from ".
 import type { Subcommand } from "./command.ts";
 
 /**
- * Das vorhandene Projekt aus einem 409 `slug_taken` (ADR 0020): `details.project` mit `id`, `slug` und `name`. Die Form
- * der `details` prüft der Client nicht; passt sie nicht, bleibt es beim allgemeinen Fehler.
+ * The existing project from a 409 `slug_taken` (ADR 0020): `details.project` with `id`, `slug` and `name`. The client
+ * does not check the shape of `details`; if it does not fit, the general error remains.
  */
 function existingProject(err: unknown): { id: string; slug: string; name: string } | undefined {
   if (!(err instanceof KisteApiError) || err.code !== "slug_taken") return undefined;
@@ -34,7 +34,7 @@ export const projectCreate: Subcommand = {
     "  humans later. With an agent token, a taken slug (given, or derived from the name) creates nothing and the error",
     "  names the existing project (exit 1, code slug_taken; with --json also as error.details.project with id, slug",
     "  and name): work in that one. The admin token instead gets the first free slug with a number appended",
-    "  (space-boys-2), or exit 1 for a taken --slug.",
+    "  (moonbase-2), or exit 1 for a taken --slug.",
     optionsHelp([
       [
         "--slug <slug>",
@@ -50,7 +50,7 @@ export const projectCreate: Subcommand = {
         "Make the call safe to repeat: after a failure without an answer, run the same command with the\nsame key and no second project appears (default: a random key per run, named in the error\nmessage when it matters)",
       ],
     ]),
-    '  Example: kiste project create "Space Boys" --description "Arcade shooter with 2D sprites"',
+    '  Example: kiste project create "Moonbase" --description "Arcade shooter with 2D sprites"',
     "  With --json the output is the project as the API returns it.",
   ].join("\n"),
   options: {
@@ -66,10 +66,10 @@ export const projectCreate: Subcommand = {
     }
     if (name.trim() === "") throw usageError("The name of the project must not be empty.");
     const slug = stringOption(values, "slug");
-    // Dieselbe Regel wie am Server: Ein Slug ist, was `slugify` aus ihm macht.
+    // The same rule as on the server: a slug is what `slugify` makes of it.
     if (slug !== undefined && slugify(slug) !== slug) {
       throw usageError(
-        `--slug must be lowercase letters and digits, separated by single hyphens, at most 64 characters (e.g. space-boys), not "${slug}".`,
+        `--slug must be lowercase letters and digits, separated by single hyphens, at most 64 characters (e.g. moonbase), not "${slug}".`,
       );
     }
     const description = await textOption(values, "description");
@@ -99,8 +99,8 @@ export const projectCreate: Subcommand = {
       const existing = existingProject(err);
       if (existing) {
         const ref = plain(existing.slug);
-        // Mit `--json` steht das Projekt als `details.project` im Fehlerobjekt wie bei REST und MCP: Ein Agent liest den
-        // Slug, ohne die Meldung zu zerlegen.
+        // With `--json` the project is in the error object as `details.project`, as in REST and MCP: an agent reads the
+        // slug without parsing the message.
         throw new CliError(
           "slug_taken",
           `Project ${ref} (${plain(existing.name)}) already exists: the slug is taken, nothing was created. Work in it (e.g. kiste set create ${ref} <name>), or choose another name or --slug.`,
@@ -116,7 +116,7 @@ export const projectCreate: Subcommand = {
           "This token may not create projects (HTTP 403): only an agent token for all projects can. Ask a human to create the project or to issue such a token.",
         );
       }
-      // Ohne Antwort weiß niemand, ob das Projekt entstand: Wer es noch einmal versucht, nimmt denselben Schlüssel.
+      // Without an answer nobody knows whether the project was created: whoever tries again uses the same key.
       if (givenKey === undefined && outcomeUnknown(err, failure)) {
         throw withHint(
           failure,

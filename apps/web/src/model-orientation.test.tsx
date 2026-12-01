@@ -1,5 +1,5 @@
-// OBJ und STL im 3D-Viewer (#286): direkt geladen, gedreht und skaliert nach `metadata.model`, Maße in passender Einheit,
-// Hinweis ohne Angabe, Nachtragen von Achse und Einheit (live, Speichern nur als Bearbeiter), Fortschritt und Abbrechen.
+// OBJ and STL in the 3D viewer: loaded directly, rotated and scaled by `metadata.model`, dimensions in a fitting unit,
+// a notice without that information, setting axis and unit afterwards (live, saving only as an editor), progress and cancel.
 import type { VersionFile } from "@kiste/api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
@@ -9,7 +9,7 @@ import type { LoadedModel, LoadOptions } from "@/lib/load-model";
 import type { ModelSource } from "@/lib/model-source";
 import { fakeServer, hit, project, renderApp, version } from "./test-utils";
 
-// Ohne WebGL: Die Szene zeigt, welches Modell (und in welcher Ausrichtung) sie bekommt; das Laden ist steuerbar.
+// Without WebGL: the scene shows which model (and in which orientation) it receives; loading is controllable.
 const fake = vi.hoisted(() => ({
   loadModel: vi.fn(),
   disposeModel: vi.fn(),
@@ -28,8 +28,8 @@ vi.mock("@/lib/load-model", () => ({
   orientModel: fake.orientModel,
 }));
 
-const SPACE = project("dnd", { name: "DnD" });
-const MINI = hit("dnd", "Nystral", { type: "model" });
+const SPACE = project("moonbase", { name: "Moonbase" });
+const MINI = hit("moonbase", "Pilot", { type: "model" });
 const file = (path: string, mime = "application/octet-stream"): VersionFile => ({
   path,
   sha256: "a".repeat(64),
@@ -37,7 +37,7 @@ const file = (path: string, mime = "application/octet-stream"): VersionFile => (
   size: 57_137_265,
   mime,
 });
-/** Die Kennzahlen des Servers für die Miniatur: Datei-Einheiten (mm), Z oben. */
+/** The server's metrics for the miniature: file units (mm), Z up. */
 const AUTO = {
   model: {
     meshes: 1,
@@ -51,7 +51,7 @@ const AUTO = {
   },
 };
 const obj = (metadata: Record<string, unknown> = { auto: AUTO }) =>
-  version(MINI.id, 1, { files: [file("nystral_mini.obj")], metadata });
+  version(MINI.id, 1, { files: [file("pilot_mini.obj")], metadata });
 
 beforeEach(() => {
   fake.loadModel.mockResolvedValue({ id: "mini", hidden: { roots: [] } });
@@ -73,37 +73,37 @@ function open(shown = obj(), role: "editor" | "commenter" = "editor") {
     assets: [MINI],
     versions: { [MINI.id]: [shown] },
   });
-  renderApp("/p/dnd/a/nystral");
+  renderApp("/p/moonbase/a/pilot");
   return server;
 }
 const scene = () => screen.findByTestId("scene");
-/** Der 3D-Viewer (die Maße stehen auch in den Metadaten daneben). */
+/** The 3D viewer (the dimensions also appear in the metadata next to it). */
 const viewer = () => within(screen.getByRole("region", { name: "3D viewer" }));
 
-describe("OBJ und STL im 3D-Viewer", () => {
-  test("ein OBJ lädt direkt (mit der Version als Basis für MTL und Texturen); ohne Angabe Y oben, Meter, mit Hinweis", async () => {
+describe("OBJ and STL in the 3D viewer", () => {
+  test("an OBJ loads directly (with the version as base for MTL and textures); without information Y up, metres, with a notice", async () => {
     open();
     expect((await scene()).dataset.orientation).toBe("y/m");
     const [source] = fake.loadModel.mock.calls[0] as [ModelSource];
     expect(source).toEqual({
-      url: `/api/v1/assets/${MINI.id}/versions/1/files/nystral_mini.obj`,
+      url: `/api/v1/assets/${MINI.id}/versions/1/files/pilot_mini.obj`,
       base: `/api/v1/assets/${MINI.id}/versions/1/files/`,
       preview: false,
       format: "obj",
     });
     expect(screen.getByText(/assuming Y up and meters/)).toBeTruthy();
-    // Ohne Angabe gelten die Datei-Einheiten als Meter.
+    // Without information, file units count as metres.
     expect(viewer().getByText("20 × 16 × 41.3 m")).toBeTruthy();
   });
 
-  test("mit metadata.model (Z oben, mm): gedreht und skaliert, Maße in mm, kein Hinweis", async () => {
+  test("with metadata.model (Z up, mm): rotated and scaled, dimensions in mm, no notice", async () => {
     open(obj({ auto: AUTO, model: { up: "z", unit: "mm" } }));
     expect((await scene()).dataset.orientation).toBe("z/mm");
     expect(viewer().getByText("20 × 41.3 × 16 mm")).toBeTruthy();
     expect(screen.queryByText(/assuming Y up and meters/)).toBeNull();
   });
 
-  test("ein STL lädt direkt, ohne Basis (es lädt nichts nach)", async () => {
+  test("an STL loads directly, without a base (it loads nothing else)", async () => {
     open(version(MINI.id, 1, { files: [file("mini.stl", "model/stl")], metadata: { auto: AUTO } }));
     await scene();
     const [source] = fake.loadModel.mock.calls[0] as [ModelSource];
@@ -114,14 +114,14 @@ describe("OBJ und STL im 3D-Viewer", () => {
     });
   });
 
-  test("Nachtragen: Achse und Einheit wirken sofort auf Modell und Maße; Speichern schreibt metadata.model", async () => {
+  test("setting afterwards: axis and unit apply at once to model and dimensions; Save writes metadata.model", async () => {
     const server = open();
     await scene();
     fireEvent.click(screen.getByRole("button", { name: "Orientation and unit" }));
     const form = screen.getByRole("form", { name: "Orientation and unit" });
     fireEvent.click(within(form).getByRole("button", { name: "Z" }));
     fireEvent.click(within(form).getByRole("button", { name: "mm" }));
-    // Live: Die Szene bekommt die neue Ausrichtung, die Maße stehen in Millimetern, gespeichert ist noch nichts.
+    // Live: the scene gets the new orientation, the dimensions are in millimetres, nothing is saved yet.
     await waitFor(() => expect(screen.getByTestId("scene").dataset.orientation).toBe("z/mm"));
     expect(viewer().getByText("20 × 41.3 × 16 mm")).toBeTruthy();
     expect(server.some((c) => c.route.startsWith("PATCH "))).toBe(false);
@@ -132,12 +132,12 @@ describe("OBJ und STL im 3D-Viewer", () => {
     expect(
       server.filter((c) => c.route === `PATCH /assets/${MINI.id}/versions/1`).map((c) => c.body),
     ).toEqual([{ model: { up: "z", unit: "mm" } }]);
-    // Gespeichert gilt die Angabe weiter, und der Hinweis ist weg.
+    // Once saved, the setting still applies and the notice is gone.
     expect(screen.getByTestId("scene").dataset.orientation).toBe("z/mm");
     expect(screen.queryByText(/assuming Y up and meters/)).toBeNull();
   });
 
-  test("Abbrechen verwirft den Entwurf", async () => {
+  test("Cancel discards the draft", async () => {
     open();
     await scene();
     fireEvent.click(screen.getByRole("button", { name: "Orientation and unit" }));
@@ -148,7 +148,7 @@ describe("OBJ und STL im 3D-Viewer", () => {
     await waitFor(() => expect(screen.getByTestId("scene").dataset.orientation).toBe("y/m"));
   });
 
-  test("ohne Bearbeiter-Rolle: ausprobieren ja, speichern nein", async () => {
+  test("without the editor role: trying out yes, saving no", async () => {
     open(obj(), "commenter");
     await scene();
     fireEvent.click(await screen.findByRole("button", { name: "Orientation and unit" }));
@@ -157,7 +157,7 @@ describe("OBJ und STL im 3D-Viewer", () => {
     expect(within(form).queryByRole("button", { name: "Save" })).toBeNull();
   });
 
-  test("ein glTF hat kein „Ausrichtung und Einheit“ und keinen Hinweis", async () => {
+  test("a glTF has no “Orientation and unit” and no notice", async () => {
     open(version(MINI.id, 1, { files: [file("hull.glb", "model/gltf-binary")] }));
     await scene();
     expect(screen.queryByRole("button", { name: "Orientation and unit" })).toBeNull();
@@ -165,7 +165,7 @@ describe("OBJ und STL im 3D-Viewer", () => {
     expect(fake.orientModel).not.toHaveBeenCalled();
   });
 
-  test("großes OBJ: Fortschritt beim Laden, Abbrechen zeigt die Dateiinfo mit Hinweis, „Doch laden“ beginnt neu", async () => {
+  test("large OBJ: progress while loading, cancelling shows the file info with a notice, “Load anyway” starts again", async () => {
     let options: LoadOptions = {};
     fake.loadModel.mockImplementationOnce(
       (_: ModelSource, given: LoadOptions) =>
@@ -183,7 +183,7 @@ describe("OBJ und STL im 3D-Viewer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel loading" }));
     expect(await screen.findByText("Loading cancelled; the file info is below.")).toBeTruthy();
     expect(options.signal?.aborted).toBe(true);
-    expect(screen.getAllByText("nystral_mini.obj").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("pilot_mini.obj").length).toBeGreaterThan(0);
     expect(screen.queryByRole("region", { name: "3D viewer" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Load anyway" }));

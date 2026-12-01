@@ -2,8 +2,8 @@ import { useTranslation } from "react-i18next";
 import type { UrlWarning } from "@/lib/guest-links";
 
 /**
- * Die Warnungen zur Adresse eines Gast-Links, je eine Notiz (`role="note"`), kein Fehler. `texts` ist der Namensraum der
- * Texte: vor dem Anlegen nach der Adresse der Seite (`guestLinks.precheck`), danach nach dem Link (`guestLinks.warning`).
+ * The warnings about a guest link's address, one note each (`role="note"`), not an error. `texts` is the text namespace:
+ * before creation based on the page address (`guestLinks.precheck`), afterwards based on the link (`guestLinks.warning`).
  */
 export function GuestLinkWarnings({
   warnings,

@@ -35,20 +35,20 @@ import { cn } from "@/lib/utils";
 import { previousVersion } from "@/lib/version-checks";
 
 /**
- * Die Asset-Seite, Inhalt zuerst (ADR 0029): oben der schlanke Kopf, links die Bühne (der Viewer mit seinen Werkzeugen
- * darüber) und die Versionsleiste darunter, rechts die Reiter **Details** (Beschreibung, Tags, im Spiel, Läufe,
- * Selbstprüfung, Metadaten, Dateien, ab Bearbeiter die Gast-Links), **Versionen** (Liste, Vergleich, Statusverlauf) und
- * **Kommentare**. Am Rechner füllt die Seite das Fenster: Die Bühne ist so hoch, wie neben Kopf und Leiste Platz ist, und
- * die Reiter scrollen in ihrer Spalte. Am Handy (unter `lg`) steht alles untereinander.
+ * The asset page, content first (ADR 0029): the slim header at the top, the stage on the left (the viewer with its tools
+ * above) with the version strip below, and on the right the tabs **Details** (description, tags, in game, runs,
+ * self-check, metadata, files, guest links from editor up), **Versions** (list, comparison, status history) and
+ * **Comments**. On desktop the page fills the window: the stage is as tall as the space next to header and strip
+ * allows, and the tabs scroll in their column. On phones (below `lg`) everything is stacked.
  *
- * Alle drei Reiter bleiben gerendert, die inaktiven nur verborgen: Ihre Tastenkürzel (`c` schreibt einen Kommentar, `j`
- * und `k` wechseln die Version) gelten aus jedem Reiter. Wer die Kommentare braucht (`c`, ein gesetzter Punkt, ein Klick
- * auf einen Marker), öffnet „Kommentare“ im selben Rendern, bevor der Fokus dorthin geht. Der Reiter steht in der Adresse
- * (`tab`, `onTabChange`); `thread` ist ein Thread, zu dem die Seite springt.
+ * All three tabs stay rendered, the inactive ones just hidden: their shortcuts (`c` writes a comment, `j` and `k` switch
+ * the version) work from any tab. Whatever needs the comments (`c`, a placed pin, a click on a marker) opens "Comments"
+ * in the same render before focus moves there. The tab is in the URL (`tab`, `onTabChange`); `thread` is a thread the
+ * page jumps to.
  *
- * `requested` ist die Version aus der Adresse; ohne sie gilt die aktuelle. Eine Datei, die auf die Seite gezogen oder
- * gewählt wird, wird nach Rückfrage nach einer Notiz eine neue Version; das braucht die Rolle Bearbeiter. Ohne sie bleibt
- * die Drop-Zone eingehängt (sonst öffnete der Browser die Datei), meldet aber nur, dass es nicht geht.
+ * `requested` is the version from the URL; without it, the current one applies. A file dropped on or chosen for the
+ * page becomes a new version after asking for a note; that needs the editor role. Without it the drop zone stays
+ * mounted (otherwise the browser would open the file) but only reports that it is not allowed.
  */
 export function AssetDetail({
   asset,
@@ -68,10 +68,10 @@ export function AssetDetail({
   const versions = useQuery(versionsQuery(asset.id));
   const number = requested ?? asset.currentVersion;
   const shown = versions.data?.find((version) => version.number === number);
-  // Das Asset lädt beim Öffnen neu, die Liste der Versionen bleibt 30 s gültig: Hat jemand (Agent, CLI, eine andere Person)
-  // inzwischen eine Version angelegt, kennt die Liste sie noch nicht, obwohl das Asset auf sie zeigt. Fehlt die gewünschte
-  // Version in einer Liste, die älter ist als das Asset, lädt die Seite sie neu, statt „Version N gibt es nicht“ zu melden.
-  // Scheitert das Neuladen, bleibt es bei der Meldung (kein Dauerlauf von Anfragen).
+  // The asset reloads on open, while the version list stays valid for 30 s: if someone (agent, CLI, another person) has
+  // since added a version, the list does not know it yet although the asset points to it. If the requested version is
+  // missing from a list older than the asset, the page reloads the list instead of reporting "version N does not exist".
+  // If reloading fails, the message stays (no endless request loop).
   const assetLoadedAt =
     queryClient.getQueryState(assetQuery(asset.projectSlug, asset.slug).queryKey)?.dataUpdatedAt ??
     0;
@@ -90,13 +90,13 @@ export function AssetDetail({
   const [newVersion, setNewVersion] = useState<File | null>(null);
   const pick = ([file]: File[]) => file && setNewVersion(file);
 
-  // Der Reiter gilt sofort (ein Marker, der den Fokus zu seinem Thread holt, braucht ihn im selben Rendern); die Adresse
-  // folgt einen Takt später. Der Router rendert beim Navigieren sofort; mitten in einer Berührung (ein Punkt im Bild am
-  // Handy) nähme das Kommentar-Blatt den Fokus noch vor dem `mousedown`, das der Browser der Berührung nachschickt, und
-  // verlöre ihn gleich wieder. Ändert sich die Adresse (Zurück, ein Link), folgt der Reiter ihr.
+  // The tab applies immediately (a marker that pulls focus to its thread needs it in the same render); the URL follows
+  // a tick later. The router renders immediately on navigation; in the middle of a touch (a pin on the image on a
+  // phone) the comment sheet would take focus before the `mousedown` the browser sends after the touch, and lose it
+  // again. When the URL changes (back, a link), the tab follows it.
   const [tab, setTab] = useState(urlTab);
   useEffect(() => setTab(urlTab), [urlTab]);
-  // Über einen Ref, damit `change` gleich bleibt: Es steckt im Kontext der Marker, den sonst jedes Rendern erneuerte.
+  // Via a ref so `change` stays stable: it is part of the markers' context, which every render would otherwise renew.
   const url = useRef({ tab: urlTab, onTabChange });
   url.current = { tab: urlTab, onTabChange };
   const change = useCallback((next: AssetTab) => {
@@ -109,9 +109,9 @@ export function AssetDetail({
   useStageFit(stageSlot, stageContent);
 
   return (
-    // Die Projektfarbe (`data-crate`, ADR 0029) für die gewählte Version in der Versionsleiste.
-    // Am Rechner eine Spalte in Fensterhöhe (`min-h-full` des scrollenden `main`): Der Kopf nimmt seine Höhe, Bühne und
-    // Reiter den Rest (#419).
+    // The project colour (`data-crate`, ADR 0029) for the selected version in the version strip.
+    // On desktop a column of window height (`min-h-full` of the scrolling `main`): the header takes its height, stage and
+    // tabs the rest.
     <div className="grid gap-4 lg:flex lg:min-h-full lg:flex-col" data-crate={color}>
       <FileDropZone
         single
@@ -123,11 +123,11 @@ export function AssetDetail({
         <NewVersionDialog asset={asset} file={newVersion} onClose={() => setNewVersion(null)} />
       )}
       <AssetHeader asset={asset} version={shown} onUpload={pick} />
-      {/* Viewer und Kommentare teilen die verorteten Kommentare (Marker, Punkt setzen, gewählter Thread). */}
+      {/* Viewer and comments share the anchored comments (markers, placing a pin, selected thread). */}
       <PinsProvider asset={asset} shown={shown} onReveal={revealComments}>
-        {/* Am Rechner füllt dieses Raster den Platz unter dem Kopf (`h-0 basis-0 grow`, nie aus dem Inhalt); links bekommt die
-            Bühne, was neben Werkzeugleiste und Versionsleiste bleibt (`useStageFit`), rechts scrollen die Reiter. Die
-            Mindesthöhe lässt ein sehr niedriges Fenster die Seite scrollen, statt die Bühne zu quetschen. */}
+        {/* On desktop this grid fills the space below the header (`h-0 basis-0 grow`, never from the content); on the left
+            the stage gets what toolbar and version strip leave (`useStageFit`), on the right the tabs scroll. The
+            minimum height lets a very low window scroll the page instead of squeezing the stage. */}
         <div className="grid gap-4 lg:h-0 lg:min-h-[26rem] lg:grow lg:basis-0 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)]">
           <div ref={stageSlot} className={cn("min-w-0", STAGE_SLOT)}>
             <div ref={stageContent} className="grid min-w-0 content-start gap-3">
@@ -179,9 +179,9 @@ export function AssetDetail({
                     <AssetDescription asset={asset} />
                     <AssetTags asset={asset} />
                   </Panel>
-                  {/* Wo es im Spiel steht, je Verbraucher (ADR 0026); nie im Spiel nichts. */}
+                  {/* Where it is in the game, per consumer (ADR 0026); nothing if never in game. */}
                   <InGamePanel asset={asset} />
-                  {/* Die Sets, deren Ziel das Asset ist (ADR 0021); ohne Läufe nichts. */}
+                  {/* The sets targeting this asset (ADR 0021); nothing without runs. */}
                   {asset.kind === "asset" && <RunsPanel asset={asset} />}
                   {shown && versions.data && (
                     <ChecksPanel
@@ -192,7 +192,7 @@ export function AssetDetail({
                   )}
                   {shown && <MetadataPanel version={shown} />}
                   {shown && <FilesPanel asset={asset} version={shown} />}
-                  {/* Ab Bearbeiter, auch archiviert: Links ansehen und widerrufen. */}
+                  {/* From editor up, also when archived: view and revoke links. */}
                   {mayWrite && asset.kind === "asset" && <GuestLinksPanel asset={asset} />}
                 </>
               ),
@@ -217,9 +217,9 @@ export function AssetDetail({
 }
 
 /**
- * Die Reiter rechts neben der Bühne, mit der Zahl der Versionen und der offenen Threads. Alle Inhalte bleiben im Baum
- * (`forceMount`), die inaktiven sind verborgen (`display: none`, damit auch für Screenreader weg). Am Rechner füllen die
- * Reiter die Höhe der Zeile neben der Bühne und scrollen darin.
+ * The tabs next to the stage, with the number of versions and open threads. All contents stay in the tree
+ * (`forceMount`), the inactive ones are hidden (`display: none`, so screen readers skip them too). On desktop the tabs
+ * fill the height of the row next to the stage and scroll inside it.
  */
 function AssetTabs({
   asset,
@@ -235,7 +235,7 @@ function AssetTabs({
   children: Record<AssetTab, ReactNode>;
 }) {
   const { t } = useTranslation();
-  // Erst mit den Versionen, wie Marker und Panel: Dann teilen sich alle eine Anfrage.
+  // Only with the versions, like markers and panel: then they all share one request.
   const comments = useQuery({ ...commentsQuery(asset.id), enabled: !!versions?.length }).data;
   const open = buildThreads(comments ?? []).filter(
     (thread) => thread.root.state !== "resolved",
@@ -260,7 +260,7 @@ function AssetTabs({
             <Tabs.Trigger
               key={one}
               value={one}
-              // Die Zahl steht im Namen getrennt vom Wort („Comments, 3“), nicht angeklebt.
+              // The number is separated from the word in the name ("Comments, 3"), not glued to it.
               aria-label={
                 counts[one] === undefined
                   ? undefined
@@ -280,11 +280,11 @@ function AssetTabs({
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        {/* Etwas Rand, damit Fokusringe der Inhalte am Rand des Scrollbereichs sichtbar bleiben. */}
+        {/* Some padding so focus rings of the content stay visible at the edge of the scroll area. */}
         <div className="min-h-0 min-w-0 lg:-mx-1 lg:overflow-y-auto lg:px-1 lg:pb-1">
           {ASSET_TABS.map((one) => (
-            // Ohne `tabIndex`: Jeder Inhalt hat eigene Bedienelemente. Mit dem Standard (0) nähme das Panel den Fokus bei
-            // jedem Klick auf eine leere Stelle darin, auch auf das Tuch hinter dem Kommentar-Blatt am Handy.
+            // No `tabIndex`: each content has its own controls. With the default (0) the panel would take focus on
+            // every click on an empty spot in it, including the backdrop behind the comment sheet on phones.
             <Tabs.Content
               key={one}
               value={one}

@@ -9,7 +9,7 @@ import {
 } from "@/lib/inventory";
 import { cn } from "@/lib/utils";
 
-/** Die Farbe einer Zelle bzw. eines Legendenpunkts: die Schrift des Zustands, Nie und Bestand gedämpft wie im Mockup. */
+/** The colour of a cell or legend dot: the state's text colour, Never and Inventory muted as in the mockup. */
 const CELL: Record<InventoryTone, string> = {
   attn: "bg-state-attn-fg",
   new: "bg-state-new-fg",
@@ -21,10 +21,10 @@ const CELL: Record<InventoryTone, string> = {
 };
 
 /**
- * Der Bestandsstreifen (ADR 0029, Abschnitt 2): eine Kiste mit Rand in Projektfarbe voller Zellen, eine je Asset in der
- * Farbe seines Zustands, in der Rangfolge der Zustände; ab `INVENTORY_CELLS` Assets nach Anteil. Die Projektfarbe kommt
- * von einem Vorfahren mit `data-crate` (`--crate`), die Kerbe oben hat die Farbe der Fläche darunter (`--notch`, sonst
- * `card`). Für Screenreader ausgeblendet: Die Legende (`InventoryLegend`) nennt die Zahlen.
+ * The inventory strip (ADR 0029, section 2): a crate with a border in the project colour full of cells, one per asset
+ * in the colour of its state, in the order of states; from `INVENTORY_CELLS` assets on, proportionally. The project
+ * colour comes from an ancestor with `data-crate` (`--crate`); the notch at the top has the colour of the surface below
+ * (`--notch`, otherwise `card`). Hidden from screen readers: the legend (`InventoryLegend`) gives the numbers.
  */
 export function InventoryStrip({
   counts,
@@ -32,7 +32,7 @@ export function InventoryStrip({
   className,
 }: {
   counts: StateCounts;
-  /** Mit Spiel-Abgleich (`syncedAt`); ohne ihn zählen die Zustände des Spiels zusammen als Bestand. */
+  /** With game sync (`syncedAt`); without it the in-game states count together as inventory. */
   synced: boolean;
   className?: string;
 }) {
@@ -52,7 +52,7 @@ export function InventoryStrip({
       {segments.flatMap((segment, index) =>
         Array.from({ length: cells[index] ?? 0 }, (_, cell) => (
           <i
-            // biome-ignore lint/suspicious/noArrayIndexKey: Zellen ohne eigene Identität, nur ihre Zahl zählt
+            // biome-ignore lint/suspicious/noArrayIndexKey: cells have no identity of their own, only their count matters
             key={`${segment.state}-${cell}`}
             data-tone={segment.tone}
             className={cn("size-2 flex-none rounded-[2.5px]", CELL[segment.tone])}
@@ -64,8 +64,8 @@ export function InventoryStrip({
 }
 
 /**
- * Die Legende zum Streifen: nur Zustände mit Zahl, je Punkt, Zahl und Name; ohne Spiel-Abgleich dahinter „kein
- * Spiel-Abgleich“. Sie trägt die Zahlen für alle, auch für Screenreader.
+ * The strip's legend: only states with a count, each with dot, count and name; without game sync followed by "no game
+ * sync". It carries the numbers for everyone, including screen readers.
  */
 export function InventoryLegend({
   counts,

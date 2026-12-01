@@ -1,6 +1,5 @@
-// Hooks des Audit-Logs für Versionen, Status, Kandidaten-Sets und Kommentare (#205, ADR 0018): No-ops schreiben nichts,
-// eine echte Änderung genau die Zeile ihres Vorgangs. Die Szenarien je Route stehen in
-// apps/server/src/audit-content.test.ts.
+// Audit log hooks for versions, status, candidate sets and comments (ADR 0018): no-ops write nothing, a real change
+// exactly the row of its operation. The scenarios per route are in apps/server/src/audit-content.test.ts.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,15 +55,15 @@ const version = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Projekt `space-boys` mit Asset `anker` (eine Version mit Notiz und Metadaten) und Set `lauf` mit drei Kandidaten. */
+/** Project `moonbase` with asset `anchor` (one version with note and metadata) and set `run` with three candidates. */
 function fixture() {
-  const project = createProject(db, { name: "Space Boys" });
+  const project = createProject(db, { name: "Moonbase" });
   const { asset } = createVersions(db, {
     kind: "asset",
-    asset: { project: project.id, name: "Anker" },
-    version: version({ note: "n", metadata: { farbe: "rot" } }),
+    asset: { project: project.id, name: "Anchor" },
+    version: version({ note: "n", metadata: { color: "red" } }),
   });
-  const set = createCandidateSet(db, { project: project.id, name: "Lauf" });
+  const set = createCandidateSet(db, { project: project.id, name: "Run" });
   const { candidates } = createVersions(db, {
     kind: "candidates",
     setId: set.id,
@@ -73,11 +72,11 @@ function fixture() {
   return { project, asset, set, candidates };
 }
 
-describe("ohne Kontext", () => {
-  test("schreibt keine der Funktionen etwas", () => {
+describe("without a context", () => {
+  test("none of the functions writes anything", () => {
     const { asset, set, candidates } = fixture();
-    const user = addHuman(db, "rainer");
-    updateVersion(db, asset.id, 1, { note: "neu" });
+    const user = addHuman(db, "alex");
+    updateVersion(db, asset.id, 1, { note: "new" });
     createVersions(db, { kind: "version", assetId: asset.id, version: version() });
     makeVersionCurrent(db, asset.id, 1);
     setVersionStatus(db, { userId: null }, asset.id, 1, { status: "review" });
@@ -89,66 +88,66 @@ describe("ohne Kontext", () => {
     decideSet(db, { userId: null }, set.id, { kind: "none" });
     promote(db, { userId: null }, set.id, {
       ids: [candidates[0]?.id ?? ""],
-      target: { kind: "new-asset", name: "Boje" },
+      target: { kind: "new-asset", name: "Buoy" },
     });
-    createCandidateSet(db, { project: set.projectId, name: "Zwei" });
+    createCandidateSet(db, { project: set.projectId, name: "Two" });
     expect(rows()).toEqual([]);
   });
 });
 
-describe("No-ops schreiben nichts", () => {
-  test("Version: gleiche Notiz und Metadaten, nur `auto` geändert, leerer Patch, aktuelle Version", () => {
+describe("No-ops write nothing", () => {
+  test("version: same note and metadata, only `auto` changed, empty patch, current version", () => {
     const { asset } = fixture();
-    updateVersion(db, asset.id, 1, { note: "n", metadata: { farbe: "rot" } }, audit);
-    updateVersion(db, asset.id, 1, { metadata: { farbe: "rot", auto: { width: 3 } } }, audit);
+    updateVersion(db, asset.id, 1, { note: "n", metadata: { color: "red" } }, audit);
+    updateVersion(db, asset.id, 1, { metadata: { color: "red", auto: { width: 3 } } }, audit);
     updateVersion(db, asset.id, 1, {}, audit);
     makeVersionCurrent(db, asset.id, 1, audit);
     expect(rows()).toEqual([]);
   });
 
-  test("Status: gleicher Status, auch erneut verworfen mit derselben Begründung", () => {
+  test("status: same status, also rejected again with the same reason", () => {
     const { asset } = fixture();
     setVersionStatus(db, admin, asset.id, 1, { status: "draft" });
-    setVersionStatus(db, admin, asset.id, 1, { status: "rejected", reason: "zu dunkel" });
+    setVersionStatus(db, admin, asset.id, 1, { status: "rejected", reason: "too dark" });
     const before = rows().length;
-    setVersionStatus(db, admin, asset.id, 1, { status: "rejected", reason: "zu dunkel" });
+    setVersionStatus(db, admin, asset.id, 1, { status: "rejected", reason: "too dark" });
     setVersionStatus(db, admin, asset.id, 1, { status: "rejected" });
     expect(rows().length).toBe(before);
   });
 
-  test("Kommentar: gleicher Text, eigener Text, offenen Kommentar wieder öffnen", () => {
+  test("comment: same text, own text, reopening an open comment", () => {
     const { asset } = fixture();
     const author = addHuman(db, "bot", { kind: "agent" });
     const c = createComment(db, author.actor, { assetId: asset.id, body: "x" });
     updateComment(db, admin, c.id, "x");
-    updateComment(db, { ...author.actor, audit }, c.id, "selbst geändert");
+    updateComment(db, { ...author.actor, audit }, c.id, "changed by myself");
     reopenComment(db, admin, c.id);
     expect(rows()).toEqual([]);
   });
 });
 
-describe("Änderungen", () => {
-  test("`version.updated` nennt nur die geänderten Felder, nie den Inhalt", () => {
+describe("Changes", () => {
+  test("`version.updated` names only the changed fields, never the content", () => {
     const { asset } = fixture();
-    updateVersion(db, asset.id, 1, { note: "GEHEIM", metadata: { farbe: "rot" } }, audit);
-    updateVersion(db, asset.id, 1, { note: "GEHEIM", metadata: { farbe: "GEHEIM" } }, audit);
+    updateVersion(db, asset.id, 1, { note: "SECRET", metadata: { color: "red" } }, audit);
+    updateVersion(db, asset.id, 1, { note: "SECRET", metadata: { color: "SECRET" } }, audit);
     expect(rows().map((r) => [r.action, r.targetRef, r.details])).toEqual([
-      ["version.updated", "space-boys/anker@1", { number: 1, fields: ["note"] }],
-      ["version.updated", "space-boys/anker@1", { number: 1, fields: ["metadata"] }],
+      ["version.updated", "moonbase/anchor@1", { number: 1, fields: ["note"] }],
+      ["version.updated", "moonbase/anchor@1", { number: 1, fields: ["metadata"] }],
     ]);
-    expect(JSON.stringify(rows())).not.toContain("GEHEIM");
+    expect(JSON.stringify(rows())).not.toContain("SECRET");
   });
 
-  test("`version.made_current` mit der bisherigen Nummer", () => {
+  test("`version.made_current` with the previous number", () => {
     const { asset } = fixture();
     createVersions(db, { kind: "version", assetId: asset.id, version: version() });
     makeVersionCurrent(db, asset.id, 1, audit);
     expect(rows().map((r) => r.details)).toEqual([{ number: 1, previousNumber: 2 }]);
   });
 
-  test("`version.status_changed` verweist auf die Verlaufszeile, ohne Begründung", () => {
+  test("`version.status_changed` refers to the history row, without the reason", () => {
     const { asset } = fixture();
-    setVersionStatus(db, admin, asset.id, 1, { status: "rejected", reason: "GEHEIM" });
+    setVersionStatus(db, admin, asset.id, 1, { status: "rejected", reason: "SECRET" });
     const change = db.select().from(schema.statusChanges).get();
     expect(rows().map((r) => [r.action, r.details])).toEqual([
       [
@@ -156,18 +155,18 @@ describe("Änderungen", () => {
         { number: 1, from: "draft", to: "rejected", statusChangeId: change?.id },
       ],
     ]);
-    expect(JSON.stringify(rows())).not.toContain("GEHEIM");
+    expect(JSON.stringify(rows())).not.toContain("SECRET");
   });
 
-  test("Kommentare: fremd ändern, wieder öffnen, löschen samt Antworten", () => {
+  test("comments: editing someone else's, reopening, deleting with replies", () => {
     const { asset } = fixture();
     const bot = addHuman(db, "bot", { kind: "agent" });
     const pia = addHuman(db, "pia");
-    addMember(db, "space-boys", pia.id, "editor");
+    addMember(db, "moonbase", pia.id, "editor");
     const c = createComment(db, bot.actor, { assetId: asset.id, body: "x" });
     createComment(db, pia.actor, { assetId: asset.id, body: "a", parentId: c.id });
     createComment(db, bot.actor, { assetId: asset.id, body: "b", parentId: c.id });
-    updateComment(db, admin, c.id, "anders");
+    updateComment(db, admin, c.id, "different");
     resolveComment(db, pia.actor, c.id);
     reopenComment(db, admin, c.id);
     deleteComment(db, admin, c.id);
@@ -177,79 +176,79 @@ describe("Änderungen", () => {
           "comment.edited_by_other",
           "comment",
           c.id,
-          "space-boys/anker",
+          "moonbase/anchor",
           { assetId: asset.id, authorId: bot.id, authorHandle: "bot" },
         ],
         [
           "comment.reopened",
           "comment",
           c.id,
-          "space-boys/anker",
+          "moonbase/anchor",
           { assetId: asset.id, previousResolvedById: pia.id },
         ],
         [
           "comment.deleted",
           "comment",
           c.id,
-          "space-boys/anker",
+          "moonbase/anchor",
           { assetId: asset.id, version: 1, authorId: bot.id, authorHandle: "bot", replies: 2 },
         ],
       ],
     );
   });
 
-  test("Sets: anlegen mit Herkunftskette; die Entscheidung nennt Gründe, nie die Notiz", () => {
+  test("sets: creating with a provenance chain; the decision names reasons, never the note", () => {
     const { project, set } = fixture();
-    const user = addHuman(db, "rainer");
+    const user = addHuman(db, "alex");
     decideSet(db, { ...user.actor, audit }, set.id, {
       kind: "none",
       reasons: ["detail", "style"],
-      note: "GEHEIM",
+      note: "SECRET",
     });
     createCandidateSet(
       db,
       {
         project: project.id,
-        name: "Lauf 2",
-        provenance: { derivedFrom: [{ ref: "space-boys/lauf", number: 3 }] },
+        name: "Run 2",
+        provenance: { derivedFrom: [{ ref: "moonbase/run", number: 3 }] },
       },
       audit,
     );
     expect(rows().map((r) => [r.action, r.details])).toEqual([
-      // In der Reihenfolge von `OUTCOME_REASONS`.
+      // In the order of `OUTCOME_REASONS`.
       ["set.decided", { kind: "none", number: null, reasons: ["style", "detail"] }],
-      ["candidate_set.created", { name: "Lauf 2", derivedFrom: 1 }],
+      ["candidate_set.created", { name: "Run 2", derivedFrom: 1 }],
     ]);
-    expect(JSON.stringify(rows())).not.toContain("GEHEIM");
+    expect(JSON.stringify(rows())).not.toContain("SECRET");
   });
 
-  test("Behalten: das neue Asset (`asset.created`) und eine Zeile am Set", () => {
+  test("keeping: the new asset (`asset.created`) and one row on the set", () => {
     const { set, candidates } = fixture();
     const [first, , third] = candidates.map((c) => c.id);
     promote(db, { userId: null, audit }, set.id, {
       ids: [third ?? "", first ?? ""],
-      target: { kind: "new-asset", name: "Boje" },
+      target: { kind: "new-asset", name: "Buoy" },
     });
-    const boje = rows()[0]?.targetId;
+    const buoy = rows()[0]?.targetId;
     expect(rows().map((r) => [r.action, r.targetRef, r.details])).toEqual([
-      ["asset.created", "space-boys/boje", { name: "Boje", type: "other" }],
+      ["asset.created", "moonbase/buoy", { name: "Buoy", type: "other" }],
       [
         "candidates.promoted",
-        "space-boys/lauf",
+        "moonbase/run",
         {
           numbers: [3, 1],
-          target: { assetId: boje, ref: "space-boys/boje", isNew: true },
+          target: { assetId: buoy, ref: "moonbase/buoy", isNew: true },
           versionNumbers: [1, 2],
         },
       ],
     ]);
   });
 
-  test("scheitert das Schreiben der Zeile, scheitert die Änderung", () => {
+  test("if writing the row fails, the change fails", () => {
     const { asset, set } = fixture();
     db.$client.exec("ALTER TABLE audit_events RENAME TO audit_events_weg");
     expect(() => setVersionStatus(db, admin, asset.id, 1, { status: "review" })).toThrow();
-    expect(() => updateVersion(db, asset.id, 1, { note: "neu" }, audit)).toThrow();
+    expect(() => updateVersion(db, asset.id, 1, { note: "new" }, audit)).toThrow();
     expect(() => decideSet(db, { userId: null, audit }, set.id, { kind: "none" })).toThrow();
     expect([getVersion(db, asset.id, 1).status, getVersion(db, asset.id, 1).note]).toEqual([
       "draft",

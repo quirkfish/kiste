@@ -3,9 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ASSETS_KEY, assetQuery } from "@/api";
 
 /**
- * Nach einer Änderung am Asset: das gelieferte Asset sofort unter seiner Adresse eintragen und alles auffrischen,
- * was Assets zeigt (Liste, Suche, Thumbnails, Versionen). Das Auffrischen läuft im Hintergrund: Wer die Änderung
- * speichert, wartet nicht darauf, dass jede geöffnete Liste neu lädt (bei vielen Seiten sind das viele Anfragen).
+ * After a change to the asset: put the returned asset under its URL immediately and refresh everything that shows
+ * assets (list, search, thumbnails, versions). The refresh runs in the background: whoever saves the change does not
+ * wait for every open list to reload (with many pages that is many requests).
  */
 export function useAssetUpdate() {
   const queryClient = useQueryClient();

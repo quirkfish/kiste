@@ -3,7 +3,7 @@ import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit, hitRow, libraryFilters, mainNav, projectNav, sidebar } from "./helpers.ts";
 
-/** Zwei Projekte mit je einer Notiz, ein leeres und ein Agent: genug für die Seitenleiste. */
+/** Two projects with a note each, an empty one and an agent: enough for the sidebar. */
 async function seedShell(baseURL: string) {
   const data = seed(baseURL);
   await data.createProject("Moon Base");
@@ -15,7 +15,7 @@ async function seedShell(baseURL: string) {
 }
 
 const library = (page: Page) => page.getByRole("heading", { name: "Library", level: 1 });
-/** Die Zeile eines Assets in der Liste. */
+/** The row of an asset in the list. */
 const card = hitRow;
 const searchField = (page: Page) => page.getByRole("searchbox", { name: "Search text" });
 
@@ -26,7 +26,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   await setupAdmin(page);
   await seedShell(baseURL);
 
-  // Die Startseite ist der Start (ADR 0029), er steht oben in der Seitenleiste, darunter die Bibliothek; sonst nichts.
+  // The home page is the start page (ADR 0029), at the top of the sidebar, the library below it; nothing else.
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
@@ -40,7 +40,8 @@ test("sidebar: from the start to the library and a project; empty projects only 
   const all = mainNav(page).getByRole("link", { name: "Library" });
   await expect(all).not.toHaveAttribute("aria-current", "page");
 
-  // Die Projekte mit Assets nach Name, je in Projektfarbe; das leere zählt die Zeile darunter, sie führt zum Start.
+  // The projects with assets by name, each in its project color; the line below counts the empty one and leads to the
+  // start page.
   await expect(projectNav(page).getByRole("link")).toHaveText([
     /^Mars Base/,
     /^Moon Base/,
@@ -62,7 +63,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeVisible();
 
-  // Ein Projekt führt auf seine Seite (die Besetzung, ADR 0025); von dort geht es in die Bibliothek mit dem Projekt.
+  // A project leads to its page (the cast, ADR 0025); from there into the library with the project.
   const moon = projectNav(page).getByRole("link", { name: "Moon Base" });
   await moon.click();
   await expect(page).toHaveURL(/\/p\/moon-base$/);
@@ -74,7 +75,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   await expect(card(page, "Dome")).toBeHidden();
   await expect(moon).toHaveAttribute("aria-current", "page");
   await expect(all).not.toHaveAttribute("aria-current", "page");
-  // Das Projekt steht als Chip da und in den Filtern; dort hebt man es auf.
+  // The project shows as a chip and in the filters; it is cleared there.
   await expect(
     page.getByRole("button", { name: "Remove filter Project: Moon Base" }),
   ).toBeVisible();
@@ -85,7 +86,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   await expect(card(page, "Dome")).toBeVisible();
   await expect(all).toHaveAttribute("aria-current", "page");
 
-  // Auch auf den Seiten eines Projekts bleibt es markiert, in seiner Farbe.
+  // On a project's pages it stays highlighted too, in its color.
   await page.goto("/p/moon-base");
   await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
   await expect(moon).toHaveAttribute("aria-current", "page");
@@ -96,7 +97,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   expect(ink.crate).not.toBe("");
   expect(ink.bg).not.toBe("rgba(0, 0, 0, 0)");
 
-  // Ein leeres Projekt steht da, solange man auf seinen Seiten ist.
+  // An empty project is listed while you are on its pages.
   await page.goto("/p/empty-box");
   await expect(projectNav(page).getByRole("link", { name: "Empty Box" })).toHaveAttribute(
     "aria-current",
@@ -104,12 +105,12 @@ test("sidebar: from the start to the library and a project; empty projects only 
   );
   await expect(projectNav(page).getByRole("link", { name: /empty project/ })).toHaveCount(0);
 
-  // Die alte Adresse der Projektliste führt zum Start.
+  // The old address of the project list leads to the start page.
   await page.goto("/projekte");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 
-  // Die alte Adresse der Suche leitet mit ihren Parametern um.
+  // The old search address redirects with its parameters.
   await page.goto("/search?q=hull&type=text");
   await expect(page).toHaveURL(/\/bibliothek\?q=hull&type=text$/);
   await expect(library(page)).toBeVisible();
@@ -125,7 +126,7 @@ test.describe("light and dark", () => {
     await page.goto("/bibliothek");
     await expect(library(page)).toBeVisible();
 
-    // Grund hell `#E2E8EE`, dunkel `#0E1318` (ADR 0029).
+    // Background light `#E2E8EE`, dark `#0E1318` (ADR 0029).
     const LIGHT = "rgb(226, 232, 238)";
     const DARK = "rgb(14, 19, 24)";
     const html = page.locator("html");
@@ -136,7 +137,7 @@ test.describe("light and dark", () => {
     await expect(html).toHaveClass(/dark/);
     await expect(page.locator("body")).toHaveCSS("background-color", DARK);
 
-    // Die Wahl gilt auch nach dem Neuladen, schon vor dem ersten Rendern (kein Aufblitzen).
+    // The choice holds after reloading too, already before the first render (no flash).
     await page.reload();
     await expect(library(page)).toBeVisible();
     await expect(html).toHaveClass(/dark/);
@@ -159,6 +160,7 @@ test("language: the switch translates the sidebar and the page and survives a re
   await page.goto("/bibliothek");
   await expect(library(page)).toBeVisible();
 
+  // The German labels below come from de.json: the test switches the UI language.
   await page.getByRole("button", { name: "Auf Deutsch umschalten" }).click();
   await expect(page.getByRole("heading", { name: "Bibliothek", level: 1 })).toBeVisible();
   const german = page.getByRole("navigation", { name: "Hauptnavigation" });
@@ -178,14 +180,14 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await setupAdmin(page);
   await seedShell(baseURL);
 
-  // Von einer Seite ohne Suche.
+  // From a page without search.
   await page.goto("/tokens");
   await expect(page.getByRole("heading", { name: "My tokens", level: 1 })).toBeVisible();
   await page.keyboard.press("Control+K");
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(searchField(page)).toBeFocused();
 
-  // Von der Projektseite (die Besetzung, ohne eigenes Suchfeld).
+  // From the project page (the cast, without a search field of its own).
   await page.goto("/p/moon-base");
   await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
   await expect(searchField(page)).toHaveCount(0);
@@ -193,7 +195,7 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await expect(page).toHaveURL(/\/bibliothek$/);
   await expect(searchField(page)).toBeFocused();
 
-  // In der Bibliothek selbst: Der Fokus kehrt zurück, der Text ist markiert, die Adresse bleibt.
+  // In the library itself: the focus returns, the text is selected, the address stays.
   await searchField(page).fill("hull");
   await expect(page).toHaveURL(/\/bibliothek\?q=hull$/);
   await library(page).click();
@@ -206,7 +208,7 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await expect(card(page, "Dome")).toBeVisible();
   await expect(card(page, "Hull")).toBeHidden();
 
-  // Die Seitenleiste nennt das Kürzel an der Bibliothek.
+  // The sidebar shows the shortcut on the library link.
   await expect(mainNav(page).getByRole("link", { name: "Library" })).toHaveAttribute(
     "aria-keyshortcuts",
     "Control+K Meta+K",
@@ -227,7 +229,7 @@ test("projects: create on the start, rename and archive in the settings, restore
   await create.getByLabel("Name").fill("Moon Base");
   await create.getByRole("button", { name: "Save" }).click();
   await expect(create).toBeHidden();
-  // Noch leer: In der Seitenleiste nur gezählt (ADR 0029), auf seinen Seiten steht es da.
+  // Still empty: only counted in the sidebar (ADR 0029), listed on its own pages.
   await expect(link("1 empty project")).toBeVisible();
   await expect(link("Moon Base")).toHaveCount(0);
 
@@ -275,7 +277,7 @@ test("fonts: Bricolage Grotesque, Hanken Grotesk and JetBrains Mono come from ou
         .filter((face) => face.status === "loaded")
         .map((face) => face.family.replaceAll('"', ""));
     });
-  // Die Sans-Schrift trägt den Text, die Mono-Schrift das Kürzel ⌘K in der Seitenleiste.
+  // The sans font carries the text, the mono font the ⌘K shortcut in the sidebar.
   await expect
     .poll(loaded)
     .toEqual(expect.arrayContaining(["Hanken Grotesk Variable", "JetBrains Mono Variable"]));
@@ -283,8 +285,8 @@ test("fonts: Bricolage Grotesque, Hanken Grotesk and JetBrains Mono come from ou
   expect(fonts.length).toBeGreaterThan(0);
   expect(fonts.every((path) => /^\/assets\/.+\.woff2$/.test(path))).toBe(true);
 
-  // Keine Schrift ist als data:-URI eingebettet (die CSP erlaubt das nicht, ADR 0007), auch nicht die kleinste Teilmenge,
-  // die diese Seite gar nicht lädt.
+  // No font is embedded as a data: URI (the CSP does not allow it, ADR 0007), not even the smallest subset, which this
+  // page does not load at all.
   const faces = await page.evaluate(() =>
     [...document.styleSheets]
       .flatMap((sheet) => [...sheet.cssRules])
@@ -317,7 +319,7 @@ test.describe("phone", () => {
     const menu = page.getByRole("button", { name: "Menu", exact: true });
     const size = async (locator: ReturnType<Page["locator"]>) => {
       const rect = await locator.boundingBox();
-      if (!rect) throw new Error("nicht sichtbar");
+      if (!rect) throw new Error("not visible");
       return rect;
     };
     expect((await size(menu)).height).toBeGreaterThanOrEqual(44);
@@ -326,7 +328,7 @@ test.describe("phone", () => {
     await menu.click();
     await expect(drawer).toBeVisible();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
-    // Alle Ziele der Schublade, Links wie Knöpfe, sind mindestens 44 px hoch und breit.
+    // All targets of the drawer, links and buttons alike, are at least 44 px tall and wide.
     const targets = await drawer.locator("a, button").all();
     expect(targets.length).toBeGreaterThan(8);
     const small: string[] = [];
@@ -341,7 +343,7 @@ test.describe("phone", () => {
     await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toBeVisible();
     await expectPhoneFit(page, "drawer");
 
-    // Das Benutzermenü geht aus der Schublade auf, mit Verwaltung, Tokens, Konto und Abmelden.
+    // The user menu opens from the drawer, with administration, tokens, account and sign-out.
     await page.getByRole("button", { name: "User menu" }).click();
     const userMenu = page.getByRole("menu");
     await expect(userMenu.getByRole("menuitem")).toHaveText([
@@ -355,7 +357,7 @@ test.describe("phone", () => {
     await expect(userMenu).toBeHidden();
     await expect(drawer).toBeVisible();
 
-    // Ein Projekt zu wählen schließt die Schublade; Esc schließt sie auch.
+    // Choosing a project closes the drawer; Esc closes it too.
     await projectNav(page).getByRole("link", { name: "Moon Base" }).click();
     await expect(page).toHaveURL(/\/p\/moon-base$/);
     await expect(drawer).toBeHidden();
@@ -365,7 +367,7 @@ test.describe("phone", () => {
     await expect(drawer).toBeHidden();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
 
-    // Auf keiner Seite des Rahmens scrollt etwas waagerecht, weder die Seite noch die Fläche darin.
+    // On no page of the shell does anything scroll horizontally, neither the page nor the area inside it.
     for (const path of [
       "/bibliothek",
       "/bibliothek?project=moon-base",
@@ -400,13 +402,13 @@ test("motion (ADR 0029, section 7): a key gives way 2 px in 80 ms; with reduced 
   const pressed = async () => {
     await key.hover();
     await page.mouse.down();
-    // Die Bewegung dauert 80 ms; danach steht die Taste unten.
+    // The motion takes 80 ms; afterwards the key is down.
     await page.waitForTimeout(150);
     const style = await key.evaluate((element) => {
       const computed = getComputedStyle(element);
       return { translate: computed.translate, duration: computed.transitionDuration };
     });
-    // Daneben loslassen: kein Klick, das Formular geht nicht ab.
+    // Release beside it: no click, the form is not submitted.
     await page.mouse.move(1, 1);
     await page.mouse.up();
     return style;

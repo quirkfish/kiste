@@ -1,4 +1,4 @@
-// Kommentare an Versionen (F-50, F-51): Threads mit einer Ebene Antworten, offen/erledigt, @Erwähnungen.
+// Comments on versions (F-50, F-51): threads with one level of replies, open/resolved, @mentions.
 import {
   type AnyColumn,
   and,
@@ -41,9 +41,9 @@ import { indexAsset } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
- * Wer handelt: ein Benutzer oder das Admin-Token (`userId: null`). Wer moderiert (`mayModerate`: Admin-Token, globaler
- * Admin oder Projekt-Admin im Projekt des Kommentars, nie per API-Token; ADR 0016), darf auch fremde Kommentare
- * bearbeiten und löschen. `audit`: Kontext für das Audit-Log (Löschen, fremd Ändern, Wiederöffnen; ADR 0018).
+ * Who acts: a user or the admin token (`userId: null`). Whoever moderates (`mayModerate`: admin token, global admin or
+ * project admin in the comment's project, never via API token; ADR 0016) may also edit and delete other people's
+ * comments. `audit`: context for the audit log (deleting, editing others', reopening; ADR 0018).
  */
 export type CommentActor = { userId: string | null; mayModerate: boolean; audit?: AuditContext };
 
@@ -51,30 +51,30 @@ export type Comment = {
   id: string;
   assetId: string;
   versionId: string;
-  /** Nummer der kommentierten Version. */
+  /** Number of the commented version. */
   version: number;
-  /** Wurzelkommentar, auf den dieser antwortet; `null` bei Wurzelkommentaren. */
+  /** Root comment this one replies to; `null` for root comments. */
   parentId: string | null;
-  /** `null`, wenn das Admin-Token kommentiert hat. */
+  /** `null` if the admin token commented. */
   author: UserRef | null;
   body: string;
-  /** Ort an der Version (F-53, ADR 0013); nur Wurzelkommentare haben einen, sonst `null`. */
+  /** Place on the version (F-53, ADR 0013); only root comments have one, otherwise `null`. */
   anchor: Anchor | null;
-  /** Der Ort in Pixeln der Hauptdatei, bei einem Bild bekannter Größe (`anchorPixels`), sonst `null`. */
+  /** The place in pixels of the main file, for an image of known size (`anchorPixels`), otherwise `null`. */
   anchorPx: AnchorPx | null;
-  /** Nur Wurzelkommentare haben einen Zustand; Antworten `null`. */
+  /** Only root comments have a state; replies `null`. */
   state: CommentState | null;
-  /** Handles der aufgelösten @Erwähnungen, alphabetisch. */
+  /** Handles of the resolved @mentions, alphabetical. */
   mentions: string[];
   resolvedBy: UserRef | null;
   resolvedAt: Date | null;
-  /** Nummer der Version, die den Kommentar behebt. */
+  /** Number of the version that fixes the comment. */
   resolvedInVersion: number | null;
   createdAt: Date;
   editedAt: Date | null;
   /**
-   * Wer den Text zuletzt geändert hat; `null`, solange er unverändert ist, wenn das Admin-Token bearbeitet hat oder bei
-   * älteren Bearbeitungen ohne Urheber (`editedAt` unterscheidet).
+   * Who last changed the text; `null` while it is unchanged, if the admin token edited it, or for older edits without
+   * an author (`editedAt` tells them apart).
    */
   editedBy: UserRef | null;
 };
@@ -84,9 +84,9 @@ const fixVersion = alias(versions, "fix_version");
 const parent = alias(comments, "parent");
 
 /**
- * Bildgröße der Version zu einem Anker als JSON-Liste `[Breite, Höhe, Breite, Höhe]`: erst die ausgelesene
- * (`metadata.auto.image`), dann die gelieferte (`metadata.width`/`height`); `imageSizeOf` liest sie. Nur zu verorteten
- * Kommentaren, sonst bleiben die Metadaten ungelesen (bei ComfyUI-Bildern steht in `auto.raw` der ganze Workflow).
+ * Image size of the version for an anchor as a JSON list `[width, height, width, height]`: first the extracted one
+ * (`metadata.auto.image`), then the supplied one (`metadata.width`/`height`); `imageSizeOf` reads it. Only for anchored
+ * comments; otherwise the metadata stays unread (with ComfyUI images `auto.raw` holds the whole workflow).
  */
 export const anchorSizeOf = (anchor: AnyColumn, metadata: AnyColumn) =>
   sql<
@@ -95,7 +95,7 @@ export const anchorSizeOf = (anchor: AnyColumn, metadata: AnyColumn) =>
 
 const isSize = (value: unknown): value is number => typeof value === "number" && value > 0;
 
-/** Die Größe aus `anchorSizeOf`: die ausgelesene, sonst die gelieferte; ohne brauchbare Werte `null`. */
+/** The size from `anchorSizeOf`: the extracted one, otherwise the supplied one; `null` without usable values. */
 export function imageSizeOf(json: string | null): { width: number; height: number } | null {
   if (json === null) return null;
   const [width, height, givenWidth, givenHeight] = JSON.parse(json) as unknown[];
@@ -120,7 +120,7 @@ const commentSelect = (db: Conn) =>
 
 type CommentRow = NonNullable<ReturnType<ReturnType<typeof commentSelect>["get"]>>;
 
-/** Autoren, Erledigende und Erwähnungen für alle Zeilen auf einmal nachschlagen. */
+/** Looks up authors, resolvers and mentions for all rows at once. */
 function toComments(db: Conn, rows: CommentRow[]): Comment[] {
   const userOf = userRefLookup(
     db,
@@ -166,25 +166,25 @@ function toComments(db: Conn, rows: CommentRow[]): Comment[] {
 
 export function getComment(db: Conn, id: string): Comment {
   const [comment] = toComments(db, commentSelect(db).where(eq(comments.id, id)).all());
-  if (!comment) throw new DomainError("not_found", "Kommentar nicht gefunden");
+  if (!comment) throw new DomainError("not_found", "Comment not found");
   return comment;
 }
 
 function commentRow(db: Conn, id: string) {
   const row = db.select().from(comments).where(eq(comments.id, id)).get();
-  if (!row) throw new DomainError("not_found", "Kommentar nicht gefunden");
+  if (!row) throw new DomainError("not_found", "Comment not found");
   return row;
 }
 
-/** Position in der Liste: `createdAt` (ms) und ID des letzten Kommentars der vorigen Seite. */
+/** Position in the list: `createdAt` (ms) and ID of the last comment of the previous page. */
 const CURSOR = /^(\d{1,15})-([0-9a-f-]{36})$/;
-/** Der Cursor, der hinter dem Kommentar fortsetzt; auch für den, der eine Seite selbst kürzt (MCP `list_comments`). */
+/** The cursor that continues after the comment; also for whoever cuts a page short themselves (MCP `list_comments`). */
 export const encodeCommentCursor = (createdAt: Date, id: string) => `${createdAt.getTime()}-${id}`;
 
 /**
- * Kommentare eines Assets über alle Versionen, älteste zuerst, seitenweise: `cursor` ist `nextCursor` der vorigen Seite,
- * `limit` höchstens `COMMENTS_MAX_PAGE_SIZE`. `state` filtert Threads (Antworten folgen ihrer Wurzel). Eine Seite kann
- * einen Thread teilen; die Antworten verweisen per `parentId` auf ihre Wurzel.
+ * Comments of an asset across all versions, oldest first, paged: `cursor` is `nextCursor` of the previous page, `limit`
+ * at most `COMMENTS_MAX_PAGE_SIZE`. `state` filters threads (replies follow their root). A page can split a thread; the
+ * replies point to their root via `parentId`.
  */
 export function listComments(
   db: Conn,
@@ -198,7 +198,7 @@ export function listComments(
   if (filter.state) where.push(sql`coalesce(${parent.state}, ${comments.state}) = ${filter.state}`);
   if (filter.cursor !== undefined) {
     const [, ms, id] = CURSOR.exec(filter.cursor) ?? [];
-    if (ms === undefined || id === undefined) throw new DomainError("invalid", "Ungültiger Cursor");
+    if (ms === undefined || id === undefined) throw new DomainError("invalid", "Invalid cursor");
     const after = new Date(Number(ms));
     where.push(
       or(gt(comments.createdAt, after), and(eq(comments.createdAt, after), gt(comments.id, id))),
@@ -218,7 +218,7 @@ export function listComments(
   };
 }
 
-/** Anzahl offener Wurzelkommentare je Asset; Assets ohne offene fehlen. Eine Abfrage für eine ganze Seite. */
+/** Number of open root comments per asset; assets without open ones are missing. One query for a whole page. */
 export function openCommentsOf(db: Conn, assetIds: string[]): Map<string, number> {
   if (assetIds.length === 0) return new Map();
   const rows = db
@@ -230,14 +230,14 @@ export function openCommentsOf(db: Conn, assetIds: string[]): Map<string, number
   return new Map(rows.map((r) => [r.assetId, r.n]));
 }
 
-// ---------------------------------------------------------------- Erwähnungen
+// ---------------------------------------------------------------- Mentions
 
 /**
- * Ersetzt die Erwähnungen eines Kommentars (`mentionedHandles` aus `@kiste/core/mentions`, derselbe Parser wie in der
- * Web-UI). Wirksam ist eine Erwähnung nur bei aktiven Benutzern, die im Projekt `projectId` des Assets mitwirken
- * (ADR 0016): Mitglieder (jede Rolle, über den Primärschlüssel von `project_members`), globale Admins und Agenten. Alles
- * andere bleibt nur Text und sieht in `Comment.mentions` aus wie ein unbekannter Handle, sonst verriete die Antwort, wen
- * `GET /users` verschweigt. Gespeicherte Erwähnungen älterer Kommentare bleiben, bis jemand den Text ändert.
+ * Replaces a comment's mentions (`mentionedHandles` from `@kiste/core/mentions`, the same parser as in the web UI). A
+ * mention is effective only for active users who take part in the asset's project `projectId` (ADR 0016): members (any
+ * role, via the primary key of `project_members`), global admins and agents. Anything else stays plain text and looks
+ * like an unknown handle in `Comment.mentions`; otherwise the response would reveal whom `GET /users` keeps quiet about.
+ * Stored mentions of older comments stay until someone changes the text.
  */
 function saveMentions(db: Conn, commentId: string, body: string, projectId: string) {
   db.delete(commentMentions).where(eq(commentMentions.commentId, commentId)).run();
@@ -265,71 +265,71 @@ function saveMentions(db: Conn, commentId: string, body: string, projectId: stri
   }
 }
 
-// ---------------------------------------------------------------- Schreiben
+// ---------------------------------------------------------------- Writing
 
 function checkBody(body: string) {
-  if (body.trim().length === 0) throw new DomainError("invalid", "Kommentar ist leer");
+  if (body.trim().length === 0) throw new DomainError("invalid", "Comment is empty");
   if (body.length > COMMENT_MAX_LENGTH) {
-    throw new DomainError("invalid", `Kommentar ist länger als ${COMMENT_MAX_LENGTH} Zeichen`);
+    throw new DomainError("invalid", `Comment is longer than ${COMMENT_MAX_LENGTH} characters`);
   }
 }
 
-/** Ziel `comment` mit der Referenz `projekt/asset` seines Assets, dazu `project_id`. */
+/** Target `comment` with the reference `project/asset` of its asset, plus `project_id`. */
 function commentTarget(db: Conn, commentId: string, assetId: string) {
   const { projectId, target } = assetTarget(db, assetId);
   const comment: AuditTarget = { type: "comment", id: commentId, ref: target.ref };
   return { projectId, target: comment };
 }
 
-/** Handle des Autors zum Zeitpunkt, `null` beim Admin-Token oder wenn es ihn nicht mehr gibt. */
+/** The author's handle at the time, `null` for the admin token or if the author no longer exists. */
 function authorHandle(db: Conn, authorId: string | null) {
   return userRefLookup(db, [authorId])(authorId)?.handle ?? null;
 }
 
 function checkMayChange(actor: CommentActor, comment: { authorId: string | null }) {
   if (actor.mayModerate || (actor.userId !== null && actor.userId === comment.authorId)) return;
-  throw new DomainError("forbidden", "Nur eigene Kommentare lassen sich ändern oder löschen");
+  throw new DomainError("forbidden", "Only your own comments can be changed or deleted");
 }
 
-/** ID der Version `number` desselben Assets; eine Versionsnummer im Body ist fachlich ungültig, wenn es sie nicht gibt. */
+/** ID of version `number` of the same asset; a version number in the body is invalid if it does not exist. */
 function versionIdOf(db: Conn, assetId: string, number: number): string {
   const row = db
     .select({ id: versions.id })
     .from(versions)
     .where(and(eq(versions.assetId, assetId), eq(versions.number, number)))
     .get();
-  if (!row) throw new DomainError("invalid", `Version ${number} gehört nicht zu diesem Asset`);
+  if (!row) throw new DomainError("invalid", `Version ${number} does not belong to this asset`);
   return row.id;
 }
 
 export type CommentInput = {
   assetId: string;
   body: string;
-  /** Kommentierte Version; ohne Angabe die aktuelle. Antworten gehören zur Version ihres Wurzelkommentars. */
+  /** Commented version; if omitted the current one. Replies belong to the version of their root comment. */
   version?: number;
-  /** Antwort auf diesen Wurzelkommentar (eine Ebene). */
+  /** Reply to this root comment (one level). */
   parentId?: string;
   /**
-   * Ort an der Version (F-53, ADR 0013), nur bei Wurzelkommentaren: Form, Werte und Dateityp werden geprüft
-   * (`anchor_invalid`), und er ändert sich nicht mehr.
+   * Place on the version (F-53, ADR 0013), root comments only: shape, values and file type are checked
+   * (`anchor_invalid`), and it never changes afterwards.
    */
   anchor?: Anchor;
 };
 
-/** Hauptdatei und Renditions einer Version, gegen die ein Anker geprüft wird. */
+/** Main file and renditions of a version that an anchor is checked against. */
 function anchorVersionOf(db: Conn, versionId: string): AnchorVersion {
   const main = getVersionById(db, versionId).files.find((f) => f.role === "main");
-  if (!main) throw new Error(`Version ${versionId} hat keine Hauptdatei`);
+  if (!main) throw new Error(`Version ${versionId} has no main file`);
   return { main, renditions: listRenditions(db, versionId) };
 }
 
-/** Kommentar oder Antwort anlegen; Wurzelkommentare beginnen offen. Zählt als Aktivität. */
+/** Creates a comment or reply; root comments start open. Counts as activity. */
 export function createComment(db: Conn, actor: CommentActor, input: CommentInput): Comment {
   checkBody(input.body);
   if (input.anchor !== undefined && input.parentId !== undefined) {
     throw new DomainError(
       "invalid",
-      "Antworten tragen keinen Anker: Er gehört zum Wurzelkommentar",
+      "Replies carry no anchor: it belongs to the root comment",
       "anchor_invalid",
     );
   }
@@ -340,26 +340,22 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
     if (input.parentId !== undefined) {
       const root = tx.select().from(comments).where(eq(comments.id, input.parentId)).get();
       if (!root || root.assetId !== asset.id) {
-        throw new DomainError(
-          "invalid",
-          "Antwort auf einen Kommentar, den es an diesem Asset nicht gibt",
-        );
+        throw new DomainError("invalid", "Reply to a comment that does not exist on this asset");
       }
       if (root.parentId !== null) {
-        throw new DomainError("invalid", "Antworten gehen nur an Wurzelkommentare");
+        throw new DomainError("invalid", "Replies go only to root comments");
       }
       if (
         input.version !== undefined &&
         versionIdOf(tx, asset.id, input.version) !== root.versionId
       ) {
-        throw new DomainError("invalid", "Eine Antwort gehört zur Version ihres Kommentars");
+        throw new DomainError("invalid", "A reply belongs to the version of its comment");
       }
       versionId = root.versionId;
     } else if (input.version !== undefined) {
       versionId = versionIdOf(tx, asset.id, input.version);
     } else {
-      if (!asset.currentVersionId)
-        throw new DomainError("invalid", "Das Asset hat noch keine Version");
+      if (!asset.currentVersionId) throw new DomainError("invalid", "The asset has no version yet");
       versionId = asset.currentVersionId;
     }
     if (anchor) checkAnchorTarget(anchor, anchorVersionOf(tx, versionId));
@@ -385,9 +381,9 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
 }
 
 /**
- * Text ändern (nur eigene, wer moderiert auch fremde); Erwähnungen werden neu aufgelöst. Nur ein geänderter Text setzt
- * `edited_at` und `edited_by` (beim Admin-Token leer). `actor.audit`: `comment.edited_by_other`, wenn ein anderer als
- * der Autor den Text ändert (ohne Text).
+ * Changes the text (own comments only; whoever moderates, others' too); mentions are resolved again. Only a changed text
+ * sets `edited_at` and `edited_by` (empty for the admin token). `actor.audit`: `comment.edited_by_other` when someone
+ * other than the author changes the text (without the text).
  */
 export function updateComment(db: Conn, actor: CommentActor, id: string, body: string): Comment {
   checkBody(body);
@@ -404,7 +400,7 @@ export function updateComment(db: Conn, actor: CommentActor, id: string, body: s
         .from(assets)
         .where(eq(assets.id, comment.assetId))
         .get();
-      if (!asset) throw new Error(`Asset ${comment.assetId} des Kommentars fehlt`);
+      if (!asset) throw new Error(`Asset ${comment.assetId} of the comment is missing`);
       saveMentions(tx, id, body, asset.projectId);
       indexAsset(tx, comment.assetId);
       if (actor.userId !== comment.authorId) {
@@ -424,10 +420,10 @@ export function updateComment(db: Conn, actor: CommentActor, id: string, body: s
 }
 
 /**
- * Löschen (nur eigene, wer moderiert auch fremde); ein Wurzelkommentar nimmt seine Antworten mit. Stehen darunter
- * Antworten anderer (auch des Admin-Tokens), darf das nur, wer moderiert – sonst `conflict`, damit niemand über den
- * eigenen Wurzelkommentar fremde Beiträge löscht. `actor.audit`: `comment.deleted` mit Autor, Version und Zahl der
- * mitgelöschten Antworten, nie mit Text (ADR 0018).
+ * Deletes (own comments only; whoever moderates, others' too); a root comment takes its replies with it. If there are
+ * replies from others below it (including the admin token's), only a moderator may do that; otherwise `conflict`, so
+ * nobody deletes other people's posts via their own root comment. `actor.audit`: `comment.deleted` with author, version
+ * and number of replies deleted along, never with text (ADR 0018).
  */
 export function deleteComment(db: Conn, actor: CommentActor, id: string) {
   db.transaction((tx) => {
@@ -441,7 +437,7 @@ export function deleteComment(db: Conn, actor: CommentActor, id: string) {
     if (!actor.mayModerate && replies.some((r) => r.authorId !== actor.userId)) {
       throw new DomainError(
         "conflict",
-        "Der Kommentar hat Antworten anderer; löschen kann ihn dann nur ein Admin",
+        "The comment has replies from others; only an admin can delete it then",
       );
     }
     tx.delete(commentMentions)
@@ -463,7 +459,7 @@ export function deleteComment(db: Conn, actor: CommentActor, id: string) {
         replies: replies.length,
       },
     }));
-    // Ein Set, das sich den Thread „Gewählt: … statt …“ merkte (ADR 0020), vergisst ihn.
+    // A set that remembered the "Picked: … instead of …" thread (ADR 0020) forgets it.
     tx.update(assets).set({ setPickThreadId: null }).where(eq(assets.setPickThreadId, id)).run();
     tx.delete(comments).where(eq(comments.parentId, id)).run();
     tx.delete(comments).where(eq(comments.id, id)).run();
@@ -474,15 +470,15 @@ export function deleteComment(db: Conn, actor: CommentActor, id: string) {
 function rootRow(db: Conn, id: string) {
   const comment = commentRow(db, id);
   if (comment.parentId !== null) {
-    throw new DomainError("invalid", "Nur Wurzelkommentare sind offen oder erledigt");
+    throw new DomainError("invalid", "Only root comments are open or resolved");
   }
   return comment;
 }
 
 /**
- * Erledigen, optional mit der Nummer der Version, die den Kommentar behebt: eine Version desselben Assets, mindestens
- * die kommentierte (eine ältere kann nicht beheben, was erst danach auffiel; sonst `fixed_in_before_comment`). Jeder darf
- * erledigen (F-51: Person oder Agent); nochmals erledigen überschreibt Wer, Wann und Version.
+ * Resolves, optionally with the number of the version that fixes the comment: a version of the same asset, at least the
+ * commented one (an older one cannot fix what was noticed only afterwards; otherwise `fixed_in_before_comment`). Anyone
+ * may resolve (F-51: person or agent); resolving again overwrites who, when and version.
  */
 export function resolveComment(
   db: Conn,
@@ -503,7 +499,7 @@ export function resolveComment(
       if (commented && input.version < commented.number) {
         throw new DomainError(
           "invalid",
-          `Version ${input.version} ist älter als die kommentierte Version ${commented.number}`,
+          `Version ${input.version} is older than the commented version ${commented.number}`,
           "fixed_in_before_comment",
         );
       }
@@ -517,16 +513,15 @@ export function resolveComment(
       })
       .where(eq(comments.id, id))
       .run();
-    touchAsset(tx, comment.assetId); // Der Zustand steht nicht im Volltextindex.
+    touchAsset(tx, comment.assetId); // The state is not in the full-text index.
     return getComment(tx, id);
   });
 }
 
 /**
- * Wieder öffnen; ein offener Kommentar bleibt unverändert. `reopened_at` merkt sich den Zeitpunkt, damit offenes
- * Feedback mit `since` den Thread wieder meldet (#51), `reopened_by` den Akteur (beim Admin-Token leer), damit das eigene
- * Wiederöffnen dort nicht zählt (#185). Jeder darf wieder öffnen, wie erledigen. `actor.audit`: `comment.reopened` mit
- * dem bisherigen Erledigenden, nur bei einem Wechsel.
+ * Reopens; an open comment stays unchanged. `reopened_at` remembers the time so open feedback with `since` reports the
+ * thread again, `reopened_by` the actor (empty for the admin token) so one's own reopening does not count there. Anyone
+ * may reopen, like resolving. `actor.audit`: `comment.reopened` with the previous resolver, only on a change.
  */
 export function reopenComment(db: Conn, actor: CommentActor, id: string): Comment {
   return db.transaction((tx) => {

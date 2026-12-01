@@ -4,8 +4,8 @@ import { ADMIN, seed, setupAdmin } from "./data.ts";
 import { inviteMember, OUTSIDER } from "./data-team.ts";
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
 
-// Abmelden am geteilten Browser (#172): Was einer zurücklässt, sieht oder setzt der Nächste nicht fort. Angefangene
-// Uploads verwirft der Server, solange die Sitzung noch gilt; „Zuletzt angesehen“ gehört je einem Benutzer.
+// Signing out on a shared browser: what one person leaves behind, the next one neither sees nor continues. The server
+// discards started uploads while the session is still valid; "Recently viewed" belongs to one user each.
 
 const MB = 1024 * 1024;
 const uploadBar = (page: Page) => page.getByRole("region", { name: "Uploads" });
@@ -23,7 +23,7 @@ async function signIn(page: Page, who: { handle: string; password: string }) {
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
 }
 
-/** Schlüssel im localStorage der Seite. */
+/** Keys in the page's localStorage. */
 const storageKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage));
 
 test("sign out: a failed resumable upload is discarded on the server before the session ends", async ({
@@ -35,7 +35,7 @@ test("sign out: a failed resumable upload is discarded on the server before the 
   await page.goto("/p/moon-base");
   await expect(page.getByText("No assets in this project yet")).toBeVisible();
 
-  // Was der Browser schickt, in Reihenfolge; die Adresse des Uploads aus `Location`.
+  // What the browser sends, in order; the upload's address from `Location`.
   const requests: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
@@ -50,14 +50,14 @@ test("sign out: a failed resumable upload is discarded on the server before the 
       location = response.headers().location;
     }
   });
-  // Der zweite Abschnitt wird abgelehnt (403, kein Abbruch: Abbrüche würden eine Minute lang wiederholt).
+  // The second chunk is rejected (403, not an abort: aborts would be retried for a minute).
   let patches = 0;
   await page.route("**/api/v1/uploads/*", (route) =>
     route.request().method() === "PATCH" && ++patches === 2
       ? route.fulfill({
           status: 403,
           contentType: "application/json",
-          body: JSON.stringify({ error: { code: "forbidden", message: "Nicht erlaubt" } }),
+          body: JSON.stringify({ error: { code: "forbidden", message: "Not allowed" } }),
         })
       : route.continue(),
   );
@@ -77,10 +77,10 @@ test("sign out: a failed resumable upload is discarded on the server before the 
   expect(location).toMatch(/^\/api\/v1\/uploads\/[^/]+$/);
   expect((await storageKeys(page)).filter((key) => key.includes(".upload."))).toHaveLength(1);
 
-  // Ein gescheiterter Upload läuft nicht mehr: Abmelden fragt nicht nach.
+  // A failed upload is no longer running: signing out does not ask.
   await signOut(page);
 
-  // Der Server kennt den Upload nicht mehr, und das Verwerfen kam vor dem Abmelden (mit Sitzung).
+  // The server no longer knows the upload, and the discard came before the sign-out (with a session).
   const head = await page.request.head(location ?? "", {
     headers: { Authorization: `Bearer ${ADMIN_TOKEN}`, "Tus-Resumable": "1.0.0" },
   });
@@ -101,26 +101,26 @@ test("sign out: two people at one browser do not see each other's recently viewe
   await inviteMember(baseURL, OUTSIDER);
   const recent = page.getByRole("region", { name: "Recently viewed" });
 
-  // A öffnet das Asset; die Bibliothek zeigt es unter „Recently viewed“.
+  // A opens the asset; the library shows it under "Recently viewed".
   await page.goto("/p/moon-base/a/spaceship");
   await expect(page.getByRole("heading", { name: "Spaceship", level: 1 })).toBeVisible();
   await page.goto("/bibliothek");
   await expect(recent.getByRole("link", { name: "Spaceship" })).toBeVisible();
 
-  // Nach dem Abmelden: Die Resume-Schlüssel von A sind weg (es gab keine), seine Reihe bleibt für ihn.
+  // After signing out: A's resume keys are gone (there were none), A's row stays for A.
   await signOut(page);
   const keys = await storageKeys(page);
   expect(keys.filter((key) => key.includes(".upload."))).toEqual([]);
   expect(keys.filter((key) => key.endsWith(".recent"))).toHaveLength(1);
 
-  // B am selben Browser sieht nichts davon.
+  // B on the same browser sees none of it.
   await signIn(page, OUTSIDER);
   await page.goto("/bibliothek");
   await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
   await expect(recent).toBeHidden();
   await signOut(page);
 
-  // A sieht seine Reihe nach dem erneuten Anmelden wieder.
+  // A sees the row again after signing in again.
   await signIn(page, ADMIN);
   await page.goto("/bibliothek");
   await expect(recent.getByRole("link", { name: "Spaceship" })).toBeVisible();

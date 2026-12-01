@@ -1,5 +1,5 @@
-// Was ein einzelner Upload tut: Datei zum Server bringen (direkt oder fortsetzbar), dann ein Asset mit
-// erster Version oder eine neue Version anlegen.
+// What a single upload does: get the file to the server (directly or resumable), then create an asset with a first
+// version or a new version.
 import {
   type BlobInfo,
   type KisteClient,
@@ -14,14 +14,14 @@ import type { Upload, UploadHooks, UploadResult, UploadRunner } from "@/lib/uplo
 const MB = 1024 * 1024;
 
 /**
- * Im Browser früher auf tus umsteigen und in kleineren Abschnitten senden als der Standard des Clients:
- * Ein Abschnitt ist die kleinste Einheit, nach der der Server den Fortschritt bestätigt. Mehr Wiederholungen als der
- * Standard (6 statt 3, zusammen rund eine Minute), damit ein Neustart des Servers einen Upload nicht scheitern lässt;
- * dauert es länger, setzt die Leiste ihn fort, sobald der Browser wieder online ist.
+ * In the browser, switch to tus earlier and send in smaller chunks than the client's default: a chunk is the smallest
+ * unit after which the server confirms progress. More retries than the default (6 instead of 3, about a minute in
+ * total) so a server restart does not make an upload fail; if it takes longer, the bar resumes it once the browser is
+ * back online.
  */
 export const WEB_UPLOAD: UploadOptions = { directLimit: 8 * MB, chunkSize: 4 * MB, retries: 6 };
 
-/** Asset-Name aus dem Dateinamen ohne Endung (`rumpf.v2.glb` wird `rumpf.v2`), höchstens 200 Zeichen. */
+/** Asset name from the file name without extension (`hull.v2.glb` becomes `hull.v2`), at most 200 characters. */
 export function assetName(fileName: string): string {
   const dot = fileName.lastIndexOf(".");
   const name = dot > 0 ? fileName.slice(0, dot) : fileName;
@@ -29,9 +29,9 @@ export function assetName(fileName: string): string {
 }
 
 /**
- * Der MIME-Typ, mit dem die Datei hochgeht: der des Browsers. Nennt er keinen oder nur einen allgemeinen (Windows liefert
- * für `.flac` oft `""`), gilt bei Audio der Typ zur Endung; sonst wäre das Asset `other` und ohne Player. `undefined`:
- * der Typ des Browsers (bzw. `application/octet-stream`, wie der Client ihn ergänzt).
+ * The MIME type the file is uploaded with: the browser's. If it names none or only a generic one (Windows often returns
+ * `""` for `.flac`), audio gets the type for the extension; otherwise the asset would be `other` and without a player.
+ * `undefined`: the browser's type (or `application/octet-stream`, as the client adds it).
  */
 export function uploadMime(file: Pick<File, "name" | "type">): string | undefined {
   if (normalizeMime(file.type) !== "application/octet-stream") return undefined;
@@ -39,13 +39,12 @@ export function uploadMime(file: Pick<File, "name" | "type">): string | undefine
 }
 
 /**
- * Der Lauf eines Uploads und `discard`: verwirft den gespeicherten Stand eines Uploads, auf dem Server
- * (`cancelUpload`) und im Speicher. Scheitert das Verwerfen auf dem Server, bleibt der Upload dort liegen, bis der Server
- * ihn nach 7 Tagen aufräumt.
+ * An upload's run and `discard`: discards an upload's stored state, on the server (`cancelUpload`) and in storage. If
+ * discarding fails on the server, the upload stays there until the server cleans it up after 7 days.
  */
 export type Uploader = UploadRunner & { discard: (upload: Upload) => Promise<void> };
 
-/** `client` und der Speicher sind austauschbar, damit Tests ohne Browser auskommen. */
+/** `client` and the store are replaceable so tests get by without a browser. */
 export function createUploader({
   client,
   store,
@@ -55,7 +54,7 @@ export function createUploader({
   store: ResumeStore;
   options?: UploadOptions;
 }): Uploader {
-  // Ist die Datei oben, schlägt aber das Anlegen von Asset oder Version fehl, soll der nächste Versuch sie nicht erneut senden.
+  // If the file is up but creating the asset or version fails, the next attempt should not send it again.
   const uploaded = new WeakMap<File, BlobInfo>();
 
   async function sendBlob(file: File, { signal, onProgress }: UploadHooks): Promise<BlobInfo> {
@@ -66,7 +65,7 @@ export function createUploader({
       signal,
       onProgress: (sent) => onProgress(sent),
     };
-    // Kleine Dateien gehen in einem Stück, da gibt es nichts fortzusetzen.
+    // Small files go in one piece; there is nothing to resume.
     if (file.size <= (options.directLimit ?? Number.POSITIVE_INFINITY)) {
       return client.uploadBlob(file, base);
     }
@@ -80,17 +79,16 @@ export function createUploader({
       store.delete(key);
       return blob;
     } catch (error) {
-      // Bei einem Fehler bleibt der Stand für den nächsten Versuch. Ein Abbruch verwirft ihn erst mit `discard`, den die
-      // Warteschlange nach dem Ende des Laufs ruft: So kommt keine Adresse mehr nach, wenn schon verworfen ist.
-      // Passt der Stand des Servers nicht zum Protokoll (etwa fertig, aber ohne Hash), führte ein Fortsetzen wieder
-      // dorthin: Der nächste Versuch beginnt von vorn.
+      // On an error the state stays for the next attempt. An abort only discards it with `discard`, which the queue calls
+      // after the run ends: that way no URL arrives after discarding. If the server's state does not fit the protocol
+      // (e.g. complete but without a hash), resuming would lead there again: the next attempt starts from scratch.
       if (error instanceof KisteProtocolError) store.delete(key);
       throw error;
     }
   }
 
   async function discard({ file }: Upload) {
-    // Kleine Dateien gehen in einem Stück, von ihnen gibt es keinen Stand.
+    // Small files go in one piece; they have no state.
     if (file.size <= (options.directLimit ?? Number.POSITIVE_INFINITY)) return;
     const key = await fingerprint(file);
     const url = store.get(key);
@@ -106,7 +104,7 @@ export function createUploader({
       uploaded.set(file, blob);
     }
     const files = [{ path: file.name, sha256: blob.sha256, role: "main" as const }];
-    // Derselbe Schlüssel bei jedem Versuch dieses Uploads: Kam die Antwort nicht an, legt der nächste nichts doppelt an.
+    // The same key on every attempt of this upload: if the response did not arrive, the next one creates nothing twice.
     const header = { "idempotency-key": upload.key };
 
     if (target.kind === "asset") {

@@ -23,9 +23,9 @@ import {
 
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
-const CONTENT = "GLB-Inhalt des Ankers";
+const CONTENT = "GLB content of anchor";
 
-const versionOf = (content: string, path = "anker.glb", number = 2): Version => ({
+const versionOf = (content: string, path = "anchor.glb", number = 2): Version => ({
   ...VERSION,
   number,
   files: [
@@ -39,7 +39,7 @@ const versionOf = (content: string, path = "anker.glb", number = 2): Version => 
   ],
 });
 
-/** Server mit einem Asset und seinen Versionen; `served` ist, was der Download tatsächlich liefert. */
+/** A server with one asset and its versions; `served` is what the download actually delivers. */
 function pullServer(
   options: {
     asset?: Asset;
@@ -53,7 +53,7 @@ function pullServer(
     [`GET ${API}/assets/by-ref`]: (r) =>
       r.query.get("ref") === asset.ref
         ? json(asset)
-        : json({ error: { code: "not_found", message: "Asset nicht gefunden" } }, 404),
+        : json({ error: { code: "not_found", message: "Asset not found" } }, 404),
     ...Object.fromEntries(
       versions.flatMap((version) => {
         const base = `${API}/assets/${asset.id}/versions/${version.number}`;
@@ -64,7 +64,7 @@ function pullServer(
             () => {
               const body = served(version.number, file.path);
               return body === undefined
-                ? json({ error: { code: "not_found", message: "weg" } }, 404)
+                ? json({ error: { code: "not_found", message: "gone" } }, 404)
                 : new Response(body, { headers: { "Content-Type": file.mime } });
             },
           ]),
@@ -74,41 +74,41 @@ function pullServer(
   });
 }
 
-/** Alles, was in `dir` liegt, nach Namen sortiert. */
+/** Everything in `dir`, sorted by name. */
 const listing = (dir: string) => readdirSync(dir).sort();
 
 describe("pull", () => {
-  test("lädt die aktuelle Version nach -o, prüft den Hash und meldet Pfad, Größe und Hash", async () => {
+  test("downloads the current version to -o, checks the hash and reports path, size and hash", async () => {
     const dir = tempDir();
     const target = join(dir, "geholt.glb");
     const { fetch, requests } = pullServer();
-    const result = await kiste(["pull", "space/anker", "-o", target], { env, fetch });
+    const result = await kiste(["pull", "space/anchor", "-o", target], { env, fetch });
     expect(result.code).toBe(0);
     expect(readFileSync(target, "utf8")).toBe(CONTENT);
     expect(result.stdout).toBe(
-      `Saved space/anker version 2 to ${target} (21 B, sha256 ${sha256Of(CONTENT).slice(0, 12)}…)\n`,
+      `Saved space/anchor version 2 to ${target} (21 B, sha256 ${sha256Of(CONTENT).slice(0, 12)}…)\n`,
     );
     expect(result.stderr).toBe("");
     expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `GET ${API}/assets/by-ref`,
       `GET ${API}/assets/a1/versions/2`,
-      `GET ${API}/assets/a1/versions/2/files/anker.glb`,
+      `GET ${API}/assets/a1/versions/2/files/anchor.glb`,
     ]);
-    // Keine Temp-Datei bleibt liegen.
+    // No temp file is left behind.
     expect(listing(dir)).toEqual(["geholt.glb"]);
   });
 
-  test("--json: Referenz, Version, Dateiname, Pfad, Größe und Hash", async () => {
+  test("--json: reference, version, file name, path, size and hash", async () => {
     const dir = tempDir();
     const target = join(dir, "a.glb");
-    const result = await kiste(["pull", "space/anker", "-o", target, "--json"], {
+    const result = await kiste(["pull", "space/anchor", "-o", target, "--json"], {
       env,
       fetch: pullServer().fetch,
     });
     expect(JSON.parse(result.stdout)).toEqual({
-      ref: "space/anker",
+      ref: "space/anchor",
       version: 2,
-      file: "anker.glb",
+      file: "anchor.glb",
       path: target,
       size: 21,
       sha256: sha256Of(CONTENT),
@@ -117,55 +117,58 @@ describe("pull", () => {
     expect(result.stderr).toBe("");
   });
 
-  test("--version n lädt diese Version, nicht die aktuelle", async () => {
+  test("--version n downloads that version, not the current one", async () => {
     const dir = tempDir();
     const target = join(dir, "v1.glb");
     const { fetch, requests } = pullServer({
-      versions: [versionOf("erste Fassung", "anker.glb", 1), versionOf(CONTENT)],
-      served: (n) => (n === 1 ? "erste Fassung" : CONTENT),
+      versions: [versionOf("first draft", "anchor.glb", 1), versionOf(CONTENT)],
+      served: (n) => (n === 1 ? "first draft" : CONTENT),
     });
-    const result = await kiste(["pull", "space/anker", "--version", "1", "-o", target], {
+    const result = await kiste(["pull", "space/anchor", "--version", "1", "-o", target], {
       env,
       fetch,
     });
     expect(result.code).toBe(0);
-    expect(readFileSync(target, "utf8")).toBe("erste Fassung");
-    expect(requests.at(-1)?.path).toBe(`${API}/assets/a1/versions/1/files/anker.glb`);
+    expect(readFileSync(target, "utf8")).toBe("first draft");
+    expect(requests.at(-1)?.path).toBe(`${API}/assets/a1/versions/1/files/anchor.glb`);
   });
 
-  describe("-o Verzeichnis: der Name der Datei kommt aus dem Pfad der Version", () => {
-    const nested = () => pullServer({ versions: [versionOf(CONTENT, "texturen/rumpf.glb")] }).fetch;
+  describe("-o directory: the file name comes from the version's path", () => {
+    const nested = () => pullServer({ versions: [versionOf(CONTENT, "textures/hull.glb")] }).fetch;
 
-    test("ein vorhandenes Verzeichnis", async () => {
+    test("an existing directory", async () => {
       const dir = tempDir();
-      const result = await kiste(["pull", "space/anker", "-o", dir], { env, fetch: nested() });
+      const result = await kiste(["pull", "space/anchor", "-o", dir], { env, fetch: nested() });
       expect(result.code).toBe(0);
-      expect(result.stdout).toContain(`to ${join(dir, "rumpf.glb")} `);
-      expect(listing(dir)).toEqual(["rumpf.glb"]);
-      expect(readFileSync(join(dir, "rumpf.glb"), "utf8")).toBe(CONTENT);
+      expect(result.stdout).toContain(`to ${join(dir, "hull.glb")} `);
+      expect(listing(dir)).toEqual(["hull.glb"]);
+      expect(readFileSync(join(dir, "hull.glb"), "utf8")).toBe(CONTENT);
     });
 
-    test("ein Verzeichnis mit / am Ende, und ein zweiter Lauf ersetzt die Datei nicht ohne --force", async () => {
+    test("a directory with a trailing /, and a second run does not replace the file without --force", async () => {
       const dir = tempDir();
-      const first = await kiste(["pull", "space/anker", "-o", `${dir}/`], { env, fetch: nested() });
+      const first = await kiste(["pull", "space/anchor", "-o", `${dir}/`], {
+        env,
+        fetch: nested(),
+      });
       expect(first.code).toBe(0);
-      expect(readFileSync(join(dir, "rumpf.glb"), "utf8")).toBe(CONTENT);
+      expect(readFileSync(join(dir, "hull.glb"), "utf8")).toBe(CONTENT);
 
-      const second = await kiste(["pull", "space/anker", "-o", `${dir}/`], {
+      const second = await kiste(["pull", "space/anchor", "-o", `${dir}/`], {
         env,
         fetch: nested(),
       });
       expect(second.code).toBe(1);
       expect(second.stdout).toBe("");
       expect(second.stderr).toBe(
-        `kiste: ${join(dir, "rumpf.glb")} already exists. Use --force to overwrite it.\n`,
+        `kiste: ${join(dir, "hull.glb")} already exists. Use --force to overwrite it.\n`,
       );
-      expect(listing(dir)).toEqual(["rumpf.glb"]);
+      expect(listing(dir)).toEqual(["hull.glb"]);
     });
 
-    test("ein Verzeichnis mit / am Ende, das es nicht gibt: Aufruffehler", async () => {
+    test("a directory with a trailing / that does not exist: usage error", async () => {
       const dir = tempDir();
-      const result = await kiste(["pull", "space/anker", "-o", `${join(dir, "fehlt")}/`], {
+      const result = await kiste(["pull", "space/anchor", "-o", `${join(dir, "missing")}/`], {
         env,
         fetch: nested(),
       });
@@ -174,12 +177,12 @@ describe("pull", () => {
     });
   });
 
-  describe("Hash-Prüfung", () => {
-    test("weicht der Inhalt ab: Exit 1, keine Datei, keine Temp-Datei", async () => {
+  describe("hash check", () => {
+    test("if the content differs: exit 1, no file, no temp file", async () => {
       const dir = tempDir();
-      const target = join(dir, "kaputt.glb");
-      const { fetch } = pullServer({ served: () => "etwas ganz anderes" });
-      const result = await kiste(["pull", "space/anker", "-o", target], { env, fetch });
+      const target = join(dir, "broken.glb");
+      const { fetch } = pullServer({ served: () => "something else entirely" });
+      const result = await kiste(["pull", "space/anchor", "-o", target], { env, fetch });
       expect(result.code).toBe(1);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("does not match the SHA-256");
@@ -187,26 +190,26 @@ describe("pull", () => {
       expect(existsSync(target)).toBe(false);
       expect(listing(dir)).toEqual([]);
 
-      const machine = await kiste(["pull", "space/anker", "-o", target, "--json"], { env, fetch });
+      const machine = await kiste(["pull", "space/anchor", "-o", target, "--json"], { env, fetch });
       expect(JSON.parse(machine.stdout).error.code).toBe("hash_mismatch");
       expect(machine.stderr).toBe("");
     });
 
-    test("ein bestehendes Ziel bleibt bei einer Abweichung unverändert, auch mit --force", async () => {
+    test("an existing target stays unchanged on a mismatch, even with --force", async () => {
       const dir = tempDir();
-      const target = join(dir, "alt.glb");
-      writeFileSync(target, "alter Inhalt");
+      const target = join(dir, "old.glb");
+      writeFileSync(target, "old content");
       const { fetch } = pullServer({ served: () => "falsch" });
-      const result = await kiste(["pull", "space/anker", "-o", target, "--force"], { env, fetch });
+      const result = await kiste(["pull", "space/anchor", "-o", target, "--force"], { env, fetch });
       expect(result.code).toBe(1);
-      expect(readFileSync(target, "utf8")).toBe("alter Inhalt");
-      expect(listing(dir)).toEqual(["alt.glb"]);
+      expect(readFileSync(target, "utf8")).toBe("old content");
+      expect(listing(dir)).toEqual(["old.glb"]);
     });
 
-    test("gleiche Größe, anderer Inhalt: ebenfalls abgelehnt", async () => {
+    test("same size, different content: rejected as well", async () => {
       const dir = tempDir();
       const same = "X".repeat(Buffer.byteLength(CONTENT));
-      const result = await kiste(["pull", "space/anker", "-o", join(dir, "x.glb")], {
+      const result = await kiste(["pull", "space/anchor", "-o", join(dir, "x.glb")], {
         env,
         fetch: pullServer({ served: () => same }).fetch,
       });
@@ -215,24 +218,24 @@ describe("pull", () => {
     });
   });
 
-  describe("bestehende Datei", () => {
-    test("ohne --force: Fehler, die Datei bleibt, es wird nicht einmal heruntergeladen", async () => {
+  describe("existing file", () => {
+    test("without --force: error, the file stays, nothing is even downloaded", async () => {
       const dir = tempDir();
       const target = join(dir, "da.glb");
-      writeFileSync(target, "alter Inhalt");
+      writeFileSync(target, "old content");
       const { fetch, requests } = pullServer();
-      const result = await kiste(["pull", "space/anker", "-o", target], { env, fetch });
+      const result = await kiste(["pull", "space/anchor", "-o", target], { env, fetch });
       expect(result.code).toBe(1);
       expect(result.stderr).toContain("already exists. Use --force to overwrite it.");
-      expect(readFileSync(target, "utf8")).toBe("alter Inhalt");
+      expect(readFileSync(target, "utf8")).toBe("old content");
       expect(requests.some((r) => r.path.includes("/files/"))).toBe(false);
     });
 
-    test("mit --force: überschrieben", async () => {
+    test("with --force: overwritten", async () => {
       const dir = tempDir();
       const target = join(dir, "da.glb");
-      writeFileSync(target, "alter Inhalt");
-      const result = await kiste(["pull", "space/anker", "-o", target, "--force"], {
+      writeFileSync(target, "old content");
+      const result = await kiste(["pull", "space/anchor", "-o", target, "--force"], {
         env,
         fetch: pullServer().fetch,
       });
@@ -241,10 +244,10 @@ describe("pull", () => {
       expect(listing(dir)).toEqual(["da.glb"]);
     });
 
-    test("ein Verzeichnis am Ziel ist nie überschreibbar", async () => {
+    test("a directory at the target can never be overwritten", async () => {
       const dir = tempDir();
-      mkdirSync(join(dir, "anker.glb"));
-      const result = await kiste(["pull", "space/anker", "-o", `${dir}/`, "--force"], {
+      mkdirSync(join(dir, "anchor.glb"));
+      const result = await kiste(["pull", "space/anchor", "-o", `${dir}/`, "--force"], {
         env,
         fetch: pullServer().fetch,
       });
@@ -253,24 +256,24 @@ describe("pull", () => {
     });
   });
 
-  test("der Pfad der Version kommt vom Server: nur der letzte Teil wird zum Namen, nie `..` oder Steuerzeichen", async () => {
+  test("the version's path comes from the server: only the last part becomes the name, never `..` or control characters", async () => {
     const dir = tempDir();
     const pull = (path: string) =>
-      kiste(["pull", "space/anker", "-o", `${dir}/`], {
+      kiste(["pull", "space/anchor", "-o", `${dir}/`], {
         env,
         fetch: pullServer({ versions: [versionOf(CONTENT, path)] }).fetch,
       });
-    expect((await pull("texturen\\..\\..\\passwd")).code).toBe(0);
-    const dots = await pull("texturen\\..");
+    expect((await pull("textures\\..\\..\\passwd")).code).toBe(0);
+    const dots = await pull("textures\\..");
     expect(dots.code).toBe(1);
     expect(dots.stderr).toContain("not usable as a local name");
     expect((await pull("x/\u001b]0;pwned\u0007.glb")).code).toBe(1);
-    // Im Verzeichnis liegt nur der harmlose Name, außerhalb nichts.
+    // Only the harmless name is in the directory, nothing outside it.
     expect(listing(dir)).toEqual(["passwd"]);
     expect(listing(join(dir, ".."))).not.toContain("passwd");
   });
 
-  test("ein Download, der abbricht, hinterlässt weder Datei noch Temp-Datei", async () => {
+  test("a download that breaks off leaves neither file nor temp file", async () => {
     const dir = tempDir();
     const target = join(dir, "halb.glb");
     const base = pullServer();
@@ -281,7 +284,7 @@ describe("pull", () => {
       ) {
         return response;
       }
-      // Ein Teil kommt an, dann reißt die Verbindung ab.
+      // One part arrives, then the connection drops.
       const stream = new ReadableStream({
         start(controller) {
           controller.enqueue(new TextEncoder().encode("GLB-Inh"));
@@ -290,13 +293,13 @@ describe("pull", () => {
       });
       return new Response(stream);
     };
-    const result = await kiste(["pull", "space/anker", "-o", target, "--json"], { env, fetch });
+    const result = await kiste(["pull", "space/anchor", "-o", target, "--json"], { env, fetch });
     expect(result.code).toBe(1);
     expect(JSON.parse(result.stdout).error.code).toBe("network");
     expect(listing(dir)).toEqual([]);
   });
 
-  test("Strg+C mitten im Download: Exit 1, nichts bleibt liegen", async () => {
+  test("Ctrl+C in the middle of the download: exit 1, nothing is left behind", async () => {
     const dir = tempDir();
     const controller = new AbortController();
     const base = pullServer();
@@ -310,14 +313,14 @@ describe("pull", () => {
       const stream = new ReadableStream({
         start(c) {
           c.enqueue(new TextEncoder().encode("GLB-Inh"));
-          // Der Rest kommt nie; der Abbruch beendet den Strom.
+          // The rest never comes; the cancellation ends the stream.
           init?.signal?.addEventListener("abort", () => c.error(init.signal?.reason));
           queueMicrotask(() => controller.abort());
         },
       });
       return new Response(stream);
     };
-    const result = await kiste(["pull", "space/anker", "-o", join(dir, "x.glb")], {
+    const result = await kiste(["pull", "space/anchor", "-o", join(dir, "x.glb")], {
       env,
       fetch,
       signal: controller.signal,
@@ -327,40 +330,46 @@ describe("pull", () => {
     expect(listing(dir)).toEqual([]);
   });
 
-  test("weitere Dateien der Version: ein Hinweis, gespeichert wird die Hauptdatei", async () => {
+  test("further files of the version: a hint, the main file is saved", async () => {
     const dir = tempDir();
     const version = versionOf(CONTENT);
     version.files.push({
-      path: "textur.png",
+      path: "texture.png",
       sha256: sha256Of("png"),
       role: "extra",
       size: 3,
       mime: "image/png",
     });
-    const result = await kiste(["pull", "space/anker", "-o", join(dir, "a.glb")], {
+    const result = await kiste(["pull", "space/anchor", "-o", join(dir, "a.glb")], {
       env,
       fetch: pullServer({ versions: [version] }).fetch,
     });
     expect(result.code).toBe(0);
-    expect(result.stderr).toContain("1 more file (textur.png); pull saves only the main file");
+    expect(result.stderr).toContain("1 more file (texture.png); pull saves only the main file");
     expect(listing(dir)).toEqual(["a.glb"]);
   });
 
-  test("Fehler: unbekanntes Asset, unbekannte Version, Asset ohne aktuelle Version", async () => {
+  test("errors: unknown asset, unknown version, asset without a current version", async () => {
     const dir = tempDir();
     const { fetch } = pullServer();
-    const unknown = await kiste(["pull", "space/gibtsnicht", "-o", join(dir, "x")], { env, fetch });
-    expect(unknown.code).toBe(1);
-    expect(unknown.stderr).toContain("Asset space/gibtsnicht not found");
-    const noVersion = await kiste(["pull", "space/anker", "--version", "9", "-o", join(dir, "x")], {
+    const unknown = await kiste(["pull", "space/does-not-exist", "-o", join(dir, "x")], {
       env,
       fetch,
     });
+    expect(unknown.code).toBe(1);
+    expect(unknown.stderr).toContain("Asset space/does-not-exist not found");
+    const noVersion = await kiste(
+      ["pull", "space/anchor", "--version", "9", "-o", join(dir, "x")],
+      {
+        env,
+        fetch,
+      },
+    );
     expect(noVersion.code).toBe(1);
-    expect(noVersion.stderr).toContain("Version 9 of space/anker not found");
+    expect(noVersion.stderr).toContain("Version 9 of space/anchor not found");
 
     const set = { ...ASSET, kind: "candidate_set", currentVersion: null } as Asset;
-    const empty = await kiste(["pull", "space/anker", "-o", join(dir, "x")], {
+    const empty = await kiste(["pull", "space/anchor", "-o", join(dir, "x")], {
       env,
       fetch: pullServer({ asset: set }).fetch,
     });
@@ -371,19 +380,22 @@ describe("pull", () => {
     expect(listing(dir)).toEqual([]);
   });
 
-  test("Aufruffehler (Exit 2, ohne Anfrage)", async () => {
+  test("usage errors (exit 2, without a request)", async () => {
     const dir = tempDir();
     const { fetch, requests } = pullServer();
     for (const [argv, message] of [
       [["pull"], /exactly one argument/],
       [["pull", "a/b", "c/d"], /exactly one argument/],
-      [["pull", "anker"], /project\/asset/],
+      [["pull", "anchor"], /project\/asset/],
       [
-        ["pull", "space/anker", "--version", "0"],
+        ["pull", "space/anchor", "--version", "0"],
         /--version must be a whole number from 1 or more/,
       ],
-      [["pull", "space/anker", "--version", "eins"], /--version must be a whole number/],
-      [["pull", "space/anker", "-o", join(dir, "fehlt", "x.glb")], /directory .* does not exist/],
+      [["pull", "space/anchor", "--version", "one"], /--version must be a whole number/],
+      [
+        ["pull", "space/anchor", "-o", join(dir, "missing", "x.glb")],
+        /directory .* does not exist/,
+      ],
     ] as const) {
       const result = await kiste([...argv], { env, fetch });
       expect(result.code, argv.join(" ")).toBe(2);
@@ -392,48 +404,48 @@ describe("pull", () => {
     expect(requests).toEqual([]);
   });
 
-  test("Pfade der Version mit Steuerzeichen erreichen das Terminal nur maskiert (Hinweis auf weitere Dateien)", async () => {
+  test("version paths with control characters reach the terminal only escaped (hint about further files)", async () => {
     const dir = tempDir();
     const esc = String.fromCharCode(0x1b);
     const version = versionOf(CONTENT);
     version.files.push({
-      path: `x/${esc}[2J${esc}]0;pwned${String.fromCharCode(7)}\nkiste: gefaelscht.png`,
+      path: `x/${esc}[2J${esc}]0;pwned${String.fromCharCode(7)}\nkiste: forged.png`,
       sha256: sha256Of("png"),
       role: "extra",
       size: 3,
       mime: "image/png",
     });
-    const result = await kiste(["pull", "space/anker", "-o", join(dir, "a.glb")], {
+    const result = await kiste(["pull", "space/anchor", "-o", join(dir, "a.glb")], {
       env,
       fetch: pullServer({ versions: [version] }).fetch,
     });
     expect(result.code).toBe(0);
     expect(result.stderr).not.toContain(esc);
-    // Eine Zeile, kein eingeschleuster zweiter Hinweis.
+    // One line, no injected second hint.
     expect(result.stderr.trimEnd().split("\n")).toHaveLength(1);
     expect(result.stderr).toContain("pull saves only the main file");
   });
 
-  test("Meldungen des Servers mit Steuerzeichen erreichen das Terminal nur maskiert", async () => {
+  test("server messages with control characters reach the terminal only escaped", async () => {
     const dir = tempDir();
     const esc = String.fromCharCode(0x1b);
     const { fetch } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () =>
-        json({ error: { code: "x", message: `${esc}[2Jweg\nkiste: gefaelscht` } }, 500),
+        json({ error: { code: "x", message: `${esc}[2Jgone\nkiste: forged` } }, 500),
     });
-    const human = await kiste(["pull", "space/anker", "-o", join(dir, "x")], { env, fetch });
+    const human = await kiste(["pull", "space/anchor", "-o", join(dir, "x")], { env, fetch });
     expect(human.code).toBe(1);
     expect(human.stderr).not.toContain(esc);
     expect(human.stderr.trimEnd().split("\n")).toHaveLength(1);
-    const machine = await kiste(["pull", "space/anker", "-o", join(dir, "x"), "--json"], {
+    const machine = await kiste(["pull", "space/anchor", "-o", join(dir, "x"), "--json"], {
       env,
       fetch,
     });
     expect(machine.stdout).not.toContain(esc);
-    expect(JSON.parse(machine.stdout).error.message).toContain(`${esc}[2Jweg`);
+    expect(JSON.parse(machine.stdout).error.message).toContain(`${esc}[2Jgone`);
   });
 
-  test("ein rohes Netzwerkfehler-Objekt mit code und syscall wird nicht als „Cannot write“ gemeldet", async () => {
+  test("a raw network error object with code and syscall is not reported as “Cannot write”", async () => {
     const dir = tempDir();
     const base = pullServer();
     const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -456,7 +468,7 @@ describe("pull", () => {
         }),
       );
     };
-    const result = await kiste(["pull", "space/anker", "-o", join(dir, "x.glb"), "--json"], {
+    const result = await kiste(["pull", "space/anchor", "-o", join(dir, "x.glb"), "--json"], {
       env,
       fetch,
     });
@@ -468,19 +480,22 @@ describe("pull", () => {
     expect(listing(dir)).toEqual([]);
   });
 
-  // Als root (manche CI-Container) gibt es kein EACCES, und unter Windows sperrt `chmod` kein Verzeichnis.
+  // As root (some CI containers) there is no EACCES, and on Windows `chmod` does not lock a directory.
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-    "ein Fehler des Dateisystems beim Anlegen ist „Cannot write“ mit dem Code, ohne Pfade des Systems",
+    "a file system error on creation is “Cannot write” with the code, without system paths",
     async () => {
       const dir = tempDir();
       const locked = join(dir, "gesperrt");
       mkdirSync(locked);
       chmodSync(locked, 0o500);
       try {
-        const result = await kiste(["pull", "space/anker", "-o", join(locked, "x.glb"), "--json"], {
-          env,
-          fetch: pullServer().fetch,
-        });
+        const result = await kiste(
+          ["pull", "space/anchor", "-o", join(locked, "x.glb"), "--json"],
+          {
+            env,
+            fetch: pullServer().fetch,
+          },
+        );
         expect(result.code).toBe(1);
         expect(JSON.parse(result.stdout).error).toEqual({
           code: "file",
@@ -492,14 +507,14 @@ describe("pull", () => {
     },
   );
 
-  test("das Token steht in keiner Ausgabe", async () => {
+  test("the token appears in no output", async () => {
     const dir = tempDir();
     const { fetch } = recordingFetch({
       [`GET ${API}/assets/by-ref`]: () =>
         json({ error: { code: "x", message: `Bearer ${TOKEN}` } }, 500),
     });
     for (const extra of [[], ["--json"]]) {
-      const result = await kiste(["pull", "space/anker", "-o", join(dir, "x"), ...extra], {
+      const result = await kiste(["pull", "space/anchor", "-o", join(dir, "x"), ...extra], {
         env,
         fetch,
       });

@@ -27,14 +27,14 @@ import {
   type StageShortcut,
 } from "@/lib/shortcuts";
 
-/** Liefert die Kürzel einer Stelle der Seite, so wie sie in diesem Moment gelten. */
+/** Returns the shortcuts of one part of the page as they apply right now. */
 type Source = () => readonly (Shortcut | StageShortcut)[];
 
 const Registry = createContext<((source: Source) => () => void) | null>(null);
-/** Öffnet die Übersicht (für einen Knopf „?“ auf der Seite). */
+/** Opens the overview (for a "?" button on the page). */
 const OpenHelp = createContext<(() => void) | null>(null);
 
-/** Taste, wie sie in der Hilfe steht: Zeichen selbst, Leertaste, Enter, Esc und Pfeile mit ihrem Namen. */
+/** A key as shown in the help: the character itself, Space, Enter, Esc and arrows by name. */
 function Key({ children }: { children: string }) {
   const { t } = useTranslation();
   const name = KEY_NAMES[children];
@@ -46,8 +46,8 @@ function Key({ children }: { children: string }) {
 }
 
 /**
- * Fasst aufeinanderfolgende Ziffern mit derselben Beschreibung zu einer Zeile zusammen („1–9 Kandidat wählen“ statt neun
- * Zeilen); eine einzelne Ziffer bleibt, wie sie ist.
+ * Merges consecutive digits with the same description into one row ("1–9 Select candidate" instead of nine rows); a
+ * single digit stays as it is.
  */
 function digitRanges<T extends { key: string; description: string }>(rows: [string, T][]) {
   const out: [string, { key: string; description: string }][] = [];
@@ -72,8 +72,8 @@ function digitRanges<T extends { key: string; description: string }>(rows: [stri
 }
 
 /**
- * Eine Übersicht aller Kürzel, die die Seite gerade belegt, mit dem Kürzel für diese Übersicht selbst.
- * Die Liste entsteht beim Öffnen aus dem, was `useShortcuts` bis dahin angemeldet hat.
+ * An overview of all shortcuts the page currently binds, plus the shortcut for this overview itself.
+ * The list is built on open from what `useShortcuts` has registered so far.
  */
 function ShortcutHelp({
   open,
@@ -85,8 +85,8 @@ function ShortcutHelp({
   shortcuts: () => readonly (Shortcut | StageShortcut)[];
 }) {
   const { t } = useTranslation();
-  // Bei zwei Kürzeln auf derselben Taste gilt das erste (so verteilt der Provider), also steht nur es da. Das einer
-  // Bühne ist ein eigenes: Es gilt nur dort und verdeckt nichts.
+  // With two shortcuts on the same key the first wins (that is how the provider dispatches), so only it is listed. A
+  // stage's shortcut is separate: it applies only there and hides nothing.
   const list = new Map<string, Shortcut | StageShortcut>();
   for (const shortcut of open ? shortcuts() : []) {
     const id = `${isStageShortcut(shortcut) ? "stage:" : ""}${shortcut.key}`;
@@ -126,8 +126,8 @@ function ShortcutHelp({
 }
 
 /**
- * Nimmt die Tasten der Seite an und verteilt sie an die Kürzel, die `useShortcuts` angemeldet hat; `?` öffnet die
- * Übersicht, solange mindestens ein Kürzel belegt ist. Liegt einmal über der ganzen App.
+ * Receives the page's key presses and dispatches them to the shortcuts registered via `useShortcuts`; `?` opens the
+ * overview as long as at least one shortcut is bound. Mounted once over the whole app.
  */
 export function ShortcutsProvider({ children }: { children: ReactNode }) {
   const sources = useRef(new Set<Source>());
@@ -144,14 +144,14 @@ export function ShortcutsProvider({ children }: { children: ReactNode }) {
       if (ignoresShortcuts(event)) return;
       const shortcuts = all();
       if (shortcuts.length === 0) return;
-      // Die Kürzel einer Bühne verteilt die Seite nicht: Sie behandelt die Taste selbst.
+      // The page does not dispatch a stage's shortcuts: the stage handles the key itself.
       const page = shortcuts.filter((shortcut): shortcut is Shortcut => !isStageShortcut(shortcut));
       const found =
         event.key === HELP_KEY
           ? { handler: () => setHelpOpen(true) }
           : page.find((shortcut) => shortcut.key === event.key);
       if (!found) return;
-      // Sonst landet das Zeichen in dem Feld, das der Handler gerade fokussiert hat.
+      // Otherwise the character ends up in the field the handler just focused.
       event.preventDefault();
       found.handler();
     }
@@ -170,11 +170,10 @@ export function ShortcutsProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Meldet Tastenkürzel an, solange die Komponente da ist; `?` zeigt sie danach in der Übersicht der Seite. Jedes
- * Kürzel hat die Taste (`KeyboardEvent.key`), einen Übersetzungsschlüssel als Beschreibung und den Handler.
- * Ruhen sie, wenn ein Eingabefeld, ein Dialog oder eine Viewer-Bühne den Fokus hat oder Strg/Meta/Alt gedrückt
- * ist (siehe `ignoresShortcuts`). Die Liste darf bei jedem Rendern neu entstehen; ein Kürzel gilt nur, solange es
- * in der aktuellen Liste steht (z. B. `enabled ? [...] : []`).
+ * Registers keyboard shortcuts while the component is mounted; `?` then lists them in the page's overview. Each
+ * shortcut has the key (`KeyboardEvent.key`), a translation key as description, and the handler. They are inactive
+ * while an input, a dialog or a viewer stage has focus or Ctrl/Meta/Alt is held (see `ignoresShortcuts`). The list may
+ * be rebuilt on every render; a shortcut applies only while it is in the current list (e.g. `enabled ? [...] : []`).
  */
 export function useShortcuts(shortcuts: readonly (Shortcut | StageShortcut)[]) {
   const register = use(Registry);
@@ -183,7 +182,7 @@ export function useShortcuts(shortcuts: readonly (Shortcut | StageShortcut)[]) {
   useEffect(() => register?.(() => latest.current), [register]);
 }
 
-/** Öffnet die Übersicht der Kürzel, wie `?` es tut (für einen sichtbaren Knopf); außerhalb des Providers nichts. */
+/** Opens the shortcut overview like `?` does (for a visible button); does nothing outside the provider. */
 export function useOpenShortcutHelp(): () => void {
   return use(OpenHelp) ?? noop;
 }

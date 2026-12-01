@@ -7,9 +7,9 @@ import { copyText } from "@/lib/clipboard";
 type CopyState = "idle" | "copied" | "failed";
 
 /**
- * Kopiert `text` in die Zwischenablage und meldet das Ergebnis auch Screenreadern. `label` benennt, was kopiert wird
- * („Token kopieren“); nach dem Klick steht kurz „Kopiert“ bzw. „Kopieren fehlgeschlagen“ da. Sichtbar steht „Kopieren“
- * oder, wenn gegeben, `children` (etwa „Referenz kopieren“).
+ * Copies `text` to the clipboard and announces the result to screen readers too. `label` names what is copied
+ * ("Copy token"); after the click it briefly reads "Copied" or "Copy failed". Visibly it shows "Copy" or, if given,
+ * `children` (e.g. "Copy reference").
  */
 export function CopyButton({
   text,

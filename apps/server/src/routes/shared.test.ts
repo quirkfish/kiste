@@ -1,6 +1,6 @@
-// Gast-Routen (F-76, ADR 0019, #213): die Whitelist-DTO, die Whitelist der Auslieferung, die eine 404 für jeden
-// ungültigen Link, Widerruf ohne Verzögerung, kein Akteur, Isolation, Header, Auslieferung wie intern, Log ohne Token
-// und `last_accessed_at` als einzige Spur in der Datenbank.
+// Guest routes (F-76, ADR 0019): the whitelist DTO, the whitelist of serving, the one 404 for every invalid link,
+// revocation without delay, no actor, isolation, headers, serving as internally, log without the token and
+// `last_accessed_at` as the only trace in the database.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,10 +13,10 @@ type App = ReturnType<typeof testApp>;
 type Client = ReturnType<App["user"]>;
 
 const DAY = 24 * 60 * 60 * 1000;
-const INVALID = { error: { code: "not_found", message: "Dieser Link ist nicht (mehr) gültig" } };
-const FILE_404 = { error: { code: "not_found", message: "Datei nicht gefunden" } };
+const INVALID = { error: { code: "not_found", message: "This link is not valid (anymore)" } };
+const FILE_404 = { error: { code: "not_found", message: "File not found" } };
 const SANDBOX = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'";
-/** Die drei Gast-Routen, als Anhang an `/api/v1/shared/<token>`. */
+/** The three guest routes, appended to `/api/v1/shared/<token>`. */
 const ROUTES = ["", "/files/a.png", "/renditions/thumb-1024"] as const;
 
 type FileSpec = { path: string; content: string; mime: string; role?: "main" | "extra" };
@@ -26,14 +26,14 @@ let projects = 0;
 
 async function seed(options: Parameters<typeof testApp>[0] = {}) {
   const t = testApp(options);
-  const project = (await t.api("POST", "/projects", { name: "Space Boys" })).body;
+  const project = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
   const ed = t.user("ed", { projects: { [project.id]: "editor" } });
   const nora = t.user("nora");
-  const admin = t.user("rainer", { isAdmin: true });
-  // `last_admin` zählt nur Admins mit Passwort; `t.user()` setzt keines.
+  const admin = t.user("robin", { isAdmin: true });
+  // `last_admin` only counts admins with a password; `t.user()` sets none.
   t.db.$client.prepare("UPDATE users SET password_hash = 'x' WHERE id = ?").run(admin.id);
 
-  /** Legt als `client` (Standard `ed`) ein Asset mit den Dateien und Renditions an; liefert Asset und SHA-256 je Pfad. */
+  /** Creates an asset with the files and renditions as `client` (default `ed`); returns asset and SHA-256 per path. */
   async function asset(
     files: FileSpec[],
     options: {
@@ -58,7 +58,7 @@ async function seed(options: Parameters<typeof testApp>[0] = {}) {
     }
     const res = await (options.client ?? ed).request("POST", "/assets", {
       project: options.project ?? project.id,
-      name: options.name ?? "Anker",
+      name: options.name ?? "Anchor",
       ...options.extra,
       version: { files: entries, renditions, ...options.version },
     });
@@ -66,7 +66,7 @@ async function seed(options: Parameters<typeof testApp>[0] = {}) {
     return { asset: res.body as { id: string; slug: string }, sha };
   }
 
-  /** Ein Gast-Link als `client` (Standard `ed`): ID und Token. */
+  /** A guest link as `client` (default `ed`): ID and token. */
   async function share(assetId: string, client: Client = ed, body: Record<string, unknown> = {}) {
     const res = await client.request("POST", "/share-links", { assetId, ...body });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -82,7 +82,7 @@ async function seed(options: Parameters<typeof testApp>[0] = {}) {
       .prepare("UPDATE versions SET metadata = ? WHERE asset_id = ?")
       .run(JSON.stringify(metadata), assetId);
 
-  /** Ein Bild-Asset `a.png` mit Rendition `thumb-1024` und einem Link darauf. */
+  /** An image asset `a.png` with the rendition `thumb-1024` and a link to it. */
   async function picture(options: { project?: string; client?: Client } = {}) {
     const { asset: a, sha } = await asset(
       [{ path: "a.png", content: "0123456789", mime: "image/png" }],
@@ -99,18 +99,18 @@ async function seed(options: Parameters<typeof testApp>[0] = {}) {
 }
 type Seed = Awaited<ReturnType<typeof seed>>;
 
-/** Status, Header (ohne die je Anfrage verschiedenen) und Body als Text, zum Vergleichen zweier Antworten. */
+/** Status, headers (without those that differ per request) and body as text, to compare two responses. */
 async function snapshot(res: Response, omit: string[] = []) {
   const skip = new Set(["x-request-id", ...omit]);
   const headers = Object.fromEntries([...res.headers].filter(([name]) => !skip.has(name)));
   return { status: res.status, headers, body: await res.text() };
 }
 
-/** Der Body einer JSON-Antwort. */
-// biome-ignore lint/suspicious/noExplicitAny: Tests lesen beliebige JSON-Antworten.
+/** The body of a JSON response. */
+// biome-ignore lint/suspicious/noExplicitAny: tests read arbitrary JSON responses.
 const bodyOf = async (res: Response): Promise<any> => res.json();
 
-/** Alle Schlüsselpfade eines JSON-Werts; Arrays zählen als `[]`. */
+/** All key paths of a JSON value; arrays count as `[]`. */
 function keyPaths(value: unknown, prefix = ""): string[] {
   if (Array.isArray(value)) {
     return value.length === 0 ? [`${prefix}[]`] : value.flatMap((v) => keyPaths(v, `${prefix}[]`));
@@ -127,7 +127,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("ein .gltf löst relative Adressen unter dem Pfad mit Token auf, alle drei Dateien sind abrufbar", async () => {
+test("a .gltf resolves relative addresses under the path with the token, all three files can be fetched", async () => {
   const s = await seed();
   const gltf = JSON.stringify({
     asset: { version: "2.0" },
@@ -141,7 +141,7 @@ test("ein .gltf löst relative Adressen unter dem Pfad mit Token auf, alle drei 
   ]);
   const { token } = await s.share(asset.id);
   const base = `https://kiste.example/api/v1/shared/${token}/files/model.gltf`;
-  // Ein Token in der Query verlöre sich hier; darum steht es im Pfad.
+  // A token in the query would get lost here; that is why it is in the path.
   expect(new URL("textures/hull.png", base).pathname).toBe(
     `/api/v1/shared/${token}/files/textures/hull.png`,
   );
@@ -156,7 +156,7 @@ test("ein .gltf löst relative Adressen unter dem Pfad mit Token auf, alle drei 
   }
 });
 
-describe("Whitelist-DTO", () => {
+describe("whitelist DTO", () => {
   const BASE = [
     "expiresAt",
     "name",
@@ -184,19 +184,19 @@ describe("Whitelist-DTO", () => {
     "version.model.unit",
   ]);
 
-  test("Feldliste für Bild, Modell, Text und unbekannte Dateiart: genau die Whitelist", async () => {
+  test("field list for image, model, text and an unknown file kind: exactly the whitelist", async () => {
     const s = await seed();
     const cases = [
       {
-        name: "Bild",
-        files: [{ path: "bild.png", content: "PNG", mime: "image/png" }],
+        name: "Image",
+        files: [{ path: "image.png", content: "PNG", mime: "image/png" }],
         renditions: [{ kind: "thumb-1024", content: "T", mime: "image/webp" }],
         metadata: { auto: { image: { width: 640, height: 480 } } },
         expected: [...BASE, ...RENDITIONS, "version.image.height", "version.image.width"],
       },
       {
         name: "Modell",
-        files: [{ path: "rumpf.glb", content: "glTF", mime: "model/gltf-binary" }],
+        files: [{ path: "hull.glb", content: "glTF", mime: "model/gltf-binary" }],
         renditions: [],
         metadata: {
           auto: {
@@ -239,14 +239,14 @@ describe("Whitelist-DTO", () => {
       },
       {
         name: "Text",
-        files: [{ path: "notiz.md", content: "# Hallo", mime: "text/markdown" }],
+        files: [{ path: "note.md", content: "# Hello", mime: "text/markdown" }],
         renditions: [],
         metadata: {},
         expected: [...BASE, "version.renditions[]"],
       },
       {
         name: "unbekannt",
-        files: [{ path: "daten.xyz", content: "??", mime: "application/octet-stream" }],
+        files: [{ path: "data.xyz", content: "??", mime: "application/octet-stream" }],
         renditions: [],
         metadata: { auto: { image: { width: 1, height: 1 } } },
         expected: [...BASE, "version.renditions[]"],
@@ -267,11 +267,11 @@ describe("Whitelist-DTO", () => {
     }
   });
 
-  test("die Werte: Name, Typ, Ablauf, Nummer, Hauptdatei, Renditions sortiert", async () => {
+  test("the values: name, type, expiry, number, main file, renditions sorted", async () => {
     const s = await seed();
     const { asset } = await s.asset(
       [
-        { path: "bild.png", content: "0123456789", mime: "image/png" },
+        { path: "image.png", content: "0123456789", mime: "image/png" },
         { path: "extra.txt", content: "x", mime: "text/plain", role: "extra" },
       ],
       {
@@ -285,12 +285,12 @@ describe("Whitelist-DTO", () => {
     const token = (link.body.url as string).split("/s/")[1] ?? "";
     const body = await (await s.guest(token)).json();
     expect(body).toEqual({
-      name: "Anker",
+      name: "Anchor",
       type: "image",
       expiresAt: link.body.expiresAt,
       version: {
         number: 1,
-        file: { path: "bild.png", size: 10, mime: "image/png" },
+        file: { path: "image.png", size: 10, mime: "image/png" },
         renditions: [
           { kind: "preview-glb", size: 4, mime: "model/gltf-binary" },
           { kind: "thumb-1024", size: 5, mime: "image/webp" },
@@ -299,61 +299,61 @@ describe("Whitelist-DTO", () => {
     });
   });
 
-  test("Kanarienvogel: kein verbotenes Feld, keine SHA-256 und keine ID in der Antwort", async () => {
+  test("canary: no forbidden field, no SHA-256 and no ID in the response", async () => {
     const s = await seed();
-    const project = (await s.api("POST", "/projects", { name: "Kanarie Projekt" })).body;
-    const autor = s.user("kanarie-autor", { projects: { [project.id]: "editor" } });
-    const teiler = s.user("kanarie-teiler", { projects: { [project.id]: "editor" } });
+    const project = (await s.api("POST", "/projects", { name: "Canary project" })).body;
+    const author = s.user("canary-author", { projects: { [project.id]: "editor" } });
+    const sharer = s.user("canary-sharer", { projects: { [project.id]: "editor" } });
     const { asset, sha } = await s.asset(
       [
-        { path: "bild.png", content: "PNG", mime: "image/png" },
-        { path: "kanarie-extra.txt", content: "kanarie-inhalt", mime: "text/plain", role: "extra" },
+        { path: "image.png", content: "PNG", mime: "image/png" },
+        { path: "canary-extra.txt", content: "canary-inhalt", mime: "text/plain", role: "extra" },
       ],
       {
         project: project.id,
-        client: autor,
+        client: author,
         renditions: [
           { kind: "thumb-1024", content: "THUMB", mime: "image/webp" },
-          { kind: "kanarie-art", content: "kanarie-rendition", mime: "text/plain" },
+          { kind: "canary-art", content: "canary-rendition", mime: "text/plain" },
         ],
-        extra: { description: "kanarie-beschreibung", tags: ["kanarie-tag"] },
+        extra: { description: "canary-description", tags: ["canary-tag"] },
         version: {
-          note: "kanarie-notiz",
+          note: "canary-note",
           provenance: {
-            prompt: "kanarie-prompt",
-            workflow: { node: "kanarie-workflow" },
-            sources: ["kanarie-quelle"],
+            prompt: "canary-prompt",
+            workflow: { node: "canary-workflow" },
+            sources: ["canary-quelle"],
           },
         },
       },
     );
     s.setMetadata(asset.id, {
-      frei: "kanarie-metadaten",
+      free: "canary-metadata",
       auto: {
-        image: { width: 64, height: 32, format: "kanarie-format" },
-        generator: { tool: "kanarie-generator", prompt: "kanarie-generator-prompt" },
-        raw: { workflow: "kanarie-raw" },
-        warnings: ["kanarie-warnung"],
+        image: { width: 64, height: 32, format: "canary-format" },
+        generator: { tool: "canary-generator", prompt: "canary-generator-prompt" },
+        raw: { workflow: "canary-raw" },
+        warnings: ["canary-warning"],
       },
     });
     expect(
       (
-        await autor.request("POST", `/assets/${asset.id}/versions/1/status`, {
+        await author.request("POST", `/assets/${asset.id}/versions/1/status`, {
           status: "review",
         })
       ).status,
     ).toBe(200);
     expect(
-      (await autor.request("POST", `/assets/${asset.id}/comments`, { body: "kanarie-kommentar" }))
+      (await author.request("POST", `/assets/${asset.id}/comments`, { body: "canary-comment" }))
         .status,
     ).toBe(201);
-    const link = await s.share(asset.id, teiler, { label: "kanarie-etikett" });
+    const link = await s.share(asset.id, sharer, { label: "canary-etikett" });
     const version = (await s.api("GET", `/assets/${asset.id}/versions/1`)).body;
 
     const res = await s.guest(link.token);
     expect(res.status).toBe(200);
     const text = await res.text();
-    expect(text.toLowerCase()).not.toContain("kanarie");
+    expect(text.toLowerCase()).not.toContain("canary");
     expect(text).not.toContain("review");
     expect(text).not.toMatch(/[0-9a-f]{64}/);
     for (const value of Object.values(sha)) expect(text).not.toContain(value);
@@ -363,16 +363,16 @@ describe("Whitelist-DTO", () => {
       version.id,
       project.id,
       s.project.id,
-      autor.id,
-      teiler.id,
+      author.id,
+      sharer.id,
     ]) {
       expect(text, id).not.toContain(id);
     }
-    // Die Maße kommen trotzdem an, ohne die übrigen Schlüssel von `auto.image`.
+    // The dimensions still arrive, without the other keys of `auto.image`.
     expect(JSON.parse(text).version.image).toEqual({ width: 64, height: 32 });
   });
 
-  test("Typprüfung: Bildmaße nur als endliche Zahlen größer 0, fromPreview nur bei preview-glb", async () => {
+  test("type check: image dimensions only as finite numbers greater than 0, fromPreview only with preview-glb", async () => {
     const s = await seed();
     const { asset: image } = await s.asset([{ path: "b.png", content: "P", mime: "image/png" }]);
     const { asset: model } = await s.asset(
@@ -397,7 +397,7 @@ describe("Whitelist-DTO", () => {
       s.setMetadata(image.id, { auto: { image: bad } });
       expect(await view(imageLink.token), JSON.stringify(bad)).not.toHaveProperty("image");
     }
-    // NaN ist kein JSON nach RFC 8259 (SQLite läse es als JSON5).
+    // NaN is not JSON according to RFC 8259 (SQLite would read it as JSON5).
     s.db.$client
       .prepare("UPDATE versions SET metadata = ? WHERE asset_id = ?")
       .run('{"auto":{"image":{"width":NaN,"height":480}}}', image.id);
@@ -415,12 +415,12 @@ describe("Whitelist-DTO", () => {
   });
 });
 
-describe("Whitelist der Auslieferung", () => {
-  test("Bild mit workflow.json und fünf Renditions: nur Hauptdatei, thumb-1024 und preview-glb", async () => {
+describe("whitelist of serving", () => {
+  test("image with workflow.json and five renditions: only main file, thumb-1024 and preview-glb", async () => {
     const s = await seed();
     const { asset } = await s.asset(
       [
-        { path: "bild.png", content: "PNG-INHALT", mime: "image/png" },
+        { path: "image.png", content: "PNG-INHALT", mime: "image/png" },
         {
           path: "workflow.json",
           content: '{"k":"KANARIE-WORKFLOW"}',
@@ -446,40 +446,40 @@ describe("Whitelist der Auslieferung", () => {
     ]);
     expect(JSON.stringify(dto)).not.toMatch(/workflow|prompt|thumb-256/);
 
-    const unknownFile = await snapshot(await s.guest(token, "/files/gibts-nicht.png"));
+    const unknownFile = await snapshot(await s.guest(token, "/files/does-not-exist.png"));
     expect(unknownFile.status).toBe(404);
     expect(JSON.parse(unknownFile.body)).toEqual(FILE_404);
     const forbiddenFile = await snapshot(await s.guest(token, "/files/workflow.json"));
     expect(forbiddenFile).toEqual(unknownFile);
 
-    const unknownKind = await snapshot(await s.guest(token, "/renditions/gibts-nicht"));
+    const unknownKind = await snapshot(await s.guest(token, "/renditions/does-not-exist"));
     expect(unknownKind).toEqual(unknownFile);
     for (const kind of ["workflow-json", "prompt-txt", "thumb-256"]) {
       const res = await snapshot(await s.guest(token, `/renditions/${kind}`));
       expect(res, kind).toEqual(unknownKind);
       expect(res.body).not.toContain("KANARIE");
     }
-    expect(await (await s.guest(token, "/files/bild.png")).text()).toBe("PNG-INHALT");
+    expect(await (await s.guest(token, "/files/image.png")).text()).toBe("PNG-INHALT");
     expect(await (await s.guest(token, "/renditions/thumb-1024")).text()).toBe("THUMB-1024");
     expect(await (await s.guest(token, "/renditions/preview-glb")).text()).toBe("PREVIEW-GLB");
   });
 
-  test(".glb mit Extra-Datei: die Extra-Datei ist nicht abrufbar", async () => {
+  test(".glb with an extra file: the extra file cannot be fetched", async () => {
     const s = await seed();
     const { asset } = await s.asset([
-      { path: "rumpf.glb", content: "glTF", mime: "model/gltf-binary" },
+      { path: "hull.glb", content: "glTF", mime: "model/gltf-binary" },
       { path: "textur.png", content: "TEXTUR", mime: "image/png", role: "extra" },
     ]);
     const { token } = await s.share(asset.id);
-    expect((await s.guest(token, "/files/rumpf.glb")).status).toBe(200);
+    expect((await s.guest(token, "/files/hull.glb")).status).toBe(200);
     const extra = await s.guest(token, "/files/textur.png");
     expect([extra.status, await extra.json()]).toEqual([404, FILE_404]);
   });
 });
 
-describe("eine 404 für jeden ungültigen Link", () => {
+describe("one 404 for every invalid link", () => {
   type Case = { name: string; prepare: (s: Seed) => Promise<string> };
-  /** Ein eigenes Projekt mit Bearbeiter `editor` und einem Bild-Asset samt Link. */
+  /** An own project with editor `editor` and an image asset with a link. */
   async function fresh(s: Seed) {
     projects += 1;
     const project = (await s.api("POST", "/projects", { name: `Fall ${projects}` })).body;
@@ -490,9 +490,9 @@ describe("eine 404 für jeden ungültigen Link", () => {
   }
   const CASES: Case[] = [
     { name: "unbekannt", prepare: async () => "x".repeat(43) },
-    { name: "10 000 Zeichen", prepare: async () => "x".repeat(10_000) },
+    { name: "10,000 characters", prepare: async () => "x".repeat(10_000) },
     {
-      name: "widerrufen",
+      name: "revoked",
       prepare: async (s) => {
         const f = await fresh(s);
         expect((await f.editor.request("POST", `/share-links/${f.id}/revoke`)).status).toBe(200);
@@ -500,7 +500,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
       },
     },
     {
-      name: "abgelaufen",
+      name: "expired",
       prepare: async (s) => {
         projects += 1;
         const project = (await s.api("POST", "/projects", { name: `Fall ${projects}` })).body;
@@ -512,7 +512,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
       },
     },
     {
-      name: "Ersteller deaktiviert",
+      name: "creator disabled",
       prepare: async (s) => {
         const f = await fresh(s);
         s.db.$client
@@ -522,7 +522,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
       },
     },
     {
-      name: "Ersteller ohne Rolle Bearbeiter",
+      name: "creator without the editor role",
       prepare: async (s) => {
         const f = await fresh(s);
         s.join(f.editor, f.project.id, "commenter");
@@ -530,7 +530,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
       },
     },
     {
-      name: "Asset archiviert",
+      name: "asset archived",
       prepare: async (s) => {
         const f = await fresh(s);
         expect((await s.api("POST", `/assets/${f.asset.id}/archive`)).status).toBe(200);
@@ -538,7 +538,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
       },
     },
     {
-      name: "Projekt archiviert",
+      name: "project archived",
       prepare: async (s) => {
         const f = await fresh(s);
         expect((await s.api("POST", `/projects/${f.project.slug}/archive`)).status).toBe(200);
@@ -546,7 +546,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
       },
     },
     {
-      name: "falsche Version",
+      name: "wrong version",
       prepare: async (s) => {
         const f = await fresh(s);
         const other = await s.picture();
@@ -560,7 +560,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
     },
   ];
 
-  test("alle Fälle × drei Routen: dieselbe Antwort wie ein unbekanntes Token", async () => {
+  test("all cases × three routes: the same response as an unknown token", async () => {
     const s = await seed();
     const baseline: Record<string, Awaited<ReturnType<typeof snapshot>>> = {};
     for (const suffix of ROUTES) {
@@ -571,7 +571,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
       expect(res.headers.get("cache-control"), suffix).toBe("private, no-store");
       expect(res.headers.get("x-robots-tag"), suffix).toBe("noindex, nofollow");
     }
-    // Die drei Routen antworten untereinander gleich.
+    // The three routes answer the same among themselves.
     expect(baseline["/files/a.png"]).toEqual(baseline[""]);
     expect(baseline["/renditions/thumb-1024"]).toEqual(baseline[""]);
     for (const c of CASES) {
@@ -585,7 +585,7 @@ describe("eine 404 für jeden ungültigen Link", () => {
   });
 });
 
-describe("Widerruf wirkt sofort", () => {
+describe("revocation takes effect immediately", () => {
   async function expectGone(s: Seed, token: string, etag: string) {
     for (const suffix of ROUTES) {
       for (const headers of [{}, { "If-None-Match": etag }, { Range: "bytes=0-1" }]) {
@@ -600,7 +600,7 @@ describe("Widerruf wirkt sofort", () => {
     }
   }
 
-  test("nach dem Widerruf: 404 auf allen Routen, auch bedingt (kein 304) und mit Range", async () => {
+  test("after the revocation: 404 on all routes, also conditional (no 304) and with range", async () => {
     const s = await seed();
     const shared = await s.picture();
     const before = await s.guest(shared.token, "/files/a.png");
@@ -613,7 +613,7 @@ describe("Widerruf wirkt sofort", () => {
     await expectGone(s, shared.token, etag);
   });
 
-  test("nach dem Deaktivieren des Erstellers ebenso", async () => {
+  test("likewise after disabling the creator", async () => {
     const s = await seed();
     const shared = await s.picture();
     const etag = `"${shared.sha["a.png"]}"`;
@@ -622,8 +622,8 @@ describe("Widerruf wirkt sofort", () => {
   });
 });
 
-describe("der Gast ist kein Akteur", () => {
-  test("Session des Erstellers, gültiges API-Token und Fremder: dieselbe Antwort wie anonym", async () => {
+describe("the guest is not an actor", () => {
+  test("the creator's session, a valid API token and a stranger: the same response as anonymous", async () => {
     const s = await seed();
     const shared = await s.picture();
     const token = s.token(s.ed.id);
@@ -650,16 +650,16 @@ describe("der Gast ist kein Akteur", () => {
     }
   });
 
-  test("ein ungültiges Bearer-Token ergibt wie überall 401", async () => {
+  test("an invalid bearer token yields 401 as everywhere", async () => {
     const s = await seed();
     const shared = await s.picture();
-    const res = await s.guest(shared.token, "", { headers: { Authorization: "Bearer falsch" } });
+    const res = await s.guest(shared.token, "", { headers: { Authorization: "Bearer wrong" } });
     expect(res.status).toBe(401);
   });
 });
 
 describe("Isolation", () => {
-  test("andere Version, anderes Asset, unbekannte Art und `..` liefern nie Inhalt", async () => {
+  test("another version, another asset, an unknown kind and `..` never deliver content", async () => {
     const s = await seed();
     const { asset } = await s.asset([{ path: "a.txt", content: "ERSTE", mime: "text/plain" }]);
     const second = await s.api("POST", `/assets/${asset.id}/versions`, {
@@ -671,7 +671,7 @@ describe("Isolation", () => {
     });
     const { token } = await s.share(asset.id, s.ed, { version: 1 });
     expect(await (await s.guest(token, "/files/a.txt")).text()).toBe("ERSTE");
-    for (const suffix of ["/files/b.txt", "/files/c.txt", "/renditions/gibts-nicht"]) {
+    for (const suffix of ["/files/b.txt", "/files/c.txt", "/renditions/does-not-exist"]) {
       const res = await s.guest(token, suffix);
       expect([res.status, await res.json()], suffix).toEqual([404, FILE_404]);
     }
@@ -690,7 +690,7 @@ describe("Isolation", () => {
     }
   });
 
-  test("GET /blobs/<SHA-256 einer Gast-Datei> ohne Anmeldung bleibt 401", async () => {
+  test("GET /blobs/<SHA-256 of a guest file> without sign-in stays 401", async () => {
     const s = await seed();
     const shared = await s.picture();
     expect((await s.guest(shared.token, "/files/a.png")).status).toBe(200);
@@ -701,7 +701,7 @@ describe("Isolation", () => {
 });
 
 describe("Header", () => {
-  test("JSON private, no-store; Dateien private, no-cache mit den Sicherheits-Headern; überall X-Robots-Tag", async () => {
+  test("JSON private, no-store; files private, no-cache with the security headers; X-Robots-Tag everywhere", async () => {
     const s = await seed();
     const shared = await s.picture();
     const json = await s.guest(shared.token);
@@ -735,7 +735,7 @@ describe("Header", () => {
         expect(r.headers.get("cache-control"), `${suffix} ${status}`).toBe("private, no-cache");
       }
     }
-    for (const suffix of ["/files/gibts-nicht.png", "/renditions/thumb-256"]) {
+    for (const suffix of ["/files/does-not-exist.png", "/renditions/thumb-256"]) {
       const res = await s.guest(shared.token, suffix);
       expect(res.status).toBe(404);
       expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
@@ -743,11 +743,11 @@ describe("Header", () => {
     }
   });
 
-  test("kein Access-Control-*-Header, auch nicht auf OPTIONS oder mit fremdem Origin", async () => {
+  test("no Access-Control-* header, not even on OPTIONS or with a foreign origin", async () => {
     const s = await seed();
     const shared = await s.picture();
     const origin = { Origin: "https://fremd.example" };
-    for (const suffix of [...ROUTES, "/files/gibts-nicht.png"]) {
+    for (const suffix of [...ROUTES, "/files/does-not-exist.png"]) {
       for (const token of [shared.token, "unbekannt"]) {
         for (const init of [
           { headers: origin },
@@ -765,8 +765,8 @@ describe("Header", () => {
   });
 });
 
-describe("Auslieferung wie bisher", () => {
-  test("200, 206, 416, 304 und HEAD; Header wie die interne Route außer Cache-Control und X-Robots-Tag", async () => {
+describe("serving as before", () => {
+  test("200, 206, 416, 304 and HEAD; headers like the internal route except Cache-Control and X-Robots-Tag", async () => {
     const s = await seed();
     const shared = await s.picture();
     const internal = (init: RequestInit = {}) =>
@@ -794,7 +794,7 @@ describe("Auslieferung wie bisher", () => {
     }
   });
 
-  test("SVG kommt als Anhang in der Sandbox", async () => {
+  test("SVG comes as an attachment in the sandbox", async () => {
     const s = await seed();
     const { asset } = await s.asset([
       {
@@ -812,7 +812,7 @@ describe("Auslieferung wie bisher", () => {
 });
 
 describe("Log", () => {
-  test("das Token steht in keiner Logzeile; ein ungültiger Link schreibt warn, ebenfalls ohne Token", async () => {
+  test("the token is in no log line; an invalid link writes warn, also without the token", async () => {
     let log = "";
     const sink = new Writable({
       write(chunk, _encoding, done) {
@@ -836,7 +836,7 @@ describe("Log", () => {
     await send(s.guest(shared.token, "/files/a.png", { headers: { Range: "bytes=99-" } }));
     await send(s.guest(shared.token, "/files/a.png", { method: "HEAD" }));
     await send(s.guest(shared.token, "/renditions/thumb-1024"));
-    await send(s.guest(shared.token, "/files/gibts-nicht.png"));
+    await send(s.guest(shared.token, "/files/does-not-exist.png"));
     for (const suffix of ROUTES) await send(s.guest(unknown, suffix));
     await send(s.app.request(`/s/${shared.token}`));
     await send(s.app.request(`/s/${unknown}`));
@@ -858,17 +858,19 @@ describe("Log", () => {
     expect(lines.map((l) => l.path)).toContain("/api/v1/shared/[redacted]/renditions/thumb-1024");
     expect(lines.map((l) => l.path)).toContain("/api/v1/shared/[redacted]");
     expect(lines.map((l) => l.path)).toContain("/s/[redacted]");
-    // Ungültige Links: warn mit Grund; die unbekannte Datei eines gültigen Links bleibt ein gewöhnliches 404.
+    // Invalid links: warn with a reason; the unknown file of a valid link stays an ordinary 404.
     const invalid = lines.filter((l) => l.reason === "share_link_invalid");
     expect(invalid).toHaveLength(3);
     for (const line of invalid) expect(line.level).toBe(40);
-    const missing = lines.find((l) => l.path === "/api/v1/shared/[redacted]/files/gibts-nicht.png");
+    const missing = lines.find(
+      (l) => l.path === "/api/v1/shared/[redacted]/files/does-not-exist.png",
+    );
     expect(missing).toMatchObject({ level: 30, status: 404 });
   });
 });
 
-describe("last_accessed_at, sonst keine Spur", () => {
-  /** Inhalt aller Tabellen je Name. */
+describe("last_accessed_at, otherwise no trace", () => {
+  /** Content of all tables by name. */
   function dump(db: App["db"]) {
     const tables = db.$client
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -878,7 +880,7 @@ describe("last_accessed_at, sonst keine Spur", () => {
     );
   }
 
-  test("nur GET /shared/{token} setzt ihn, höchstens einmal pro Minute; nichts sonst schreibt", async () => {
+  test("only GET /shared/{token} sets it, at most once a minute; nothing else writes", async () => {
     const t0 = new Date("2030-01-01T00:00:00Z").getTime();
     vi.useFakeTimers({ toFake: ["Date"], now: t0 });
     const webDir = mkdtempSync(join(tmpdir(), "kiste-web-"));
@@ -898,7 +900,7 @@ describe("last_accessed_at, sonst keine Spur", () => {
     expect((await s.guest(shared.token, "/files/a.png")).status).toBe(200);
     expect((await s.guest(shared.token, "/files/a.png", { method: "HEAD" })).status).toBe(200);
     expect((await s.guest(shared.token, "/renditions/thumb-1024")).status).toBe(200);
-    expect((await s.guest(shared.token, "/files/gibts-nicht.png")).status).toBe(404);
+    expect((await s.guest(shared.token, "/files/does-not-exist.png")).status).toBe(404);
     expect((await s.guest("unbekannt")).status).toBe(404);
     expect((await s.app.request(`/s/${shared.token}`)).status).toBe(200);
     expect(dump(s.db)).toEqual(before);
@@ -908,7 +910,7 @@ describe("last_accessed_at, sonst keine Spur", () => {
     expect((await s.guest(shared.token)).status).toBe(200);
     expect(accessed()).toBe(t0 + 1000);
     const after = dump(s.db);
-    // Außer `last_accessed_at` ist alles gleich, auch das Audit-Log.
+    // Except `last_accessed_at` everything is the same, the audit log too.
     expect({
       ...after,
       share_links: (after.share_links as Record<string, unknown>[]).map((r) => ({

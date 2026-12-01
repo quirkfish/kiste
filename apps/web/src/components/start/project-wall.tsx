@@ -11,17 +11,17 @@ import { markdownToPlainText } from "@/lib/markdown-text";
 import type { WallProject } from "@/lib/start";
 import { cn } from "@/lib/utils";
 
-/** So viel der Beschreibung liest die Kachel: Der Helfer für Klartext rechnet bei böswilliger Eingabe quadratisch. */
+/** How much of the description the tile reads: the plain-text helper is quadratic on malicious input. */
 const DESCRIPTION_CHARS = 1000;
 
-/** Die Beschreibung als Klartext, auf die ersten `DESCRIPTION_CHARS` Zeichen gekappt (die Kachel zeigt zwei Zeilen). */
+/** The description as plain text, capped at the first `DESCRIPTION_CHARS` characters (the tile shows two lines). */
 export const tileDescription = (markdown: string | null | undefined) =>
   markdown ? markdownToPlainText(markdown.slice(0, DESCRIPTION_CHARS), 240) : "";
 
 /**
- * Eine Kachel der Projektwand (ADR 0029, Abschnitt 2): Kiste, Name, Beschreibung als Klartext, die Zahl der neuen Assets,
- * Bestandsstreifen mit Legende und „Durchgang starten · n“ (ohne Neues „Öffnen“). Der Name ist der Link aufs Projekt und
- * deckt die ganze Kachel ab; die Taste liegt darüber.
+ * A tile of the project wall (ADR 0029, section 2): crate, name, description as plain text, the number of new assets,
+ * inventory strip with legend and "Start pass · n" ("Open" when nothing is new). The name is the link to the project
+ * and covers the whole tile; the button sits above it.
  */
 function ProjectTile({ item }: { item: WallProject }) {
   const { t } = useTranslation();
@@ -42,7 +42,7 @@ function ProjectTile({ item }: { item: WallProject }) {
               to="/p/$project"
               params={params}
               search={{}}
-              // Die ganze Kachel ist der Link; der Fokus zeigt sich als Ring um die Kachel (`focus-within`).
+              // The whole tile is the link; focus shows as a ring around the tile (`focus-within`).
               className="outline-none after:absolute after:inset-0 after:rounded-tile after:content-['']"
             >
               {project.name}
@@ -83,7 +83,7 @@ function ProjectTile({ item }: { item: WallProject }) {
   );
 }
 
-/** Die Wand: je Projekt mit Assets eine Kachel, so viele Spalten, wie mit 19 rem passen (am Handy eine). */
+/** The wall: one tile per project with assets, as many columns as fit at 19 rem (one on phones). */
 export function ProjectWall({ items }: { items: readonly WallProject[] }) {
   const { t } = useTranslation();
   return (
@@ -99,8 +99,8 @@ export function ProjectWall({ items }: { items: readonly WallProject[] }) {
 }
 
 /**
- * Die Zeile „Leer“: Projekte ohne Assets als Chips mit Kiste, dahinter „Neues Projekt“ für globale Admins (ADR 0016).
- * Ohne leere Projekte und ohne das Recht zum Anlegen steht nichts da.
+ * The "Empty" row: projects without assets as chips with a crate, followed by "New project" for global admins
+ * (ADR 0016). Without empty projects and without permission to create, nothing is shown.
  */
 export function EmptyProjects({
   projects,

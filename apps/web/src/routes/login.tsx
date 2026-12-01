@@ -26,8 +26,8 @@ function LoginPage() {
         }),
       ),
     onSuccess: (me) => {
-      // Lief die Sitzung des Vorgängers ab, liegen seine Daten noch im Cache; der neue Benutzer soll sie nicht sehen. Ebenso
-      // seine zurückgehaltenen Aktionen an Sets: Sie gingen sonst in der neuen Sitzung raus (ADR 0020).
+      // If the previous user's session expired, their data is still in the cache; the new user must not see it. Likewise
+      // their held actions on sets: they would otherwise go out in the new session (ADR 0020).
       heldActions.claim(me.id);
       queryClient.clear();
       queryClient.setQueryData(meQuery.queryKey, me);

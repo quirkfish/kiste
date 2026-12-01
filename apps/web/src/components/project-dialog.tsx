@@ -14,9 +14,9 @@ import {
 } from "@/components/ui/dialog";
 
 /**
- * Dialog zum Anlegen eines Projekts (globale Admins, ADR 0016) auf dem Start; `children` ist der Auslöser. Die Farbe
- * vergibt der Server; ändern lässt sie sich wie Name und Beschreibung in den Einstellungen des Projekts (ADR 0029). Beim
- * Schließen verschwindet das Formular samt Eingaben und Fehlern, beim Öffnen beginnt es neu.
+ * Dialog for creating a project (global admins, ADR 0016) on Start; `children` is the trigger. The server assigns the
+ * colour; like name and description it can be changed in the project settings (ADR 0029). Closing discards the form
+ * with its inputs and errors; opening starts fresh.
  */
 export function ProjectDialog({ children }: { children: ReactNode }) {
   const { t } = useTranslation();

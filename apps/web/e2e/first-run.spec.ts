@@ -1,14 +1,14 @@
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
 import { projectNav } from "./helpers.ts";
 
-// Zugangsdaten nur für den Wegwerf-Server dieses Tests.
+// Credentials only for this test's throwaway server.
 const USER = { name: "E2E Admin", handle: "e2e-admin", password: "e2e-password-1234" };
 
 test("first run: set up, sign out, sign in, create a project", async ({ page }) => {
-  // Nach der Anmeldung steht der Start da; dort legt der globale Admin auch Projekte an (ADR 0029).
+  // After signing in the start page is shown; the global admin also creates projects there (ADR 0029).
   const startHeading = page.getByRole("heading", { name: "Start", level: 1 });
 
-  // Ein frischer Server hat noch keinen Benutzer: Die App führt zur Einrichtung.
+  // A fresh server has no user yet: the app leads to setup.
   await page.goto("/");
   await expect(page).toHaveURL(/\/setup$/);
   await page.getByLabel("Admin token").fill(ADMIN_TOKEN);
@@ -23,7 +23,7 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await page.getByRole("button", { name: "User menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  // Die Sitzung ist wirklich weg: Die Startseite verlangt wieder die Anmeldung.
+  // The session is really gone: the home page requires signing in again.
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);
 
@@ -32,7 +32,7 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(startHeading).toBeVisible();
 
-  // Ohne Projekte sagt der Start das und bietet „New project“ an.
+  // Without projects the start page says so and offers "New project".
   await expect(page.getByText("No projects yet")).toBeVisible();
   await page.getByRole("button", { name: "New project" }).click();
   const dialog = page.getByRole("dialog", { name: "New project" });
@@ -40,8 +40,8 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 
-  // Das neue Projekt ist noch leer: Es steht als Chip unter „Leer“ auf dem Start, mit dem Slug aus dem Namen in der
-  // Adresse; die Seitenleiste zählt es nur (ADR 0029).
+  // The new project is still empty: it is a chip under "Empty" on the start page, with the slug from the name in the
+  // address; the sidebar only counts it (ADR 0029).
   const link = page.getByRole("list", { name: "Empty" }).getByRole("link", { name: "Moon Base" });
   await expect(link).toHaveAttribute("href", "/p/moon-base");
   await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toBeVisible();

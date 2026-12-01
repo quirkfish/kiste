@@ -16,12 +16,12 @@ import { ProjectColorPicker } from "@/components/project-color-picker";
 const SLUG_PATTERN = "[a-z0-9]+(-[a-z0-9]+)*";
 
 /**
- * Das Formular eines Projekts: Name, Beschreibung und mit `withColor` die Farbe (ADR 0029). Ohne `project` legt es an
- * (`POST /projects`, mit Slug, der dem Namen folgt, bis man ihn von Hand ändert; der Server vergibt die nächste freie
- * Farbe), sonst ändert es (`PATCH /projects/{project}`) und schickt nur, was sich geändert hat, nie den Slug: Er ist die
- * Adresse jedes Assets in Skripten und bei Agenten, die Web-UI ändert ihn nie (ADR 0016). Gemeinsam für den Dialog „Neues Projekt“ und den Abschnitt „Projekt“ der Einstellungen.
- * `actions` sind die Schaltflächen am Ende (`pending`, solange gespeichert wird; `saved`, nachdem gespeichert ist, bis
- * zur nächsten Eingabe); `onSaved` (optional) bekommt das gespeicherte Projekt, nachdem die Projekt-Abfragen neu geladen sind.
+ * A project's form: name, description and, with `withColor`, the colour (ADR 0029). Without `project` it creates
+ * (`POST /projects`, with a slug that follows the name until edited by hand; the server assigns the next free colour),
+ * otherwise it updates (`PATCH /projects/{project}`) and sends only what changed, never the slug: it is every asset's
+ * address in scripts and for agents, so the web UI never changes it (ADR 0016). Shared by the "New project" dialog and
+ * the "Project" settings section. `actions` are the buttons at the end (`pending` while saving; `saved` after saving
+ * until the next input); `onSaved` (optional) receives the saved project after the project queries have reloaded.
  */
 export function ProjectForm({
   project,
@@ -39,7 +39,7 @@ export function ProjectForm({
   const [name, setName] = useState(project?.name ?? "");
   const [description, setDescription] = useState(project?.description ?? "");
   const [color, setColor] = useState<ProjectColor>(project?.color ?? PROJECT_COLORS[0]);
-  // Beim Anlegen folgt der Slug dem Namen, bis er von Hand geändert wird.
+  // When creating, the slug follows the name until edited by hand.
   const [slugEdit, setSlugEdit] = useState<string>();
   const slug = slugEdit ?? (name.trim() ? slugify(name) : "");
 
@@ -66,7 +66,7 @@ export function ProjectForm({
     },
   });
 
-  // Eine neue Eingabe nimmt „Gespeichert“ und den letzten Fehler zurück.
+  // A new input clears "Saved" and the last error.
   const edit =
     <T,>(set: (value: T) => void) =>
     (value: T) => {
@@ -112,7 +112,7 @@ export function ProjectForm({
       />
       {withColor && (
         <div className="grid gap-1.5">
-          {/* Sichtbar beschriftet; den Namen bekommt die Radiogruppe selbst (`label`), sonst läse ein Screenreader ihn doppelt. */}
+          {/* Visibly labelled; the radio group gets its name itself (`label`), otherwise a screen reader would read it twice. */}
           <p aria-hidden className="font-medium text-sm">
             {t("projects.color")}
           </p>

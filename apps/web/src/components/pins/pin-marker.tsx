@@ -1,20 +1,19 @@
-// Marker für verortete Kommentare (F-53): ein runder Knopf mit der Nummer des Threads. Offen in der Signalfarbe,
-// erledigt grün mit Haken (Statusfarben der Seitenleiste), ein Geisterpunkt früherer Versionen gestrichelt. Bild, Text
-// und das 3D-Modell setzen ihn an ihre Stelle (Position und Größe der Fläche bestimmen sie); Gestalt und Namen
-// teilen sie sich hier.
+// Markers for anchored comments (F-53): a round button with the thread's number. Open in the signal colour, resolved
+// green with a check mark (the sidebar's status colours), a ghost point from earlier versions dashed. Image, text and
+// the 3D model place it (they decide position and size of the area); shape and names are shared here.
 
 import { CheckIcon } from "lucide-react";
 import type { ComponentProps, CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 export type PinLook = {
-  /** Offen oder erledigt; der Marker eines Geisterpunkts hat den Zustand seines Threads. */
+  /** Open or resolved; a ghost point's marker has its thread's state. */
   state: "open" | "resolved";
-  /** Ein Punkt einer früheren Version: gestrichelt und nur lesbar. */
+  /** A point from an earlier version: dashed and read-only. */
   ghost?: boolean;
-  /** Der Thread ist gewählt oder überfahren: größer, mit Ring. */
+  /** The thread is selected or hovered: larger, with a ring. */
   active?: boolean;
-  /** `md` liegt auf dem Bild, `sm` steht in der Kopfzeile eines Threads, `xs` im Ausschnitt. */
+  /** `md` sits on the image, `sm` in a thread's header, `xs` in the snippet. */
   size?: "md" | "sm" | "xs";
 };
 
@@ -25,8 +24,8 @@ const SIZE = {
 } as const;
 
 /**
- * Gestalt des Markers. Die Farben sind die Tokens der Seite, jeweils ein Paar aus Fläche und Rand, das sich vom
- * Bild abhebt: hell auf dunkel, dunkel auf hell (die Themes tauschen die Paare).
+ * The marker's shape. The colours are the page's tokens, each a pair of fill and border that stands out from the image:
+ * light on dark, dark on light (the themes swap the pairs).
  */
 export function pinClass({ state, ghost, active, size = "md" }: PinLook) {
   const open = state === "open";
@@ -45,7 +44,7 @@ export function pinClass({ state, ghost, active, size = "md" }: PinLook) {
   );
 }
 
-/** Der Haken eines erledigten Markers, an dessen oberer rechter Ecke. */
+/** A resolved marker's check mark, at its top right corner. */
 const Done = () => (
   <span
     aria-hidden
@@ -56,10 +55,10 @@ const Done = () => (
 );
 
 /**
- * Der Marker als Knopf: `label` ist sein Name (Nummer und Anfang des Kommentars, nicht nur eine Zahl), `selected`
- * sein Zustand als Schalter (der Thread im Panel ist gewählt; ohne Angabe ist er keiner), `active` die Hervorhebung
- * auch beim Überfahren, `tag` eine kleine Aufschrift darunter (die Version eines Geisterpunkts). Ort und Anordnung legt
- * der Aufrufer über `className` und `style` fest.
+ * The marker as a button: `label` is its name (number and start of the comment, not just a number), `selected` its
+ * toggle state (the thread in the panel is selected; without it, it is not a toggle), `active` the highlight also on
+ * hover, `tag` a small caption below (a ghost point's version). The caller sets position and layout via `className`
+ * and `style`.
  */
 export function PinMarker({
   number,
@@ -89,7 +88,7 @@ export function PinMarker({
       className={cn(
         pinClass({ state, ghost, active, size }),
         "cursor-pointer outline-none transition-transform hover:scale-110 focus-visible:ring-4 focus-visible:ring-ring motion-reduce:transition-none",
-        // Am Handy (unter `lg`) ist die Tippfläche 44 px groß, auch wenn der Punkt kleiner ist: ein unsichtbares Quadrat um ihn.
+        // On phones (below `lg`) the touch target is 44 px even if the dot is smaller: an invisible square around it.
         "max-lg:before:absolute max-lg:before:top-1/2 max-lg:before:left-1/2 max-lg:before:size-11 max-lg:before:-translate-x-1/2 max-lg:before:-translate-y-1/2 max-lg:before:content-['']",
         className,
       )}
@@ -110,8 +109,8 @@ export function PinMarker({
 }
 
 /**
- * Der Marker ohne Bedienung (im Ausschnitt eines Threads, als vorläufiger Punkt): nur ein Bild, kein Knopf. Mit `label`
- * hat er einen Namen für Screenreader, ohne ist er reine Zierde.
+ * The marker without interaction (in a thread's snippet, as a provisional point): only an image, not a button. With
+ * `label` it has a name for screen readers, without it is pure decoration.
  */
 export function PinDot({
   number,

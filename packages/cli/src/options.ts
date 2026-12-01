@@ -1,4 +1,4 @@
-// Optionen eines Befehls lesen und prüfen: `parseArgs` liefert nur Texte, die Befehle wollen Zahlen, Auswahl und JSON.
+// Reading and checking a command's options: `parseArgs` returns only strings, the commands want numbers, choices and JSON.
 import { readFile } from "node:fs/promises";
 import { normalizeTag } from "@kiste/core";
 import type { CommandArgs } from "./commands/command.ts";
@@ -6,19 +6,19 @@ import { usageError } from "./errors.ts";
 
 type Values = CommandArgs["values"];
 
-/** Ein Textwert, wenn die Option angegeben wurde. */
+/** A string value, if the option was given. */
 export function stringOption(values: Values, name: string): string | undefined {
   const value = values[name];
   return typeof value === "string" ? value : undefined;
 }
 
-/** Alle Werte einer Option, die mehrfach vorkommen darf (`multiple: true`). */
+/** All values of an option that may occur more than once (`multiple: true`). */
 export function stringsOption(values: Values, name: string): string[] {
   const value = values[name];
   return Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
 }
 
-/** Eine ganze Zahl von `min` bis `max`; sonst ein Aufruffehler. */
+/** An integer from `min` to `max`; otherwise a usage error. */
 export function integerOption(
   values: Values,
   name: string,
@@ -35,13 +35,13 @@ export function integerOption(
   return value;
 }
 
-// Datum oder Zeitpunkt mit Zeitzone (`Z` oder Abweichung); ohne Zone wäre er je nach Rechner ein anderer.
+// A date or a point in time with a time zone (`Z` or an offset); without a zone it would differ from machine to machine.
 const ISO_TIME =
   /^(\d{4})-(\d{2})-(\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/;
 
 /**
- * Ein Zeitpunkt aus einer Option, als UTC-Zeit in ISO-Schreibweise (`2026-10-19T08:00:00.000Z`, was der Server annimmt):
- * ein Datum (0 Uhr UTC) oder ein Zeitpunkt mit Zeitzone. Ein Datum, das es nicht gibt (30. Februar), ist ein Fehler.
+ * A point in time from an option, as UTC in ISO notation (`2026-10-19T08:00:00.000Z`, which the server accepts): a date
+ * (midnight UTC) or a point in time with a time zone. A date that does not exist (30 February) is an error.
  */
 export function timeOption(values: Values, name: string): string | undefined {
   const raw = stringOption(values, name);
@@ -63,7 +63,7 @@ export function timeOption(values: Values, name: string): string | undefined {
   return time.toISOString();
 }
 
-/** Ein Wert aus `allowed`; sonst ein Aufruffehler, der die Möglichkeiten nennt. */
+/** A value from `allowed`; otherwise a usage error that names the choices. */
 export function choiceOption<T extends string>(
   values: Values,
   name: string,
@@ -79,8 +79,8 @@ export function choiceOption<T extends string>(
 }
 
 /**
- * Ein Text aus einer Option: `<text>` oder `@datei` (deren Inhalt ohne Leerraum am Ende). Die Meldung des Dateisystems
- * steht nie in der Ausgabe, denn sie zitiert Stücke der Eingabe.
+ * A text from an option: `<text>` or `@file` (its content without trailing whitespace). The file system's message never
+ * appears in the output, because it quotes pieces of the input.
  */
 export async function textOption(values: Values, name: string): Promise<string | undefined> {
   const raw = stringOption(values, name);
@@ -94,8 +94,8 @@ export async function textOption(values: Values, name: string): Promise<string |
 }
 
 /**
- * Die Tags einer Option, die mehrfach vorkommen darf, normalisiert wie am Server (`normalizeTag`) und ohne Doppelte, in
- * der Reihenfolge der Angabe. Ein ungültiger Tag ist ein Aufruffehler, bevor etwas gesendet wird.
+ * The tags of an option that may occur more than once, normalised as on the server (`normalizeTag`) and without
+ * duplicates, in the order given. An invalid tag is a usage error before anything is sent.
  */
 export function tagsOption(values: Values, name: string): string[] {
   const tags = stringsOption(values, name).map((tag) => {
@@ -104,29 +104,29 @@ export function tagsOption(values: Values, name: string): string[] {
     } catch {
       const shown = tag.length > 40 ? `${tag.slice(0, 40)}…` : tag;
       throw usageError(
-        `--${name}: "${shown}" is not a valid tag. Use letters, digits, "_" and "-", parts separated by "/" (e.g. stil/rost), at most 100 characters.`,
+        `--${name}: "${shown}" is not a valid tag. Use letters, digits, "_" and "-", parts separated by "/" (e.g. style/rust), at most 100 characters.`,
       );
     }
   });
   return [...new Set(tags)];
 }
 
-/** Ergebnis von `parseJson`: der Wert, oder warum es keiner ist. */
+/** Result of `parseJson`: the value, or why there is none. */
 export type ParsedJson =
   | { ok: true; value: unknown }
   | { ok: false; problem: "syntax" }
   | { ok: false; problem: "unsafe-integer"; digits: string };
 
 /**
- * JSON lesen, ohne dass eine ganze Zahl über 2^53 stillschweigend gerundet wird (`JSON.parse` macht aus `2^53 + 1` die
- * Nachbarzahl): Ein ComfyUI-Seed hat bis zu 64 Bit, und ein falscher Seed ist schlimmer als ein Fehler. Solche Zahlen
- * gehören als Zeichenkette in die Eingabe. Die Meldung von `JSON.parse` wird nie weitergegeben (sie zitiert die Eingabe).
+ * Reads JSON without silently rounding an integer above 2^53 (`JSON.parse` turns `2^53 + 1` into its neighbour): a
+ * ComfyUI seed has up to 64 bits, and a wrong seed is worse than an error. Such numbers belong in the input as strings.
+ * The message of `JSON.parse` is never passed on (it quotes the input).
  */
 export function parseJson(text: string): ParsedJson {
   let unsafe: string | undefined;
   let value: unknown;
   try {
-    // `source` ist der Text der Zahl; er fehlt an Werten, die keine Zahl sind, und bei Arrays und Objekten.
+    // `source` is the text of the number; it is missing for values that are not numbers, and for arrays and objects.
     value = JSON.parse(text, (_key, parsed: unknown, context?: { source?: string }) => {
       const source = context?.source;
       if (
@@ -148,13 +148,13 @@ export function parseJson(text: string): ParsedJson {
     : { ok: false, problem: "unsafe-integer", digits: unsafe };
 }
 
-/** Die Fehlermeldung zu einer ganzen Zahl über 2^53; `where` sagt, wo sie steht (`--meta`, `--provenance-from: line 3`). */
+/** The error message for an integer above 2^53; `where` says where it is (`--meta`, `--provenance-from: line 3`). */
 export const unsafeIntegerMessage = (where: string, digits: string) =>
   `${where} has the integer ${digits.length > 40 ? `${digits.slice(0, 40)}…` : digits}, which is too large to be kept exactly (above 2^53). Write such numbers, e.g. a seed, as strings: "seed": "${digits.length > 40 ? "…" : digits}".`;
 
 /**
- * Ein JSON-Objekt aus einer Option: `<json>` oder `@datei`. Die Meldung von `JSON.parse` und die des Dateisystems stehen
- * nie in der Ausgabe, denn sie zitieren Stücke der Eingabe.
+ * A JSON object from an option: `<json>` or `@file`. Neither the message of `JSON.parse` nor that of the file system
+ * appears in the output, because they quote pieces of the input.
  */
 export async function jsonObjectOption(
   values: Values,

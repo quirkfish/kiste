@@ -4,13 +4,13 @@ import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";
 import { agent, apiToken, fakeServer, project, renderApp, secretOf, type } from "./test-utils";
 
-// Mittags nach Ortszeit, damit „1. Januar“ in jeder Zeitzone stimmt.
+// Noon local time, so that “January 1” is right in every time zone.
 const COMFY = agent("comfy-bot", {
   name: "Comfy Bot",
   createdAt: new Date(2026, 0, 1, 12).toISOString(),
 });
 const OLD = agent("old-bot", { name: "Old Bot", disabledAt: "2026-01-02T00:00:00.000Z" });
-const MOON = project("moon-base", { name: "Moon Base" });
+const MOON = project("mars-base", { name: "Mars Base" });
 
 afterEach(cleanup);
 
@@ -23,7 +23,7 @@ const card = async (name: string) => {
   return within(heading.closest("li") as HTMLElement);
 };
 
-test("Admin: Benutzermenü führt über „Administration“ zu den Agenten und zu „My tokens“", async () => {
+test("admin: the user menu leads via “Administration” to the agents and to “My tokens”", async () => {
   fakeServer({ loggedIn: true, agents: [COMFY] });
   const router = renderApp("/");
   await openUserMenu();
@@ -46,7 +46,7 @@ test("Admin: Benutzermenü führt über „Administration“ zu den Agenten und 
   expect(router.state.location.pathname).toBe("/tokens");
 });
 
-test("Nicht-Admin: kein Menüeintrag für die Verwaltung, aber für die eigenen Tokens", async () => {
+test("non-admin: no menu entry for the administration, but one for their own tokens", async () => {
   fakeServer({ loggedIn: true, me: { isAdmin: false } });
   renderApp("/");
   await openUserMenu();
@@ -58,7 +58,7 @@ test("Nicht-Admin: kein Menüeintrag für die Verwaltung, aber für die eigenen 
   expect(screen.queryByText("Administration")).toBeNull();
 });
 
-test("Nicht-Admin: /admin/agents zeigt die 404-Seite und fragt keine Agenten ab; eigene Tokens gehen", async () => {
+test("non-admin: /admin/agents shows the 404 page and queries no agents; own tokens work", async () => {
   const calls = fakeServer({
     loggedIn: true,
     me: { isAdmin: false },
@@ -68,10 +68,10 @@ test("Nicht-Admin: /admin/agents zeigt die 404-Seite und fragt keine Agenten ab;
   const router = renderApp("/admin/agents");
 
   await screen.findByRole("heading", { name: "Page not found", level: 1 });
-  // Die Überschrift der Seite fehlt; der Abschnitt „Agents“ der Seitenleiste ist eine h2 und gehört zum Rahmen.
+  // The page heading is missing; the sidebar's “Agents” section is an h2 and belongs to the frame.
   expect(screen.queryByRole("heading", { name: "Agents", level: 1 })).toBeNull();
   expect(screen.queryByText("Comfy Bot")).toBeNull();
-  // Die Seite steckt im App-Rahmen (Seitenleiste, Menü), der Link zurück führt zu den Projekten.
+  // The page sits in the app frame (sidebar, menu); the link back leads to the projects.
   expect(screen.getByRole("button", { name: "User menu" })).toBeTruthy();
   expect(calls.some((c) => c.route.startsWith("GET /agents"))).toBe(false);
 
@@ -79,12 +79,12 @@ test("Nicht-Admin: /admin/agents zeigt die 404-Seite und fragt keine Agenten ab;
   expect(await screen.findByText("Laptop")).toBeTruthy();
 });
 
-test("Agentenliste lässt sich nicht laden: Meldung mit „Try again“", async () => {
+test("agent list fails to load: message with “Try again”", async () => {
   const state = { loggedIn: true, agents: [COMFY], failing: ["GET /agents"] };
   fakeServer(state);
   renderApp("/admin/agents");
 
-  // Erst nach dem Wiederholen der Abfrage (1 s Pause) gibt sie auf.
+  // The query gives up only after retrying (1 s pause).
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toBe("Internal server errorTry again");
   state.failing = [];
@@ -92,8 +92,8 @@ test("Agentenliste lässt sich nicht laden: Meldung mit „Try again“", async 
   await card("Comfy Bot");
 }, 15_000);
 
-test("Admin: Agenten mit Handle, Datum und letzter Aktivität, nach Handle sortiert, deaktivierte gekennzeichnet", async () => {
-  // Die letzte Aktivität stand bis ADR 0029 in der Seitenleiste; jetzt sehen globale Admins sie hier.
+test("admin: agents with handle, date and last activity, sorted by handle, disabled ones marked", async () => {
+  // Until ADR 0029 the last activity was in the sidebar; now global admins see it here.
   const active = { ...COMFY, lastActiveAt: new Date(Date.now() - 2 * 60 * 60_000).toISOString() };
   fakeServer({ loggedIn: true, agents: [OLD, active] });
   renderApp("/admin/agents");
@@ -108,7 +108,7 @@ test("Admin: Agenten mit Handle, Datum und letzter Aktivität, nach Handle sorti
   expect(old.getByText("Disabled")).toBeTruthy();
   expect(old.getByText("never active")).toBeTruthy();
   expect(old.getByRole("button", { name: "Enable Old Bot" })).toBeTruthy();
-  // Nach Handle sortiert.
+  // Sorted by handle.
   const list = within(screen.getByRole("list", { name: "Agents" }));
   expect(list.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
     "Comfy Bot",
@@ -116,14 +116,14 @@ test("Admin: Agenten mit Handle, Datum und letzter Aktivität, nach Handle sorti
   ]);
 });
 
-test("keine Agenten: Hinweis statt Liste", async () => {
+test("no agents: a note instead of the list", async () => {
   fakeServer({ loggedIn: true });
   renderApp("/admin/agents");
   expect(await screen.findByText("No agents yet")).toBeTruthy();
   expect(screen.queryByRole("list", { name: "Agents" })).toBeNull();
 });
 
-test("Agent anlegen: Handle folgt dem Namen, bis er von Hand geändert wird; das Muster wird geprüft", async () => {
+test("create agent: the handle follows the name until changed by hand; the pattern is checked", async () => {
   const calls = fakeServer({ loggedIn: true, agents: [] });
   renderApp("/admin/agents");
 
@@ -152,7 +152,7 @@ test("Agent anlegen: Handle folgt dem Namen, bis er von Hand geändert wird; das
   expect(created.getByText("@comfy")).toBeTruthy();
 });
 
-test("Agent anlegen mit vergebenem Handle: Meldung, der Dialog bleibt mit den Eingaben offen", async () => {
+test("create agent with a taken handle: message, the dialog stays open with the input", async () => {
   fakeServer({ loggedIn: true, agents: [COMFY] });
   renderApp("/admin/agents");
 
@@ -161,7 +161,7 @@ test("Agent anlegen mit vergebenem Handle: Meldung, der Dialog bleibt mit den Ei
   type("Name", "Comfy Bot");
   fireEvent.click(dialog().getByRole("button", { name: "Save" }));
 
-  // Der Text aus `agents.errors.handle_taken`, nicht der allgemeine aus `errors.handle_taken`.
+  // The text from `agents.errors.handle_taken`, not the general one from `errors.handle_taken`.
   expect((await dialog().findByRole("alert")).textContent).toBe(
     "This handle is already taken, also by people.",
   );
@@ -171,7 +171,7 @@ test("Agent anlegen mit vergebenem Handle: Meldung, der Dialog bleibt mit den Ei
   await closed();
 });
 
-test("Umbenennen ändert nur den Namen; der Handle bleibt und wird erklärt", async () => {
+test("renaming changes only the name; the handle stays and is explained", async () => {
   const calls = fakeServer({ loggedIn: true, agents: [COMFY] });
   renderApp("/admin/agents");
 
@@ -195,7 +195,7 @@ test("Umbenennen ändert nur den Namen; der Handle bleibt und wird erklärt", as
   expect(renamed.getByText("@comfy-bot")).toBeTruthy();
 });
 
-test("Deaktivieren und Aktivieren fragen nach; ein deaktivierter Agent bekommt keine neuen Tokens", async () => {
+test("disable and enable ask first; a disabled agent gets no new tokens", async () => {
   const calls = fakeServer({
     loggedIn: true,
     agents: [COMFY],
@@ -225,7 +225,7 @@ test("Deaktivieren und Aktivieren fragen nach; ein deaktivierter Agent bekommt k
   expect(await comfy.findByText("Disabled")).toBeTruthy();
   expect(comfy.queryByRole("button", { name: "New token" })).toBeNull();
   expect(comfy.getByText(/^A disabled agent gets no new tokens/)).toBeTruthy();
-  // Die vorhandenen Tokens bleiben sichtbar und widerrufbar.
+  // The existing tokens stay visible and revocable.
   expect(comfy.getByRole("button", { name: "Revoke token Workstation" })).toBeTruthy();
 
   fireEvent.click(comfy.getByRole("button", { name: "Enable Comfy Bot" }));
@@ -237,7 +237,7 @@ test("Deaktivieren und Aktivieren fragen nach; ein deaktivierter Agent bekommt k
   expect(comfy.getByRole("button", { name: "New token" })).toBeTruthy();
 });
 
-test("offline: Anlegen und Deaktivieren scheitern sofort mit Meldung; nach Abbrechen und Verbindung wird nichts nachgeholt", async () => {
+test("offline: create and disable fail at once with a message; after cancelling and reconnecting nothing is retried", async () => {
   const calls = fakeServer({
     loggedIn: true,
     agents: [COMFY],
@@ -275,7 +275,7 @@ test("offline: Anlegen und Deaktivieren scheitern sofort mit Meldung; nach Abbre
   }
 });
 
-test("Tokens eines Agenten: aufklappen, anlegen (einmalige Anzeige), widerrufen", async () => {
+test("an agent's tokens: expand, create (shown once), revoke", async () => {
   const calls = fakeServer({
     loggedIn: true,
     projects: [MOON],
@@ -285,7 +285,7 @@ test("Tokens eines Agenten: aufklappen, anlegen (einmalige Anzeige), widerrufen"
   renderApp("/admin/agents");
   const comfy = await card("Comfy Bot");
 
-  // Zugeklappt fragt niemand Tokens ab.
+  // Collapsed, nobody queries tokens.
   expect(calls.some((c) => c.route.includes("/tokens"))).toBe(false);
   const toggle = comfy.getByRole("button", { name: "Tokens of Comfy Bot" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -297,14 +297,14 @@ test("Tokens eines Agenten: aufklappen, anlegen (einmalige Anzeige), widerrufen"
 
   fireEvent.click(comfy.getByRole("button", { name: "New token" }));
   await screen.findByRole("dialog", { name: "New token for Comfy Bot" });
-  await dialog().findByRole("checkbox", { name: "Moon Base" });
-  // Vorbelegt: Name des Agenten mit Datum, alle drei Scopes.
+  await dialog().findByRole("checkbox", { name: "Mars Base" });
+  // Preset: the agent's name with the date, all three scopes.
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toMatch(
     /^Comfy Bot \d{4}-\d{2}-\d{2}$/,
   );
   type("Name", "Workstation");
   fireEvent.click(dialog().getByRole("checkbox", { name: /^Comment/ }));
-  fireEvent.click(dialog().getByRole("checkbox", { name: "Moon Base" }));
+  fireEvent.click(dialog().getByRole("checkbox", { name: "Mars Base" }));
   fireEvent.click(dialog().getByRole("button", { name: "Create token" }));
 
   await screen.findByRole("dialog", { name: "Token created" });
@@ -321,7 +321,7 @@ test("Tokens eines Agenten: aufklappen, anlegen (einmalige Anzeige), widerrufen"
 
   const workstation = within((await comfy.findByText("Workstation")).closest("li") as HTMLElement);
   expect(workstation.getByText("kiste_Fake0001…")).toBeTruthy();
-  await waitFor(() => expect(workstation.getByText("Moon Base")).toBeTruthy());
+  await waitFor(() => expect(workstation.getByText("Mars Base")).toBeTruthy());
 
   fireEvent.click(workstation.getByRole("button", { name: "Revoke token Workstation" }));
   await screen.findByRole("dialog", { name: "Revoke token “Workstation”?" });
@@ -334,7 +334,7 @@ test("Tokens eines Agenten: aufklappen, anlegen (einmalige Anzeige), widerrufen"
   expect(workstation.queryByRole("button")).toBeNull();
 });
 
-test("auf Deutsch: Agenten, Rückfrage und Erklärung zum Handle", async () => {
+test("in German: agents, confirmation and the explanation of the handle", async () => {
   fakeServer({ loggedIn: true, agents: [COMFY] });
   try {
     await i18n.changeLanguage("de");

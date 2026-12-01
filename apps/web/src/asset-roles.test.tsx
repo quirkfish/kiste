@@ -1,5 +1,5 @@
-// Die Asset-Seite je Rolle (#190, F-72, ADR 0016): Was die Rolle nie darf, fehlt samt Kürzel; Betrachter und
-// Kommentatoren sehen den Rollenhinweis. Die Erwartung je Rolle steht als Tabelle von Hand hier, nicht aus `can` berechnet.
+// The asset page per role (F-72, ADR 0016): what the role may never do is missing, shortcut included; viewers and
+// commenters see the role notice. The expectation per role is a hand-written table here, not computed from `can`.
 import type { ProjectRole } from "@kiste/api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
@@ -17,17 +17,17 @@ import {
 } from "./test-utils";
 
 const ANNA = { id: "u3", handle: "anna", name: "Anna", kind: "human" } as const;
-const HULL = hit("space-boys", "Hull", { tags: ["schiff"], currentVersion: 2 });
-const OPEN = comment(HULL.id, "c1", { version: 2, author: ANNA, body: "Rumpf zu kurz" });
+const HULL = hit("moonbase", "Hull", { tags: ["ship"], currentVersion: 2 });
+const OPEN = comment(HULL.id, "c1", { version: 2, author: ANNA, body: "Hull too short" });
 const STATUS = `POST /assets/${HULL.id}/versions/2/status`;
 
 /**
- * Die Person ohne Admin-Rechte: `role` im Projekt des Assets (A), Bearbeiter in B, Betrachter in C; D ist archiviert
- * (dort Bearbeiter). Ziele zum Verschieben sind darum nur B.
+ * The person without admin rights: `role` in the asset's project (A), editor in B, viewer in C; D is archived
+ * (editor there). So the only move target is B.
  */
 const projectsAs = (role: ProjectRole) => [
-  project("space-boys", { name: "Space Boys", role }),
-  project("moon-base", { name: "Moon Base", role: "editor" }),
+  project("moonbase", { name: "Moonbase", role }),
+  project("mars-base", { name: "Mars Base", role: "editor" }),
   project("dark-side", { name: "Dark Side", role: "viewer" }),
   project("old-stuff", {
     name: "Old Stuff",
@@ -49,7 +49,7 @@ const gate = () => {
   return { promise, release };
 };
 
-/** Öffnet die Asset-Seite (Version 2 ist aktuell, Version 1 lässt sich wieder zur aktuellen machen). */
+/** Opens the asset page (version 2 is current, version 1 can be made current again). */
 async function open(state: Partial<FakeState>) {
   const calls = fakeServer({
     loggedIn: true,
@@ -58,22 +58,22 @@ async function open(state: Partial<FakeState>) {
     comments: [OPEN],
     ...state,
   });
-  renderApp("/p/space-boys/a/hull");
+  renderApp("/p/moonbase/a/hull");
   const page = within(await screen.findByRole("main"));
   await page.findByRole("heading", { name: "Hull", level: 1 });
   await page.findByRole("region", { name: "Versions" });
-  await page.findByText("Rumpf zu kurz");
+  await page.findByText("Hull too short");
   return { calls, page };
 }
 
-/** Die Knöpfe und Felder der Tabelle im Issue, je mit der Abfrage, die sie findet. */
+/** The buttons and fields of the role table, each with the query that finds it. */
 const CONTROLS = {
   editName: () => screen.queryByRole("button", { name: "Edit name" }),
   editDescription: () => screen.queryByRole("button", { name: "Edit description" }),
   addTag: () => screen.queryByLabelText("Add tag"),
-  removeTag: () => screen.queryByRole("button", { name: "Remove tag schiff" }),
+  removeTag: () => screen.queryByRole("button", { name: "Remove tag ship" }),
   upload: () => screen.queryByRole("button", { name: "Upload new version" }),
-  // Im Menü „…“ (ADR 0029); `visible` öffnet es dafür.
+  // In the “…” menu (ADR 0029); `visible` opens it for that.
   move: () => screen.queryByRole("menuitem", { name: "Move" }),
   archive: () => screen.queryByRole("menuitem", { name: "Archive" }),
   makeCurrent: () => screen.queryByRole("button", { name: "Make version 1 current" }),
@@ -87,7 +87,7 @@ const CONTROLS = {
 type Control = keyof typeof CONTROLS;
 const ALL = Object.keys(CONTROLS) as Control[];
 
-/** Was jede Rolle an der Asset-Seite sieht (Tabelle im Issue #190, von Hand). */
+/** What each role sees on the asset page (hand-written table). */
 const VISIBLE: Record<ProjectRole, readonly Control[]> = {
   viewer: [],
   commenter: ["write", "reply", "resolve"],
@@ -108,7 +108,7 @@ const VISIBLE: Record<ProjectRole, readonly Control[]> = {
   ],
   project_admin: ALL,
 };
-/** Der Rollenhinweis: nur Betrachter und Kommentatoren. */
+/** The role notice: only viewers and commenters. */
 const NOTICE: Record<ProjectRole, string | null> = {
   viewer: "In this project you can only view.",
   commenter: "In this project you can view and comment.",
@@ -118,8 +118,8 @@ const NOTICE: Record<ProjectRole, string | null> = {
 
 const MENU: readonly Control[] = ["move", "archive"];
 /**
- * Die sichtbaren Knöpfe und Felder: erst die auf der Seite, dann die im Menü „…“ (solange es offen ist, sind die übrigen
- * für Screenreader verborgen). Das Menü geht danach wieder zu.
+ * The visible buttons and fields: first those on the page, then those in the “…” menu (while it is open, the others
+ * are hidden from screen readers). The menu closes again afterwards.
  */
 async function visible() {
   const outside = ALL.filter((control) => !MENU.includes(control) && CONTROLS[control]() !== null);
@@ -135,43 +135,43 @@ async function visible() {
   return ALL.filter((control) => outside.includes(control) || inside.includes(control));
 }
 
-test.each(Object.keys(VISIBLE) as ProjectRole[])("Asset-Seite als %s", async (role) => {
+test.each(Object.keys(VISIBLE) as ProjectRole[])("asset page as %s", async (role) => {
   const { page } = await open({ me: { isAdmin: false }, projects: projectsAs(role) });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
 
   await waitFor(async () => expect(await visible()).toEqual(VISIBLE[role]));
   const notice = NOTICE[role];
   if (notice) expect(page.getByText(notice)).toBeTruthy();
   else expect(page.queryByText(/In this project you can/)).toBeNull();
-  // Die Tags selbst sind Lesen: Die Liste steht für jede Rolle da.
-  expect(page.getByRole("list", { name: "Tags" }).textContent).toBe("schiff");
+  // The tags themselves are reading: the list is there for every role.
+  expect(page.getByRole("list", { name: "Tags" }).textContent).toBe("ship");
 });
 
-test("Projekt-Admin: Verschieben bietet genau die aktiven Projekte, in denen er Bearbeiter oder mehr ist", async () => {
+test("project admin: move offers exactly the active projects where they are editor or more", async () => {
   await open({ me: { isAdmin: false }, projects: projectsAs("project_admin") });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
   await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog", { name: "Move asset" }));
   const options = within(dialog.getByLabelText("Target project")).getAllByRole("option");
-  expect(options.map((option) => option.textContent)).toEqual(["Moon Base"]);
+  expect(options.map((option) => option.textContent)).toEqual(["Mars Base"]);
 });
 
-test("Projekt-Admin ohne ein Zielprojekt mit Schreibrecht: der Hinweis, dass es keines gibt", async () => {
+test("project admin without a target project with write access: the notice that there is none", async () => {
   await open({
     me: { isAdmin: false },
     projects: [
-      project("space-boys", { name: "Space Boys", role: "project_admin" }),
+      project("moonbase", { name: "Moonbase", role: "project_admin" }),
       project("dark-side", { name: "Dark Side", role: "commenter" }),
     ],
   });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
   await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog", { name: "Move asset" }));
   expect(dialog.getByText("There is no other active project to move to.")).toBeTruthy();
   expect(dialog.queryByLabelText("Target project")).toBeNull();
 });
 
-test("globale Admins sehen alles sofort, ohne dass die Projektliste beantwortet ist, und keinen Hinweis", async () => {
+test("global admins see everything at once, without the project list being answered, and no notice", async () => {
   const { page } = await open({
     projects: projectsAs("viewer"),
     projectsBlocked: new Promise(() => {}),
@@ -181,7 +181,7 @@ test("globale Admins sehen alles sofort, ohne dass die Projektliste beantwortet 
 });
 
 test.each(["viewer", "commenter"] as const)(
-  "fail closed: Solange die Projektliste lädt, sieht ein %s keinen gesperrten Knopf",
+  "fail closed: while the project list loads, a %s sees no locked button",
   async (role) => {
     const projects = gate();
     const { page } = await open({
@@ -189,25 +189,25 @@ test.each(["viewer", "commenter"] as const)(
       projects: projectsAs(role),
       projectsBlocked: projects.promise,
     });
-    // Die Seite steht, die Rolle ist noch unbekannt: kein Knopf, auch nicht kurz, und noch kein Hinweis.
+    // The page is there, the role still unknown: no button, not even briefly, and no notice yet.
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(await visible()).toEqual([]);
     expect(page.queryByText(/In this project you can/)).toBeNull();
 
     projects.release();
-    await roleLoaded("Space Boys");
+    await roleLoaded("Moonbase");
     await waitFor(async () => expect(await visible()).toEqual(VISIBLE[role]));
     expect(page.getByText(NOTICE[role] ?? "")).toBeTruthy();
   },
 );
 
 test.each(["viewer", "commenter"] as const)(
-  "Kürzel: Als %s lösen a und r nichts aus und stehen nicht in der Hilfe",
+  "shortcuts: as %s, a and r do nothing and are not listed in the help",
   async (role) => {
     const { calls } = await open({ me: { isAdmin: false }, projects: projectsAs(role) });
-    await roleLoaded("Space Boys");
+    await roleLoaded("Moonbase");
 
-    // Nicht verbraucht (`fireEvent` gibt dann `true`), kein Request, kein Dialog.
+    // Not consumed (`fireEvent` then returns `true`), no request, no dialog.
     expect(press(document.body, { key: "a" })).toBe(true);
     expect(press(document.body, { key: "r" })).toBe(true);
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
@@ -221,9 +221,9 @@ test.each(["viewer", "commenter"] as const)(
   },
 );
 
-test("Kürzel, Gegenprobe als Bearbeiter: a gibt frei, beide stehen in der Hilfe", async () => {
+test("shortcuts, counter-check as editor: a approves, both are listed in the help", async () => {
   const { calls } = await open({ me: { isAdmin: false }, projects: projectsAs("editor") });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
 
   press(document.body, { key: "?", shiftKey: true });
   const help = within(await screen.findByRole("dialog", { name: "Keyboard shortcuts" }));

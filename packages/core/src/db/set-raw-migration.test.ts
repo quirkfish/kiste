@@ -1,6 +1,6 @@
-// Migration 0029: Rohmaterial-Sets (ADR 0021, #307), `assets.set_raw` und eine Version höchstens einem Kandidaten
-// (`candidates.target_version_id` eindeutig). Getestet wird der Weg eines Updates: Eine Datenbank im Stand davor bekommt
-// ein Set mit Favorit und Version im Ziel, ein Set ohne und ein Asset, dann öffnet `openDb` sie mit allen Migrationen.
+// Migration 0029: raw sets (ADR 0021), `assets.set_raw` and a version belonging to at most one candidate
+// (`candidates.target_version_id` unique). The test follows an update: a database in the state before gets a set with a
+// favorite and a version in the target, a set without, and an asset, then `openDb` opens it with all migrations.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,8 +17,8 @@ type Column = { name: string; notnull: number };
 const columnsOf = (sqlite: Database.Database, table: string) =>
   sqlite.prepare(`PRAGMA table_info(${table})`).all() as Column[];
 
-test("bestehende Sets sind kein Rohmaterial; eine Version gehört danach höchstens einem Kandidaten", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("existing sets are not raw; afterwards a version belongs to at most one candidate", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-raw-migration-"));
@@ -29,20 +29,20 @@ test("bestehende Sets sind kein Rohmaterial; eine Version gehört danach höchst
   migrate(drizzle(sqlite, { schema }), { migrationsFolder: join(root, "before") });
   expect(columnsOf(sqlite, "assets").map((c) => c.name)).not.toContain("set_raw");
 
-  // Der Stand davor, per SQL: ein Set mit Favorit #1 (seine Version v2 im Ziel „Anker“), eines ohne, das Ziel.
+  // The state before, via SQL: a set with favorite #1 (its version v2 in the target "Anchor"), one without, the target.
   const now = Date.now();
   sqlite.exec(`
     INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
     INSERT INTO blobs (sha256, size, mime, created_at) VALUES ('${"a".repeat(64)}', 1, 'image/png', ${now});
     INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
-      VALUES ('a1', 'p1', 'anker', 'Anker', 'image', ${now}, ${now});
+      VALUES ('a1', 'p1', 'anchor', 'Anchor', 'image', ${now}, ${now});
     INSERT INTO versions (id, asset_id, number, metadata, provenance, created_at)
       VALUES ('va1', 'a1', 1, '{}', '{}', ${now}), ('va2', 'a1', 2, '{}', '{}', ${now + 1});
     UPDATE assets SET current_version_id = 'va2' WHERE id = 'a1';
     INSERT INTO assets (id, project_id, slug, name, type, kind, set_target_id, created_at, updated_at)
-      VALUES ('s1', 'p1', 'lauf', 'Lauf', 'image', 'candidate_set', 'a1', ${now}, ${now});
+      VALUES ('s1', 'p1', 'run', 'Run', 'image', 'candidate_set', 'a1', ${now}, ${now});
     INSERT INTO assets (id, project_id, slug, name, type, kind, created_at, updated_at)
-      VALUES ('s2', 'p1', 'lauf-2', 'Lauf 2', 'image', 'candidate_set', ${now}, ${now});
+      VALUES ('s2', 'p1', 'run-2', 'Run 2', 'image', 'candidate_set', ${now}, ${now});
   `);
   for (const [id, set, n] of [
     ["v1", "s1", 1],
@@ -78,7 +78,7 @@ test("bestehende Sets sind kein Rohmaterial; eine Version gehört danach höchst
       raw: false,
       favorite: 1,
       pick: 1,
-      target: { ref: "p/anker", version: 2, currentVersion: 2 },
+      target: { ref: "p/anchor", version: 2, currentVersion: 2 },
     });
     expect(getCandidateSet(db, "s2")).toMatchObject({ raw: false, target: null });
     expect(listCandidates(db, "s1").items.map((c) => c.targetVersion?.version ?? null)).toEqual([
@@ -86,8 +86,8 @@ test("bestehende Sets sind kein Rohmaterial; eine Version gehört danach höchst
       null,
     ]);
 
-    // Ein zweiter Kandidat auf derselben Version, aus demselben oder einem anderen Set, scheitert am Index; ohne
-    // Version (NULL) dürfen es beliebig viele sein.
+    // A second candidate on the same version, from the same or another set, fails on the index; without a version
+    // (NULL) any number are allowed.
     const assign = sql.prepare("UPDATE candidates SET target_version_id = ? WHERE version_id = ?");
     for (const other of ["v2", "w1"]) {
       expect(() => assign.run("va2", other)).toThrow(/UNIQUE constraint failed/);

@@ -12,7 +12,7 @@ const card = (page: Page, name: string) =>
 const noOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-/** Statuscode eines Requests mit dem Token, ohne Cookies: Er gilt nur, was das Token selbst darf. */
+/** Status code of a request with the token, without cookies: only what the token itself may do counts. */
 async function status(baseURL: string, token: string, path = "/auth/me", method = "GET") {
   const res = await fetch(`${baseURL}/api/v1${path}`, {
     method,
@@ -21,7 +21,7 @@ async function status(baseURL: string, token: string, path = "/auth/me", method 
   return res.status;
 }
 
-/** Legt im offenen Dialog das Token an und liefert seinen Klartext aus der einmaligen Anzeige. */
+/** Reads the token's plain text from the one-time display in the open dialog. */
 async function readToken(dialog: Locator) {
   await expect(dialog).toContainText("Token created");
   const token = (await dialog.getByText(TOKEN).textContent()) ?? "";
@@ -30,9 +30,9 @@ async function readToken(dialog: Locator) {
 }
 
 /**
- * Der Weg aus dem Ticket: Admin legt einen Agenten an, erzeugt ein Token mit Scopes und Projekt, das Token funktioniert
- * gegen die API (nur mit seinen Rechten und seinem Projekt), nach dem Schließen ist es nirgends mehr zu sehen, die Liste
- * zeigt Präfix und letzte Nutzung; widerrufen mit Rückfrage, danach antwortet die API mit 401.
+ * The full flow: the admin creates an agent, generates a token with scopes and a project, the token works against the
+ * API (only with its rights and its project), after closing it is nowhere to be seen, the list shows prefix and last
+ * use; revoking asks for confirmation, afterwards the API answers 401.
  */
 test("agent → token → the token works against the API → revoke → 401", async ({
   page,
@@ -43,7 +43,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   await setupAdmin(page);
   const data = seed(baseURL);
   const moon = await data.createProject("Moon Base");
-  await data.createProject("Space Boys");
+  await data.createProject("Space Crew");
 
   await page.goto("/");
   await page.getByRole("button", { name: "User menu" }).click();
@@ -56,7 +56,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   await expect(page).toHaveURL(/\/admin\/agents$/);
   await expect(page.getByText("No agents yet")).toBeVisible();
 
-  // Agent anlegen: Der Handle folgt dem Namen.
+  // Create an agent: the handle follows the name.
   await page.getByRole("button", { name: "New agent" }).click();
   const agentDialog = page.getByRole("dialog", { name: "New agent" });
   await agentDialog.getByLabel("Name").fill("Comfy Bot");
@@ -67,7 +67,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   await expect(comfy.getByText("@comfy-bot")).toBeVisible();
   await expect(comfy.getByText("never active")).toBeVisible();
 
-  // Token ohne „Comment“ (vorbelegt sind alle drei Scopes) und nur für Moon Base.
+  // Token without "Comment" (all three scopes are preselected) and only for Moon Base.
   await comfy.getByRole("button", { name: "Tokens of Comfy Bot" }).click();
   await expect(comfy.getByText("No tokens yet")).toBeVisible();
   await comfy.getByRole("button", { name: "New token" }).click();
@@ -79,7 +79,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   await dialog.getByRole("checkbox", { name: "Moon Base" }).check();
   await dialog.getByRole("button", { name: "Create token" }).click();
 
-  // Einmalige Anzeige: Token, drei Schnipsel mit der Adresse dieser Kiste, Kopieren in die echte Zwischenablage.
+  // One-time display: the token, three snippets with this Kiste's address, copying to the real clipboard.
   const shown = page.getByRole("dialog", { name: "Token created" });
   const token = await readToken(shown);
   await expect(shown.getByText(`kiste login ${baseURL}`, { exact: true })).toBeVisible();
@@ -100,7 +100,7 @@ test("agent → token → the token works against the API → revoke → 401", a
     `claude mcp add --transport http kiste ${baseURL}/mcp --header "Authorization: Bearer ${token}"`,
   );
 
-  // Das Token funktioniert, mit genau seinen Rechten: als Agent, nie Admin, nur Moon Base, lesen und schreiben.
+  // The token works with exactly its rights: as an agent, never admin, only Moon Base, read and write.
   const agentClient = createKisteClient({ baseUrl: baseURL, token });
   const me = unwrap(await agentClient.api.GET("/auth/me"));
   expect(me).toMatchObject({
@@ -115,21 +115,21 @@ test("agent → token → the token works against the API → revoke → 401", a
   expect(unwrap(await agentClient.api.GET("/projects")).items.map((p) => p.slug)).toEqual([
     "moon-base",
   ]);
-  const blob = await agentClient.uploadBlob(new Blob(["Notiz"], { type: "text/plain" }));
-  const file = { path: "notiz.txt", sha256: blob.sha256, role: "main" as const };
+  const blob = await agentClient.uploadBlob(new Blob(["Note"], { type: "text/plain" }));
+  const file = { path: "note.txt", sha256: blob.sha256, role: "main" as const };
   const created = await agentClient.api.POST("/assets", {
     body: { project: "moon-base", name: "Note", version: { files: [file] } },
   });
   expect(created.response.status).toBe(201);
   const foreign = await agentClient.api.POST("/assets", {
-    body: { project: "space-boys", name: "Note", version: { files: [file] } },
+    body: { project: "space-crew", name: "Note", version: { files: [file] } },
   });
   expect(foreign.response.status).toBe(404);
-  // Ohne „comment“ kein Kommentar, und ein Token verwaltet keine Agenten.
+  // Without "comment" no comment, and a token does not manage agents.
   expect(await status(baseURL, token, `/assets/${created.data?.id}/comments`, "POST")).toBe(403);
   expect(await status(baseURL, token, "/agents")).toBe(403);
 
-  // Schließen: Das Token ist nirgends mehr, auch nicht nach dem Neuladen; die Liste hat nur das Präfix.
+  // Close: the token is nowhere any more, not even after reloading; the list has only the prefix.
   await shown.getByRole("button", { name: "Done" }).click();
   await expect(shown).toBeHidden();
   await expect(page.getByText(token)).toHaveCount(0);
@@ -142,10 +142,10 @@ test("agent → token → the token works against the API → revoke → 401", a
   await expect(workstation).toContainText("Moon Base");
   await expect(workstation).toContainText("ReadWrite");
   await expect(workstation).toContainText(/Last used\s*(this minute|1 minute ago)/);
-  // Die letzte Aktivität des Agenten sehen globale Admins hier (ADR 0029; früher in der Seitenleiste).
+  // Global admins see the agent's last activity here (ADR 0029).
   await expect(comfy.getByText(/^last active (this minute|1 minute ago)$/)).toBeVisible();
 
-  // Widerrufen fragt nach, danach gilt das Token sofort nicht mehr.
+  // Revoking asks for confirmation, afterwards the token is invalid at once.
   await workstation.getByRole("button", { name: "Revoke token Workstation" }).click();
   const confirm = page.getByRole("dialog", { name: "Revoke token “Workstation”?" });
   await confirm.getByRole("button", { name: "Cancel" }).click();
@@ -160,7 +160,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   expect(await status(baseURL, token)).toBe(401);
   expect(await status(baseURL, token, "/projects")).toBe(401);
 
-  // Deaktivieren: Der Agent ist weg aus der Liste der Benutzer, ein neues Token gibt es nicht.
+  // Disable: the agent is marked disabled, and there is no new token.
   await comfy.getByRole("button", { name: "Disable Comfy Bot" }).click();
   await page
     .getByRole("dialog", { name: "Disable Comfy Bot?" })
@@ -170,7 +170,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   await expect(comfy.getByRole("button", { name: "New token" })).toHaveCount(0);
 });
 
-/** Meine Tokens: jeder Mensch; auch das Token eines Admins ist nie Admin und verwaltet keine Agenten. */
+/** My tokens: every human; even an admin's token is never admin and does not manage agents. */
 test("my tokens: an admin's personal token is never an admin", async ({ page, baseURL }) => {
   await setupAdmin(page);
   await page.goto("/");
@@ -188,7 +188,7 @@ test("my tokens: an admin's personal token is never an admin", async ({ page, ba
   await dialog.getByRole("button", { name: "Create token" }).click();
   const shown = page.getByRole("dialog", { name: "Token created" });
   const token = await readToken(shown);
-  // Esc schließt wie „Done“; der Klick daneben nicht.
+  // Esc closes like "Done"; a click outside does not.
   await page.mouse.click(5, 5);
   await expect(shown).toBeVisible();
   await page.keyboard.press("Escape");
@@ -200,7 +200,7 @@ test("my tokens: an admin's personal token is never an admin", async ({ page, ba
     user: { handle: ADMIN.handle, kind: "human", isAdmin: true },
     isAdmin: false,
     scopes: ["read", "write", "comment"],
-    // Das Token eines globalen Admins erreicht alle Projekte, wirkt aber höchstens als Bearbeiter.
+    // A global admin's token reaches all projects but acts at most as an editor.
     allProjects: true,
     token: { name: "Laptop CLI", expiresAt: null },
   });
@@ -216,13 +216,13 @@ test("my tokens: an admin's personal token is never an admin", async ({ page, ba
   expect(await status(baseURL, token)).toBe(401);
 });
 
-/** Ein Mensch ohne Admin-Rechte sieht den Admin-Bereich weder im Menü noch unter seiner Adresse; der Server sperrt ihn auch. */
+/** A human without admin rights sees the admin area neither in the menu nor at its address; the server blocks it too. */
 test("a non-admin sees no admin area, neither in the menu nor at its address", async ({
   page,
   baseURL,
 }) => {
   await setupAdmin(page);
-  // Mit einer Mitgliedschaft als Bearbeiter: Ohne Projekt ließe das Token-Formular keinen Scope zu (#191).
+  // With a membership as editor: without a project the token form would allow no scope.
   await seed(baseURL).createProject("Moon Base");
   const editor = ROLE_USERS.editor;
   await inviteMember(baseURL, {
@@ -246,16 +246,16 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
   await expect(page.getByRole("heading", { name: "Page not found", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Agents" })).toHaveCount(0);
 
-  // Der Server sperrt unabhängig von der Oberfläche: mit der Session des Menschen 403 `admin_required`.
+  // The server blocks independently of the UI: with the human's session 403 `admin_required`.
   const res = await page.request.get("/api/v1/agents");
   expect(res.status()).toBe(403);
   expect(await res.json()).toMatchObject({ error: { code: "admin_required" } });
 
-  // Eigene Tokens gehen.
+  // Own tokens work.
   await page.goto("/tokens");
   await page.getByRole("button", { name: "New token" }).click();
   const dialog = page.getByRole("dialog", { name: "New token" });
-  // Ohne Eingabe: Name und alle drei Scopes sind vorbelegt.
+  // Without input: name and all three scopes are preselected.
   await expect(dialog.getByLabel("Name")).toHaveValue(/^Command line \d{4}-\d{2}-\d{2}$/);
   await dialog.getByRole("button", { name: "Create token" }).click();
   const token = await readToken(page.getByRole("dialog", { name: "Token created" }));
@@ -293,7 +293,7 @@ test.describe("on a phone", () => {
     const shown = page.getByRole("dialog", { name: "Token created" });
     await readToken(shown);
 
-    // Weder die Seite noch der Dialog scrollt seitwärts; die langen Schnipsel scrollen in ihrem Kasten.
+    // Neither the page nor the dialog scrolls sideways; the long snippets scroll in their box.
     expect(await noOverflow(page)).toBe(true);
     expect(await shown.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     const box = await shown.boundingBox();

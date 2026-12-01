@@ -1,30 +1,30 @@
-// Zurückgehaltene Aktionen (ADR 0020, #294; ADR 0025): „Passt“, „Nehmen“, „+ Behalten“ und „Keiner passt“ an Kandidaten-Sets,
-// Freigeben und Verwerfen einer Version eines Assets und „Alles gesehen“ an einem Projekt gehen erst nach `HOLD_MS` zum Server. Das ist der eine Mechanismus der App für alles,
-// was sich in den ersten Sekunden zurücknehmen lässt. Bis dahin sieht der Server nichts, und „Rückgängig“ nimmt die Aktion spurlos zurück.
-// Wer die Seite vorher verlässt oder sich abmeldet, schickt sie sofort (`flush`). Jede Aktion hat von Anfang an ihren
-// `Idempotency-Key` (ADR 0011): Ein zweiter Versuch nach einem Fehler schickt denselben, so entsteht nichts doppelt.
-// Eine zweite Entscheidung am selben Set, solange die erste noch wartet, ersetzt sie (Doppelklick, umentschieden). Der
-// Speicher gehört einer Person (`claim`): Meldet sich im selben Tab jemand anderes an, vergisst er alles.
-// Ohne React; die Ansicht liest den Stand über `subscribe` und `getSnapshot` (`useSyncExternalStore`).
+// Held actions (ADR 0020; ADR 0025): "Fits", "Take", "+ Keep" and "None fits" on candidate sets, approving and rejecting
+// an asset version, and "All seen" on a project only go to the server after `HOLD_MS`. This is the app's single
+// mechanism for everything that can be undone in the first seconds. Until then the server sees nothing, and "Undo" takes
+// the action back without a trace. Leaving the page or signing out before that sends it right away (`flush`). Every
+// action has its `Idempotency-Key` from the start (ADR 0011): a retry after an error sends the same one, so nothing is
+// created twice. A second decision on the same set while the first is still waiting replaces it (double click, change
+// of mind). The store belongs to one person (`claim`): if someone else signs in in the same tab, it forgets everything.
+// No React; the view reads the state via `subscribe` and `getSnapshot` (`useSyncExternalStore`).
 import { newIdempotencyKey } from "@kiste/api";
 import type { TFunction } from "i18next";
 
-/** So lange hält der Speicher eine Aktion zurück. */
+/** How long the store holds an action. */
 export const HOLD_MS = 5000;
-/** So lange steht der Hinweis nach dem Erfolg. */
+/** How long the notice stays after success. */
 export const DONE_MS = 6000;
 
 /**
- * Die Aktionen: vier an einem Set (ADR 0020; `keep` ist keine Entscheidung, die anderen drei sind es), Freigeben und
- * Verwerfen einer Version (`approve`, `reject`: „Passt“ und „Keiner passt“ an einem Asset ohne Lauf, ADR 0025) und „Alles
- * gesehen“ (`seen`, ADR 0025) an einem Projekt.
+ * The actions: four on a set (ADR 0020; `keep` is not a decision, the other three are), approving and rejecting a
+ * version (`approve`, `reject`: "Fits" and "None fits" on an asset without a run, ADR 0025) and "All seen" (`seen`,
+ * ADR 0025) on a project.
  */
 export type HeldKind = "pass" | "take" | "keep" | "none" | "approve" | "reject" | "seen";
 
-/** Das Set, an dem gehandelt wurde, so weit Hinweis und Links es brauchen. */
+/** The set acted on, as far as notice and links need it. */
 export type HeldSet = { id: string; projectSlug: string; slug: string; name: string };
 
-/** Die Version eines Assets, deren Status sich ändert (`version`), so weit Hinweis und Links es brauchen. */
+/** The asset version whose status changes (`version`), as far as notice and links need it. */
 export type HeldAsset = {
   id: string;
   projectSlug: string;
@@ -34,21 +34,21 @@ export type HeldAsset = {
 };
 
 /**
- * Woran gehandelt wurde: ein Set, eine Version eines Assets oder ein Projekt („Alles gesehen“). Jede Stelle, die nach der
- * Art fragt, tut es mit einem erschöpfenden `switch` auf `kind` und `unknownTarget` im `default`: Eine neue Art ist ein
- * Übersetzungsfehler, bis alle Stellen sie kennen.
+ * What was acted on: a set, an asset version or a project ("All seen"). Every place that asks for the kind does so with
+ * an exhaustive `switch` on `kind` and `unknownTarget` in the `default`: a new kind is a compile error until every place
+ * handles it.
  */
 export type HeldTarget =
   | ({ kind: "set" } & HeldSet)
   | ({ kind: "asset" } & HeldAsset)
   | { kind: "project"; slug: string; name: string };
 
-/** Für den `default` jedes `switch` über `HeldTarget.kind`: übersetzt nur, wenn alle Arten behandelt sind. */
+/** For the `default` of every `switch` over `HeldTarget.kind`: only compiles when all kinds are handled. */
 export function unknownTarget(target: never): never {
   throw new Error(`Unbekanntes Ziel: ${JSON.stringify(target)}`);
 }
 
-/** Der Name des Ziels für den Hinweis. */
+/** The target's name for the notice. */
 export function targetName(target: HeldTarget): string {
   switch (target.kind) {
     case "set":
@@ -60,7 +60,7 @@ export function targetName(target: HeldTarget): string {
   }
 }
 
-/** Der Satz zu einer Aktion für Hinweis und Zeile: „Genommen: #3“, „Keiner passt“, „Passt: v3“, „Als gesehen markiert“. */
+/** The sentence for an action in notice and row: "Taken: #3", "None fits", "Fits: v3", "Marked as seen". */
 export const heldLabel = (t: TFunction, action: Pick<HeldAction, "kind" | "number" | "target">) =>
   t(`sets.held.${action.kind}`, {
     number: action.number,
@@ -68,8 +68,8 @@ export const heldLabel = (t: TFunction, action: Pick<HeldAction, "kind" | "numbe
   });
 
 /**
- * Wer ein Ziel ist, für den Vergleich: Eine zweite Aktion am selben Ziel ersetzt die wartende. Bei einem Asset zählt die
- * Version nicht: Wer erst freigibt und dann verwirft, meint dasselbe Asset.
+ * The identity of a target, for comparison: a second action on the same target replaces the waiting one. For an asset
+ * the version does not matter: approving first and rejecting afterwards means the same asset.
  */
 function targetKey(target: HeldTarget): string {
   switch (target.kind) {
@@ -85,9 +85,9 @@ function targetKey(target: HeldTarget): string {
 }
 
 /**
- * Wohin der Hinweis nach dem Erfolg führt: das Ziel (mit der Version) oder das behaltene Asset. `unbuilt`: Die Wahl eines
- * Rohmaterial-Sets ist noch nicht gebaut (ADR 0021); das Ziel bleibt, wie es ist, bis der Agent eine neue Version baut,
- * und der Hinweis sagt das statt eines Links.
+ * Where the notice leads after success: the target (with the version) or the kept asset. `unbuilt`: the pick of a raw
+ * set is not built yet (ADR 0021); the target stays as it is until the agent builds a new version, and the notice says
+ * so instead of linking.
  */
 export type HeldResult =
   | { projectSlug: string; slug: string; version?: number }
@@ -97,38 +97,38 @@ export type HeldAction = {
   id: number;
   kind: HeldKind;
   target: HeldTarget;
-  /** Nummer des Kandidaten: bei „Passt“ die der angezeigten Wahl; bei „Keiner passt“ fehlt sie. */
+  /** Number of the candidate: for "Fits" that of the pick shown; missing for "None fits". */
   number?: number;
-  /** Was der Server bekommt; `send` des Speichers weiß, wohin. */
+  /** What the server receives; the store's `send` knows where to. */
   body: unknown;
-  /** Der `Idempotency-Key`, für jeden Versuch derselbe. */
+  /** The `Idempotency-Key`, the same for every attempt. */
   key: string;
-  /** Wo die Aktion ausgelöst wurde (eine Adresse der App): „Rückgängig“ führt dorthin zurück. */
+  /** Where the action was triggered (an app URL): "Undo" leads back there. */
   from: string;
   /**
-   * Nur an Urteilen der Besetzung (ADR 0025): das Asset, über das geurteilt wird (`assetId`), gleich ob die Anfrage an
-   * dessen Lauf oder an die Version geht. Urteile über dasselbe Asset ersetzen einander, solange sie warten (`hold`).
-   * `judges`: Das Urteil beurteilt die aktuelle Version, und solange es nicht gescheitert ist, steht das Asset nicht mehr
-   * in „Neu“; `false` etwa bei „Nehmen“ im Rohmaterial-Set (die Wahl ist dort nicht die gebaute Version).
+   * Only on cast verdicts (ADR 0025): the asset being judged (`assetId`), whether the request goes to its run or to the
+   * version. Verdicts on the same asset replace each other while they wait (`hold`). `judges`: the verdict judges the
+   * current version, and as long as it has not failed the asset is no longer in "New"; `false` e.g. for "Take" in a raw
+   * set (the pick there is not the built version).
    */
   verdictOn?: { assetId: string; judges: boolean };
-  /** `held` wartet, `sending` ist unterwegs, `failed` ist gescheitert (der Hinweis bleibt), `done` ist angekommen. */
+  /** `held` is waiting, `sending` is in flight, `failed` has failed (the notice stays), `done` has arrived. */
   state: "held" | "sending" | "failed" | "done";
   error?: Error;
   result?: HeldResult;
 };
 
-/** Was der Aufrufer angibt; Nummer, Schlüssel und Zustand vergibt der Speicher. */
+/** What the caller provides; the store assigns number, key and state. */
 export type HeldInput = Pick<
   HeldAction,
   "kind" | "target" | "number" | "body" | "from" | "verdictOn"
 >;
 
 /**
- * Ersetzt `next` die wartende Aktion `old`? Eine Entscheidung ersetzt eine am selben Ziel (Set, Version eines Assets,
- * Projekt); ein Urteil der Besetzung zusätzlich jedes andere über dasselbe Asset, auch an einer anderen Art Ziel („Passt“
- * gibt die Version frei, „Keiner passt“ entscheidet den Lauf): Sonst gingen beide raus und widersprächen sich.
- * „+ Behalten“ ersetzt nichts und wird nicht ersetzt.
+ * Does `next` replace the waiting action `old`? A decision replaces one on the same target (set, asset version,
+ * project); a cast verdict additionally replaces any other on the same asset, even on another kind of target ("Fits"
+ * approves the version, "None fits" decides the run): otherwise both would go out and contradict each other.
+ * "+ Keep" replaces nothing and is not replaced.
  */
 function replaces(next: HeldAction, old: HeldAction) {
   if (old.state !== "held" || next.kind === "keep" || old.kind === "keep") return false;
@@ -137,19 +137,19 @@ function replaces(next: HeldAction, old: HeldAction) {
 }
 
 /**
- * Schickt eine Aktion; wirft bei einem Fehler. Immer mit `keepalive`: Auch eine Anfrage, die die Frist eben losgeschickt
- * hat, läuft zu Ende, wenn die Seite gleich danach geht (die Bodies sind klein).
+ * Sends an action; throws on error. Always with `keepalive`: a request the timer has just sent still completes if the
+ * page goes away right after (the bodies are small).
  */
 export type HeldSend = (action: HeldAction) => Promise<HeldResult | undefined>;
 
-/** Ist die Aktion eine Entscheidung (alles außer „+ Behalten“ und „Alles gesehen“; an einem Set eine über das Set)? */
+/** Is the action a decision (everything except "+ Keep" and "All seen"; on a set, one about the set)? */
 export const decides = (action: Pick<HeldAction, "kind">) =>
   action.kind !== "keep" && action.kind !== "seen";
 
 /**
- * Ein Speicher zurückgehaltener Aktionen. `send` schickt eine Aktion zum Server; `holdMs` und `doneMs` sind die Fristen
- * (Standard `HOLD_MS` und `DONE_MS`). Nach jedem Versuch (gelungen oder gescheitert) ruft er die Rückrufe von
- * `onSettled`, etwa um die Listen neu zu laden.
+ * A store of held actions. `send` sends an action to the server; `holdMs` and `doneMs` are the timeouts (default
+ * `HOLD_MS` and `DONE_MS`). After every attempt (successful or failed) it calls the `onSettled` callbacks, e.g. to
+ * refetch the lists.
  */
 export function createHeldStore({
   send,
@@ -164,10 +164,10 @@ export function createHeldStore({
 }) {
   let actions: readonly HeldAction[] = [];
   let nextId = 1;
-  /** Wem die Aktionen gehören (`claim`); `undefined`, solange es niemand gesagt hat. */
+  /** Whom the actions belong to (`claim`); `undefined` until someone has said so. */
   let owner: string | undefined;
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
-  /** Die Versuche, die gerade laufen: `flush` wartet auch auf sie. */
+  /** The attempts currently running: `flush` waits for them too. */
   const runs = new Map<number, Promise<void>>();
   const listeners = new Set<() => void>();
   const settledListeners = new Set<(action: HeldAction) => void>();
@@ -214,7 +214,7 @@ export function createHeldStore({
     const settled = find(id);
     if (settled) for (const listener of settledListeners) listener(settled);
   }
-  /** Schickt eine wartende oder gescheiterte Aktion; läuft sie schon, gibt es deren Versuch zurück. */
+  /** Sends a waiting or failed action; if it is already running, returns that attempt. */
   function run(id: number): Promise<void> {
     const running = runs.get(id);
     if (running) return running;
@@ -228,12 +228,13 @@ export function createHeldStore({
 
   return {
     /**
-     * Hält eine Aktion zurück; nach `holdMs` geht sie raus. Eine Entscheidung ersetzt eine, die am selben Set noch wartet (ebenso „Alles gesehen“ am selben Projekt, ein Urteil der Besetzung jedes über dasselbe Asset, `replaces`):
-     * Ein Doppelklick schickt sie einmal, und wer es sich in den 5 s anders überlegt, schickt nur das Letzte.
+     * Holds an action; it goes out after `holdMs`. A decision replaces one still waiting on the same set (likewise "All
+     * seen" on the same project, and a cast verdict any on the same asset, `replaces`): a double click sends it once,
+     * and whoever changes their mind within the 5 s only sends the last one.
      */
     hold(input: HeldInput): HeldAction {
       const action: HeldAction = { ...input, id: nextId++, key: makeKey(), state: "held" };
-      // Die neue ersetzt jede wartende am selben Ziel und jedes wartende Urteil über dasselbe Asset.
+      // The new one replaces any waiting action on the same target and any waiting verdict on the same asset.
       for (const old of actions.filter((a) => replaces(action, a))) stopTimer(old.id);
       publish([...actions.filter((a) => !replaces(action, a)), action]);
       timers.set(
@@ -242,25 +243,25 @@ export function createHeldStore({
       );
       return action;
     },
-    /** Nimmt eine Aktion zurück, solange sie wartet; der Server erfährt nichts. Gibt sie zurück (sonst `undefined`). */
+    /** Takes an action back while it is waiting; the server learns nothing. Returns it (otherwise `undefined`). */
     undo(id: number): HeldAction | undefined {
       const action = find(id);
       if (action?.state !== "held") return undefined;
       remove(id);
       return action;
     },
-    /** Versucht eine gescheiterte Aktion noch einmal, mit demselben `Idempotency-Key`. */
+    /** Retries a failed action with the same `Idempotency-Key`. */
     retry(id: number): Promise<void> {
       return find(id)?.state === "failed" ? run(id) : Promise.resolve();
     },
-    /** Schließt den Hinweis einer gescheiterten oder angekommenen Aktion. Eine wartende oder laufende bleibt. */
+    /** Closes the notice of a failed or arrived action. A waiting or running one stays. */
     dismiss(id: number) {
       const state = find(id)?.state;
       if (state === "failed" || state === "done") remove(id);
     },
     /**
-     * Schickt alles, was noch wartet, sofort (Seite verlassen, Abmelden) und wartet, bis alles durch ist, auch was schon
-     * unterwegs war. Gescheiterte bleiben gescheitert.
+     * Sends everything still waiting right away (leaving the page, signing out) and waits until all is through,
+     * including what was already in flight. Failed ones stay failed.
      */
     async flush() {
       await Promise.all([
@@ -268,12 +269,12 @@ export function createHeldStore({
         ...runs.values(),
       ]);
     },
-    /** Vergisst alles ohne zu senden (nach dem Abmelden: die Hinweise gehören der Sitzung davor). */
+    /** Forgets everything without sending (after signing out: the notices belong to the previous session). */
     clear,
     /**
-     * Die Aktionen gehören `userId` (die angemeldete Person). Gehörten sie bisher einer anderen (deren Sitzung lief ab, im
-     * selben Tab meldete sich jemand anderes an), vergisst der Speicher sie ohne zu senden: Sonst schickte die neue Sitzung
-     * sie, oder „Erneut versuchen“ entschiede in ihrem Namen.
+     * The actions belong to `userId` (the signed-in person). If they belonged to someone else so far (their session
+     * expired, someone else signed in in the same tab), the store forgets them without sending: otherwise the new
+     * session would send them, or "Try again" would decide in its name.
      */
     claim(userId: string) {
       if (owner !== undefined && owner !== userId) clear();
@@ -284,7 +285,7 @@ export function createHeldStore({
       return () => void listeners.delete(listener);
     },
     getSnapshot: () => actions,
-    /** Ruft `listener` nach jedem Versuch, gelungen oder gescheitert. */
+    /** Calls `listener` after every attempt, successful or failed. */
     onSettled(listener: (action: HeldAction) => void) {
       settledListeners.add(listener);
       return () => void settledListeners.delete(listener);
@@ -295,8 +296,8 @@ export function createHeldStore({
 export type HeldStore = ReturnType<typeof createHeldStore>;
 
 /**
- * Die Sets, über die gerade eine Entscheidung unterwegs ist (zurückgehalten, gesendet oder eben angekommen): „Fragen an
- * dich“ auf dem Start zeigt sie nicht mehr. Eine gescheiterte zählt nicht, das Set wartet wieder.
+ * The sets with a decision currently in progress (held, sent or just arrived): "Questions for you" on the start page no
+ * longer shows them. A failed one does not count; the set is waiting again.
  */
 export const decidingSetIds = (actions: readonly HeldAction[]): ReadonlySet<string> =>
   new Set(
@@ -305,7 +306,7 @@ export const decidingSetIds = (actions: readonly HeldAction[]): ReadonlySet<stri
     ),
   );
 
-/** Die Nummern der Kandidaten eines Sets, die gerade behalten werden (noch nicht gescheitert, noch nicht im Set zu sehen). */
+/** The numbers of a set's candidates currently being kept (not failed yet, not yet visible in the set). */
 export const keepingNumbers = (
   actions: readonly HeldAction[],
   setId: string,
@@ -323,10 +324,10 @@ export const keepingNumbers = (
   );
 
 /**
- * Die Hinweise, die zu sehen sind, in der Reihenfolge der Aktionen: jede gescheiterte (sie bleibt, bis man sie schließt, mit
- * „Erneut versuchen“, ADR 0020) und dazu genau einer: der jüngste wartende, sonst der jüngste unterwegs oder angekommene.
- * `more` zählt die übrigen wartenden; „Rückgängig“ am Hinweis nimmt den jüngsten zurück. So stapeln sich nach schnellen
- * Urteilen (Durchgang, Besetzung) keine Hinweise über der Seite; ausgeblendete laufen trotzdem weiter.
+ * The notices that are visible, in the order of the actions: every failed one (it stays until closed, with "Try again",
+ * ADR 0020) plus exactly one more: the newest waiting one, otherwise the newest in flight or arrived. `more` counts the
+ * other waiting ones; "Undo" on the notice takes back the newest. That way no notices pile up over the page after quick
+ * verdicts (pass, cast); hidden ones keep running anyway.
  */
 export function noticesOf(actions: readonly HeldAction[]): { action: HeldAction; more: number }[] {
   const held = actions.filter((action) => action.state === "held");
@@ -337,8 +338,8 @@ export function noticesOf(actions: readonly HeldAction[]): { action: HeldAction;
 }
 
 /**
- * Die Projekte, für die „Alles gesehen“ gerade unterwegs ist (zurückgehalten, gesendet oder eben angekommen): Die Ansichten
- * zeigen dort nichts mehr als neu. Eine gescheiterte zählt nicht, das Neue ist wieder neu.
+ * The projects for which "All seen" is currently in progress (held, sent or just arrived): the views no longer show
+ * anything there as new. A failed one does not count; what was new is new again.
  */
 export const seenProjectSlugs = (actions: readonly HeldAction[]): ReadonlySet<string> =>
   new Set(

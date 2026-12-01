@@ -3,38 +3,38 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { Stage } from "@/components/ui/stage";
 import { cn } from "@/lib/utils";
 
-/** Ein Bild im Filmstreifen: eine Variante (Version, Kandidat) mit Vorschau und Nummer. */
+/** A frame in the filmstrip: a variant (version, candidate) with preview and number. */
 export type FilmstripItem = {
-  /** Eindeutig im Streifen; kommt mit `onSelect` zurück und steht in `data-item`. */
+  /** Unique within the strip; returned with `onSelect` and set as `data-item`. */
   id: string;
-  /** Was groß auf dem Bild steht: die Nummer des Kandidaten oder ein Kürzel („B“). */
+  /** What is shown large on the frame: the candidate number or a short key ("B"). */
   number: string;
-  /** Klein darunter, etwa die Version („v2“); optional. */
+  /** Small below it, e.g. the version ("v2"); optional. */
   caption?: string;
-  /** Der zugängliche Name („Kandidat 2“, „Bisher · v2“); Favorit und Auswahl nennt der Streifen selbst nicht im Namen. */
+  /** The accessible name ("Candidate 2", "Before · v2"); the strip does not add favorite and selection to the name. */
   name: string;
-  /** Die Vorschau (Thumbnail, Wellenform); der Streifen gibt ihr ein Feld von 56 × 42 px. */
+  /** The preview (thumbnail, waveform); the strip gives it a 56 × 42 px box. */
   preview?: ReactNode;
-  /** Der Favorit des Agenten: gelbe Marke mit Stern. Gehört er in den Namen, gibt ihn der Aufrufer mit `name` an. */
+  /** The agent's favorite: yellow badge with a star. If it belongs in the name, the caller includes it in `name`. */
   favorite?: boolean;
-  /** Das gewählte Bild: weißer Rahmen und `aria-pressed`. */
+  /** The selected frame: white border and `aria-pressed`. */
   selected?: boolean;
   disabled?: boolean;
-  /** Die Taste für `aria-keyshortcuts` (`1`, `b`); behandelt wird sie beim Aufrufer. */
+  /** The key for `aria-keyshortcuts` (`1`, `b`); the caller handles it. */
   keys?: string;
 };
 
 /**
- * Der Filmstreifen (ADR 0029, Abschnitt 5): die Varianten als dunkle Leiste mit Lochreihe oben und unten, je Bild Nummer
- * (Bricolage, Breite 75 %) und Vorschau, der Favorit des Agenten mit gelber Marke, das gewählte mit weißem Rahmen. Viele
- * Bilder scrollen waagerecht; das gewählte rückt dabei ins Bild.
+ * The filmstrip (ADR 0029, section 5): the variants as a dark bar with sprocket holes top and bottom, each frame with a
+ * number (Bricolage, 75 % width) and preview, the agent's favorite with a yellow badge, the selected one with a white
+ * border. Many frames scroll horizontally; the selected one is scrolled into view.
  *
- * Bedienung: Jedes Bild ist ein Schalter (`aria-pressed`) und ein eigener Tab-Halt; gewählt wird mit Klick, Enter oder
- * Leertaste (`onSelect`). Die Pfeiltasten beansprucht der Streifen nicht (keine Radiogruppe wie `SegmentedControl`): Im
- * Durchgang blättern sie durch die Assets (F-113). Kürzel wie `1`–`9` behandelt der Aufrufer und nennt sie in `keys`.
+ * Interaction: every frame is a toggle (`aria-pressed`) and its own tab stop; selection by click, Enter or Space
+ * (`onSelect`). The strip does not claim the arrow keys (no radio group like `SegmentedControl`): in the pass they page
+ * through the assets (F-113). Shortcuts like `1`–`9` are handled by the caller and named in `keys`.
  *
- * Der Vertrag ist schmal, damit auch die Set-Seite ihn nutzen kann: Einträge, `onSelect`, ein Name für die Gruppe und
- * `children` für, was hinter den Bildern im Streifen steht (etwa ein Link).
+ * The contract is narrow so the set page can use it too: entries, `onSelect`, a group name and `children` for whatever
+ * follows the frames in the strip (e.g. a link).
  */
 export function Filmstrip({
   label,
@@ -43,7 +43,7 @@ export function Filmstrip({
   children,
   className,
 }: {
-  /** Der Name der Gruppe („Varianten“). */
+  /** The group name ("Variants"). */
   label: string;
   items: readonly FilmstripItem[];
   onSelect: (id: string) => void;
@@ -52,7 +52,7 @@ export function Filmstrip({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const selected = items.find((item) => item.selected)?.id;
-  // Das gewählte Bild ins Bild holen (gewählt mit einer Ziffer, außerhalb des sichtbaren Teils), nur waagerecht.
+  // Scroll the selected frame into view (selected with a digit, outside the visible part), horizontally only.
   useEffect(() => {
     const box = scroller.current;
     if (!box || selected === undefined) return;
@@ -71,7 +71,7 @@ export function Filmstrip({
       surface="film"
       className={cn("film-perforation min-w-0 rounded-[18px]", className)}
     >
-      {/* `relative`: Ein `sr-only` im Scroller verbreiterte sonst die Seite. */}
+      {/* `relative`: otherwise an `sr-only` inside the scroller would widen the page. */}
       <div
         ref={scroller}
         className="relative flex min-w-0 items-center gap-1.5 overflow-x-auto px-3 py-[17px] [scrollbar-width:thin] max-lg:py-3"

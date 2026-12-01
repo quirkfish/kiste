@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 
-/** Was der Inhalt dem Dialog meldet: das Geheimnis ist zu sehen, die Anfrage läuft; und wie er ihn schließt. */
+/** What the content reports to the dialog: the secret is visible, the request is running; and how it closes the dialog. */
 export type SecretGuard = {
   onShown: () => void;
   onPendingChange: (pending: boolean) => void;
@@ -9,12 +9,11 @@ export type SecretGuard = {
 };
 
 /**
- * Dialog für ein Formular, dessen Antwort ein Geheimnis trägt, das es nur einmal gibt (Einladungs- und Reset-Links), nach
- * dem Muster von `TokenDialog`. Solange das Geheimnis zu sehen ist, schließt ein Klick daneben ihn nicht (Esc und
- * „Fertig“ schon): Es ließe sich nicht zurückholen. Solange die Anfrage läuft, schließt gar nichts ihn: Mit dem Dialog wäre
- * die Antwort verloren, ohne dass jemand sie gesehen hätte. Der Inhalt eines Radix-Dialogs wird beim Schließen abgebaut;
- * hält er das Geheimnis allein in seinem Zustand, ist es danach weg. `trigger` ist der Auslöser (ohne steuert der Aufrufer
- * `open`).
+ * Dialog for a form whose response carries a one-time secret (invitation and reset links), modelled on `TokenDialog`.
+ * While the secret is visible, a click outside does not close it (Esc and "Done" do): it could not be retrieved again.
+ * While the request runs nothing closes it: the response would be lost along with the dialog without anyone seeing it.
+ * A Radix dialog's content unmounts on close; if it holds the secret only in its state, the secret is gone afterwards.
+ * `trigger` is the trigger (without it the caller controls `open`).
  */
 export function SecretDialog({
   open,
@@ -27,7 +26,7 @@ export function SecretDialog({
   trigger?: ReactNode;
   children: (guard: SecretGuard) => ReactNode;
 }) {
-  // Nur Merker; das Geheimnis selbst hält der Inhalt.
+  // Flags only; the content holds the secret itself.
   const [shown, setShown] = useState(false);
   const [pending, setPending] = useState(false);
 

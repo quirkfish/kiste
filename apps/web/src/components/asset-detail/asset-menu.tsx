@@ -26,17 +26,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useCan } from "@/lib/can";
 
-/** Die Dialoge, die ein Eintrag des Menüs öffnet. */
+/** The dialogs a menu item opens. */
 type MenuDialog = "guest" | "move" | "needed";
 
 /**
- * Das Menü „…“ im Kopf der Asset-Seite (ADR 0029): die seltenen Aktionen am Asset, Neue Version, Gast-Link, Verschieben,
- * Gebraucht für …, Archivieren bzw. Wiederherstellen und In den Papierkorb. Jeder Eintrag heißt wie der Knopf, der früher
- * im Kopf stand; was die Rolle nicht erlaubt, fehlt, und ohne einen Eintrag fehlt das Menü. Die Dialoge sind dieselben
- * wie vorher, nur ihr Auslöser ist der Eintrag. Ein Dialog öffnet erst, wenn das Menü zu ist und den Fokus an seinen Knopf
- * zurückgegeben hat: Dorthin kehrt er nach dem Dialog zurück. `version` ist die angezeigte Version (Vorbelegung des
- * Gast-Links), `onUpload` bekommt die Datei für die neue Version; ohne `onUpload` fehlt „Neue Version“ (die Seite eines
- * Sets nutzt dasselbe Menü: Verschieben, Archivieren, Papierkorb).
+ * The "…" menu in the asset page header (ADR 0029): the rare asset actions New version, Guest link, Move, Needed for …,
+ * Archive or Restore, and Move to trash. Each item is named like the button that used to be in the header; what the role
+ * does not allow is missing, and without any item the menu is missing. A dialog opens only once the menu is closed and
+ * has returned focus to its button: focus returns there after the dialog. `version` is the shown version (preset for
+ * the guest link), `onUpload` receives the file for the new version; without `onUpload` "New version" is missing (a
+ * set's page uses the same menu: Move, Archive, Trash).
  */
 export function AssetMenu({
   asset,
@@ -60,8 +59,8 @@ export function AssetMenu({
     open: dialog === which,
     onOpenChange: (open: boolean) => {
       setDialog(open ? which : null);
-      // Ein Dialog ohne eigenen Auslöser gäbe den Fokus an niemanden zurück: Er geht an „…“, sobald der Dialog ihn
-      // nicht mehr hält (die Falle gilt bis zum nächsten Rendern).
+      // A dialog without its own trigger would return focus to nobody: it goes to "…" as soon as the dialog no longer
+      // holds it (the trap lasts until the next render).
       if (!open) setTimeout(() => more.current?.focus());
     },
   });
@@ -87,7 +86,7 @@ export function AssetMenu({
           align="end"
           className="w-auto"
           onCloseAutoFocus={() => {
-            // Erst jetzt den Dialog: Der Fokus ist wieder am Knopf und kehrt nach dem Dialog dorthin zurück.
+            // Only now the dialog: focus is back on the button and returns there after the dialog.
             if (pending.current) setDialog(pending.current);
             pending.current = null;
           }}
@@ -110,7 +109,7 @@ export function AssetMenu({
               {t("assetDetail.move.open")}
             </DropdownMenuItem>
           )}
-          {/* Im Papierkorb gibt es nur Zurückholen (`TrashNotice`): kein Archiv, kein Zweck, kein zweites Wegwerfen. */}
+          {/* In the trash there is only Restore (`TrashNotice`): no archive, no purpose, no second trashing. */}
           {!trashed && isAsset && (
             <DropdownMenuItem onSelect={open("needed")}>
               <BookmarkIcon />
@@ -124,7 +123,7 @@ export function AssetMenu({
                 {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
                 {t(archived ? "assetDetail.unarchive" : "assetDetail.archive")}
               </DropdownMenuItem>
-              {/* Ein gebrauchtes Asset lässt sich nicht wegwerfen (ADR 0028). */}
+              {/* A needed asset cannot be trashed (ADR 0028). */}
               {!asset.needed && (
                 <DropdownMenuItem
                   variant="destructive"
@@ -145,7 +144,7 @@ export function AssetMenu({
           type="file"
           hidden
           onChange={(event) => {
-            // Die Liste vor dem Zurücksetzen kopieren; erst das Zurücksetzen lässt dieselbe Datei erneut wählen.
+            // Copy the list before resetting; only the reset lets the same file be chosen again.
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";
             if (files.length > 0) onUpload(files);
@@ -170,7 +169,7 @@ export function AssetMenu({
   );
 }
 
-/** Was beim Archivieren oder Wegwerfen schiefging, unter dem Kopf; die Meldungen sagen selbst, worum es ging. */
+/** What went wrong when archiving or trashing, below the header; the messages say what they were about. */
 function MenuErrors({ errors }: { errors: (Error | null)[] }) {
   const [archive, trash] = errors;
   if (!archive && !trash) return null;

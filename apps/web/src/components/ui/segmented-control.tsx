@@ -12,11 +12,10 @@ export type SegmentedOption<T extends string> = {
 const NEXT: Record<string, 1 | -1> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 /**
- * Der Umschalter (ADR 0029): einer aus wenigen Werten (Typ, Ansicht, Status, Kachelgröße) statt einer nativen
- * Auswahl, also eine Radiogruppe: die Gruppe `radiogroup` mit dem Namen `label`, jeder Eintrag `radio` mit
- * `aria-checked`; der gewählte steht erhaben in der Rinne. Tab erreicht nur den gewählten Eintrag, Pfeile und Pos1/Ende
- * wählen sofort den nächsten, vorigen, ersten oder letzten (übersprungen werden gesperrte). Unter `lg` ist jeder Eintrag
- * 44 px hoch (Regel des Buttons).
+ * The segmented control (ADR 0029): one of a few values (type, view, status, tile size) instead of a native select,
+ * hence a radio group: the group is `radiogroup` named `label`, each item `radio` with `aria-checked`; the selected one
+ * sits raised in the track. Tab reaches only the selected item; arrows and Home/End immediately select the next,
+ * previous, first or last (skipping disabled ones). Below `lg` each item is 44 px tall (the button rule).
  */
 export function SegmentedControl<T extends string>({
   label,
@@ -33,7 +32,7 @@ export function SegmentedControl<T extends string>({
 }) {
   const group = useRef<HTMLDivElement>(null);
   const enabled = options.filter((option) => !option.disabled);
-  // Ist kein Wert gewählt (oder der gewählte gesperrt), erreicht Tab die erste freie Schaltfläche.
+  // If no value is selected (or the selected one is disabled), Tab reaches the first enabled button.
   const focusable = enabled.some((option) => option.value === value) ? value : enabled[0]?.value;
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -50,7 +49,7 @@ export function SegmentedControl<T extends string>({
             : undefined;
     const target = index === undefined ? undefined : enabled[index];
     if (!target) return;
-    // Die Taste gehört dem Umschalter, nicht den Kürzeln der Seite (`ignoresShortcuts` übergeht sie dann).
+    // The key belongs to the control, not to the page's shortcuts (`ignoresShortcuts` skips it then).
     event.preventDefault();
     if (target.value !== value) onChange(target.value);
     const position = options.indexOf(target);

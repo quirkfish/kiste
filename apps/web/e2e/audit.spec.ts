@@ -1,9 +1,9 @@
 import { ADMIN, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 
-// Das Audit-Log im Verwaltungsbereich (#210, F-75, ADR 0018): Änderungen über die Oberfläche stehen mit dem Handle des
-// angemeldeten Admins im Raster, Änderungen mit dem Admin-Token als „Admin token“; die Filter nach Projekt und nach
-// Aktionsgruppe grenzen ein. Die CSP-Wache der Fixtures prüft nebenbei, dass die Seite ohne Verletzung auskommt.
+// The audit log in the administration (F-75, ADR 0018): changes made in the UI appear with the handle of the signed-in
+// admin, changes made with the admin token as “Admin token”; the project and action group filters narrow the list. The
+// fixtures' CSP guard also checks that the page causes no violation.
 
 test("changes via the UI and the admin token show up in the audit log; project and action group filters narrow it", async ({
   page,
@@ -11,14 +11,14 @@ test("changes via the UI and the admin token show up in the audit log; project a
 }) => {
   await setupAdmin(page);
 
-  // Über die Oberfläche: Projekt anlegen und archivieren.
+  // In the UI: create and archive a project.
   await page.goto("/");
   await page.getByRole("button", { name: "New project" }).click();
   const create = page.getByRole("dialog", { name: "New project" });
   await create.getByLabel("Name").fill("Moon Base");
   await create.getByRole("button", { name: "Save" }).click();
   await expect(create).toBeHidden();
-  // Archivieren steht in den Einstellungen des Projekts (ADR 0029).
+  // Archiving lives in the project settings (ADR 0029).
   await page.goto("/p/moon-base/settings");
   await page.getByRole("button", { name: "Archive Moon Base" }).click();
   await page
@@ -27,8 +27,8 @@ test("changes via the UI and the admin token show up in the audit log; project a
     .click();
   await expect(page.getByRole("button", { name: "Restore Moon Base" })).toBeVisible();
 
-  // Über die API mit dem Admin-Token.
-  await seed(baseURL).createProject("Space Boys");
+  // Through the API with the admin token.
+  await seed(baseURL).createProject("Space Crew");
 
   await page.goto("/admin/audit");
   await expect(page.getByRole("heading", { name: "Audit log", level: 1 })).toBeVisible();
@@ -42,20 +42,20 @@ test("changes via the UI and the admin token show up in the audit log; project a
   await expect(row("created the project").filter({ hasText: "moon-base" })).toContainText(
     `@${ADMIN.handle}`,
   );
-  await expect(row("created the project").filter({ hasText: "space-boys" })).toContainText(
+  await expect(row("created the project").filter({ hasText: "space-crew" })).toContainText(
     "Admin token",
   );
   await expect(row("completed the setup")).toHaveCount(1);
 
   const filters = page.getByRole("search", { name: "Filter the audit log" });
 
-  // Nach Projekt: nur die Zeile von Space Boys.
-  await filters.getByLabel("Project").selectOption({ label: "Space Boys" });
-  await expect(page).toHaveURL(/project=space-boys/);
+  // By project: only the row of Space Crew.
+  await filters.getByLabel("Project").selectOption({ label: "Space Crew" });
+  await expect(page).toHaveURL(/project=space-crew/);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Admin token");
 
-  // Zurück: wieder alle; dann nach der Aktionsgruppe „Projects“: ohne die Einrichtung.
+  // Back: all rows again; then by the action group “Projects”: without the setup.
   await page.goBack();
   await expect(row("completed the setup")).toHaveCount(1);
   await filters.getByLabel("Action", { exact: true }).selectOption({ label: "All: Projects" });
@@ -63,7 +63,7 @@ test("changes via the UI and the admin token show up in the audit log; project a
   await expect(rows).toHaveCount(3);
   await expect(row("completed the setup")).toHaveCount(0);
 
-  // Ein Klick auf das Ziel filtert danach; der Chip nimmt den Filter wieder weg.
+  // Clicking the target filters by it; the chip removes the filter again.
   await row("archived the project").getByRole("button", { name: "Filter by moon-base" }).click();
   await expect(rows).toHaveCount(2);
   await filters.getByRole("button", { name: /^Remove target filter project:/ }).click();

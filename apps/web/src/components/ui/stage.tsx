@@ -3,19 +3,19 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Die Bühne (ADR 0029, Abschnitt 5): die dunkle neutrale Fläche für alles, was Inhalt beurteilt (Bild, 3D, Video, Ton,
- * Vergleich, Sprite), in beiden Themes gleich. Die Klasse `stage` belegt in `index.css` die semantischen Tokens im
- * Teilbaum neu (Text, gedämpft, Linie, Ring, Karten, Füllflächen, Signal); Bausteine darin brauchen deshalb keine eigenen
- * Varianten. Dunkle Flächen entstehen nur hier.
+ * The stage (ADR 0029, section 5): the dark neutral surface for everything that judges content (image, 3D, video,
+ * audio, comparison, sprite), the same in both themes. The `stage` class in `index.css` redefines the semantic tokens
+ * in the subtree (text, muted, line, ring, cards, fills, signal), so building blocks inside need no variants of their
+ * own. Dark surfaces arise only here.
  *
- * Größe und Lage legt der Aufrufer fest (`className`): Die Größe hängt nicht vom Inhalt ab (feste Höhe oder festes
- * Verhältnis). Ist die Bühne selbst bedienbar (`role="application"`, `tabIndex`), zeigt sie den Fokus als Ring in
- * `stage-ring` innen am Rand: Außen stünde er auf der Hülle, wo er im hellen Theme zu schwach wäre, und ein Schatten innen
- * läge unter dem Inhalt. Mit `asChild` trägt das eine Kind (etwa ein Knopf) die Bühne; dessen eigene Klassen hängt `Slot`
- * nur an, statt sie mit `cn` zusammenzuführen. Wer eine Klasse der Bühne ersetzen will (Fläche, Radius), gibt sie deshalb
- * als `className` an `Stage`, nicht ans Kind.
+ * Size and position are set by the caller (`className`): the size does not depend on the content (fixed height or
+ * fixed ratio). If the stage itself is interactive (`role="application"`, `tabIndex`), it shows focus as a ring in
+ * `stage-ring` on the inside edge: outside it would sit on the shell, where it would be too faint in the light theme,
+ * and an inset shadow would lie beneath the content. With `asChild` the single child (e.g. a button) carries the stage;
+ * `Slot` only appends the child's own classes instead of merging them with `cn`. To replace a stage class (surface,
+ * radius), pass it as `className` to `Stage`, not to the child.
  *
- * `surface="film"` ist die Fläche des Filmstreifens (`stage-film`, eine Stufe heller als die Bühne); sonst `stage`.
+ * `surface="film"` is the filmstrip's surface (`stage-film`, one step lighter than the stage); otherwise `stage`.
  */
 function Stage({
   className,

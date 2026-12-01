@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
-/** Platzhalter während des Ladens: `rows` Zeilen gleicher Höhe (`rowClassName`, Standard `h-16`). */
+/** Placeholder while loading: `rows` rows of equal height (`rowClassName`, default `h-16`). */
 export function LoadingState({
   rows = 3,
   className,
@@ -20,14 +20,14 @@ export function LoadingState({
   return (
     <div role="status" aria-label={t("common.loading")} className={cn("grid gap-3", className)}>
       {Array.from({ length: rows }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: statische Platzhalter ohne eigene Identität
+        // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders without identity of their own
         <Skeleton key={i} className={rowClassName} />
       ))}
     </div>
   );
 }
 
-/** Leere Liste, optional mit Hinweis und Aktion. */
+/** Empty list, optionally with a hint and an action. */
 export function EmptyState({
   title,
   hint,
@@ -47,8 +47,8 @@ export function EmptyState({
 }
 
 /**
- * Fehler einer Abfrage in der Sprache der Oberfläche (`error.code` des einheitlichen API-Formats), mit „Erneut
- * versuchen“ und weiteren Aktionen (`children`) daneben.
+ * A query's error in the UI language (`error.code` of the uniform API format), with "Try again" and further actions
+ * (`children`) next to it.
  */
 export function ErrorState({
   error,
@@ -80,7 +80,7 @@ export function ErrorState({
   );
 }
 
-/** 404-Seite: unbekannte Adresse oder unbekanntes Projekt. */
+/** 404 page: unknown URL or unknown project. */
 export function NotFound() {
   const { t } = useTranslation();
   return (

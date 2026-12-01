@@ -1,6 +1,6 @@
-// Gast-Links auf der Asset-Seite (#216, F-76, ADR 0019): Knopf und Panel je Rolle, der Dialog mit einmaliger Anzeige des
-// Links, Warnungen und ehrlichen Texten, die Liste mit Zuständen und das Widerrufen. Die Erwartung je Rolle steht von Hand
-// hier, nicht aus `can` berechnet.
+// Guest links on the asset page (F-76, ADR 0019): button and panel per role, the dialog that shows the link once, with
+// warnings and honest texts, the list with states, and revoking. The expectation per role is written out by hand here,
+// not computed from `can`.
 import { KisteApiError, type ShareLink } from "@kiste/api";
 import { onlineManager } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -24,8 +24,8 @@ import {
   version,
 } from "./test-utils";
 
-// Ship ist ein Modell. Der echte Viewer lädt three.js nach; das Laden endet oft erst im nächsten Test und blockiert
-// ihn sekundenlang (unter Last über das Timeout). Hier geht es um Gast-Links, nicht um den Viewer.
+// Ship is a model. The real viewer lazy-loads three.js; loading often finishes only in the next test and blocks it for
+// seconds (beyond the timeout under load). This file is about guest links, not the viewer.
 vi.mock("@/components/asset-detail/viewers/model-viewer", () => ({
   default: () => <p>model viewer</p>,
 }));
@@ -36,9 +36,9 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "clipboard");
 });
 
-const HULL = hit("space-boys", "Hull", { currentVersion: 2 });
-const SHIP = hit("space-boys", "Ship", { type: "model", currentVersion: 2 });
-const SPACE = project("space-boys", { name: "Space Boys" });
+const HULL = hit("moonbase", "Hull", { currentVersion: 2 });
+const SHIP = hit("moonbase", "Ship", { type: "model", currentVersion: 2 });
+const SPACE = project("moonbase", { name: "Moonbase" });
 const SELF = { id: ME.id, handle: ME.handle, name: ME.name, kind: "human" } as const;
 const TOKEN = guestTokenOf(1);
 const LINK = `https://kiste.example/s/${TOKEN}`;
@@ -49,8 +49,8 @@ const count = (calls: Call[], route: string) => calls.filter((c) => c.route === 
 const options = (select: HTMLElement) =>
   [...(select as HTMLSelectElement).options].map((option) => option.textContent);
 /**
- * Gibt es im Menü „…“ der Seite den Eintrag „Guest link“ (ADR 0029)? Ohne Menü (die Rolle erlaubt keine Aktion) nicht.
- * Das Menü geht danach wieder zu.
+ * Does the page's "…" menu have the "Guest link" item (ADR 0029)? Without a menu (the role allows no action) it does not.
+ * The menu is closed again afterwards.
  */
 async function guestButton() {
   const more = screen.queryByRole("button", { name: "More actions" });
@@ -63,7 +63,7 @@ async function guestButton() {
   return found;
 }
 const guestPanel = () => screen.queryByRole("region", { name: "Guest links" });
-/** Ein Klick neben den Dialog; Radix hört darauf erst nach dem ersten Takt. */
+/** A click outside the dialog; Radix only listens for it after the first tick. */
 async function clickOutside() {
   await new Promise((resolve) => setTimeout(resolve, 10));
   fireEvent.pointerDown(document.body);
@@ -72,7 +72,7 @@ async function clickOutside() {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
-/** Die Caches des Query-Clients als Text: Schlüssel und Daten der Queries, Schlüssel und Zustand der Mutationen. */
+/** The query client caches as text: keys and data of the queries, keys and state of the mutations. */
 function cacheDump(queryClient: ReturnType<typeof renderApp>["options"]["context"]["queryClient"]) {
   return JSON.stringify([
     queryClient
@@ -86,8 +86,8 @@ function cacheDump(queryClient: ReturnType<typeof renderApp>["options"]["context
   ]);
 }
 
-/** Öffnet die Asset-Seite von Hull (Versionen 1 und 2, `hull.png`); ohne `me` als globaler Admin. */
-async function open(state: Partial<FakeState> = {}, path = "/p/space-boys/a/hull") {
+/** Opens the asset page of Hull (versions 1 and 2, `hull.png`); without `me`, as global admin. */
+async function open(state: Partial<FakeState> = {}, path = "/p/moonbase/a/hull") {
   const fake: FakeState = {
     loggedIn: true,
     projects: [SPACE],
@@ -132,14 +132,14 @@ async function open(state: Partial<FakeState> = {}, path = "/p/space-boys/a/hull
   const router = renderApp(path);
   const page = within(await screen.findByRole("main"));
   await page.findByRole("region", { name: "Versions" });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
   return { calls, router, state: fake, page };
 }
 
 async function openDialog() {
   await chooseAssetAction("Guest link");
   await screen.findByRole("dialog", { name: "Create guest link" });
-  // Die Versionen kommen aus dem Cache der Seite; das Formular steht danach.
+  // The versions come from the page cache; the form is ready after that.
   return dialog().findByRole("combobox", { name: "Version" });
 }
 
@@ -151,7 +151,7 @@ async function createLink() {
 
 const withRole = (role: "viewer" | "commenter" | "editor" | "project_admin") => ({
   me: { isAdmin: false },
-  projects: [project("space-boys", { name: "Space Boys", role })],
+  projects: [project("moonbase", { name: "Moonbase", role })],
 });
 
 test.each([
@@ -159,56 +159,56 @@ test.each([
   ["commenter", false],
   ["editor", true],
   ["project_admin", true],
-] as const)("Rolle %s: Knopf und Panel sichtbar = %s", async (role, visible) => {
+] as const)("role %s: button and panel visible = %s", async (role, visible) => {
   const { calls } = await open(withRole(role));
   if (visible) {
     expect(await guestButton()).toBe(true);
     expect(await screen.findByRole("region", { name: "Guest links" })).toBeTruthy();
   } else {
-    // Die Rolle ist bekannt (Seitenleiste geladen): Was jetzt fehlt, fehlt wegen der Rolle.
+    // The role is known (sidebar loaded): what is missing now is missing because of the role.
     expect(await guestButton()).toBe(false);
     expect(guestPanel()).toBeNull();
     expect(count(calls, `GET /assets/${HULL.id}/share-links`)).toBe(0);
   }
 });
 
-test("globaler Admin (im Projekt nur Betrachter): Knopf und Panel", async () => {
-  await open({ projects: [project("space-boys", { name: "Space Boys", role: "viewer" })] });
+test("global admin (only viewer in the project): button and panel", async () => {
+  await open({ projects: [project("moonbase", { name: "Moonbase", role: "viewer" })] });
   expect(await guestButton()).toBe(true);
   expect(await screen.findByRole("region", { name: "Guest links" })).toBeTruthy();
 });
 
-test("archiviertes Asset: kein Knopf, das Panel bleibt (ansehen und widerrufen)", async () => {
+test("archived asset: no button, the panel stays (view and revoke)", async () => {
   await open({
     assets: [{ ...HULL, archivedAt: "2026-01-02T00:00:00.000Z" }],
-    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Kunde" })] },
+    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Client" })] },
   });
   const panel = within(await screen.findByRole("region", { name: "Guest links" }));
-  expect(await panel.findByText("Kunde")).toBeTruthy();
+  expect(await panel.findByText("Client")).toBeTruthy();
   expect(panel.getByRole("button", { name: /Revoke guest link/ })).toBeTruthy();
   expect(await guestButton()).toBe(false);
 });
 
-test("ohne angezeigte Version (unbekannte Nummer): kein Knopf, das Panel bleibt", async () => {
-  await open({}, "/p/space-boys/a/hull?v=9");
+test("without a displayed version (unknown number): no button, the panel stays", async () => {
+  await open({}, "/p/moonbase/a/hull?v=9");
   await screen.findByText("Version 9 does not exist");
   expect(await screen.findByRole("region", { name: "Guest links" })).toBeTruthy();
   expect(await guestButton()).toBe(false);
 });
 
-test("Kandidaten-Set: weder Knopf noch Panel", async () => {
-  const set = hit("space-boys", "Anchor Run", { id: "set1", kind: "candidate_set" });
+test("candidate set: neither button nor panel", async () => {
+  const set = hit("moonbase", "Anchor Run", { id: "set1", kind: "candidate_set" });
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [set], versions: {} });
-  renderApp("/p/space-boys/sets/anchor-run");
+  renderApp("/p/moonbase/sets/anchor-run");
   await screen.findByRole("heading", { name: "Anchor Run", level: 1 });
-  await roleLoaded("Space Boys");
+  await roleLoaded("Moonbase");
   expect(await guestButton()).toBe(false);
   expect(guestPanel()).toBeNull();
   expect(calls.some((c) => c.route.endsWith("/share-links"))).toBe(false);
 });
 
-test("Formular: Version vorbelegt mit der angezeigten und wählbar, Ablauf 7 Tage aus genau 1/7/30/90, Etikett leer; der Body hat alle vier Felder", async () => {
-  const { calls } = await open({}, "/p/space-boys/a/hull?v=1");
+test("form: version preset to the displayed one and selectable, expiry 7 days out of exactly 1/7/30/90, label empty; the body has all four fields", async () => {
+  const { calls } = await open({}, "/p/moonbase/a/hull?v=1");
   const versionSelect = await openDialog();
   expect((versionSelect as HTMLSelectElement).value).toBe("1");
   expect(options(versionSelect)).toEqual(["Version 2", "Version 1"]);
@@ -223,18 +223,18 @@ test("Formular: Version vorbelegt mit der angezeigten und wählbar, Ablauf 7 Tag
 
   fireEvent.change(versionSelect, { target: { value: "2" } });
   fireEvent.change(expires, { target: { value: "30" } });
-  type("Label", "  Für Kunde X ");
+  type("Label", "  For client X ");
   fireEvent.click(dialog().getByRole("button", { name: "Create link" }));
   await screen.findByRole("dialog", { name: "Guest link created" });
   expect(calls.find((c) => c.route === "POST /share-links")?.body).toEqual({
     assetId: HULL.id,
     version: 2,
     expiresInDays: 30,
-    label: "Für Kunde X",
+    label: "For client X",
   });
 });
 
-test("Vorgaben unverändert: Body mit der angezeigten Version, 7 Tagen und leerem Etikett", async () => {
+test("defaults unchanged: body with the displayed version, 7 days and an empty label", async () => {
   const { calls } = await open();
   await createLink();
   expect(calls.find((c) => c.route === "POST /share-links")?.body).toEqual({
@@ -245,7 +245,7 @@ test("Vorgaben unverändert: Body mit der angezeigten Version, 7 Tagen und leere
   });
 });
 
-test("einmalig: Link mit Kopieren, in keinem Cache; Klick daneben schließt nicht; nach „Done“ ist er nirgends mehr und ein neuer Dialog zeigt das Formular", async () => {
+test('shown once: link with copy, in no cache; clicking outside does not close; after "Done" it is gone everywhere and a new dialog shows the form', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   const { router, state } = await open();
@@ -274,7 +274,7 @@ test("einmalig: Link mit Kopieren, in keinem Cache; Klick daneben schließt nich
   expect(document.body.textContent).not.toContain(TOKEN);
   expect(cacheDump(queryClient)).not.toContain(TOKEN);
   expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(TOKEN);
-  // Die Liste lädt neu und zeigt den Link, ohne Token.
+  // The list reloads and shows the link, without token.
   const panel = within(screen.getByRole("region", { name: "Guest links" }));
   expect(await panel.findByText("No label")).toBeTruthy();
   expect(state.guestLinks?.[HULL.id]).toHaveLength(1);
@@ -285,7 +285,7 @@ test("einmalig: Link mit Kopieren, in keinem Cache; Klick daneben schließt nich
   expect(document.body.textContent).not.toContain(TOKEN);
 });
 
-test("Anfrage läuft: Knopf gesperrt, Esc, Klick daneben und Abbrechen schließen nicht; danach erscheint der Link (eine Anfrage)", async () => {
+test("request pending: button disabled, Esc, clicking outside and Cancel do not close; then the link appears (one request)", async () => {
   let respond = () => {};
   const blocked = new Promise<void>((resolve) => {
     respond = resolve;
@@ -310,13 +310,13 @@ test("Anfrage läuft: Knopf gesperrt, Esc, Klick daneben und Abbrechen schließe
   respond();
   await screen.findByRole("dialog", { name: "Guest link created" });
   expect(count(calls, "POST /share-links")).toBe(1);
-  // Ist der Link zu sehen, schließt Esc (wie bei Tokens), der Klick daneben nicht (oben geprüft).
+  // Once the link is shown, Esc closes (as with tokens), clicking outside does not (checked above).
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   await closed();
   expect(document.body.textContent).not.toContain(TOKEN);
 });
 
-test("Warnungen vor dem Anlegen nach der Adresse der Seite (hier http://localhost), danach nach dem gelieferten Link", async () => {
+test("warnings before creating follow the page address (here http://localhost), afterwards the returned link", async () => {
   expect(window.location.origin).toBe("http://localhost:3000");
   await open({ publicUrl: "https://kiste.example" });
   await openDialog();
@@ -338,7 +338,7 @@ test.each([
   ["http://localhost:3000", [/points to localhost/, /token travels unencrypted/]],
   ["http://127.0.0.1:3000", [/points to localhost/, /token travels unencrypted/]],
   ["https://[::1]", [/points to localhost/]],
-])("Warnungen nach dem Anlegen bei %s", async (publicUrl, expected) => {
+])("warnings after creating for %s", async (publicUrl, expected) => {
   await open({ publicUrl });
   await createLink();
   const notes = dialog().queryAllByRole("note");
@@ -348,8 +348,8 @@ test.each([
   });
 });
 
-test("ehrlicher Hinweis: Dateiname und Download der Hauptdatei; bei .gltf auch alle Dateien der Version; kein Kopierschutz versprochen", async () => {
-  await open({}, "/p/space-boys/a/ship?v=1");
+test("honest note: file name and download of the main file; for .gltf also all files of the version; no copy protection promised", async () => {
+  await open({}, "/p/moonbase/a/ship?v=1");
   const versionSelect = await openDialog();
   const exposure = () => dialog().getByText(/^View only is not copy protection/).textContent ?? "";
   expect(exposure()).toMatch(/see the file name and can download the main file\.$/);
@@ -359,7 +359,7 @@ test("ehrlicher Hinweis: Dateiname und Download der Hauptdatei; bei .gltf auch a
   expect(exposure()).toMatch(/download the main file and the files of this version that it loads/);
   expect(exposure()).toMatch(/even one the glTF doesn't reference/);
 
-  // Nichts im Dialog verspricht, dass sich etwas nicht kopieren oder herunterladen ließe.
+  // Nothing in the dialog promises that something cannot be copied or downloaded.
   const text = screen.getByRole("dialog").textContent ?? "";
   expect(text).not.toMatch(
     /can(no|')t (be )?(copied|downloaded)|protected|prevents? (copying|download)/i,
@@ -367,116 +367,114 @@ test("ehrlicher Hinweis: Dateiname und Download der Hauptdatei; bei .gltf auch a
 });
 
 const LIST: ShareLink[] = [
-  shareLink("sl5", { label: "Kunde X", version: 2, lastAccessedAt: "2025-12-31T23:00:00.000Z" }),
+  shareLink("sl5", { label: "Client X", version: 2, lastAccessedAt: "2025-12-31T23:00:00.000Z" }),
   shareLink("sl4", { label: "", version: 1 }),
   shareLink("sl3", {
-    label: "Altes Review",
+    label: "Old review",
     state: "revoked",
     revokedAt: "2026-01-02T00:00:00.000Z",
     revokedBy: { id: "u-ben", handle: "ben", name: "Ben Rot", kind: "human" },
   }),
   shareLink("sl2", {
-    label: "Beim Deaktivieren",
+    label: "On deactivation",
     state: "revoked",
     revokedAt: "2026-01-02T00:00:00.000Z",
     revokedBy: null,
   }),
-  shareLink("sl1", { label: "Abgelaufen", state: "expired" }),
-  shareLink("sl0", { label: "Ruht", state: "suspended", createdBy: SELF }),
+  shareLink("sl1", { label: "Old link", state: "expired" }),
+  shareLink("sl0", { label: "Dormant", state: "suspended", createdBy: SELF }),
 ];
 
-test("Liste: Etikett, Version, Zustand, Ersteller, Anlage, Ablauf, zuletzt geöffnet; Reihenfolge der Antwort; Widerruf mit oder ohne Person; Grund beim Ruhen", async () => {
+test("list: label, version, state, creator, created, expiry, last opened; order of the response; revocation with or without a person; reason when suspended", async () => {
   await open({ guestLinks: { [HULL.id]: structuredClone(LIST) } });
   const list = within(await screen.findByRole("list", { name: "Guest links" }));
   const item = (title: string) =>
     within(list.getByRole("heading", { name: title, level: 3 }).closest("li") as HTMLElement);
 
   expect(list.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-    "Kunde X",
+    "Client X",
     "No label",
-    "Altes Review",
-    "Beim Deaktivieren",
-    "Abgelaufen",
-    "Ruht",
+    "Old review",
+    "On deactivation",
+    "Old link",
+    "Dormant",
   ]);
-  const kunde = item("Kunde X");
-  expect(kunde.getByText("Version 2")).toBeTruthy();
-  expect(kunde.getByText("Active")).toBeTruthy();
-  expect(kunde.getByText("Created by")).toBeTruthy();
-  expect(kunde.getByText(LINK_CREATOR.name)).toBeTruthy();
-  expect(kunde.getByText("Created")).toBeTruthy();
-  expect(kunde.getByText("Valid until")).toBeTruthy();
-  expect(kunde.getByText("Last opened")).toBeTruthy();
-  expect(kunde.queryByText("never opened")).toBeNull();
+  const client = item("Client X");
+  expect(client.getByText("Version 2")).toBeTruthy();
+  expect(client.getByText("Active")).toBeTruthy();
+  expect(client.getByText("Created by")).toBeTruthy();
+  expect(client.getByText(LINK_CREATOR.name)).toBeTruthy();
+  expect(client.getByText("Created")).toBeTruthy();
+  expect(client.getByText("Valid until")).toBeTruthy();
+  expect(client.getByText("Last opened")).toBeTruthy();
+  expect(client.queryByText("never opened")).toBeNull();
   expect(item("No label").getByText("Version 1")).toBeTruthy();
   expect(item("No label").getByText("never opened")).toBeTruthy();
-  expect(item("Altes Review").getByText("Revoked")).toBeTruthy();
-  expect(item("Altes Review").getByText(/^revoked by Ben Rot/)).toBeTruthy();
-  expect(item("Beim Deaktivieren").getByText(/^revoked\b/)).toBeTruthy();
-  expect(item("Beim Deaktivieren").queryByText(/revoked by/)).toBeNull();
-  expect(item("Abgelaufen").getByText("Expired")).toBeTruthy();
-  expect(item("Abgelaufen").getByText("Expired on")).toBeTruthy();
-  expect(item("Ruht").getByText("Suspended")).toBeTruthy();
+  expect(item("Old review").getByText("Revoked")).toBeTruthy();
+  expect(item("Old review").getByText(/^revoked by Ben Rot/)).toBeTruthy();
+  expect(item("On deactivation").getByText(/^revoked\b/)).toBeTruthy();
+  expect(item("On deactivation").queryByText(/revoked by/)).toBeNull();
+  expect(item("Old link").getByText("Expired")).toBeTruthy();
+  expect(item("Old link").getByText("Expired on")).toBeTruthy();
+  expect(item("Dormant").getByText("Suspended")).toBeTruthy();
   expect(
-    item("Ruht").getByText(/delivers nothing right now: its creator lost the editor role/),
+    item("Dormant").getByText(/delivers nothing right now: its creator lost the editor role/),
   ).toBeTruthy();
-  for (const title of ["Altes Review", "Beim Deaktivieren", "Abgelaufen"]) {
+  for (const title of ["Old review", "On deactivation", "Old link"]) {
     expect(item(title).queryByRole("button", { name: /Revoke/ })).toBeNull();
   }
-  // Admin: aktive und ruhende lassen sich widerrufen, die Knöpfe heißen verschieden.
+  // Admin: active and suspended links can be revoked; the buttons have distinct names.
   const names = list
     .getAllByRole("button", { name: /Revoke guest link/ })
     .map((button) => button.getAttribute("aria-label"));
   expect(names).toHaveLength(3);
   expect(new Set(names).size).toBe(3);
-  expect(names[0]).toBe("Revoke guest link “Kunde X” (version 2)");
+  expect(names[0]).toBe("Revoke guest link “Client X” (version 2)");
   expect(names[1]).toMatch(/^Revoke guest link for version 1 from /);
 });
 
-test("leere Liste: „No guest link yet“", async () => {
+test('empty list: "No guest link yet"', async () => {
   await open();
   const panel = within(await screen.findByRole("region", { name: "Guest links" }));
   expect(await panel.findByText("No guest link yet")).toBeTruthy();
 });
 
-test("Liste scheitert: Fehleranzeige mit Erneut versuchen", async () => {
+test("list fails: error display with Try again", async () => {
   await open({ failing: [`GET /assets/${HULL.id}/share-links`] });
   const panel = within(await screen.findByRole("region", { name: "Guest links" }));
   expect(await panel.findByRole("alert", {}, { timeout: 5000 })).toBeTruthy();
   expect(panel.getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
-test("Bearbeiter: widerruft nur eigene Links; Projekt-Admin auch fremde", async () => {
+test("editor: revokes only own links; project admin also others'", async () => {
   const links = [
-    shareLink("sl2", { label: "Eigener", createdBy: SELF }),
-    shareLink("sl1", { label: "Von Anna" }),
+    shareLink("sl2", { label: "Mine", createdBy: SELF }),
+    shareLink("sl1", { label: "From Anna" }),
   ];
   await open({ ...withRole("editor"), guestLinks: { [HULL.id]: structuredClone(links) } });
   const list = within(await screen.findByRole("list", { name: "Guest links" }));
+  expect(list.getByRole("button", { name: "Revoke guest link “Mine” (version 1)" })).toBeTruthy();
   expect(
-    list.getByRole("button", { name: "Revoke guest link “Eigener” (version 1)" }),
-  ).toBeTruthy();
-  expect(
-    list.queryByRole("button", { name: "Revoke guest link “Von Anna” (version 1)" }),
+    list.queryByRole("button", { name: "Revoke guest link “From Anna” (version 1)" }),
   ).toBeNull();
   cleanup();
 
   await open({ ...withRole("project_admin"), guestLinks: { [HULL.id]: structuredClone(links) } });
   const admin = within(await screen.findByRole("list", { name: "Guest links" }));
   expect(
-    admin.getByRole("button", { name: "Revoke guest link “Von Anna” (version 1)" }),
+    admin.getByRole("button", { name: "Revoke guest link “From Anna” (version 1)" }),
   ).toBeTruthy();
 });
 
-test("Widerrufen: Rückfrage, Abbrechen ändert nichts; danach widerrufen von mir, Fokus auf der Karte", async () => {
+test("revoke: confirmation, Cancel changes nothing; then revoked by me, focus on the card", async () => {
   const { calls, state } = await open({
-    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Kunde X" })] },
+    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Client X" })] },
   });
   const button = await screen.findByRole("button", {
-    name: "Revoke guest link “Kunde X” (version 1)",
+    name: "Revoke guest link “Client X” (version 1)",
   });
   fireEvent.click(button);
-  await screen.findByRole("dialog", { name: "Revoke guest link “Kunde X”?" });
+  await screen.findByRole("dialog", { name: "Revoke guest link “Client X”?" });
   expect(
     dialog().getByText(
       "The link stops working immediately. What a guest has already loaded can't be taken back.",
@@ -486,46 +484,46 @@ test("Widerrufen: Rückfrage, Abbrechen ändert nichts; danach widerrufen von mi
   await closed();
   expect(count(calls, "POST /share-links/sl1/revoke")).toBe(0);
 
-  fireEvent.click(screen.getByRole("button", { name: "Revoke guest link “Kunde X” (version 1)" }));
-  await screen.findByRole("dialog", { name: "Revoke guest link “Kunde X”?" });
+  fireEvent.click(screen.getByRole("button", { name: "Revoke guest link “Client X” (version 1)" }));
+  await screen.findByRole("dialog", { name: "Revoke guest link “Client X”?" });
   fireEvent.click(dialog().getByRole("button", { name: "Revoke guest link" }));
   await closed();
   expect(count(calls, "POST /share-links/sl1/revoke")).toBe(1);
   expect(state.guestLinks?.[HULL.id]?.[0]?.state).toBe("revoked");
   const card = screen
-    .getByRole("heading", { name: "Kunde X", level: 3 })
+    .getByRole("heading", { name: "Client X", level: 3 })
     .closest("li") as HTMLElement;
   await waitFor(() => expect(within(card).getByText("Revoked")).toBeTruthy());
-  expect(within(card).getByText(/^revoked by Rainer/)).toBeTruthy();
+  expect(within(card).getByText(new RegExp(`^revoked by ${ME.name}`))).toBeTruthy();
   expect(within(card).queryByRole("button", { name: /Revoke/ })).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(card));
 });
 
-test("Widerrufen scheitert mit 403: Der Text bleibt im Dialog, nicht der CSRF-Text", async () => {
+test("revoke fails with 403: the text stays in the dialog, not the CSRF text", async () => {
   await open({
-    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Kunde X" })] },
+    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Client X" })] },
     denied: { "POST /share-links/sl1/revoke": "insufficient_role" },
   });
   fireEvent.click(
-    await screen.findByRole("button", { name: "Revoke guest link “Kunde X” (version 1)" }),
+    await screen.findByRole("button", { name: "Revoke guest link “Client X” (version 1)" }),
   );
-  await screen.findByRole("dialog", { name: "Revoke guest link “Kunde X”?" });
+  await screen.findByRole("dialog", { name: "Revoke guest link “Client X”?" });
   fireEvent.click(dialog().getByRole("button", { name: "Revoke guest link" }));
   expect((await dialog().findByRole("alert")).textContent).toMatch(
     /^Your role in this project doesn't allow this: guest links need at least the editor role/,
   );
-  expect(screen.getByRole("dialog", { name: "Revoke guest link “Kunde X”?" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Revoke guest link “Client X”?" })).toBeTruthy();
 });
 
-test("Widerrufen eines Links, den es nicht mehr gibt: 404 mit eigenem Text", async () => {
+test("revoking a link that no longer exists: 404 with its own text", async () => {
   const { state } = await open({
-    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Kunde X" })] },
+    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Client X" })] },
   });
   fireEvent.click(
-    await screen.findByRole("button", { name: "Revoke guest link “Kunde X” (version 1)" }),
+    await screen.findByRole("button", { name: "Revoke guest link “Client X” (version 1)" }),
   );
-  await screen.findByRole("dialog", { name: "Revoke guest link “Kunde X”?" });
-  // Inzwischen ist der Link weg (etwa mit dem Asset verschoben in ein Projekt ohne Rolle).
+  await screen.findByRole("dialog", { name: "Revoke guest link “Client X”?" });
+  // Meanwhile the link is gone (say, moved with the asset into a project without a role).
   state.guestLinks = {};
   fireEvent.click(dialog().getByRole("button", { name: "Revoke guest link" }));
   expect((await dialog().findByRole("alert")).textContent).toBe(
@@ -540,7 +538,7 @@ test.each([
     { conflicts: { "POST /share-links": "conflict" } },
     /^The asset or its project is archived\.$/,
   ],
-])("Anlegen scheitert mit %s: verständlicher Text im Formular", async (_, state, expected) => {
+])("creating fails with %s: understandable text in the form", async (_, state, expected) => {
   await open(state);
   await openDialog();
   fireEvent.click(dialog().getByRole("button", { name: "Create link" }));
@@ -549,7 +547,7 @@ test.each([
   expect(document.body.textContent).not.toContain("/s/");
 });
 
-test("Fehlertexte: je Code ein eigener Text in de und en, nie der CSRF-Text und nie „Unbekannter Fehler“", async () => {
+test("error texts: a text of its own per code in de and en, never the CSRF text and never the unknown error", async () => {
   const apiError = (status: number, code: string) =>
     new KisteApiError(status, { error: { code, message: code } });
   const errors = [
@@ -574,7 +572,7 @@ test("Fehlertexte: je Code ein eigener Text in de und en, nie der CSRF-Text und 
   }
 });
 
-test("offline: Anlegen scheitert sofort mit der Netzmeldung, statt zu pausieren; später geht nichts mehr raus", async () => {
+test("offline: creating fails at once with the network message instead of pausing; nothing goes out later", async () => {
   const { calls } = await open({ offline: ["POST /share-links"] });
   await openDialog();
   try {
@@ -597,18 +595,18 @@ test("offline: Anlegen scheitert sofort mit der Netzmeldung, statt zu pausieren;
   }
 });
 
-test("offline: Widerrufen scheitert sofort mit der Netzmeldung; nach Abbrechen wird nichts nachgeholt", async () => {
+test("offline: revoking fails at once with the network message; nothing is retried after Cancel", async () => {
   const { calls } = await open({
-    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Kunde X" })] },
+    guestLinks: { [HULL.id]: [shareLink("sl1", { label: "Client X" })] },
     offline: ["POST /share-links/sl1/revoke"],
   });
   const button = await screen.findByRole("button", {
-    name: "Revoke guest link “Kunde X” (version 1)",
+    name: "Revoke guest link “Client X” (version 1)",
   });
   try {
     onlineManager.setOnline(false);
     fireEvent.click(button);
-    await screen.findByRole("dialog", { name: "Revoke guest link “Kunde X”?" });
+    await screen.findByRole("dialog", { name: "Revoke guest link “Client X”?" });
     fireEvent.click(dialog().getByRole("button", { name: "Revoke guest link" }));
     expect((await dialog().findByRole("alert")).textContent).toBe(
       "No connection to the server. Check your connection and try again.",

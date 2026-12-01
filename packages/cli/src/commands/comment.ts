@@ -9,12 +9,12 @@ import { optionsHelp } from "../help.ts";
 import { integerOption, stringOption } from "../options.ts";
 import type { Command, CommandArgs } from "./command.ts";
 
-// ---------------------------------------------------------------- Ort des Kommentars (F-53, ADR 0013)
+// ---------------------------------------------------------------- Location of the comment (F-53, ADR 0013)
 
 /**
- * Die Optionen, die einen Kommentar an eine Stelle der Version heften, und zu welchen Dateitypen jede passt (die Tabelle
- * des Kerns, `ANCHOR_KINDS_BY_TYPE`, laden wir nicht: Sie kommt mit Zod, das nicht in die CLI gehört; ein Test hält beide
- * zusammen). `surface` (3D) hat keine Option: Eine Stelle am Modell setzt, wer sie sieht, über MCP oder REST.
+ * The options that pin a comment to a place in the version, and which file types each fits (we do not load the core's
+ * table, `ANCHOR_KINDS_BY_TYPE`: it comes with Zod, which does not belong in the CLI; a test keeps both in line).
+ * `surface` (3D) has no option: a place on the model is set by whoever sees it, through MCP or REST.
  */
 const AT_OPTIONS = {
   "--at": {
@@ -43,7 +43,7 @@ const TYPE_LABEL: Record<AssetType, string> = {
   other: "another kind of file",
 };
 
-/** Was der Aufruf verlangt, bevor die Version bekannt ist: Pixel brauchen ihre Bildgröße, der Dateityp ihre Hauptdatei. */
+/** What the call requires before the version is known: pixels need its image size, the file type its main file. */
 type At =
   | { option: "--at"; x: number; y: number; px: boolean }
   | { option: "--at-time"; from: number; to: number | undefined }
@@ -52,7 +52,7 @@ type At =
 const NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`;
 const AT_PATTERN = new RegExp(String.raw`^\s*${NUMBER}(px)?\s*,\s*${NUMBER}(px)?\s*$`, "i");
 
-/** `--at <x>,<y>`: zwei Zahlen von 0 bis 1, oder zwei Pixelwerte mit dem Suffix `px`. */
+/** `--at <x>,<y>`: two numbers from 0 to 1, or two pixel values with the suffix `px`. */
 function parseAt(raw: string): At {
   const match = AT_PATTERN.exec(raw);
   if (!match) {
@@ -80,7 +80,7 @@ function parseAt(raw: string): At {
   return { option: "--at", x, y, px };
 }
 
-/** Sekunden aus `42`, `42.5` oder `m:ss` (`0:42`, `1:02:03`), sonst `undefined`. */
+/** Seconds from `42`, `42.5` or `m:ss` (`0:42`, `1:02:03`), otherwise `undefined`. */
 function seconds(text: string): number | undefined {
   if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text);
   const clock = /^(?:(\d+):)?(\d+):([0-5]\d(?:\.\d+)?)$/.exec(text);
@@ -89,7 +89,7 @@ function seconds(text: string): number | undefined {
     : undefined;
 }
 
-/** `--at-time <von>[-<bis>]`: Sekunden oder `m:ss`. */
+/** `--at-time <from>[-<to>]`: seconds or `m:ss`. */
 function parseAtTime(raw: string): At {
   const parts = raw.split("-").map((part) => part.trim());
   const [from, to] = parts.map(seconds);
@@ -104,7 +104,7 @@ function parseAtTime(raw: string): At {
   return { option: "--at-time", from, to };
 }
 
-/** `--at-line <von>[-<bis>]`: Zeilennummern ab 1. */
+/** `--at-line <from>[-<to>]`: line numbers from 1. */
 function parseAtLine(raw: string): At {
   const match = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(raw);
   const [from, to] = [Number(match?.[1]), match?.[2] === undefined ? undefined : Number(match[2])];
@@ -119,7 +119,7 @@ function parseAtLine(raw: string): At {
   return { option: "--at-line", from, to };
 }
 
-/** Der Ort aus den Optionen; höchstens einer, und nur, was sich lokal prüfen lässt. */
+/** The location from the options; at most one, and only what can be checked locally. */
 function parseAtOptions(values: CommandArgs["values"]): At | undefined {
   const given = [
     ["--at", stringOption(values, "at"), parseAt],
@@ -136,7 +136,7 @@ const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 const positive = (value: unknown): value is number => typeof value === "number" && value > 0;
 
-/** Die Bildgröße einer Version, wie der Server sie für `anchorPx` liest: erst `metadata.auto.image`, dann `width`/`height`. */
+/** A version's image size as the server reads it for `anchorPx`: first `metadata.auto.image`, then `width`/`height`. */
 function imageSize(metadata: Record<string, unknown>) {
   const { width, height } = record(record(metadata.auto).image);
   if (positive(width) && positive(height)) return { width, height };
@@ -146,9 +146,9 @@ function imageSize(metadata: Record<string, unknown>) {
 }
 
 /**
- * Der Anker für den Server, geprüft an der Version: Die Option muss zum Dateityp ihrer Hauptdatei passen (sonst
- * Exit 2 mit dem, was passt), und Pixel werden mit der Bildgröße der Version auf 0–1 gebracht. Alles Weitere
- * (Rendition, Bereich) prüft der Server.
+ * The anchor for the server, checked against the version: the option must fit the file type of its main file
+ * (otherwise exit 2 with what fits), and pixels are scaled to 0–1 with the version's image size. The server checks
+ * everything else (rendition, range).
  */
 function anchorFor(at: At, version: Version, label: string): Anchor {
   const main = version.files.find((f) => f.role === "main");
@@ -174,7 +174,7 @@ function anchorFor(at: At, version: Version, label: string): Anchor {
 
   const size = imageSize(version.metadata);
   if (!size) {
-    // Die Größe liest ein Job nach dem Upload: Sie kann in einem Moment da sein, darum Exit 1 und nicht 2.
+    // A job reads the size after the upload: it can be there in a moment, hence exit 1 and not 2.
     throw new CliError(
       "no_image_size",
       `${label} has no image size yet (it is read in the background after the upload), so pixels cannot be converted. Try again in a moment, or give the spot as 0-1, e.g. --at 0.61,0.56.`,
@@ -191,7 +191,7 @@ function anchorFor(at: At, version: Version, label: string): Anchor {
   return { kind: "point", x: at.x / size.width, y: at.y / size.height };
 }
 
-/** Die Version, an der der Kommentar hängt, nachgeschlagen (Dateityp, Bildgröße), und der Anker dazu. */
+/** The version the comment is attached to, looked up (file type, image size), and the anchor for it. */
 async function anchoredVersion(
   at: At,
   asset: Asset,
@@ -210,19 +210,19 @@ async function anchoredVersion(
   return { version: number, anchor: anchorFor(at, found, label) };
 }
 
-// ---------------------------------------------------------------- Befehl
+// ---------------------------------------------------------------- Command
 
-/** Was `comment` tut: ein Kommentar zu einer Version, eine Antwort auf einen Thread oder einen Thread erledigen. */
+/** What `comment` does: a comment on a version, a reply to a thread or resolving a thread. */
 type Mode =
   | { kind: "comment"; ref: string; version: number | undefined; body: string; at: At | undefined }
   | { kind: "reply"; id: string; body: string }
   | { kind: "resolve"; id: string; fixedIn: number | undefined };
 
-/** Der Text des Kommentars: ein Argument, nicht leer, nicht länger als der Server annimmt. */
+/** The comment text: one argument, not empty, not longer than the server accepts. */
 function bodyOf(text: string | undefined, many: boolean): string {
   if (text === undefined || many) {
     throw usageError(
-      'Give the comment text as one argument; put it in quotes, e.g. kiste comment space/anker "Needs more blue".',
+      'Give the comment text as one argument; put it in quotes, e.g. kiste comment space/anchor "Needs more blue".',
     );
   }
   if (text.trim() === "") throw usageError("The comment text must not be empty.");
@@ -232,7 +232,7 @@ function bodyOf(text: string | undefined, many: boolean): string {
   return text;
 }
 
-/** Aus den Optionen und Argumenten genau eine der drei Arten; alles Lokale ist hier geprüft, bevor etwas gesendet wird. */
+/** Exactly one of the three kinds from the options and arguments; everything local is checked here before anything is sent. */
 function parseMode(values: CommandArgs["values"], positionals: string[]): Mode {
   const reply = stringOption(values, "reply");
   const resolve = stringOption(values, "resolve");
@@ -330,8 +330,8 @@ export const comment: Command = {
     "to the first comment of a thread: a reply has none, and it cannot be changed later. kiste feedback shows the spots.",
     "",
     "Examples:",
-    '  kiste comment space/anker "Rust is too orange" --at 0.61,0.56     a point in an image (0-1 from the top left)',
-    '  kiste comment space/anker "Rust is too orange" --at 624px,573px   the same point as pixels',
+    '  kiste comment space/anchor "Rust is too orange" --at 0.61,0.56     a point in an image (0-1 from the top left)',
+    '  kiste comment space/anchor "Rust is too orange" --at 624px,573px   the same point as pixels',
     '  kiste comment space/klang "Transition too hard" --at-time 0:42-0:48',
     '  kiste comment space/notiz "Unclear" --at-line 12-14',
     "",
@@ -365,8 +365,8 @@ export const comment: Command = {
       ).catch((err) => {
         throw explainNotFound(err, `Comment ${mode.id} not found.`);
       });
-      // Ob der Kommentar an einem Asset oder an einem Kandidaten hängt, steht nicht im Kommentar: neutral „version“
-      // (ein Kandidat ist eine Version seines Sets).
+      // Whether the comment is on an asset or on a candidate is not in the comment: neutrally "version" (a candidate is
+      // a version of its set).
       ctx.out.result(
         resolved,
         `Resolved comment ${plain(resolved.id)} on version ${resolved.version}${resolved.resolvedInVersion === null ? "" : ` (fixed in version ${resolved.resolvedInVersion})`}.`,
@@ -375,7 +375,7 @@ export const comment: Command = {
     }
 
     if (mode.kind === "reply") {
-      // Antworten gehen an das Asset des Threads; dessen ID kennt nur der Kommentar.
+      // Replies go to the thread's asset; only the comment knows its ID.
       const parent = await call(
         server,
         client.api.GET("/comments/{id}", { params: { path: { id: mode.id } } }),
@@ -397,11 +397,11 @@ export const comment: Command = {
     }
 
     const asset = await resolveAsset(server, client, mode.ref);
-    // Ein Anker gehört zu einer bestimmten Version: Sie wird nachgeschlagen und mit ihrer Nummer gesendet, sonst könnte
-    // eine neue dazwischenkommen, und der Anker hinge an der falschen.
+    // An anchor belongs to a specific version: it is looked up and sent with its number, otherwise a new one could
+    // come in between and the anchor would be attached to the wrong one.
     const anchored =
       mode.at && (await anchoredVersion(mode.at, asset, mode.version, server, client));
-    // Ein Kandidaten-Set hat keine aktuelle Version: Dort muss der Kandidat angegeben sein.
+    // A candidate set has no current version: the candidate must be given there.
     const version =
       anchored?.version ??
       (asset.kind === "candidate_set" ? versionNumber(asset, mode.version) : mode.version);
@@ -412,7 +412,7 @@ export const comment: Command = {
         body: { body: mode.body, version, anchor: anchored?.anchor },
       }),
     ).catch((err) => {
-      // Ohne Angabe wählt der Server die Version; dann gibt es nichts, was die CLI beim Namen nennen könnte.
+      // Without a version given the server picks it; then there is nothing the CLI could name.
       throw version === undefined
         ? err
         : explainNotFound(err, `Version ${version} of ${asset.ref} not found.`);

@@ -15,11 +15,11 @@ import { supersededBy } from "@/lib/version-checks";
 import { formatSize, imageSize, modelStats } from "@/lib/version-info";
 
 /**
- * Der schlanke Kopf der Asset-Seite (ADR 0029): Zurück zum Projekt, der Name (bearbeitbar), Anhänger für Typ und Maße,
- * Status der angezeigten Version (mit „überholt durch v<n>“ bei einem abgelösten Zwischenstand), Zustand im Spiel und
- * die Version; rechts die Aktionen am Status (Freigeben `A`, Verwerfen `R`, Zur Prüfung) und das Menü „…“ mit dem
- * Seltenen. Die Besetzungszustände (Neu, Wartet auf dich) stehen hier nicht. Darunter, wenn es sie gibt, der Hinweis zum
- * Papierkorb und der zur Rolle. Beschreibung und Tags stehen im Reiter „Details“.
+ * The slim header of the asset page (ADR 0029): back to the project, the name (editable), hang tags for type and
+ * dimensions, status of the shown version (with "superseded by v<n>" for a replaced intermediate version), in-game state
+ * and the version; on the right the status actions (Approve `A`, Discard `R`, To review) and the "…" menu with the rare
+ * ones. Cast states (New, Waiting for you) are not shown here. Below, if present, the trash notice and the role notice.
+ * Description and tags are in the "Details" tab.
  */
 export function AssetHeader({
   asset,
@@ -28,7 +28,7 @@ export function AssetHeader({
 }: {
   asset: Asset;
   version?: Version;
-  /** Die Datei, die jemand als neue Version wählt. */
+  /** The file someone chooses as a new version. */
   onUpload: (files: File[]) => void;
 }) {
   return (
@@ -36,7 +36,7 @@ export function AssetHeader({
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <ProjectBackLink project={asset.projectSlug} />
         <div className="flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-x-3 gap-y-1.5">
-          {/* Höchstens zwei Zeilen, damit Bühne und Versionsleiste im Fenster bleiben; beim Bearbeiten steht er ganz da. */}
+          {/* At most two lines so stage and version strip stay in the window; when editing it is shown in full. */}
           <AssetName asset={asset} className="line-clamp-2 text-xl lg:text-2xl" />
           <AssetTags asset={asset} version={version} />
         </div>
@@ -51,7 +51,7 @@ export function AssetHeader({
   );
 }
 
-/** Zurück zur Projektseite, beschriftet mit dem Namen des Projekts („‹ Kritzel“); auch auf der Seite eines Sets. */
+/** Back to the project page, labelled with the project's name ("‹ Moonbase"); also on a set's page. */
 export function ProjectBackLink({ project }: { project: string }) {
   const projects = useQuery(projectsQuery);
   const name = projects.data?.find((p) => p.slug === project)?.name ?? project;
@@ -67,7 +67,7 @@ export function ProjectBackLink({ project }: { project: string }) {
   );
 }
 
-/** Die Anhänger im Kopf: Typ und Maße, Status, Zustand im Spiel, Archiv oder Papierkorb, Version. */
+/** The hang tags in the header: type and dimensions, status, in-game state, archive or trash, version. */
 function AssetTags({ asset, version }: { asset: Asset; version?: Version }) {
   const { t, i18n } = useTranslation();
   const TypeIcon = TYPE_ICONS[asset.type];
@@ -106,7 +106,7 @@ function AssetTags({ asset, version }: { asset: Asset; version?: Version }) {
       )}
       {version && (
         <li>
-          {/* Kurz im Bild („v2 · aktuell“), ausgeschrieben für Screenreader. */}
+          {/* Short on screen ("v2 · current"), spelled out for screen readers. */}
           <HangTag>
             <span aria-hidden>{t("assetPage.version", { number: version.number, context })}</span>
             <span className="sr-only">
@@ -125,8 +125,8 @@ function AssetTags({ asset, version }: { asset: Asset; version?: Version }) {
 }
 
 /**
- * Der Zustand im Spiel (ADR 0023, 0028), wenn er etwas sagt: im Spiel (mit den Versionen, wenn eines zurückliegt, und
- * „lokal geändert“), nicht mehr im Spiel, gebraucht für einen Zweck. Nie im Spiel und nicht gebraucht: nichts.
+ * The in-game state (ADR 0023, 0028) when it says something: in game (with the versions if one is behind, and "changed
+ * locally"), no longer in game, needed for a purpose. Never in game and not needed: nothing.
  */
 function InGameTag({ asset }: { asset: Asset }) {
   const { t } = useTranslation();
@@ -160,7 +160,7 @@ function InGameTag({ asset }: { asset: Asset }) {
   return tags.map((tag) => <li key={tag.key}>{tag}</li>);
 }
 
-/** Die Maße der Version, wenn sie bekannt sind: Bild in Pixeln, Modell in Metern (bzw. cm, mm). */
+/** The version's dimensions when known: image in pixels, model in metres (or cm, mm). */
 function dimensions(version: Version, locale?: string): string | undefined {
   const image = imageSize(version);
   if (image) {

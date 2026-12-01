@@ -1,4 +1,4 @@
-// Katalog des Audit-Logs (ADR 0018) und die Zeit-Helfer über UUIDv7, ohne Datenbank.
+// Catalog of the audit log (ADR 0018) and the time helpers via UUIDv7, without a database.
 import { describe, expect, test } from "vitest";
 import {
   AUDIT_ACCESS_ACTIONS,
@@ -13,8 +13,8 @@ import {
   newId,
 } from "./index.ts";
 
-describe("Katalog", () => {
-  test("jede Aktion hat eine Klasse und einen Zieltyp aus AUDIT_TARGET_TYPES (nur audit.pruned hat keines)", () => {
+describe("Catalog", () => {
+  test("every action has a class and a target type from AUDIT_TARGET_TYPES (only audit.pruned has none)", () => {
     expect(AUDIT_ACTIONS.length).toBeGreaterThan(40);
     for (const action of AUDIT_ACTIONS) {
       const entry = AUDIT_CATALOG[action];
@@ -26,7 +26,7 @@ describe("Katalog", () => {
     }
   });
 
-  test("Zugriffe sind genau die drei verdichteten Aktionen", () => {
+  test("accesses are exactly the three condensed actions", () => {
     expect([...AUDIT_ACCESS_ACTIONS].sort()).toEqual([
       "download_url.issued",
       "file.downloaded",
@@ -34,7 +34,7 @@ describe("Katalog", () => {
     ]);
   });
 
-  test("actionsWithPrefix nennt genau die Aktionen mit dem Präfix, ohne Treffer nichts", () => {
+  test("actionsWithPrefix names exactly the actions with the prefix, nothing without a match", () => {
     expect(actionsWithPrefix("asset.")).toEqual([
       "asset.created",
       "asset.updated",
@@ -54,21 +54,21 @@ describe("Katalog", () => {
       AUDIT_ACTIONS.filter((a) => a.startsWith("asset.")),
     );
     expect(actionsWithPrefix("candidates.")).toEqual(["candidates.added", "candidates.promoted"]);
-    expect(actionsWithPrefix("nichts.")).toEqual([]);
+    expect(actionsWithPrefix("nothing.")).toEqual([]);
     expect(actionsWithPrefix("share_link.")).toEqual(["share_link.created", "share_link.revoked"]);
   });
 });
 
-describe("Zeit über UUIDv7", () => {
-  test("idTimestamp liest den Zeitstempel einer neuen ID", () => {
+describe("Time via UUIDv7", () => {
+  test("idTimestamp reads the timestamp of a new ID", () => {
     const before = Date.now();
     const id = newId();
-    // newId hält Zeitstempel prozessweit monoton, kann also etwas vorauslaufen, nie zurück.
+    // newId keeps timestamps monotonic per process, so it may run slightly ahead, never back.
     expect(idTimestamp(id)).toBeGreaterThanOrEqual(before);
     expect(idTimestamp(idBoundary(1_760_000_000_123))).toBe(1_760_000_000_123);
   });
 
-  test("idBoundary ist die kleinste ID der Millisekunde", () => {
+  test("idBoundary is the smallest ID of the millisecond", () => {
     const ms = 1_760_000_000_123;
     const boundary = idBoundary(ms);
     expect(boundary).toBe("0199c82c-c07b-0000-0000-000000000000");
@@ -77,6 +77,6 @@ describe("Zeit über UUIDv7", () => {
     expect(idBoundary(0)).toBe("00000000-0000-0000-0000-000000000000");
     expect(() => idBoundary(-1)).toThrow();
     expect(() => idBoundary(2 ** 48)).toThrow();
-    expect(() => idTimestamp("kein-uuid")).toThrow();
+    expect(() => idTimestamp("not-a-uuid")).toThrow();
   });
 });

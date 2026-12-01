@@ -29,29 +29,29 @@ import {
   version,
 } from "./test-utils";
 
-const SPACE = project("space-boys", { name: "Space Boys" });
+const SPACE = project("starfield", { name: "Starfield" });
 const MOON = project("moon-base", { name: "Moon Base" });
 const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00:00:00.000Z" });
 
 const THUMB_1 = "1".repeat(64);
 const THUMB_2 = "2".repeat(64);
-const HULL = hit("space-boys", "Hull", {
-  description: "Hauptrumpf",
-  tags: ["schiff"],
+const HULL = hit("starfield", "Hull", {
+  description: "Main hull",
+  tags: ["ship"],
   status: "approved",
   currentVersion: 2,
   thumbnailSha256: THUMB_2,
 });
-// Ein weiteres Asset mit Tags: Quelle der Tag-Vorschläge.
-const ANCHOR = hit("space-boys", "Anchor", { tags: ["stil/lowpoly", "schiff", "stil"] });
-const RAINER = { id: "u1", handle: "rainer", name: "Rainer", kind: "human" } as const;
+// Another asset with tags: source of the tag suggestions.
+const ANCHOR = hit("starfield", "Anchor", { tags: ["style/lowpoly", "ship", "style"] });
+const ALEX = { id: "u1", handle: "alex", name: "Alex", kind: "human" } as const;
 const COMFY = { id: "u2", handle: "comfy-bot", name: "ComfyUI Bot", kind: "agent" } as const;
 
 const PROMPT = "lowpoly spaceship hull, orange paint";
 const V1 = version(HULL.id, 1, {
   note: "first sketch",
-  creator: RAINER,
-  createdBy: RAINER.id,
+  creator: ALEX,
+  createdBy: ALEX.id,
   createdAt: "2026-01-01T10:00:00.000Z",
   files: [
     { path: "hull.png", sha256: "a".repeat(64), role: "main", size: 2048, mime: "image/png" },
@@ -81,13 +81,13 @@ const V2 = version(HULL.id, 2, {
     },
   ],
   metadata: {
-    stil: "lowpoly",
+    style: "lowpoly",
     auto: {
       image: { width: 1024, height: 768, format: "png", hasAlpha: false },
       generator: { tool: "comfyui", prompt: PROMPT, negativePrompt: "blurry", seed: 42, steps: 20 },
     },
   },
-  provenance: { tool: "comfyui", sources: ["space-boys/sketch@1"] },
+  provenance: { tool: "comfyui", sources: ["starfield/sketch@1"] },
 });
 const rendition = (sha256: string): RenditionList => ({
   status: "done",
@@ -102,8 +102,8 @@ const server = (versions: Version[] = [V1, V2], extra: Partial<FakeState> = {}) 
     assets: [HULL, ANCHOR],
     versions: { [HULL.id]: versions },
     renditions: RENDITIONS,
-    // Die Projektseite ist die Besetzung (ADR 0025): Hull steht dort als Zeile.
-    cast: { "space-boys": { items: [castEntry("space-boys", "Hull")] } },
+    // The project page is the cast (ADR 0025): Hull is a row there.
+    cast: { starfield: { items: [castEntry("starfield", "Hull")] } },
     ...extra,
   });
 
@@ -113,8 +113,8 @@ afterEach(() => {
 });
 
 const main = async () => within(await screen.findByRole("main"));
-/** Die Seite ist geladen, sobald Kopf und Versionsliste da sind. */
-async function detail(path = "/p/space-boys/a/hull") {
+/** The page has loaded once the header and the version list are there. */
+async function detail(path = "/p/starfield/a/hull") {
   const router = renderApp(path);
   const page = await main();
   await page.findByRole("heading", { name: "Hull", level: 1 });
@@ -126,21 +126,21 @@ const panel = (page: ReturnType<typeof within>, name: string) =>
 const routes = (calls: Call[]) => calls.map((c) => c.route);
 const calledWith = (calls: Call[], route: string) => calls.find((c) => c.route === route);
 
-// Der erste Test der Datei lädt die Routen-Chunks kalt; auf dem NAS-Runner (viel langsamer, alle Dateien parallel)
-// braucht er dafür mehrere Sekunden. Darum ein großzügiges Timeout; die 5 s des Standards bleiben für alle anderen.
-test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar) und Dateien", async () => {
+// The first test of the file loads the route chunks cold; on a slow runner (all files in parallel) that takes several
+// seconds. Hence a generous timeout; the default 5 s stay for all the others.
+test("detail page shows header, versions (newest first, human/agent recognizable) and files", async () => {
   const calls = server();
   const { page } = await detail();
 
-  // Kopf: Projekt, Beschreibung, Typ, Status der angezeigten (aktuellen) Version, Tags.
-  expect(page.getByRole("link", { name: "Space Boys" }).getAttribute("href")).toBe("/p/space-boys");
-  expect(page.getByText("Hauptrumpf")).toBeTruthy();
-  // Typ mit Maßen als Anhänger im Kopf.
+  // Header: project, description, type, status of the shown (current) version, tags.
+  expect(page.getByRole("link", { name: "Starfield" }).getAttribute("href")).toBe("/p/starfield");
+  expect(page.getByText("Main hull")).toBeTruthy();
+  // Type with dimensions as a tag in the header.
   expect(page.getByText(/^Image · 1,024 × 768 px/)).toBeTruthy();
   expect(page.getByText("Showing version 2 (current)")).toBeTruthy();
-  expect(page.getByRole("list", { name: "Tags" }).textContent).toBe("schiff");
+  expect(page.getByRole("list", { name: "Tags" }).textContent).toBe("ship");
 
-  // Versionsliste: neueste zuerst, markiert ist die angezeigte; Ersteller mit Art, Datum, Notiz, Status.
+  // Version list: newest first, the shown one is marked; creator with kind, date, note, status.
   const versions = panel(page, "Versions");
   const items = versions.getAllByRole("listitem");
   expect(items.map((li) => li.textContent)).toEqual([
@@ -157,7 +157,7 @@ test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar)
   expect(second.getByText("(agent)")).toBeTruthy();
   expect(second.getByText("with texture")).toBeTruthy();
   expect(second.getByRole("link", { name: "Version 2" }).getAttribute("aria-current")).toBeTruthy();
-  expect(first.getByText("Rainer")).toBeTruthy();
+  expect(first.getByText("Alex")).toBeTruthy();
   expect(first.getByText("(person)")).toBeTruthy();
   expect(first.getByText("Draft")).toBeTruthy();
   expect(first.queryByText("Current")).toBeNull();
@@ -165,7 +165,7 @@ test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar)
   const created = document.querySelector("time[datetime='2026-01-02T10:00:00.000Z']");
   expect(created?.textContent).toMatch(/2026/);
 
-  // Dateien mit Größe und Download (Pfade mit Leerzeichen und `/` korrekt kodiert), Renditions aufgelistet.
+  // Files with size and download (paths with spaces and `/` encoded correctly), renditions listed.
   const files = panel(page, "Files");
   expect(files.getByText("hull-v2.png")).toBeTruthy();
   expect(files.getByText("Main file")).toBeTruthy();
@@ -182,7 +182,7 @@ test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar)
     `/api/v1/blobs/${THUMB_2}`,
   );
 
-  // Der Bild-Viewer zeigt die Hauptdatei mit den Maßen aus den Metadaten; ohne thumb-1024 lädt gleich das Original.
+  // The image viewer shows the main file with the dimensions from the metadata; without thumb-1024 it loads the original right away.
   const viewer = within(await page.findByRole("application", { name: "Image view: Hull" }));
   expect(viewer.getByRole("img", { name: "Hull" }).getAttribute("src")).toBe(
     `/api/v1/assets/${HULL.id}/versions/2/files/hull-v2.png`,
@@ -192,10 +192,10 @@ test("Detailseite zeigt Kopf, Versionen (neueste zuerst, Mensch/Agent erkennbar)
   ).toBeTruthy();
   expect(page.queryByText("No preview for this file type yet.")).toBeNull();
   expect(routes(calls)).toContain("GET /assets/by-ref");
-  expect(calledWith(calls, "GET /assets/by-ref")?.query.get("ref")).toBe("space-boys/hull");
+  expect(calledWith(calls, "GET /assets/by-ref")?.query.get("ref")).toBe("starfield/hull");
 }, 30_000);
 
-test("ohne Viewer für die Hauptdatei: Dateiinfo und Download (F-33)", async () => {
+test("without a viewer for the main file: file info and download (F-33)", async () => {
   const archive = version(HULL.id, 2, {
     files: [
       {
@@ -217,17 +217,17 @@ test("ohne Viewer für die Hauptdatei: Dateiinfo und Download (F-33)", async () 
   expect(page.queryByRole("application")).toBeNull();
 });
 
-test("Version wechseln: Die Adresse trägt ?v, Panels folgen, die Zurück-Taste kehrt zurück", async () => {
+test("switching versions: the address carries ?v, panels follow, the back button returns", async () => {
   const calls = server();
   const { router, page } = await detail();
 
   fireEvent.click(page.getByRole("link", { name: "Version 1" }));
   await page.findByText("Showing version 1");
-  // Der Link der Liste bleibt im Reiter „Versionen“.
+  // The list's link stays in the "Versions" tab.
   expect(router.state.location.search).toEqual({ v: 1, tab: "versions" });
   expect(page.getByRole("link", { name: "Version 1" }).getAttribute("aria-current")).toBeTruthy();
   expect(page.getByRole("link", { name: "Version 2" }).getAttribute("aria-current")).toBeNull();
-  // Status, Dateien, Metadaten und Renditions sind die der Version 1.
+  // Status, files, metadata and renditions are those of version 1.
   expect(page.getByText("Draft", { selector: "header li *" })).toBeTruthy();
   expect(panel(page, "Files").getByText("hull.png")).toBeTruthy();
   expect(panel(page, "Files").queryByText("hull-v2.png")).toBeNull();
@@ -242,16 +242,16 @@ test("Version wechseln: Die Adresse trägt ?v, Panels folgen, die Zurück-Taste 
   expect(router.state.location.search).toEqual({});
 });
 
-test("Wechsel zu einem anderen Asset beginnt neu: ein angefangener Kommentar wandert nicht mit", async () => {
+test("switching to another asset starts fresh: a started comment does not move along", async () => {
   server([V1, V2], {
     versions: { [HULL.id]: [V1, V2], [ANCHOR.id]: [version(ANCHOR.id, 1)] },
   });
   const { router, page } = await detail();
   const go = (asset: string) =>
     act(() =>
-      router.navigate({ to: "/p/$project/a/$asset", params: { project: "space-boys", asset } }),
+      router.navigate({ to: "/p/$project/a/$asset", params: { project: "starfield", asset } }),
     );
-  // Beide Assets sind geladen, ein Wechsel kommt also ohne Ladezustand aus, in dem die Seite ohnehin neu begänne.
+  // Both assets are loaded, so a switch needs no loading state in which the page would start fresh anyway.
   await go("anchor");
   await page.findByRole("heading", { name: "Anchor", level: 1 });
   await go("hull");
@@ -259,53 +259,53 @@ test("Wechsel zu einem anderen Asset beginnt neu: ein angefangener Kommentar wan
 
   fireEvent.click(page.getByRole("button", { name: /Write a comment/ }));
   fireEvent.change(page.getByRole("combobox", { name: "New comment" }), {
-    target: { value: "Entwurf zu Hull" },
+    target: { value: "Draft for Hull" },
   });
   await go("anchor");
   await page.findByRole("heading", { name: "Anchor", level: 1 });
   expect(page.queryByRole("combobox", { name: "New comment" })).toBeNull();
   expect(page.getByRole("button", { name: /Write a comment/ })).toBeTruthy();
 
-  // Zurück zu Hull: auch dort ist der Entwurf weg.
+  // Back to Hull: the draft is gone there too.
   await go("hull");
   await page.findByRole("heading", { name: "Hull", level: 1 });
   expect(page.queryByRole("combobox", { name: "New comment" })).toBeNull();
 });
 
-test("?v in der Adresse: bekannte Version wird gezeigt, unbekannte und ungültige nicht verwechselt", async () => {
+test("?v in the address: a known version is shown, unknown and invalid ones are not mixed up", async () => {
   server();
-  const { router, page } = await detail("/p/space-boys/a/hull?v=1");
+  const { router, page } = await detail("/p/starfield/a/hull?v=1");
   expect(page.getByText("Showing version 1")).toBeTruthy();
   expect(panel(page, "Files").getByText("hull.png")).toBeTruthy();
 
-  // Version 9 gibt es nicht: Hinweis statt stiller Ersatz; der Link führt zur aktuellen Version.
-  router.history.push("/p/space-boys/a/hull?v=9");
+  // Version 9 does not exist: a notice instead of a silent substitute; the link leads to the current version.
+  router.history.push("/p/starfield/a/hull?v=9");
   await page.findByText("Version 9 does not exist");
   expect(page.queryByRole("region", { name: "Files" })).toBeNull();
-  expect(page.getByRole("region", { name: "Versions" })).toBeTruthy(); // zur Auswahl bleibt die Liste
+  expect(page.getByRole("region", { name: "Versions" })).toBeTruthy(); // the list stays for choosing
   fireEvent.click(page.getByRole("link", { name: "Show current version" }));
   await page.findByText("Showing version 2 (current)");
   expect(router.state.location.search).toEqual({});
 
-  // Kein Zahlenwert: wie ohne Angabe die aktuelle Version, ohne Fehler.
-  router.history.push("/p/space-boys/a/hull?v=abc");
+  // Not a number: the current version as without a value, no error.
+  router.history.push("/p/starfield/a/hull?v=abc");
   await page.findByText("Showing version 2 (current)");
 });
 
-test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-Liste zeigt ihr Thumbnail", async () => {
+test("making an older version current: the list updates, the asset list shows its thumbnail", async () => {
   const calls = server();
-  const router = renderApp("/bibliothek?project=space-boys");
+  const router = renderApp("/bibliothek?project=starfield");
   const page = await main();
 
-  // Von der Bibliothek per Karte auf die Detailseite (Karten sind verlinkt).
+  // From the library via a card to the detail page (cards are links).
   const link = await page.findByRole("link", { name: "Hull" });
-  expect(link.getAttribute("href")).toBe("/p/space-boys/a/hull");
+  expect(link.getAttribute("href")).toBe("/p/starfield/a/hull");
   const thumbnail = () =>
     document.querySelector<HTMLImageElement>("main [data-hit-id] img")?.getAttribute("src");
   await waitFor(() => expect(thumbnail()).toBe(`/api/v1/blobs/${THUMB_2}`));
   fireEvent.click(link);
   await page.findByRole("region", { name: "Versions" });
-  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+  expect(router.state.location.pathname).toBe("/p/starfield/a/hull");
 
   fireEvent.click(page.getByRole("button", { name: "Make version 1 current" }));
   const versions = () =>
@@ -319,7 +319,7 @@ test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-
   expect(second.getByRole("button", { name: "Make version 2 current" })).toBeTruthy();
   expect(first.queryByRole("button")).toBeNull();
 
-  // Zurück zur Liste: Sie holt neu (statt den Cache von vorhin zu zeigen) und zeigt das Thumbnail der Version 1.
+  // Back to the list: it refetches (instead of showing the earlier cache) and shows the thumbnail of version 1.
   const searches = () => calls.filter((c) => c.route === "GET /search").length;
   const before = searches();
   router.history.back();
@@ -327,22 +327,22 @@ test("ältere Version als aktuell markieren: Liste aktualisiert sich, die Asset-
   expect(searches()).toBeGreaterThan(before);
 });
 
-test("Versionsliste bleibt 30 s gültig: Wer zur Detailseite zurückkehrt, löst keine neue Abfrage aus", async () => {
+test("version list stays valid for 30 s: returning to the detail page triggers no new query", async () => {
   const calls = server();
   const { page } = await detail();
   const listCalls = () => routes(calls).filter((r) => r === `GET /assets/${HULL.id}/versions`);
   expect(listCalls()).toHaveLength(1);
 
-  // Zur Projektseite und zurück zur Detailseite: Das Asset selbst lädt neu, die Versionen kommen aus dem Cache.
-  fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
+  // To the project page and back to the detail page: the asset itself reloads, the versions come from the cache.
+  fireEvent.click(page.getByRole("link", { name: "Starfield" }));
   fireEvent.click(await page.findByRole("link", { name: "Hull" }));
   await page.findByRole("region", { name: "Versions" });
   await page.findByRole("heading", { name: "Hull", level: 1 });
   expect(listCalls()).toHaveLength(1);
 });
 
-test("neue Version, während die Versionsliste noch im Cache liegt: kein „Version 2 does not exist“, die Liste lädt neu", async () => {
-  // Zuerst kennt der Server nur Version 1; das Asset zeigt auf sie.
+test("new version while the version list is still cached: no “Version 2 does not exist”, the list reloads", async () => {
+  // At first the server only knows version 1; the asset points to it.
   const one = { ...HULL, currentVersion: 1, status: "draft" as const };
   fakeServer({
     loggedIn: true,
@@ -350,16 +350,16 @@ test("neue Version, während die Versionsliste noch im Cache liegt: kein „Vers
     assets: [one],
     versions: { [HULL.id]: [V1] },
     renditions: RENDITIONS,
-    cast: { "space-boys": { items: [castEntry("space-boys", "Hull")] } },
+    cast: { starfield: { items: [castEntry("starfield", "Hull")] } },
   });
-  const router = renderApp("/p/space-boys/a/hull");
+  const router = renderApp("/p/starfield/a/hull");
   const page = await main();
   await page.findByRole("region", { name: "Versions" });
   expect(page.getByText("Showing version 1 (current)")).toBeTruthy();
 
-  // Ein Agent legt Version 2 an: Asset und Liste kennen sie ab jetzt, die Liste im Cache der Seite noch nicht.
+  // An agent creates version 2: asset and list know it from now on, the list in the page's cache does not yet.
   const live = fetch;
-  let listFetches = 0; // Abfragen der Versionsliste, seit Version 2 da ist
+  let listFetches = 0; // version list queries since version 2 exists
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -375,8 +375,8 @@ test("neue Version, während die Versionsliste noch im Cache liegt: kein „Vers
     }),
   );
 
-  // Weg und zurück innerhalb der 30 s: Das Asset lädt neu (Version 2), die Versionen kämen aus dem Cache.
-  // Die Meldung „Version 2 does not exist“ darf auch nicht kurz erscheinen.
+  // Away and back within the 30 s: the asset reloads (version 2), the versions would come from the cache.
+  // The message "Version 2 does not exist" must not appear even briefly.
   let sawMissing = false;
   const watcher = new MutationObserver((records) => {
     for (const record of records) {
@@ -385,35 +385,35 @@ test("neue Version, während die Versionsliste noch im Cache liegt: kein „Vers
     }
   });
   watcher.observe(document.body, { childList: true, subtree: true });
-  fireEvent.click(page.getByRole("link", { name: "Space Boys" }));
+  fireEvent.click(page.getByRole("link", { name: "Starfield" }));
   fireEvent.click(await page.findByRole("link", { name: "Hull" }));
-  // Statt dessen lädt die Liste neu, und die Seite zeigt Version 2.
+  // Instead the list reloads, and the page shows version 2.
   expect(await page.findByText("Showing version 2 (current)")).toBeTruthy();
   watcher.disconnect();
   expect(sawMissing).toBe(false);
   expect(panel(page, "Versions").getAllByRole("listitem")).toHaveLength(2);
-  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
-  // Genau eine Abfrage (die Liste von vorhin kam aus dem Cache) und keine Dauerschleife.
+  expect(router.state.location.pathname).toBe("/p/starfield/a/hull");
+  // Exactly one query (the earlier list came from the cache) and no endless loop.
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(listFetches).toBe(1);
 });
 
-test("eine Version, die es nicht gibt (?v=9), bleibt „does not exist“, ohne die Liste ständig neu zu laden", async () => {
+test("a version that does not exist (?v=9) stays “does not exist” without reloading the list over and over", async () => {
   const calls = server();
-  const { page } = await detail("/p/space-boys/a/hull?v=9");
+  const { page } = await detail("/p/starfield/a/hull?v=9");
   expect(page.getByText("Version 9 does not exist")).toBeTruthy();
   const lists = () => calls.filter((c) => c.route === `GET /assets/${HULL.id}/versions`).length;
-  expect(lists()).toBe(1); // die Liste kam frisch, nach dem Asset: nichts nachzuladen
+  expect(lists()).toBe(1); // the list came fresh, after the asset: nothing to reload
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(lists()).toBe(1);
 });
 
-test("Änderung am Asset: Der Aufrufer wartet nicht auf das Neuladen der Listen", async () => {
+test("change to the asset: the caller does not wait for the lists to reload", async () => {
   const queryClient = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  // Eine geöffnete Liste, deren Neuladen hängt (langsames Netz, viele Seiten).
+  // An open list whose reload hangs (slow network, many pages).
   let release = () => {};
   const blocked = new Promise<null>((resolve) => {
     release = () => resolve(null);
@@ -425,14 +425,14 @@ test("Änderung am Asset: Der Aufrufer wartet nicht auf das Neuladen der Listen"
   );
   try {
     const { result } = renderHook(() => useAssetUpdate(), { wrapper });
-    const saved = { ...HULL, name: "Hull neu" } as Asset;
+    const saved = { ...HULL, name: "Hull new" } as Asset;
     const outcome = await Promise.race([
       Promise.resolve(result.current(saved)).then(() => "fertig"),
       new Promise((resolve) => setTimeout(() => resolve("wartet"), 200)),
     ]);
     expect(outcome).toBe("fertig");
-    // Das Asset steht sofort unter seiner Adresse, die Liste ist als veraltet markiert und lädt im Hintergrund.
-    expect(queryClient.getQueryData(assetQuery("space-boys", "hull").queryKey)).toBe(saved);
+    // The asset is at its address right away, the list is marked stale and reloads in the background.
+    expect(queryClient.getQueryData(assetQuery("starfield", "hull").queryKey)).toBe(saved);
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(key)?.fetchStatus).toBe("fetching");
   } finally {
@@ -441,7 +441,7 @@ test("Änderung am Asset: Der Aufrufer wartet nicht auf das Neuladen der Listen"
   }
 });
 
-test("Name und Beschreibung direkt bearbeiten; Esc verwirft; die Adresse bleibt", async () => {
+test("editing name and description in place; Esc discards; the address stays", async () => {
   const calls = server();
   const { router, page } = await detail();
 
@@ -462,7 +462,7 @@ test("Name und Beschreibung direkt bearbeiten; Esc verwirft; die Adresse bleibt"
   expect(calledWith(calls, `PATCH /assets/${HULL.id}`)?.body).toEqual({
     name: "Bergeschlepper Rumpf",
   });
-  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull"); // der Slug bleibt
+  expect(router.state.location.pathname).toBe("/p/starfield/a/hull"); // the slug stays
 
   fireEvent.click(page.getByRole("button", { name: "Edit description" }));
   type("Description", "Neu\nzweite Zeile");
@@ -472,7 +472,7 @@ test("Name und Beschreibung direkt bearbeiten; Esc verwirft; die Adresse bleibt"
     description: "Neu\nzweite Zeile",
   });
 
-  // Beschreibung leeren: Platzhalter; unverändert speichern schickt nichts.
+  // Clearing the description: placeholder; saving unchanged sends nothing.
   fireEvent.click(page.getByRole("button", { name: "Edit description" }));
   type("Description", "");
   fireEvent.click(page.getByRole("button", { name: "Save" }));
@@ -485,7 +485,7 @@ test("Name und Beschreibung direkt bearbeiten; Esc verwirft; die Adresse bleibt"
   expect(patches()).toBe(before);
 });
 
-test("Fehler beim Speichern: Meldung, das Feld bleibt mit der Eingabe offen", async () => {
+test("error on saving: message, the field stays open with the input", async () => {
   server([V1, V2], { failing: [`PATCH /assets/${HULL.id}`] });
   const { page } = await detail();
 
@@ -498,42 +498,42 @@ test("Fehler beim Speichern: Meldung, das Feld bleibt mit der Eingabe offen", as
   expect(page.queryByRole("heading", { name: "Neuer Name" })).toBeNull();
 });
 
-test("Tags: Vorschläge der vorhandenen Tags, hinzufügen (normalisiert), entfernen", async () => {
+test("tags: suggestions from existing tags, add (normalized), remove", async () => {
   const calls = server();
   const { page } = await detail();
   const tags = () => page.queryByRole("list", { name: "Tags" })?.textContent;
   const field = page.getByLabelText("Add tag");
 
-  // Vorschläge erst, wenn das Feld benutzt wird; ohne die Tags, die das Asset schon hat.
+  // Suggestions only once the field is used; without the tags the asset already has.
   expect(routes(calls)).not.toContain("GET /tags");
   fireEvent.focus(field);
   fireEvent.change(field, { target: { value: "s" } });
   await waitFor(() =>
     expect(
       [...document.querySelectorAll("datalist option")].map((o) => o.getAttribute("value")),
-    ).toEqual(["stil/lowpoly", "stil"]),
+    ).toEqual(["style/lowpoly", "style"]),
   );
 
-  fireEvent.change(field, { target: { value: " Stil/Lowpoly " } });
+  fireEvent.change(field, { target: { value: " Style/Lowpoly " } });
   fireEvent.click(page.getByRole("button", { name: "Add" }));
-  await waitFor(() => expect(tags()).toBe("schiffstil/lowpoly"));
+  await waitFor(() => expect(tags()).toBe("shipstyle/lowpoly"));
   expect(calledWith(calls, `PUT /assets/${HULL.id}/tags`)?.body).toEqual({
-    tags: ["schiff", "stil/lowpoly"],
+    tags: ["ship", "style/lowpoly"],
   });
-  expect((field as HTMLInputElement).value).toBe(""); // erst nach dem Speichern geleert
+  expect((field as HTMLInputElement).value).toBe(""); // cleared only after saving
 
-  fireEvent.click(page.getByRole("button", { name: "Remove tag schiff" }));
-  await waitFor(() => expect(tags()).toBe("stil/lowpoly"));
+  fireEvent.click(page.getByRole("button", { name: "Remove tag ship" }));
+  await waitFor(() => expect(tags()).toBe("style/lowpoly"));
   expect(calls.filter((c) => c.route.startsWith("PUT")).at(-1)?.body).toEqual({
-    tags: ["stil/lowpoly"],
+    tags: ["style/lowpoly"],
   });
-  // Änderungen an Tags erneuern die Vorschläge (Häufigkeiten).
+  // Changes to tags renew the suggestions (frequencies).
   await waitFor(() =>
     expect(routes(calls).filter((r) => r === "GET /tags").length).toBeGreaterThan(1),
   );
 });
 
-test("Tags: Ungültiges und Doppeltes gehen nicht an den Server", async () => {
+test("tags: invalid and duplicate ones do not go to the server", async () => {
   const calls = server();
   const { page } = await detail();
   const field = page.getByLabelText("Add tag");
@@ -546,13 +546,13 @@ test("Tags: Ungültiges und Doppeltes gehen nicht an den Server", async () => {
   fireEvent.change(field, { target: { value: "x" } });
   expect(page.queryByRole("alert")).toBeNull();
 
-  fireEvent.change(field, { target: { value: "SCHIFF" } });
+  fireEvent.change(field, { target: { value: "SHIP" } });
   fireEvent.click(page.getByRole("button", { name: "Add" }));
   await waitFor(() => expect((field as HTMLInputElement).value).toBe(""));
   expect(puts()).toBe(0);
 });
 
-test("Verschieben ändert die Adresse; bei vergebenem Slug folgt sie dem neuen; ?v bleibt", async () => {
+test("moving changes the address; if the slug is taken it follows the new one; ?v stays", async () => {
   const taken = hit("moon-base", "Hull");
   const calls = fakeServer({
     loggedIn: true,
@@ -561,11 +561,11 @@ test("Verschieben ändert die Adresse; bei vergebenem Slug folgt sie dem neuen; 
     versions: { [HULL.id]: [V1, V2] },
     renditions: RENDITIONS,
   });
-  const { router, page } = await detail("/p/space-boys/a/hull?v=1");
+  const { router, page } = await detail("/p/starfield/a/hull?v=1");
 
   await chooseAssetAction("Move");
   const dialog = within(await screen.findByRole("dialog", { name: "Move asset" }));
-  // Archivierte Projekte und das eigene stehen nicht zur Wahl.
+  // Archived projects and the own one are not offered.
   expect(
     [...(screen.getByLabelText("Target project") as HTMLSelectElement).options].map((o) => o.text),
   ).toEqual(["Moon Base"]);
@@ -575,17 +575,17 @@ test("Verschieben ändert die Adresse; bei vergebenem Slug folgt sie dem neuen; 
   expect(calledWith(calls, `POST /assets/${HULL.id}/move`)?.body).toEqual({ project: "moon-base" });
   expect(router.state.location.search).toEqual({ v: 1 });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  // Die Seite zeigt das Asset unter der neuen Adresse, ohne 404 dazwischen.
+  // The page shows the asset at the new address, without a 404 in between.
   expect(page.getByRole("heading", { name: "Hull", level: 1 })).toBeTruthy();
   expect(page.getByRole("link", { name: "Moon Base" }).getAttribute("href")).toBe("/p/moon-base");
   expect(page.getByText("Showing version 1")).toBeTruthy();
   expect(page.queryByText("Page not found")).toBeNull();
   expect(
     calls.filter((c) => c.route === "GET /assets/by-ref").map((c) => c.query.get("ref")),
-  ).not.toContain("space-boys/hull-2");
+  ).not.toContain("starfield/hull-2");
 });
 
-test("Verschieben: ohne anderes aktives Projekt gibt es keine Wahl", async () => {
+test("moving: without another active project there is no choice", async () => {
   fakeServer({
     loggedIn: true,
     projects: [SPACE, OLD],
@@ -600,7 +600,7 @@ test("Verschieben: ohne anderes aktives Projekt gibt es keine Wahl", async () =>
   expect((dialog.getByRole("button", { name: "Move" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("Archivieren und Wiederherstellen", async () => {
+test("archive and restore", async () => {
   const calls = server();
   const { page } = await detail();
   expect(page.queryByText("Archived")).toBeNull();
@@ -609,14 +609,14 @@ test("Archivieren und Wiederherstellen", async () => {
   await page.findByText("Archived");
   expect(routes(calls)).toContain(`POST /assets/${HULL.id}/archive`);
 
-  // Im Menü heißt der Eintrag jetzt „Restore“.
+  // In the menu the entry is now called "Restore".
   await chooseAssetAction("Restore");
   await waitFor(() => expect(page.queryByText("Archived")).toBeNull());
   expect(routes(calls)).toContain(`POST /assets/${HULL.id}/unarchive`);
   expect((await assetMenu()).getByRole("menuitem", { name: "Archive" })).toBeTruthy();
 });
 
-test("Löschvorschlag: Hinweis mit Grund, Verwerfen; dann in den Papierkorb und zurück", async () => {
+test("deletion suggestion: notice with reason, dismiss; then to the trash and back", async () => {
   const suggested = {
     at: "2026-01-01T00:00:00.000Z",
     by: { id: "u-bot", handle: "bot", name: "Bot", kind: "agent" as const },
@@ -638,7 +638,7 @@ test("Löschvorschlag: Hinweis mit Grund, Verwerfen; dann in den Papierkorb und 
   expect(routes(calls)).toContain(`POST /assets/${HULL.id}/restore`);
 });
 
-test("Metadaten: Prompt hervorgehoben und kopierbar, ausgelesene Werte, freie Metadaten und Herkunft als JSON", async () => {
+test("metadata: prompt highlighted and copyable, extracted values, free metadata and provenance as JSON", async () => {
   server();
   const { page } = await detail();
   const metadata = panel(page, "Metadata");
@@ -662,7 +662,7 @@ test("Metadaten: Prompt hervorgehoben und kopierbar, ausgelesene Werte, freie Me
   });
   const json = [...document.querySelectorAll("section pre")].map((pre) => pre.textContent);
   expect(json).toEqual([
-    JSON.stringify({ stil: "lowpoly" }, null, 2),
+    JSON.stringify({ style: "lowpoly" }, null, 2),
     JSON.stringify(V2.provenance, null, 2),
   ]);
 
@@ -673,7 +673,7 @@ test("Metadaten: Prompt hervorgehoben und kopierbar, ausgelesene Werte, freie Me
   expect(writeText).toHaveBeenCalledWith(PROMPT);
 });
 
-test("Metadaten einer .blend: Dreiecke und Maße nennen die Vorschau als Quelle", async () => {
+test("metadata of a .blend: triangles and dimensions name the preview as their source", async () => {
   const ship = version(HULL.id, 1, {
     files: [
       {
@@ -698,9 +698,9 @@ test("Metadaten einer .blend: Dreiecke und Maße nennen die Vorschau als Quelle"
       },
     },
   });
-  // Ohne Vorschau-Rendition zeigt der Viewer die Dateiinfo; hier geht es um das Panel.
+  // Without a preview rendition the viewer shows the file info; this is about the panel.
   server([ship], { renditions: { [`${HULL.id}/1`]: { status: "none", items: [] } } });
-  const { page } = await detail("/p/space-boys/a/hull?v=1");
+  const { page } = await detail("/p/starfield/a/hull?v=1");
   expect(panel(page, "Metadata").getByText("preview-glb")).toBeTruthy();
 
   const facts = Object.fromEntries(
@@ -722,21 +722,21 @@ test("Metadaten einer .blend: Dreiecke und Maße nennen die Vorschau als Quelle"
   });
 });
 
-test("Metadaten: Prompt aus der Herkunft, wenn die Datei keinen hat; Hinweise des Auslesens auf Englisch", async () => {
+test("metadata: prompt from the provenance if the file has none; extraction notes in English", async () => {
   const bare = version(HULL.id, 1, {
     provenance: { prompt: "vom Agenten gesetzt" },
     metadata: {
       auto: {
         warnings: [
           { code: "image_unreadable", params: { detail: "unsupported image format" } },
-          // Von vor den Codes: Der deutsche Satz wird erkannt und übersetzt.
+          // From before the codes: the legacy German sentence is recognized and translated, so it stays German here.
           "Datei größer als 100 MB, keine automatischen Metadaten",
         ],
       },
     },
   });
   server([bare], {});
-  const { page } = await detail("/p/space-boys/a/hull?v=1");
+  const { page } = await detail("/p/starfield/a/hull?v=1");
   const metadata = panel(page, "Metadata");
 
   expect(metadata.getByText("vom Agenten gesetzt", { selector: "p" })).toBeTruthy();
@@ -744,19 +744,19 @@ test("Metadaten: Prompt aus der Herkunft, wenn die Datei keinen hat; Hinweise de
     "Image not readable (unsupported image format)",
     "File larger than 100 MB, no metadata read",
   ]);
-  // Die englische Oberfläche zeigt keine deutschen Hinweise.
+  // The English UI shows no German notes.
   expect(metadata.queryByText(/nicht lesbar|größer als/)).toBeNull();
-  // Keine freien Metadaten: kein leerer Block.
+  // No free metadata: no empty block.
   expect(metadata.queryByText("Free metadata")).toBeNull();
 });
 
-test("Datei fehlt im Speicher: Hinweis und Fehler der Renditions auf Englisch, nichts Deutsches", async () => {
+test("file missing from storage: notice and rendition error in English, nothing German", async () => {
   const missing = version(HULL.id, 1, {
     metadata: { auto: { warnings: [{ code: "blob_missing" }] } },
   });
   const failed: RenditionList = { status: "failed", error: { code: "blob_missing" }, items: [] };
   server([missing], { renditions: { [`${HULL.id}/1`]: failed } });
-  const { page } = await detail("/p/space-boys/a/hull?v=1");
+  const { page } = await detail("/p/starfield/a/hull?v=1");
 
   const metadata = panel(page, "Metadata");
   expect(metadata.getByText("The file is missing from storage")).toBeTruthy();
@@ -766,14 +766,14 @@ test("Datei fehlt im Speicher: Hinweis und Fehler der Renditions auf Englisch, n
   expect(page.queryByText(/fehlt|nicht gefunden|nicht lesbar/)).toBeNull();
 });
 
-test("freie Metadaten, Herkunft und Prompt werden als Text angezeigt, nie als HTML", async () => {
+test("free metadata, provenance and prompt are shown as text, never as HTML", async () => {
   const evil = "<img src=x onerror=alert(1)><script>alert(2)</script>";
   const v = version(HULL.id, 1, {
     metadata: { note: evil, auto: { generator: { prompt: evil } } },
     provenance: { tool: evil },
   });
   server([v], {});
-  const { page } = await detail("/p/space-boys/a/hull?v=1");
+  const { page } = await detail("/p/starfield/a/hull?v=1");
 
   expect(document.querySelector("main img[src='x']")).toBeNull();
   expect(document.querySelector("main script")).toBeNull();
@@ -785,7 +785,7 @@ test("freie Metadaten, Herkunft und Prompt werden als Text angezeigt, nie als HT
   expect(panel(page, "Metadata").getByText(evil, { selector: "p" })).toBeTruthy();
 });
 
-test("Renditions: Stand der Erzeugung und Fehler werden angezeigt", async () => {
+test("renditions: generation state and errors are shown", async () => {
   const pending: RenditionList = { status: "pending", items: [] };
   const failed: RenditionList = {
     status: "failed",
@@ -810,9 +810,9 @@ test("Renditions: Stand der Erzeugung und Fehler werden angezeigt", async () => 
 
 test.each([
   ["500", "failing"],
-  ["Netzwerkfehler", "offline"],
+  ["network error", "offline"],
 ] as const)(
-  "scheitert nur das Nachladen der Renditions, bleiben sie im Dateien-Panel stehen (%s)",
+  "if only the refetch of the renditions fails, they stay in the files panel (%s)",
   async (_kind, how) => {
     const failures = { failing: [] as string[], offline: [] as string[] };
     server([V1, V2], failures);
@@ -825,13 +825,13 @@ test.each([
     await refetchOnce(queryClient);
 
     const state = queryClient.getQueryState(renditionsQuery(HULL.id, 2).queryKey);
-    expect([state?.status, state?.data !== undefined]).toEqual(["error", true]); // gescheitert, Daten noch da
+    expect([state?.status, state?.data !== undefined]).toEqual(["error", true]); // failed, data still there
     expect(files.queryByRole("alert")).toBeNull();
     expect(files.getByText("thumb-256")).toBeTruthy();
   },
 );
 
-test("Renditions ohne Daten: Fehleranzeige im Dateien-Panel, danach erneut versuchen", async () => {
+test("renditions without data: error in the files panel, then try again", async () => {
   const failing = [`GET /assets/${HULL.id}/versions/2/renditions`];
   server([V1, V2], { failing });
   const { page } = await detail();
@@ -839,20 +839,20 @@ test("Renditions ohne Daten: Fehleranzeige im Dateien-Panel, danach erneut versu
   const files = panel(page, "Files");
   const alert = await files.findByRole("alert");
   expect(alert.textContent).toBe("Internal server errorTry again");
-  expect(files.getByText("hull-v2.png")).toBeTruthy(); // der Rest des Panels bleibt
+  expect(files.getByText("hull-v2.png")).toBeTruthy(); // the rest of the panel stays
   expect(files.queryByText("thumb-256")).toBeNull();
 
   failing.length = 0;
   fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
   expect(await files.findByText("thumb-256")).toBeTruthy();
   expect(files.queryByRole("alert")).toBeNull();
-}, 15_000); // das Wiederholen der Abfrage wartet eine Sekunde, ehe sie aufgibt
+}, 15_000); // the query retry waits a second before giving up
 
-test("Renditions werden nachgefragt, solange die Erzeugung läuft", async () => {
+test("renditions are polled while generation is running", async () => {
   server([V1, V2], { renditions: { [`${HULL.id}/2`]: { status: "pending", items: [] } } });
   const served = globalThis.fetch;
   let polls = 0;
-  // Ab der zweiten Abfrage sind die Renditions fertig.
+  // From the second query on, the renditions are done.
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) =>
@@ -870,7 +870,7 @@ test("Renditions werden nachgefragt, solange die Erzeugung läuft", async () => 
     await vi.advanceTimersByTimeAsync(3100);
     await files.findByText("thumb-256");
     expect(files.queryByText("Renditions are being generated …")).toBeNull();
-    // Fertig: keine weitere Abfrage.
+    // Done: no further query.
     await vi.advanceTimersByTimeAsync(10_000);
     expect(polls).toBe(2);
   } finally {
@@ -878,13 +878,13 @@ test("Renditions werden nachgefragt, solange die Erzeugung läuft", async () => 
   }
 });
 
-test("Metadaten erscheinen ohne Neuladen, sobald die Erzeugung der Renditions endet", async () => {
-  const fresh = { ...V2, metadata: {} }; // der Metadaten-Job ist noch nicht durch
+test("metadata appear without reloading as soon as rendition generation ends", async () => {
+  const fresh = { ...V2, metadata: {} }; // the metadata job has not finished yet
   server([V1, fresh], { renditions: { [`${HULL.id}/2`]: { status: "pending", items: [] } } });
   const served = globalThis.fetch;
   let polls = 0;
   let loads = 0;
-  // Ab der zweiten Abfrage sind die Renditions fertig, und die Versionen kommen mit den Metadaten.
+  // From the second query on, the renditions are done and the versions come with the metadata.
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) => {
@@ -909,7 +909,7 @@ test("Metadaten erscheinen ohne Neuladen, sobald die Erzeugung der Renditions en
     await vi.advanceTimersByTimeAsync(3100);
     await metadata.findByText(PROMPT, { exact: false });
     expect(loads).toBe(2);
-    // Danach ist Ruhe: weder Renditions noch Versionen werden weiter abgefragt.
+    // After that it is quiet: neither renditions nor versions are queried further.
     await vi.advanceTimersByTimeAsync(10_000);
     expect([polls, loads]).toEqual([2, 2]);
   } finally {
@@ -917,22 +917,22 @@ test("Metadaten erscheinen ohne Neuladen, sobald die Erzeugung der Renditions en
   }
 });
 
-test("schlägt nur das Auffrischen fehl, bleibt die Seite mit dem letzten Stand stehen", async () => {
+test("if only the refresh fails, the page stays with the last state", async () => {
   const failing: string[] = [];
   const calls = server([V1, V2], { failing });
-  const router = renderApp("/p/space-boys/a/hull");
+  const router = renderApp("/p/starfield/a/hull");
   const page = await main();
   await page.findByRole("heading", { name: "Hull", level: 1 });
   await page.findByRole("region", { name: "Versions" });
 
-  // Beide Abfragen scheitern im Hintergrund (nach einem Wiederholen): Die Seite zeigt weiter alles.
+  // Both queries fail in the background (after one retry): the page keeps showing everything.
   failing.push("GET /assets/by-ref", `GET /assets/${HULL.id}/versions`);
   const before = calls.length;
   await router.options.context.queryClient.invalidateQueries();
   await waitFor(
     () => {
       const failed = calls.slice(before).filter((c) => failing.includes(c.route));
-      expect(failed.length).toBeGreaterThanOrEqual(4); // zwei Abfragen, je mit einem Wiederholen
+      expect(failed.length).toBeGreaterThanOrEqual(4); // two queries, each with one retry
     },
     { timeout: 4000 },
   );
@@ -944,14 +944,14 @@ test("schlägt nur das Auffrischen fehl, bleibt die Seite mit dem letzten Stand 
   expect(panel(page, "Files").getByText("hull-v2.png")).toBeTruthy();
 });
 
-test("404 beim Auffrischen im Hintergrund: das gelöschte Asset verschwindet, die 404-Seite erscheint", async () => {
+test("404 on a background refresh: the deleted asset disappears, the 404 page appears", async () => {
   const calls = server();
-  const router = renderApp("/p/space-boys/a/hull");
+  const router = renderApp("/p/starfield/a/hull");
   const page = await main();
   await page.findByRole("heading", { name: "Hull", level: 1 });
   await page.findByRole("region", { name: "Versions" });
 
-  // Jemand löscht das Asset: Beim nächsten Auffrischen antwortet der Server mit 404.
+  // Someone deletes the asset: on the next refresh the server answers 404.
   const live = fetch;
   vi.stubGlobal(
     "fetch",
@@ -971,14 +971,14 @@ test("404 beim Auffrischen im Hintergrund: das gelöschte Asset verschwindet, di
   expect(calls.some((c) => c.route === "GET /assets/by-ref")).toBe(true);
 });
 
-test("Asset ohne Version: Hinweis, keine Panels", async () => {
-  const empty = hit("space-boys", "Hull", { currentVersion: null, status: null });
+test("asset without a version: notice, no panels", async () => {
+  const empty = hit("starfield", "Hull", { currentVersion: null, status: null });
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [empty], versions: {} });
-  const router = renderApp("/p/space-boys/a/hull");
+  const router = renderApp("/p/starfield/a/hull");
   const page = await main();
 
   await page.findByText("No versions yet");
-  // Nur Beschreibung, Tags und Gast-Links (ohne Version gibt es nichts zu zeigen, zu vergleichen oder zu kommentieren).
+  // Only description, tags and guest links (without a version there is nothing to show, compare or comment on).
   expect(
     page
       .getAllByRole("region")
@@ -987,16 +987,16 @@ test("Asset ohne Version: Hinweis, keine Panels", async () => {
           region.getAttribute("aria-labelledby") && region.querySelector("h2")?.textContent,
       ),
   ).toEqual(["Description and tags", "Guest links"]);
-  // Kopf und Aktionen gibt es trotzdem.
+  // Header and actions are there anyway.
   expect((await assetMenu()).getByRole("menuitem", { name: "Move" })).toBeTruthy();
-  router.history.push("/p/space-boys/a/hull?v=2");
+  router.history.push("/p/starfield/a/hull?v=2");
   await page.findByText("Version 2 does not exist");
   expect(page.queryByRole("link", { name: "Show current version" })).toBeNull();
 });
 
-test("unbekanntes Asset oder Projekt: 404-Seite", async () => {
+test("unknown asset or project: 404 page", async () => {
   server();
-  const router = renderApp("/p/space-boys/a/gibt-es-nicht");
+  const router = renderApp("/p/starfield/a/does-not-exist");
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
 
   router.history.push("/p/nirgends/a/hull");
@@ -1004,13 +1004,13 @@ test("unbekanntes Asset oder Projekt: 404-Seite", async () => {
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeTruthy();
 });
 
-/** Ein Lauf von Hull (ADR 0021): ein Set mit dem Ziel Hull, ohne Angabe mit zwei Kandidaten und ohne Wahl. */
+/** A run of Hull (ADR 0021): a set targeting Hull, by default with two candidates and no pick. */
 function run(name: string, fields: Partial<AssetRun> = {}): AssetRun {
   const slug = name.toLowerCase().replace(/\W+/g, "-");
   return {
     id: `set-${slug}`,
-    ref: `space-boys/${slug}`,
-    projectSlug: "space-boys",
+    ref: `starfield/${slug}`,
+    projectSlug: "starfield",
     slug,
     name,
     createdAt: "2026-01-03T10:00:00.000Z",
@@ -1020,11 +1020,11 @@ function run(name: string, fields: Partial<AssetRun> = {}): AssetRun {
     decision: null,
     raw: false,
     current: false,
-    url: `http://localhost:3000/p/space-boys/sets/${slug}`,
+    url: `http://localhost:3000/p/starfield/sets/${slug}`,
     ...fields,
   };
 }
-/** Je Lauf die erste Zeile und die Angaben darunter (Anzahl, Wahl, Rohmaterial), in der Reihenfolge der Liste. */
+/** Per run the first line and the details below it (count, pick, raw material), in list order. */
 const runLines = (page: ReturnType<typeof within>) =>
   panel(page, "Runs")
     .getAllByRole("listitem")
@@ -1033,7 +1033,7 @@ const runLines = (page: ReturnType<typeof within>) =>
       return [head?.textContent, ...[...(details?.children ?? [])].map((el) => el.textContent)];
     });
 
-test("Läufe (ADR 0021): der Lauf der aktuellen Version zuerst, „From set …“; je Lauf Anzahl, Wahl, Rohmaterial und der Weg zum Set", async () => {
+test("runs (ADR 0021): the run of the current version first, “From set …”; per run count, pick, raw material and the way to the set", async () => {
   const calls = server([V1, V2], {
     runs: {
       [HULL.id]: [
@@ -1052,33 +1052,33 @@ test("Läufe (ADR 0021): der Lauf der aktuellen Version zuerst, „From set …�
   });
   const { page } = await detail();
 
-  // Neben dem Viewer gleich nach den Versionen.
+  // Next to the viewer, right after the versions.
   const runs = await page.findByRole("region", { name: "Runs" });
   const headings = page.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
   expect(headings.indexOf("Runs")).toBe(headings.indexOf("Description and tags") + 1);
   expect(calledWith(calls, `GET /assets/${HULL.id}/runs`)).toBeTruthy();
 
-  // „Picked“ erst nach einer Entscheidung, dann mit einem abweichenden Favoriten; ohne Entscheidung der Favorit.
+  // "Picked" only after a decision, then with a differing favorite; without a decision the favorite.
   expect(runLines(page)).toEqual([
     ["From set Hull, run 3 · 3 more candidates", "Picked: #3 · Agent's favorite: #1"],
     ["Hull, run 2", "2 candidates", "Agent's favorite: #2", "Raw material"],
     ["Hull, run 1", "1 candidate", "No pick yet"],
     ["Hull, run 0", "3 candidates", "Decided: none fits"],
   ]);
-  // Der Name führt zur Seite des Sets; dort ist „Nehmen“ der zweite Klick.
+  // The name leads to the set's page; "Take" is the second click there.
   expect(
     within(runs)
       .getAllByRole("link")
       .map((link) => [link.textContent, link.getAttribute("href")]),
   ).toEqual([
-    ["Hull, run 3", "/p/space-boys/sets/hull-run-3"],
-    ["Hull, run 2", "/p/space-boys/sets/hull-run-2"],
-    ["Hull, run 1", "/p/space-boys/sets/hull-run-1"],
-    ["Hull, run 0", "/p/space-boys/sets/hull-run-0"],
+    ["Hull, run 3", "/p/starfield/sets/hull-run-3"],
+    ["Hull, run 2", "/p/starfield/sets/hull-run-2"],
+    ["Hull, run 1", "/p/starfield/sets/hull-run-1"],
+    ["Hull, run 0", "/p/starfield/sets/hull-run-0"],
   ]);
 });
 
-test("Läufe: ohne Läufe und wenn sie nicht laden, entfällt der Bereich ohne Meldung", async () => {
+test("runs: without runs and when they fail to load, the section is left out without a message", async () => {
   const calls = server();
   const { page } = await detail();
   await waitFor(() => expect(calledWith(calls, `GET /assets/${HULL.id}/runs`)).toBeTruthy());
@@ -1086,7 +1086,7 @@ test("Läufe: ohne Läufe und wenn sie nicht laden, entfällt der Bereich ohne M
   expect(page.queryByRole("region", { name: "Runs" })).toBeNull();
   cleanup();
 
-  // Ein Fehler (nach einem Wiederholen) zeigt nichts an; der Rest der Seite bleibt.
+  // An error (after one retry) shows nothing; the rest of the page stays.
   const runs = { [HULL.id]: [run("Hull, run 1", { current: true })] };
   const failing = server([V1, V2], { runs, failing: [`GET /assets/${HULL.id}/runs`] });
   const again = await detail();
@@ -1100,7 +1100,7 @@ test("Läufe: ohne Läufe und wenn sie nicht laden, entfällt der Bereich ohne M
   expect(panel(again.page, "Versions").getAllByRole("listitem")).toHaveLength(2);
 });
 
-test("Läufe liegen unter ASSETS_KEY: Nach einer Entscheidung steht der neu gewählte Lauf vorn; ohne weitere Kandidaten keine Zahl", async () => {
+test("runs live under ASSETS_KEY: after a decision the newly picked run comes first; without further candidates no count", async () => {
   const runs = {
     [HULL.id]: [
       run("Hull, run 2", { candidates: 1, favorite: 1, pick: 1, current: true }),
@@ -1115,7 +1115,7 @@ test("Läufe liegen unter ASSETS_KEY: Nach einer Entscheidung steht der neu gew�
     ["Hull, run 1", "2 candidates", "Agent's favorite: #1"],
   ]);
 
-  // Jemand nimmt #2 in Lauf 1 (die Seite des Sets frischt danach `ASSETS_KEY` auf): Lauf 1 ist jetzt der aktuelle.
+  // Someone takes #2 in run 1 (the set's page then refreshes `ASSETS_KEY`): run 1 is now the current one.
   runs[HULL.id] = [
     run("Hull, run 1", { favorite: 1, pick: 2, decision: "picked", current: true }),
     run("Hull, run 2", { candidates: 1, favorite: 1, pick: 1 }),
@@ -1129,18 +1129,18 @@ test("Läufe liegen unter ASSETS_KEY: Nach einer Entscheidung steht der neu gew�
   );
 });
 
-test("Fehler beim Laden der Versionen: Meldung mit „Try again“", async () => {
+test("error loading the versions: message with “Try again”", async () => {
   server([V1, V2], { failing: [`GET /assets/${HULL.id}/versions`] });
-  const router = renderApp("/p/space-boys/a/hull");
+  const router = renderApp("/p/starfield/a/hull");
   const page = await main();
   await page.findByRole("heading", { name: "Hull", level: 1 });
 
   expect((await page.findByRole("alert")).textContent).toContain("Internal server error");
   expect(page.getByRole("button", { name: "Try again" })).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/p/space-boys/a/hull");
+  expect(router.state.location.pathname).toBe("/p/starfield/a/hull");
 });
 
-test("Im Spiel (ADR 0026): die Zeilen je Verbraucher, der Name vor dem Pfad, sobald es mehrere sind; ohne Spiel kein Bereich", async () => {
+test("in game (ADR 0026): the rows per consumer, the name before the path once there are several; without a game no section", async () => {
   const inGame = {
     ...HULL,
     usage: { state: "in_game" as const, versions: [1, 2], modified: false },
@@ -1150,24 +1150,24 @@ test("Im Spiel (ADR 0026): die Zeilen je Verbraucher, der Name vor dem Pfad, sob
     usage: {
       [HULL.id]: [
         usageRow("assets/hull.png", { version: 2 }),
-        usageRow("models/hull.png", { consumer: "kritzel-spiel" }),
+        usageRow("models/hull.png", { consumer: "desktop-game" }),
         usageRow("old/hull.png", { until: "2026-11-19T10:00:00.000Z" }),
       ],
     },
   });
   const { page } = await detail();
   const inGamePanel = within(await page.findByRole("region", { name: "In the game" }));
-  await inGamePanel.findByText("kritzel-spiel · models/hull.png");
+  await inGamePanel.findByText("desktop-game · models/hull.png");
   const lines = inGamePanel.getAllByRole("listitem").map((li) => li.textContent);
   expect(lines).toEqual([
     expect.stringMatching(/^default · assets\/hull\.pngv2 · since /),
     expect.stringMatching(/^default · old\/hull\.pngv1 · until 11\/19/),
-    expect.stringMatching(/^kritzel-spiel · models\/hull\.pngv1 · since /),
+    expect.stringMatching(/^desktop-game · models\/hull\.pngv1 · since /),
   ]);
   expect(routes(calls)).toContain(`GET /assets/${HULL.id}/usage`);
   cleanup();
 
-  // Nur `default`: der Pfad allein.
+  // Only `default`: the path alone.
   server([V1, V2], {
     assets: [inGame, ANCHOR],
     usage: { [HULL.id]: [usageRow("assets/hull.png", { version: 2 })] },
@@ -1178,7 +1178,7 @@ test("Im Spiel (ADR 0026): die Zeilen je Verbraucher, der Name vor dem Pfad, sob
   expect(only.queryByText(/default/)).toBeNull();
   cleanup();
 
-  // Nie im Spiel: kein Bereich und keine Anfrage.
+  // Never in the game: no section and no request.
   const never = server();
   const none = await detail();
   expect(none.page.queryByRole("region", { name: "In the game" })).toBeNull();

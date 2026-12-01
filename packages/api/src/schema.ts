@@ -20,7 +20,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Server läuft */
+                /** @description Server is running */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -46,7 +46,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ob die Ersteinrichtung noch aussteht (es gibt noch keinen Menschen) */
+        /** Whether the initial setup is still pending (there is no human yet) */
         get: {
             parameters: {
                 query?: never;
@@ -69,8 +69,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Ersteinrichtung: ersten Benutzer als Admin anlegen und anmelden (nur mit Admin-Token)
-         * @description Nach der Einrichtung 409 `conflict`. Trägt schon ein Agent den Handle: 409 `handle_taken`; reservierte Handles (z. B. `admin`, `team`): 422 `handle_reserved`.
+         * Initial setup: create the first user as admin and sign in (admin token only)
+         * @description After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.
          */
         post: {
             parameters: {
@@ -85,7 +85,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt; Session-Cookie gesetzt */
+                /** @description Created; session cookie set */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -94,7 +94,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -103,7 +103,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -112,7 +112,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -121,7 +121,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -130,7 +130,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -156,7 +156,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mit Handle und Passwort anmelden; setzt das Session-Cookie */
+        /** Sign in with handle and password; sets the session cookie */
         post: {
             parameters: {
                 query?: never;
@@ -170,7 +170,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angemeldet */
+                /** @description Signed in */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -179,7 +179,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -188,7 +188,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -197,7 +197,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -206,7 +206,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Zu viele Fehlversuche */
+                /** @description Too many failed attempts */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -232,7 +232,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Abmelden: beendet die Session und löscht das Cookie */
+        /** Sign out: ends the session and deletes the cookie */
         post: {
             parameters: {
                 query?: never;
@@ -242,14 +242,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Abgemeldet */
+                /** @description Signed out */
                 204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -258,7 +258,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -267,7 +267,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -292,8 +292,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Wer anfragt: Benutzer, Art der Anmeldung, Admin-Rechte, Scopes und Projekte
-         * @description Geht mit jeder Anmeldung, auch mit einem API-Token ohne passenden Scope (z. B. für `kiste whoami`).
+         * Who is asking: user, kind of authentication, admin rights, scopes and projects
+         * @description Works with every kind of authentication, even with an API token without a matching scope (e.g. for `kiste whoami`).
          */
         get: {
             parameters: {
@@ -304,7 +304,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Akteur */
+                /** @description Actor */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -321,8 +321,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Eigenen Namen ändern; der Handle bleibt fest
-         * @description Nur mit Anmeldung (Session), auch ohne Mitgliedschaft; das Admin-Token bekommt 403 `forbidden`, ein API-Token 403 `token_not_allowed`. Ein `handle` im Body ergibt 400.
+         * Change your own name; the handle stays fixed
+         * @description Only when signed in (session), even without a membership; the admin token gets 403 `forbidden`, an API token 403 `token_not_allowed`. A `handle` in the body yields 400.
          */
         patch: {
             parameters: {
@@ -337,7 +337,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -346,7 +346,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -355,7 +355,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -364,7 +364,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -386,7 +386,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Eigenes Passwort ändern; beendet alle anderen Sessions */
+        /** Change your own password; ends all other sessions */
         post: {
             parameters: {
                 query?: never;
@@ -400,14 +400,14 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -416,7 +416,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -425,7 +425,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -434,7 +434,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -443,7 +443,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Zu viele Fehlversuche */
+                /** @description Too many failed attempts */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -470,7 +470,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Nur aktive (Standard), nur archivierte oder alle */
+                    /** @description Only active (default), only archived, or all */
                     archive?: "active" | "archived" | "all";
                 };
                 header?: never;
@@ -479,7 +479,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Projekte, nach Name sortiert; bei einem beschränkten Token nur seine */
+                /** @description Projects, sorted by name; for a restricted token only its own */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -490,7 +490,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -499,7 +499,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -508,7 +508,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -520,12 +520,12 @@ export interface paths {
             };
         };
         put?: never;
-        /** @description Globale Admins (Admin-Anmeldung oder Admin-Token) und Agenten-Tokens ohne Projektbeschränkung (gespeicherte Projektliste leer) mit Scope `write` (ADR 0020). Jede andere Anmeldung bekommt 403 `admin_required`, jedes andere API-Token 403 `token_not_allowed`: ein auf Projekte beschränktes Agenten-Token und jedes persönliche Token, auch das eines Admins. Das neue Projekt hat keine Mitglieder; globale Admins sehen es wie jedes Projekt, ein Agenten-Token ohne Projektbeschränkung erreicht es sofort als Bearbeiter. Slug vergeben (angegeben oder aus dem Namen; auch gleich der ID eines Projekts): Ein Agent bekommt 409 `slug_taken`, `error.details.project` nennt das vorhandene Projekt (`id`, `slug`, `name`). Eine Anmeldung und das Admin-Token bekommen bei einem Slug aus dem Namen den ersten freien mit angehängter Zahl (`space-boys-2`), bei einem angegebenen 409 `conflict`. Ohne `color` bekommt das Projekt die nächste freie Farbe der Palette (`ProjectColor`). */
+        /** @description Global admins (admin sign-in or admin token) and agent tokens without project restriction (stored project list empty) with scope `write` (ADR 0020). Any other sign-in gets 403 `admin_required`, any other API token 403 `token_not_allowed`: an agent token restricted to projects and every personal token, even an admin's. The new project has no members; global admins see it like every project, an agent token without project restriction reaches it right away as editor. Slug taken (given or derived from the name; also equal to the ID of a project): an agent gets 409 `slug_taken`, `error.details.project` names the existing project (`id`, `slug`, `name`). A sign-in and the admin token get the first free slug with an appended number (`moonbase-2`) for a slug derived from the name, 409 `conflict` for a given one. Without `color` the project gets the next free color of the palette (`ProjectColor`). */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path?: never;
@@ -537,10 +537,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -548,7 +548,7 @@ export interface paths {
                         "application/json": components["schemas"]["Project"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -557,7 +557,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -566,7 +566,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -575,7 +575,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Slug vergeben oder gleich der ID eines Projekts (`conflict`, bei Agenten `slug_taken` mit dem vorhandenen Projekt in `error.details.project`), oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Slug taken or equal to the ID of a project (`conflict`, for agents `slug_taken` with the existing project in `error.details.project`), or a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -584,7 +584,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -613,14 +613,14 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Projekt */
+                /** @description Project */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -629,7 +629,7 @@ export interface paths {
                         "application/json": components["schemas"]["Project"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -638,7 +638,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -647,7 +647,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -656,7 +656,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -672,13 +672,13 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Name, Beschreibung und Farbe (`color`) ändert jeder Projekt-Admin. Den Slug ändern nur globale Admins: Ein abweichender `slug` ergibt sonst 403 `admin_required` ohne Änderung; der bisherige Slug ist erlaubt. 409: Slug vergeben oder gleich der ID eines Projekts. */
+        /** @description From project admin, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`). Any project admin changes name, description and color (`color`). Only global admins change the slug: a different `slug` otherwise yields 403 `admin_required` without a change; the current slug is allowed. 409: slug taken or equal to the ID of a project. */
         patch: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
@@ -689,7 +689,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -698,7 +698,7 @@ export interface paths {
                         "application/json": components["schemas"]["Project"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -707,7 +707,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -716,7 +716,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -725,7 +725,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -734,7 +734,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -743,7 +743,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -765,20 +765,20 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). */
+        /** @description From project admin, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`). */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Archiviert */
+                /** @description Archived */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -787,7 +787,7 @@ export interface paths {
                         "application/json": components["schemas"]["Project"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -796,7 +796,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -805,7 +805,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -814,7 +814,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -840,20 +840,20 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Ab Projekt-Admin, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). */
+        /** @description From project admin, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`). */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Wiederhergestellt */
+                /** @description Restored */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -862,7 +862,7 @@ export interface paths {
                         "application/json": components["schemas"]["Project"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -871,7 +871,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -880,7 +880,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -889,7 +889,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -914,22 +914,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Mitglieder des Projekts nach Handle, auch deaktivierte
-         * @description Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`, auch das eines Admins. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes.
+         * Members of the project by handle, including disabled ones
+         * @description From project admin (global admins in every project), only when signed in or with the admin token: any API token gets 403 `token_not_allowed`, even an admin's. A project the actor does not see yields 404 like an unknown one.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Mitglieder */
+                /** @description Members */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -938,7 +938,7 @@ export interface paths {
                         "application/json": components["schemas"]["MemberList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -947,7 +947,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -956,7 +956,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -965,7 +965,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -978,15 +978,15 @@ export interface paths {
         };
         put?: never;
         /**
-         * Einen Menschen mit einer Rolle hinzufügen
-         * @description Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`, auch das eines Admins. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes. Ein Projekt-Admin kann nur Menschen eintragen, die er in `GET /users` sieht (Mitglieder seiner anderen Projekte); globale Admins jeden aktiven Menschen. Ein Mensch, den der Akteur nicht sieht, ein unbekannter und ein deaktivierter ergeben dieselbe 404 „Benutzer nicht gefunden“; ein Agent 422 `invalid`; wer schon Mitglied ist, 409 `already_member`.
+         * Add a human with a role
+         * @description From project admin (global admins in every project), only when signed in or with the admin token: any API token gets 403 `token_not_allowed`, even an admin's. A project the actor does not see yields 404 like an unknown one. A project admin can only add humans they see in `GET /users` (members of their other projects); global admins any active human. A human the actor does not see, an unknown one and a disabled one yield the same 404 "User not found"; an agent 422 `invalid`; someone who is already a member 409 `already_member`.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
@@ -997,7 +997,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Hinzugefügt */
+                /** @description Added */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -1006,7 +1006,7 @@ export interface paths {
                         "application/json": components["schemas"]["Member"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1015,7 +1015,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1024,7 +1024,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1033,7 +1033,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1042,7 +1042,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1051,7 +1051,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -1079,31 +1079,31 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Mitglied entfernen, auch ein deaktiviertes
-         * @description Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`, auch das eines Admins. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes. Kein Mitglied: 404 „Mitglied nicht gefunden“. Der einzige aktive Projekt-Admin lässt sich nicht herabstufen oder entfernen (409 `last_project_admin`), auch nicht von einem globalen Admin; ein Deaktivierter zählt nicht mit. Die Tokens der Person bleiben gültig, reichen aber nicht mehr in dieses Projekt.
+         * Remove a member, including a disabled one
+         * @description From project admin (global admins in every project), only when signed in or with the admin token: any API token gets 403 `token_not_allowed`, even an admin's. A project the actor does not see yields 404 like an unknown one. Not a member: 404 "Member not found". The only active project admin cannot be demoted or removed (409 `last_project_admin`), not even by a global admin; a disabled one does not count. The person's tokens stay valid but no longer reach into this project.
          */
         delete: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
-                    /** @description ID des Mitglieds */
+                    /** @description ID of the member */
                     userId: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Entfernt */
+                /** @description Removed */
                 204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1112,7 +1112,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1121,7 +1121,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1130,7 +1130,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1139,7 +1139,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1153,17 +1153,17 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rolle eines Mitglieds ändern, auch eines deaktivierten
-         * @description Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`, auch das eines Admins. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes. Dieselbe Rolle ändert nichts (200). Kein Mitglied: 404 „Mitglied nicht gefunden“. Der einzige aktive Projekt-Admin lässt sich nicht herabstufen oder entfernen (409 `last_project_admin`), auch nicht von einem globalen Admin; ein Deaktivierter zählt nicht mit.
+         * Change the role of a member, including a disabled one
+         * @description From project admin (global admins in every project), only when signed in or with the admin token: any API token gets 403 `token_not_allowed`, even an admin's. A project the actor does not see yields 404 like an unknown one. The same role changes nothing (200). Not a member: 404 "Member not found". The only active project admin cannot be demoted or removed (409 `last_project_admin`), not even by a global admin; a disabled one does not count.
          */
         patch: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
-                    /** @description ID des Mitglieds */
+                    /** @description ID of the member */
                     userId: string;
                 };
                 cookie?: never;
@@ -1174,7 +1174,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1183,7 +1183,7 @@ export interface paths {
                         "application/json": components["schemas"]["Member"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1192,7 +1192,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1201,7 +1201,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1210,7 +1210,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1219,7 +1219,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1242,15 +1242,15 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project?: string;
-                    /** @description Standard `asset`; Kandidaten-Sets nur mit `candidate_set` */
+                    /** @description Default `asset`; candidate sets only with `candidate_set` */
                     kind?: components["schemas"]["AssetKind"] & unknown;
                     type?: components["schemas"]["AssetType"];
                     status?: components["schemas"]["VersionStatus"];
-                    /** @description Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb */
+                    /** @description Only active (default), only archived, all, or the trash (`trash`); `archived` and `all` exclude the trash */
                     archive?: "active" | "archived" | "all" | "trash";
-                    /** @description `nextCursor` der vorigen Seite */
+                    /** @description `nextCursor` of the previous page */
                     cursor?: string;
                     limit?: number;
                 };
@@ -1260,7 +1260,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Assets, neueste zuerst */
+                /** @description Assets, newest first */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1272,7 +1272,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1281,7 +1281,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1290,7 +1290,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1299,7 +1299,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1311,12 +1311,12 @@ export interface paths {
             };
         };
         put?: never;
-        /** @description Ab Bearbeiter im Projekt. Wer nirgends Bearbeiter ist, bekommt 403 `insufficient_role` vor allem anderen; ein unsichtbares Projekt ergibt dasselbe 404 wie ein unbekanntes. Eine Wiederholung mit `Idempotency-Key` prüft die Rolle neu. */
+        /** @description From editor in the project. Whoever is editor nowhere gets 403 `insufficient_role` before anything else; an invisible project yields the same 404 as an unknown one. A repetition with `Idempotency-Key` checks the role again. */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path?: never;
@@ -1328,10 +1328,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -1339,7 +1339,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1348,7 +1348,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1357,7 +1357,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1366,7 +1366,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1375,7 +1375,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Slug vergeben, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Slug taken, or a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1384,7 +1384,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -1428,7 +1428,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1437,7 +1437,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1446,7 +1446,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1455,7 +1455,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1501,7 +1501,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1510,7 +1510,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1519,7 +1519,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1528,7 +1528,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1542,8 +1542,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Endgültig löschen (vor Ablauf der Frist)
-         * @description Nur Assets im Papierkorb (sonst 409 `not_trashed`) und nur Projekt-Admins per Session. Löscht Versionen, Dateien, Kommentare und Verlauf; Dateien, auf die nichts mehr zeigt, verschwinden aus dem Speicher.
+         * Delete permanently (before the period ends)
+         * @description Only assets in the trash (otherwise 409 `not_trashed`) and only project admins via session. Deletes versions, files, comments and history; files nothing points to anymore disappear from the store.
          */
         delete: {
             parameters: {
@@ -1556,7 +1556,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Gelöscht; `blobs`: freigegebene Dateien */
+                /** @description Deleted; `blobs`: freed files */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1567,7 +1567,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1576,7 +1576,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1585,7 +1585,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1594,7 +1594,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1603,7 +1603,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1631,7 +1631,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1640,7 +1640,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1649,7 +1649,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1658,7 +1658,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1667,7 +1667,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1676,7 +1676,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1685,7 +1685,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -1718,7 +1718,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Archiviert */
+                /** @description Archived */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1727,7 +1727,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1736,7 +1736,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1745,7 +1745,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1754,7 +1754,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1791,7 +1791,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Wiederhergestellt */
+                /** @description Restored */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1800,7 +1800,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1809,7 +1809,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1818,7 +1818,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1827,7 +1827,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1854,8 +1854,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * In den Papierkorb legen
-         * @description Archiviert das Asset mit; nach `KISTE_TRASH_DAYS` (Standard 30) löscht Kiste es endgültig. Ein Löschvorschlag ist damit erledigt. Ein Asset im Spiel (ADR 0023) ergibt 409 `in_game`. Nur per Session, nie mit einem API-Token.
+         * Move to the trash
+         * @description Archives the asset as well; after `KISTE_TRASH_DAYS` (default 30) Kiste deletes it permanently. A deletion suggestion is thereby resolved. An asset in game (ADR 0023) yields 409 `in_game`. Only via session, never with an API token.
          */
         post: {
             parameters: {
@@ -1868,7 +1868,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Im Papierkorb */
+                /** @description In the trash */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1877,7 +1877,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1886,7 +1886,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1895,7 +1895,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1904,7 +1904,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1913,7 +1913,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1940,8 +1940,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Aus dem Papierkorb zurückholen
-         * @description Das Asset ist danach aktiv, nicht archiviert. Nur per Session.
+         * Restore from the trash
+         * @description The asset is active afterwards, not archived. Only via session.
          */
         post: {
             parameters: {
@@ -1954,7 +1954,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Zurückgeholt */
+                /** @description Restored */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1963,7 +1963,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1972,7 +1972,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -1981,7 +1981,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -1990,7 +1990,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2016,8 +2016,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Löschen vorschlagen
-         * @description Agenten und Menschen ab Bearbeiter schlagen vor, ein Asset zu löschen; löschen tut ein Mensch. Ein neuer Vorschlag ersetzt den alten. Ein Asset im Spiel ergibt 409 `in_game`, eines im Papierkorb 409 `trashed`.
+         * Suggest deletion
+         * @description Agents and humans from editor suggest deleting an asset; a human does the deleting. A new suggestion replaces the old one. An asset in game yields 409 `in_game`, one in the trash 409 `trashed`.
          */
         put: {
             parameters: {
@@ -2034,7 +2034,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Vorgeschlagen */
+                /** @description Suggested */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2043,7 +2043,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2052,7 +2052,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2061,7 +2061,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2070,7 +2070,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2079,7 +2079,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2088,7 +2088,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -2100,7 +2100,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Löschvorschlag verwerfen */
+        /** Dismiss a deletion suggestion */
         delete: {
             parameters: {
                 query?: never;
@@ -2112,7 +2112,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Verworfen */
+                /** @description Dismissed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2121,7 +2121,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2130,7 +2130,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2139,7 +2139,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2148,7 +2148,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2173,8 +2173,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Als gebraucht markieren
-         * @description Markiert ein Asset als außerhalb des Spiels gebraucht (Website, itch, Social Media …) oder ersetzt den Zweck. Solange die Markierung steht, lässt es sich weder in den Papierkorb legen noch zum Löschen vorschlagen (409 `needed`), und die Projektseite zeigt es unter „Gebraucht“. Nur Assets, keine Kandidaten-Sets (422); im Papierkorb 409 `trashed`; ein leerer Zweck 400. Ab Bearbeiter, auch per Token.
+         * Mark as needed
+         * @description Marks an asset as needed outside the game (website, itch, social media …) or replaces the purpose. As long as the mark stands, it can neither be moved to the trash nor suggested for deletion (409 `needed`), and the project page shows it under "Needed". Assets only, no candidate sets (422); in the trash 409 `trashed`; an empty purpose 400. From editor, via token too.
          */
         put: {
             parameters: {
@@ -2191,7 +2191,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Markiert */
+                /** @description Marked */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2200,7 +2200,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2209,7 +2209,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2218,7 +2218,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2227,7 +2227,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2236,7 +2236,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2245,7 +2245,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -2257,7 +2257,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Nicht mehr gebraucht */
+        /** No longer needed */
         delete: {
             parameters: {
                 query?: never;
@@ -2269,7 +2269,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Markierung entfernt */
+                /** @description Mark removed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2278,7 +2278,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2287,7 +2287,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2296,7 +2296,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2305,7 +2305,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2330,7 +2330,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Ab Projekt-Admin im bisherigen Projekt und Bearbeiter im Zielprojekt, nur per Anmeldung oder Admin-Token (ein API-Token wirkt höchstens als Bearbeiter: 403 `insufficient_role`). Ein unsichtbares Zielprojekt ergibt dasselbe 404 wie ein unbekanntes. */
+        /** @description From project admin in the current project and editor in the target project, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`). An invisible target project yields the same 404 as an unknown one. */
         post: {
             parameters: {
                 query?: never;
@@ -2343,13 +2343,13 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description ID oder Slug des Zielprojekts */
+                        /** @description ID or slug of the target project */
                         project: string;
                     };
                 };
             };
             responses: {
-                /** @description Verschoben */
+                /** @description Moved */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2358,7 +2358,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2367,7 +2367,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2376,7 +2376,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2385,7 +2385,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2409,7 +2409,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Die `metadata` der Versionen hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow); es steht nur bei `GET /assets/{id}/versions/{n}`. */
+        /** @description The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`. */
         get: {
             parameters: {
                 query?: never;
@@ -2421,7 +2421,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Versionen, älteste zuerst */
+                /** @description Versions, oldest first */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2432,7 +2432,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2441,7 +2441,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2450,7 +2450,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2459,7 +2459,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2471,12 +2471,12 @@ export interface paths {
             };
         };
         put?: never;
-        /** Neue Version aus hochgeladenen Blobs; wird zur aktuellen. Bei einem Kandidaten-Set ein neuer Kandidat */
+        /** New version from uploaded blobs; becomes the current one. For a candidate set a new candidate */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path: {
@@ -2490,10 +2490,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -2501,7 +2501,7 @@ export interface paths {
                         "application/json": components["schemas"]["Version"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2510,7 +2510,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2519,7 +2519,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2528,7 +2528,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2537,7 +2537,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt: eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Conflict: a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -2546,7 +2546,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -2570,14 +2570,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Mit vollständiger `metadata`, auch `auto.raw` (die rohen PNG-Textchunks); die Versionsliste lässt es weg. */
+        /** @description With complete `metadata`, including `auto.raw` (the raw PNG text chunks); the version list leaves it out. */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
@@ -2593,7 +2593,7 @@ export interface paths {
                         "application/json": components["schemas"]["Version"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2602,7 +2602,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2611,7 +2611,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2620,7 +2620,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2637,8 +2637,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Notiz oder Metadaten ändern (Dateien und Herkunft sind unveränderlich; den Status setzt `POST …/status`)
-         * @description Unbekannte Felder, auch `status`, lehnt die Route mit 400 ab. `metadata` ersetzt die freien Metadaten (`metadata.auto` bleibt, wenn es nicht mitkommt); `spritesheet` setzt nur `metadata.spritesheet` (mit `null`: entfernt es) und lässt die übrigen Metadaten stehen, ebenso `model` nur `metadata.model` (Ausrichtung und Einheit eines OBJ/STL). Ein ungültiges Raster bzw. eine ungültige Angabe, auch in `metadata`, ist 422 `invalid`. Bei Kandidaten-Sets ist `n` die Kandidaten-Nummer.
+         * Change note or metadata (files and provenance are immutable; `POST …/status` sets the status)
+         * @description The route rejects unknown fields, `status` too, with 400. `metadata` replaces the free metadata (`metadata.auto` stays if it does not come along); `spritesheet` only sets `metadata.spritesheet` (with `null`: removes it) and leaves the other metadata in place, likewise `model` only `metadata.model` (orientation and unit of an OBJ/STL). An invalid grid or value, also in `metadata`, is 422 `invalid`. For candidate sets `n` is the candidate number.
          */
         patch: {
             parameters: {
@@ -2646,7 +2646,7 @@ export interface paths {
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
@@ -2657,7 +2657,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2666,7 +2666,7 @@ export interface paths {
                         "application/json": components["schemas"]["Version"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2675,7 +2675,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2684,7 +2684,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2693,7 +2693,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2702,7 +2702,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -2724,21 +2724,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ältere Version wieder zur aktuellen machen; bei Kandidaten-Sets 422 */
+        /** Make an older version the current one again; 422 for candidate sets */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Asset mit neuer aktueller Version */
+                /** @description Asset with a new current version */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2747,7 +2747,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2756,7 +2756,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2765,7 +2765,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2774,7 +2774,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2783,7 +2783,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -2807,14 +2807,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Thumbnails und andere abgeleitete Dateien; Download über /blobs/{sha256} */
+        /** Thumbnails and other derived files; download via /blobs/{sha256} */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
@@ -2830,7 +2830,7 @@ export interface paths {
                         "application/json": components["schemas"]["RenditionList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2839,7 +2839,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2848,7 +2848,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2857,7 +2857,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2870,10 +2870,10 @@ export interface paths {
         };
         put?: never;
         /**
-         * Mitgelieferte Rendition an eine vorhandene Version hängen
-         * @description Für Renditions, die es beim Anlegen der Version noch nicht gab (ADR 0022): Der Blob wird wie immer zuerst hochgeladen (`POST /uploads` bzw. MCP `upload_rendition`), diese Route verbindet ihn mit der Version. Vor allem für `thumb-256` an Audio- und Video-Versionen, denn der Server erzeugt Thumbnails nur aus Bildern — ohne eins bleibt die Kachel in jeder Liste ein Typ-Symbol.
+         * Attach a supplied rendition to an existing version
+         * @description For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.
          *
-         *     Eine vorhandene Art bleibt unangetastet: Dann antwortet die Route `200` statt `201`, und nichts wurde überschrieben. Ein wiederholter Lauf ist damit harmlos, und `renditions/regenerate` fasst mitgelieferte weiter nicht an.
+         *     An existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.
          */
         post: {
             parameters: {
@@ -2881,19 +2881,19 @@ export interface paths {
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
             };
-            /** @description Art und Blob der Rendition */
+            /** @description Kind and blob of the rendition */
             requestBody?: {
                 content: {
                     "application/json": components["schemas"]["RenditionInput"];
                 };
             };
             responses: {
-                /** @description Die Art gab es schon; unverändert */
+                /** @description The kind already existed; unchanged */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2902,7 +2902,7 @@ export interface paths {
                         "application/json": components["schemas"]["RenditionList"];
                     };
                 };
-                /** @description Angehängt */
+                /** @description Attached */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -2911,7 +2911,7 @@ export interface paths {
                         "application/json": components["schemas"]["RenditionList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2920,7 +2920,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2929,7 +2929,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -2938,7 +2938,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -2965,8 +2965,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Erzeugte Renditions neu erzeugen; mitgelieferte bleiben
-         * @description Reiht den Thumbnail-Job und den Metadaten-Job der Version ein. Der Metadaten-Job holt nach, was beim ersten Auslesen fehlte (z. B. Maße aus `preview-glb`); schon ausgelesene Werte in `metadata.auto` bleiben.
+         * Regenerate generated renditions; supplied ones stay
+         * @description Queues the version's thumbnail job and metadata job. The metadata job catches up on what was missing on the first read (e.g. dimensions from `preview-glb`); values already in `metadata.auto` stay.
          */
         post: {
             parameters: {
@@ -2974,14 +2974,14 @@ export interface paths {
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Neu-Erzeugung eingeplant */
+                /** @description Regeneration scheduled */
                 202: {
                     headers: {
                         [name: string]: unknown;
@@ -2990,7 +2990,7 @@ export interface paths {
                         "application/json": components["schemas"]["RenditionList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2999,7 +2999,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3008,7 +3008,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3017,7 +3017,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3041,14 +3041,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Datei einer Version herunterladen (Range, ETag); `path` darf `/` enthalten */
+        /** Download a file of a version (range, ETag); `path` may contain `/` */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                     path: string;
                 };
@@ -3056,21 +3056,21 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Datei mit Content-Disposition-Dateinamen */
+                /** @description File with a Content-Disposition file name */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Teilbereich */
+                /** @description Partial content */
                 206: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3079,7 +3079,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3088,7 +3088,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3097,7 +3097,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3126,8 +3126,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Status einer Version setzen (draft, review, approved, rejected), optional mit Begründung; zählt als Aktivität
-         * @description Jeder Wechsel zu einem anderen Status ist erlaubt. Beim gleichen Status ändert sich nichts: keine Verlaufszeile, 200 mit der unveränderten Version (sicheres Wiederholen). Ausnahme: Eine schon verworfene Version erneut mit einer nicht leeren Begründung verwerfen, die von der Begründung der letzten Verwerfung abweicht (fehlt dort eine, gilt sie als leer), ergibt 409 mit dem Code `already_rejected`; `error.details` nennt die bestehende Verwerfung (`reason`, `by`, `at`), nichts ändert sich. Mit gleicher oder ohne Begründung bleibt es bei 200. Eine Verwerfung ist offen, solange die verworfene Version die aktuelle des Assets ist. Agenten setzen nur `draft` und `review`; `approved` und `rejected` ergeben für sie 403 mit dem Code `agent_status_forbidden`. Dasselbe gilt für jeden Wechsel eines Agenten an einer Version, die schon `approved` oder `rejected` ist: Ein Mensch hat sie beurteilt, der Weg des Agenten ist eine neue Version.
+         * Set the status of a version (draft, review, approved, rejected), optionally with a reason; counts as activity
+         * @description Every change to another status is allowed. With the same status nothing changes: no history row, 200 with the unchanged version (safe to repeat). Exception: rejecting an already rejected version again with a non-empty reason that differs from the reason of the last rejection (if it has none, it counts as empty) yields 409 with the code `already_rejected`; `error.details` names the existing rejection (`reason`, `by`, `at`), nothing changes. With the same reason or without one it stays 200. A rejection is open as long as the rejected version is the current one of the asset. Agents only set `draft` and `review`; `approved` and `rejected` yield 403 with the code `agent_status_forbidden` for them. The same applies to every change by an agent on a version that is already `approved` or `rejected`: a human has judged it, the agent's way is a new version.
          */
         post: {
             parameters: {
@@ -3135,7 +3135,7 @@ export interface paths {
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
@@ -3146,7 +3146,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Version mit dem neuen Status */
+                /** @description Version with the new status */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3155,7 +3155,7 @@ export interface paths {
                         "application/json": components["schemas"]["Version"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3164,7 +3164,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3173,7 +3173,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3182,7 +3182,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3191,7 +3191,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Schon verworfen, mit anderer Begründung (`already_rejected`); `error.details`: `reason` (oder `null`), `by` (Benutzer oder `null`) und `at` (ISO-Zeit oder `null`) der bestehenden Verwerfung */
+                /** @description Already rejected, with a different reason (`already_rejected`); `error.details`: `reason` (or `null`), `by` (user or `null`) and `at` (ISO time or `null`) of the existing rejection */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -3215,21 +3215,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Statuswechsel einer Version mit Akteur, Zeit und Begründung, älteste zuerst */
+        /** Status changes of a version with actor, time and reason, oldest first */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     id: string;
-                    /** @description Versionsnummer */
+                    /** @description Version number */
                     n: number;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Verlauf */
+                /** @description History */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3238,7 +3238,7 @@ export interface paths {
                         "application/json": components["schemas"]["StatusHistory"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3247,7 +3247,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3256,7 +3256,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3265,7 +3265,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3291,7 +3291,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Statuswechsel aller Versionen eines Assets, älteste zuerst */
+        /** Status changes of all versions of an asset, oldest first */
         get: {
             parameters: {
                 query?: never;
@@ -3303,7 +3303,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Verlauf */
+                /** @description History */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3312,7 +3312,7 @@ export interface paths {
                         "application/json": components["schemas"]["StatusHistory"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3321,7 +3321,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3330,7 +3330,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3339,7 +3339,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3367,15 +3367,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Liste „im Spiel“ eines Verbrauchers im Projekt ersetzen (`kiste sync`)
-         * @description Die vollständige Liste aus `kiste.json` im Repo des Verbrauchers (ADR 0023). Sie ersetzt die bisherige Liste dieses Verbrauchers (`consumer`, ohne Angabe `default`) in diesem Projekt; die Listen anderer Verbraucher bleiben (ADR 0026). Ersetzt heißt: Pfade, die fehlen, sind nicht mehr im Spiel; ein Pfad mit einer anderen Version beginnt neu. Dieselbe Liste zweimal ändert nichts außer `syncedAt`. Unbekannte Assets oder Versionen (auch Kandidaten-Sets), doppelte oder ungültige Pfade ergeben 422 `invalid_usage` mit `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), und nichts ändert sich.
+         * Replace a consumer's "in game" list in the project (`kiste sync`)
+         * @description The complete list from `kiste.json` in the consumer's repo (ADR 0023). It replaces the previous list of this consumer (`consumer`, default `default`) in this project; the lists of other consumers stay (ADR 0026). Replaces means: paths that are missing are no longer in game; a path with a different version starts anew. The same list twice changes nothing except `syncedAt`. Unknown assets or versions (candidate sets too), duplicate or invalid paths yield 422 `invalid_usage` with `details.entries` (`path`, `asset`, `version`, `reason`: `unknown_version`, `duplicate_path`, `invalid_path`), and nothing changes.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
@@ -3386,7 +3386,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Ergebnis */
+                /** @description Result */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3395,7 +3395,7 @@ export interface paths {
                         "application/json": components["schemas"]["UsageSyncResult"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3404,7 +3404,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3413,7 +3413,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3422,7 +3422,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3431,7 +3431,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3456,7 +3456,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Verlauf „im Spiel“ eines Assets: offene Pfade zuerst, dann die jüngsten */
+        /** "In game" history of an asset: open paths first, then the most recent */
         get: {
             parameters: {
                 query?: never;
@@ -3468,7 +3468,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Verlauf */
+                /** @description History */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3477,7 +3477,7 @@ export interface paths {
                         "application/json": components["schemas"]["UsageList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3486,7 +3486,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3495,7 +3495,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3504,7 +3504,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3531,22 +3531,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Verbraucher des Projekts mit Dateien im Spiel
-         * @description Je Verbraucher mit mindestens einer offenen Zeile (ADR 0026): `files` die offenen Zeilen, `since` die älteste davon; nach Name. Ab Betrachter.
+         * Consumers of the project with files in game
+         * @description Per consumer with at least one open row (ADR 0026): `files` the open rows, `since` the oldest of them; by name. From viewer.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Verbraucher */
+                /** @description Consumers */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3555,7 +3555,7 @@ export interface paths {
                         "application/json": components["schemas"]["UsageConsumerList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3564,7 +3564,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3573,7 +3573,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3582,7 +3582,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3612,31 +3612,31 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Verbraucher abmelden
-         * @description Schließt die offenen Zeilen dieses Verbrauchers im Projekt (ADR 0026, „Abmelden“), etwa für ein gelöschtes Repo; die Listen anderer Verbraucher bleiben. Ab Projekt-Admin (globale Admins in jedem Projekt), nur per Anmeldung oder Admin-Token: jedes API-Token 403 `token_not_allowed`. Ein Verbraucher ohne offene Zeile ist unbekannt: 404. Kein Abgleich: Der Zeitpunkt des letzten `kiste sync` bleibt. Die Regel ist kein Schutz der Liste: `PUT /projects/{project}/usage` mit diesem `consumer` und leerer Liste (ab Bearbeiter, auch mit einem API-Token) tut dasselbe.
+         * Unregister a consumer
+         * @description Closes the open rows of this consumer in the project (ADR 0026, "unregister"), e.g. for a deleted repo; the lists of other consumers stay. From project admin (global admins in every project), only when signed in or with the admin token: any API token gets 403 `token_not_allowed`. A consumer without an open row is unknown: 404. No sync: the time of the last `kiste sync` stays. The rule does not protect the list: `PUT /projects/{project}/usage` with this `consumer` and an empty list (from editor, also with an API token) does the same.
          */
         delete: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
-                    /** @description Name des Verbrauchers */
+                    /** @description Name of the consumer */
                     consumer: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Abgemeldet */
+                /** @description Unregistered */
                 204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3645,7 +3645,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3654,7 +3654,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3663,7 +3663,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3687,7 +3687,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Tags eines Assets ersetzen; hierarchisch per `/`, werden kleingeschrieben */
+        /** Replace the tags of an asset; hierarchical with `/`, lowercased */
         put: {
             parameters: {
                 query?: never;
@@ -3703,7 +3703,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Asset mit neuen Tags */
+                /** @description Asset with new tags */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3712,7 +3712,7 @@ export interface paths {
                         "application/json": components["schemas"]["Asset"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3721,7 +3721,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3730,7 +3730,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3739,7 +3739,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3748,7 +3748,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3773,7 +3773,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Vorschläge beim Tippen, häufigste zuerst */
+        /** Suggestions while typing, most frequent first */
         get: {
             parameters: {
                 query?: {
@@ -3786,7 +3786,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Tags mit Anzahl aktiver Assets */
+                /** @description Tags with the number of active assets */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3800,7 +3800,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3809,7 +3809,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3818,7 +3818,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3844,38 +3844,38 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Volltext über Name, Beschreibung, Tags, Prompt der aktuellen Version (bei Kandidaten-Sets: aller Kandidaten) und Kommentare, mit Filtern; `match=any` sucht nach Bedarf */
+        /** Full text over name, description, tags, prompt of the current version (for candidate sets: of all candidates) and comments, with filters; `match=any` searches by need */
         get: {
             parameters: {
                 query?: {
-                    /** @description Suchwörter, jedes auch als Wortanfang; `match` bestimmt, ob alle oder eines vorkommen muss */
+                    /** @description Search words, each also as a word prefix; `match` decides whether all or one must occur */
                     q?: string;
-                    /** @description `all` (Standard): Alle Wörter müssen vorkommen. `any`: Es genügt eines (Suche nach Bedarf); bei `sort=relevance` und `sort=approved` stehen Treffer mit mehr getroffenen Wörtern vorn, bei gleicher Zahl entscheidet die Relevanz. Wirkt nur mit `q` */
+                    /** @description `all` (default): all words must occur. `any`: one is enough (search by need); with `sort=relevance` and `sort=approved`, hits matching more words come first, with the same number relevance decides. Only has an effect with `q` */
                     match?: "all" | "any";
-                    /** @description Standard `asset`; `candidate_set` sucht nur Kandidaten-Sets, `any` Assets und Sets in einer Liste. Status betrifft nur Assets: `status` schließt Sets bei `any` aus, und beim Rang von `sort=approved` zählt ein Set wie ein Entwurf */
+                    /** @description Default `asset`; `candidate_set` searches only candidate sets, `any` assets and sets in one list. Status only concerns assets: `status` excludes sets with `any`, and in the ranking of `sort=approved` a set counts like a draft */
                     kind?: "asset" | "candidate_set" | "any";
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project?: string;
                     type?: components["schemas"]["AssetType"];
-                    /** @description Status der aktuellen Version; bei `kind=candidate_set` ohne Wirkung (Status hat für Sets keine Bedeutung), bei `kind=any` trifft er nur Assets */
+                    /** @description Status of the current version; no effect with `kind=candidate_set` (status has no meaning for sets), with `kind=any` it only matches assets */
                     status?: components["schemas"]["VersionStatus"] & unknown;
-                    /** @description `stil` trifft auch `stil/lowpoly` */
+                    /** @description `style` also matches `style/lowpoly` */
                     tag?: string;
-                    /** @description Ersteller der aktuellen Version: Benutzer-ID oder Handle; bei `kind=candidate_set` der Ersteller des Sets (der des ersten Kandidaten, wie `CandidateSet.creator`) */
+                    /** @description Creator of the current version: user ID or handle; with `kind=candidate_set` the creator of the set (that of the first candidate, like `CandidateSet.creator`) */
                     creator?: string;
-                    /** @description `true`: nur Assets mit offenen Kommentaren, `false`: nur ohne */
+                    /** @description `true`: only assets with open comments, `false`: only without */
                     openComments?: "true" | "false";
-                    /** @description „Im Spiel“ (ADR 0023): `in_game` (eine Version ist laut letztem `kiste sync` im Spiel), `left_game` (war es, ist es nicht mehr) oder `never`; trifft nur Assets, keine Kandidaten-Sets */
+                    /** @description "In game" (ADR 0023): `in_game` (a version is in game according to the last `kiste sync`), `left_game` (was, is no longer) or `never`; matches only assets, no candidate sets */
                     inGame?: "in_game" | "left_game" | "never";
-                    /** @description `true`: nur Assets mit Löschvorschlag (ADR 0024) */
+                    /** @description `true`: only assets with a deletion suggestion (ADR 0024) */
                     deletionSuggested?: "true";
-                    /** @description Angelegt ab (ISO-Datum oder -Zeitpunkt) */
+                    /** @description Created from (ISO date or time) */
                     from?: string;
-                    /** @description Angelegt bis einschließlich */
+                    /** @description Created up to and including */
                     to?: string;
-                    /** @description Standard: `relevance` mit `q`, sonst `created` (neueste zuerst). `approved` („Freigegebene zuerst“): freigegeben, in Prüfung, Entwurf, verworfen (Verworfene stehen zuletzt, bleiben aber in der Liste), innerhalb der Gruppen nach Relevanz, ohne `q` neueste zuerst; Blättern per `cursor` wirkt wie bei den anderen Sortierungen */
+                    /** @description Default: `relevance` with `q`, otherwise `created` (newest first). `approved` ("Approved first"): approved, in review, draft, rejected (rejected ones come last but stay in the list), within the groups by relevance, without `q` newest first; paging with `cursor` works as with the other sort orders */
                     sort?: "relevance" | "created" | "updated" | "name" | "approved";
-                    /** @description Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb */
+                    /** @description Only active (default), only archived, all, or the trash (`trash`); `archived` and `all` exclude the trash */
                     archive?: "active" | "archived" | "all" | "trash";
                     cursor?: string;
                     limit?: number;
@@ -3886,7 +3886,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Treffer */
+                /** @description Hits */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3895,7 +3895,7 @@ export interface paths {
                         "application/json": components["schemas"]["SearchResult"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3904,7 +3904,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -3913,7 +3913,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -3922,7 +3922,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3931,7 +3931,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -3958,19 +3958,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Kommentare aller Versionen, älteste zuerst, seitenweise; Antworten verweisen per `parentId`
-         * @description Höchstens `limit` Kommentare je Seite (Standard 100); fehlt `nextCursor`, war es die letzte. Eine Seite kann einen Thread teilen: Antworten stehen nach ihrem Wurzelkommentar, vielleicht auf der nächsten Seite.
+         * Comments of all versions, oldest first, page by page; replies reference via `parentId`
+         * @description At most `limit` comments per page (default 100); if `nextCursor` is missing, it was the last one. A page can split a thread: replies come after their root comment, possibly on the next page.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description Nur Kommentare zu dieser Versionsnummer */
+                    /** @description Only comments on this version number */
                     version?: number;
-                    /** @description Nur Threads in diesem Zustand (Wurzelkommentar samt Antworten) */
+                    /** @description Only threads in this state (root comment with its replies) */
                     state?: components["schemas"]["CommentState"] & unknown;
-                    /** @description `nextCursor` der vorigen Seite */
+                    /** @description `nextCursor` of the previous page */
                     cursor?: string;
-                    /** @description Kommentare je Seite, höchstens 200; Standard 100 */
+                    /** @description Comments per page, at most 200; default 100 */
                     limit?: number;
                 };
                 header?: never;
@@ -3981,7 +3981,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Kommentare */
+                /** @description Comments */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3990,7 +3990,7 @@ export interface paths {
                         "application/json": components["schemas"]["CommentList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3999,7 +3999,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4008,7 +4008,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4017,7 +4017,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4026,7 +4026,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4039,8 +4039,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität
-         * @description Mit `anchor` hängt der Kommentar an einer Stelle der Version (Punkt im Bild, Zeilen, Zeit, Stelle am 3D-Modell; F-53). Die Art des Ankers muss zum Dateityp der Version passen (`point`/`rect` Bild, `time` Audio und Video, `lines` Text, Markdown und JSON, `surface` glTF oder die Rendition `preview-glb`), `on` muss eine Rendition der Version nennen, und Antworten tragen keinen Anker. Jeder Fehler im Anker ergibt 422 mit dem Code `anchor_invalid` und einem Hinweis in `message`.
+         * Comment on a version or reply to a comment; counts as activity
+         * @description With `anchor` the comment is attached to a spot of the version (point in the image, lines, time, spot on the 3D model; F-53). The kind of anchor must fit the file type of the version (`point`/`rect` image, `time` audio and video, `lines` text, Markdown and JSON, `surface` glTF or the rendition `preview-glb`), `on` must name a rendition of the version, and replies carry no anchor. Every error in the anchor yields 422 with the code `anchor_invalid` and a hint in `message`.
          */
         post: {
             parameters: {
@@ -4057,7 +4057,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -4066,7 +4066,7 @@ export interface paths {
                         "application/json": components["schemas"]["Comment"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4075,7 +4075,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4084,7 +4084,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4093,7 +4093,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4102,7 +4102,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4137,7 +4137,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Kommentar */
+                /** @description Comment */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4146,7 +4146,7 @@ export interface paths {
                         "application/json": components["schemas"]["Comment"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4155,7 +4155,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4164,7 +4164,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4173,7 +4173,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4187,8 +4187,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Löschen: nur eigene Kommentare, wer moderiert auch fremde; ein Wurzelkommentar nimmt seine Antworten mit
-         * @description Ab Kommentator. Fremde Kommentare löscht nur, wer im Projekt des Kommentars moderiert: Projekt-Admin oder globaler Admin per Anmeldung, oder das Admin-Token; nie ein API-Token (403 `forbidden`). Hat ein Wurzelkommentar Antworten anderer (auch des Admin-Tokens), löscht ihn ebenfalls nur, wer moderiert; sonst 409.
+         * Delete: only your own comments, moderators also other people's; a root comment takes its replies with it
+         * @description From commenter. Other people's comments can only be deleted by whoever moderates in the comment's project: project admin or global admin when signed in, or the admin token; never an API token (403 `forbidden`). If a root comment has replies by others (the admin token's too), only a moderator can delete it as well; otherwise 409.
          */
         delete: {
             parameters: {
@@ -4201,14 +4201,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Gelöscht */
+                /** @description Deleted */
                 204: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4217,7 +4217,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4226,7 +4226,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4235,7 +4235,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4244,7 +4244,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4258,8 +4258,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Text ändern: nur eigene Kommentare, wer moderiert auch fremde
-         * @description Ab Kommentator. Fremde Kommentare ändert nur, wer im Projekt des Kommentars moderiert: Projekt-Admin oder globaler Admin per Anmeldung, oder das Admin-Token; nie ein API-Token (403 `forbidden`).
+         * Change the text: only your own comments, moderators also other people's
+         * @description From commenter. Other people's comments can only be changed by whoever moderates in the comment's project: project admin or global admin when signed in, or the admin token; never an API token (403 `forbidden`).
          */
         patch: {
             parameters: {
@@ -4276,7 +4276,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4285,7 +4285,7 @@ export interface paths {
                         "application/json": components["schemas"]["Comment"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4294,7 +4294,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4303,7 +4303,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4312,7 +4312,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4321,7 +4321,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4344,8 +4344,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Erledigen, optional mit der Version, die den Kommentar behebt; zählt als Aktivität
-         * @description Die Version, die den Kommentar behebt, gehört zum selben Asset und ist mindestens die kommentierte; eine ältere ergibt 422 mit dem Code `fixed_in_before_comment`.
+         * Resolve, optionally with the version that fixes the comment; counts as activity
+         * @description The version that fixes the comment belongs to the same asset and is at least the commented one; an older one yields 422 with the code `fixed_in_before_comment`.
          */
         post: {
             parameters: {
@@ -4362,7 +4362,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Erledigt */
+                /** @description Resolved */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4371,7 +4371,7 @@ export interface paths {
                         "application/json": components["schemas"]["Comment"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4380,7 +4380,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4389,7 +4389,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4398,7 +4398,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4407,7 +4407,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4433,7 +4433,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Wieder öffnen; zählt als Aktivität */
+        /** Reopen; counts as activity */
         post: {
             parameters: {
                 query?: never;
@@ -4445,7 +4445,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Offen */
+                /** @description Open */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4454,7 +4454,7 @@ export interface paths {
                         "application/json": components["schemas"]["Comment"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4463,7 +4463,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4472,7 +4472,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4481,7 +4481,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4490,7 +4490,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4514,19 +4514,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Kandidaten-Sets eines Projekts mit Anzahl der Kandidaten und der Wahl, neueste zuerst */
+        /** Candidate sets of a project with the number of candidates and the pick, newest first */
         get: {
             parameters: {
                 query?: {
-                    /** @description Nur aktive (Standard), nur archivierte, alle oder der Papierkorb (`trash`); `archived` und `all` ohne Papierkorb */
+                    /** @description Only active (default), only archived, all, or the trash (`trash`); `archived` and `all` exclude the trash */
                     archive?: "active" | "archived" | "all" | "trash";
-                    /** @description `nextCursor` der vorigen Seite */
+                    /** @description `nextCursor` of the previous page */
                     cursor?: string;
                     limit?: number;
                 };
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
@@ -4542,7 +4542,7 @@ export interface paths {
                         "application/json": components["schemas"]["CandidateSetList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4551,7 +4551,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4560,7 +4560,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4569,7 +4569,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4582,22 +4582,22 @@ export interface paths {
         };
         put?: never;
         /**
-         * Neues, leeres Kandidaten-Set; Kandidaten folgen über POST /candidate-sets/{id}/candidates
-         * @description Ein Lauf, der aus einem früheren hervorgeht, nennt ihn in `provenance.derivedFrom`: `[{ "ref": "projekt/set", "number": 17 }]`, ein Set desselben Projekts und einen Kandidaten, den es gibt (sonst 422 `invalid`, die Meldung nennt die gültigen Nummern; ein Set eines anderen Projekts gilt als unbekannt). Die Antwort liefert die Kette als `derivedFrom` mit Name und Link. Eine Entscheidung „Keiner passt“ (`none`, `PUT /candidate-sets/{id}/decision`) am früheren Set bleibt für den Agenten offen (`GET /feedback/open`), bis ein Set mit diesem Verweis angelegt wird.
+         * New, empty candidate set; candidates follow via POST /candidate-sets/{id}/candidates
+         * @description A run that derives from an earlier one names it in `provenance.derivedFrom`: `[{ "ref": "project/set", "number": 17 }]`, a set of the same project and a candidate that exists (otherwise 422 `invalid`, the message names the valid numbers; a set of another project counts as unknown). The response returns the chain as `derivedFrom` with name and link. A "None fits" decision (`none`, `PUT /candidate-sets/{id}/decision`) on the earlier set stays open for the agent (`GET /feedback/open`) until a set with this reference is created.
          *
-         *     `target` nennt das Ziel (ADR 0020): das Asset, in das Favorit und Wahl als Versionen kommen. Ohne `target` erbt ein Set mit `derivedFrom` das eine Ziel seiner Vorgänger; nennen sie verschiedene, ergibt es 422 `invalid`, und `target` muss angegeben werden. Ein Ziel, das inzwischen in einem anderen Projekt liegt, zählt dabei nicht (der Vorgänger zeigt es auch nicht).
+         *     `target` names the target (ADR 0020): the asset that favorite and pick go into as versions. Without `target`, a set with `derivedFrom` inherits the one target of its predecessors; if they name different ones, it yields 422 `invalid`, and `target` must be given. A target that is now in another project does not count (the predecessor does not show it either).
          *
-         *     `raw: true` legt ein Rohmaterial-Set an (ADR 0021): Baut der Agent aus dem Kandidaten erst das Asset (Schneiden, Kacheln, Konvertieren), kopiert Kiste nie einen Kandidaten ins Ziel. Der Agent lädt die gebaute Version ins Ziel hoch (Herkunft `sources: ["projekt/set#n"]`), meldet sie mit `PUT /candidate-sets/{id}/built` (hat das Set noch kein Ziel, wird das dort genannte `asset` das Ziel; der erste Favorit legt hier keins an) und setzt dann den Favoriten. Ohne `raw` erbt ein Set mit `derivedFrom` das Kennzeichen seiner Vorgänger, wenn sie übereinstimmen (sonst 422 `invalid` mit `details: { "field": "raw" }`, dann `raw` angeben); sonst ist es `false`. Danach ändert es sich nicht mehr.
+         *     `raw: true` creates a raw set (ADR 0021): if the agent first builds the asset from the candidate (cutting, tiling, converting), Kiste never copies a candidate into the target. The agent uploads the built version to the target (provenance `sources: ["project/set#n"]`), reports it with `PUT /candidate-sets/{id}/built` (if the set has no target yet, the `asset` named there becomes the target; the first favorite creates none here) and then sets the favorite. Without `raw`, a set with `derivedFrom` inherits the flag of its predecessors if they agree (otherwise 422 `invalid` with `details: { "field": "raw" }`, then give `raw`); otherwise it is `false`. After that it no longer changes.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
@@ -4608,10 +4608,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -4619,7 +4619,7 @@ export interface paths {
                         "application/json": components["schemas"]["CandidateSet"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4628,7 +4628,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4637,7 +4637,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4646,7 +4646,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4655,7 +4655,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Slug vergeben, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Slug taken, or a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4664,7 +4664,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4689,22 +4689,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Läufe eines Assets: die Sets, deren Ziel es ist, der Lauf der aktuellen Version zuerst
-         * @description Die aktiven Sets im Projekt des Assets mit mindestens einem Kandidaten, deren Ziel (`CandidateSet.target`) das Asset ist (ADR 0021). Der Lauf, dessen Wahl die aktuelle Version des Assets ist (`current`), steht zuerst, die übrigen neueste zuerst; ohne Blättern. Archivierte und leere Sets fehlen, ebenso Sets, die heute in einem anderen Projekt liegen. Für ein Set (`kind: candidate_set`) ist die Liste leer.
+         * Runs of an asset: the sets whose target it is, the run of the current version first
+         * @description The active sets in the asset's project with at least one candidate whose target (`CandidateSet.target`) is the asset (ADR 0021). The run whose pick is the current version of the asset (`current`) comes first, the others newest first; no paging. Archived and empty sets are missing, as are sets that are now in another project. For a set (`kind: candidate_set`) the list is empty.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Assets */
+                    /** @description ID of the asset */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Läufe des Assets */
+                /** @description Runs of the asset */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4713,7 +4713,7 @@ export interface paths {
                         "application/json": components["schemas"]["AssetRunList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4722,7 +4722,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4731,7 +4731,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4740,7 +4740,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4767,26 +4767,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Set mit Kandidaten nach Nummer
-         * @description Die `metadata` der Kandidaten hat kein `auto.raw` (die rohen PNG-Textchunks, bei ComfyUI der ganze Workflow), damit die Liste klein bleibt; es steht bei `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer.
+         * Set with candidates by number
+         * @description The candidates' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow) to keep the list small; it is in `GET /assets/{id}/versions/{n}` with the candidate number.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description `nextCursor` der vorigen Seite (Nummer des letzten Kandidaten) */
+                    /** @description `nextCursor` of the previous page (number of the last candidate) */
                     cursor?: string;
                     limit?: number;
                 };
                 header?: never;
                 path: {
-                    /** @description ID des Sets */
+                    /** @description ID of the set */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Set mit Kandidaten */
+                /** @description Set with candidates */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4795,7 +4795,7 @@ export interface paths {
                         "application/json": components["schemas"]["CandidateSetDetail"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4804,7 +4804,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4813,7 +4813,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4822,7 +4822,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4831,7 +4831,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4859,16 +4859,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bis zu 100 Kandidaten anlegen, alle oder keiner; Metadaten und Thumbnails folgen per Job */
+        /** Create up to 100 candidates, all or none; metadata and thumbnails follow via job */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path: {
-                    /** @description ID des Sets */
+                    /** @description ID of the set */
                     id: string;
                 };
                 cookie?: never;
@@ -4879,10 +4879,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegte Kandidaten in Reihenfolge des Requests */
+                /** @description Created candidates in the order of the request */
                 201: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -4890,7 +4890,7 @@ export interface paths {
                         "application/json": components["schemas"]["CandidateList"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4899,7 +4899,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -4908,7 +4908,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4917,7 +4917,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -4926,7 +4926,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt: eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Conflict: a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -4935,7 +4935,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -4962,18 +4962,18 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Kandidaten behalten: als neues, eigenes Asset (ADR 0020)
-         * @description Behalten legt ein neues Asset im Projekt des Sets an (`target.kind` ist nur `new-asset`; in ein bestehendes Asset kommt ein Kandidat nur als Favorit oder Wahl, `PUT …/favorite` und `PUT …/decision`). Die Kandidaten werden seine Versionen in der Reihenfolge von `ids`; sie verweisen auf dieselben Blobs und übernehmen Notiz, Metadaten und Renditions der Kandidaten (keine Neuberechnung). Ihre Herkunft ist die des Kandidaten plus `candidate: { set, number }`; Ersteller bleibt, wer den Kandidaten angelegt hat. In der Antwort hat ihre `metadata` wie in Listen kein `auto.raw`; die neue Version selbst hat es (`GET /assets/{id}/versions/{n}`). Behalten ist keine Entscheidung. 409: ein schon behaltener Kandidat oder die Wahl des Sets (`conflict`; sie liegt schon im Ziel, ein verdrängter Favorit lässt sich behalten) oder ein archiviertes Set (`set_archived`, erst wiederherstellen).
+         * Keep candidates: as a new asset of their own (ADR 0020)
+         * @description Keeping creates a new asset in the set's project (`target.kind` is only `new-asset`; a candidate only gets into an existing asset as favorite or pick, `PUT …/favorite` and `PUT …/decision`). The candidates become its versions in the order of `ids`; they reference the same blobs and take over note, metadata and renditions of the candidates (no recomputation). Their provenance is that of the candidate plus `candidate: { set, number }`; the creator stays whoever created the candidate. In the response their `metadata`, as in lists, has no `auto.raw`; the new version itself has it (`GET /assets/{id}/versions/{n}`). Keeping is not a decision. 409: a candidate already kept or the set's pick (`conflict`; it is already in the target, a displaced favorite can be kept) or an archived set (`set_archived`, restore it first).
          */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path: {
-                    /** @description ID des Sets */
+                    /** @description ID of the set */
                     id: string;
                 };
                 cookie?: never;
@@ -4984,10 +4984,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Das Ziel-Asset und die neuen Versionen in Reihenfolge des Requests */
+                /** @description The target asset and the new versions in the order of the request */
                 201: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -4995,7 +4995,7 @@ export interface paths {
                         "application/json": components["schemas"]["PromoteResult"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5004,7 +5004,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5013,7 +5013,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5022,7 +5022,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5031,7 +5031,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Ein Kandidat ist schon behalten oder die Wahl des Sets, oder das Set ist archiviert, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description A candidate is already kept or the set's pick, or the set is archived, or a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5040,7 +5040,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5066,25 +5066,25 @@ export interface paths {
         };
         get?: never;
         /**
-         * Favorit des Agenten setzen: Der Kandidat wird sofort die aktuelle Version des Ziels
-         * @description Nur Agenten (Benutzer der Art `agent`, sonst 403 `agent_only`, auch für das Admin-Token), ADR 0020. In einer Transaktion:
+         * Set the agent's favorite: the candidate immediately becomes the current version of the target
+         * @description Agents only (users of kind `agent`, otherwise 403 `agent_only`, also for the admin token), ADR 0020. In one transaction:
          *
-         *     - Der Kandidat wird eine neue, **aktuelle** Version des Ziels (`target`): dieselben Blobs, Renditions, Notiz und Metadaten, Herkunft die des Kandidaten plus `candidate: { set, number }`, Ersteller der des Kandidaten, Status `draft`; Metadaten- und Thumbnail-Jobs wie nach dem Behalten. Lag der Kandidat schon als Version im Ziel (ein früherer Favorit), wird diese wieder aktuell, ohne zweite.
-         *     - Ohne Ziel entsteht ein neues Asset im Projekt des Sets, benannt nach dem Set ohne Laufangabe („Anker, Lauf 1“ wird „Anker“); es wird das Ziel.
-         *     - Favorit und Wahl (`favorite`, `pick`) zeigen auf den Kandidaten; ein früherer Favorit wird ersetzt.
-         *     - In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste nie: Favorit wird nur ein gebauter Kandidat (sonst 422 `not_built`; erst die gebaute Version ins Ziel hochladen und mit `PUT …/built` melden), und seine gebaute Version wird die aktuelle.
+         *     - The candidate becomes a new, **current** version of the target (`target`): the same blobs, renditions, note and metadata, provenance that of the candidate plus `candidate: { set, number }`, creator that of the candidate, status `draft`; metadata and thumbnail jobs as after keeping. If the candidate was already a version in the target (an earlier favorite), that one becomes current again, without a second one.
+         *     - Without a target, a new asset is created in the set's project, named after the set without the run suffix ("Anchor, run 1" becomes "Anchor"); it becomes the target.
+         *     - Favorite and pick (`favorite`, `pick`) point to the candidate; an earlier favorite is replaced.
+         *     - In a raw set (`raw`, ADR 0021) Kiste never copies: only a built candidate becomes the favorite (otherwise 422 `not_built`; first upload the built version to the target and report it with `PUT …/built`), and its built version becomes the current one.
          *
-         *     Die Antwort ist das Set mit `favorite`, `pick` und `target` (Ref, Version, Link): Mit `target.ref` arbeitet der Agent sofort weiter. 409 `set_decided`: Ein Mensch hat schon entschieden, dann ein Folge-Set anlegen. 409 `set_archived`, `target_archived`: erst wiederherstellen; `target_moved`: Das Ziel liegt inzwischen in einem anderen Projekt. 422 `invalid`: Das Set hat keinen Kandidaten mit dieser Nummer; `not_built`: siehe oben.
+         *     The response is the set with `favorite`, `pick` and `target` (ref, version, link): with `target.ref` the agent keeps working right away. 409 `set_decided`: a human has already decided, then create a follow-up set. 409 `set_archived`, `target_archived`: restore first; `target_moved`: the target is now in another project. 422 `invalid`: the set has no candidate with this number; `not_built`: see above.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path: {
-                    /** @description ID des Sets */
+                    /** @description ID of the set */
                     id: string;
                 };
                 cookie?: never;
@@ -5095,10 +5095,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Das Set mit Favorit, Wahl und Ziel */
+                /** @description The set with favorite, pick and target */
                 200: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -5106,7 +5106,7 @@ export interface paths {
                         "application/json": components["schemas"]["CandidateSet"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5115,7 +5115,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5124,7 +5124,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5133,7 +5133,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5142,7 +5142,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Das Set ist schon entschieden (`set_decided`), Set oder Ziel archiviert oder verschoben, oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description The set is already decided (`set_decided`), set or target archived or moved, or a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5151,7 +5151,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Unbekannter Kandidat (`invalid`) oder ein nicht gebauter in einem Rohmaterial-Set (`not_built`), oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Unknown candidate (`invalid`) or an unbuilt one in a raw set (`not_built`), or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5178,24 +5178,24 @@ export interface paths {
         };
         get?: never;
         /**
-         * Gebaute Version melden: Aus einem Kandidaten eines Rohmaterial-Sets ist diese Version des Ziels entstanden
-         * @description Nur Agenten (Benutzer der Art `agent`, sonst 403 `agent_only`, auch für das Admin-Token) und nur in Rohmaterial-Sets (`raw`, ADR 0021; sonst 409 `set_not_raw`). Der Agent hat aus Kandidat `number` eine Version des Ziels gebaut (geschnitten, gekachelt, konvertiert) und schon hochgeladen; diese Meldung verbindet beide, sonst nichts:
+         * Report a built version: this version of the target was built from a candidate of a raw set
+         * @description Agents only (users of kind `agent`, otherwise 403 `agent_only`, also for the admin token) and only in raw sets (`raw`, ADR 0021; otherwise 409 `set_not_raw`). The agent has built a version of the target from candidate `number` (cut, tiled, converted) and already uploaded it; this report connects the two, nothing else:
          *
-         *     - `version` (ohne Angabe die aktuelle Version des Ziels) wird die Version des Kandidaten im Ziel (`Candidate.targetVersion`). Eine Version gehört höchstens einem Kandidaten: Hatte sie ein anderer Kandidat desselben Sets, verliert er sie; gehört sie einem Kandidaten eines anderen Sets, 409 `version_taken`.
-         *     - Hat das Set ein Ziel, fehlt `asset` oder nennt es (sonst 422 `target_mismatch`). Hat es keins, nennt `asset` eines (Art `asset`, im Projekt des Sets, nicht archiviert; sonst 422 `invalid`, ein Asset, das der Akteur nicht sehen darf, gilt als unbekannt), und es wird das Ziel des Sets.
-         *     - Favorit, Wahl, Entscheidung, die aktuelle Version des Ziels und ein offener Thread „Gewählt: … Bau daraus eine neue Version.“ bleiben, wie sie sind; den Thread erledigt der Agent selbst (`POST /comments/{id}/resolve`).
+         *     - `version` (if not given, the current version of the target) becomes the candidate's version in the target (`Candidate.targetVersion`). A version belongs to at most one candidate: if another candidate of the same set had it, it loses it; if it belongs to a candidate of another set, 409 `version_taken`.
+         *     - If the set has a target, `asset` is missing or names it (otherwise 422 `target_mismatch`). If it has none, `asset` names one (kind `asset`, in the set's project, not archived; otherwise 422 `invalid`, an asset the actor may not see counts as unknown), and it becomes the set's target.
+         *     - Favorite, pick, decision, the current version of the target and an open thread "Picked: … Build a new version from it." stay as they are; the agent resolves the thread itself (`POST /comments/{id}/resolve`).
          *
-         *     Auch nach einer Entscheidung erlaubt. `isPick` sagt, ob der Kandidat die Wahl des Sets ist: `false` mit einer Wahl heißt, ein Mensch hat inzwischen einen anderen genommen. Der übliche Ablauf: Set mit `raw: true` anlegen, Kandidaten hinzufügen, aus einem die Version bauen und ins Ziel hochladen (Herkunft `sources: ["projekt/set#n"]`), `PUT …/built`, dann `PUT …/favorite`. 409 `set_archived`, `target_archived`, `target_moved` wie bei `PUT …/favorite`. 422 `invalid` auch für einen unbekannten Kandidaten, eine unbekannte Version oder ein Ziel ohne Version.
+         *     Also allowed after a decision. `isPick` says whether the candidate is the set's pick: `false` with a pick means a human has taken another one in the meantime. The usual flow: create the set with `raw: true`, add candidates, build the version from one and upload it to the target (provenance `sources: ["project/set#n"]`), `PUT …/built`, then `PUT …/favorite`. 409 `set_archived`, `target_archived`, `target_moved` as with `PUT …/favorite`. 422 `invalid` also for an unknown candidate, an unknown version or a target without a version.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path: {
-                    /** @description ID des Sets */
+                    /** @description ID of the set */
                     id: string;
                 };
                 cookie?: never;
@@ -5206,10 +5206,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Das Set, der Kandidat und seine Version im Ziel */
+                /** @description The set, the candidate and its version in the target */
                 200: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -5217,7 +5217,7 @@ export interface paths {
                         "application/json": components["schemas"]["SetBuilt"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5226,7 +5226,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5235,7 +5235,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5244,7 +5244,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5253,7 +5253,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Set oder Ziel archiviert oder verschoben, kein Rohmaterial-Set (`set_not_raw`) oder die Version gehört einem Kandidaten eines anderen Sets (`version_taken`), oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Set or target archived or moved, not a raw set (`set_not_raw`) or the version belongs to a candidate of another set (`version_taken`), or a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5262,7 +5262,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Unbekannter Kandidat, unbekannte Version oder unbekanntes Asset (`invalid`), ein anderes Asset als das Ziel des Sets (`target_mismatch`), oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Unknown candidate, unknown version or unknown asset (`invalid`), an asset other than the set's target (`target_mismatch`), or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5289,28 +5289,28 @@ export interface paths {
         };
         get?: never;
         /**
-         * Entscheidung eines Menschen: einen Kandidaten nehmen oder „Keiner passt“
-         * @description Schließt das Set ab (ADR 0020, ADR 0021); eine frühere Entscheidung wird ersetzt, samt Urheber und Zeit; zurücknehmen lässt sie sich nicht. Nicht für Agenten (403 `agent_decision_forbidden`).
+         * A human's decision: take a candidate or "None fits"
+         * @description Closes the set (ADR 0020, ADR 0021); an earlier decision is replaced, including author and time; it cannot be taken back. Not for agents (403 `agent_decision_forbidden`).
          *
-         *     - `kind: "picked"`, `makeCurrent: false` („Passt“, ohne Angabe): Der Kandidat `number` wird die Wahl. Nichts wird kopiert, und die aktuelle Version des Ziels bleibt, auch wenn der Agent seit seinem Favoriten neuere hochgeladen hat. Der Kandidat muss schon als Version im Ziel liegen (409 `not_in_target`: dann „Nehmen“).
-         *     - `kind: "picked"`, `makeCurrent: true` („Nehmen“): Der Kandidat `number` wird die Wahl, wie beim Favoriten: eine neue, aktuelle Version des Ziels oder seine schon vorhandene dort wieder aktuell, ohne Ziel ein neues Asset. Das gilt auch für die bisherige Wahl, deren Version nicht mehr die aktuelle ist (`target.version` ≠ `target.currentVersion`).
-         *     - Bei beiden wird die Version der Wahl im Ziel freigegeben (`approved`, ADR 0025), auch eine verworfene; eine schon freigegebene bleibt, wie sie ist. Der Statusverlauf nennt den Menschen. In einem Rohmaterial-Set nur, wenn die Anfrage die Version nennt, die der Mensch ansieht (`version`), denn dort bestimmt der Agent mit `set_built`, welche Version zu einem Kandidaten gehört; passt sie nicht, 409 `version_changed` und nichts wird geschrieben. Ohne `version` wird dort nichts freigegeben (eine verworfene Version wird Entwurf).
-         *     - `kind: "none"` („Keiner passt“) mit Gründen und Notiz: Gibt es eine Wahl, wird ihre Version im Ziel verworfen, mit der Notiz als Begründung; spätere Versionen bleiben, wie sie sind. Die Wahl bleibt gespeichert (`decision.pick`). Nennt die Anfrage die Version, die der Mensch ansieht (`version`), und ist es nicht die, die verworfen würde (der Agent hat die Wahl inzwischen verlegt), 409 `version_changed` und nichts wird geschrieben.
-         *     - In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste nie einen Kandidaten ins Ziel. Ein gebauter Kandidat (mit Version im Ziel, `PUT …/built`) wirkt wie oben. Ein nicht gebauter wird bei „Nehmen“ und „Passt“ nur die Wahl: Kein Ziel entsteht, die aktuelle Version des Ziels bleibt, nichts wird freigegeben, und `decision.pick` hat `version: null` und `url: null` (ohne Ziel auch `ref: null`); `not_in_target` gibt es dort nicht. Bauen wird ihn der Agent. „Keiner passt“ mit einer nicht gebauten Wahl verwirft die Version des Favoriten im Ziel, wenn es eine gibt.
+         *     - `kind: "picked"`, `makeCurrent: false` ("Looks good", the default): candidate `number` becomes the pick. Nothing is copied, and the current version of the target stays, even if the agent has uploaded newer ones since its favorite. The candidate must already be a version in the target (409 `not_in_target`: then "Take").
+         *     - `kind: "picked"`, `makeCurrent: true` ("Take"): candidate `number` becomes the pick, as with the favorite: a new, current version of the target or its existing one there current again, without a target a new asset. This also applies to the previous pick whose version is no longer the current one (`target.version` ≠ `target.currentVersion`).
+         *     - With both, the version of the pick in the target is approved (`approved`, ADR 0025), even a rejected one; one already approved stays as it is. The status history names the human. In a raw set only if the request names the version the human is looking at (`version`), because there the agent determines with `set_built` which version belongs to a candidate; if it does not match, 409 `version_changed` and nothing is written. Without `version` nothing is approved there (a rejected version becomes a draft).
+         *     - `kind: "none"` ("None fits") with reasons and a note: if there is a pick, its version in the target is rejected, with the note as the reason; later versions stay as they are. The pick stays stored (`decision.pick`). If the request names the version the human is looking at (`version`) and it is not the one that would be rejected (the agent has moved the pick in the meantime), 409 `version_changed` and nothing is written.
+         *     - In a raw set (`raw`, ADR 0021) Kiste never copies a candidate into the target. A built candidate (with a version in the target, `PUT …/built`) works as above. An unbuilt one only becomes the pick with "Take" and "Looks good": no target is created, the current version of the target stays, nothing is approved, and `decision.pick` has `version: null` and `url: null` (without a target also `ref: null`); `not_in_target` does not exist there. The agent will build it. "None fits" with an unbuilt pick rejects the version of the favorite in the target, if there is one.
          *
-         *     Der Thread „Gewählt: #n statt deines Favoriten #m.“ folgt aus der Entscheidung: Ist sie `picked` und weicht die Wahl vom Favoriten des Agenten ab oder ist sie in einem Rohmaterial-Set nicht gebaut, gibt es danach genau einen offenen an diesem Kandidaten (Version = Nummer des Kandidaten, Autor: der Mensch); fehlt er, entsteht er, und der einer früheren Wahl wird erledigt. Bei einer nicht gebauten Wahl endet er mit „Bau daraus eine neue Version.“ (ohne Favorit: „Gewählt: #n. Bau daraus eine neue Version.“). In allen anderen Fällen (Wahl = Favorit, kein Favorit, `none`) wird ein offener solcher Thread erledigt.
+         *     The thread "Picked: #n instead of your favorite #m." follows from the decision: if it is `picked` and the pick differs from the agent's favorite or is unbuilt in a raw set, there is afterwards exactly one open thread on that candidate (version = number of the candidate, author: the human); if it is missing, it is created, and the one of an earlier pick is resolved. With an unbuilt pick it ends with "Build a new version from it." (without a favorite: "Picked: #n. Build a new version from it."). In all other cases (pick = favorite, no favorite, `none`) an open thread of this kind is resolved.
          *
-         *     Der Agent liest die Entscheidung im offenen Feedback (`FeedbackGroup.decision`), den Thread in der Gruppe des Sets. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`). Braucht den Scope `write`, bei `none` dazu `comment` (Gründe und Notiz sind Feedback). 409 `set_archived`, `target_archived`, `target_moved` wie bei `PUT …/favorite`.
+         *     The agent reads the decision in the open feedback (`FeedbackGroup.decision`), the thread in the set's group. A decided set accepts neither favorite nor candidates (409 `set_decided`). Needs the scope `write`, with `none` also `comment` (reasons and note are feedback). 409 `set_archived`, `target_archived`, `target_moved` as with `PUT …/favorite`.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path: {
-                    /** @description ID des Sets */
+                    /** @description ID of the set */
                     id: string;
                 };
                 cookie?: never;
@@ -5321,10 +5321,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Das Set mit seiner Entscheidung */
+                /** @description The set with its decision */
                 200: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -5332,7 +5332,7 @@ export interface paths {
                         "application/json": components["schemas"]["CandidateSet"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5341,7 +5341,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5350,7 +5350,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5359,7 +5359,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5368,7 +5368,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Set oder Ziel archiviert oder verschoben; bei „Passt“ ein Kandidat ohne Version im Ziel (`not_in_target`, nicht in Rohmaterial-Sets), oder eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Set or target archived or moved; with "Looks good" a candidate without a version in the target (`not_in_target`, not in raw sets), or a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5377,7 +5377,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5403,39 +5403,39 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Offenes Feedback des Akteurs: Kommentare, Verwerfungen und Entscheidungen über Sets, gruppiert nach Asset bzw. Set
-         * @description Was der Akteur als Nächstes bearbeiten soll, Agent oder Mensch, mit Session oder Token:
+         * Open feedback of the actor: comments, rejections and decisions on sets, grouped by asset or set
+         * @description What the actor should work on next, agent or human, with session or token:
          *
-         *     - offene Threads an Versionen und Kandidaten, die er angelegt hat (auch an Versionen aus Favorit, Wahl oder Behalten); ein eigener Wurzelkommentar erst, wenn jemand anderes geantwortet hat,
-         *     - offene Threads, in denen ihn jemand anderes @erwähnt (im Wurzelkommentar oder in einer Antwort),
-         *     - offene Verwerfungen eigener Versionen: offen, solange die verworfene Version die aktuelle ist,
-         *     - die Entscheidung über ein Set (ADR 0020): Hat jemand anderes über ein Set entschieden, in dem der Akteur Kandidaten angelegt hat, steht sie als `decision` in der Gruppe des Sets. „Keiner passt“ (`none`, mit Gründen und Notiz) bleibt offen, bis der Akteur ein Folge-Set mit `provenance.derivedFrom` auf dieses Set anlegt (angelegt nach `decision.at`); ein Abruf mit `since` zeigt sie nur, wenn sie sich seitdem geändert hat. `picked` ist Information und erscheint nur im Fenster des Abrufs.
+         *     - open threads on versions and candidates they created (also on versions from favorite, pick or keeping); an own root comment only once someone else has replied,
+         *     - open threads in which someone else @mentions them (in the root comment or in a reply),
+         *     - open rejections of their own versions: open as long as the rejected version is the current one,
+         *     - the decision on a set (ADR 0020): if someone else has decided on a set in which the actor created candidates, it appears as `decision` in the set's group. "None fits" (`none`, with reasons and a note) stays open until the actor creates a follow-up set with `provenance.derivedFrom` pointing to this set (created after `decision.at`); a request with `since` only shows it if it has changed since then. `picked` is information and appears only in the window of the request.
          *
-         *     Ein Thread kommt nur einmal, `reasons` nennt die Gründe. Nur aktive Assets in aktiven Projekten; ein auf Projekte beschränktes Token sieht nur seine.
+         *     A thread comes only once, `reasons` names the reasons. Only active assets in active projects; a token restricted to projects sees only its own.
          *
-         *     **Abrufen im Kreis.** Der erste Abruf ohne `since` liefert alles Offene und die Entscheidungen `picked` der letzten 7 Tage. Danach jeweils `since` = `nextSince` des vorigen Abrufs: Dann kommt nur, was sich seitdem geändert hat. `nextSince` ist die Serverzeit zu Beginn des Abrufs; ein Abruf meldet nur Änderungen vor dieser Zeit, `since` schließt seinen Zeitpunkt ein. So fällt jede Änderung in genau einen Abruf (Ausnahmen unter „Blättern“); was in derselben Millisekunde wie ein Abruf geschieht, kommt mit dem nächsten.
+         *     **Polling in a loop.** The first request without `since` returns everything open and the `picked` decisions of the last 7 days. After that, each time `since` = `nextSince` of the previous request: then only what has changed since then comes. `nextSince` is the server time at the start of the request; a request only reports changes before this time, `since` includes its point in time. This way every change falls into exactly one request (exceptions under "Paging"); what happens in the same millisecond as a request comes with the next one.
          *
-         *     Als Änderung zählen: ein neuer Thread, eine Antwort oder Bearbeitung durch andere, das Wiederöffnen eines Threads durch andere, eine Verwerfung und die Entscheidung über ein Set (eine neue Entscheidung zählt wieder). Eigene Kommentare, Bearbeitungen, Wiederöffnen und Entscheidungen zählen nicht; ältere Zeilen ohne Urheber (vor der Aufzeichnung, wer wieder geöffnet hat) zählen. Mit `since` enthält eine Gruppe nur die geänderten Punkte: `status` kann etwa `rejected` sein und `rejection` trotzdem `null`, weil die Verwerfung älter ist.
+         *     Changes are: a new thread, a reply or edit by others, the reopening of a thread by others, a rejection and the decision on a set (a new decision counts again). Own comments, edits, reopenings and decisions do not count; older rows without an author (from before recording who reopened) count. With `since` a group contains only the changed items: `status` can be `rejected`, for example, while `rejection` is still `null` because the rejection is older.
          *
-         *     **Nicht** als Änderung erkannt werden Vorgänge ohne eigenen Zeitstempel: eine ältere verworfene Version wieder als aktuell markieren, ein Asset oder Projekt aus dem Archiv holen, ein Asset verschieben. Was dadurch offen wird, trägt alte Zeiten und erscheint nur in einem Abruf ohne `since`.
+         *     **Not** recognized as changes are operations without their own timestamp: marking an older rejected version as current again, restoring an asset or project from the archive, moving an asset. What becomes open through them carries old times and only appears in a request without `since`.
          *
-         *     **Blättern.** Gruppen (Assets bzw. Kandidaten-Sets) nach ihrem ältesten Punkt, älteste zuerst, darin jeder Punkt nach seiner Zeit; je Seite höchstens `limit` Gruppen. Weitere Seiten mit `cursor` = `nextCursor`: Der Cursor trägt Abrufzeit, `since` und `project` der ersten Seite, Angaben dazu im Request zählen dann nicht. Alle Seiten tragen dasselbe `nextSince`; `since` erst nach der letzten Seite darauf vorrücken. Ändert sich während des Blätterns etwas, kann eine Gruppe ein zweites Mal kommen, es fehlt aber keine; die Änderung selbst kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch in einem Abruf ohne `since` erscheint:
+         *     **Paging.** Groups (assets or candidate sets) by their oldest item, oldest first, within them each item by its time; at most `limit` groups per page. Further pages with `cursor` = `nextCursor`: the cursor carries the request time, `since` and `project` of the first page, values for them in the request then do not count. All pages carry the same `nextSince`; only move `since` forward to it after the last page. If something changes while paging, a group can come a second time, but none is missing; the change itself comes with the next request. Exceptions in which something only appears in a request without `since`:
          *
-         *     - die Vorgänge ohne Zeitstempel oben;
-         *     - eine Antwort, die während des Blätterns geschrieben und wieder gelöscht wird: Ihr Thread fehlt auf den restlichen Seiten. Liegt seine letzte Änderung ohne diese Antwort vor `nextSince`, meldet ihn auch der nächste Abruf mit `since` nicht, sonst schon.
+         *     - the operations without a timestamp above;
+         *     - a reply that is written and deleted again while paging: its thread is missing from the remaining pages. If its last change without this reply lies before `nextSince`, the next request with `since` does not report it either, otherwise it does.
          *
-         *     Links zeigen absolut in die Web-UI. Kommentare kommen als Markdown, rohe Metadaten nie.
+         *     Links point absolutely into the web UI. Comments come as Markdown, raw metadata never.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description Nur dieses Projekt: ID oder Slug; mit `cursor` ohne Wirkung */
+                    /** @description Only this project: ID or slug; no effect with `cursor` */
                     project?: string;
-                    /** @description ISO-Zeitpunkt, meist `nextSince` des vorigen Abrufs: nur, was sich seitdem geändert hat (einschließlich); mit `cursor` ohne Wirkung */
+                    /** @description ISO time, usually `nextSince` of the previous request: only what changed since then (inclusive); no effect with `cursor` */
                     since?: string;
-                    /** @description Gruppen (Assets bzw. Sets) je Seite */
+                    /** @description Groups (assets or sets) per page */
                     limit?: number;
-                    /** @description `nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und `project` der ersten Seite */
+                    /** @description `nextCursor` of the previous page; carries the request time, `since` and `project` of the first page */
                     cursor?: string;
                 };
                 header?: never;
@@ -5444,7 +5444,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Offenes Feedback */
+                /** @description Open feedback */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5453,7 +5453,7 @@ export interface paths {
                         "application/json": components["schemas"]["OpenFeedback"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5462,7 +5462,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5471,7 +5471,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5480,7 +5480,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5489,7 +5489,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5516,31 +5516,31 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Eingang: was auf den Benutzer wartet und was bei Agenten liegt
-         * @description Was auf den Benutzer wartet (`side=me`, „Wartet auf dich“) und was von seinen Punkten bei Agenten liegt (`side=agents`, „Wartet auf Agenten“), mit Session oder Token. Die Listen sind abgeleitet aus Status, Entscheidungen über Sets, Threads und Erwähnungen; es wird nichts zugewiesen und nichts hat eine Fälligkeit. Ein Eintrag je Asset bzw. Set, `reasons` nennt alle Gründe.
+         * Inbox: what is waiting for the user and what is with agents
+         * @description What is waiting for the user (`side=me`, "Waiting for you") and which of their items are with agents (`side=agents`, "Waiting for agents"), with session or token. The lists are derived from status, decisions on sets, threads and mentions; nothing is assigned and nothing has a due date. One entry per asset or set, `reasons` names all reasons.
          *
-         *     **`me`:** nur, was ohne einen Menschen nicht weitergeht (ADR 0021).
-         *     - `candidates`: ein aktives Set hat noch keine Entscheidung (ADR 0020, `PUT /candidate-sets/{id}/decision`), mindestens einen Kandidaten, keinen Favoriten und ist nicht überholt: Kein später angelegtes Set desselben Projekts mit demselben Ziel (`target`) ist entschieden oder aktiv mit mindestens einem Kandidaten, ob mit Favorit oder ohne (ein leeres oder archiviertes ohne Entscheidung zählt nicht). Ohne Favorit überlässt der Agent die Wahl dem Menschen; ein Set mit Favorit wartet nie, der Favorit gilt, bis ein Mensch anders entscheidet. Behaltene Kandidaten ändern nichts. Ein überholtes Set bleibt über `GET /candidate-sets/{id}` und die Suche erreichbar und lässt sich weiter entscheiden,
-         *     - `fix_reported`: ein Agent hat einen Wurzelthread des Benutzers in der aktuellen Version des Assets erledigt (`POST /comments/{id}/resolve` mit `version`), und diese ist noch Entwurf oder in Prüfung; Freigeben, Verwerfen oder Wiederöffnen beendet den Punkt, ebenso ein neuer offener Wurzelthread des Benutzers an der aktuellen Version: Dann liegt der Ball beim Agenten (`open_thread`). Threads an älteren Versionen, fremde Threads und bloße Antworten ändern daran nichts,
-         *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
+         *     **`me`:** only what cannot proceed without a human (ADR 0021).
+         *     - `candidates`: an active set has no decision yet (ADR 0020, `PUT /candidate-sets/{id}/decision`), at least one candidate, no favorite and is not superseded: no set created later in the same project with the same target (`target`) is decided or active with at least one candidate, with or without a favorite (an empty or archived one without a decision does not count). Without a favorite the agent leaves the pick to the human; a set with a favorite never waits, the favorite applies until a human decides otherwise. Kept candidates change nothing. A superseded set stays reachable via `GET /candidate-sets/{id}` and the search and can still be decided,
+         *     - `fix_reported`: an agent has resolved a root thread of the user in the current version of the asset (`POST /comments/{id}/resolve` with `version`), and that version is still a draft or in review; approving, rejecting or reopening ends the item, as does a new open root thread of the user on the current version: then the ball is with the agent (`open_thread`). Threads on older versions, other people's threads and mere replies change nothing about it,
+         *     - `mentioned`: someone else mentions the user in an open thread.
          *
-         *     **`agents`** (nur Punkte des Benutzers):
-         *     - `open_thread`: ein offener Wurzelthread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
-         *     - `rejected`: die aktuelle Version eines Agenten, die der Benutzer zuletzt verworfen hat; eine neue Version erledigt das. Auch die Wahl eines Sets, die bei „Keiner passt“ verworfen wurde (am Ziel),
-         *     - `outcome`: der Benutzer hat über ein Set eines Agenten „Keiner passt“ entschieden (`none`), und es folgte noch kein Folge-Set mit `provenance.derivedFrom` darauf.
+         *     **`agents`** (only the user's items):
+         *     - `open_thread`: an open root thread of the user on a version or candidate created by an agent,
+         *     - `rejected`: the current version of an agent that the user last rejected; a new version resolves it. Also the pick of a set that was rejected with "None fits" (on the target),
+         *     - `outcome`: the user decided "None fits" on an agent's set (`none`), and no follow-up set with `provenance.derivedFrom` on it has come yet.
          *
-         *     Nur aktive Assets in aktiven Projekten, die der Akteur sieht; ein auf Projekte beschränktes Token sieht nur seine. `candidates` erscheint nur in Projekten, in denen der Benutzer mindestens Bearbeiter ist (nach Rolle, nicht nach den Scopes des Tokens: ein `read`-Token eines Bearbeiters sieht es); `fix_reported`, `mentioned` und die Gründe von `agents` in allen sichtbaren Projekten. Sortiert nach `changedAt`, die jüngste Änderung zuerst; `since` ist der älteste Grund. Weitere Seiten mit `cursor` = `nextCursor` und denselben `side` und `project`. Bei Kandidaten-Sets stehen die Zähler im Eintrag, dieselben wie in `GET /candidate-sets/{id}`.
+         *     Only active assets in active projects the actor sees; a token restricted to projects sees only its own. `candidates` only appears in projects in which the user is at least editor (by role, not by the token's scopes: an editor's `read` token sees it); `fix_reported`, `mentioned` and the reasons of `agents` in all visible projects. Sorted by `changedAt`, the most recent change first; `since` is the oldest reason. Further pages with `cursor` = `nextCursor` and the same `side` and `project`. For candidate sets the counters are in the entry, the same as in `GET /candidate-sets/{id}`.
          */
         get: {
             parameters: {
                 query?: {
                     /** @description Standard `me` */
                     side?: components["schemas"]["InboxSide"];
-                    /** @description Nur dieses Projekt: ID oder Slug; mit `cursor` wie bei der ersten Seite wiederholen */
+                    /** @description Only this project: ID or slug; repeat it with `cursor` as on the first page */
                     project?: string;
-                    /** @description Einträge (Assets bzw. Sets) je Seite */
+                    /** @description Entries (assets or sets) per page */
                     limit?: number;
-                    /** @description `nextCursor` der vorigen Seite; `side` und `project` bleiben wie bei der ersten Seite */
+                    /** @description `nextCursor` of the previous page; `side` and `project` stay as on the first page */
                     cursor?: string;
                 };
                 header?: never;
@@ -5549,7 +5549,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Einträge, jüngste Änderung zuerst */
+                /** @description Entries, most recent change first */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5558,7 +5558,7 @@ export interface paths {
                         "application/json": components["schemas"]["Inbox"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5567,7 +5567,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5576,7 +5576,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5585,7 +5585,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5594,7 +5594,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5621,8 +5621,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Zähler des Eingangs für die Seitenleiste
-         * @description So viele Einträge haben die beiden Listen von `GET /inbox`, mit derselben Projektbeschränkung und derselben Regel für `candidates` (nur ab Bearbeiter).
+         * Inbox counters for the sidebar
+         * @description How many entries the two lists of `GET /inbox` have, with the same project restriction and the same rule for `candidates` (from editor only).
          */
         get: {
             parameters: {
@@ -5633,7 +5633,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Zähler */
+                /** @description Counters */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5642,7 +5642,7 @@ export interface paths {
                         "application/json": components["schemas"]["InboxCounts"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5651,7 +5651,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5660,7 +5660,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5687,33 +5687,33 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Besetzung des Projekts: jedes Asset einmal mit seinem Zustand
-         * @description Die Besetzung eines Projekts (ADR 0025): jedes Asset der Art `asset` genau einmal, mit genau einem Zustand für den Aufrufer (`waiting`, `new`, `in_game`, `left_game`, `never`). Kandidaten-Sets haben keine eigenen Einträge, außer einem aktiven Set ohne Ziel, das auf eine Entscheidung wartet (`kind = candidate_set`, `waiting`).
+         * Cast of the project: every asset once with its state
+         * @description The cast of a project (ADR 0025): every asset of kind `asset` exactly once, with exactly one state for the caller (`waiting`, `new`, `in_game`, `left_game`, `never`). Candidate sets have no entries of their own, except an active set without a target that is waiting for a decision (`kind = candidate_set`, `waiting`).
          *
-         *     Ohne `state` nach dem Rang des Zustands, innerhalb eines Zustands jüngste Änderung zuerst (in `new` Assets im Spiel zuerst), geblättert mit `cursor`. `counts` nennt die Einträge je Zustand und folgt `type`, nicht `state`. `asOf` ist der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt. Archivierte Assets und Assets im Papierkorb fehlen. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.
+         *     Without `state` by the rank of the state, within a state most recent change first (in `new` assets in game first), paged with `cursor`. `counts` names the entries per state and follows `type`, not `state`. `asOf` is the value that "Mark all as seen" passes as `until` to `PUT /projects/{project}/seen`. Archived assets and assets in the trash are missing. With session or token (`read`); the admin token has no user and gets 403.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description Nur dieser Zustand; `counts` bleiben die aller Zustände */
+                    /** @description Only this state; `counts` stay those of all states */
                     state?: components["schemas"]["CastState"] & unknown;
-                    /** @description Nur dieser Typ; gilt auch für `counts` */
+                    /** @description Only this type; also applies to `counts` */
                     type?: components["schemas"]["AssetType"] & unknown;
-                    /** @description `nextCursor` der vorigen Seite; `state` und `type` wie bei der ersten Seite */
+                    /** @description `nextCursor` of the previous page; `state` and `type` as on the first page */
                     cursor?: string;
-                    /** @description Einträge je Seite */
+                    /** @description Entries per page */
                     limit?: number;
                 };
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Einträge einer Seite und die Zähler */
+                /** @description Entries of a page and the counters */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5722,7 +5722,7 @@ export interface paths {
                         "application/json": components["schemas"]["Cast"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5731,7 +5731,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5740,7 +5740,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5749,7 +5749,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5758,7 +5758,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5786,15 +5786,15 @@ export interface paths {
         };
         get?: never;
         /**
-         * Alles gesehen: die Marke „gesehen bis“ des Benutzers im Projekt setzen
-         * @description Setzt den letzten Durchgang des Benutzers in diesem Projekt auf `until` (ADR 0025), nie rückwärts und nie in die Zukunft; was danach eintraf, bleibt neu. Nur mit Anmeldung (ein API-Token bekommt 403 `token_not_allowed`), mit jeder Rolle ab Betrachter. Es ist ein persönlicher Anzeigezustand und kein Eintrag im Audit-Log.
+         * Mark all as seen: set the user's "seen until" mark in the project
+         * @description Sets the user's last pass in this project to `until` (ADR 0025), never backwards and never into the future; what arrived after it stays new. Only when signed in (an API token gets 403 `token_not_allowed`), with any role from viewer. It is personal display state and not an entry in the audit log.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
@@ -5805,7 +5805,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Die gespeicherte Marke */
+                /** @description The stored mark */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5814,7 +5814,7 @@ export interface paths {
                         "application/json": components["schemas"]["CastSeen"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5823,7 +5823,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5832,7 +5832,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5841,7 +5841,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5869,15 +5869,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Aufräumen: einen Zustand der Besetzung in den Papierkorb legen
-         * @description Legt alle Assets in den Papierkorb, die die Besetzung des Aufrufers gerade im Zustand `left_game` oder `never` (und mit `type` nur dieses Typs) zeigt, mit ihren Läufen (ADR 0027), in einer Transaktion. Neues, Wartendes und Assets im Spiel trifft es nie. Ohne Abgleich mit dem Spiel 409 `not_synced`. Rechte wie `POST /assets/{id}/trash`: ab Bearbeiter, nur per Session.
+         * Clean up: move one cast state to the trash
+         * @description Moves all assets to the trash that the caller's cast currently shows in the state `left_game` or `never` (and with `type` only of that type), with their runs (ADR 0027), in one transaction. It never hits new, waiting or in-game assets. Without a sync with the game, 409 `not_synced`. Permissions like `POST /assets/{id}/trash`: from editor, via session only.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID oder Slug */
+                    /** @description ID or slug */
                     project: string;
                 };
                 cookie?: never;
@@ -5888,7 +5888,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description So viele liegen jetzt im Papierkorb */
+                /** @description This many are now in the trash */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5897,7 +5897,7 @@ export interface paths {
                         "application/json": components["schemas"]["CastTrash"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5906,7 +5906,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5915,7 +5915,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -5924,7 +5924,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -5933,7 +5933,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -5958,8 +5958,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Besetzungszahlen je Projekt für Start und Seitenleiste
-         * @description So viele Assets haben die Besetzungen der Projekte in jedem Zustand (`counts`, alle sechs; dieselbe Rechnung wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state`) und wann das Projekt zuletzt mit dem Spiel abgeglichen wurde (`syncedAt`, `null`: nie), mit derselben Projektbeschränkung wie `GET /inbox/counts`; nur sichtbare, aktive Projekte, nach Name. Eine Abfrage für alle Projekte, damit der Start nicht je Projekt fragt. Mit Session oder Token (`read`); das Admin-Token hat keinen Benutzer und bekommt 403.
+         * Cast counts per project for the start page and sidebar
+         * @description How many assets the casts of the projects have in each state (`counts`, all six; the same computation as `counts` of `GET /projects/{project}/cast` without `type` and `state`) and when the project was last synced with the game (`syncedAt`, `null`: never), with the same project restriction as `GET /inbox/counts`; only visible, active projects, by name. One query for all projects so the start page does not ask per project. With session or token (`read`); the admin token has no user and gets 403.
          */
         get: {
             parameters: {
@@ -5970,7 +5970,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Zähler je Projekt */
+                /** @description Counters per project */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -5979,7 +5979,7 @@ export interface paths {
                         "application/json": components["schemas"]["CastCounts"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -5988,7 +5988,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -5997,7 +5997,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6024,15 +6024,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Menschen und Agenten, z. B. für die @-Vervollständigung; nach Handle sortiert
-         * @description Nur aktive Benutzer, die der Akteur sehen darf: Agenten sieht jeder. Globale Admins (Admin-Session, Admin-Token) sehen alle Menschen, jeder andere Akteur (auch das API-Token eines globalen Admins) nur die Mitglieder der Projekte seiner Reichweite und sich selbst. Nur globale Admins bekommen bei Agenten `lastActiveAt`: die jüngste Nutzung eines ihrer Tokens (`null` ohne Nutzung); sonst und bei Menschen fehlt das Feld.
+         * Humans and agents, e.g. for @ completion; sorted by handle
+         * @description Only active users the actor may see: everyone sees agents. Global admins (admin session, admin token) see all humans, any other actor (even a global admin's API token) only the members of the projects in their reach and themselves. Only global admins get `lastActiveAt` for agents: the most recent use of one of their tokens (`null` if never used); otherwise and for humans the field is missing.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description Handle oder Name beginnt damit (ohne Groß/klein, auch bei Umlauten); ein führendes `@` zählt nicht */
+                    /** @description Handle or name starts with it (case-insensitive, also with umlauts); a leading `@` does not count */
                     prefix?: string;
-                    /** @description Nur Mitglieder dieses Projekts (ID oder Slug) und die Agenten, z. B. für die @-Vervollständigung an einem Asset; auch der Akteur selbst nur, wenn er dort Mitglied ist. Ein Projekt, das der Akteur nicht sieht, ergibt 404 wie ein unbekanntes */
+                    /** @description Only members of this project (ID or slug) and the agents, e.g. for @ completion on an asset; the actor themselves only if they are a member there. A project the actor does not see yields 404 like an unknown one */
                     project?: string;
                     limit?: number;
                 };
@@ -6042,7 +6042,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Benutzer */
+                /** @description Users */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6053,7 +6053,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6062,7 +6062,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6071,7 +6071,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6080,7 +6080,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6106,7 +6106,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Eigene API-Tokens, neueste zuerst, auch widerrufene und abgelaufene */
+        /** Own API tokens, newest first, including revoked and expired ones */
         get: {
             parameters: {
                 query?: never;
@@ -6125,7 +6125,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiTokenList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6134,7 +6134,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6143,7 +6143,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6156,8 +6156,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Eigenes API-Token anlegen, z. B. für CLI oder MCP; das Token steht nur in dieser Antwort
-         * @description Ein Token ist nie Admin, auch nicht das eines Admins, und kann keine Tokens oder Agenten verwalten. `projects` darf nur Projekte nennen, die der Mensch selbst erreicht (ein globaler Admin jedes); ein anderes ergibt 422 `invalid` wie ein unbekanntes. Scopes werden nicht nach der Rolle beschnitten: Was das Token darf, gilt je Request (Scope und Rolle, höchstens Bearbeiter).
+         * Create your own API token, e.g. for CLI or MCP; the token appears only in this response
+         * @description A token is never admin, not even an admin's, and cannot manage tokens or agents. `projects` may only name projects the human reaches themselves (a global admin any); another one yields 422 `invalid` like an unknown one. Scopes are not trimmed by role: what the token may do applies per request (scope and role, at most editor).
          */
         post: {
             parameters: {
@@ -6172,7 +6172,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -6181,7 +6181,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiTokenCreated"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6190,7 +6190,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6199,7 +6199,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6208,7 +6208,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -6234,20 +6234,20 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Eigenes Token widerrufen; es gilt sofort nicht mehr. Nochmals widerrufen ändert nichts */
+        /** Revoke your own token; it stops working immediately. Revoking again changes nothing */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Tokens */
+                    /** @description ID of the token */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Widerrufen */
+                /** @description Revoked */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6256,7 +6256,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiToken"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6265,7 +6265,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6274,7 +6274,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6283,7 +6283,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6308,8 +6308,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Alle Agenten, auch deaktivierte, nach Handle
-         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         * All agents, including disabled ones, by handle
+         * @description Only with admin sign-in or admin token.
          */
         get: {
             parameters: {
@@ -6320,7 +6320,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Agenten */
+                /** @description Agents */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6329,7 +6329,7 @@ export interface paths {
                         "application/json": components["schemas"]["AgentList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6338,7 +6338,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6347,7 +6347,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6360,8 +6360,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Agenten anlegen: eigene Identität ohne Passwort, arbeitet nur mit Tokens
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Der Handle ist danach fest (siehe `PATCH /agents/{id}`). Trägt ihn schon ein Mensch oder Agent: 409 `handle_taken`; reservierte Handles (z. B. `admin`, `team`): 422 `handle_reserved`.
+         * Create an agent: its own identity without a password, works only with tokens
+         * @description Only with admin sign-in or admin token. The handle is fixed afterwards (see `PATCH /agents/{id}`). If a human or agent already has it: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.
          */
         post: {
             parameters: {
@@ -6376,7 +6376,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -6385,7 +6385,7 @@ export interface paths {
                         "application/json": components["schemas"]["Agent"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6394,7 +6394,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6403,7 +6403,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6412,7 +6412,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6421,7 +6421,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -6452,15 +6452,15 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Agenten umbenennen; nur der Name ändert sich
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Der Handle bleibt stabil, weil @Erwähnungen in Kommentaren, der Verlauf und die Ersteller-Suche ihn verwenden; ein `handle` im Body lehnt die Route mit 400 ab.
+         * Rename an agent; only the name changes
+         * @description Only with admin sign-in or admin token. The handle stays stable because @mentions in comments, the history and the creator search use it; the route rejects a `handle` in the body with 400.
          */
         patch: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Agenten */
+                    /** @description ID of the agent */
                     id: string;
                 };
                 cookie?: never;
@@ -6471,7 +6471,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6480,7 +6480,7 @@ export interface paths {
                         "application/json": components["schemas"]["Agent"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6489,7 +6489,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6498,7 +6498,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6507,7 +6507,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6516,7 +6516,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -6539,22 +6539,22 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Agenten deaktivieren: keines seiner Tokens gilt mehr, er fehlt in `GET /users`
-         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         * Disable an agent: none of its tokens applies anymore, it is missing from `GET /users`
+         * @description Only with admin sign-in or admin token.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Agenten */
+                    /** @description ID of the agent */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Deaktiviert */
+                /** @description Disabled */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6563,7 +6563,7 @@ export interface paths {
                         "application/json": components["schemas"]["Agent"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6572,7 +6572,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6581,7 +6581,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6590,7 +6590,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6617,22 +6617,22 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Agenten wieder aktivieren: seine nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder
-         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         * Enable an agent again: its tokens that are not revoked or expired apply again
+         * @description Only with admin sign-in or admin token.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Agenten */
+                    /** @description ID of the agent */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Aktiviert */
+                /** @description Enabled */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6641,7 +6641,7 @@ export interface paths {
                         "application/json": components["schemas"]["Agent"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6650,7 +6650,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6659,7 +6659,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6668,7 +6668,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6693,15 +6693,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Tokens eines Agenten, neueste zuerst, auch widerrufene und abgelaufene
-         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         * Tokens of an agent, newest first, including revoked and expired ones
+         * @description Only with admin sign-in or admin token.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Agenten */
+                    /** @description ID of the agent */
                     id: string;
                 };
                 cookie?: never;
@@ -6717,7 +6717,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiTokenList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6726,7 +6726,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6735,7 +6735,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6744,7 +6744,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6757,15 +6757,15 @@ export interface paths {
         };
         put?: never;
         /**
-         * Token für einen Agenten anlegen; das Token steht nur in dieser Antwort
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein deaktivierter Agent bekommt kein Token (409).
+         * Create a token for an agent; the token appears only in this response
+         * @description Only with admin sign-in or admin token. A disabled agent gets no token (409).
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Agenten */
+                    /** @description ID of the agent */
                     id: string;
                 };
                 cookie?: never;
@@ -6776,7 +6776,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -6785,7 +6785,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiTokenCreated"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6794,7 +6794,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6803,7 +6803,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6812,7 +6812,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6821,7 +6821,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6830,7 +6830,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -6857,15 +6857,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Token eines Agenten widerrufen; es gilt sofort nicht mehr
-         * @description Nur mit Admin-Anmeldung oder Admin-Token.
+         * Revoke a token of an agent; it stops working immediately
+         * @description Only with admin sign-in or admin token.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Agenten */
+                    /** @description ID of the agent */
                     id: string;
                     tokenId: string;
                 };
@@ -6873,7 +6873,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Widerrufen */
+                /** @description Revoked */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6882,7 +6882,7 @@ export interface paths {
                         "application/json": components["schemas"]["ApiToken"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6891,7 +6891,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6900,7 +6900,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6909,7 +6909,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -6934,25 +6934,25 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Protokoll lesen, neueste zuerst
-         * @description Nur mit Admin-Anmeldung oder Admin-Token; ein API-Token bekommt 403 `token_not_allowed`, auch das eines Admins. Filter lassen sich kombinieren; fehlt `nextCursor`, war es die letzte Seite. Neue Einträge verschieben spätere Seiten nicht.
+         * Read the audit log, newest first
+         * @description Only with admin sign-in or admin token; an API token gets 403 `token_not_allowed`, even an admin's. Filters can be combined; if `nextCursor` is missing, it was the last page. New entries do not shift later pages.
          */
         get: {
             parameters: {
                 query?: {
-                    /** @description ID oder Slug; ein unbekanntes Projekt ergibt 404 */
+                    /** @description ID or slug; an unknown project yields 404 */
                     project?: string;
-                    /** @description Benutzer-ID oder Handle, auch eines deaktivierten Benutzers; ein unbekannter ergibt eine leere Liste */
+                    /** @description User ID or handle, also of a disabled user; an unknown one yields an empty list */
                     actor?: string;
-                    /** @description Genau eine Aktion des Katalogs (`asset.archived`) oder ein Präfix `objekt.` (`asset.`) */
+                    /** @description Exactly one action of the catalog (`asset.archived`) or a prefix `object.` (`asset.`) */
                     action?: string;
-                    /** @description Ziel als `typ:id` */
+                    /** @description Target as `type:id` */
                     target?: string;
-                    /** @description Ab diesem Zeitpunkt (einschließlich) */
+                    /** @description From this time (inclusive) */
                     from?: string;
-                    /** @description Bis vor diesen Zeitpunkt (ausschließlich) */
+                    /** @description Up to this time (exclusive) */
                     to?: string;
-                    /** @description `nextCursor` der vorigen Seite */
+                    /** @description `nextCursor` of the previous page */
                     cursor?: string;
                     limit?: number;
                 };
@@ -6962,7 +6962,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Einträge */
+                /** @description Entries */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -6971,7 +6971,7 @@ export interface paths {
                         "application/json": components["schemas"]["AuditList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -6980,7 +6980,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -6989,7 +6989,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -6998,7 +6998,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7025,8 +7025,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Alle Menschen, auch deaktivierte, nach Handle
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404.
+         * All humans, including disabled ones, by handle
+         * @description Only with admin sign-in or admin token. An agent as the target is 404.
          */
         get: {
             parameters: {
@@ -7037,7 +7037,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Konten */
+                /** @description Accounts */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7046,7 +7046,7 @@ export interface paths {
                         "application/json": components["schemas"]["AccountList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7055,7 +7055,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7064,7 +7064,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7097,15 +7097,15 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Name und Admin-Recht eines Menschen ändern, beides in einer Transaktion
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Der Handle bleibt fest; ein `handle` oder `email` im Body und ein leerer Body ergeben 400. Niemand deaktiviert oder stuft sich selbst herab (409 `self_change`, auch wenn es weitere Admins gibt); bliebe danach kein aktiver Admin mit Passwort, 409 `last_admin`. Das Admin-Token unterliegt nur `last_admin`. Scheitert eine Prüfung, bleibt auch der Name unverändert.
+         * Change name and admin rights of a human, both in one transaction
+         * @description Only with admin sign-in or admin token. An agent as the target is 404. The handle stays fixed; a `handle` or `email` in the body and an empty body yield 400. Nobody disables or demotes themselves (409 `self_change`, even if there are other admins); if no active admin with a password would remain, 409 `last_admin`. The admin token is only subject to `last_admin`. If a check fails, the name stays unchanged too.
          */
         patch: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Kontos */
+                    /** @description ID of the account */
                     id: string;
                 };
                 cookie?: never;
@@ -7116,7 +7116,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Geändert */
+                /** @description Changed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7125,7 +7125,7 @@ export interface paths {
                         "application/json": components["schemas"]["Account"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7134,7 +7134,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7143,7 +7143,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7152,7 +7152,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7161,7 +7161,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7170,7 +7170,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -7193,22 +7193,22 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Menschen deaktivieren: Sessions enden, seine Tokens ruhen, seine Gast-Links werden endgültig widerrufen, er fehlt in `GET /users`
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Idempotent. Der Handle bleibt vergeben. Niemand deaktiviert oder stuft sich selbst herab (409 `self_change`, auch wenn es weitere Admins gibt); bliebe danach kein aktiver Admin mit Passwort, 409 `last_admin`. Das Admin-Token unterliegt nur `last_admin`.
+         * Disable a human: sessions end, their tokens are suspended, their guest links are revoked for good, they are missing from `GET /users`
+         * @description Only with admin sign-in or admin token. An agent as the target is 404. Idempotent. The handle stays taken. Nobody disables or demotes themselves (409 `self_change`, even if there are other admins); if no active admin with a password would remain, 409 `last_admin`. The admin token is only subject to `last_admin`.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Kontos */
+                    /** @description ID of the account */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Deaktiviert */
+                /** @description Disabled */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7217,7 +7217,7 @@ export interface paths {
                         "application/json": components["schemas"]["Account"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7226,7 +7226,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7235,7 +7235,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7244,7 +7244,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7253,7 +7253,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7280,22 +7280,22 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Menschen wieder aktivieren: seine nicht widerrufenen, nicht abgelaufenen Tokens gelten wieder, Sessions nicht
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Idempotent.
+         * Enable a human again: their tokens that are not revoked or expired apply again, sessions do not
+         * @description Only with admin sign-in or admin token. An agent as the target is 404. Idempotent.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Kontos */
+                    /** @description ID of the account */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Aktiviert */
+                /** @description Enabled */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7304,7 +7304,7 @@ export interface paths {
                         "application/json": components["schemas"]["Account"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7313,7 +7313,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7322,7 +7322,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7331,7 +7331,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7358,15 +7358,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Passwort-Reset-Link ausstellen; Token und Link stehen nur in dieser Antwort
-         * @description Nur mit Admin-Anmeldung oder Admin-Token. Ein Agent als Ziel ist 404. Einmalig; der Mensch wählt damit sein neues Passwort, ein Zwischenpasswort gibt es nicht. Ein offener Reset-Link des Kontos wird widerrufen, es ist also höchstens einer offen. Sessions enden erst beim Einlösen. Deaktiviertes Konto 409 `account_disabled`; Deaktivieren widerruft einen offenen Link. Kein `Idempotency-Key`: Ging die Antwort verloren, einfach neu ausstellen.
+         * Issue a password reset link; token and link appear only in this response
+         * @description Only with admin sign-in or admin token. An agent as the target is 404. Single use; with it the human chooses their new password, there is no interim password. An open reset link of the account is revoked, so at most one is open. Sessions only end on redemption. Disabled account 409 `account_disabled`; disabling revokes an open link. No `Idempotency-Key`: if the response got lost, just issue a new one.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Kontos */
+                    /** @description ID of the account */
                     id: string;
                 };
                 cookie?: never;
@@ -7377,7 +7377,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Ausgestellt */
+                /** @description Issued */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -7386,7 +7386,7 @@ export interface paths {
                         "application/json": components["schemas"]["PasswordResetCreated"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7395,7 +7395,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7404,7 +7404,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7413,7 +7413,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7422,7 +7422,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7447,8 +7447,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Einladungen, neueste zuerst, mit Status, Aussteller, Konto und Mitgliedschaften
-         * @description Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token. Nie Token oder Hash.
+         * Invitations, newest first, with status, issuer, account and memberships
+         * @description Only with admin sign-in or admin token, never with an API token. Never the token or hash.
          */
         get: {
             parameters: {
@@ -7459,7 +7459,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Einladungen */
+                /** @description Invitations */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7468,7 +7468,7 @@ export interface paths {
                         "application/json": components["schemas"]["InvitationList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7477,7 +7477,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7486,7 +7486,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7499,8 +7499,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Einladung ausstellen; Token und Link stehen nur in dieser Antwort
-         * @description Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token. Einmalig, nie mit Admin-Recht (befördert wird danach per `PATCH /accounts/{id}`); den Handle wählt der Eingeladene. Solange es keinen Menschen gibt, 409 `setup_required`. Unbekanntes oder doppeltes Projekt 422 `invalid`. Kein `Idempotency-Key`: Ging die Antwort verloren, widerrufen und neu ausstellen.
+         * Issue an invitation; token and link appear only in this response
+         * @description Only with admin sign-in or admin token, never with an API token. Single use, never with admin rights (promotion happens afterwards via `PATCH /accounts/{id}`); the invitee chooses the handle. As long as there is no human, 409 `setup_required`. Unknown or duplicate project 422 `invalid`. No `Idempotency-Key`: if the response got lost, revoke and issue anew.
          */
         post: {
             parameters: {
@@ -7515,7 +7515,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Ausgestellt */
+                /** @description Issued */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -7524,7 +7524,7 @@ export interface paths {
                         "application/json": components["schemas"]["InvitationCreated"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7533,7 +7533,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7542,7 +7542,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7551,7 +7551,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7560,7 +7560,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -7587,22 +7587,22 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Einladung widerrufen; idempotent, eine angenommene bleibt angenommen
-         * @description Nur mit Admin-Anmeldung oder Admin-Token, nie mit einem API-Token.
+         * Revoke an invitation; idempotent, an accepted one stays accepted
+         * @description Only with admin sign-in or admin token, never with an API token.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID der Einladung */
+                    /** @description ID of the invitation */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Widerrufen */
+                /** @description Revoked */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7611,7 +7611,7 @@ export interface paths {
                         "application/json": components["schemas"]["Invitation"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7620,7 +7620,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7629,7 +7629,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7638,7 +7638,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7665,8 +7665,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Einen Link nachschlagen, ohne ihn zu verbrauchen
-         * @description Art und Ablauf; bei einer Einladung Namensvorschlag und Aussteller, beim Reset Handle und Name des Kontos. Nennt nie Notiz, Projekte oder Rolle. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Ein Reset-Link gilt nur, solange sein Konto aktiv ist.
+         * Look up a link without using it up
+         * @description Kind and expiry; for an invitation the name suggestion and issuer, for a reset the handle and name of the account. Never names note, projects or role. Unknown, used, expired and revoked yield the same 404 `link_invalid` with the same body. A reset link is only valid as long as its account is active.
          */
         post: {
             parameters: {
@@ -7681,7 +7681,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Gültig */
+                /** @description Valid */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7690,7 +7690,7 @@ export interface paths {
                         "application/json": components["schemas"]["AccountLinkLookup"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7699,7 +7699,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7708,7 +7708,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7717,7 +7717,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7744,8 +7744,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Link einlösen: Einladung annehmen oder Passwort neu setzen, und anmelden
-         * @description Beendet eine vorhandene Session dieses Browsers und setzt ein neues Session-Cookie. Unbekannt, benutzt, abgelaufen und widerrufen ergeben dasselbe 404 `link_invalid` mit demselben Body. Einladung (201): legt einen Menschen ohne Admin-Recht an, samt den Mitgliedschaften der Einladung; erst nach der Tokenprüfung: fehlt `handle` oder `name`, 422 `invalid`; Handle reserviert 422 `handle_reserved`, vergeben 409 `handle_taken` (der Link bleibt gültig). Reset (200): setzt das Passwort des Kontos, beendet alle seine Sessions und hebt eine Login-Sperre des Handles auf; `handle` oder `name` im Body ergeben 422 `invalid`; ist das Konto deaktiviert, 404 `link_invalid`.
+         * Redeem a link: accept an invitation or set a new password, and sign in
+         * @description Ends an existing session of this browser and sets a new session cookie. Unknown, used, expired and revoked yield the same 404 `link_invalid` with the same body. Invitation (201): creates a human without admin rights, including the memberships of the invitation; only after the token check: if `handle` or `name` is missing, 422 `invalid`; handle reserved 422 `handle_reserved`, taken 409 `handle_taken` (the link stays valid). Reset (200): sets the account's password, ends all its sessions and lifts a sign-in lock of the handle; `handle` or `name` in the body yield 422 `invalid`; if the account is disabled, 404 `link_invalid`.
          */
         post: {
             parameters: {
@@ -7760,7 +7760,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Passwort neu gesetzt (Reset); Session-Cookie gesetzt */
+                /** @description Password set anew (reset); session cookie set */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7769,7 +7769,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description Konto angelegt (Einladung); Session-Cookie gesetzt */
+                /** @description Account created (invitation); session cookie set */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -7778,7 +7778,7 @@ export interface paths {
                         "application/json": components["schemas"]["User"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7787,7 +7787,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7796,7 +7796,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7805,7 +7805,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7814,7 +7814,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7823,7 +7823,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -7850,8 +7850,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Gast-Link anlegen; der Link mit dem Token steht nur in dieser Antwort
-         * @description Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Ein Gast-Link zeigt ohne Konto **eine** eingefrorene Version eines Assets, nur zur Ansicht, bis zum Ablauf, bis zum Widerruf oder solange sein Ersteller im Projekt des Assets mindestens Bearbeiter ist (sonst ruht er). Gespeichert ist nur der SHA-256 des Tokens. Unbekanntes oder unsichtbares Asset 404; Kandidaten-Set oder Asset ohne Version 422 `invalid`; archiviertes Asset oder Projekt 409 `conflict`; unbekannte Version 404. Kein `Idempotency-Key`: Ging die Antwort verloren, den Link in der Liste widerrufen und neu anlegen.
+         * Create a guest link; the link with the token appears only in this response
+         * @description Only when signed in (session) with at least the role editor in the asset's project; any API token gets 403 `token_not_allowed`, the admin token 403 `forbidden`. A guest link shows **one** frozen version of an asset without an account, view only, until expiry, until revocation, or as long as its creator is at least editor in the asset's project (otherwise it is suspended). Only the SHA-256 of the token is stored. Unknown or invisible asset 404; candidate set or asset without a version 422 `invalid`; archived asset or project 409 `conflict`; unknown version 404. No `Idempotency-Key`: if the response got lost, revoke the link in the list and create a new one.
          */
         post: {
             parameters: {
@@ -7866,7 +7866,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -7875,7 +7875,7 @@ export interface paths {
                         "application/json": components["schemas"]["ShareLinkCreated"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7884,7 +7884,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7893,7 +7893,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7902,7 +7902,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -7911,7 +7911,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7920,7 +7920,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -7945,22 +7945,22 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Gast-Links eines Assets, neueste zuerst, auch abgelaufene, widerrufene und ruhende; nie das Token
-         * @description Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Jeder Bearbeiter sieht alle Links des Assets, auch die anderer; widerrufen darf er nur die eigenen.
+         * Guest links of an asset, newest first, including expired, revoked and suspended ones; never the token
+         * @description Only when signed in (session) with at least the role editor in the asset's project; any API token gets 403 `token_not_allowed`, the admin token 403 `forbidden`. Every editor sees all links of the asset, including other people's; they may only revoke their own.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Assets */
+                    /** @description ID of the asset */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Gast-Links */
+                /** @description Guest links */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7969,7 +7969,7 @@ export interface paths {
                         "application/json": components["schemas"]["ShareLinkList"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7978,7 +7978,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -7987,7 +7987,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -7996,7 +7996,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8025,22 +8025,22 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Gast-Link widerrufen; er gilt ab dem nächsten Abruf nicht mehr. Nochmals widerrufen ändert nichts
-         * @description Nur mit Anmeldung (Session) ab der Rolle Bearbeiter im Projekt des Assets; jedes API-Token 403 `token_not_allowed`, das Admin-Token 403 `forbidden`. Widerrufen darf der Ersteller (solange er Bearbeiter ist), ein Projekt-Admin des jetzigen Projekts des Assets und ein globaler Admin; ein anderer Bearbeiter bekommt 403 `insufficient_role`. Ein unbekannter oder fremder Link 404.
+         * Revoke a guest link; it stops working from the next fetch. Revoking again changes nothing
+         * @description Only when signed in (session) with at least the role editor in the asset's project; any API token gets 403 `token_not_allowed`, the admin token 403 `forbidden`. The creator (as long as they are editor), a project admin of the asset's current project and a global admin may revoke; another editor gets 403 `insufficient_role`. An unknown link or someone else's 404.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description ID des Gast-Links */
+                    /** @description ID of the guest link */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Widerrufen */
+                /** @description Revoked */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8049,7 +8049,7 @@ export interface paths {
                         "application/json": components["schemas"]["ShareLink"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8058,7 +8058,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8067,7 +8067,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8076,7 +8076,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8101,26 +8101,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Gastsicht eines Gast-Links: die eingefrorene Version, ohne Anmeldung
-         * @description Die Whitelist-DTO `SharedAsset`: Name und Typ des Assets, Ablauf des Links, Nummer der Version, die Hauptdatei (`path`, `size`, `mime`), die zugelassenen Renditions und, wo ausgelesen, Bildgröße oder Kennzahlen eines Modells. Nie: IDs, Projekt, Beschreibung, Tags, Status, Notiz, Ersteller, Herkunft, Prompts, Workflow, freie Metadaten, SHA-256, Kommentare, Etikett, weitere Dateien oder Versionen. `Cache-Control: private, no-store`. Ein Abruf merkt `lastAccessedAt` des Links (höchstens einmal pro Minute); Dateien und Renditions tun das nicht.
+         * Guest view of a guest link: the frozen version, without sign-in
+         * @description The whitelist DTO `SharedAsset`: name and type of the asset, expiry of the link, number of the version, the main file (`path`, `size`, `mime`), the permitted renditions and, where read from the file, image size or figures of a model. Never: IDs, project, description, tags, status, note, creator, provenance, prompts, workflow, free metadata, SHA-256, comments, label, further files or versions. `Cache-Control: private, no-store`. A fetch records `lastAccessedAt` of the link (at most once a minute); files and renditions do not.
          *
-         *     Ohne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.
+         *     Without sign-in (`security: []`); not an agent API: an API token, a cookie or a role change nothing about the response. An invalid bearer token sent along yields 401 as everywhere. Every invalid link (unknown, expired, revoked, creator disabled or without a role from editor in the current project, asset or project archived) answers the same: 404 `not_found` "This link is not valid (anymore)", the same body, the same headers. No CORS: there are no `Access-Control-*` headers. Every response carries `X-Robots-Tag: noindex, nofollow`.
          *
-         *     Zugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.
+         *     Permitted are the main file and, only if it is a `.gltf`, the extra files of the version (buffers and textures load relative to the address). Renditions only `thumb-1024` and `preview-glb`. Everything else answers like an unknown file: 404 `not_found` "File not found". Guests get files only via these routes, never via `/blobs/{sha256}`.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes */
+                    /** @description The token from the guest link (`/s/<token>`). It is the secret: whoever has it sees the version. No check of the form, a broken or too long token answers like an unknown one */
                     token: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Gastsicht */
+                /** @description Guest view */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8129,7 +8129,7 @@ export interface paths {
                         "application/json": components["schemas"]["SharedAsset"];
                     };
                 };
-                /** @description Ungültiges Bearer-Token mitgeschickt */
+                /** @description Invalid bearer token sent along */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8138,7 +8138,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Link ungültig: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“ */
+                /** @description Link invalid: 404 `not_found` "This link is not valid (anymore)" */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8165,19 +8165,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Zugelassene Datei eines Gast-Links nach Pfad (Range, ETag); `path` darf `/` enthalten
-         * @description Wie die interne Datei-Route (Range, ETag, 304, 416, CSP `sandbox`, `nosniff`, CORP `same-origin`, aktive Typen wie HTML und SVG als Anhang), aber `Cache-Control: private, no-cache`: Jeder Abruf geht durch die Linkprüfung, auch 304 und `HEAD`.
+         * Permitted file of a guest link by path (range, ETag); `path` may contain `/`
+         * @description Like the internal file route (range, ETag, 304, 416, CSP `sandbox`, `nosniff`, CORP `same-origin`, active types such as HTML and SVG as attachment), but `Cache-Control: private, no-cache`: every fetch goes through the link check, 304 and `HEAD` too.
          *
-         *     Ohne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.
+         *     Without sign-in (`security: []`); not an agent API: an API token, a cookie or a role change nothing about the response. An invalid bearer token sent along yields 401 as everywhere. Every invalid link (unknown, expired, revoked, creator disabled or without a role from editor in the current project, asset or project archived) answers the same: 404 `not_found` "This link is not valid (anymore)", the same body, the same headers. No CORS: there are no `Access-Control-*` headers. Every response carries `X-Robots-Tag: noindex, nofollow`.
          *
-         *     Zugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.
+         *     Permitted are the main file and, only if it is a `.gltf`, the extra files of the version (buffers and textures load relative to the address). Renditions only `thumb-1024` and `preview-glb`. Everything else answers like an unknown file: 404 `not_found` "File not found". Guests get files only via these routes, never via `/blobs/{sha256}`.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes */
+                    /** @description The token from the guest link (`/s/<token>`). It is the secret: whoever has it sees the version. No check of the form, a broken or too long token answers like an unknown one */
                     token: string;
                     path: string;
                 };
@@ -8185,7 +8185,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Ganze Datei */
+                /** @description Whole file */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8194,21 +8194,21 @@ export interface paths {
                         "application/octet-stream": string;
                     };
                 };
-                /** @description Teilbereich (`Range`) */
+                /** @description Partial content (`Range`) */
                 206: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Unverändert (`If-None-Match`, ETag) */
+                /** @description Not modified (`If-None-Match`, ETag) */
                 304: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültiges Bearer-Token mitgeschickt */
+                /** @description Invalid bearer token sent along */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8217,7 +8217,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Link ungültig (404 `not_found` „Dieser Link ist nicht (mehr) gültig“) oder Datei bzw. Art nicht vorhanden oder nicht zugelassen (404 `not_found` „Datei nicht gefunden“) */
+                /** @description Link invalid (404 `not_found` "This link is not valid (anymore)") or file or kind missing or not permitted (404 `not_found` "File not found") */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8226,7 +8226,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Bereich nicht erfüllbar */
+                /** @description Range not satisfiable */
                 416: {
                     headers: {
                         [name: string]: unknown;
@@ -8251,19 +8251,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Zugelassene Rendition eines Gast-Links nach Art (Range, ETag), nie nach SHA-256
-         * @description Renditions nach Art (`thumb-1024`, `preview-glb`), Header wie bei den Dateien (`Cache-Control: private, no-cache`).
+         * Permitted rendition of a guest link by kind (range, ETag), never by SHA-256
+         * @description Renditions by kind (`thumb-1024`, `preview-glb`), headers as for the files (`Cache-Control: private, no-cache`).
          *
-         *     Ohne Anmeldung (`security: []`); keine Agenten-API: Ein API-Token, ein Cookie oder eine Rolle ändern nichts an der Antwort. Ein mitgeschicktes ungültiges Bearer-Token ergibt wie überall 401. Jeder ungültige Link (unbekannt, abgelaufen, widerrufen, Ersteller deaktiviert oder ohne Rolle ab Bearbeiter im jetzigen Projekt, Asset oder Projekt archiviert) antwortet gleich: 404 `not_found` „Dieser Link ist nicht (mehr) gültig“, gleicher Body, gleiche Header. Kein CORS: Es gibt keine `Access-Control-*`-Header. Jede Antwort trägt `X-Robots-Tag: noindex, nofollow`.
+         *     Without sign-in (`security: []`); not an agent API: an API token, a cookie or a role change nothing about the response. An invalid bearer token sent along yields 401 as everywhere. Every invalid link (unknown, expired, revoked, creator disabled or without a role from editor in the current project, asset or project archived) answers the same: 404 `not_found` "This link is not valid (anymore)", the same body, the same headers. No CORS: there are no `Access-Control-*` headers. Every response carries `X-Robots-Tag: noindex, nofollow`.
          *
-         *     Zugelassen sind die Hauptdatei und, nur wenn sie ein `.gltf` ist, die Extra-Dateien der Version (Buffer und Texturen laden relativ zur Adresse nach). Renditions nur `thumb-1024` und `preview-glb`. Alles andere antwortet wie eine unbekannte Datei: 404 `not_found` „Datei nicht gefunden“. Dateien kommen für Gäste nur über diese Routen, nie über `/blobs/{sha256}`.
+         *     Permitted are the main file and, only if it is a `.gltf`, the extra files of the version (buffers and textures load relative to the address). Renditions only `thumb-1024` and `preview-glb`. Everything else answers like an unknown file: 404 `not_found` "File not found". Guests get files only via these routes, never via `/blobs/{sha256}`.
          */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Das Token aus dem Gast-Link (`/s/<token>`). Es ist das Geheimnis: Wer es hat, sieht die Version. Keine Prüfung der Form, ein kaputtes oder zu langes Token antwortet wie ein unbekanntes */
+                    /** @description The token from the guest link (`/s/<token>`). It is the secret: whoever has it sees the version. No check of the form, a broken or too long token answers like an unknown one */
                     token: string;
                     kind: string;
                 };
@@ -8271,7 +8271,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Ganze Datei */
+                /** @description Whole file */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8280,21 +8280,21 @@ export interface paths {
                         "application/octet-stream": string;
                     };
                 };
-                /** @description Teilbereich (`Range`) */
+                /** @description Partial content (`Range`) */
                 206: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Unverändert (`If-None-Match`, ETag) */
+                /** @description Not modified (`If-None-Match`, ETag) */
                 304: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültiges Bearer-Token mitgeschickt */
+                /** @description Invalid bearer token sent along */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8303,7 +8303,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Link ungültig (404 `not_found` „Dieser Link ist nicht (mehr) gültig“) oder Datei bzw. Art nicht vorhanden oder nicht zugelassen (404 `not_found` „Datei nicht gefunden“) */
+                /** @description Link invalid (404 `not_found` "This link is not valid (anymore)") or file or kind missing or not permitted (404 `not_found` "File not found") */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8312,7 +8312,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Bereich nicht erfüllbar */
+                /** @description Range not satisfiable */
                 416: {
                     headers: {
                         [name: string]: unknown;
@@ -8338,14 +8338,14 @@ export interface paths {
         };
         get?: never;
         /**
-         * Kleine Datei direkt hochladen (bis 50 MB); große Dateien über /uploads (tus)
-         * @description Der MIME-Typ der Datei ist der `Content-Type` des Requests, normalisiert gespeichert (ohne Parameter, klein geschrieben; ohne brauchbare Angabe `application/octet-stream`). Er bestimmt, ob Thumbnails und Metadaten entstehen.
+         * Upload a small file directly (up to 50 MB); large files via /uploads (tus)
+         * @description The MIME type of the file is the `Content-Type` of the request, stored normalized (without parameters, lowercase; without a usable value `application/octet-stream`). It determines whether thumbnails and metadata are created.
          */
         put: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description SHA-256 der Datei; existiert der Blob schon, wird der Body nicht gelesen */
+                    /** @description SHA-256 of the file; if the blob already exists, the body is not read */
                     "if-none-match"?: string;
                 };
                 path?: never;
@@ -8357,7 +8357,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Blob existierte bereits */
+                /** @description Blob already existed */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8366,7 +8366,7 @@ export interface paths {
                         "application/json": components["schemas"]["Blob"];
                     };
                 };
-                /** @description Gespeichert */
+                /** @description Stored */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -8375,7 +8375,7 @@ export interface paths {
                         "application/json": components["schemas"]["Blob"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8384,7 +8384,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8393,7 +8393,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8402,7 +8402,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Body zu groß */
+                /** @description Body too large */
                 413: {
                     headers: {
                         [name: string]: unknown;
@@ -8411,7 +8411,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -8437,8 +8437,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Datei per SHA-256 herunterladen (Range, ETag, unveränderlich cachebar)
-         * @description Der `Content-Type` ist der gespeicherte MIME-Typ (ohne Parameter); Text (`text/*`) kommt mit `; charset=utf-8`. Aktive Typen (HTML, SVG) werden als Download ausgeliefert.
+         * Download a file by SHA-256 (range, ETag, immutably cacheable)
+         * @description The `Content-Type` is the stored MIME type (without parameters); text (`text/*`) comes with `; charset=utf-8`. Active types (HTML, SVG) are served as downloads.
          */
         get: {
             parameters: {
@@ -8453,7 +8453,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Ganze Datei */
+                /** @description Whole file */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8462,21 +8462,21 @@ export interface paths {
                         "application/octet-stream": string;
                     };
                 };
-                /** @description Teilbereich */
+                /** @description Partial content */
                 206: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Unverändert (ETag) */
+                /** @description Not modified (ETag) */
                 304: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8485,7 +8485,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8494,7 +8494,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8503,7 +8503,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8512,7 +8512,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Bereich nicht erfüllbar */
+                /** @description Range not satisfiable */
                 416: {
                     headers: {
                         [name: string]: unknown;
@@ -8539,8 +8539,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fortsetzbaren Upload anlegen (tus 1.0, Erweiterungen creation, termination, expiration)
-         * @description Weitere Anfragen (HEAD, PATCH, DELETE) gehen an die URL aus dem `Location`-Header. Nach dem letzten PATCH enthält `Kiste-Blob-Sha256` den Hash des Blobs. Der MIME-Typ ist das Metadatum `filetype` aus `Upload-Metadata`, normalisiert gespeichert wie bei `PUT /blobs`.
+         * Create a resumable upload (tus 1.0, extensions creation, termination, expiration)
+         * @description Further requests (HEAD, PATCH, DELETE) go to the URL from the `Location` header. After the last PATCH, `Kiste-Blob-Sha256` contains the hash of the blob. The MIME type is the metadata item `filetype` from `Upload-Metadata`, stored normalized as with `PUT /blobs`.
          */
         post: {
             parameters: {
@@ -8551,14 +8551,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Upload angelegt */
+                /** @description Upload created */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8567,7 +8567,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8576,7 +8576,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8603,31 +8603,31 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Vorsignierte Upload-URL für eine Datei (1 Stunde gültig, einmal nutzbar)
-         * @description Für Agenten und Skripte, die eine Datei ohne Token im Request, ohne tus und ohne JSON übertragen (F-61). Die Antwort enthält eine URL, an die genau eine Datei per `PUT` geht, ohne Anmeldung:
+         * Presigned upload URL for a file (valid for 1 hour, usable once)
+         * @description For agents and scripts that transfer a file without a token in the request, without tus and without JSON (F-61). The response contains a URL to which exactly one file goes via `PUT`, without sign-in:
          *
          *     ```sh
          *     URL=$(curl -fsS -H "Authorization: Bearer $KISTE_TOKEN" -H "Content-Type: application/json" \
-         *       -d '{"target":{"kind":"version","assetId":"…"},"path":"bild.png","mime":"image/png"}' \
+         *       -d '{"target":{"kind":"version","assetId":"…"},"path":"image.png","mime":"image/png"}' \
          *       "$KISTE_URL/api/v1/upload-intents" | jq -r .url)
-         *     curl -sS --fail-with-body -T bild.png "$URL"
+         *     curl -sS --fail-with-body -T image.png "$URL"
          *     ```
          *
-         *     Beim Hochladen `--fail-with-body` (curl ab 7.76) statt `-f`: `-f` verwirft den Body einer Fehlerantwort, also Code und `details` (etwa `url_used`, `sha256_mismatch`, `too_large`, `issuer_not_authorized`).
+         *     When uploading, use `--fail-with-body` (curl 7.76+) instead of `-f`: `-f` drops the body of an error response, i.e. code and `details` (such as `url_used`, `sha256_mismatch`, `too_large`, `issuer_not_authorized`).
          *
-         *     Die URL gilt eine Stunde und lässt sich einmal einlösen. Das Einlösen legt an, was `target` beschreibt (neue Version, neues Asset mit erster Version oder Kandidat eines Sets), mit Notiz, Metadaten, Herkunft und mitgelieferten Renditions (schon hochgeladene Blobs) dieser Absicht; die Datei ist die Hauptdatei unter `path`. Dabei zählen die Rechte des Ausstellers von dann: Token nicht widerrufen oder abgelaufen, Benutzer aktiv, Scope `write` und mindestens die Rolle Bearbeiter im Projekt, in dem das Ziel dann liegt. Ein unbekanntes oder fremdes Ziel ergibt hier 404 wie bei den REST-Routen.
+         *     The URL is valid for one hour and can be redeemed once. Redeeming creates what `target` describes (new version, new asset with a first version, or candidate of a set), with note, metadata, provenance and supplied renditions (blobs already uploaded) of this intent; the file is the main file under `path`. The issuer's rights at that time count: token not revoked or expired, user active, scope `write` and at least the role editor in the project the target is in by then. An unknown target, or one in another project, yields 404 here as with the REST routes.
          *
-         *     Ein fester `slug` beim Ziel `asset`, den bis zum Einlösen ein anderes Asset bekommen hat, ergibt bei jedem Einlösen 409 `conflict`; die URL verfällt dadurch nicht, führt aber nie zum Erfolg. Dann eine neue Absicht mit anderem `slug` (oder ohne) ausstellen.
+         *     A fixed `slug` for target `asset` that another asset has taken by the time of redeeming yields 409 `conflict` on every redemption; the URL does not expire because of it, but never succeeds. Then issue a new intent with another `slug` (or without).
          *
-         *     Ausstellen braucht die Rolle Bearbeiter im Projekt des Ziels (sonst 403 `insufficient_role`, ohne dass eine Absicht entsteht); wer nirgends Bearbeiter ist, bekommt das 403 vor allem anderen. Eine Wiederholung mit `Idempotency-Key` prüft die Rolle im Projekt, in dem das Ziel jetzt liegt, erneut.
+         *     Issuing needs the role editor in the target's project (otherwise 403 `insufficient_role`, without an intent being created); whoever is editor nowhere gets that 403 before anything else. A repetition with `Idempotency-Key` checks the role in the project the target is in now, again.
          *
-         *     Ziel `blob` (`{ "kind": "blob" }`): Die Datei wird nur ein Blob, ohne Version und ohne Projekt, etwa eine Rendition wie `preview-glb` zu einer `.blend`. Die Antwort des Uploads nennt ihren SHA-256; der steht dann in `renditions` einer weiteren Absicht oder von `POST /assets/{id}/versions` (hash-first). `path` nennt nur die Datei; `note`, `metadata`, `provenance` und `renditions` ergeben 422 `invalid`. Ein 404 gibt es hier nicht: Ausstellen und Einlösen brauchen statt einer Rolle im Projekt die Rolle Bearbeiter in irgendeinem erreichbaren Projekt (Boden-Regel wie bei `PUT /blobs`; sonst beim Ausstellen 403 `insufficient_role`, beim Einlösen 403 `issuer_not_authorized`). Ein Blob ohne Version kommt nicht ins Audit-Log.
+         *     Target `blob` (`{ "kind": "blob" }`): the file only becomes a blob, without version and project, e.g. a rendition such as `preview-glb` for a `.blend`. The upload's response names its SHA-256; it then goes into `renditions` of a further intent or of `POST /assets/{id}/versions` (hash-first). `path` names only the file; `note`, `metadata`, `provenance` and `renditions` yield 422 `invalid`. There is no 404 here: instead of a role in the project, issuing and redeeming need the role editor in some reachable project (floor rule as with `PUT /blobs`; otherwise 403 `insufficient_role` when issuing, 403 `issuer_not_authorized` when redeeming). A blob without a version does not go into the audit log.
          */
         post: {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description Eigener, zufälliger Schlüssel je Vorgang (z. B. eine UUID), bei Wiederholungen derselbe. Dann legt die Route nichts noch einmal an, sondern antwortet wie beim ersten Mal (24 Stunden lang, Header `Idempotent-Replayed: true`). Derselbe Schlüssel mit anderem Body: 422 `idempotency_key_reused`; läuft die erste Anfrage noch: 409 `idempotency_in_progress`. Fehlerantworten werden nicht gespeichert. */
+                    /** @description Your own random key per operation (e.g. a UUID), the same on repetitions. Then the route creates nothing again but answers as the first time (for 24 hours, header `Idempotent-Replayed: true`). The same key with a different body: 422 `idempotency_key_reused`; if the first request is still running: 409 `idempotency_in_progress`. Error responses are not stored. */
                     "idempotency-key"?: string;
                 };
                 path?: never;
@@ -8639,10 +8639,10 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt */
+                /** @description Created */
                 201: {
                     headers: {
-                        /** @description `true`, wenn die Antwort die gespeicherte einer früheren Anfrage mit demselben `Idempotency-Key` ist; sonst fehlt er */
+                        /** @description `true` if the response is the stored one of an earlier request with the same `Idempotency-Key`; otherwise missing */
                         "Idempotent-Replayed"?: "true";
                         [name: string]: unknown;
                     };
@@ -8650,7 +8650,7 @@ export interface paths {
                         "application/json": components["schemas"]["UploadIntent"];
                     };
                 };
-                /** @description Ungültige Anfrage, auch ein ungültiger `Idempotency-Key` (`invalid_idempotency_key`) */
+                /** @description Invalid request, including an invalid `Idempotency-Key` (`invalid_idempotency_key`) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8659,7 +8659,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8668,7 +8668,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8677,7 +8677,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8686,7 +8686,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt: eine Anfrage mit demselben `Idempotency-Key` läuft noch (`idempotency_in_progress`) */
+                /** @description Conflict: a request with the same `Idempotency-Key` is still running (`idempotency_in_progress`) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8695,7 +8695,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Die Upload-Absicht zu diesem `Idempotency-Key` ist abgelaufen (`intent_expired`); mit neuem Schlüssel eine neue anlegen */
+                /** @description The upload intent for this `Idempotency-Key` has expired (`intent_expired`); create a new one with a new key */
                 410: {
                     headers: {
                         [name: string]: unknown;
@@ -8704,7 +8704,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig, oder derselbe `Idempotency-Key` gehört zu einer anderen Anfrage (`idempotency_key_reused`) */
+                /** @description Semantically invalid, or the same `Idempotency-Key` belongs to another request (`idempotency_key_reused`) */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -8730,21 +8730,21 @@ export interface paths {
         };
         get?: never;
         /**
-         * Datei an eine vorsignierte Upload-URL schicken, ohne Anmeldung (`curl -T`)
-         * @description Ohne Anmeldung, die Signatur in der URL genügt (z. B. `curl -sS --fail-with-body -T bild.png "$URL"`, nicht `-f`: Es verwirft den Body einer Fehlerantwort). Der Body ist die Datei, roh und gestreamt, höchstens `KISTE_MAX_UPLOAD_BYTES` (Standard 4 GiB), sonst 413. Mit `X-Content-SHA256` prüft der Server den Inhalt, bei Abweichung 422 `sha256_mismatch`.
+         * Send a file to a presigned upload URL, without sign-in (`curl -T`)
+         * @description Without sign-in, the signature in the URL is enough (e.g. `curl -sS --fail-with-body -T image.png "$URL"`, not `-f`: it drops the body of an error response). The body is the file, raw and streamed, at most `KISTE_MAX_UPLOAD_BYTES` (default 4 GiB), otherwise 413. With `X-Content-SHA256` the server checks the content, 422 `sha256_mismatch` on a mismatch.
          *
-         *     Antwort wie bei den REST-Routen: die neue Version, bei Ziel `candidate` der Kandidat; Metadaten und Thumbnails folgen per Job. 403 bei falscher Signatur (`invalid_signature`), abgelaufener (`url_expired`) oder schon benutzter URL (`url_used`) und wenn der Aussteller es nicht mehr darf oder es das Ziel nicht mehr gibt (`issuer_not_authorized`). Bei `url_used` nennt `error.details`, was der erste Upload anlegte: `{ kind: "version" | "candidate", versionId, assetId, ref, number }` (bei einem Kandidaten ist `versionId` die Kandidaten-ID, `assetId` die Set-ID). Wer die Antwort auf seinen Upload verlor, erfährt so mit einem zweiten `PUT`, dass die Datei ankam; `details` fehlt, wenn der Aussteller das Projekt nicht mehr beschreiben darf.
+         *     Response as with the REST routes: the new version, with target `candidate` the candidate; metadata and thumbnails follow via job. 403 for a wrong signature (`invalid_signature`), an expired (`url_expired`) or already used URL (`url_used`) and when the issuer may no longer do it or the target no longer exists (`issuer_not_authorized`). With `url_used`, `error.details` names what the first upload created: `{ kind: "version" | "candidate", versionId, assetId, ref, number }` (for a candidate `versionId` is the candidate ID, `assetId` the set ID). Whoever lost the response to their upload thus learns with a second `PUT` that the file arrived; `details` is missing if the issuer may no longer write to the project.
          *
-         *     Bei Ziel `blob` ist die Antwort der Blob, `{ sha256, size, mime }`; diesen SHA-256 in `renditions` angeben (`[{ kind, sha256 }]`). Es entsteht weder Version noch Job. `url_used` hat hier nie `details` (es gibt kein angelegtes Objekt): Wer die Antwort verlor, kennt den SHA-256 seiner Datei, und `GET /blobs/{sha256}` zeigt, ob sie ankam. Ein zweiter Upload an dieselbe URL, solange einer läuft, ergibt 409 `upload_in_progress`, ohne dass der Server etwas liest. Ein gescheiterter Versuch (409, 413, 422, Abbruch) verbraucht die URL nicht und hinterlässt keine Datei.
+         *     With target `blob` the response is the blob, `{ sha256, size, mime }`; give this SHA-256 in `renditions` (`[{ kind, sha256 }]`). Neither a version nor a job is created. `url_used` never has `details` here (there is no created object): whoever lost the response knows the SHA-256 of their file, and `GET /blobs/{sha256}` shows whether it arrived. A second upload to the same URL while one is running yields 409 `upload_in_progress` without the server reading anything. A failed attempt (409, 413, 422, abort) does not use up the URL and leaves no file behind.
          */
         put: {
             parameters: {
                 query: {
-                    /** @description Signatur aus der ausgestellten URL; unverändert übernehmen */
+                    /** @description Signature from the issued URL; pass it on unchanged */
                     sig: string;
                 };
                 header?: {
-                    /** @description SHA-256 der Datei (hex); weicht der Inhalt ab, 422 */
+                    /** @description SHA-256 of the file (hex); if the content differs, 422 */
                     "x-content-sha256"?: string;
                 };
                 path: {
@@ -8758,7 +8758,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Angelegt: bei Ziel `candidate` der Kandidat, bei Ziel `blob` der Blob, sonst die neue Version */
+                /** @description Created: with target `candidate` the candidate, with target `blob` the blob, otherwise the new version */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -8767,7 +8767,7 @@ export interface paths {
                         "application/json": components["schemas"]["Candidate"] | components["schemas"]["Version"] | components["schemas"]["Blob"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8776,7 +8776,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8785,7 +8785,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8794,7 +8794,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8803,7 +8803,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Konflikt, z. B. Slug vergeben */
+                /** @description Conflict, e.g. slug taken */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8812,7 +8812,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Body zu groß */
+                /** @description Body too large */
                 413: {
                     headers: {
                         [name: string]: unknown;
@@ -8821,7 +8821,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Fachlich ungültig */
+                /** @description Semantically invalid */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -8849,8 +8849,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Vorsignierte Download-URL für eine Datei oder Rendition einer Version (15 Minuten)
-         * @description Eine URL, die die Datei ohne Anmeldung ausliefert, 15 Minuten lang und beliebig oft (auch mit `Range`), z. B. `curl -fsS -o bild.png "$URL"`. Beim Abruf zählen die Rechte des Ausstellers von dann (Token, Benutzer, Scope `read`, mindestens Betrachter im Projekt).
+         * Presigned download URL for a file or rendition of a version (15 minutes)
+         * @description A URL that serves the file without sign-in, for 15 minutes and any number of times (also with `Range`), e.g. `curl -fsS -o image.png "$URL"`. On fetching, the issuer's rights at that time count (token, user, scope `read`, at least viewer in the project).
          */
         post: {
             parameters: {
@@ -8865,7 +8865,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Ausgestellt */
+                /** @description Issued */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8874,7 +8874,7 @@ export interface paths {
                         "application/json": components["schemas"]["DownloadUrl"];
                     };
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8883,7 +8883,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8892,7 +8892,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8901,7 +8901,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8926,13 +8926,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Datei über eine vorsignierte Download-URL, ohne Anmeldung (Range, ETag)
-         * @description Ohne Anmeldung, die Signatur in der URL genügt. Wie `GET /assets/{id}/versions/{n}/files/{path}` bzw. `GET /blobs/{sha256}`: `Range`, `ETag`, sichere Header. 403 bei falscher Signatur (`invalid_signature`), abgelaufener URL (`url_expired`) und wenn der Aussteller es nicht mehr darf (`issuer_not_authorized`).
+         * File via a presigned download URL, without sign-in (range, ETag)
+         * @description Without sign-in, the signature in the URL is enough. Like `GET /assets/{id}/versions/{n}/files/{path}` or `GET /blobs/{sha256}`: `Range`, `ETag`, safe headers. 403 for a wrong signature (`invalid_signature`), an expired URL (`url_expired`) and when the issuer may no longer do it (`issuer_not_authorized`).
          */
         get: {
             parameters: {
                 query: {
-                    /** @description Signatur aus der ausgestellten URL; unverändert übernehmen */
+                    /** @description Signature from the issued URL; pass it on unchanged */
                     sig: string;
                 };
                 header?: {
@@ -8945,7 +8945,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Ganze Datei */
+                /** @description Whole file */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -8954,21 +8954,21 @@ export interface paths {
                         "application/octet-stream": string;
                     };
                 };
-                /** @description Teilbereich */
+                /** @description Partial content */
                 206: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Unverändert (ETag) */
+                /** @description Not modified (ETag) */
                 304: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Ungültige Anfrage */
+                /** @description Invalid request */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8977,7 +8977,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht angemeldet oder Token ungültig */
+                /** @description Not signed in or token invalid */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -8986,7 +8986,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Verboten, z. B. dem Token fehlt der Scope (`insufficient_scope`), die Rolle im Projekt reicht nicht (`insufficient_role`, `details.required` nennt die nötige; ein Token wirkt höchstens als Bearbeiter), nur für Admins (`admin_required`), nicht mit einem API-Token (`token_not_allowed`), fremder Kommentar oder fremder Origin (CSRF) */
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -8995,7 +8995,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Nicht gefunden, oder in einem Projekt, das der Akteur nicht sehen darf (dieselbe Antwort) */
+                /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9004,7 +9004,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Bereich nicht erfüllbar */
+                /** @description Range not satisfiable */
                 416: {
                     headers: {
                         [name: string]: unknown;
@@ -9035,7 +9035,7 @@ export interface components {
         };
         User: {
             id: string;
-            /** @example rainer */
+            /** @example robin */
             handle: string;
             name: string;
             /** @enum {string} */
@@ -9050,7 +9050,7 @@ export interface components {
             };
         };
         SetupInput: {
-            /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */
+            /** @description For sign-in and @mentions; lowercase, `a-z`, `0-9`, `-` */
             handle: string;
             name: string;
             password: string;
@@ -9061,25 +9061,25 @@ export interface components {
         };
         Me: {
             /**
-             * @description Wie der Request angemeldet ist: Session-Cookie (Web-UI), API-Token oder das Admin-Token (ohne Benutzer)
+             * @description How the request is authenticated: session cookie (web UI), API token or the admin token (without a user)
              * @enum {string}
              */
             auth: "session" | "token" | "admin";
-            /** @description `null` beim Admin-Token */
+            /** @description `null` with the admin token */
             user: components["schemas"]["User"] | null;
-            /** @description Admin-Rechte dieses Requests: Admin-Session oder Admin-Token; ein API-Token nie, auch nicht das eines Admins */
+            /** @description Admin rights of this request: admin session or admin token; an API token never, not even an admin's */
             isAdmin: boolean;
-            /** @description Bei Session und Admin-Token alle */
+            /** @description All with session and admin token */
             scopes: components["schemas"]["TokenScope"][];
-            /** @description Ob der Akteur alle Projekte erreicht, auch später angelegte (Admin-Token, globaler Admin, Agenten-Token ohne Projektliste) */
+            /** @description Whether the actor reaches all projects, including ones created later (admin token, global admin, agent token without a project list) */
             allProjects: boolean;
-            /** @description Die erreichbaren Projekte (auch archivierte) mit der wirksamen Rolle, nach Slug; bei einem Token höchstens `editor`. Bei `allProjects` alle jetzt vorhandenen. Eine leere Liste heißt hier: kein Projekt, nie „alle“ */
+            /** @description The reachable projects (archived ones too) with the effective role, by slug; at most `editor` for a token. With `allProjects` all existing now. An empty list means here: no project, never "all" */
             projects: {
                 id: string;
                 slug: string;
                 role: components["schemas"]["ProjectRole"];
             }[];
-            /** @description Das benutzte API-Token; `null` bei Session und Admin-Token */
+            /** @description The API token used; `null` with session and admin token */
             token: {
                 id: string;
                 name: string;
@@ -9088,12 +9088,12 @@ export interface components {
             } | null;
         };
         /**
-         * @description `read`: lesen; `write`: anlegen, hochladen, ändern, Status setzen, Favorit setzen, entscheiden, behalten; `comment`: kommentieren
+         * @description `read`: read; `write`: create, upload, change, set status, set favorite, decide, keep; `comment`: comment
          * @enum {string}
          */
         TokenScope: "read" | "write" | "comment";
         /**
-         * @description Rolle in einem Projekt (ADR 0016), aufsteigend: `viewer` liest, `commenter` kommentiert dazu, `editor` schreibt dazu, `project_admin` verwaltet das Projekt. Ein API-Token wirkt höchstens als `editor`
+         * @description Role in a project (ADR 0016), ascending: `viewer` reads, `commenter` also comments, `editor` also writes, `project_admin` manages the project. An API token acts at most as `editor`
          * @enum {string}
          */
         ProjectRole: "viewer" | "commenter" | "editor" | "project_admin";
@@ -9104,10 +9104,10 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
-        /** @description `role` ist die wirksame Rolle des Anfragenden in diesem Projekt (ADR 0016), nie `null`: die Mitgliedschaft bei Menschen, `project_admin` bei globalen Admins und beim Admin-Token, `editor` bei Agenten; ein API-Token wirkt höchstens als `editor`. Token-Scopes verengen sie nicht. */
+        /** @description `role` is the requester's effective role in this project (ADR 0016), never `null`: the membership for humans, `project_admin` for global admins and the admin token, `editor` for agents; an API token acts at most as `editor`. Token scopes do not narrow it. */
         Project: {
             id: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug: string;
             name: string;
             description: string;
@@ -9118,20 +9118,20 @@ export interface components {
             role: components["schemas"]["ProjectRole"];
         };
         /**
-         * @description Farbe eines Projekts (ADR 0029): ein Schlüssel der festen Palette `amber`, `teal`, `violet`, `cobalt`, `rose`, `sky`, `orchid`, `moss`, `olive`, `brick`, in dieser Reihenfolge vergeben. Die Hex-Werte gehören der Oberfläche. Ohne Angabe beim Anlegen bekommt ein Projekt die erste Farbe, die kein Projekt trägt (auch kein archiviertes); sind alle vergeben, die am seltensten benutzte.
+         * @description Color of a project (ADR 0029): a key of the fixed palette `amber`, `teal`, `violet`, `cobalt`, `rose`, `sky`, `orchid`, `moss`, `olive`, `brick`, assigned in this order. The hex values belong to the UI. Without a value on creation, a project gets the first color no project has (archived ones included); if all are taken, the least used one.
          * @enum {string}
          */
         ProjectColor: "amber" | "teal" | "violet" | "cobalt" | "rose" | "sky" | "orchid" | "moss" | "olive" | "brick";
         ProjectCreate: {
             name: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug?: string;
             description?: string;
             color?: components["schemas"]["ProjectColor"];
         };
         ProjectUpdate: {
             name?: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug?: string;
             description?: string;
             color?: components["schemas"]["ProjectColor"];
@@ -9142,24 +9142,24 @@ export interface components {
         Member: {
             user: components["schemas"]["UserRef"];
             role: components["schemas"]["ProjectRole"];
-            /** @description Gesetzt, solange das Konto deaktiviert ist */
+            /** @description Set as long as the account is disabled */
             disabledAt: string | null;
-            /** @description Seit wann die Person Mitglied ist */
+            /** @description Since when the person has been a member */
             createdAt: string;
         };
         UserRef: {
             id: string;
-            /** @example rainer */
+            /** @example alex */
             handle: string;
             name: string;
             /**
-             * @description Mensch oder Agent
+             * @description Human or agent
              * @enum {string}
              */
             kind: "human" | "agent";
         };
         MemberCreate: {
-            /** @description ID eines Menschen, wie `GET /users` sie liefert */
+            /** @description ID of a human, as returned by `GET /users` */
             userId: string;
             role: components["schemas"]["ProjectRole"];
         };
@@ -9169,71 +9169,71 @@ export interface components {
         Asset: {
             id: string;
             /**
-             * @description Stabile Referenz `projekt/asset`
-             * @example space-boys/anker
+             * @description Stable reference `project/asset`
+             * @example moonbase/anchor
              */
             ref: string;
             projectId: string;
-            /** @example space-boys */
+            /** @example moonbase */
             projectSlug: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug: string;
             name: string;
             description: string;
             kind: components["schemas"]["AssetKind"];
             type: components["schemas"]["AssetType"];
-            /** @description Typ folgt der Hauptdatei der aktuellen Version */
+            /** @description Type follows the main file of the current version */
             typeAuto: boolean;
             /**
              * @example [
-             *       "stil/lowpoly",
-             *       "schiff"
+             *       "style/lowpoly",
+             *       "ship"
              *     ]
              */
             tags: string[];
             status: components["schemas"]["VersionStatus"];
             currentVersion: number | null;
-            /** @description Anzahl offener Wurzelkommentare über alle Versionen */
+            /** @description Number of open root comments across all versions */
             openComments: number;
             usage: components["schemas"]["AssetUsage"];
             archivedAt: string | null;
-            /** @description Im Papierkorb seit (ADR 0024); `null`: nicht im Papierkorb */
+            /** @description In the trash since (ADR 0024); `null`: not in the trash */
             deletedAt: string | null;
-            /** @description Löschvorschlag (ADR 0024); `by` `null` beim Admin-Token */
+            /** @description Deletion suggestion (ADR 0024); `by` is `null` with the admin token */
             deletionSuggestion: {
                 at: string;
-                /** @description `null` beim Admin-Token */
+                /** @description `null` with the admin token */
                 by: components["schemas"]["UserRef"] | null;
                 reason: string;
             } | null;
-            /** @description „Gebraucht für“ (ADR 0028): ein Zweck außerhalb des Spiels (z. B. `itch`, `website`); schützt vor dem Papierkorb */
+            /** @description "Needed for" (ADR 0028): a purpose outside the game (e.g. `itch`, `website`); protects from the trash */
             needed: {
                 purpose: string;
                 at: string;
-                /** @description `null` beim Admin-Token */
+                /** @description `null` with the admin token */
                 by: components["schemas"]["UserRef"] | null;
             } | null;
             createdAt: string;
             updatedAt: string;
             /**
-             * @description Asset bzw. Kontaktabzug des Kandidaten-Sets in der Web-UI (über `KISTE_PUBLIC_URL`)
-             * @example https://kiste.example.org/p/space-boys/a/anker
+             * @description Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)
+             * @example https://kiste.example.org/p/moonbase/a/anchor
              */
             url: string;
         };
         /**
-         * @description `asset`: normales Asset; `candidate_set`: Kandidaten-Set, dessen Versionen die Kandidaten sind
+         * @description `asset`: regular asset; `candidate_set`: candidate set whose versions are the candidates
          * @enum {string}
          */
         AssetKind: "asset" | "candidate_set";
         /** @enum {string} */
         AssetType: "image" | "model" | "video" | "audio" | "text" | "other";
         /**
-         * @description Status der aktuellen Version
+         * @description Status of the current version
          * @enum {string|null}
          */
         VersionStatus: "draft" | "review" | "approved" | "rejected" | null;
-        /** @description „Im Spiel“ (ADR 0023): `in_game` mit den Versionen im Spiel, `left_game` (war es, ist es nicht mehr) oder `never`; `modified`: eine Datei im Spiel weicht von ihrer Version ab. Stand des letzten `kiste sync`. */
+        /** @description "In game" (ADR 0023): `in_game` with the versions in game, `left_game` (was, is no longer) or `never`; `modified`: a file in game differs from its version. State as of the last `kiste sync`. */
         AssetUsage: {
             /** @enum {string} */
             state: "in_game" | "left_game" | "never";
@@ -9243,22 +9243,22 @@ export interface components {
         AssetCreateWithVersion: components["schemas"]["AssetCreate"] & {
             version?: components["schemas"]["VersionCreate"];
         };
-        /** @description Legt gleich die erste Version an (Kurzweg) */
+        /** @description Creates the first version right away (shortcut) */
         VersionCreate: {
             files: components["schemas"]["VersionFileInput"][];
-            /** @description Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`, `preview-glb`); diese Arten werden nicht erzeugt */
+            /** @description Supplied renditions (e.g. `thumb-256`, `thumb-1024`, `preview-glb`); these kinds are not generated */
             renditions?: components["schemas"]["RenditionInput"][];
             note?: string;
             metadata?: {
                 [key: string]: unknown;
             };
-            /** @description Werkzeug, Prompt, Seed, Quell-Assets, … */
+            /** @description Tool, prompt, seed, source assets, … */
             provenance?: {
                 [key: string]: unknown;
             };
         };
         VersionFileInput: {
-            /** @example rumpf.glb */
+            /** @example hull.glb */
             path: string;
             sha256: string;
             /** @enum {string} */
@@ -9266,32 +9266,32 @@ export interface components {
         };
         RenditionInput: {
             /**
-             * @description Art der Rendition, frei wählbar. Feste Bedeutung haben `thumb-256` und `thumb-1024` (Thumbnails; fehlen sie, erzeugt der Server sie aus Bildern) sowie `preview-glb`: die 3D-Vorschau der Version als `.glb`, z. B. zu einer `.blend`-Hauptdatei. Der 3D-Viewer zeigt sie, wenn die Hauptdatei selbst kein glTF ist, und der Metadaten-Job liest dann Dreiecke und Bounding Box aus ihr (`metadata.auto.model.source` ist `preview-glb`).
+             * @description Kind of rendition, freely chosen. `thumb-256` and `thumb-1024` have a fixed meaning (thumbnails; if they are missing, the server generates them from images), as does `preview-glb`: the 3D preview of the version as `.glb`, e.g. for a `.blend` main file. The 3D viewer shows it when the main file itself is not glTF, and the metadata job then reads triangles and bounding box from it (`metadata.auto.model.source` is `preview-glb`).
              * @example thumb-256
              */
             kind: string;
             sha256: string;
         };
         AssetCreate: {
-            /** @description ID oder Slug des Projekts */
+            /** @description ID or slug of the project */
             project: string;
             name: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug?: string;
             description?: string;
             type?: components["schemas"]["AssetType"] & unknown;
             /**
-             * @description Tags, hierarchisch per `/` und kleingeschrieben wie bei `PUT /assets/{id}/tags`; sie entstehen mit dem Asset, ein ungültiger Tag (422 `invalid`) lässt das Anlegen scheitern
+             * @description Tags, hierarchical with `/` and lowercase as in `PUT /assets/{id}/tags`; they are created with the asset, an invalid tag (422 `invalid`) makes the creation fail
              * @example [
-             *       "stil/rost",
-             *       "schiff"
+             *       "style/rust",
+             *       "ship"
              *     ]
              */
             tags?: string[];
         };
         AssetUpdate: {
             name?: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug?: string;
             description?: string;
             type?: components["schemas"]["AssetType"] & unknown;
@@ -9301,7 +9301,7 @@ export interface components {
         };
         NeededInput: {
             /**
-             * @description Wofür das Asset außerhalb des Spiels gebraucht wird, kurz und frei (z. B. `itch`, `website`, `social`)
+             * @description What the asset is needed for outside the game, short and free-form (e.g. `itch`, `website`, `social`)
              * @example itch
              */
             purpose: string;
@@ -9313,7 +9313,7 @@ export interface components {
             note: string;
             /** @enum {string} */
             status: "draft" | "review" | "approved" | "rejected";
-            /** @description Freie Metadaten und `auto` (automatisch ausgelesen: Bildgröße, KI-Herkunft, Kennzahlen eines 3D-Modells). Ist die Hauptdatei kein glTF (z. B. `.blend`), die Version hat aber die Rendition `preview-glb`, stammen die Kennzahlen (`auto.model`: Dreiecke, Bounding Box in Metern) aus ihr, und `auto.model.source` ist `preview-glb`. `auto.raw`, die unveränderten PNG-Textchunks (bei ComfyUI der ganze Workflow), liefert nur der Abruf einer einzelnen Version (`GET /assets/{id}/versions/{n}`); in Listen (Versionen, Kandidaten) fehlt es, damit sie klein bleiben. */
+            /** @description Free metadata and `auto` (read automatically: image size, AI provenance, figures of a 3D model). If the main file is not glTF (e.g. `.blend`) but the version has the rendition `preview-glb`, the figures (`auto.model`: triangles, bounding box in meters) come from it, and `auto.model.source` is `preview-glb`. `auto.raw`, the unchanged PNG text chunks (for ComfyUI the whole workflow), is returned only when fetching a single version (`GET /assets/{id}/versions/{n}`); in lists (versions, candidates) it is missing to keep them small. */
             metadata: {
                 [key: string]: unknown;
             };
@@ -9321,7 +9321,7 @@ export interface components {
                 [key: string]: unknown;
             };
             createdBy: string | null;
-            /** @description Wer die Version angelegt hat, Mensch oder Agent; `null`, wenn sie ohne Benutzer entstand (Admin-Token) */
+            /** @description Who created the version, human or agent; `null` if it was created without a user (admin token) */
             creator: components["schemas"]["UserRef"] | null;
             createdAt: string;
             files: components["schemas"]["VersionFile"][];
@@ -9335,13 +9335,13 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
-            /** @description Raster des Sprite-Sheets (`metadata.spritesheet`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben */
+            /** @description Set the sprite sheet grid (`metadata.spritesheet`) or remove it with `null`; the other metadata stays */
             spritesheet?: components["schemas"]["SpriteSheet"] | null;
-            /** @description Ausrichtung und Einheit eines OBJ/STL (`metadata.model`) setzen oder mit `null` entfernen; die übrigen Metadaten bleiben */
+            /** @description Set orientation and unit of an OBJ/STL (`metadata.model`) or remove them with `null`; the other metadata stays */
             model?: components["schemas"]["ModelOrientation"] | null;
         };
         /**
-         * @description Raster eines Sprite-Sheets (eine Animation als Raster in einem Bild), Konvention für `metadata.spritesheet` von Bild-Versionen und -Kandidaten: `columns` und `rows` je 1–64, `frames` 1 bis `columns`·`rows` (ohne Angabe `columns`·`rows`), `fps` 1–120 (ohne Angabe 24). Die Frames laufen zeilenweise von links oben. Andere Felder sind nicht erlaubt; ein ungültiges Raster ist beim Speichern 422 `invalid`.
+         * @description Grid of a sprite sheet (an animation as a grid in one image), convention for `metadata.spritesheet` of image versions and candidates: `columns` and `rows` 1–64 each, `frames` 1 to `columns`·`rows` (default `columns`·`rows`), `fps` 1–120 (default 24). Frames run row by row from the top left. Other fields are not allowed; an invalid grid is 422 `invalid` when saving.
          * @example {
          *       "columns": 8,
          *       "rows": 8,
@@ -9350,17 +9350,17 @@ export interface components {
          *     }
          */
         SpriteSheet: {
-            /** @description Spalten des Rasters */
+            /** @description Columns of the grid */
             columns: number;
-            /** @description Zeilen des Rasters */
+            /** @description Rows of the grid */
             rows: number;
-            /** @description Zahl der Frames, höchstens columns·rows; ohne Angabe columns·rows (die letzten Zellen dürfen leer sein) */
+            /** @description Number of frames, at most columns·rows; columns·rows if omitted (the last cells may be empty) */
             frames?: number;
-            /** @description Bildrate in Frames je Sekunde; ohne Angabe 24 */
+            /** @description Frame rate in frames per second; 24 if omitted */
             fps?: number;
         };
         /**
-         * @description Ausrichtung und Einheit eines OBJ- oder STL-Modells, Konvention für `metadata.model`: `up` ist die Achse, die in der Datei nach oben zeigt (`"y"` oder `"z"`, ohne Angabe `"y"`), `unit` die Einheit der Koordinaten (`"mm"`, `"cm"`, `"m"` oder `"in"`, ohne Angabe `"m"`). Der 3D-Viewer dreht und skaliert das Modell danach; glTF hat beides festgelegt (Meter, Y oben), dort gilt es nicht. Andere Felder sind nicht erlaubt; eine ungültige Angabe ist beim Speichern 422 `invalid`.
+         * @description Orientation and unit of an OBJ or STL model, convention for `metadata.model`: `up` is the axis pointing up in the file (`"y"` or `"z"`, default `"y"`), `unit` the unit of the coordinates (`"mm"`, `"cm"`, `"m"` or `"in"`, default `"m"`). The 3D viewer rotates and scales the model accordingly; glTF fixes both (meters, Y up), so it does not apply there. Other fields are not allowed; an invalid value is 422 `invalid` when saving.
          * @example {
          *       "up": "z",
          *       "unit": "mm"
@@ -9368,23 +9368,23 @@ export interface components {
          */
         ModelOrientation: {
             /**
-             * @description Achse, die in der Datei nach oben zeigt; ohne Angabe y
+             * @description Axis that points up in the file; y if omitted
              * @enum {string}
              */
             up?: "y" | "z";
             /**
-             * @description Einheit der Koordinaten in der Datei; ohne Angabe m
+             * @description Unit of the coordinates in the file; m if omitted
              * @enum {string}
              */
             unit?: "mm" | "cm" | "m" | "in";
         };
         RenditionList: {
             /**
-             * @description Stand der automatischen Erzeugung; `none`: nichts zu erzeugen
+             * @description State of the automatic generation; `none`: nothing to generate
              * @enum {string}
              */
             status: "none" | "pending" | "done" | "failed";
-            /** @description Bei `failed`: der Fehler als Code mit Parametern; bei Fehlern von vor den Codes deren Text (Deutsch) */
+            /** @description With `failed`: the error as a code with parameters; for errors from before the codes, their text (German) */
             error?: components["schemas"]["Notice"] | string;
             items: components["schemas"]["Rendition"][];
         };
@@ -9409,7 +9409,7 @@ export interface components {
         StatusUpdate: {
             /** @enum {string} */
             status: "draft" | "review" | "approved" | "rejected";
-            /** @description Begründung, höchstens 2000 Zeichen; leer oder nur Leerzeichen gilt als keine */
+            /** @description Reason, at most 2000 characters; empty or whitespace only counts as none */
             reason?: string;
         };
         StatusHistory: {
@@ -9419,20 +9419,20 @@ export interface components {
             id: string;
             assetId: string;
             versionId: string;
-            /** @description Nummer der Version, deren Status sich änderte */
+            /** @description Number of the version whose status changed */
             version: number;
             /** @enum {string} */
             from: "draft" | "review" | "approved" | "rejected";
             /** @enum {string} */
             to: "draft" | "review" | "approved" | "rejected";
-            /** @description `null`, wenn keine angegeben wurde */
+            /** @description `null` if none was given */
             reason: string | null;
-            /** @description Wer den Status gesetzt hat; `null` beim Admin-Token */
+            /** @description Who set the status; `null` with the admin token */
             actor: components["schemas"]["UserRef"] | null;
             createdAt: string;
         };
         UsageSyncResult: {
-            /** @description Der Verbraucher, dessen Liste ersetzt wurde */
+            /** @description The consumer whose list was replaced */
             consumer: string;
             added: number;
             removed: number;
@@ -9442,43 +9442,43 @@ export interface components {
         };
         UsageSync: {
             /**
-             * @description Der Verbraucher (ADR 0026): der Name aus `kiste.json`, klein, `[a-z0-9-]`, 1 bis 64 Zeichen. Jeder Verbraucher hat je Projekt seine eigene Liste; ohne Namen gilt `default`. Ein ungültiger Name ergibt 422 `invalid`.
-             * @example kritzel
+             * @description The consumer (ADR 0026): the name from `kiste.json`, lowercase, `[a-z0-9-]`, 1 to 64 characters. Every consumer has its own list per project; without a name, `default` applies. An invalid name yields 422 `invalid`.
+             * @example doodle
              */
             consumer?: string;
             entries: {
-                /** @description Slug des Assets in diesem Projekt */
+                /** @description Slug of the asset in this project */
                 asset: string;
                 version: number;
                 /**
-                 * @description Pfad relativ zu `kiste.json`, mit `/`, ohne `..`
+                 * @description Path relative to `kiste.json`, with `/`, without `..`
                  * @example assets/ui/button.png
                  */
                 path: string;
-                /** @description Die Datei im Repo weicht von der Version ab (SHA-256) */
+                /** @description The file in the repo differs from the version (SHA-256) */
                 modified?: boolean;
             }[];
         };
         UsageList: {
             items: {
-                /** @description Der Verbraucher (ADR 0026): der Name aus `kiste.json`, klein, `[a-z0-9-]`, 1 bis 64 Zeichen. Jeder Verbraucher hat je Projekt seine eigene Liste; ohne Namen gilt `default`. */
+                /** @description The consumer (ADR 0026): the name from `kiste.json`, lowercase, `[a-z0-9-]`, 1 to 64 characters. Every consumer has its own list per project; without a name, `default` applies. */
                 consumer: string;
                 version: number;
                 path: string;
                 modified: boolean;
                 since: string;
-                /** @description `null`: noch im Spiel */
+                /** @description `null`: still in game */
                 until: string | null;
             }[];
-            /** @description Letzter `kiste sync` des Projekts, irgendeines Verbrauchers; `null`: nie */
+            /** @description Last `kiste sync` of the project, by any consumer; `null`: never */
             syncedAt: string | null;
         };
         UsageConsumerList: {
             items: {
                 consumer: string;
-                /** @description Offene Zeilen (Dateien im Spiel) */
+                /** @description Open rows (files in game) */
                 files: number;
-                /** @description Die älteste offene Zeile */
+                /** @description The oldest open row */
                 since: string;
             }[];
         };
@@ -9490,7 +9490,7 @@ export interface components {
             nextCursor?: string;
         };
         SearchHit: components["schemas"]["Asset"] & {
-            /** @description Fundstellen als HTML: Treffer in `<mark>`, alles andere bereits escaped */
+            /** @description Matches as HTML: hits in `<mark>`, everything else already escaped */
             highlights?: {
                 name?: string;
                 description?: string;
@@ -9498,7 +9498,7 @@ export interface components {
                 prompt?: string;
                 comments?: string;
             };
-            /** @description Suchwörter, die im jeweiligen Feld getroffen haben, so geschrieben wie in `q` und in deren Reihenfolge (für „Treffer in Beschreibung und Tags“); nur mit `q`, bei mehr als 32 verschiedenen Wörtern nur die ersten 32 geprüft */
+            /** @description Search words that matched in the respective field, written as in `q` and in its order (for "matches in description and tags"); only with `q`, with more than 32 different words only the first 32 are checked */
             matchedTerms?: {
                 name?: string[];
                 description?: string[];
@@ -9506,282 +9506,282 @@ export interface components {
                 prompt?: string[];
                 comments?: string[];
             };
-            /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version (Download über /blobs/{sha256}); `null`, solange es keine gibt */
+            /** @description SHA-256 of the rendition `thumb-256` of the current version (download via /blobs/{sha256}); `null` as long as there is none */
             thumbnailSha256: string | null;
             spritesheet?: components["schemas"]["SpriteSheet"] & unknown;
-            /** @description Wer die aktuelle Version angelegt hat, bei Kandidaten-Sets der Ersteller des ersten Kandidaten (wie `CandidateSet.creator`, danach filtert auch `creator` der Suche); `null` ohne Version bzw. Kandidaten oder wenn sie ohne Benutzer entstand (Admin-Token) */
+            /** @description Who created the current version, for candidate sets the creator of the first candidate (like `CandidateSet.creator`, the search filter `creator` uses it too); `null` without a version or candidates or if it was created without a user (admin token) */
             creator: components["schemas"]["UserRef"] | null;
-            /** @description Nur bei Kandidaten-Sets: Anzahl der Kandidaten und der behaltenen, dieselben Zähler wie `GET /candidate-sets/{id}`; sonst `null` */
+            /** @description Candidate sets only: number of candidates and of kept ones, the same counters as `GET /candidate-sets/{id}`; otherwise `null` */
             counts: {
-                /** @description Anzahl der Kandidaten */
+                /** @description Number of candidates */
                 total: number;
-                /** @description Davon als eigenes Asset behalten (`POST /candidate-sets/{id}/promote`, `Candidate.promoted`). Die Wahl liegt im Ziel und lässt sich nicht behalten; sie zählt nur mit, wenn sie schon vorher behalten war */
+                /** @description Of these, kept as their own asset (`POST /candidate-sets/{id}/promote`, `Candidate.promoted`). The pick lives in the target and cannot be kept; it only counts if it was kept before */
                 kept: number;
             } | null;
-            /** @description Nur bei Kandidaten-Sets: Nummer der Wahl (ADR 0020, wie `CandidateSet.pick`), `null` ohne Wahl und bei Assets */
+            /** @description Candidate sets only: number of the pick (ADR 0020, like `CandidateSet.pick`), `null` without a pick and for assets */
             pick: number | null;
             decision: components["schemas"]["SetDecisionKind"];
         };
         /**
-         * @description Nur bei Kandidaten-Sets: Art der Entscheidung (wie `CandidateSet.decision.kind`); `null` ohne Entscheidung und bei Assets. Bei `none` ist die Version der Wahl verworfen
+         * @description Candidate sets only: kind of decision (like `CandidateSet.decision.kind`); `null` without a decision and for assets. With `none` the version of the pick is rejected
          * @enum {string|null}
          */
         SetDecisionKind: "picked" | "none" | null;
         CommentList: {
             items: components["schemas"]["Comment"][];
-            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            /** @description Next page (as `cursor`); missing on the last one */
             nextCursor?: string;
         };
         Comment: {
             id: string;
             assetId: string;
             versionId: string;
-            /** @description Nummer der kommentierten Version */
+            /** @description Number of the commented version */
             version: number;
-            /** @description Wurzelkommentar, auf den dieser antwortet (eine Ebene); `null` bei Wurzelkommentaren */
+            /** @description Root comment this one replies to (one level); `null` for root comments */
             parentId: string | null;
-            /** @description `null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token) */
+            /** @description `null` if the comment was created without a user (admin token) */
             author: components["schemas"]["UserRef"] | null;
             /** @description Markdown */
             body: string;
-            /** @description Ort an der Version; `null` ohne Ort (Kommentare ohne Anker, Antworten). Ändert sich nicht */
+            /** @description Place on the version; `null` without a place (comments without an anchor, replies). Does not change */
             anchor: components["schemas"]["Anchor"] | null;
-            /** @description Der Ort in Pixeln; `null`, wenn die Bildgröße der Version nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck auf der Hauptdatei ist */
+            /** @description The place in pixels; `null` if the image size of the version is unknown or the anchor is not an image point or rectangle on the main file */
             anchorPx: components["schemas"]["AnchorPx"] | null;
-            /** @description Nur Wurzelkommentare sind offen oder erledigt; Antworten haben `null` */
+            /** @description Only root comments are open or resolved; replies have `null` */
             state: components["schemas"]["CommentState"] | null;
             /**
-             * @description Handles der @erwähnten Benutzer
+             * @description Handles of the @mentioned users
              * @example [
-             *       "rainer"
+             *       "alex"
              *     ]
              */
             mentions: string[];
-            /** @description Wer erledigt hat; `null` bei offenen Kommentaren und beim Admin-Token */
+            /** @description Who resolved it; `null` for open comments and with the admin token */
             resolvedBy: components["schemas"]["UserRef"] | null;
             resolvedAt: string | null;
-            /** @description Nummer der Version, die den Kommentar behebt */
+            /** @description Number of the version that fixes the comment */
             resolvedInVersion: number | null;
             createdAt: string;
-            /** @description Letzte Änderung des Texts; `null`, solange unverändert */
+            /** @description Last change of the text; `null` while unchanged */
             editedAt: string | null;
-            /** @description Wer den Text zuletzt geändert hat (auch ein Admin bei einem fremden Kommentar); `null`, solange unverändert, beim Admin-Token und bei älteren Bearbeitungen ohne Urheber (`editedAt` unterscheidet) */
+            /** @description Who last changed the text (also an admin on someone else's comment); `null` while unchanged, with the admin token and for older edits without an author (`editedAt` tells them apart) */
             editedBy: components["schemas"]["UserRef"] | null;
         };
-        /** @description Ort eines Kommentars an seiner Version, nach `kind`: `point` (Bild, Video), `rect` (Bild), `time` (Audio, Video), `lines` (Text, Markdown, JSON), `surface` (3D: `.glb`/`.gltf` oder die Rendition `preview-glb`). Bildwerte sind normiert (0–1, Ursprung links oben), Zeiten Sekunden, Zeilen 1-basiert, Maße Meter. Höchstens 2 KiB als JSON. */
+        /** @description Place of a comment on its version, by `kind`: `point` (image, video), `rect` (image), `time` (audio, video), `lines` (text, Markdown, JSON), `surface` (3D: `.glb`/`.gltf` or the rendition `preview-glb`). Image values are normalized (0–1, origin top left), times in seconds, lines 1-based, dimensions in meters. At most 2 KiB as JSON. */
         Anchor: {
             /** @enum {string} */
             kind: "point";
-            /** @description Von links, 0–1 */
+            /** @description From the left, 0–1 */
             x: number;
-            /** @description Von oben, 0–1 */
+            /** @description From the top, 0–1 */
             y: number;
-            /** @description Nur bei Video: Zeit in Sekunden */
+            /** @description Video only: time in seconds */
             t?: number;
-            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            /** @description Kind of the rendition the anchor refers to (such as `preview-glb`); if omitted the main file, for 3D without a glTF main file (e.g. `.blend`) `preview-glb` */
             on?: string;
         } | {
             /** @enum {string} */
             kind: "rect";
-            /** @description Linke Kante von links, 0–1 */
+            /** @description Left edge from the left, 0–1 */
             x: number;
-            /** @description Obere Kante von oben, 0–1 */
+            /** @description Top edge from the top, 0–1 */
             y: number;
-            /** @description Breite, 0–1 */
+            /** @description Width, 0–1 */
             w: number;
-            /** @description Höhe, 0–1 */
+            /** @description Height, 0–1 */
             h: number;
-            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            /** @description Kind of the rendition the anchor refers to (such as `preview-glb`); if omitted the main file, for 3D without a glTF main file (e.g. `.blend`) `preview-glb` */
             on?: string;
         } | {
             /** @enum {string} */
             kind: "time";
-            /** @description Beginn in Sekunden */
+            /** @description Start in seconds */
             from: number;
-            /** @description Ende in Sekunden, nicht vor `from` */
+            /** @description End in seconds, not before `from` */
             to?: number;
-            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            /** @description Kind of the rendition the anchor refers to (such as `preview-glb`); if omitted the main file, for 3D without a glTF main file (e.g. `.blend`) `preview-glb` */
             on?: string;
         } | {
             /** @enum {string} */
             kind: "lines";
-            /** @description Erste Zeile, 1-basiert */
+            /** @description First line, 1-based */
             from: number;
-            /** @description Letzte Zeile, nicht vor `from` */
+            /** @description Last line, not before `from` */
             to?: number;
-            /** @description Der markierte Text */
+            /** @description The marked text */
             quote?: string;
-            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            /** @description Kind of the rendition the anchor refers to (such as `preview-glb`); if omitted the main file, for 3D without a glTF main file (e.g. `.blend`) `preview-glb` */
             on?: string;
         } | {
             /** @enum {string} */
             kind: "surface";
-            /** @description Punkt auf der Oberfläche [x, y, z] in Metern (glTF-Achsen, Y oben) */
+            /** @description Point on the surface [x, y, z] in meters (glTF axes, Y up) */
             position: number[];
-            /** @description Oberflächennormale [x, y, z] */
+            /** @description Surface normal [x, y, z] */
             normal?: number[];
-            /** @description Name des glTF-Knotens, etwa des Objekts aus Blender */
+            /** @description Name of the glTF node, such as the object from Blender */
             node?: string;
-            /** @description Die Ansicht, aus der der Anker gesetzt wurde */
+            /** @description The view the anchor was set from */
             camera: {
-                /** @description Position der Kamera in Metern */
+                /** @description Position of the camera in meters */
                 position: number[];
-                /** @description Blickziel der Kamera in Metern */
+                /** @description Look-at target of the camera in meters */
                 target: number[];
-                /** @description Vertikaler Öffnungswinkel in Grad */
+                /** @description Vertical field of view in degrees */
                 fov: number;
             };
-            /** @description Art der Rendition, auf die sich der Anker bezieht (etwa `preview-glb`); ohne Angabe die Hauptdatei, bei 3D ohne glTF-Hauptdatei (z. B. `.blend`) `preview-glb` */
+            /** @description Kind of the rendition the anchor refers to (such as `preview-glb`); if omitted the main file, for 3D without a glTF main file (e.g. `.blend`) `preview-glb` */
             on?: string;
         };
-        /** @description Der Ort in Pixeln der Hauptdatei (normierter Wert mal Bildgröße, gerundet): für Agenten, die ins Bild schauen. Ein Punkt am Rand liegt auf dem letzten Pixel. */
+        /** @description The place in pixels of the main file (normalized value times image size, rounded): for agents that look at the image. A point on the edge lies on the last pixel. */
         AnchorPx: {
-            /** @description Von links */
+            /** @description From the left */
             x: number;
-            /** @description Von oben */
+            /** @description From the top */
             y: number;
-            /** @description Breite; nur bei `rect` */
+            /** @description Width; only for `rect` */
             w?: number;
-            /** @description Höhe; nur bei `rect` */
+            /** @description Height; only for `rect` */
             h?: number;
         };
         /** @enum {string} */
         CommentState: "open" | "resolved";
         CommentCreate: {
-            /** @description Markdown; `@handle` erwähnt einen Benutzer */
+            /** @description Markdown; `@handle` mentions a user */
             body: string;
-            /** @description Nummer der kommentierten Version; Standard: die aktuelle. Antworten gehören zur Version ihres Kommentars */
+            /** @description Number of the commented version; default: the current one. Replies belong to the version of their comment */
             version?: number;
-            /** @description Antwort auf diesen Wurzelkommentar (eine Ebene) */
+            /** @description Reply to this root comment (one level) */
             parentId?: string;
             anchor?: components["schemas"]["Anchor"] & unknown;
         };
         CommentUpdate: {
-            /** @description Markdown; `@handle` erwähnt einen Benutzer */
+            /** @description Markdown; `@handle` mentions a user */
             body: string;
         };
         CommentResolve: {
-            /** @description Nummer der Version desselben Assets, die den Kommentar behebt; mindestens die kommentierte (sonst 422 `fixed_in_before_comment`) */
+            /** @description Number of the version of the same asset that fixes the comment; at least the commented one (otherwise 422 `fixed_in_before_comment`) */
             version?: number;
         };
         CandidateSet: components["schemas"]["Asset"] & {
-            /** @description Gemeinsame Herkunft aller Kandidaten (z. B. Werkzeug, Workflow); geht beim Anlegen in jeden Kandidaten ein. `provenance.derivedFrom` enthält nur die Verweise, deren Set in `derivedFrom` steht (ein Vorgänger in einem anderen Projekt fehlt auch hier); alle anderen Schlüssel kommen unverändert */
+            /** @description Common provenance of all candidates (e.g. tool, workflow); goes into every candidate on creation. `provenance.derivedFrom` contains only the references whose set is in `derivedFrom` (a predecessor in another project is missing here too); all other keys come unchanged */
             provenance: {
                 [key: string]: unknown;
             };
-            /** @description Anzahl der Kandidaten und der behaltenen; die Wahl steht in `pick` */
+            /** @description Number of candidates and of kept ones; the pick is in `pick` */
             counts: {
-                /** @description Anzahl der Kandidaten */
+                /** @description Number of candidates */
                 total: number;
-                /** @description Davon als eigenes Asset behalten (`POST /candidate-sets/{id}/promote`, `Candidate.promoted`). Die Wahl liegt im Ziel und lässt sich nicht behalten; sie zählt nur mit, wenn sie schon vorher behalten war */
+                /** @description Of these, kept as their own asset (`POST /candidate-sets/{id}/promote`, `Candidate.promoted`). The pick lives in the target and cannot be kept; it only counts if it was kept before */
                 kept: number;
             };
-            /** @description Wer das Set angelegt hat. Ein Set hat keinen eigenen Ersteller, es ist der des ersten Kandidaten (danach filtert auch `creator` der Suche); `null` ohne Kandidaten oder wenn dieser ohne Benutzer entstand (Admin-Token) */
+            /** @description Who created the set. A set has no creator of its own, it is that of the first candidate (the search filter `creator` uses it too); `null` without candidates or if that one was created without a user (admin token) */
             creator: components["schemas"]["UserRef"] | null;
-            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der ersten Kandidaten, die eins haben, höchstens 6, nach Nummer: die Vorschau einer Karte in der Liste, ohne dass sie die Kandidaten laden muss */
+            /** @description SHA-256 of the rendition `thumb-256` (download via /blobs/{sha256}) of the first candidates that have one, at most 6, by number: the preview of a card in the list without loading the candidates */
             previewSha256s: string[];
-            /** @description Die Vorschau kann sich noch ändern: Ein Thumbnail-Job eines Kandidaten wartet oder läuft, der in sie gehört (vor ihrem letzten Bild oder, solange sie nicht voll ist, irgendeiner). Kandidaten ohne Thumbnail (3D-Modelle, Audio) halten sie nicht offen; wer die Liste nachlädt, bis die Vorschau fertig ist, fragt solange nach. */
+            /** @description The preview may still change: a thumbnail job of a candidate that belongs in it is waiting or running (before its last image or, as long as it is not full, any). Candidates without a thumbnail (3D models, audio) do not keep it open; whoever reloads the list until the preview is complete keeps asking until then. */
             previewPending: boolean;
-            /** @description Die Kandidaten, aus denen dieses Set hervorging (`provenance.derivedFrom` beim Anlegen), in der angegebenen Reihenfolge, mit heutigem Namen und Link ihres Sets; leer ohne Vorgänger. Ein Vorgänger in einem anderen Projekt (eines der beiden Sets wurde verschoben) fehlt: Das Projekt ist die Grenze der Rechte; wer beide verschiebt, behält die Kette. Die Kette weiter zurück folgt, wer dasselbe für jenes Set liest */
+            /** @description The candidates this set came from (`provenance.derivedFrom` on creation), in the given order, with the current name and link of their set; empty without predecessors. A predecessor in another project (one of the two sets was moved) is missing: the project is the boundary of permissions; whoever moves both keeps the chain. Whoever reads the same for that set follows the chain further back */
             derivedFrom: components["schemas"]["DerivedFrom"][];
-            /** @description Nummer des Favoriten des Agenten (ADR 0020, `PUT /candidate-sets/{id}/favorite`); `null` ohne */
+            /** @description Number of the agent's favorite (ADR 0020, `PUT /candidate-sets/{id}/favorite`); `null` without */
             favorite: number | null;
-            /** @description Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ihre Version im Ziel nennt `target.version` */
+            /** @description Number of the pick, the candidate that applies: first the favorite, then the one a human takes; `null` without. Its version in the target is given by `target.version` */
             pick: number | null;
-            /** @description Das Ziel: das Asset, in dem die Wahl als Version liegt, angegeben beim Anlegen, geerbt von den Vorgängern, mit dem ersten Favoriten entstanden oder in einem Rohmaterial-Set mit der ersten gebauten Version gemeldet (`PUT …/built`); `null` ohne (oder wenn es heute in einem anderen Projekt liegt) */
+            /** @description The target: the asset holding the pick as a version, given on creation, inherited from the predecessors, created with the first favorite, or in a raw set reported with the first built version (`PUT …/built`); `null` without (or if it is now in another project) */
             target: components["schemas"]["SetTarget"] | null;
-            /** @description Die Entscheidung eines Menschen (`PUT /candidate-sets/{id}/decision`); `null` ohne. Ein entschiedenes Set nimmt weder Favorit noch Kandidaten an (409 `set_decided`) */
+            /** @description A human's decision (`PUT /candidate-sets/{id}/decision`); `null` without. A decided set accepts neither favorite nor candidates (409 `set_decided`) */
             decision: components["schemas"]["SetDecision"] | null;
-            /** @description Rohmaterial-Set (ADR 0021): Die Kandidaten sind Rohmaterial, aus dem der Agent das Asset erst baut; Kiste kopiert nie einen Kandidaten ins Ziel. Der Agent meldet jede gebaute Version mit `PUT /candidate-sets/{id}/built`. Festgelegt beim Anlegen, danach unveränderlich */
+            /** @description Raw set (ADR 0021): the candidates are raw material from which the agent builds the asset; Kiste never copies a candidate into the target. The agent reports every built version with `PUT /candidate-sets/{id}/built`. Fixed on creation, immutable afterwards */
             raw: boolean;
         };
         DerivedFrom: {
-            /** @description ID des Sets, aus dem dieses hervorging */
+            /** @description ID of the set this one came from */
             assetId: string;
             /**
-             * @description Heutige Referenz `projekt/set` jenes Sets
-             * @example space-boys/anker-lauf
+             * @description Current reference `project/set` of that set
+             * @example moonbase/anchor-run
              */
             ref: string;
-            /** @description Nummer des Kandidaten in jenem Set */
+            /** @description Number of the candidate in that set */
             number: number;
-            /** @description Heutiger Name jenes Sets */
+            /** @description Current name of that set */
             name: string;
-            /** @description Der Kandidat im Kontaktabzug der Web-UI (`?c=`) */
+            /** @description The candidate in the contact sheet of the web UI (`?c=`) */
             url: string;
         };
         SetTarget: {
-            /** @description ID des Ziel-Assets */
+            /** @description ID of the target asset */
             id: string;
             /**
-             * @description `projekt/asset`
-             * @example space-boys/anker
+             * @description `project/asset`
+             * @example moonbase/anchor
              */
             ref: string;
             name: string;
-            /** @description Nummer der Version der Wahl im Ziel (nach `PUT …/favorite` die neue aktuelle); `null` ohne Wahl oder solange die Wahl eines Rohmaterial-Sets nicht gebaut ist (ADR 0021) */
+            /** @description Number of the version of the pick in the target (after `PUT …/favorite` the new current one); `null` without a pick or as long as the pick of a raw set is not built (ADR 0021) */
             version: number | null;
-            /** @description Nummer der aktuellen Version des Ziels; `null`, wenn es keine Version hat. Weicht sie von `version` ab, hat eine neuere Version die Wahl verdrängt (ein späterer Upload oder ein anderer Lauf); „Nehmen“ (`PUT …/decision` mit `makeCurrent: true`) macht die Wahl wieder aktuell */
+            /** @description Number of the current version of the target; `null` if it has no version. If it differs from `version`, a newer version has displaced the pick (a later upload or another run); "Take" (`PUT …/decision` with `makeCurrent: true`) makes the pick current again */
             currentVersion: number | null;
-            /** @description Das Ziel in der Web-UI, mit `version` diese Version (`?v=`) */
+            /** @description The target in the web UI, with `version` this version (`?v=`) */
             url: string;
         };
         SetDecision: {
             kind: components["schemas"]["SetDecisionKind"] & unknown;
-            /** @description Die Wahl mit ihrer Version im Ziel, bei `none` die verworfene; in einem Rohmaterial-Set auch ohne Version (`version: null`, noch nicht gebaut) oder ohne Ziel (`ref: null`). `null` ohne Wahl (oder wenn das Ziel heute in einem anderen Projekt liegt) */
+            /** @description The pick with its version in the target, with `none` the rejected one; in a raw set also without a version (`version: null`, not built yet) or without a target (`ref: null`). `null` without a pick (or if the target is now in another project) */
             pick: components["schemas"]["SetPick"] | null;
-            /** @description Nummer des Favoriten des Agenten; `null` ohne Favorit */
+            /** @description Number of the agent's favorite; `null` without a favorite */
             favorite: number | null;
-            /** @description Nur bei `none`: in der Reihenfolge der Liste, jeder Grund einmal; leer ist möglich */
+            /** @description Only with `none`: in the order of the list, each reason once; empty is possible */
             reasons: components["schemas"]["OutcomeReason"][];
-            /** @description Nur bei `none`: Freitext, höchstens 2000 Zeichen; leer ist möglich */
+            /** @description Only with `none`: free text, at most 2000 characters; empty is possible */
             note: string;
-            /** @description Wer entschieden hat; `null` beim Admin-Token */
+            /** @description Who decided; `null` with the admin token */
             by: components["schemas"]["UserRef"] | null;
-            /** @description Zeitpunkt der Entscheidung; bei `none` muss ein Folge-Set (`provenance.derivedFrom`) danach angelegt sein, um sie zu beenden */
+            /** @description Time of the decision; with `none`, a follow-up set (`provenance.derivedFrom`) must be created after it to end it */
             at: string;
         };
         SetPick: {
-            /** @description Nummer des Kandidaten im Set; immer gesetzt */
+            /** @description Number of the candidate in the set; always set */
             number: number;
             /**
-             * @description Das Ziel als `projekt/asset`; `null`: Das Set hat noch kein Ziel (eine nicht gebaute Wahl in einem Rohmaterial-Set, ADR 0021)
-             * @example space-boys/anker
+             * @description The target as `project/asset`; `null`: the set has no target yet (a pick not yet built in a raw set, ADR 0021)
+             * @example moonbase/anchor
              */
             ref: string | null;
-            /** @description Nummer der Version der Wahl im Ziel; `null`: noch nicht gebaut (Rohmaterial-Set, ADR 0021). Der Agent baut sie und meldet sie mit `PUT /candidate-sets/{id}/built` */
+            /** @description Number of the version of the pick in the target; `null`: not built yet (raw set, ADR 0021). The agent builds it and reports it with `PUT /candidate-sets/{id}/built` */
             version: number | null;
-            /** @description Diese Version in der Web-UI; `null` wie `version` */
+            /** @description This version in the web UI; `null` like `version` */
             url: string | null;
         };
         /**
-         * @description Grund einer Entscheidung „Keiner passt“, eine feste Liste: `proportions` (Proportionen), `style` (Stil), `detail` (Detailgrad), `prompt` (Prompt missverstanden), `technical` (Technik)
+         * @description Reason of a "None fits" decision, a fixed list: `proportions`, `style`, `detail` (level of detail), `prompt` (prompt misunderstood), `technical`
          * @enum {string}
          */
         OutcomeReason: "proportions" | "style" | "detail" | "prompt" | "technical";
         CandidateSetCreate: {
             name: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug?: string;
             description?: string;
             /**
-             * @description Tags des Sets, hierarchisch per `/` und kleingeschrieben wie bei `PUT /assets/{id}/tags` (dort auch später zu ändern); sie entstehen mit dem Set, ein ungültiger Tag (422 `invalid`) lässt das Anlegen scheitern
+             * @description Tags of the set, hierarchical with `/` and lowercase as in `PUT /assets/{id}/tags` (where they can also be changed later); they are created with the set, an invalid tag (422 `invalid`) makes the creation fail
              * @example [
              *       "sound",
              *       "ui"
              *     ]
              */
             tags?: string[];
-            /** @description Gemeinsame Herkunft aller Kandidaten, z. B. Werkzeug und Workflow; jeder Kandidat übernimmt sie, seine eigenen Werte gewinnen. `derivedFrom` (`[{ "ref": "projekt/set", "number": 17 }]`, höchstens 100) nennt die Kandidaten, aus denen dieser Lauf hervorgeht (ADR 0014): ein Set desselben Projekts und ein Kandidat, den es gibt, sonst 422 mit den gültigen Nummern. Der Server legt zu jedem Verweis die ID des Sets als `set` ab; die Antwort liefert die Kette als `derivedFrom` */
+            /** @description Common provenance of all candidates, e.g. tool and workflow; every candidate takes it over, its own values win. `derivedFrom` (`[{ "ref": "project/set", "number": 17 }]`, at most 100) names the candidates this run derives from (ADR 0014): a set of the same project and a candidate that exists, otherwise 422 with the valid numbers. The server stores the ID of the set as `set` with each reference; the response returns the chain as `derivedFrom` */
             provenance?: {
                 [key: string]: unknown;
             };
             /**
-             * @description Ziel des Sets (ADR 0020): ID oder `projekt/asset` eines Assets der Art `asset` im selben Projekt, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt). Der Favorit des Agenten und die Wahl eines Menschen werden Versionen dieses Assets. In einem Rohmaterial-Set (`raw`, ADR 0021) kopiert Kiste keinen Kandidaten hinein: Versionen sind dort nur, was der Agent baut und mit `PUT /candidate-sets/{id}/built` meldet, eine nicht gebaute Wahl bekommt keine. Ohne `target` erbt ein Set mit `provenance.derivedFrom` das Ziel seiner Vorgänger, wenn sie genau eines haben (verschiedene: 422, dann `target` angeben); sonst entsteht das Ziel mit dem ersten Favoriten, in einem Rohmaterial-Set dagegen wird es das Asset, das der Agent mit der ersten gebauten Version meldet (`asset` von `PUT …/built`). Danach ändert es sich nicht mehr
-             * @example space-boys/anker
+             * @description Target of the set (ADR 0020): ID or `project/asset` of an asset of kind `asset` in the same project, not archived (otherwise 422 `invalid`; one the actor may not see counts as unknown). The agent's favorite and a human's pick become versions of this asset. In a raw set (`raw`, ADR 0021), Kiste copies no candidate into it: versions there are only what the agent builds and reports with `PUT /candidate-sets/{id}/built`, a pick not built gets none. Without `target`, a set with `provenance.derivedFrom` inherits the target of its predecessors if they have exactly one (different ones: 422, then give `target`); otherwise the target is created with the first favorite, while in a raw set it becomes the asset the agent reports with the first built version (`asset` of `PUT …/built`). After that it no longer changes
+             * @example moonbase/anchor
              */
             target?: string;
-            /** @description Rohmaterial-Set (ADR 0021): Die Kandidaten sind Rohmaterial, aus dem der Agent das Asset erst baut (Schneiden, Kacheln, Konvertieren). Kiste kopiert dann nie einen Kandidaten ins Ziel: Der Agent lädt die gebaute Version ins Ziel hoch, meldet sie mit `PUT /candidate-sets/{id}/built` und setzt erst dann den Favoriten. Ohne Angabe erbt ein Set mit `provenance.derivedFrom` das Kennzeichen seiner Vorgänger, wenn sie übereinstimmen (sonst 422 `invalid` mit `details: { "field": "raw" }`, dann `raw` angeben); sonst `false`. Danach ändert es sich nicht mehr */
+            /** @description Raw set (ADR 0021): the candidates are raw material from which the agent builds the asset (cutting, tiling, converting). Kiste then never copies a candidate into the target: the agent uploads the built version to the target, reports it with `PUT /candidate-sets/{id}/built` and only then sets the favorite. If not given, a set with `provenance.derivedFrom` inherits the flag of its predecessors if they agree (otherwise 422 `invalid` with `details: { "field": "raw" }`, then give `raw`); otherwise `false`. After that it no longer changes */
             raw?: boolean;
         };
         CandidateSetList: {
@@ -9792,38 +9792,38 @@ export interface components {
             items: components["schemas"]["AssetRun"][];
         };
         AssetRun: {
-            /** @description ID des Sets */
+            /** @description ID of the set */
             id: string;
             /**
-             * @description Referenz `projekt/set`
-             * @example space-boys/anker-lauf-2
+             * @description Reference `project/set`
+             * @example moonbase/anchor-run-2
              */
             ref: string;
-            /** @example space-boys */
+            /** @example moonbase */
             projectSlug: string;
             /**
-             * @description Slug des Sets
-             * @example anker-lauf-2
+             * @description Slug of the set
+             * @example anchor-run-2
              */
             slug: string;
-            /** @description Name des Sets */
+            /** @description Name of the set */
             name: string;
             createdAt: string;
-            /** @description Anzahl der Kandidaten, mindestens 1 */
+            /** @description Number of candidates, at least 1 */
             candidates: number;
-            /** @description Nummer des Favoriten des Agenten; `null` ohne */
+            /** @description Number of the agent's favorite; `null` without */
             favorite: number | null;
-            /** @description Nummer der Wahl, des Kandidaten, der gilt: zuerst der Favorit, dann der, den ein Mensch nimmt; `null` ohne. Ob ein Mensch entschieden hat, sagt `decision` */
+            /** @description Number of the pick, the candidate that applies: first the favorite, then the one a human takes; `null` without. Whether a human has decided is told by `decision` */
             pick: number | null;
-            /** @description Art der Entscheidung eines Menschen; `null` ohne (dann ist die Wahl der Favorit) */
+            /** @description Kind of a human's decision; `null` without (then the pick is the favorite) */
             decision: (components["schemas"]["SetDecisionKind"] & unknown) | null;
-            /** @description Rohmaterial-Set (ADR 0021) */
+            /** @description Raw set (ADR 0021) */
             raw: boolean;
-            /** @description Die Version der Wahl im Asset ist seine aktuelle Version. Das gilt für höchstens einen Lauf, und der steht in der Liste zuerst */
+            /** @description The version of the pick in the asset is its current version. This holds for at most one run, and it comes first in the list */
             current: boolean;
             /**
-             * @description Das Set in der Web-UI
-             * @example https://kiste.example.org/p/space-boys/sets/anker-lauf-2
+             * @description The set in the web UI
+             * @example https://kiste.example.org/p/moonbase/sets/anchor-run-2
              */
             url: string;
         };
@@ -9831,39 +9831,39 @@ export interface components {
             candidates: components["schemas"]["Candidate"][];
             nextCursor?: string;
         };
-        /** @description Ein Kandidat ist eine Version des Sets (`assetId` ist die Set-ID, `id` die Kandidaten-ID); Dateien, Renditions und Kommentare laufen über die Versions-Routen des Sets. Seine `metadata` hat kein `auto.raw`; die vollständigen Metadaten liefert `GET /assets/{id}/versions/{n}` mit der Kandidaten-Nummer. */
+        /** @description A candidate is a version of the set (`assetId` is the set ID, `id` the candidate ID); files, renditions and comments go through the set's version routes. Its `metadata` has no `auto.raw`; `GET /assets/{id}/versions/{n}` with the candidate number returns the complete metadata. */
         Candidate: components["schemas"]["Version"] & {
-            /** @description „Behalten als“ (ADR 0020): die erste Version des eigenen Assets, das beim Behalten entstand (`POST /candidate-sets/{id}/promote`); `null`, solange nicht behalten oder wenn das Asset heute in einem Projekt liegt, das der Akteur nicht sehen darf (es wurde verschoben). Ein erneutes Behalten scheitert dann trotzdem mit 409 `conflict`, und `counts.kept` des Sets zählt den Kandidaten mit */
+            /** @description "Kept as" (ADR 0020): the first version of the own asset created when keeping (`POST /candidate-sets/{id}/promote`); `null` as long as not kept or if the asset is now in a project the actor may not see (it was moved). Keeping again still fails with 409 `conflict` then, and `counts.kept` of the set counts the candidate */
             promoted: {
                 versionId: string;
                 assetId: string;
                 /**
-                 * @description `projekt/asset`
-                 * @example space-boys/anker
+                 * @description `project/asset`
+                 * @example moonbase/anchor
                  */
                 ref: string;
-                /** @description Nummer der entstandenen Version */
+                /** @description Number of the resulting version */
                 version: number;
-                /** @description Wer behalten hat; `null` beim Admin-Token und bei älteren Übernahmen ohne Urheber */
+                /** @description Who kept it; `null` with the admin token and for older promotions without an author */
                 by: components["schemas"]["UserRef"] | null;
-                /** @description Zeitpunkt des Behaltens */
+                /** @description Time of keeping */
                 at: string;
             } | null;
-            /** @description Die Version des Kandidaten im Ziel des Sets (ADR 0020), seit er Favorit oder Wahl war; in einem Rohmaterial-Set (ADR 0021) erst, seit der Agent sie mit `PUT /candidate-sets/{id}/built` meldete, und eine solche Meldung für einen anderen Kandidaten desselben Sets kann sie ihm wieder nehmen (eine nicht gebaute Wahl hat keine). `null`, solange nicht, oder wenn das Ziel heute in einem Projekt liegt, das der Akteur nicht sehen darf */
+            /** @description The candidate's version in the set's target (ADR 0020), since it was favorite or pick; in a raw set (ADR 0021) only since the agent reported it with `PUT /candidate-sets/{id}/built`, and such a report for another candidate of the same set can take it away again (a pick not built has none). `null` as long as not, or if the target is now in a project the actor may not see */
             targetVersion: {
-                /** @description Nummer der Version im Ziel des Sets */
+                /** @description Number of the version in the set's target */
                 version: number;
-                /** @description Diese Version in der Web-UI */
+                /** @description This version in the web UI */
                 url: string;
             } | null;
-            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}); `null`, solange es keine gibt */
+            /** @description SHA-256 of the rendition `thumb-256` (download via /blobs/{sha256}); `null` as long as there is none */
             thumbnailSha256: string | null;
         };
         CandidateList: {
             items: components["schemas"]["Candidate"][];
         };
         CandidatesCreate: {
-            /** @description Höchstens 100 je Request. Je Kandidat die Hauptdatei als Blob-SHA (vorher über /blobs oder /uploads hochgeladen), eigene Herkunft (z. B. Seed, Prompt), optional Metadaten und Renditions. */
+            /** @description At most 100 per request. Per candidate the main file as a blob SHA (uploaded beforehand via /blobs or /uploads), its own provenance (e.g. seed, prompt), optionally metadata and renditions. */
             candidates: components["schemas"]["VersionCreate"][];
         };
         PromoteResult: {
@@ -9871,63 +9871,63 @@ export interface components {
             versions: components["schemas"]["Version"][];
         };
         CandidatesPromote: {
-            /** @description Kandidaten-IDs; mehrere werden Versionen des neuen Assets in dieser Reihenfolge. Jeder Kandidat lässt sich nur einmal behalten. */
+            /** @description Candidate IDs; several become versions of the new asset in this order. Each candidate can be kept only once. */
             ids: string[];
             target: components["schemas"]["PromoteTarget"];
         };
-        /** @description Neues Asset im Projekt des Sets */
+        /** @description New asset in the set's project */
         PromoteTarget: {
             /** @enum {string} */
             kind: "new-asset";
             name: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug?: string;
             description?: string;
         };
         SetFavoriteInput: {
-            /** @description Nummer des Kandidaten im Set */
+            /** @description Number of the candidate in the set */
             number: number;
         };
-        /** @description Das Set danach (`set.target` nennt das Ziel), der Kandidat und seine Version im Ziel */
+        /** @description The set afterwards (`set.target` names the target), the candidate and its version in the target */
         SetBuilt: {
             set: components["schemas"]["CandidateSet"];
-            /** @description Nummer des Kandidaten */
+            /** @description Number of the candidate */
             number: number;
-            /** @description Nummer seiner Version im Ziel (`set.target`) */
+            /** @description Number of its version in the target (`set.target`) */
             version: number;
-            /** @description Ob der Kandidat die Wahl des Sets ist (`set.pick`). `false` mit einer Wahl heißt: Ein Mensch hat inzwischen einen anderen Kandidaten genommen. Ohne Wahl (`set.pick` ist `null`) setzt der Agent als Nächstes den Favoriten */
+            /** @description Whether the candidate is the set's pick (`set.pick`). `false` with a pick means: a human has since taken another candidate. Without a pick (`set.pick` is `null`) the agent sets the favorite next */
             isPick: boolean;
         };
         SetBuiltInput: {
-            /** @description Nummer des Kandidaten im Set, aus dem die Version gebaut ist */
+            /** @description Number of the candidate in the set the version is built from */
             number: number;
             /**
-             * @description Das Ziel als ID oder `projekt/asset`. Hat das Set ein Ziel, fehlt es oder nennt dieses (sonst 422 `target_mismatch`). Hat das Set keins, ist es nötig (sonst 422 `invalid`): ein Asset der Art `asset` im Projekt des Sets, nicht archiviert (sonst 422 `invalid`; eines, das der Akteur nicht sehen darf, gilt als unbekannt); es wird das Ziel des Sets
-             * @example space-boys/anker
+             * @description The target as ID or `project/asset`. If the set has a target, it is missing or names that one (otherwise 422 `target_mismatch`). If the set has none, it is required (otherwise 422 `invalid`): an asset of kind `asset` in the set's project, not archived (otherwise 422 `invalid`; one the actor may not see counts as unknown); it becomes the set's target
+             * @example moonbase/anchor
              */
             asset?: string;
-            /** @description Nummer der gebauten Version im Ziel; ohne Angabe die aktuelle (der Upload hat sie schon aktuell gemacht). Eine unbekannte Nummer ergibt 422 `invalid` */
+            /** @description Number of the built version in the target; if not given, the current one (the upload has already made it current). An unknown number yields 422 `invalid` */
             version?: number;
         };
         SetDecisionInput: components["schemas"]["SetDecisionPicked"] | components["schemas"]["SetDecisionNone"];
-        /** @description „Passt“ (`makeCurrent: false`) bestätigt diesen Kandidaten als Wahl, „Nehmen“ (`makeCurrent: true`) macht ihn auch zur aktuellen Version des Ziels */
+        /** @description "Looks good" (`makeCurrent: false`) confirms this candidate as the pick, "Take" (`makeCurrent: true`) also makes it the current version of the target */
         SetDecisionPicked: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "picked";
-            /** @description Nummer des Kandidaten, der gilt; bei „Passt“ die der angezeigten Wahl, auch wenn der Agent inzwischen einen anderen Favoriten gesetzt hat */
+            /** @description Number of the candidate that applies; with "Looks good" that of the displayed pick, even if the agent has set another favorite in the meantime */
             number: number;
-            /** @description Die Version im Ziel, die der Mensch ansieht. Sie gehört zur Freigabe: In einem Rohmaterial-Set gibt die Entscheidung die Version der Wahl nur frei, wenn `version` angegeben ist und passt (dort bestimmt der Agent mit `set_built`, welche Version zum Kandidaten gehört); sonst 409 `version_changed`, und nichts wird geschrieben. Ohne Angabe wird dort nichts freigegeben. In anderen Sets ist die Angabe optional; sie wird dort nur gegen die Version der Wahl geprüft */
+            /** @description The version in the target the human is looking at. It is part of the approval: in a raw set the decision approves the version of the pick only if `version` is given and matches (there the agent determines with `set_built` which version belongs to the candidate); otherwise 409 `version_changed`, and nothing is written. If not given, nothing is approved there. In other sets it is optional; there it is only checked against the version of the pick */
             version?: number;
             /**
-             * @description `true` („Nehmen“): Die Version des Kandidaten im Ziel wird die aktuelle (ohne eine wird er eine neue; in einem Rohmaterial-Set wird ein nicht gebauter nur die Wahl). `false` („Passt“): Die aktuelle Version des Ziels bleibt; der Kandidat muss schon als Version im Ziel liegen (sonst 409 `not_in_target`), außer in einem Rohmaterial-Set
+             * @description `true` ("Take"): the candidate's version in the target becomes the current one (without one it becomes a new one; in a raw set an unbuilt one only becomes the pick). `false` ("Looks good"): the current version of the target stays; the candidate must already be a version in the target (otherwise 409 `not_in_target`), except in a raw set
              * @default false
              */
             makeCurrent: boolean;
         };
-        /** @description „Keiner passt“ */
+        /** @description "None fits" */
         SetDecisionNone: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -9935,151 +9935,151 @@ export interface components {
              */
             kind: "none";
             /**
-             * @description Gründe aus der festen Liste; doppelte zählen einmal, sie stehen danach in der Reihenfolge der Liste. Leer ist möglich
+             * @description Reasons from the fixed list; duplicates count once, afterwards they are in the order of the list. Empty is possible
              * @default []
              */
             reasons: components["schemas"]["OutcomeReason"][];
             /**
-             * @description Freitext, höchstens 2000 Zeichen; zugleich die Begründung, mit der die Version der Wahl verworfen wird
+             * @description Free text, at most 2000 characters; also the reason with which the version of the pick is rejected
              * @default
              */
             note: string;
-            /** @description Die Version im Ziel, die der Mensch ansieht. Weicht sie von der Version ab, die verworfen würde (die der Wahl; bei einer nicht gebauten Wahl in einem Rohmaterial-Set die des Favoriten), oder gibt es keine: 409 `version_changed`, und nichts wird geschrieben. Ohne Angabe wird nicht geprüft */
+            /** @description The version in the target the human is looking at. If it differs from the version that would be rejected (that of the pick; with an unbuilt pick in a raw set that of the favorite), or there is none: 409 `version_changed`, and nothing is written. If not given, nothing is checked */
             version?: number;
         };
         OpenFeedback: {
             items: components["schemas"]["FeedbackGroup"][];
-            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            /** @description Next page (as `cursor`); missing on the last one */
             nextCursor?: string;
-            /** @description Serverzeit zu Beginn des Abrufs, auf allen Seiten derselbe Wert: nach der letzten Seite als `since` für den nächsten Abruf */
+            /** @description Server time at the start of the request, the same value on all pages: after the last page, use it as `since` for the next request */
             nextSince: string;
         };
         FeedbackGroup: {
             kind: components["schemas"]["AssetKind"];
             assetId: string;
             /**
-             * @description `projekt/asset` bzw. `projekt/set`
-             * @example space-boys/anker
+             * @description `project/asset` or `project/set`
+             * @example moonbase/anchor
              */
             ref: string;
             name: string;
-            /** @description Nur bei Kandidaten-Sets: ein Rohmaterial-Set (ADR 0021), in dem der Agent die Versionen des Ziels selbst baut und mit `PUT …/built` meldet; bei Assets `false` */
+            /** @description Candidate sets only: a raw set (ADR 0021) in which the agent builds the target's versions itself and reports them with `PUT …/built`; `false` for assets */
             raw: boolean;
-            /** @description Bei Kandidaten-Sets `null` */
+            /** @description `null` for candidate sets */
             currentVersion: number | null;
             status: components["schemas"]["VersionStatus"] & unknown;
-            /** @description Asset bzw. Kontaktabzug in der Web-UI */
+            /** @description Asset or contact sheet in the web UI */
             url: string;
-            /** @description Ältester Punkt der Gruppe; danach sortiert */
+            /** @description Oldest point of the group; sorted by it */
             oldestAt: string;
-            /** @description Offene Threads, älteste zuerst */
+            /** @description Open threads, oldest first */
             threads: components["schemas"]["FeedbackThread"][];
-            /** @description Offene Verwerfung; nur bei Assets */
+            /** @description Open rejection; assets only */
             rejection: components["schemas"]["FeedbackRejection"] | null;
-            /** @description Nur bei Kandidaten-Sets: die Entscheidung eines anderen über das Set (ADR 0020). `none` („Keiner passt“) bleibt offen, bis ein Folge-Set mit `provenance.derivedFrom` auf dieses Set angelegt wird (nach `decision.at`); `picked` ist Information und erscheint nur im Fenster des Abrufs (ab `since`, ohne `since` die letzten 7 Tage). Hat der Mensch einen anderen Kandidaten als den Favoriten gewählt, steht dazu ein offener Thread „Gewählt: #n statt deines Favoriten #m.“ an diesem Kandidaten (in `threads` dieser Gruppe, `version` = Nummer des Kandidaten); eine neue Wahl oder `none` erledigt ihn. Ob die Wahl die aktuelle Version des Ziels ist, sagt `CandidateSet.target`: „Passt“ ändert sie nicht, „Nehmen“ macht die Wahl dazu. Eine bei `none` verworfene Wahl ist die offene Verwerfung des Ziels. Die eigene Entscheidung erscheint nicht; `null`: keine */
+            /** @description Candidate sets only: someone else's decision on the set (ADR 0020). `none` ("None fits") stays open until a follow-up set with `provenance.derivedFrom` pointing to this set is created (after `decision.at`); `picked` is information and appears only in the window of the request (from `since`, without `since` the last 7 days). If the human picked a candidate other than the favorite, there is also an open thread saying so on that candidate (in `threads` of this group, `version` = number of the candidate); a new pick or `none` resolves it. Whether the pick is the current version of the target is told by `CandidateSet.target`: "Looks good" does not change it, "Take" makes the pick current. A pick rejected with `none` is the open rejection of the target. Your own decision does not appear; `null`: none */
             decision: components["schemas"]["SetDecision"] | null;
         };
         FeedbackThread: {
-            /** @description ID des Wurzelkommentars: antworten mit `POST /assets/{id}/comments` und `parentId`, erledigen mit `POST /comments/{id}/resolve` */
+            /** @description ID of the root comment: reply with `POST /assets/{id}/comments` and `parentId`, resolve with `POST /comments/{id}/resolve` */
             id: string;
-            /** @description Nummer der kommentierten Version bzw. des Kandidaten */
+            /** @description Number of the commented version or candidate */
             version: number;
             versionId: string;
-            /** @description Ort des Wurzelkommentars an der Version (Pixel, Zeiten, Zeilen, Knotennamen); `null` ohne Ort */
+            /** @description Place of the root comment on the version (pixels, times, lines, node names); `null` without a place */
             anchor: components["schemas"]["Anchor"] | null;
-            /** @description Der Ort in Pixeln der Hauptdatei; `null`, wenn die Bildgröße nicht bekannt ist oder der Anker kein Bildpunkt oder -rechteck ist */
+            /** @description The place in pixels of the main file; `null` if the image size is unknown or the anchor is not an image point or rectangle */
             anchorPx: components["schemas"]["AnchorPx"] | null;
-            /** @description Warum der Thread dabei ist */
+            /** @description Why the thread is included */
             reasons: components["schemas"]["FeedbackReason"][];
-            /** @description Seit wann der Thread offen ist */
+            /** @description Since when the thread has been open */
             createdAt: string;
-            /** @description Letzte Änderung durch andere (Kommentar, Antwort, Bearbeitung) oder letztes Wiederöffnen, durch wen auch immer; damit vergleicht `since` */
+            /** @description Last change by others (comment, reply, edit) or last reopening, by whoever; `since` compares against this */
             changedAt: string;
-            /** @description Der Thread in der Web-UI: an einem Asset die kommentierte Version mit dem Thread (`?v=<n>&thread=<id>`, öffnet die Kommentare), an einem Set der Kandidat (`?c=<n>`) */
+            /** @description The thread in the web UI: on an asset the commented version with the thread (`?v=<n>&thread=<id>`, opens the comments), on a set the candidate (`?c=<n>`) */
             url: string;
-            /** @description Wurzelkommentar zuerst, dann die Antworten, älteste zuerst */
+            /** @description Root comment first, then the replies, oldest first */
             comments: components["schemas"]["FeedbackComment"][];
         };
         /**
-         * @description `own_version`: an einer Version oder einem Kandidaten des Akteurs; `mentioned`: jemand anderes erwähnt den Akteur
+         * @description `own_version`: on a version or candidate of the actor; `mentioned`: someone else mentions the actor
          * @enum {string}
          */
         FeedbackReason: "own_version" | "mentioned";
         FeedbackComment: {
             id: string;
-            /** @description `null`, wenn der Kommentar ohne Benutzer entstand (Admin-Token) */
+            /** @description `null` if the comment was created without a user (admin token) */
             author: components["schemas"]["UserRef"] | null;
-            /** @description Markdown, wie gespeichert */
+            /** @description Markdown, as stored */
             body: string;
             createdAt: string;
             editedAt: string | null;
         };
-        /** @description Offen, solange die verworfene Version die aktuelle ist; erledigt durch eine neue Version (oder eine andere als aktuell) */
+        /** @description Open as long as the rejected version is the current one; resolved by a new version (or another one made current) */
         FeedbackRejection: {
-            /** @description Die verworfene, zugleich aktuelle Version */
+            /** @description The rejected version, which is also the current one */
             version: number;
             versionId: string;
-            /** @description Begründung; `null`, wenn keine angegeben wurde */
+            /** @description Reason; `null` if none was given */
             reason: string | null;
-            /** @description Wer verworfen hat; `null` beim Admin-Token */
+            /** @description Who rejected it; `null` with the admin token */
             rejectedBy: components["schemas"]["UserRef"] | null;
             rejectedAt: string | null;
-            /** @description Die verworfene Version in der Web-UI */
+            /** @description The rejected version in the web UI */
             url: string;
         };
         Inbox: {
             items: components["schemas"]["InboxEntry"][];
-            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            /** @description Next page (as `cursor`); missing on the last one */
             nextCursor?: string;
         };
         InboxEntry: {
             kind: components["schemas"]["AssetKind"];
             assetId: string;
             /**
-             * @description `projekt/asset` bzw. `projekt/set`
-             * @example space-boys/anker
+             * @description `project/asset` or `project/set`
+             * @example moonbase/anchor
              */
             ref: string;
             projectId: string;
-            /** @example space-boys */
+            /** @example moonbase */
             projectSlug: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug: string;
             name: string;
             type: components["schemas"]["AssetType"];
-            /** @description Bei Kandidaten-Sets `null` */
+            /** @description `null` for candidate sets */
             currentVersion: number | null;
             status: components["schemas"]["VersionStatus"] & unknown;
-            /** @description SHA-256 der Rendition `thumb-256` (Download über /blobs/{sha256}) der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt */
+            /** @description SHA-256 of the rendition `thumb-256` (download via /blobs/{sha256}) of the current version, for sets of the first candidate that has one; `null` as long as there is none */
             thumbnailSha256: string | null;
-            /** @description Warum der Eintrag dabei ist */
+            /** @description Why the entry is included */
             reasons: components["schemas"]["InboxReason"][];
-            /** @description Seit wann der älteste Grund gilt */
+            /** @description Since when the oldest reason applies */
             since: string;
-            /** @description Jüngste Änderung durch andere, nach der die Liste sortiert ist (neueste zuerst); Handlungen des Benutzers selbst, etwa eine eigene Antwort, verschieben sie nicht */
+            /** @description Most recent change by others, by which the list is sorted (newest first); actions of the user, such as their own reply, do not move it */
             changedAt: string;
-            /** @description Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand (Admin-Token) */
+            /** @description Who created the current version, for sets the creator of the first candidate; `null` if it was created without a user (admin token) */
             creator: components["schemas"]["UserRef"] | null;
-            /** @description Nur bei Kandidaten-Sets: Anzahl der Kandidaten und der behaltenen, dieselben Zähler wie `GET /candidate-sets/{id}` */
+            /** @description Candidate sets only: number of candidates and of kept ones, the same counters as `GET /candidate-sets/{id}` */
             counts: {
-                /** @description Anzahl der Kandidaten */
+                /** @description Number of candidates */
                 total: number;
-                /** @description Davon als eigenes Asset behalten (`POST /candidate-sets/{id}/promote`, `Candidate.promoted`). Die Wahl liegt im Ziel und lässt sich nicht behalten; sie zählt nur mit, wenn sie schon vorher behalten war */
+                /** @description Of these, kept as their own asset (`POST /candidate-sets/{id}/promote`, `Candidate.promoted`). The pick lives in the target and cannot be kept; it only counts if it was kept before */
                 kept: number;
             } | null;
         };
         /**
-         * @description Warum ein Eintrag dabei ist. Sicht `me`, nur was ohne einen Menschen nicht weitergeht (ADR 0021):
-         *     - `candidates`: das Set hat noch keine Entscheidung (ADR 0020), mindestens einen Kandidaten, keinen Favoriten (der Agent überlässt die Wahl dem Menschen) und ist nicht überholt (kein später angelegtes Set desselben Projekts mit demselben Ziel, das entschieden ist oder aktiv mit Kandidaten, mit oder ohne Favorit),
-         *     - `fix_reported`: ein Agent hat einen Thread des Benutzers in der aktuellen Version erledigt, sie ist noch Entwurf oder in Prüfung, und der Benutzer hat an ihr keinen offenen Wurzelthread (sonst liegt der Ball beim Agenten: `open_thread`),
-         *     - `mentioned`: ein anderer erwähnt den Benutzer in einem offenen Thread.
+         * @description Why an entry is included. View `me`, only what cannot proceed without a human (ADR 0021):
+         *     - `candidates`: the set has no decision yet (ADR 0020), at least one candidate, no favorite (the agent leaves the pick to the human) and is not superseded (no set created later in the same project with the same target that is decided or active with candidates, with or without a favorite),
+         *     - `fix_reported`: an agent has resolved one of the user's threads in the current version, it is still a draft or in review, and the user has no open root thread on it (otherwise the ball is with the agent: `open_thread`),
+         *     - `mentioned`: someone else mentions the user in an open thread.
          *
-         *     Der Status „In Prüfung“ allein bringt nichts in den Eingang; solche Versionen findet man im Projekt mit dem Filter „Status: In Prüfung“ (`GET /search` mit `status=review`).
+         *     The status "In review" alone brings nothing into the inbox; such versions are found in the project with the filter "Status: In review" (`GET /search` with `status=review`).
          *
-         *     Sicht `agents`:
-         *     - `open_thread`: offener Thread des Benutzers an einer Version oder einem Kandidaten, den ein Agent angelegt hat,
-         *     - `rejected`: der Benutzer hat die aktuelle Version eines Agenten verworfen,
-         *     - `outcome`: der Benutzer hat über ein Set „Keiner passt“ entschieden (`PUT /candidate-sets/{id}/decision` mit `none`), und es folgte noch kein Folge-Set.
+         *     View `agents`:
+         *     - `open_thread`: open thread of the user on a version or candidate created by an agent,
+         *     - `rejected`: the user rejected an agent's current version,
+         *     - `outcome`: the user decided "None fits" on a set (`PUT /candidate-sets/{id}/decision` with `none`), and no follow-up set has come yet.
          * @enum {string}
          */
         InboxReason: "candidates" | "fix_reported" | "mentioned" | "open_thread" | "rejected" | "outcome";
@@ -10089,18 +10089,18 @@ export interface components {
          * @enum {string}
          */
         InboxSide: "me" | "agents";
-        /** @description So viele Einträge haben die beiden Listen von `GET /inbox` */
+        /** @description How many entries the two lists of `GET /inbox` have */
         InboxCounts: {
-            /** @description Einträge in „Wartet auf dich“ */
+            /** @description Entries in "Waiting for you" */
             me: number;
-            /** @description Einträge in „Wartet auf Agenten“ */
+            /** @description Entries in "Waiting for agents" */
             agents: number;
         };
         Cast: {
             items: components["schemas"]["CastEntry"][];
-            /** @description Nächste Seite (als `cursor`); `null` auf der letzten */
+            /** @description Next page (as `cursor`); `null` on the last one */
             nextCursor: string | null;
-            /** @description Einträge je Zustand; folgen `type`, aber nicht `state` */
+            /** @description Entries per state; follow `type`, but not `state` */
             counts: {
                 waiting: number;
                 new: number;
@@ -10109,122 +10109,122 @@ export interface components {
                 left_game: number;
                 never: number;
             };
-            /** @description 1 ms vor dem Beginn der Abfrage: der Wert, den „Alles gesehen“ als `until` an `PUT /projects/{project}/seen` gibt */
+            /** @description 1 ms before the start of the query: the value that "Mark all as seen" passes as `until` to `PUT /projects/{project}/seen` */
             asOf: string;
-            /** @description Letzter Durchgang des Benutzers in diesem Projekt; `null` ohne */
+            /** @description The user's last pass in this project; `null` without */
             seenAt: string | null;
-            /** @description Letzter `kiste sync` des Projekts; `null`: nie */
+            /** @description Last `kiste sync` of the project; `null`: never */
             syncedAt: string | null;
         };
         CastEntry: {
             kind: components["schemas"]["AssetKind"];
             assetId: string;
             /**
-             * @description `projekt/asset` bzw. `projekt/set`
-             * @example space-boys/anker
+             * @description `project/asset` or `project/set`
+             * @example moonbase/anchor
              */
             ref: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug: string;
             name: string;
             type: components["schemas"]["AssetType"];
-            /** @description Bei Kandidaten-Sets `null` */
+            /** @description `null` for candidate sets */
             currentVersion: number | null;
             status: components["schemas"]["VersionStatus"] & unknown;
-            /** @description SHA-256 der Rendition `thumb-256` der aktuellen Version, bei Sets des ersten Kandidaten, der eins hat; `null`, solange keins vorliegt */
+            /** @description SHA-256 of the rendition `thumb-256` of the current version, for sets of the first candidate that has one; `null` as long as there is none */
             thumbnailSha256: string | null;
-            /** @description Wer die aktuelle Version angelegt hat, bei Sets der Ersteller des ersten Kandidaten; `null`, wenn sie ohne Benutzer entstand */
+            /** @description Who created the current version, for sets the creator of the first candidate; `null` if it was created without a user */
             creator: components["schemas"]["UserRef"] | null;
             state: components["schemas"]["CastState"];
-            /** @description Nur bei `waiting`: warum das Asset wartet (wie `GET /inbox`); sonst leer */
+            /** @description Only with `waiting`: why the asset is waiting (like `GET /inbox`); otherwise empty */
             reasons: components["schemas"]["InboxReason"][];
             /**
-             * @description Nur bei `waiting`: `projekt/slug` des Eintrags der Sicht `me` von `GET /inbox`, der den Zustand verursacht (das Asset selbst oder ein Set mit diesem Ziel; bei mehreren der mit der jüngsten Änderung); sonst `null`
-             * @example space-boys/anker-lauf-2
+             * @description Only with `waiting`: `project/slug` of the entry in the `me` view of `GET /inbox` that causes the state (the asset itself or a set with this target; with several, the one with the most recent change); otherwise `null`
+             * @example moonbase/anchor-run-2
              */
             waitingRef: string | null;
-            /** @description Wann sich das Asset zuletzt geändert hat: das spätere von Anlegen der aktuellen Version und erstem Einsatz im Spiel; danach ordnet die Liste und damit vergleicht der Durchgang */
+            /** @description When the asset last changed: the later of the creation of the current version and the first use in game; the list is ordered by it and the pass compares against it */
             changedAt: string;
             usage: components["schemas"]["CastUsage"];
-            /** @description „Bisher“: die Version im Spiel, wenn sie nicht die aktuelle ist, sonst die zuletzt aus dem Spiel gefallene andere, sonst die größte frühere Nummer; `null` ohne */
+            /** @description "Before": the version in game if it is not the current one, otherwise the other one that last left the game, otherwise the highest earlier number; `null` without */
             compareVersion: number | null;
-            /** @description Läufe wie `GET /assets/{id}/runs` */
+            /** @description Runs like `GET /assets/{id}/runs` */
             runs: number;
-            /** @description Der Lauf der aktuellen Version; `null`: es gibt ihn nicht */
+            /** @description The run of the current version; `null`: there is none */
             currentRun: components["schemas"]["CastRun"] | null;
-            /** @description Beschreibung von `currentRun`, sonst die Notiz der aktuellen Version (bei Sets die Beschreibung des Sets) */
+            /** @description Description of `currentRun`, otherwise the note of the current version (for sets the description of the set) */
             note: string;
-            /** @description Ein Löschvorschlag liegt vor */
+            /** @description There is a deletion suggestion */
             deletionSuggested: boolean;
-            /** @description „Gebraucht für“ (ADR 0028): der Zweck, sonst `null`; auch außerhalb des Zustands `needed` gesetzt */
+            /** @description "Needed for" (ADR 0028): the purpose, otherwise `null`; also set outside the `needed` state */
             neededFor: string | null;
-            /** @description Asset bzw. Kontaktabzug in der Web-UI */
+            /** @description Asset or contact sheet in the web UI */
             url: string;
         };
         /**
-         * @description Der Zustand eines Assets für den Betrachter, in dieser Rangfolge (ADR 0025):
-         *     - `waiting`: „Wartet auf dich“, das Asset oder ein Set mit diesem Ziel hat einen Grund der Sicht `me` des Eingangs,
-         *     - `new`: nicht beurteilt und seit dem letzten Durchgang geändert,
-         *     - `in_game`, `left_game`, `never`: sonst der Zustand „im Spiel“ (ADR 0023).
+         * @description The state of an asset for the viewer, in this order of precedence (ADR 0025):
+         *     - `waiting`: "Waiting for you", the asset or a set with this target has a reason of the inbox view `me`,
+         *     - `new`: not judged and changed since the last pass,
+         *     - `in_game`, `left_game`, `never`: otherwise the "in game" state (ADR 0023).
          * @enum {string}
          */
         CastState: "waiting" | "new" | "in_game" | "needed" | "left_game" | "never";
         CastUsage: {
             /** @enum {string} */
             state: "in_game" | "left_game" | "never";
-            /** @description Die Version der gezeigten Zeile (siehe `consumer`), sonst `null` */
+            /** @description The version of the shown row (see `consumer`), otherwise `null` */
             version: number | null;
-            /** @description Der Pfad zu `version`, sonst `null` */
+            /** @description The path to `version`, otherwise `null` */
             path: string | null;
-            /** @description Die übrigen offenen Zeilen aller Verbraucher (bei `in_game`), sonst 0 */
+            /** @description The remaining open rows of all consumers (with `in_game`), otherwise 0 */
             morePaths: number;
-            /** @description Nur bei `left_game`: wann das Asset zuletzt aus dem Spiel fiel, sonst `null` */
+            /** @description Only with `left_game`: when the asset last left the game, otherwise `null` */
             until: string | null;
-            /** @description Der Verbraucher der gezeigten Zeile (ADR 0026), sonst `null`. Gezeigt wird bei `in_game` die erste offene Zeile, deren Version nicht die aktuelle ist, dann nach Verbraucher und Pfad (so zeigt die Zeile, dass irgendein Verbraucher zurückliegt), bei `left_game` die zuletzt geschlossene */
+            /** @description The consumer of the shown row (ADR 0026), otherwise `null`. With `in_game`, the first open row whose version is not the current one is shown, then by consumer and path (so the row shows that some consumer is behind); with `left_game`, the last closed one */
             consumer: string | null;
-            /** @description Zahl der Verbraucher mit offener Zeile (ADR 0026); bei `left_game` und `never` 0. Ab 2 steht der Verbraucher vor dem Pfad, auch wenn er `default` heißt */
+            /** @description Number of consumers with an open row (ADR 0026); 0 with `left_game` and `never`. From 2 on, the consumer comes before the path, even if it is called `default` */
             consumers: number;
         };
-        /** @description Der Lauf der aktuellen Version (`AssetRun.current`, ADR 0021): das Set, aus dessen Wahl sie stammt */
+        /** @description The run of the current version (`AssetRun.current`, ADR 0021): the set whose pick it comes from */
         CastRun: {
             id: string;
             /**
-             * @description `projekt/set`
-             * @example space-boys/anker-lauf-2
+             * @description `project/set`
+             * @example moonbase/anchor-run-2
              */
             ref: string;
             name: string;
             candidates: number;
-            /** @description Nummer des Favoriten */
+            /** @description Number of the favorite */
             favorite: number | null;
-            /** @description Nummer des gewählten Kandidaten */
+            /** @description Number of the picked candidate */
             pick: number | null;
-            /** @description Die Entscheidung eines Menschen über das Set; `null`: keine */
+            /** @description A human's decision on the set; `null`: none */
             decision: (components["schemas"]["SetDecisionKind"] & unknown) | null;
-            /** @description Das Set ist ein Rohmaterial-Set */
+            /** @description The set is a raw set */
             raw: boolean;
-            /** @description Beschreibung des Sets */
+            /** @description Description of the set */
             note: string;
         };
         CastSeen: {
-            /** @description Der gespeicherte letzte Durchgang */
+            /** @description The stored last pass */
             seenAt: string;
         };
         CastSeenBody: {
             /**
              * Format: date-time
-             * @description ISO-Zeitpunkt, meist `asOf` der Liste: was sich danach änderte, bleibt neu. Ein späterer als jetzt zählt als jetzt, ein früherer als der bisherige ändert nichts
+             * @description ISO time, usually `asOf` of the list: what changed after it stays new. A later time than now counts as now, an earlier one than the previous one changes nothing
              * @example 2026-11-28T09:00:00.000Z
              */
             until: string;
         };
         CastTrash: {
-            /** @description So viele Assets liegen jetzt im Papierkorb (ohne ihre Läufe) */
+            /** @description This many assets are now in the trash (without their runs) */
             trashed: number;
         };
         CastTrashBody: {
             /**
-             * @description Welcher Zustand der Besetzung aufgeräumt wird
+             * @description Which cast state is cleaned up
              * @enum {string}
              */
             state: "left_game" | "never";
@@ -10233,9 +10233,9 @@ export interface components {
         CastCounts: {
             items: {
                 projectId: string;
-                /** @example space-boys */
+                /** @example moonbase */
                 projectSlug: string;
-                /** @description Einträge je Zustand für den Benutzer, alle sechs, ohne `type`: dieselben wie `counts` von `GET /projects/{project}/cast` ohne `type` und `state` */
+                /** @description Entries per state for the user, all six, without `type`: the same as `counts` of `GET /projects/{project}/cast` without `type` and `state` */
                 counts: {
                     waiting: number;
                     new: number;
@@ -10244,12 +10244,12 @@ export interface components {
                     left_game: number;
                     never: number;
                 };
-                /** @description Letzter `kiste sync` des Projekts; `null`: nie abgeglichen (dann sagen `in_game`, `left_game` und `never` nichts über das Spiel) */
+                /** @description Last `kiste sync` of the project; `null`: never synced (then `in_game`, `left_game` and `never` say nothing about the game) */
                 syncedAt: string | null;
             }[];
         };
         UserListItem: components["schemas"]["UserRef"] & {
-            /** @description Nur bei Agenten und nur für globale Admins (Admin-Session, Admin-Token): jüngste Nutzung eines ihrer Tokens (F-73), `null` ohne Nutzung; sonst fehlt das Feld (es ist nicht `null`) */
+            /** @description Only for agents and only for global admins (admin session, admin token): most recent use of one of their tokens (F-73), `null` if never used; otherwise the field is missing (it is not `null`) */
             lastActiveAt?: string | null;
         };
         ApiTokenList: {
@@ -10259,36 +10259,36 @@ export interface components {
             id: string;
             name: string;
             /**
-             * @description Die ersten acht Zeichen nach `kiste_`, um ein Token wiederzuerkennen
+             * @description The first eight characters after `kiste_`, to recognize a token
              * @example Xk3v9QaB
              */
             prefix: string;
             scopes: components["schemas"]["TokenScope"][];
-            /** @description Erlaubte Projekte; leer: alle */
+            /** @description Allowed projects; empty: all */
             projectIds: string[];
-            /** @description `null`: läuft nicht ab */
+            /** @description `null`: does not expire */
             expiresAt: string | null;
             revokedAt: string | null;
-            /** @description Letzte Nutzung, auf eine Minute genau; `null`: nie benutzt */
+            /** @description Last use, accurate to the minute; `null`: never used */
             lastUsedAt: string | null;
             createdAt: string;
         };
         ApiTokenCreated: components["schemas"]["ApiToken"] & {
-            /** @description Das Token, `kiste_…`; nur in dieser Antwort, danach ist es nicht mehr abrufbar */
+            /** @description The token, `kiste_…`; only in this response, it cannot be retrieved afterwards */
             token: string;
         };
         ApiTokenCreate: {
             /**
-             * @description Wofür das Token ist
+             * @description What the token is for
              * @example Laptop
              */
             name: string;
             scopes: components["schemas"]["TokenScope"][];
-            /** @description IDs oder Slugs der erlaubten Projekte; leer oder ohne Angabe: alle Projekte */
+            /** @description IDs or slugs of the allowed projects; empty or not given: all projects */
             projects?: string[];
             /**
              * Format: date-time
-             * @description Ablauf, muss in der Zukunft liegen; ohne Angabe oder `null`: läuft nicht ab
+             * @description Expiry, must be in the future; not given or `null`: does not expire
              */
             expiresAt?: string | null;
         };
@@ -10300,14 +10300,14 @@ export interface components {
             /** @example comfy-bot */
             handle: string;
             name: string;
-            /** @description Gesetzt, solange der Agent deaktiviert ist */
+            /** @description Set as long as the agent is disabled */
             disabledAt: string | null;
             createdAt: string;
-            /** @description Jüngste Nutzung eines seiner Tokens (auch widerrufener); `null`, solange keines benutzt wurde */
+            /** @description Most recent use of one of its tokens (revoked ones too); `null` as long as none was used */
             lastActiveAt: string | null;
         };
         AgentCreate: {
-            /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */
+            /** @description For sign-in and @mentions; lowercase, `a-z`, `0-9`, `-` */
             handle: string;
             name: string;
         };
@@ -10316,54 +10316,54 @@ export interface components {
         };
         AuditList: {
             items: components["schemas"]["AuditEvent"][];
-            /** @description Nächste Seite (als `cursor`); fehlt auf der letzten */
+            /** @description Next page (as `cursor`); missing on the last one */
             nextCursor?: string;
         };
         AuditEvent: {
             id: string;
-            /** @description Zeitpunkt (aus der ID) */
+            /** @description Time (from the ID) */
             at: string;
             /** @enum {string} */
             action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "asset.needed_set" | "asset.needed_cleared" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
-                 * @description Admin-Token, Session, API-Token oder Kiste selbst
+                 * @description Admin token, session, API token or Kiste itself
                  * @enum {string}
                  */
                 auth: "admin" | "session" | "token" | "system";
-                /** @description Benutzer; `null` bei `admin` und `system` */
+                /** @description User; `null` for `admin` and `system` */
                 id: string | null;
-                /** @description Handle zum Zeitpunkt (Schnappschuss) */
+                /** @description Handle at the time (snapshot) */
                 handle: string | null;
                 /**
-                 * @description Heute; `null` ohne Benutzer oder wenn es ihn nicht mehr gibt
+                 * @description Today; `null` without a user or if it no longer exists
                  * @enum {string|null}
                  */
                 kind: "human" | "agent" | null;
-                /** @description Heute deaktiviert */
+                /** @description Disabled today */
                 disabled: boolean;
             };
             /** @enum {string} */
             via: "direct" | "presigned" | "account_link";
-            /** @description `null` bei Ereignissen ohne Projekt */
+            /** @description `null` for events without a project */
             project: {
                 id: string;
-                /** @description Heutiger Slug; `null`, wenn es das Projekt nicht mehr gibt */
+                /** @description Today's slug; `null` if the project no longer exists */
                 slug: string | null;
             } | null;
             target: {
                 /** @enum {string} */
                 type: "project" | "asset" | "version" | "comment" | "user" | "token" | "invitation" | "share_link";
                 id: string;
-                /** @description Lesbare Referenz zum Zeitpunkt */
+                /** @description Readable reference at the time */
                 ref: string | null;
             } | null;
             details: {
                 [key: string]: unknown;
             };
-            /** @description Zugriffe im Fenster (verdichtet), sonst 1 */
+            /** @description Accesses in the window (condensed), otherwise 1 */
             count: number;
-            /** @description Letzter Zugriff im Fenster */
+            /** @description Last access in the window */
             lastAt: string | null;
             requestId: string | null;
         };
@@ -10376,12 +10376,12 @@ export interface components {
             handle: string;
             name: string;
             isAdmin: boolean;
-            /** @description Gesetzt, solange das Konto deaktiviert ist */
+            /** @description Set as long as the account is disabled */
             disabledAt: string | null;
             createdAt: string;
-            /** @description Jüngste Nutzung einer Session oder eines persönlichen Tokens; `null` ohne beides (auch nach dem Abmelden ohne Token) */
+            /** @description Most recent use of a session or a personal token; `null` without either (also after signing out without a token) */
             lastActiveAt: string | null;
-            /** @description Der offene Passwort-Reset-Link (höchstens einer), nie sein Token; `null` ohne */
+            /** @description The open password reset link (at most one), never its token; `null` without */
             resetLink: {
                 expiresAt: string;
             } | null;
@@ -10392,34 +10392,34 @@ export interface components {
         };
         PasswordResetCreated: {
             id: string;
-            /** @description Der Link zum Weitergeben: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, nur in dieser Antwort */
+            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response */
             url: string;
-            /** @description Das Token im Klartext (`rst_…`), nur in dieser Antwort */
+            /** @description The token in plain text (`rst_…`), only in this response */
             token: string;
             expiresAt: string;
-            /** @description So viele Tokens wurden dabei widerrufen; schon widerrufene zählen nicht */
+            /** @description How many tokens were revoked along with it; already revoked ones do not count */
             revokedTokens: number;
         };
         PasswordResetCreate: {
-            /** @description Alle persönlichen Tokens des Kontos sofort widerrufen (und damit ihre vorsignierten URLs); Standard `false` */
+            /** @description Revoke all personal tokens of the account immediately (and with them their presigned URLs); default `false` */
             revokeTokens?: boolean;
-            /** @description Laufzeit in Stunden, 1 bis 168, Standard 24 */
+            /** @description Lifetime in hours, 1 to 168, default 24 */
             expiresInHours?: number;
         };
         InvitationCreated: components["schemas"]["Invitation"] & {
-            /** @description Das Token im Klartext (`inv_…`), nur in dieser Antwort */
+            /** @description The token in plain text (`inv_…`), only in this response */
             token: string;
-            /** @description Der Link zum Weitergeben: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, nur in dieser Antwort */
+            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response */
             url: string;
         };
         Invitation: {
             id: string;
             /**
-             * @description Abgeleitet, in dieser Reihenfolge: `used` (angenommen), `revoked`, `expired` (Ablauf erreicht), sonst `pending`
+             * @description Derived, in this order: `used` (accepted), `revoked`, `expired` (expiry reached), otherwise `pending`
              * @enum {string}
              */
             status: "pending" | "used" | "revoked" | "expired";
-            /** @description Nur für die Admin-Liste; der Empfänger sieht sie nie */
+            /** @description Only for the admin list; the recipient never sees it */
             note: string;
             suggestedName: string | null;
             memberships: {
@@ -10430,9 +10430,9 @@ export interface components {
                 };
                 role: components["schemas"]["ProjectRole"];
             }[];
-            /** @description Wer eingeladen hat; `null` beim Admin-Token */
+            /** @description Who invited; `null` with the admin token */
             createdBy: components["schemas"]["UserRef"] | null;
-            /** @description Das neue Konto, sobald angenommen */
+            /** @description The new account, once accepted */
             usedBy: components["schemas"]["UserRef"] | null;
             expiresAt: string;
             usedAt: string | null;
@@ -10441,16 +10441,16 @@ export interface components {
         };
         InvitationCreate: {
             note?: string;
-            /** @description Vorbelegung des Namens */
+            /** @description Prefilled name */
             suggestedName?: string;
             /**
-             * @description Laufzeit in Tagen, Standard 7
+             * @description Lifetime in days, default 7
              * @enum {number}
              */
             expiresInDays?: 1 | 7 | 30;
-            /** @description Mitgliedschaften, die mit dem Konto entstehen; jedes Projekt höchstens einmal, archivierte zählen */
+            /** @description Memberships created with the account; each project at most once, archived ones count */
             memberships?: {
-                /** @description ID oder Slug */
+                /** @description ID or slug */
                 project: string;
                 role: components["schemas"]["ProjectRole"];
             }[];
@@ -10461,14 +10461,14 @@ export interface components {
         AccountLinkLookup: components["schemas"]["InvitationLookup"] | components["schemas"]["ResetLookup"];
         InvitationLookup: {
             /**
-             * @description Einladung: Konto anlegen (enum property replaced by openapi-typescript)
+             * @description Invitation: create an account (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "invite";
             expiresAt: string;
-            /** @description Namensvorschlag des Admins */
+            /** @description The admin's name suggestion */
             suggestedName?: string;
-            /** @description Wer eingeladen hat; `null` beim Admin-Token */
+            /** @description Who invited; `null` with the admin token */
             invitedBy?: {
                 handle: string;
                 name: string;
@@ -10476,32 +10476,32 @@ export interface components {
         };
         ResetLookup: {
             /**
-             * @description Passwort-Reset: neues Passwort wählen (enum property replaced by openapi-typescript)
+             * @description Password reset: choose a new password (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "reset";
             expiresAt: string;
-            /** @description Das Konto, dessen Passwort der Link neu setzt */
+            /** @description The account whose password the link resets */
             account: {
                 handle: string;
                 name: string;
             };
         };
         AccountLinkToken: {
-            /** @description Das Token aus dem Fragment des Links (`#t=…`) */
+            /** @description The token from the fragment of the link (`#t=…`) */
             token: string;
         };
         AccountLinkRedeem: {
-            /** @description Das Token aus dem Fragment des Links (`#t=…`) */
+            /** @description The token from the fragment of the link (`#t=…`) */
             token: string;
             password: string;
-            /** @description Für Login und @Erwähnungen; klein, `a-z`, `0-9`, `-` */
+            /** @description For sign-in and @mentions; lowercase, `a-z`, `0-9`, `-` */
             handle?: string;
             name?: string;
         };
         ShareLinkCreated: {
             id: string;
-            /** @description Der Link zum Weitergeben, `<KISTE_PUBLIC_URL>/s/<token>`; das Token steht nur hier */
+            /** @description The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here */
             url: string;
             label: string;
             version: number;
@@ -10509,13 +10509,13 @@ export interface components {
             createdAt: string;
         };
         ShareLinkCreate: {
-            /** @description ID eines Assets (kein Kandidaten-Set) */
+            /** @description ID of an asset (not a candidate set) */
             assetId: string;
-            /** @description Nummer der Version, die der Link zeigt (eingefroren); Standard die aktuelle. Spätere Versionen und `make-current` ändern den Link nicht */
+            /** @description Number of the version the link shows (frozen); default the current one. Later versions and `make-current` do not change the link */
             version?: number;
-            /** @description Laufzeit in ganzen Tagen, 1 bis 90, Standard 7; nie unbegrenzt */
+            /** @description Lifetime in whole days, 1 to 90, default 7; never unlimited */
             expiresInDays?: number;
-            /** @description Privater Zettel, etwa für wen der Link ist; wird getrimmt */
+            /** @description Private note, e.g. who the link is for; trimmed */
             label?: string;
         };
         ShareLinkList: {
@@ -10523,20 +10523,20 @@ export interface components {
         };
         ShareLink: {
             id: string;
-            /** @description Privater Zettel des Erstellers; Gäste sehen ihn nie */
+            /** @description Private note of the creator; guests never see it */
             label: string;
-            /** @description Nummer der eingefrorenen Version */
+            /** @description Number of the frozen version */
             version: number;
             createdBy: components["schemas"]["UserRef"];
             createdAt: string;
             expiresAt: string;
             revokedAt: string | null;
-            /** @description Wer widerrufen hat; `null` ohne Widerruf und beim Widerruf durch das Admin-Token (Deaktivieren des Erstellers) */
+            /** @description Who revoked it; `null` without revocation and for revocation by the admin token (disabling the creator) */
             revokedBy: components["schemas"]["UserRef"] | null;
-            /** @description Letzter Abruf eines Gasts mit gültigem Link, auf eine Minute genau; `null` ohne */
+            /** @description Last fetch by a guest with a valid link, accurate to the minute; `null` without */
             lastAccessedAt: string | null;
             /**
-             * @description Abgeleitet, in dieser Reihenfolge: `revoked`, `expired`, `suspended` (zeitlich gültig, aber der Gast bekäme 404: Der Ersteller hat im jetzigen Projekt keine Rolle ab Bearbeiter mehr oder ist nicht aktiv, oder Asset bzw. Projekt sind archiviert; der Link gilt wieder, sobald das nicht mehr zutrifft), sonst `active`
+             * @description Derived, in this order: `revoked`, `expired`, `suspended` (valid in time, but the guest would get 404: the creator no longer has a role from editor in the current project or is not active, or the asset or project is archived; the link applies again as soon as that is no longer the case), otherwise `active`
              * @enum {string}
              */
             state: "active" | "expired" | "revoked" | "suspended";
@@ -10545,50 +10545,50 @@ export interface components {
             name: string;
             /** @enum {string} */
             type: "image" | "model" | "video" | "audio" | "text" | "other";
-            /** @description Ablauf des Links („gültig bis …“) */
+            /** @description Expiry of the link ("valid until …") */
             expiresAt: string;
             version: {
-                /** @description Nummer der eingefrorenen Version */
+                /** @description Number of the frozen version */
                 number: number;
                 file: components["schemas"]["SharedFile"];
-                /** @description Nur, was es gibt: Kurz nach dem Hochladen fehlt das Thumbnail noch (der Job läuft), `[]` ist gültig */
+                /** @description Only what exists: shortly after uploading the thumbnail is still missing (the job is running), `[]` is valid */
                 renditions: components["schemas"]["SharedRendition"][];
-                /** @description Nur bei Bildern mit ausgelesener Größe */
+                /** @description Only for images with a size read from the file */
                 image?: {
                     width: number;
                     height: number;
                 };
-                /** @description Bei Modellen mit ausgelesenen Kennzahlen (`triangles` oder `size`) und bei jedem OBJ/STL (wegen `up` und `unit`) */
+                /** @description For models with figures read from the file (`triangles` or `size`) and for every OBJ/STL (because of `up` and `unit`) */
                 model?: {
                     triangles?: number;
-                    /** @description Kantenlängen der Bounding Box in Metern (Breite, Höhe, Tiefe; bei OBJ/STL mit `unit` und `up` umgerechnet) */
+                    /** @description Edge lengths of the bounding box in meters (width, height, depth; converted with `unit` and `up` for OBJ/STL) */
                     size?: [
                         number,
                         number,
                         number
                     ];
-                    /** @description Die Werte stammen aus der Rendition `preview-glb`, weil die Hauptdatei kein glTF, OBJ oder STL ist */
+                    /** @description The values come from the rendition `preview-glb` because the main file is not glTF, OBJ or STL */
                     fromPreview: boolean;
                     /**
-                     * @description Nur bei OBJ/STL: die Achse, die in der Datei oben ist (`metadata.model.up`, ohne Angabe `y`)
+                     * @description OBJ/STL only: the axis that is up in the file (`metadata.model.up`, default `y`)
                      * @enum {string}
                      */
                     up?: "y" | "z";
                     /**
-                     * @description Nur bei OBJ/STL: die Einheit der Datei (`metadata.model.unit`, ohne Angabe `m`)
+                     * @description OBJ/STL only: the unit of the file (`metadata.model.unit`, default `m`)
                      * @enum {string}
                      */
                     unit?: "mm" | "cm" | "m" | "in";
                 };
             };
         };
-        /** @description Die Hauptdatei der Version, abrufbar unter `/shared/{token}/files/{path}` (ohne SHA-256) */
+        /** @description The main file of the version, available under `/shared/{token}/files/{path}` (without SHA-256) */
         SharedFile: {
             path: string;
             size: number;
             mime: string;
         };
-        /** @description Eine Rendition, abrufbar unter `/shared/{token}/renditions/{kind}`; nur `thumb-1024` und `preview-glb` */
+        /** @description A rendition, available under `/shared/{token}/renditions/{kind}`; only `thumb-1024` and `preview-glb` */
         SharedRendition: {
             kind: string;
             size: number;
@@ -10598,45 +10598,45 @@ export interface components {
             sha256: string;
             size: number;
             /**
-             * @description MIME-Typ, normalisiert: ohne Parameter (`; charset=…`), klein geschrieben; `application/octet-stream`, wenn der Uploader keinen brauchbaren nannte
+             * @description MIME type, normalized: without parameters (`; charset=…`), lowercase; `application/octet-stream` if the uploader gave none that is usable
              * @example image/png
              */
             mime: string;
         };
         UploadIntent: {
-            /** @description Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten */
+            /** @description Absolute URL including signature (`?sig=…`), usable without sign-in; keep it secret like a token */
             url: string;
-            /** @description Bis dahin gilt die URL */
+            /** @description The URL is valid until then */
             expiresAt: string;
             id: string;
             /** @enum {string} */
             method: "PUT";
         };
         UploadIntentCreate: {
-            /** @description Mitgelieferte Renditions (z. B. `thumb-256`, `thumb-1024`, `preview-glb`); diese Arten werden nicht erzeugt */
+            /** @description Supplied renditions (e.g. `thumb-256`, `thumb-1024`, `preview-glb`); these kinds are not generated */
             renditions?: components["schemas"]["RenditionInput"][];
             note?: string;
             metadata?: {
                 [key: string]: unknown;
             };
-            /** @description Werkzeug, Prompt, Seed, Quell-Assets, … */
+            /** @description Tool, prompt, seed, source assets, … */
             provenance?: {
                 [key: string]: unknown;
             };
             target: components["schemas"]["UploadTarget"];
             /**
-             * @description Pfad der hochgeladenen Datei in der Version (Hauptdatei)
-             * @example bild.png
+             * @description Path of the uploaded file in the version (main file)
+             * @example image.png
              */
             path: string;
             /**
-             * @description MIME-Typ der Datei; ohne Angabe der `Content-Type` des Uploads, sonst `application/octet-stream` (`curl -T` schickt keinen). Gespeichert wird er normalisiert: ohne Parameter, klein geschrieben (`Image/PNG; charset=binary` → `image/png`)
+             * @description MIME type of the file; if not given, the `Content-Type` of the upload, otherwise `application/octet-stream` (`curl -T` sends none). It is stored normalized: without parameters, lowercase (`Image/PNG; charset=binary` → `image/png`)
              * @example image/png
              */
             mime?: string;
         };
         UploadTarget: components["schemas"]["UploadToNewVersion"] | components["schemas"]["UploadToNewAsset"] | components["schemas"]["UploadToCandidateSet"] | components["schemas"]["UploadToBlob"];
-        /** @description Neue Version eines Assets, wird zur aktuellen; bei einem Kandidaten-Set ein neuer Kandidat */
+        /** @description New version of an asset, becomes the current one; for a candidate set a new candidate */
         UploadToNewVersion: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -10645,12 +10645,12 @@ export interface components {
             kind: "version";
             assetId: string;
         };
-        /** @description Neues Asset im Projekt, die Datei ist seine erste Version */
+        /** @description New asset in the project, the file is its first version */
         UploadToNewAsset: {
-            /** @description ID oder Slug des Projekts */
+            /** @description ID or slug of the project */
             project: string;
             name: string;
-            /** @example space-boys */
+            /** @example moonbase */
             slug?: string;
             description?: string;
             type?: components["schemas"]["AssetType"] & unknown;
@@ -10660,7 +10660,7 @@ export interface components {
              */
             kind: "asset";
         };
-        /** @description Neuer Kandidat eines Kandidaten-Sets */
+        /** @description New candidate of a candidate set */
         UploadToCandidateSet: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -10669,7 +10669,7 @@ export interface components {
             kind: "candidate";
             setId: string;
         };
-        /** @description Nur ein Blob ohne Version und ohne Projekt, z. B. eine Rendition: Die Antwort des Uploads nennt seinen SHA-256, der dann in `renditions` einer Version oder eines Kandidaten steht. `path` nennt nur die Datei; `note`, `metadata`, `provenance` und `renditions` sind hier 422 `invalid` */
+        /** @description Only a blob without version and project, e.g. a rendition: the upload's response names its SHA-256, which then goes into `renditions` of a version or candidate. `path` names only the file; `note`, `metadata`, `provenance` and `renditions` are 422 `invalid` here */
         UploadToBlob: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -10678,25 +10678,25 @@ export interface components {
             kind: "blob";
         };
         DownloadUrl: {
-            /** @description Absolute URL samt Signatur (`?sig=…`), ohne Anmeldung nutzbar; wie ein Token geheim halten */
+            /** @description Absolute URL including signature (`?sig=…`), usable without sign-in; keep it secret like a token */
             url: string;
-            /** @description Bis dahin gilt die URL */
+            /** @description The URL is valid until then */
             expiresAt: string;
             /** @enum {string} */
             method: "GET";
         };
         DownloadUrlCreate: {
-            /** @description ID des Assets bzw. Kandidaten-Sets */
+            /** @description ID of the asset or candidate set */
             assetId: string;
-            /** @description Nummer der Version bzw. des Kandidaten */
+            /** @description Number of the version or candidate */
             version: number;
             /**
-             * @description Datei der Version; oder `rendition`
+             * @description File of the version; or `rendition`
              * @example textures/hull.png
              */
             path?: string;
             /**
-             * @description Art einer Rendition der Version; oder `path`
+             * @description Kind of a rendition of the version; or `path`
              * @example thumb-1024
              */
             rendition?: string;

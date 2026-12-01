@@ -26,33 +26,33 @@ import { type Rect, splitClips, visibleRect } from "@/lib/compare-slider";
 import { commonSize, isActualSize, MAX_SCALE, ZOOM_STEP } from "@/lib/image-view";
 import { cn } from "@/lib/utils";
 
-/** Kantenlänge eines Schachbrett-Quadrats in Bildschirmpixeln, unabhängig vom Zoom. */
+/** Edge length of a checkerboard square in screen pixels, independent of zoom. */
 const CHECKER = 8;
 
 export type ImageDisplayProps = ImageSource & {
   /**
-   * Zweites Bild über dem ersten (Versionsvergleich): Es ist rechts der Trennlinie `split` zu sehen, das erste
-   * links davon. Beide Bilder bekommen dieselbe Anzeigegröße und teilen Zoom und Lage.
+   * Second image over the first (version comparison): it is visible right of the divider `split`, the first to the
+   * left. Both images get the same display size and share zoom and position.
    */
   overlay?: ImageSource;
   /**
-   * Lage der Trennlinie als Anteil der sichtbaren Bildfläche (0 bis 1, siehe `visibleRect`); nur mit `overlay`.
-   * Sie bleibt also auf dem Bild, auch wenn es schmaler ist als der Rahmen.
+   * Position of the divider as a fraction of the visible image area (0 to 1, see `visibleRect`); only with `overlay`.
+   * So it stays on the image even when the image is narrower than the frame.
    */
   split?: number;
   /**
-   * Bedienelemente im Rahmen, z. B. die Trennlinie; sie liegen über den Bildern. Als Funktion bekommen sie die
-   * sichtbare Bildfläche in Pixeln des Rahmens (`undefined`, solange Rahmen oder Bildgröße unbekannt sind).
+   * Controls inside the frame, e.g. the divider; they lie above the images. As a function they receive the visible
+   * image area in frame pixels (`undefined` while frame or image size are unknown).
    */
   children?: ReactNode | ((visible: Rect | undefined) => ReactNode);
   /**
-   * Die verorteten Kommentare der Seite (F-53): Ihre Marker liegen über dem Bild, und ein Punkt lässt sich setzen.
-   * Ohne sie (oder mit `overlay`, dem Vergleich) ist das Bild nur ein Bild.
+   * The page's anchored comments (F-53): their markers lie over the image, and a pin can be placed. Without them (or
+   * with `overlay`, the comparison) the image is just an image.
    */
   pins?: PinsApi | null;
 };
 
-/** Die Meldung (Ladefehler) und der Hinweis (Laden läuft) zu einem Bild, als Text-Schlüssel; `undefined`, wenn es nichts zu sagen gibt. */
+/** The message (load error) and the hint (loading) for an image, as text keys; `undefined` when there is nothing to say. */
 function noteKeys(layer: ImageLayerState) {
   return {
     message:
@@ -71,9 +71,9 @@ function noteKeys(layer: ImageLayerState) {
 }
 
 /**
- * Bild mit Zoom, Verschieben, Transparenz-Schachbrett und Anzeige von Größe und Zoomstufe. Es kennt nur
- * Adressen und Abmessungen, nicht das Asset; der Vergleich von Versionen legt mit `overlay` ein zweites Bild
- * darüber. Bei einer neuen `src` mit `key` neu beginnen. Bilder sind immer ein `<img>`, nie ein Dokument (N-4).
+ * Image with zoom, panning, transparency checkerboard and display of size and zoom level. It knows only URLs and
+ * dimensions, not the asset; the version comparison puts a second image on top with `overlay`. Restart with `key` for
+ * a new `src`. Images are always an `<img>`, never a document (N-4).
  */
 export function ImageDisplay({
   overlay,
@@ -83,26 +83,26 @@ export function ImageDisplay({
   ...source
 }: ImageDisplayProps) {
   const { t, i18n } = useTranslation();
-  // Auf der dunklen Bühne ist das Schachbrett dunkel (ADR 0029); das helle bleibt einen Klick entfernt.
+  // On the dark stage the checkerboard is dark (ADR 0029); the light one is one click away.
   const [dark, setDark] = useState(true);
   const [showGhosts, setShowGhosts] = useState(true);
   const base = useImageLayer(source);
   const top = useImageLayer(overlay);
 
-  // Mit zwei Bildern gilt die Fläche, in die beide hineinpassen; jedes behält darauf sein Seitenverhältnis.
+  // With two images, the area both fit into applies; each keeps its aspect ratio on it.
   const size = overlay ? commonSize(base.size, top.size) : base.size;
-  // Vektorbilder füllen beim Einpassen den Rahmen; mit zwei Bildern nur, wenn beide welche sind.
+  // Vector images fill the frame when fitted; with two images only if both are vector images.
   const image = size && { ...size, vector: !!source.vector && (!overlay || !!overlay.vector) };
   const imageView = useImageView(image);
-  // Am Handy (unter `lg`) hat die Bühne die Form des Bildes: Ein Bild im Verhältnis 4:3 steht nicht in einer fast doppelt
-  // so hohen Bühne zwischen leeren Streifen, sondern füllt sie.
+  // On phones (below `lg`) the stage takes the image's shape: a 4:3 image does not sit between empty bands in a stage
+  // almost twice as tall, it fills it.
   const hug = image !== undefined;
-  // Punkte gibt es nur auf einem Bild, nicht im Vergleich zweier.
+  // Pins exist only on a single image, not in a comparison of two.
   const pinned = overlay ? undefined : (pins ?? undefined);
   const pointTool = usePointTool(imageView, image, pinned);
-  // Punkte setzen darf, wer kommentieren darf (`canPlace`); Marker und Geisterpunkte sieht jede Rolle.
+  // Whoever may comment may place pins (`canPlace`); every role sees markers and ghost pins.
   const placeable = !!pinned?.canPlace;
-  // `P` behandelt die Bühne selbst (auf ihr ruhen die Kürzel der Seite); die Hilfe führt es trotzdem auf.
+  // The stage handles `P` itself (the page's shortcuts are disabled on it); the help still lists it.
   useShortcuts(
     placeable ? [{ key: "p", description: "viewer.image.pins.shortcut", stage: true }] : [],
   );
@@ -116,7 +116,7 @@ export function ImageDisplay({
 
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   const percent = new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" });
-  // Bei zwei Bildern nennt jede Meldung, welches gemeint ist.
+  // With two images each message says which one it means.
   const notes = (overlay ? [source, overlay] : [source]).flatMap((one, index) => {
     const keys = noteKeys(index === 0 ? base : top);
     const say = (key: string) =>
@@ -163,7 +163,7 @@ export function ImageDisplay({
             label={t("viewer.image.actual")}
             hint="1"
             pressed={isActualSize(scale)}
-            // Ein eingepasstes Vektorbild ist schon größer als 1:1, und kleiner als eingepasst wird nicht gezoomt.
+            // A fitted vector image is already larger than 1:1, and zooming below fit is not possible.
             atLimit={isFit && scale > 1}
             onClick={imageView.actual}
           >
@@ -185,7 +185,7 @@ export function ImageDisplay({
                 hint="P"
                 pressed={pointTool.active}
                 atLimit={!pointTool.ready}
-                // `detail` ist 0, wenn die Tastatur den Knopf auslöste: Dann zeigt sich auch das Fadenkreuz.
+                // `detail` is 0 when the keyboard triggered the button: then the crosshair shows too.
                 onClick={(event) => pointTool.toggle(event.detail === 0)}
               >
                 <CrosshairIcon />
@@ -202,7 +202,7 @@ export function ImageDisplay({
             )}
           </>
         )}
-        {/* Mit zwei Bildern gibt es nicht „das“ Maß; die Unterschiede stehen in der Tabelle der Metadaten. */}
+        {/* With two images there is no single size; the differences are in the metadata table. */}
         {image && !overlay && !base.sizeGuessed && (
           <span className="ml-auto text-muted-foreground tabular-nums">
             {number.format(Math.round(image.width))} × {number.format(Math.round(image.height))} px
@@ -210,12 +210,12 @@ export function ImageDisplay({
         )}
       </div>
 
-      {/* Der Hinweis zum Werkzeug steht über dem Bild: Unter einer hohen Bühne läge er außerhalb des Bildschirms. */}
+      {/* The tool hint sits above the image: below a tall stage it would be off screen. */}
       {pinned && (
         <PinStatus tool={pointTool} view={view} canvas={image} locale={i18n.resolvedLanguage} />
       )}
 
-      {/* Der Rahmen nimmt Tasten, Rad und Ziehen an. Passt das Bild hinein, bleibt das senkrechte Wischen auf dem Handy beim Scrollen der Seite. */}
+      {/* The frame takes keys, wheel and dragging. If the image fits, vertical swipes on phones keep scrolling the page. */}
       <Stage
         ref={imageView.stage}
         role="application"
@@ -230,21 +230,21 @@ export function ImageDisplay({
         className={cn(
           STAGE_SIZE,
           hug && STAGE_HUG,
-          // `Stage` schneidet mit `clip` statt `hidden` ab: Der Rahmen ist dann kein Bereich, den ein fokussierter Marker am
-          // Rand verschieben könnte.
+          // `Stage` clips with `clip` instead of `hidden`: then the frame is not a scroll container that a focused
+          // marker at the edge could shift.
           "select-none",
           pointTool.active
             ? "cursor-crosshair"
             : canPan && (gestures.dragging ? "cursor-grabbing" : "cursor-grab"),
         )}
         style={{
-          // Eingepasst bleibt das senkrechte Wischen bei der Seite.
+          // When fitted, vertical swipes stay with the page.
           touchAction: canPan ? "none" : "pan-y",
           ["--stage-ratio" as string]: hug ? `${image.width} / ${image.height}` : undefined,
         }}
         {...gestures.props}
       >
-        {/* Das Schachbrett liegt nur unter dem Bild, in Bildschirmgröße (nicht mitskaliert). */}
+        {/* The checkerboard lies only under the image, at screen size (not scaled). */}
         {view && image && (base.visible || top.visible) && (
           <div
             data-slot="checkerboard"
@@ -258,7 +258,7 @@ export function ImageDisplay({
             }}
           />
         )}
-        {/* Mit zwei Bildern zeigt jedes nur seine Seite der Trennlinie: Durchsichtiges im oberen lässt das untere nicht durchscheinen. */}
+        {/* With two images each shows only its side of the divider: transparency in the top one does not let the bottom one show through. */}
         <ImageLayer
           source={source}
           layer={base}

@@ -1,54 +1,54 @@
-// Welche API-Route welche Zeilen im Audit-Log schreibt (F-75, ADR 0018): eine Tabelle wie `ROUTE_ACCESS` (`scopes.ts`),
-// damit eine vergessene Route ein roter Test ist statt einer stillen Lücke. `audit-routes.test.ts` prüft, dass jede
-// Route außer `GET` einen Eintrag hat, von den `GET`-Routen genau die zwei Datei-Routen (`AUDITED_READS`), und dass
-// jeder Eintrag zu einer Route gehört. Eigene Datei, damit `scopes.ts` nicht zur Konfliktstelle paralleler Issues wird.
+// Which API route writes which rows to the audit log (F-75, ADR 0018): a table like `ROUTE_ACCESS` (`scopes.ts`), so a
+// forgotten route is a red test instead of a silent gap. `audit-routes.test.ts` checks that every route except `GET`
+// has an entry, of the `GET` routes exactly the two file routes (`AUDITED_READS`), and that every entry belongs to a
+// route. A file of its own so that `scopes.ts` does not become a conflict point.
 //
-// Schlüssel wie in `ROUTE_ACCESS`: Methode, mit der die Route registriert ist (`ALL` bei `router.all`), und ihr Pfad,
-// wie Hono ihn kennt. Jede andere `GET`-Route hat keinen Eintrag, auch `GET /blobs/:sha256` (benannte Lücke, ADR 0018).
+// Keys as in `ROUTE_ACCESS`: the method the route is registered with (`ALL` for `router.all`) and its path as Hono
+// knows it. Every other `GET` route has no entry, `GET /blobs/:sha256` too (a named gap, ADR 0018).
 import type { AuditAction } from "@kiste/core";
 
 /**
- * Gruppen, deren Hooks noch fehlen; leer, seit #206 die letzte (`accounts`) verdrahtet hat. Kommt eine neue Gruppe
- * dazu, ersetzt ihr Issue die Einträge durch Aktionen und streicht sie wieder; solange die Liste leer ist, prüft der
- * Test auch, dass jede Katalogaktion in einem Eintrag vorkommt.
+ * Groups whose hooks are still missing; empty since the last one (`accounts`) was wired up. If a new group comes
+ * along, its change replaces the entries with actions and removes it again; as long as the list is empty, the test
+ * also checks that every catalog action appears in an entry.
  */
 export const ALLOWED_PENDING = [] as const;
 export type PendingGroup = (typeof ALLOWED_PENDING)[number];
 
 export type RouteAudit =
-  /** Die Aktionen, die die Route je nach Ausgang schreiben kann. */
+  /** The actions the route can write depending on the outcome. */
   | readonly AuditAction[]
-  /** Bewusst nicht protokolliert, mit Grund in einem Satz. */
+  /** Deliberately not logged, with the reason in one sentence. */
   | { none: string }
-  /** Nur als Übergang: Die Route schreibt, ihr Hook kommt mit dem Issue der Gruppe. */
+  /** Only as a transition: the route writes, its hook comes with the change for the group. */
   | { pending: PendingGroup };
 
-/** Die einzigen `GET`-Routen mit Eintrag: Sie liefern Dateien aus (`file.downloaded`). */
+/** The only `GET` routes with an entry: they serve files (`file.downloaded`). */
 export const AUDITED_READS: ReadonlySet<string> = new Set([
   "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}",
   "GET /api/v1/downloads/:id",
 ]);
 
-/** Aktionen, die keine Route schreibt. */
+/** Actions no route writes. */
 export const AUDIT_WITHOUT_ROUTE: readonly AuditAction[] = [
-  // Das Aufräumen läuft im Hintergrund (#209).
+  // The cleanup runs in the background.
   "audit.pruned",
-  // Der Ausgang eines Laufs (ADR 0014) mit seinen Routen `PUT`/`DELETE /candidate-sets/:id/outcome` entfiel mit #295;
-  // alte Zeilen bleiben im Katalog, damit sie lesbar und filterbar bleiben.
+  // The outcome of a run (ADR 0014) with its routes `PUT`/`DELETE /candidate-sets/:id/outcome` was dropped; old rows
+  // stay in the catalog so they remain readable and filterable.
   "set.outcome_set",
   "set.outcome_cleared",
 ];
 
 export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
   Object.entries({
-    // System und Anmeldung. Login und Passwortwechsel schreiben `login.locked` über den Guard, nur beim Eintritt der
-    // Sperre eines bestehenden Handles; erfolgreiche Anmeldungen und einfache Fehlversuche stehen nur im Request-Log.
+    // System and sign-in. Sign-in and password change write `login.locked` via the guard, only when the lock of an
+    // existing handle kicks in; successful sign-ins and simple failed attempts are only in the request log.
     "POST /api/v1/setup": ["setup.completed"],
     "POST /api/v1/auth/login": ["login.locked"],
-    "POST /api/v1/auth/logout": { none: "Abmelden ändert nur die eigene Session." },
+    "POST /api/v1/auth/logout": { none: "Signing out only changes one's own session." },
     "POST /api/v1/auth/password": ["password.changed", "login.locked"],
 
-    // Tokens und Agenten; Deaktivieren eines Agenten ist `user.disabled` mit `kind: "agent"`.
+    // Tokens and agents; disabling an agent is `user.disabled` with `kind: "agent"`.
     "POST /api/v1/tokens": ["token.created"],
     "POST /api/v1/tokens/:id/revoke": ["token.revoked"],
     "POST /api/v1/agents": ["agent.created"],
@@ -58,15 +58,15 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/agents/:id/tokens": ["token.created"],
     "POST /api/v1/agents/:id/tokens/:tokenId/revoke": ["token.revoked"],
 
-    // Konten: je geändertem Feld eine Zeile.
+    // Accounts: one row per changed field.
     "PATCH /api/v1/accounts/:id": ["user.renamed", "user.admin_granted", "user.admin_revoked"],
-    // Deaktivieren eines Menschen widerruft seine aktiven Gast-Links, je Link eine Zeile (ADR 0019).
+    // Disabling a human revokes their active guest links, one row per link (ADR 0019).
     "POST /api/v1/accounts/:id/disable": ["user.disabled", "share_link.revoked"],
     "POST /api/v1/accounts/:id/enable": ["user.enabled"],
     "POST /api/v1/accounts/:id/password-reset": ["reset.issued"],
     "PATCH /api/v1/auth/me": ["user.renamed"],
-    // Einladungen; die Annahme schreibt `user.created`, `invitation.redeemed` und je Mitgliedschaft `member.added`,
-    // das Einlösen eines Reset-Links `reset.redeemed`, beides mit dem Konto als Akteur (`via = account_link`).
+    // Invitations; acceptance writes `user.created`, `invitation.redeemed` and `member.added` per membership,
+    // redeeming a reset link `reset.redeemed`, both with the account as the actor (`via = account_link`).
     "POST /api/v1/invitations": ["invitation.created"],
     "POST /api/v1/invitations/:id/revoke": ["invitation.revoked"],
     "POST /api/v1/account-links/redeem": [
@@ -75,24 +75,24 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
       "member.added",
       "reset.redeemed",
     ],
-    "POST /api/v1/account-links/lookup": { none: "Nachschlagen verbraucht nichts." },
+    "POST /api/v1/account-links/lookup": { none: "Looking up uses nothing up." },
 
-    // Mitglieder; dieselbe Rolle schreibt nichts.
+    // Members; the same role writes nothing.
     "POST /api/v1/projects/:project/members": ["member.added"],
     "PATCH /api/v1/projects/:project/members/:userId": ["member.role_changed"],
     "DELETE /api/v1/projects/:project/members/:userId": ["member.removed"],
 
-    // Gast-Links; die Liste (`GET`) und die Abrufe der Gäste stehen nicht hier (ADR 0018, 0019).
+    // Guest links; the list (`GET`) and the guests' fetches are not here (ADR 0018, 0019).
     "POST /api/v1/share-links": ["share_link.created"],
     "POST /api/v1/share-links/:id/revoke": ["share_link.revoked"],
 
-    // Projekte
+    // Projects
     "POST /api/v1/projects": ["project.created"],
     "PATCH /api/v1/projects/:project": ["project.updated"],
     "POST /api/v1/projects/:project/archive": ["project.archived"],
     "POST /api/v1/projects/:project/unarchive": ["project.unarchived"],
 
-    // Assets; Tags beim Anlegen schreiben keine eigene Zeile.
+    // Assets; tags on creation write no row of their own.
     "POST /api/v1/assets": ["asset.created", "version.created"],
     "PATCH /api/v1/assets/:id": ["asset.updated"],
     "POST /api/v1/assets/:id/archive": ["asset.archived"],
@@ -108,45 +108,45 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/assets/:id/move": ["asset.moved"],
     "PUT /api/v1/assets/:id/tags": ["asset.tags_changed"],
 
-    // Versionen, Status und Dateien; eine Version eines Kandidaten-Sets ist ein Kandidat.
+    // Versions, status and files; a version of a candidate set is a candidate.
     "POST /api/v1/assets/:id/versions": ["version.created", "candidates.added"],
     "PATCH /api/v1/assets/:id/versions/:n": ["version.updated"],
     "POST /api/v1/assets/:id/versions/:n/make-current": ["version.made_current"],
     "POST /api/v1/assets/:id/versions/:n/status": ["version.status_changed"],
     "POST /api/v1/assets/:id/versions/:n/renditions": {
-      none: "Renditions sind abgeleitet und ändern die Version nicht; `source` nennt die mitgelieferten. Auch die, die beim Anlegen einer Version mitkommen, haben kein eigenes Ereignis.",
+      none: "Renditions are derived and do not change the version; `source` names the supplied ones. Those that come along when a version is created have no event of their own either.",
     },
     "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": {
-      none: "Renditions sind abgeleitet und ändern die Version nicht.",
+      none: "Renditions are derived and do not change the version.",
     },
-    // Anzeigen im Viewer zählt wie Herunterladen; nur `GET` mit 200 oder 206 (`deliversContent`).
+    // Showing in the viewer counts like downloading; only `GET` with 200 or 206 (`deliversContent`).
     "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": ["file.downloaded"],
 
-    // Kommentare: Autor und Zeit eigener Kommentare stehen in `comments`; protokolliert wird, was andere tun.
-    "POST /api/v1/assets/:id/comments": { none: "Autor und Zeit stehen in `comments`." },
+    // Comments: author and time of own comments are in `comments`; what others do is logged.
+    "POST /api/v1/assets/:id/comments": { none: "Author and time are in `comments`." },
     "PATCH /api/v1/comments/:id": ["comment.edited_by_other"],
     "DELETE /api/v1/comments/:id": ["comment.deleted"],
     "POST /api/v1/comments/:id/resolve": {
-      none: "Wer erledigt hat und wann, steht in `comments`.",
+      none: "Who resolved it and when is in `comments`.",
     },
     "POST /api/v1/comments/:id/reopen": ["comment.reopened"],
 
-    // Kandidaten-Sets
+    // Candidate sets
     "POST /api/v1/projects/:project/candidate-sets": ["candidate_set.created"],
     "POST /api/v1/candidate-sets/:id/candidates": ["candidates.added"],
-    // Behalten legt ein neues Asset an und schreibt dazu `asset.created` (ADR 0018, 0020).
+    // Keeping creates a new asset and writes `asset.created` for it (ADR 0018, 0020).
     "POST /api/v1/candidate-sets/:id/promote": ["candidates.promoted", "asset.created"],
-    // Ein Favorit oder eine Wahl ohne Ziel legt es an (`asset.created`); die Entscheidung setzt den Status der Wahl
-    // (`version.status_changed`: bei `none` verworfen, bei `picked` von verworfen zurück auf Entwurf).
+    // A favorite or pick without a target creates one (`asset.created`); the decision sets the status of the pick
+    // (`version.status_changed`: rejected with `none`, back from rejected to draft with `picked`).
     "PUT /api/v1/candidate-sets/:id/favorite": ["set.favorite_set", "asset.created"],
-    // Eine gebaute Version melden ist reine Buchführung (ADR 0021); ein neues Ziel entsteht dabei nie.
+    // Reporting a built version is pure bookkeeping (ADR 0021); it never creates a new target.
     "PUT /api/v1/candidate-sets/:id/built": ["set.built"],
-    // „Im Spiel“ (ADR 0023): nur wenn sich die Liste ändert.
+    // "In game" (ADR 0023): only when the list changes.
     "PUT /api/v1/projects/:project/usage": ["usage.synced"],
     "DELETE /api/v1/projects/:project/consumers/:consumer": ["usage.consumer_removed"],
-    // Die Marke „gesehen bis“ (ADR 0025) ist persönlicher Anzeigezustand und ändert nichts an Inhalten.
+    // The "seen until" mark (ADR 0025) is personal display state and changes nothing about content.
     "PUT /api/v1/projects/:project/seen": {
-      none: "Persönlicher Anzeigezustand, keine Änderung an Inhalten.",
+      none: "Personal display state, no change to content.",
     },
     "PUT /api/v1/candidate-sets/:id/decision": [
       "set.decided",
@@ -154,13 +154,13 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
       "version.status_changed",
     ],
 
-    // Dateien und Uploads: Die Version protokolliert die Datei, nicht ihr Weg in den Speicher.
-    "PUT /api/v1/blobs": { none: "Die Version protokolliert die Datei." },
-    "ALL /api/v1/uploads": { none: "Die Version protokolliert die Datei." },
-    "ALL /api/v1/uploads/*": { none: "Die Version protokolliert die Datei." },
+    // Files and uploads: the version logs the file, not its way into the store.
+    "PUT /api/v1/blobs": { none: "The version logs the file." },
+    "ALL /api/v1/uploads": { none: "The version logs the file." },
+    "ALL /api/v1/uploads/*": { none: "The version logs the file." },
 
-    // Vorsignierte URLs: Das Einlösen protokolliert, mit dem Aussteller als Akteur (`issuerContext`).
-    "POST /api/v1/upload-intents": { none: "Erst das Einlösen der Upload-URL protokolliert." },
+    // Presigned URLs: redeeming logs, with the issuer as the actor (`issuerContext`).
+    "POST /api/v1/upload-intents": { none: "Only redeeming the upload URL logs." },
     "PUT /api/v1/upload-intents/:id": ["version.created", "asset.created", "candidates.added"],
     "POST /api/v1/download-urls": ["download_url.issued"],
     "GET /api/v1/downloads/:id": ["file.downloaded"],

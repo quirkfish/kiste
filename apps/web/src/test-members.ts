@@ -1,6 +1,6 @@
-// Mitglieder-Endpunkte des Fake-Servers (siehe `test-utils.tsx`), nach dem Vorbild des echten Servers (#186): nur ab
-// Projekt-Admin (globale Admins überall, sonst 403 `insufficient_role`), unbekannter oder unsichtbarer Mensch 404, Agent
-// 422 `invalid`, schon Mitglied 409 `already_member`, der letzte aktive Projekt-Admin 409 `last_project_admin`.
+// Member endpoints of the fake server (see `test-utils.tsx`), modelled on the real server: project admin and up only
+// (global admins everywhere, otherwise 403 `insufficient_role`), unknown or invisible human 404, agent 422 `invalid`,
+// already a member 409 `already_member`, the last active project admin 409 `last_project_admin`.
 import type { Member, Project, ProjectRole, UserRef } from "@kiste/api";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -8,7 +8,7 @@ const NOW = "2026-01-01T00:00:00.000Z";
 const error = (status: number, code: string, message = code) =>
   Response.json({ error: { code, message } }, { status });
 
-/** Ein Mensch als `UserRef`; `id` folgt aus dem Handle (`u-<handle>`), der Name ist der Handle mit großem Anfang. */
+/** A human as `UserRef`; `id` derives from the handle (`u-<handle>`), the name is the capitalized handle. */
 export function human(handle: string, fields: Partial<UserRef> = {}): UserRef {
   return {
     id: `u-${handle}`,
@@ -19,34 +19,34 @@ export function human(handle: string, fields: Partial<UserRef> = {}): UserRef {
   };
 }
 
-/** Mitglied mit Standardwerten: aktiv, seit `NOW`. */
+/** Member with defaults: active, since `NOW`. */
 export function member(user: UserRef, role: ProjectRole, fields: Partial<Member> = {}): Member {
   return { user, role, disabledAt: null, createdAt: NOW, ...fields };
 }
 
 export type MembersData = {
-  /** Mitglieder je Projekt-Slug; der Fake liest sie bei jeder Anfrage neu und ändert sie nie an Ort und Stelle. */
+  /** Members per project slug; the fake reads them anew on every request and never changes them in place. */
   members: Record<string, Member[]>;
-  /** Ersetzt die Mitglieder eines Projekts (eine neue Liste, die alte bleibt unverändert). */
+  /** Replaces a project's members (a new list; the old one stays unchanged). */
   setMembers: (slug: string, list: Member[]) => void;
-  /** Wen die angemeldete Person sieht (`GET /users`); nur diese lassen sich hinzufügen. */
+  /** Whom the signed-in person sees (`GET /users`); only these can be added. */
   users: UserRef[];
   projects: Project[];
   me: { id: string; isAdmin: boolean };
   /**
-   * Die eigene Rolle im Projekt ändert sich (`null`: nicht mehr Mitglied). So kennt der Fake sie ab der nächsten Anfrage
-   * auch in `GET /projects`, wie der Server.
+   * One's own role in the project changes (`null`: no longer a member). From the next request on the fake also reports
+   * it in `GET /projects`, like the server.
    */
   setOwnRole: (projectId: string, role: ProjectRole | null) => void;
 };
 
-/** Wie `assertNotLastAdmin` des Servers: der einzige aktive Projekt-Admin; Deaktivierte zählen nicht. */
+/** Like the server's `assertNotLastAdmin`: the only active project admin; disabled members do not count. */
 const lastAdmin = (list: Member[], userId: string) => {
   const admins = list.filter((m) => m.role === "project_admin" && m.disabledAt === null);
   return admins.length === 1 && admins[0]?.user.id === userId;
 };
 
-/** `/projects/{project}/members…`; `undefined` für alle anderen Routen. */
+/** `/projects/{project}/members…`; `undefined` for all other routes. */
 export function membersApi(
   data: MembersData,
   route: string,
@@ -71,7 +71,7 @@ export function membersApi(
     }
     if (method !== "POST") return undefined;
     const user = data.users.find((u) => u.id === body?.userId);
-    if (!user) return error(404, "not_found", "Benutzer nicht gefunden");
+    if (!user) return error(404, "not_found", "User not found");
     if (user.kind === "agent") return error(422, "invalid");
     if (list.some((m) => m.user.id === user.id)) return error(409, "already_member");
     const created = member(user, body?.role as ProjectRole);
@@ -81,7 +81,7 @@ export function membersApi(
   }
 
   const found = list.find((m) => m.user.id === userId);
-  if (!found) return error(404, "not_found", "Mitglied nicht gefunden");
+  if (!found) return error(404, "not_found", "Member not found");
   if (method === "PATCH") {
     const role = body?.role as ProjectRole;
     if (role === found.role) return Response.json(found);

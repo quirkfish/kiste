@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import pkg from "./package.json" with { type: "json" };
 
-// Baut die CLI als eine Datei `dist/kiste.mjs` (ADR 0010): SSR-Build mit allen Abhängigkeiten, ohne Aufteilung in Chunks.
+// Builds the CLI as a single file `dist/kiste.mjs` (ADR 0010): SSR build with all dependencies, without chunk splitting.
 export default defineConfig({
   define: { __KISTE_CLI_VERSION__: JSON.stringify(pkg.version) },
   build: {

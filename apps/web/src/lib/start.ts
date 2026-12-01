@@ -1,22 +1,22 @@
-// Der Start (ADR 0029, Abschnitt 2): Projektwand, „Fragen an dich“ und „Bei Claude“. Hier liegt, was sich ohne React prüfen
-// lässt; die Darstellung steht unter `components/start/`.
+// The start page (ADR 0029, section 2): project wall, "Questions for you" and "With Claude". What can be tested without
+// React lives here; the rendering lives in `components/start/`.
 import type { Project } from "@kiste/api";
 import type { InboxEntry } from "@/lib/inbox";
 import { inventoryTotal, type StateCounts } from "@/lib/inventory";
 
-/** Was die alten Adressen des Eingangs kannten (`?side=`, `?project=`, `?type=`, `?entry=`). */
+/** What the old inbox URLs knew (`?side=`, `?project=`, `?type=`, `?entry=`). */
 const LEGACY_KEYS = ["side", "project", "type", "entry"] as const;
 
-/** Text aus der Adresse; `?entry=2024/x` liest der Router als Text, eine Zahl allein auch als Zahl. */
+/** Text from the URL; the router reads `?entry=2024/x` as text, a lone number also as a number. */
 function text(value: unknown) {
   const s = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
   return s || undefined;
 }
 
 /**
- * Wohin eine alte Adresse des Eingangs führt (ADR 0029, Abschnitt 1): `?entry=<projekt>/<asset>` auf die Seite dieses
- * Assets (ein Set leitet die Asset-Seite weiter auf seine Seite), jede andere Adresse mit einem Schlüssel des Eingangs auf
- * den Start ohne ihn. `undefined`: Die Adresse bleibt, wie sie ist.
+ * Where an old inbox URL leads (ADR 0029, section 1): `?entry=<project>/<asset>` to that asset's page (a set's asset page
+ * redirects to the set's page), any other URL with an inbox key to the start page without it. `undefined`: the URL stays
+ * as it is.
  */
 export function legacyStartTarget(
   search: Record<string, unknown>,
@@ -31,7 +31,7 @@ export function legacyStartTarget(
   return LEGACY_KEYS.some((key) => key in search) ? { to: "/" } : undefined;
 }
 
-/** Gründe, die in den Kommentaren eines Assets stehen (ein erledigter Thread, eine Erwähnung, ein offener Thread). */
+/** Reasons that live in an asset's comments (a resolved thread, a mention, an open thread). */
 const COMMENT_REASONS: ReadonlySet<InboxEntry["reasons"][number]> = new Set([
   "fix_reported",
   "mentioned",
@@ -39,22 +39,22 @@ const COMMENT_REASONS: ReadonlySet<InboxEntry["reasons"][number]> = new Set([
 ]);
 
 /**
- * Die Adresse der Asset-Seite für einen Eintrag (ADR 0029, Abschnitt 6): Wartet er wegen eines Kommentars, öffnet sie den
- * Reiter „Kommentare“, sonst „Details“ (ohne Angabe).
+ * The asset page URL for an entry (ADR 0029, section 6): if it is waiting because of a comment, it opens the "Comments"
+ * tab, otherwise "Details" (unspecified).
  */
 export const entrySearch = (entry: Pick<InboxEntry, "reasons">): { tab?: "comments" } =>
   entry.reasons.some((reason) => COMMENT_REASONS.has(reason)) ? { tab: "comments" } : {};
 
-/** Eine Kachel der Projektwand: das Projekt mit seinen Zahlen und der Zahl der neuen Assets (`useProjectNew`). */
+/** A tile of the project wall: the project with its counts and the number of new assets (`useProjectNew`). */
 export type WallProject = {
   project: Project;
   counts: StateCounts;
   synced: boolean;
-  /** Neue Assets, wie „Durchgang starten · n“ sie nennt (ein zurückgehaltenes „Alles gesehen“ zählt schon). */
+  /** New assets, as "Start pass · n" names them (a held "All seen" already counts). */
   fresh: number;
 };
 
-/** Die Wand: Projekte mit Assets, die meisten neuen zuerst, dann die größten, dann nach Name. */
+/** The wall: projects with assets, most new ones first, then the largest, then by name. */
 export function wallOrder(items: readonly WallProject[]): WallProject[] {
   return items
     .filter((item) => inventoryTotal(item.counts) > 0)
@@ -66,7 +66,7 @@ export function wallOrder(items: readonly WallProject[]): WallProject[] {
     );
 }
 
-/** Die Einträge einer Liste nach Projekt, in der Reihenfolge, in der die Projekte zuerst vorkommen (jüngste Änderung). */
+/** A list's entries by project, in the order the projects first occur (most recent change). */
 export function groupByProject(entries: readonly InboxEntry[]) {
   const groups = new Map<
     string,

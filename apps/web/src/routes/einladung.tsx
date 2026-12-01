@@ -13,10 +13,10 @@ import { takeInviteToken } from "@/lib/invite";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
- * Konto-Link annehmen (F-71, ADR 0017): Einladung oder Passwort-Reset, ohne App-Rahmen und ohne Anmeldung. Der Link
- * lautet `/einladung#t=<token>`. Vor dem Rendern liest die Route das Token aus dem Fragment in den Speicher
- * (`takeInviteToken`) und ersetzt die Adresse durch dieselbe ohne Fragment, über den Router: So kennt auch sein Zustand
- * das Fragment nicht mehr, und kein Eintrag der Browser-Historie trägt das Token.
+ * Accepting an account link (F-71, ADR 0017): invitation or password reset, without the app frame and without sign-in.
+ * The link reads `/einladung#t=<token>`. Before rendering, the route reads the token from the fragment into memory
+ * (`takeInviteToken`) and replaces the URL with the same one without the fragment, via the router: that way its state no
+ * longer knows the fragment either, and no browser history entry carries the token.
  */
 export const Route = createFileRoute("/einladung")({
   beforeLoad: ({ location }) => {
@@ -29,7 +29,7 @@ export const Route = createFileRoute("/einladung")({
 
 function InvitePage() {
   const { t } = useTranslation();
-  // Nur im Zustand der Komponente; nie in einer Adresse, im Query-Cache oder im Browser-Speicher.
+  // Only in the component's state; never in a URL, the query cache or browser storage.
   const [token] = useState(() => takeInviteToken());
   const lookup = useMutation({
     ...NEVER_PAUSE,
@@ -37,7 +37,7 @@ function InvitePage() {
       unwrap(await client.api.POST("/account-links/lookup", { body: { token: value } })),
   });
   const { mutate } = lookup;
-  // Einmal nachschlagen, auch wenn `StrictMode` den Effekt doppelt ausführt.
+  // Look it up once, even if `StrictMode` runs the effect twice.
   const started = useRef(false);
   useEffect(() => {
     if (!token || started.current) return;

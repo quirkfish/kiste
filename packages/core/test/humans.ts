@@ -1,4 +1,4 @@
-// Für Tests der Domänenfunktionen: Menschen direkt in der Datenbank anlegen und Projekten beitreten lassen, an einem Ort.
+// For tests of the domain functions: create humans directly in the database and add them to projects, in one place.
 
 import { type Conn, getProject, schema, setMember } from "../src/db/index.ts";
 import { newId, type ProjectRole, type UserKind } from "../src/index.ts";
@@ -6,13 +6,13 @@ import { newId, type ProjectRole, type UserKind } from "../src/index.ts";
 export type TestHuman = {
   id: string;
   handle: string;
-  /** Passt auf `CommentActor` und `StatusActor`. */
+  /** Fits `CommentActor` and `StatusActor`. */
   actor: { userId: string; mayModerate: boolean };
 };
 
 /**
- * Legt einen Benutzer an (Standard: Mensch, kein Admin, aktiv, Anzeigename gleich Handle). Ohne Mitgliedschaft; dafür
- * `addMember`.
+ * Creates a user (default: human, not an admin, active, display name equal to the handle). Without a membership; use
+ * `addMember` for that.
  */
 export function addHuman(
   db: Conn,
@@ -34,7 +34,7 @@ export function addHuman(
   return { id, handle, actor: { userId: id, mayModerate: isAdmin } };
 }
 
-/** Lässt `user` dem Projekt (ID oder Slug) mit `role` beitreten oder ändert die Rolle, über `setMember`. */
+/** Adds `user` to the project (ID or slug) with `role`, or changes the role, via `setMember`. */
 export function addMember(
   db: Conn,
   project: string,

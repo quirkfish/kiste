@@ -1,13 +1,13 @@
-// Video im Browser (F-34): wann der Video-Player eine Version zeigt. Ohne React: Die Auswahl des Viewers braucht das schon
-// im Haupt-Bundle.
+// Video in the browser (F-34): when the video player shows a version. No React: the viewer selection needs this in the
+// main bundle already.
 import type { Asset, VersionFile } from "@kiste/api";
 import { deriveAssetType } from "@kiste/core";
 import { mainFile } from "@/lib/version-info";
 
 /**
- * Gehört die Version in den Video-Player? Ja bei Videodateien (nach MIME-Typ) und bei Assets vom Typ „Video“. Ob der
- * Browser das Format abspielen kann, zeigt erst das Laden (`error`-Ereignis); `canPlayType` sagt zu `video/quicktime` oft
- * „nein“, obwohl die meisten `.mov` (H.264) laufen.
+ * Does the version belong in the video player? Yes for video files (by MIME type) and for assets of type "Video". Whether
+ * the browser can play the format only shows on loading (`error` event); `canPlayType` often says "no" to
+ * `video/quicktime` even though most `.mov` files (H.264) play.
  */
 export function isVideo(
   asset: Pick<Asset, "type">,
@@ -19,7 +19,7 @@ export function isVideo(
 }
 
 /**
- * Länge eines Einzelbilds in Sekunden für die Schritt-Knöpfe. ponytail: fest 30 fps, der Browser nennt die Bildrate nicht;
- * bei 60 fps überspringt ein Schritt ein Bild. Genauer, sobald der Server die Bildrate ausliest (F-5, ffmpeg mit F-83).
+ * Length of a single frame in seconds for the step buttons. ponytail: fixed at 30 fps, the browser does not report the
+ * frame rate; at 60 fps one step skips a frame. More precise once the server extracts the frame rate (F-5, ffmpeg with F-83).
  */
 export const FRAME_SECONDS = 1 / 30;

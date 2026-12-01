@@ -43,17 +43,17 @@ beforeEach(() => {
 
 const lastUsed = (id: string) => getApiToken(db, id).lastUsedAt?.getTime();
 
-describe("Token anlegen", () => {
-  test("Format kiste_ + 32 Byte base64url; nur der SHA-256 liegt in der Datenbank, das Präfix sichtbar", () => {
+describe("Creating tokens", () => {
+  test("format kiste_ + 32 bytes base64url; only the SHA-256 is in the database, the prefix visible", () => {
     const { token, apiToken } = createApiToken(db, {
       userId: bot,
-      name: "  ComfyUI-Lauf  ",
+      name: "  ComfyUI-Run  ",
       scopes: ["comment", "read", "read"],
     });
     expect(token).toMatch(/^kiste_[A-Za-z0-9_-]{43}$/);
     expect(apiToken).toMatchObject({
       userId: bot,
-      name: "ComfyUI-Lauf",
+      name: "ComfyUI-Run",
       prefix: token.slice(6, 14),
       scopes: ["read", "comment"],
       projectIds: [],
@@ -73,37 +73,42 @@ describe("Token anlegen", () => {
     expect(JSON.stringify(rows)).not.toContain(token.slice(6));
   });
 
-  test("Projekte per ID oder Slug, gespeichert als IDs; unbekannte sind ungültig", () => {
-    const a = createProject(db, { name: "Space Boys" });
+  test("projects by ID or slug, stored as IDs; unknown ones are invalid", () => {
+    const a = createProject(db, { name: "Moonbase" });
     const b = createProject(db, { name: "Kiste" });
     const { apiToken } = createApiToken(db, {
       userId: bot,
       name: "x",
       scopes: ["read"],
-      projects: ["space-boys", b.id, a.id],
+      projects: ["moonbase", b.id, a.id],
     });
     expect(apiToken.projectIds).toEqual([a.id, b.id]);
     expect(() =>
-      createApiToken(db, { userId: bot, name: "x", scopes: ["read"], projects: ["gibts-nicht"] }),
+      createApiToken(db, {
+        userId: bot,
+        name: "x",
+        scopes: ["read"],
+        projects: ["does-not-exist"],
+      }),
     ).toThrow(expect.objectContaining({ code: "invalid" }));
     expect(listApiTokens(db, bot)).toHaveLength(1);
   });
 
   test.each([
-    ["ohne Scope", { scopes: [] }, "invalid"],
-    ["unbekannter Scope", { scopes: ["admin"] }, "invalid"],
-    ["leerer Name", { name: " " }, "invalid"],
-    ["zu langer Name", { name: "x".repeat(101) }, "invalid"],
-    ["Ablauf in der Vergangenheit", { expiresAt: at(-1) }, "invalid"],
-    ["Ablauf jetzt", { expiresAt: t0 }, "invalid"],
-    ["unbekannter Benutzer", { userId: "gibts-nicht" }, "not_found"],
+    ["without a scope", { scopes: [] }, "invalid"],
+    ["unknown scope", { scopes: ["admin"] }, "invalid"],
+    ["empty name", { name: " " }, "invalid"],
+    ["name too long", { name: "x".repeat(101) }, "invalid"],
+    ["expiry in the past", { expiresAt: at(-1) }, "invalid"],
+    ["expiry now", { expiresAt: t0 }, "invalid"],
+    ["unknown user", { userId: "does-not-exist" }, "not_found"],
   ])("%s → %s", (_, patch, code) => {
     const input = { userId: bot, name: "x", scopes: ["read"], ...patch };
-    // biome-ignore lint/suspicious/noExplicitAny: absichtlich ungültige Eingaben, wie sie über die API kämen.
+    // biome-ignore lint/suspicious/noExplicitAny: deliberately invalid input, as it would come via the API.
     expect(() => createApiToken(db, input as any, t0)).toThrow(expect.objectContaining({ code }));
   });
 
-  test("kein Token für deaktivierte Benutzer", () => {
+  test("no token for disabled users", () => {
     db.$client.prepare("update users set disabled_at = 1 where id = ?").run(bot);
     expect(() => createApiToken(db, { userId: bot, name: "x", scopes: ["read"] })).toThrow(
       expect.objectContaining({ code: "conflict" }),
@@ -111,8 +116,8 @@ describe("Token anlegen", () => {
   });
 });
 
-describe("Token prüfen", () => {
-  test("gültig: Benutzer und Token; unbekannt, widerrufen, abgelaufen, deaktiviert → undefined", () => {
+describe("Verifying tokens", () => {
+  test("valid: user and token; unknown, revoked, expired, disabled → undefined", () => {
     const valid = createApiToken(db, { userId: bot, name: "a", scopes: ["read"] }, t0);
     const expiring = createApiToken(
       db,
@@ -127,7 +132,7 @@ describe("Token prüfen", () => {
       user: { id: bot, handle: "comfy-bot", kind: "agent", isAdmin: false },
     });
     expect(verifyApiToken(db, `${valid.token}x`, t0)).toBeUndefined();
-    expect(verifyApiToken(db, "kiste_falsch", t0)).toBeUndefined();
+    expect(verifyApiToken(db, "kiste_wrong", t0)).toBeUndefined();
     expect(verifyApiToken(db, "", t0)).toBeUndefined();
     expect(verifyApiToken(db, revoked.token, t0)).toBeUndefined();
 
@@ -138,7 +143,7 @@ describe("Token prüfen", () => {
     expect(verifyApiToken(db, valid.token, t0)).toBeUndefined();
   });
 
-  test("last_used_at höchstens einmal pro Minute", () => {
+  test("last_used_at at most once per minute", () => {
     const { token, apiToken } = createApiToken(db, { userId: bot, name: "a", scopes: ["read"] });
     expect(lastUsed(apiToken.id)).toBeUndefined();
     expect(verifyApiToken(db, token, t0)?.apiToken.lastUsedAt).toEqual(t0);
@@ -149,7 +154,7 @@ describe("Token prüfen", () => {
     expect(lastUsed(apiToken.id)).toBe(at(MINUTE).getTime());
   });
 
-  test("per ID (Aussteller vorsignierter URLs): dieselben Regeln, last_used_at bleibt", () => {
+  test("by ID (issuer of presigned URLs): the same rules, last_used_at stays", () => {
     const valid = createApiToken(db, { userId: bot, name: "a", scopes: ["write"] }, t0);
     const expiring = createApiToken(
       db,
@@ -164,7 +169,7 @@ describe("Token prüfen", () => {
       user: { id: bot, handle: "comfy-bot", kind: "agent" },
     });
     expect(lastUsed(valid.apiToken.id)).toBeUndefined();
-    expect(getUsableApiToken(db, "gibts-nicht", t0)).toBeUndefined();
+    expect(getUsableApiToken(db, "does-not-exist", t0)).toBeUndefined();
     expect(getUsableApiToken(db, revoked.apiToken.id, t0)).toBeUndefined();
     expect(getUsableApiToken(db, expiring.apiToken.id, at(MINUTE - 1))).toBeDefined();
     expect(getUsableApiToken(db, expiring.apiToken.id, at(MINUTE))).toBeUndefined();
@@ -173,20 +178,20 @@ describe("Token prüfen", () => {
     db.$client.prepare("update users set disabled_at = 1 where id = ?").run(bot);
     expect(getUsableApiToken(db, valid.apiToken.id, t0)).toBeUndefined();
     expect(getActiveUser(db, bot)).toBeUndefined();
-    expect(getActiveUser(db, "gibts-nicht")).toBeUndefined();
+    expect(getActiveUser(db, "does-not-exist")).toBeUndefined();
   });
 });
 
-describe("Tokens auflisten und widerrufen", () => {
-  test("eigene Tokens, neueste zuerst, auch widerrufene; fremde gelten als nicht gefunden", () => {
+describe("Listing and revoking tokens", () => {
+  test("own tokens, newest first, revoked ones too; others' count as not found", () => {
     const other = createAgent(db, { handle: "other-bot", name: "Other" }).id;
-    const first = createApiToken(db, { userId: bot, name: "eins", scopes: ["read"] });
-    const second = createApiToken(db, { userId: bot, name: "zwei", scopes: ["write"] });
+    const first = createApiToken(db, { userId: bot, name: "one", scopes: ["read"] });
+    const second = createApiToken(db, { userId: bot, name: "two", scopes: ["write"] });
     const foreign = createApiToken(db, { userId: other, name: "fremd", scopes: ["read"] });
 
     const revoked = revokeApiToken(db, bot, first.apiToken.id, t0);
     expect(revoked.revokedAt).toEqual(t0);
-    // Nochmals widerrufen ändert nichts.
+    // Revoking again changes nothing.
     expect(revokeApiToken(db, bot, first.apiToken.id, at(MINUTE)).revokedAt).toEqual(t0);
     expect(() => revokeApiToken(db, bot, foreign.apiToken.id)).toThrow(
       expect.objectContaining({ code: "not_found" }),
@@ -194,44 +199,44 @@ describe("Tokens auflisten und widerrufen", () => {
     expect(verifyApiToken(db, foreign.token)).toBeDefined();
 
     expect(listApiTokens(db, bot).map((t) => [t.name, t.revokedAt !== null])).toEqual([
-      ["zwei", false],
-      ["eins", true],
+      ["two", false],
+      ["one", true],
     ]);
     expect(listApiTokens(db, other).map((t) => t.id)).toEqual([foreign.apiToken.id]);
     expect(second.apiToken.id).not.toBe(first.apiToken.id);
   });
 });
 
-describe("Projektbeschränkung", () => {
+describe("Project restriction", () => {
   function seed() {
-    const a = createProject(db, { name: "Space Boys" });
-    const b = createProject(db, { name: "Geheim" });
+    const a = createProject(db, { name: "Moonbase" });
+    const b = createProject(db, { name: "Secret" });
     const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
     registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
-    const anker = createAsset(db, { project: a.id, name: "Anker" });
-    const tresor = createAsset(db, { project: b.id, name: "Tresor" });
-    createVersion(db, { assetId: anker.id, files });
-    createVersion(db, { assetId: tresor.id, files });
-    setAssetTags(db, anker.id, ["schiff"]);
-    setAssetTags(db, tresor.id, ["geheim", "schiff"]);
-    return { a, b, anker, tresor, allowed: [a.id] };
+    const anchor = createAsset(db, { project: a.id, name: "Anchor" });
+    const vault = createAsset(db, { project: b.id, name: "Vault" });
+    createVersion(db, { assetId: anchor.id, files });
+    createVersion(db, { assetId: vault.id, files });
+    setAssetTags(db, anchor.id, ["ship"]);
+    setAssetTags(db, vault.id, ["secret", "ship"]);
+    return { a, b, anchor, vault, allowed: [a.id] };
   }
 
-  test("Listen, Suche und Tags zeigen nur erlaubte Projekte; ein fremdes Projekt gilt als nicht gefunden", () => {
-    const { a, b, anker, tresor, allowed } = seed();
-    expect(listProjects(db, { ids: allowed }).map((p) => p.slug)).toEqual(["space-boys"]);
-    expect(listProjects(db).map((p) => p.slug)).toEqual(["geheim", "space-boys"]);
+  test("lists, search and tags show only allowed projects; a foreign project counts as not found", () => {
+    const { a, b, anchor, vault, allowed } = seed();
+    expect(listProjects(db, { ids: allowed }).map((p) => p.slug)).toEqual(["moonbase"]);
+    expect(listProjects(db).map((p) => p.slug)).toEqual(["moonbase", "secret"]);
 
-    expect(listAssets(db, { projectIds: allowed }).items.map((x) => x.id)).toEqual([anker.id]);
-    expect(searchAssets(db, { projectIds: allowed }).items.map((x) => x.id)).toEqual([anker.id]);
-    expect(searchAssets(db, { q: "tresor", projectIds: allowed }).items).toEqual([]);
-    expect(searchAssets(db, { q: "tresor" }).items.map((x) => x.id)).toEqual([tresor.id]);
-    expect(suggestTags(db, "", 20, allowed)).toEqual([{ name: "schiff", count: 1 }]);
-    expect(suggestTags(db).map((t) => t.name)).toEqual(["schiff", "geheim"]);
+    expect(listAssets(db, { projectIds: allowed }).items.map((x) => x.id)).toEqual([anchor.id]);
+    expect(searchAssets(db, { projectIds: allowed }).items.map((x) => x.id)).toEqual([anchor.id]);
+    expect(searchAssets(db, { q: "vault", projectIds: allowed }).items).toEqual([]);
+    expect(searchAssets(db, { q: "vault" }).items.map((x) => x.id)).toEqual([vault.id]);
+    expect(suggestTags(db, "", 20, allowed)).toEqual([{ name: "ship", count: 1 }]);
+    expect(suggestTags(db).map((t) => t.name)).toEqual(["ship", "secret"]);
 
-    // Fremd und unbekannt sehen gleich aus.
-    const notFound = { code: "not_found", message: "Projekt nicht gefunden" };
-    for (const project of [b.id, b.slug, "gibts-nicht"]) {
+    // Foreign and unknown look the same.
+    const notFound = { code: "not_found", message: "Project not found" };
+    for (const project of [b.id, b.slug, "does-not-exist"]) {
       expect(() => getProject(db, project, allowed)).toThrow(expect.objectContaining(notFound));
       expect(() => listAssets(db, { project, projectIds: allowed })).toThrow(
         expect.objectContaining(notFound),
@@ -241,35 +246,35 @@ describe("Projektbeschränkung", () => {
       );
     }
     expect(getProject(db, a.slug, allowed).id).toBe(a.id);
-    expect(() => getAssetByRef(db, "geheim/tresor", allowed)).toThrow(
+    expect(() => getAssetByRef(db, "secret/vault", allowed)).toThrow(
       expect.objectContaining({
         code: "not_found",
-        message: "Asset „geheim/tresor“ nicht gefunden",
+        message: 'Asset "secret/vault" not found',
       }),
     );
-    expect(getAssetByRef(db, "geheim/tresor").id).toBe(tresor.id);
+    expect(getAssetByRef(db, "secret/vault").id).toBe(vault.id);
   });
 
-  test("owningProjectId: Projekt, Asset, Kandidaten-Set und Kommentar; unbekannt → undefined", () => {
-    const { a, b, anker, tresor } = seed();
+  test("owningProjectId: project, asset, candidate set and comment; unknown → undefined", () => {
+    const { a, b, anchor, vault } = seed();
     const comment = createComment(
       db,
       { userId: null, mayModerate: true },
       {
-        assetId: tresor.id,
-        body: "Hallo",
+        assetId: vault.id,
+        body: "Hello",
       },
     );
     expect(owningProjectId(db, "project", a.slug)).toBe(a.id);
     expect(owningProjectId(db, "project", b.id)).toBe(b.id);
-    expect(owningProjectId(db, "asset", anker.id)).toBe(a.id);
+    expect(owningProjectId(db, "asset", anchor.id)).toBe(a.id);
     expect(owningProjectId(db, "comment", comment.id)).toBe(b.id);
-    const set = createCandidateSet(db, { project: b.id, name: "Lauf" });
+    const set = createCandidateSet(db, { project: b.id, name: "Run" });
     expect(owningProjectId(db, "candidate_set", set.id)).toBe(b.id);
-    // Ein normales Asset ist kein Kandidaten-Set.
-    expect(owningProjectId(db, "candidate_set", anker.id)).toBeUndefined();
+    // A normal asset is not a candidate set.
+    expect(owningProjectId(db, "candidate_set", anchor.id)).toBeUndefined();
     for (const kind of ["project", "asset", "candidate_set", "comment"] as const) {
-      expect(owningProjectId(db, kind, "gibts-nicht")).toBeUndefined();
+      expect(owningProjectId(db, kind, "does-not-exist")).toBeUndefined();
     }
   });
 });

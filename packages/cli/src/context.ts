@@ -1,5 +1,5 @@
-// Was ein Befehl zum Arbeiten bekommt. `Runtime` ist alles, was die CLI von außen braucht; `index.ts` füllt es mit dem
-// echten Prozess, Tests mit Attrappen, so läuft `run` im Test ohne Kindprozess.
+// What a command gets to work with. `Runtime` is everything the CLI needs from outside; `index.ts` fills it with the
+// real process, tests with fakes, so `run` runs in tests without a child process.
 import { configFilePath, loadConfig, type StoredConfig } from "./config.ts";
 import type { Output, Writer } from "./output.ts";
 import type { Input } from "./prompt.ts";
@@ -12,22 +12,22 @@ export type Runtime = {
   stderr: Writer;
   fetch: typeof fetch;
   platform: NodeJS.Platform;
-  /** Home des Benutzers; `undefined`, wenn sich keines bestimmen lässt (z. B. UID ohne Eintrag im Container). */
+  /** The user's home; `undefined` if none can be determined (e.g. a UID without an entry in a container). */
   homedir: string | undefined;
-  /** Bricht laufende Anfragen ab (Strg+C, SIGTERM): Sie enden als `cancelled`. Ohne: nicht abbrechbar. */
+  /** Cancels running requests (Ctrl+C, SIGTERM): they end as `cancelled`. Without it: not cancellable. */
   signal?: AbortSignal;
 };
 
 export type Context = {
   readonly rt: Runtime;
   readonly out: Output;
-  /** Die globalen Optionen: `--server` (nur wenn angegeben), `--json`, `--quiet`. */
+  /** The global options: `--server` (only if given), `--json`, `--quiet`. */
   readonly flags: { server?: string; json: boolean; quiet: boolean };
-  /** Pfad der Konfigurationsdatei (siehe `configFilePath`). */
+  /** Path of the config file (see `configFilePath`). */
   readonly configPath: string | undefined;
-  /** Pfad der Datei mit dem Stand angefangener Uploads (siehe `stateFilePath`). */
+  /** Path of the file with the state of started uploads (see `stateFilePath`). */
   readonly statePath: string | undefined;
-  /** Die gespeicherte Anmeldung, höchstens einmal gelesen; ihr Token ist als Geheimnis vermerkt. */
+  /** The saved login, read at most once; its token is registered as a secret. */
   loadConfig(): Promise<StoredConfig | undefined>;
 };
 

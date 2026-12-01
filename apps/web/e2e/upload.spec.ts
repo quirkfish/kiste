@@ -10,9 +10,8 @@ const MB = 1024 * 1024;
 const PROMPT = "lowpoly spaceship hull, orange paint, studio light";
 
 const uploadBar = (page: Page) => page.getByRole("region", { name: "Uploads" });
-/** Zeile eines Assets in der Liste der Projektseite. */
 
-/** Wählt Dateien über die Schaltfläche, also den echten Dateiauswahldialog des Browsers. */
+/** Chooses files through the button, i.e. the browser's real file chooser. */
 async function chooseFiles(
   page: Page,
   button: string,
@@ -25,7 +24,7 @@ async function chooseFiles(
   await chooser.setFiles(files);
 }
 
-/** Merkt sich die tus-Anfragen des Browsers mit ihrem Offset, auch über ein Neuladen hinweg. */
+/** Records the browser's tus requests with their offset, also across a reload. */
 function watchUploads(page: Page) {
   const requests: string[] = [];
   page.on("request", (request: Request) => {
@@ -41,18 +40,18 @@ function watchUploads(page: Page) {
   };
 }
 
-/** Eine große Datei auf Platte: Beim erneuten Wählen hat sie dieselbe Änderungszeit wie beim ersten Mal. */
+/** A large file on disk: when chosen again it has the same modification time as the first time. */
 function bigFileOnDisk(bytes: Buffer) {
   const path = test.info().outputPath("big.bin");
   writeFileSync(path, bytes);
   return path;
 }
 
-/** Hauptdatei der aktuellen Version des einzigen Assets im Projekt, per API (wie ein Agent sie läse). */
+/** Main file of the current version of the only asset in the project, through the API (as an agent would read it). */
 async function onlyAssetFile(baseURL: string, project: string) {
   const data = seed(baseURL);
   const [asset] = await data.search({ project });
-  if (!asset) throw new Error("kein Asset im Projekt");
+  if (!asset) throw new Error("no asset in the project");
   const { items } = unwrap(
     await data.client.api.GET("/assets/{id}/versions", { params: { path: { id: asset.id } } }),
   );
@@ -70,7 +69,7 @@ test("upload: drop an image on a project, the asset appears with its thumbnail",
 
   await dropFiles(page, [{ name: "Spaceship.png", type: "image/png", bytes: COMFY_PNG }]);
 
-  // Der Name folgt dem Dateinamen; die Besetzung zeigt das Asset ohne Neuladen, das Thumbnail folgt per Job.
+  // The name follows the file name; the cast shows the asset without reloading, the thumbnail follows from a job.
   await expect(uploadBar(page).getByText("1 file uploaded")).toBeVisible();
   const spaceship = page.locator('main [data-cast-row="Spaceship"]');
   await expect(spaceship).toBeVisible();
@@ -80,7 +79,7 @@ test("upload: drop an image on a project, the asset appears with its thumbnail",
     .poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
 
-  // Die Zeile in der Leiste führt zum Asset; die erste Version nennt die angemeldete Person als Ersteller.
+  // The row in the bar leads to the asset; the first version names the signed-in person as its creator.
   await uploadBar(page).getByRole("link", { name: "Open Spaceship.png" }).click();
   await expect(page).toHaveURL(/\/p\/moon-base\/a\/spaceship$/);
   await expect(page.getByText(PROMPT)).toBeVisible();
@@ -111,7 +110,7 @@ test("upload: ten images chosen at once become ten assets with thumbnails", asyn
   await expect(uploadBar(page).getByText("10 files uploaded")).toBeVisible();
   const cards = page.locator("main [data-cast-row]");
   await expect(cards).toHaveCount(10);
-  // Alle Thumbnails erscheinen, ohne dass die Seite neu geladen wird.
+  // All thumbnails appear without the page reloading.
   await expect
     .poll(() =>
       page
@@ -137,7 +136,7 @@ test("upload: drop a file on an asset for a new version with a note", async ({ p
   await dialog.getByLabel("Change note (optional)").fill("second try");
   await dialog.getByRole("button", { name: "Upload", exact: true }).click();
 
-  // Die Seite wechselt von selbst auf die neue aktuelle Version; Dateiliste, Notiz und Prompt folgen.
+  // The page switches to the new current version by itself; file list, note and prompt follow.
   await expect(uploadBar(page).getByText("Version 2 created")).toBeVisible();
   await expect(page.getByText("Showing version 2 (current)")).toBeVisible();
   await expect(
@@ -162,7 +161,7 @@ test("upload: a large file continues after an interrupted request instead of sta
   await page.goto("/p/moon-base");
   const bytes = randomBytes(9 * MB);
   const uploads = watchUploads(page);
-  // Die Verbindung reißt beim zweiten Abschnitt ab; danach geht alles durch.
+  // The connection breaks on the second chunk; after that everything goes through.
   let patches = 0;
   await page.route("**/api/v1/uploads/*", (route) =>
     route.request().method() === "PATCH" && ++patches === 2
@@ -177,11 +176,11 @@ test("upload: a large file continues after an interrupted request instead of sta
   });
 
   await expect(uploadBar(page).getByText("1 file uploaded")).toBeVisible({ timeout: 20_000 });
-  // 0 kam an, 4 MB riss ab, nach dem HEAD ging es bei 4 MB weiter: ein einziger Upload, nicht von vorn.
+  // 0 arrived, 4 MB broke off, after the HEAD it continued at 4 MB: a single upload, not from the start.
   expect(uploads.patches()).toEqual(["0", String(4 * MB), String(4 * MB), String(8 * MB)]);
   expect(uploads.count("POST")).toBe(1);
   expect(uploads.count("HEAD")).toBe(1);
-  // Der Server hat die Datei vollständig und unverändert.
+  // The server has the file complete and unchanged.
   const { file } = await onlyAssetFile(baseURL, "moon-base");
   expect(file).toMatchObject({
     path: "big.bin",
@@ -205,7 +204,7 @@ test("upload: after a reload the same file continues where it stopped; the page 
     dialogs.push(dialog.type());
     void dialog.accept();
   });
-  // Der erste Abschnitt kommt an, alle weiteren reißen ab.
+  // The first chunk arrives, all further ones break off.
   let patches = 0;
   await page.route("**/api/v1/uploads/*", (route) =>
     route.request().method() === "PATCH" && ++patches > 1
@@ -221,12 +220,12 @@ test("upload: after a reload the same file continues where it stopped; the page 
   await expect(page.getByText("No assets in this project yet")).toBeVisible();
   await expect(uploadBar(page)).toBeHidden();
 
-  // Nach dem Neuladen ist die Verbindung wieder da; dieselbe Datei erneut zu wählen setzt den Upload fort.
+  // After reloading the connection is back; choosing the same file again resumes the upload.
   await page.unroute("**/api/v1/uploads/*");
   await chooseFiles(page, "Upload files", path);
   await expect(uploadBar(page).getByText("1 file uploaded")).toBeVisible({ timeout: 20_000 });
 
-  // Nur ein Upload angelegt; nach dem Neuladen ab 4 MB statt ab 0.
+  // Only one upload created; after reloading from 4 MB instead of from 0.
   expect(uploads.count("POST")).toBe(1);
   const afterReload = uploads.all.slice(uploads.all.lastIndexOf("HEAD"));
   expect(afterReload).toEqual(["HEAD", `PATCH ${4 * MB}`, `PATCH ${8 * MB}`]);
@@ -243,11 +242,11 @@ test("upload: signing out while an upload runs asks first; staying keeps the upl
   await data.createProject("Moon Base");
   await page.goto("/p/moon-base");
   await expect(page.getByText("No assets in this project yet")).toBeVisible();
-  // Der Server bekommt die Datei erst, wenn der Test es erlaubt.
+  // The server only gets the file when the test allows it.
   let gate = Promise.resolve();
   await page.route("**/api/v1/blobs", async (route) => {
     await gate;
-    // Wurde die Anfrage inzwischen abgebrochen (Abmelden), gibt es nichts mehr fortzusetzen.
+    // If the request was aborted meanwhile (sign-out), there is nothing left to continue.
     await route.continue().catch(() => {});
   });
   const signOut = async () => {
@@ -256,7 +255,7 @@ test("upload: signing out while an upload runs asks first; staying keeps the upl
   };
   const dialog = page.getByRole("dialog", { name: "Sign out?" });
 
-  // Mit laufendem Upload fragt „Sign out“ erst nach; der Fokus liegt im Dialog auf der sicheren Wahl.
+  // With an upload running, "Sign out" asks first; the focus in the dialog is on the safe choice.
   let release = () => {};
   gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -270,13 +269,13 @@ test("upload: signing out while an upload runs asks first; staying keeps the upl
   ).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Stay signed in" })).toBeFocused();
 
-  // Esc schließt die Rückfrage; der Fokus kehrt zum Benutzermenü zurück, nichts ist passiert.
+  // Esc closes the confirmation; the focus returns to the user menu, nothing happened.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "User menu" })).toBeFocused();
   await expect(page).toHaveURL(/\/p\/moon-base$/);
 
-  // „Stay signed in“ ebenso; der Upload läuft weiter und wird fertig.
+  // "Stay signed in" likewise; the upload keeps running and finishes.
   await signOut();
   await dialog.getByRole("button", { name: "Stay signed in" }).click();
   await expect(dialog).toBeHidden();
@@ -285,7 +284,7 @@ test("upload: signing out while an upload runs asks first; staying keeps the upl
   await expect(uploadBar(page).getByText("1 file uploaded")).toBeVisible();
   await expect(page.locator('main [data-cast-row="Spaceship"]')).toBeVisible();
 
-  // Bestätigen bricht den nächsten Upload ab und meldet ab; die Datei kommt nie an.
+  // Confirming cancels the next upload and signs out; the file never arrives.
   gate = new Promise<void>((resolve) => {
     release = resolve;
   });

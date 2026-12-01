@@ -1,4 +1,4 @@
-// Einstieg der CLI ohne Prozess: Argumente lesen, Befehl suchen und ausführen, Fehler ausgeben, Exit-Code liefern.
+// The CLI's entry point without a process: read the arguments, find and run the command, print errors, return the exit code.
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 import { COMMANDS } from "./commands/index.ts";
 import { createContext, type Runtime } from "./context.ts";
@@ -7,7 +7,7 @@ import { commandHelp, rootHelp } from "./help.ts";
 import { createOutput, type Output } from "./output.ts";
 import { showVersion } from "./version-check.ts";
 
-/** Globale Optionen, vor oder nach dem Befehl. */
+/** Global options, before or after the command. */
 const GLOBAL_OPTIONS = {
   server: { type: "string" },
   json: { type: "boolean" },
@@ -16,10 +16,10 @@ const GLOBAL_OPTIONS = {
   help: { type: "boolean", short: "h" },
 } as const;
 
-/** Führt `kiste <argv>` aus und liefert den Exit-Code (0 ok, 1 Fehler, 2 falsche Benutzung). */
+/** Runs `kiste <argv>` and returns the exit code (0 ok, 1 error, 2 wrong usage). */
 export async function run(argv: string[], rt: Runtime): Promise<number> {
-  // Erst nachsichtig lesen (nichts davon wirft): `--json` und `--quiet` müssen auch für die Fehlermeldung eines
-  // falschen Aufrufs gelten, und der Befehl bestimmt, welche weiteren Optionen es gibt.
+  // Read leniently first (none of this throws): `--json` and `--quiet` must also apply to the error message of a wrong
+  // call, and the command determines which further options exist.
   const pre = parseArgs({
     args: argv,
     options: GLOBAL_OPTIONS,
@@ -30,8 +30,8 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
   const json = pre.values.json === true;
   const quiet = pre.values.quiet === true;
   const out = createOutput({ stdout: rt.stdout, stderr: rt.stderr, json, quiet });
-  // Optionen eines Befehls gehören hinter seinen Namen. Davor ist die Option unbekannt, und ihr Wert
-  // (`--project foo upload`) gälte als Name des Befehls; dann hilft ein Hinweis mehr als "unbekannter Befehl".
+  // A command's options belong after its name. Before it the option is unknown, and its value (`--project foo upload`)
+  // would count as the command name; then a hint helps more than "unknown command".
   const nameToken = pre.tokens.find((t) => t.kind === "positional");
   const misplaced = pre.tokens.find(
     (t) =>
@@ -62,19 +62,19 @@ export async function run(argv: string[], rt: Runtime): Promise<number> {
 async function dispatch(
   argv: string[],
   name: string | undefined,
-  /** Eine unbekannte Option vor dem Namen des Befehls, falls es eine gibt. */
+  /** An unknown option before the command name, if there is one. */
   misplacedOption: string | undefined,
   rt: Runtime,
   out: Output,
   mode: { json: boolean; quiet: boolean },
 ) {
   const command = COMMANDS.find((c) => c.name === name);
-  // Jetzt streng: Unbekannte Optionen und fehlende Werte sind Aufruffehler.
+  // Now strictly: unknown options and missing values are usage errors.
   let parsed: ReturnType<typeof parseStrict>;
   try {
     parsed = parseStrict(argv, command?.options);
   } catch (err) {
-    // Ein unbekannter Befehl ist die wahrscheinlichere Ursache als eine unbekannte Option (siehe `misplacedOption`).
+    // An unknown command is the likelier cause than an unknown option (see `misplacedOption`).
     if (name !== undefined && !command) throw unknownCommand(name, misplacedOption);
     throw usageError(err instanceof Error ? err.message : String(err));
   }

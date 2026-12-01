@@ -10,7 +10,7 @@ import {
 } from "./lib/status";
 import { comment, statusChange } from "./test-utils";
 
-test("Aktionen: alle Ziele außer dem jetzigen Status, in fester Reihenfolge; `draft` ist kein Ziel", () => {
+test("actions: all targets except the current status, in a fixed order; `draft` is not a target", () => {
   expect(STATUS_TARGETS).toEqual(["review", "approved", "rejected"]);
   expect(statusTargets("draft", true)).toEqual(["review", "approved", "rejected"]);
   expect(statusTargets("review", true)).toEqual(["approved", "rejected"]);
@@ -18,17 +18,17 @@ test("Aktionen: alle Ziele außer dem jetzigen Status, in fester Reihenfolge; `d
   expect(statusTargets("rejected", true)).toEqual(["review", "approved"]);
 });
 
-test("Aktionen ohne Schreibrecht (unter Bearbeiter): keine, bei jedem Status", () => {
+test("actions without write access (below editor): none, for every status", () => {
   for (const status of ["draft", "review", "approved", "rejected"] as const) {
     expect(statusTargets(status, false)).toEqual([]);
   }
 });
 
-test("Nachbarversionen: die nächstkleinere und nächstgrößere Nummer, auch bei Lücken; am Rand nichts", () => {
+test("neighbouring versions: the next lower and next higher number, also across gaps; nothing at the edge", () => {
   const versions = [1, 2, 4, 7].map((number) => ({ number }));
   expect(neighbour(versions, 4, -1)).toBe(2);
   expect(neighbour(versions, 4, 1)).toBe(7);
-  expect(neighbour(versions, 3, -1)).toBe(2); // 3 gibt es nicht; es zählt die Lage dazwischen
+  expect(neighbour(versions, 3, -1)).toBe(2); // 3 does not exist; its position in between counts
   expect(neighbour(versions, 3, 1)).toBe(4);
   expect(neighbour(versions, 1, -1)).toBeUndefined();
   expect(neighbour(versions, 7, 1)).toBeUndefined();
@@ -40,9 +40,9 @@ const thread = (id: string, createdAt: string, fields: Partial<Comment> = {}): T
   replies: [],
 });
 const change = (id: string, createdAt: string, fields: Partial<StatusChange> = {}) =>
-  statusChange("a", id, { createdAt, reason: "Grund", ...fields });
+  statusChange("a", id, { createdAt, reason: "Reason", ...fields });
 
-test("Zeitleiste: Threads und Wechsel mit Begründung nach Zeit; ohne Begründung fällt ein Wechsel weg", () => {
+test("timeline: threads and changes with a reason by time; a change without a reason is dropped", () => {
   const entries = timeline(
     [thread("c1", "2026-01-03T10:00:00.000Z"), thread("c2", "2026-01-03T12:00:00.000Z")],
     [
@@ -60,7 +60,7 @@ test("Zeitleiste: Threads und Wechsel mit Begründung nach Zeit; ohne Begründun
   expect(entries.map((e) => e.kind)).toEqual(["status", "thread", "status", "thread"]);
 });
 
-test("Zeitleiste: bei gleicher Zeit steht der Thread vor dem Wechsel; ohne alles bleibt sie leer", () => {
+test("timeline: at the same time the thread comes before the change; with nothing it stays empty", () => {
   const at = "2026-01-03T10:00:00.000Z";
   const entries = timeline([thread("c1", at)], [change("s1", at)]);
   expect(entries.map((e) => e.kind)).toEqual(["thread", "status"]);
@@ -70,13 +70,13 @@ test("Zeitleiste: bei gleicher Zeit steht der Thread vor dem Wechsel; ohne alles
 
 const ANNA = { id: "u3", handle: "anna", name: "Anna Schmidt", kind: "human" } as const;
 const conflict = (details?: unknown, code = "already_rejected") =>
-  new KisteApiError(409, { error: { code, message: "schon verworfen", details } });
+  new KisteApiError(409, { error: { code, message: "already rejected", details } });
 
-test("alreadyRejectedOf: liest die bestehende Verwerfung aus `details` eines 409 `already_rejected`", () => {
+test("alreadyRejectedOf: reads the existing rejection from the `details` of a 409 `already_rejected`", () => {
   expect(
-    alreadyRejectedOf(conflict({ reason: "Zu dunkel", by: ANNA, at: "2026-01-03T10:30:00.000Z" })),
-  ).toEqual({ reason: "Zu dunkel", by: ANNA, at: "2026-01-03T10:30:00.000Z" });
-  // Ohne Begründung, vom Admin-Token, ohne Verlaufszeile: die Felder sind `null`; eine leere Begründung gilt als keine.
+    alreadyRejectedOf(conflict({ reason: "Too dark", by: ANNA, at: "2026-01-03T10:30:00.000Z" })),
+  ).toEqual({ reason: "Too dark", by: ANNA, at: "2026-01-03T10:30:00.000Z" });
+  // Without a reason, from the admin token, without a history entry: the fields are `null`; a blank reason counts as none.
   expect(alreadyRejectedOf(conflict({ reason: null, by: null, at: null }))).toEqual({
     reason: null,
     by: null,
@@ -86,19 +86,19 @@ test("alreadyRejectedOf: liest die bestehende Verwerfung aus `details` eines 409
   expect(alreadyRejectedOf(conflict({}))).toEqual({ reason: null, by: null, at: null });
 });
 
-test("alreadyRejectedOf: anderer Fehler, fehlende oder unbekannte Form ergeben undefined, ohne Absturz", () => {
+test("alreadyRejectedOf: another error, a missing or unknown shape give undefined, without crashing", () => {
   expect(alreadyRejectedOf(null)).toBeUndefined();
   expect(alreadyRejectedOf(new Error("already_rejected"))).toBeUndefined();
-  expect(alreadyRejectedOf(conflict({ reason: "Zu dunkel" }, "conflict"))).toBeUndefined();
+  expect(alreadyRejectedOf(conflict({ reason: "Too dark" }, "conflict"))).toBeUndefined();
   for (const details of [
     undefined,
     null,
-    "Zu dunkel",
-    ["Zu dunkel"],
+    "Too dark",
+    ["Too dark"],
     { reason: 42 },
-    { reason: "Zu dunkel", by: "anna" },
-    { reason: "Zu dunkel", by: { name: "Anna" } },
-    { reason: "Zu dunkel", at: 1735900200000 },
+    { reason: "Too dark", by: "anna" },
+    { reason: "Too dark", by: { name: "Anna" } },
+    { reason: "Too dark", at: 1735900200000 },
   ]) {
     expect(alreadyRejectedOf(conflict(details)), JSON.stringify(details)).toBeUndefined();
   }

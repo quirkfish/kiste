@@ -1,7 +1,7 @@
-// „Im Spiel“ (F-15, ADR 0023): `kiste sync` meldet je Projekt die vollständige Liste aus `kiste.json` im Repo des
-// Verbrauchers; Kiste ersetzt damit die alte und führt je Pfad, seit wann und bis wann welche Version benutzt wurde.
-// Jeder Verbraucher (der Name aus `kiste.json`, ADR 0026) hat je Projekt seine eigene Liste; der Zustand eines Assets
-// gilt über alle Verbraucher.
+// "In game" (F-15, ADR 0023): `kiste sync` reports the complete list from `kiste.json` in the consumer's repo per
+// project; Kiste replaces the old one with it and records per path since when and until when which version was used.
+// Each consumer (the name from `kiste.json`, ADR 0026) has its own list per project; an asset's state applies across
+// all consumers.
 import { and, asc, count, eq, inArray, isNull, min } from "drizzle-orm";
 import {
   type AuditContext,
@@ -16,17 +16,17 @@ import { getProject } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { assets, projects, usage, versions } from "./schema.ts";
 
-/** Höchstens so viele Einträge je Sync. */
+/** At most this many entries per sync. */
 export const USAGE_MAX_ENTRIES = 10_000;
-/** Höchstens so lang ist ein Pfad. */
+/** A path is at most this long. */
 export const USAGE_PATH_MAX_LENGTH = 1024;
 
-/** Ein Eintrag aus `kiste.json`: `asset` ist der Slug im Projekt, `path` relativ zur Datei mit `/`. */
+/** An entry from `kiste.json`: `asset` is the slug in the project, `path` relative to the file with `/`. */
 export type UsageEntry = { asset: string; version: number; path: string; modified?: boolean };
 
-/** Ergebnis eines Syncs: Pfade neu (oder auf eine andere Version), entfernt, nur `modified` geändert, unverändert. */
+/** Result of a sync: paths new (or to another version), removed, only `modified` changed, unchanged. */
 export type UsageSyncResult = {
-  /** Der Verbraucher, dessen Liste ersetzt wurde. */
+  /** The consumer whose list was replaced. */
   consumer: string;
   added: number;
   removed: number;
@@ -35,10 +35,10 @@ export type UsageSyncResult = {
   syncedAt: Date;
 };
 
-/** Was ein Asset über „im Spiel“ weiß: Zustand und die Versionen im Spiel (aufsteigend). */
+/** What an asset knows about "in game": state and the versions in game (ascending). */
 export type AssetUsage = { state: UsageState; versions: number[]; modified: boolean };
 
-/** Ein Pfad ist relativ, mit `/`, ohne `.`/`..`-Teile und ohne Steuerzeichen. */
+/** A path is relative, with `/`, without `.`/`..` parts and without control characters. */
 function validPath(path: string): boolean {
   return (
     path.length > 0 &&
@@ -46,20 +46,19 @@ function validPath(path: string): boolean {
     !path.startsWith("/") &&
     !path.includes("\\") &&
     !/^[A-Za-z]:/.test(path) &&
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: genau die sollen abgelehnt werden
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: exactly these are to be rejected
     !/[\u0000-\u001f\u007f]/.test(path) &&
     path.split("/").every((part) => part !== "" && part !== "." && part !== "..")
   );
 }
 
 /**
- * Ersetzt die Liste „im Spiel“ des Verbrauchers `options.consumer` (Standard `default`, ADR 0026) in einem Projekt durch
- * `entries` (ADR 0023), in einer Transaktion; die Listen anderer Verbraucher bleiben, wie sie sind. Ein Pfad mit derselben
- * Version bleibt (nur `modified` kann sich ändern); eine andere Version an einem Pfad schließt die alte Zeile und beginnt
- * eine neue; Pfade, die fehlen, bekommen `until`. Dieselbe Liste zweimal ändert nichts außer `usage_synced_at`.
- * Unbekannte Assets oder Versionen, Kandidaten-Sets, doppelte oder ungültige Pfade: `invalid` mit den Einträgen in
- * `details.entries`, und nichts wird geschrieben; ein ungültiger Name ebenso `invalid`. `usage.synced` (mit dem
- * Verbraucher) nur, wenn sich etwas ändert.
+ * Replaces the "in game" list of consumer `options.consumer` (default `default`, ADR 0026) in a project with `entries`
+ * (ADR 0023), in one transaction; the lists of other consumers stay as they are. A path with the same version stays
+ * (only `modified` can change); another version at a path closes the old row and starts a new one; missing paths get
+ * `until`. The same list twice changes nothing except `usage_synced_at`. Unknown assets or versions, candidate sets,
+ * duplicate or invalid paths: `invalid` with the entries in `details.entries`, and nothing is written; an invalid name
+ * is `invalid` too. `usage.synced` (with the consumer) only if something changes.
  */
 export function syncUsage(
   db: Conn,
@@ -71,11 +70,11 @@ export function syncUsage(
   if (!validConsumer(consumer)) {
     throw new DomainError(
       "invalid",
-      "Der Name des Verbrauchers ist klein, aus a–z, 0–9 und -, 1 bis 64 Zeichen",
+      "The consumer name is lowercase, from a–z, 0–9 and -, 1 to 64 characters",
     );
   }
   if (entries.length > USAGE_MAX_ENTRIES) {
-    throw new DomainError("invalid", `Höchstens ${USAGE_MAX_ENTRIES} Einträge je Sync`);
+    throw new DomainError("invalid", `At most ${USAGE_MAX_ENTRIES} entries per sync`);
   }
   return db.transaction((tx) => {
     const { id: projectId } = getProject(tx, project, options.allowed);
@@ -96,7 +95,7 @@ export function syncUsage(
           and(
             eq(assets.projectId, projectId),
             eq(assets.kind, "asset"),
-            // Im Papierkorb zählt es als unbekannt: Es darf nicht wieder ins Spiel (ADR 0024).
+            // In the trash it counts as unknown: it must not go back into the game (ADR 0024).
             isNull(assets.deletedAt),
             inArray(assets.slug, slugs.slice(i, i + 500)),
           ),
@@ -126,7 +125,7 @@ export function syncUsage(
       wanted.set(e.path, { versionId, modified: e.modified ?? false });
     }
     if (problems.length > 0) {
-      throw new DomainError("invalid", "Einträge passen nicht zum Projekt", "invalid_usage", {
+      throw new DomainError("invalid", "Entries do not match the project", "invalid_usage", {
         entries: problems.slice(0, 100),
       });
     }
@@ -146,7 +145,7 @@ export function syncUsage(
         close(row.id);
         counts.removed++;
       } else if (next.versionId !== row.versionId) {
-        close(row.id); // die neue Zeile entsteht unten
+        close(row.id); // the new row is created below
       } else {
         wanted.delete(row.path);
         if (next.modified !== row.modified) {
@@ -190,8 +189,8 @@ export function syncUsage(
 }
 
 /**
- * Zustand „im Spiel“ je Asset über alle Verbraucher (ADR 0026), eine Abfrage für alle: `in_game` mit einer offenen Zeile
- * irgendeines Verbrauchers, sonst `left_game`; Assets ohne Zeilen fehlen (`never`).
+ * "In game" state per asset across all consumers (ADR 0026), one query for all: `in_game` with an open row of any
+ * consumer, otherwise `left_game`; assets without rows are missing (`never`).
  */
 export function usageOf(db: Conn, assetIds: string[]): Map<string, AssetUsage> {
   const result = new Map<string, AssetUsage>();
@@ -220,7 +219,7 @@ export function usageOf(db: Conn, assetIds: string[]): Map<string, AssetUsage> {
   return result;
 }
 
-/** Eine Zeile „im Spiel“ eines Assets, für die Detailansicht und `get_asset`. */
+/** An "in game" row of an asset, for the detail view and `get_asset`. */
 export type UsageRow = {
   consumer: string;
   version: number;
@@ -230,7 +229,7 @@ export type UsageRow = {
   until: Date | null;
 };
 
-/** Alle Zeilen eines Assets, die offenen zuerst, sonst die jüngsten zuerst; dazu der letzte Sync seines Projekts. */
+/** All rows of an asset, open ones first, otherwise newest first; plus the last sync of its project. */
 export function assetUsage(db: Conn, assetId: string) {
   const rows = db
     .select({
@@ -260,10 +259,10 @@ export function assetUsage(db: Conn, assetId: string) {
   return { items: rows satisfies UsageRow[], syncedAt: synced?.at ?? null };
 }
 
-/** Ein Verbraucher eines Projekts mit offenen Zeilen: wie viele, und seit wann (die älteste offene). */
+/** A consumer of a project with open rows: how many, and since when (the oldest open one). */
 export type UsageConsumer = { consumer: string; files: number; since: Date };
 
-/** Die Verbraucher eines Projekts mit mindestens einer offenen Zeile, nach Name (ADR 0026, Abschnitt 6). */
+/** The consumers of a project with at least one open row, by name (ADR 0026, section 6). */
 export function listConsumers(
   db: Conn,
   project: string,
@@ -281,9 +280,9 @@ export function listConsumers(
 }
 
 /**
- * Meldet einen Verbraucher ab (ADR 0026, Abschnitt 6): schließt seine offenen Zeilen im Projekt, in einer Transaktion.
- * Ohne offene Zeile (auch bei einem ungültigen Namen) ist er unbekannt: `not_found`. Kein Abgleich, also bleibt
- * `usage_synced_at`. Audit `usage.consumer_removed`.
+ * Unregisters a consumer (ADR 0026, section 6): closes its open rows in the project, in one transaction. Without an open
+ * row (also with an invalid name) it is unknown: `not_found`. No sync, so `usage_synced_at` stays. Audit
+ * `usage.consumer_removed`.
  */
 export function removeConsumer(
   db: Conn,
@@ -303,7 +302,7 @@ export function removeConsumer(
           .run().changes
       : 0;
     if (closed === 0) {
-      throw new DomainError("not_found", `Verbraucher „${consumer}“ meldet hier nichts`);
+      throw new DomainError("not_found", `Consumer "${consumer}" reports nothing here`);
     }
     recordAudit(tx, options.audit, () => ({
       action: "usage.consumer_removed",

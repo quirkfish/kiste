@@ -2,7 +2,7 @@ import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 
-/** Schaltfläche, die den Dateiauswahldialog öffnet (auf dem Handy der Weg, Dateien hinzuzufügen). */
+/** Button that opens the file picker (on phones the way to add files). */
 export function FilePickerButton({
   onFiles,
   multiple = false,
@@ -21,7 +21,7 @@ export function FilePickerButton({
         multiple={multiple}
         hidden
         onChange={(event) => {
-          // Die Liste vor dem Zurücksetzen kopieren; erst das Zurücksetzen lässt dieselbe Datei erneut wählen.
+          // Copy the list before resetting; only resetting lets the same file be picked again.
           const files = Array.from(event.target.files ?? []);
           event.target.value = "";
           if (files.length > 0) onFiles(files);
@@ -33,7 +33,7 @@ export function FilePickerButton({
 
 type Dropped = { files: File[]; folders: number };
 
-/** Dateien eines Drops; Ordner lassen sich nicht hochladen und werden gezählt. Nur während des Drop-Ereignisses lesbar. */
+/** Files of a drop; folders cannot be uploaded and are counted. Readable only during the drop event. */
 function filesOf(transfer: DataTransfer | null): Dropped {
   const dropped: Dropped = { files: [], folders: 0 };
   for (const item of Array.from(transfer?.items ?? [])) {
@@ -51,10 +51,10 @@ function filesOf(transfer: DataTransfer | null): Dropped {
 const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
 
 /**
- * Nimmt Dateien an, die irgendwo auf die Seite gezogen werden, und zeigt dabei `label` über der Seite.
- * Mit `single` zählt nur eine einzelne Datei. Dateien, die neben dem Rahmen landen, öffnet der Browser
- * sonst in der Seite und wirft damit die App weg; solange der Rahmen steht, verhindert er das. Mit `readOnly` (die Rolle
- * erlaubt kein Hochladen) bleibt genau das: keine Überlagerung, kein `onFiles`, ein Drop zeigt nur den Hinweis dazu.
+ * Accepts files dragged anywhere onto the page and shows `label` over the page meanwhile. With `single` only a single
+ * file counts. Files dropped outside the frame would otherwise be opened by the browser in the page, discarding the
+ * app; while the frame is mounted it prevents that. With `readOnly` (the role does not allow uploads) only that remains:
+ * no overlay, no `onFiles`, a drop only shows the corresponding hint.
  */
 export function FileDropZone({
   onFiles,
@@ -74,7 +74,7 @@ export function FileDropZone({
   latest.current = onFiles;
 
   useEffect(() => {
-    // Alle Elemente, über denen die Datei gerade schwebt; dragenter/dragleave kommen für jedes verschachtelte Element.
+    // All elements the file is currently hovering over; dragenter/dragleave fire for every nested element.
     const targets = new Set<EventTarget>();
     const update = () => {
       for (const target of targets)
@@ -89,7 +89,7 @@ export function FileDropZone({
     };
     const over = (event: DragEvent) => {
       if (!carriesFiles(event)) return;
-      event.preventDefault(); // erlaubt das Ablegen (auch ohne Recht: Sonst öffnete der Browser die Datei)
+      event.preventDefault(); // allows dropping (even without permission: otherwise the browser would open the file)
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     };
     const leave = (event: DragEvent) => {

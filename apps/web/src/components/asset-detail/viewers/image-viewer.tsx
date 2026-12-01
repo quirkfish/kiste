@@ -11,9 +11,9 @@ import { SpriteViewer } from "@/components/sprite/sprite-viewer";
 import { isSheetImage } from "@/lib/sprite-sheet";
 import { viewableImage } from "@/lib/version-info";
 
-/** Bild der Version in voller Auflösung; die Vorschau steht beim ersten Anzeigen fest und wechselt nicht mehr mit. */
+/** The version's image at full resolution; the preview is fixed on first display and does not change afterwards. */
 function VersionImage({ asset, version, preview }: ViewerProps & { preview: string | undefined }) {
-  // Ein später erzeugtes Thumbnail würde das laufende Laden des Originals abbrechen.
+  // A thumbnail generated later would abort the running load of the original.
   const [previewSrc] = useState(preview);
   const pins = usePins();
   const source = versionImage(useAssetSource(asset, version), asset, version, previewSrc);
@@ -22,9 +22,9 @@ function VersionImage({ asset, version, preview }: ViewerProps & { preview: stri
 }
 
 /**
- * Bild-Viewer der Detailseite (F-30): PNG, JPEG, WebP, GIF und SVG mit Zoom, 1:1-Ansicht und Schachbrett; ein Rasterbild
- * mit `metadata.spritesheet` als Flipbook (`SpriteViewer`, dort auch das Nachtragen eines Rasters).
- * Wartet auf die Renditions, damit ein großes Original nicht geladen wird, bevor das Thumbnail bekannt ist.
+ * Image viewer of the detail page (F-30): PNG, JPEG, WebP, GIF and SVG with zoom, 1:1 view and checkerboard; a raster
+ * image with `metadata.spritesheet` as a flipbook (`SpriteViewer`, which also lets you add a grid afterwards).
+ * Waits for the renditions so a large original is not loaded before the thumbnail is known.
  */
 export default function ImageViewer({ asset, version }: ViewerProps) {
   const source = useAssetSource(asset, version);

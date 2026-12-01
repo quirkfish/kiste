@@ -21,26 +21,29 @@ import { CLI_VERSION } from "./version.ts";
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const posix = process.platform !== "win32";
 
-/** Das Token steht weder in stdout noch in stderr. */
+/** The token appears neither in stdout nor in stderr. */
 function expectNoToken(result: { stdout: string; stderr: string }, token = TOKEN) {
   expect(result.stdout).not.toContain(token);
   expect(result.stderr).not.toContain(token);
 }
 
-// Fehler von `fetch` oder aus einer Bibliothek, die das Token enthalten (Header, URL, Body): der schlimmste Fall.
+// Errors from `fetch` or a library that contain the token (header, URL, body): the worst case.
 const LEAKING_ERRORS: [string, () => Error][] = [
   ["Error", () => new Error(`request failed: Authorization: Bearer ${TOKEN}`)],
   [
-    "TypeError mit Ursache",
+    "TypeError with a cause",
     () => new TypeError("fetch failed", { cause: new Error(`bad header Bearer ${TOKEN}`) }),
   ],
-  ["TypeError ohne Ursache", () => new TypeError(`Invalid value ${TOKEN}`)],
+  ["TypeError without a cause", () => new TypeError(`Invalid value ${TOKEN}`)],
   ["SyntaxError", () => new SyntaxError(`Unexpected token in "${TOKEN}"`)],
-  ["Fehler mit Stack", () => Object.assign(new Error("x"), { stack: `Error: ${TOKEN}\n    at x` })],
+  [
+    "error with a stack",
+    () => Object.assign(new Error("x"), { stack: `Error: ${TOKEN}\n    at x` }),
+  ],
 ];
 
 describe("whoami", () => {
-  test("zeigt Server, Benutzer, Anmeldung, Scopes und Projekte", async () => {
+  test("shows server, user, login, scopes and projects", async () => {
     const { fetch, seen } = stubServer({ me: ME_TOKEN });
     const result = await kiste(["whoami"], { env, fetch });
     expect(result.code).toBe(0);
@@ -50,7 +53,7 @@ describe("whoami", () => {
         "User:     Bot (@bot)",
         'Auth:     API token "ci" (kiste_AbCd…)',
         "Scopes:   read",
-        "Projects: space-boys (editor), moon (editor)",
+        "Projects: moonbase (editor), moon (editor)",
         "",
       ].join("\n"),
     );
@@ -61,25 +64,25 @@ describe("whoami", () => {
     expectNoToken(result);
   });
 
-  test("Admin-Token: kein Benutzer", async () => {
+  test("admin token: no user", async () => {
     const result = await kiste(["whoami"], { env });
     expect(result.stdout).toContain("User:     none (admin token)");
     expect(result.stdout).toContain("Auth:     admin token");
     expect(result.stdout).toContain("Projects: all (as project_admin)\n");
   });
 
-  test("Projekte: all (mit Rolle, wenn einheitlich) nur bei allProjects, none bei leerer Liste, sonst slug (Rolle)", async () => {
-    const one = [{ id: "p1", slug: "space-boys", role: "viewer" as const }];
+  test("projects: all (with the role if uniform) only with allProjects, none for an empty list, otherwise slug (role)", async () => {
+    const one = [{ id: "p1", slug: "moonbase", role: "viewer" as const }];
     const mixed = [
       { id: "p2", slug: "moon", role: "commenter" as const },
-      { id: "p1", slug: "space-boys", role: "editor" as const },
+      { id: "p1", slug: "moonbase", role: "editor" as const },
     ];
     for (const [me, expected] of [
       [{ allProjects: true, projects: [] }, "Projects: all"],
       [{ allProjects: true, projects: one }, "Projects: all (as viewer)"],
       [{ allProjects: true, projects: mixed }, "Projects: all"],
       [{ allProjects: false, projects: [] }, "Projects: none (no project role)"],
-      [{ allProjects: false, projects: one }, "Projects: space-boys (viewer)"],
+      [{ allProjects: false, projects: one }, "Projects: moonbase (viewer)"],
     ] as const) {
       const fetch = stubServer({ me: { ...ME_TOKEN, ...me } }).fetch;
       const result = await kiste(["whoami"], { env, fetch });
@@ -88,23 +91,23 @@ describe("whoami", () => {
     }
   });
 
-  test("Token eines Menschen mit zwei Rollen: slug (Rolle) je Projekt, in der Reihenfolge des Servers", async () => {
+  test("a human's token with two roles: slug (role) per project, in the server's order", async () => {
     const me = {
       ...ME_TOKEN,
       user: { id: "u2", handle: "ada", name: "Ada", kind: "human", isAdmin: false },
       projects: [
         { id: "p2", slug: "moon", role: "commenter" },
-        { id: "p1", slug: "space-boys", role: "editor" },
+        { id: "p1", slug: "moonbase", role: "editor" },
       ],
     } satisfies Me;
     const result = await kiste(["whoami"], { env, fetch: stubServer({ me }).fetch });
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("User:     Ada (@ada)\n");
-    expect(result.stdout).toContain("Projects: moon (commenter), space-boys (editor)\n");
+    expect(result.stdout).toContain("Projects: moon (commenter), moonbase (editor)\n");
     expectNoToken(result);
   });
 
-  test("mehr als acht Projekte: die ersten acht, dann „and N more“", async () => {
+  test("more than eight projects: the first eight, then “and N more”", async () => {
     const projects = Array.from({ length: 11 }, (_, i) => ({
       id: `p${i}`,
       slug: `p-${String(i).padStart(2, "0")}`,
@@ -118,7 +121,7 @@ describe("whoami", () => {
       "Projects: p-00 (viewer), p-01 (editor), p-02 (viewer), p-03 (editor), p-04 (viewer), " +
         "p-05 (editor), p-06 (viewer), p-07 (editor), … and 3 more\n",
     );
-    // Genau acht: keine Zusatzangabe.
+    // Exactly eight: no addition.
     const eight = await kiste(["whoami"], {
       env,
       fetch: stubServer({ me: { ...ME_TOKEN, projects: projects.slice(0, 8) } }).fetch,
@@ -127,7 +130,7 @@ describe("whoami", () => {
     expectNoToken(result);
   });
 
-  test("--json: ein JSON-Dokument mit der Antwort des Servers, vor oder nach dem Befehl", async () => {
+  test("--json: one JSON document with the server's answer, before or after the command", async () => {
     for (const argv of [
       ["--json", "whoami"],
       ["whoami", "--json"],
@@ -139,7 +142,7 @@ describe("whoami", () => {
       expect(parsed).toMatchObject({
         allProjects: false,
         projects: [
-          { id: "p1", slug: "space-boys", role: "editor" },
+          { id: "p1", slug: "moonbase", role: "editor" },
           { id: "p2", slug: "moon", role: "editor" },
         ],
       });
@@ -149,16 +152,16 @@ describe("whoami", () => {
     }
   });
 
-  test("--json mit Admin-Token: allProjects und die Projekte mit Rolle", async () => {
+  test("--json with the admin token: allProjects and the projects with role", async () => {
     const result = await kiste(["whoami", "--json"], { env });
     expect(JSON.parse(result.stdout)).toMatchObject({
       allProjects: true,
-      projects: [{ id: "p1", slug: "space-boys", role: "project_admin" }],
+      projects: [{ id: "p1", slug: "moonbase", role: "project_admin" }],
     });
     expectNoToken(result);
   });
 
-  test("--quiet: nichts ausgeben, der Exit-Code sagt es", async () => {
+  test("--quiet: print nothing, the exit code tells", async () => {
     const result = await kiste(["whoami", "--quiet"], { env });
     expect(result).toMatchObject({ code: 0, stdout: "", stderr: "" });
     const failed = await kiste(["whoami", "--quiet"], {
@@ -169,7 +172,7 @@ describe("whoami", () => {
     expect(failed.stderr).toContain("rejected");
   });
 
-  test("ohne Anmeldung: Exit 1 mit Hinweis auf login, auch als JSON", async () => {
+  test("without a login: exit 1 with a hint to login, also as JSON", async () => {
     const human = await kiste(["whoami"]);
     expect(human).toMatchObject({ code: 1, stdout: "" });
     expect(human.stderr).toBe(
@@ -186,8 +189,8 @@ describe("whoami", () => {
     expect(machine.stderr).toBe("");
   });
 
-  test("der Server lehnt das Token ab (401): Exit 1, Token nicht in der Ausgabe", async () => {
-    const { fetch } = stubServer({ validToken: "ein-anderes-token" });
+  test("the server rejects the token (401): exit 1, token not in the output", async () => {
+    const { fetch } = stubServer({ validToken: "another-token" });
     for (const argv of [["whoami"], ["whoami", "--json"]]) {
       const result = await kiste(argv, { env, fetch });
       expect(result.code).toBe(1);
@@ -201,19 +204,19 @@ describe("whoami", () => {
   test.each([
     [403, "forbidden"],
     [500, "server"],
-  ])("Antwort %i wird ein Fehler mit Code %s", async (status, code) => {
+  ])("answer %i becomes an error with code %s", async (status, code) => {
     const { fetch } = stubFetch({
       "GET /api/v1/auth/me": () =>
-        json({ error: { code: "x", message: "Meldung des Servers" } }, status),
+        json({ error: { code: "x", message: "Message from the server" } }, status),
     });
     const result = await kiste(["whoami", "--json"], { env, fetch });
     expect(result.code).toBe(1);
     const { error } = JSON.parse(result.stdout);
     expect(error.code).toBe(code);
-    expect(error.message).toContain("Meldung des Servers");
+    expect(error.message).toContain("Message from the server");
   });
 
-  test("Server nicht erreichbar: Exit 1 mit dem Grund", async () => {
+  test("server unreachable: exit 1 with the reason", async () => {
     const fetch: typeof globalThis.fetch = async () => {
       throw new TypeError("fetch failed", {
         cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:1"), {
@@ -226,8 +229,8 @@ describe("whoami", () => {
     expect(result.stderr).toBe(`kiste: Cannot connect to ${SERVER} (ECONNREFUSED)\n`);
   });
 
-  // Der schlimmste Fall: Ein Fehler von `fetch` oder aus einer Bibliothek enthält das Token (Header, URL, Body).
-  describe("das Token bleibt auch in Fehlermeldungen draußen", () => {
+  // The worst case: an error from `fetch` or a library contains the token (header, URL, body).
+  describe("the token also stays out of error messages", () => {
     for (const [name, make] of LEAKING_ERRORS) {
       test.each([[[]], [["--json"]]])(`${name} %j`, async (extra) => {
         const fetch: typeof globalThis.fetch = async () => {
@@ -240,7 +243,7 @@ describe("whoami", () => {
       });
     }
 
-    test("auch ein Token aus der gespeicherten Anmeldung", async () => {
+    test("also a token from the saved login", async () => {
       const dir = tempDir();
       await saveConfig(join(dir, "kiste", "config.json"), { server: SERVER, token: TOKEN });
       const fetch: typeof globalThis.fetch = async () => {
@@ -251,7 +254,7 @@ describe("whoami", () => {
       expectNoToken(result);
     });
 
-    test("auch eine Serverantwort, die das Token zurückschickt", async () => {
+    test("also a server answer that sends the token back", async () => {
       const { fetch } = stubFetch({
         "GET /api/v1/auth/me": () => json({ error: { code: "x", message: `Echo: ${TOKEN}` } }, 500),
       });
@@ -262,50 +265,50 @@ describe("whoami", () => {
   });
 });
 
-describe("Server und Token", () => {
+describe("server and token", () => {
   const saved = async (server: string, token: string) => {
     const dir = tempDir();
     await saveConfig(join(dir, "kiste", "config.json"), { server, token });
     return dir;
   };
 
-  test("--server geht vor KISTE_SERVER, das vor der gespeicherten Anmeldung", async () => {
-    const dir = await saved("http://gespeichert.test", "gespeichert-token-0123456789");
+  test("--server takes precedence over KISTE_SERVER, which takes precedence over the saved login", async () => {
+    const dir = await saved("http://saved.test", "saved-token-0123456789");
     const asked = async (argv: string[], envServer?: string) => {
       const { fetch, seen } = stubServer();
       await kiste(argv, { dir, fetch, env: { KISTE_TOKEN: TOKEN, KISTE_SERVER: envServer } });
       return seen[0]?.url;
     };
-    expect(await asked(["whoami"])).toBe("http://gespeichert.test/api/v1/auth/me");
+    expect(await asked(["whoami"])).toBe("http://saved.test/api/v1/auth/me");
     expect(await asked(["whoami"], "http://env.test")).toBe("http://env.test/api/v1/auth/me");
     expect(await asked(["--server", "http://flag.test/", "whoami"], "http://env.test")).toBe(
       "http://flag.test/api/v1/auth/me",
     );
   });
 
-  test("KISTE_TOKEN geht vor dem gespeicherten Token", async () => {
-    const dir = await saved(SERVER, "gespeichert-token-0123456789");
+  test("KISTE_TOKEN takes precedence over the saved token", async () => {
+    const dir = await saved(SERVER, "saved-token-0123456789");
     const { fetch, seen } = stubServer();
     await kiste(["whoami"], { dir, fetch, env: { KISTE_TOKEN: TOKEN } });
     expect(seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
   });
 
-  test("ein Zeilenumbruch am Ende von KISTE_TOKEN stört nicht", async () => {
+  test("a trailing line break in KISTE_TOKEN does no harm", async () => {
     const { fetch, seen } = stubServer();
     const result = await kiste(["whoami"], { env: { ...env, KISTE_TOKEN: `${TOKEN}\n` }, fetch });
     expect(result.code).toBe(0);
     expect(seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
   });
 
-  test("das gespeicherte Token geht nur an den Server, für den es gespeichert wurde", async () => {
-    const stored = "gespeichert-token-0123456789";
+  test("the saved token goes only to the server it was saved for", async () => {
+    const stored = "saved-token-0123456789";
     const dir = await saved(SERVER, stored);
     const { fetch, seen } = stubServer();
-    // Gleicher Server, andere Schreibweise: wird verwendet.
+    // The same server, written differently: it is used.
     expect((await kiste(["--server", `${SERVER}/`, "whoami"], { dir, fetch })).code).toBe(0);
     expect(seen[0]?.authorization).toBe(`Bearer ${stored}`);
-    // Anderer Server (vertippt, oder untergeschoben): kein Request, das Token bleibt zu Hause.
-    const other = await kiste(["--server", "http://fremd.test", "whoami", "--json"], {
+    // Another server (mistyped, or slipped in): no request, the token stays at home.
+    const other = await kiste(["--server", "http://other.test", "whoami", "--json"], {
       dir,
       fetch,
     });
@@ -315,7 +318,7 @@ describe("Server und Token", () => {
     expect(other.stdout + other.stderr).not.toContain(stored);
   });
 
-  test("ungültige Serveradresse: Aufruffehler, Exit 2", async () => {
+  test("invalid server URL: usage error, exit 2", async () => {
     for (const argv of [
       ["--server", "kiste.example.com", "whoami"],
       ["--server", "", "whoami"],
@@ -331,7 +334,7 @@ describe("Server und Token", () => {
     expect(fromEnv.stderr).toContain("KISTE_SERVER is not a valid server URL");
   });
 
-  test("eine kaputte Konfigurationsdatei ist ein Fehler (Exit 1), der den Inhalt nicht nennt", async () => {
+  test("a broken config file is an error (exit 1) that does not quote the content", async () => {
     const dir = tempDir();
     const file = join(dir, "kiste", "config.json");
     await saveConfig(file, { server: SERVER, token: TOKEN });
@@ -343,17 +346,17 @@ describe("Server und Token", () => {
   });
 });
 
-describe("Aufruffehler (Exit 2)", () => {
+describe("usage errors (exit 2)", () => {
   test.each([
     [[], "No command given"],
-    [["gibt-es-nicht"], 'Unknown command "gibt-es-nicht"'],
-    [["whoami", "--gibt-es-nicht"], "Unknown option '--gibt-es-nicht'"],
+    [["does-not-exist"], 'Unknown command "does-not-exist"'],
+    [["whoami", "--does-not-exist"], "Unknown option '--does-not-exist'"],
     [["whoami", "-x"], "Unknown option '-x'"],
     [["whoami", "--server"], "argument missing"],
-    [["whoami", "--json=nein"], "does not take an argument"],
-    [["whoami", "zuviel"], "whoami takes no arguments"],
-    [["login", "http://a.test", "zuviel"], "login takes at most one argument"],
-    [["login", "kein-server"], "is not a valid server URL"],
+    [["whoami", "--json=no"], "does not take an argument"],
+    [["whoami", "extra"], "whoami takes no arguments"],
+    [["login", "http://a.test", "extra"], "login takes at most one argument"],
+    [["login", "not-a-server"], "is not a valid server URL"],
   ])("kiste %j", async (argv, message) => {
     const result = await kiste(argv, { env });
     expect(result.code).toBe(2);
@@ -361,8 +364,8 @@ describe("Aufruffehler (Exit 2)", () => {
     expect(result.stderr).toContain(message);
   });
 
-  test("eine Option vor dem Befehl: Hinweis, dass Optionen eines Befehls hinter seinen Namen gehören", async () => {
-    // `--project foo upload`: `--project` ist vor dem Namen unbekannt, `foo` gälte als Befehl.
+  test("an option before the command: hint that a command's options go after its name", async () => {
+    // `--project foo upload`: `--project` is unknown before the name, `foo` would count as the command.
     for (const argv of [
       ["--project", "foo", "upload"],
       ["--project", "foo", "whoami"],
@@ -373,43 +376,43 @@ describe("Aufruffehler (Exit 2)", () => {
         'kiste: Unknown command "foo". If --project is an option of a command, put it after the command name. Run "kiste --help" for usage.\n',
       );
     }
-    // Hinter dem Befehl ist es ein gewöhnlicher Aufruffehler.
+    // After the command it is an ordinary usage error.
     expect((await kiste(["whoami", "--project", "foo"], { env })).stderr).toContain(
       "Unknown option '--project'",
     );
-    // Ohne unbekannte Option davor kein Hinweis.
+    // Without an unknown option before it, no hint.
     expect((await kiste(["foo", "--project"], { env })).stderr).toBe(
       'kiste: Unknown command "foo". Run "kiste --help" for usage.\n',
     );
-    // Globale Optionen vor dem Befehl sind in Ordnung und kein Anlass für den Hinweis.
+    // Global options before the command are fine and no reason for the hint.
     expect((await kiste(["--json", "foo"], { env })).stdout).not.toContain("put it after");
   });
 
-  test("mit --json auch der Aufruffehler als JSON", async () => {
-    const result = await kiste(["--json", "gibt-es-nicht"], { env });
+  test("with --json the usage error is JSON too", async () => {
+    const result = await kiste(["--json", "does-not-exist"], { env });
     expect(result.code).toBe(2);
     expect(JSON.parse(result.stdout)).toEqual({
       error: {
         code: "usage",
-        message: 'Unknown command "gibt-es-nicht". Run "kiste --help" for usage.',
+        message: 'Unknown command "does-not-exist". Run "kiste --help" for usage.',
       },
     });
     expect(result.stderr).toBe("");
-    const unknownOption = await kiste(["whoami", "--json", "--gibt-es-nicht"], { env });
+    const unknownOption = await kiste(["whoami", "--json", "--does-not-exist"], { env });
     expect(unknownOption.code).toBe(2);
     expect(JSON.parse(unknownOption.stdout).error.code).toBe("usage");
   });
 
-  test("nach -- sind alle Argumente Argumente, keine Optionen", async () => {
+  test("after -- all arguments are arguments, not options", async () => {
     const result = await kiste(["--", "whoami", "--json"], { env });
     expect(result.code).toBe(2);
     expect(result.stderr).toContain("whoami takes no arguments");
   });
 });
 
-describe("Hilfe", () => {
-  test("--help und -h: Exit 0, Befehle und Optionen auf stdout", async () => {
-    for (const argv of [["--help"], ["-h"], ["whoami", "--help"], ["gibt-es-nicht", "--help"]]) {
+describe("help", () => {
+  test("--help and -h: exit 0, commands and options on stdout", async () => {
+    for (const argv of [["--help"], ["-h"], ["whoami", "--help"], ["does-not-exist", "--help"]]) {
       const result = await kiste(argv, { env });
       expect(result.code).toBe(0);
       expect(result.stderr).toBe("");
@@ -435,7 +438,7 @@ describe("Hilfe", () => {
     }
   });
 
-  test("push --help nennt Ziele und Optionen; pull und status ersetzen das globale --version durch ihr eigenes", async () => {
+  test("push --help names targets and options; pull and status replace the global --version with their own", async () => {
     const push = (await kiste(["push", "--help"])).stdout;
     for (const option of [
       "--asset",
@@ -454,20 +457,20 @@ describe("Hilfe", () => {
       expect(help).not.toContain("Print the CLI version");
       expect(help).toContain("Global options:");
     }
-    // Wo es kein eigenes gibt, bleibt das globale.
+    // Where there is no own one, the global one stays.
     expect((await kiste(["search", "--help"])).stdout).toContain("Print the CLI version");
   });
 });
 
 describe("--version", () => {
-  test("ohne Server nur die Version der CLI", async () => {
+  test("without a server only the CLI version", async () => {
     const { fetch, seen } = stubServer();
     const result = await kiste(["--version"], { fetch });
     expect(result).toMatchObject({ code: 0, stdout: `kiste ${CLI_VERSION}\n`, stderr: "" });
     expect(seen).toEqual([]);
   });
 
-  test("gleiche Version wie der Server: keine Warnung", async () => {
+  test("same version as the server: no warning", async () => {
     const result = await kiste(["--version"], {
       env,
       fetch: stubServer({ version: CLI_VERSION }).fetch,
@@ -479,7 +482,7 @@ describe("--version", () => {
     });
   });
 
-  test("abweichende Version: Warnung auf stderr, Exit 0", async () => {
+  test("different version: warning on stderr, exit 0", async () => {
     const result = await kiste(["--version"], {
       env,
       fetch: stubServer({ version: "9.9.9" }).fetch,
@@ -491,7 +494,7 @@ describe("--version", () => {
     );
   });
 
-  test("--json: Version, Server und Warnungen im Dokument, stderr leer", async () => {
+  test("--json: version, server and warnings in the document, stderr empty", async () => {
     const result = await kiste(["--version", "--json"], {
       env,
       fetch: stubServer({ version: "9.9.9" }).fetch,
@@ -505,7 +508,7 @@ describe("--version", () => {
     });
   });
 
-  test("Server nicht erreichbar: Warnung statt Fehler, kein Token im Spiel", async () => {
+  test("server unreachable: a warning instead of an error, no token involved", async () => {
     const fetch: typeof globalThis.fetch = async () => {
       throw new TypeError("fetch failed", {
         cause: Object.assign(new Error("x"), { code: "ENOTFOUND" }),
@@ -520,7 +523,7 @@ describe("--version", () => {
     expectNoToken(machine);
   });
 
-  test("--quiet unterdrückt die Warnung, ein ungültiger --server bleibt ein Aufruffehler", async () => {
+  test("--quiet suppresses the warning, an invalid --server stays a usage error", async () => {
     const quiet = await kiste(["--version", "--quiet"], {
       env,
       fetch: stubServer({ version: "9.9.9" }).fetch,
@@ -530,11 +533,11 @@ describe("--version", () => {
     expect(bad.code).toBe(2);
   });
 
-  test("eine kaputte Konfigurationsdatei verhindert die Anzeige der Version nicht", async () => {
+  test("a broken config file does not prevent showing the version", async () => {
     const dir = tempDir();
     const file = join(dir, "kiste", "config.json");
     await saveConfig(file, { server: SERVER, token: TOKEN });
-    writeFileSync(file, "{kaputt");
+    writeFileSync(file, "{broken");
     const result = await kiste(["--version"], { dir });
     expect(result.code).toBe(0);
     expect(result.stdout).toBe(`kiste ${CLI_VERSION}\n`);
@@ -543,7 +546,7 @@ describe("--version", () => {
 });
 
 describe("login", () => {
-  test("liest das Token von stdin, prüft es, speichert Server und Token (Datei 0600, Verzeichnis 0700)", async () => {
+  test("reads the token from stdin, checks it, saves server and token (file 0600, directory 0700)", async () => {
     const { fetch, seen } = stubServer({ me: ME_TOKEN, validToken: TOKEN });
     const result = await kiste(["login", `${SERVER}/`], { fetch, stdin: `${TOKEN}\n` });
     expect(result.code).toBe(0);
@@ -563,7 +566,7 @@ describe("login", () => {
     }
   });
 
-  test("danach genügt `kiste whoami` ohne Umgebungsvariablen", async () => {
+  test("afterwards `kiste whoami` works without environment variables", async () => {
     const dir = tempDir();
     const { fetch, seen } = stubServer({ validToken: TOKEN });
     await kiste(["login", SERVER], { dir, fetch, stdin: TOKEN });
@@ -573,7 +576,7 @@ describe("login", () => {
     expect(seen.at(-1)?.authorization).toBe(`Bearer ${TOKEN}`);
   });
 
-  test("--json: Ergebnis ohne Token, auch mit Token-Angaben des Servers", async () => {
+  test("--json: result without the token, even with token details from the server", async () => {
     const result = await kiste(["login", SERVER, "--json"], {
       fetch: stubServer({ me: ME_TOKEN }).fetch,
       stdin: TOKEN,
@@ -587,29 +590,29 @@ describe("login", () => {
     expectNoToken(result);
   });
 
-  test("falsches Token: Exit 1, nichts gespeichert, eine vorhandene Anmeldung bleibt", async () => {
+  test("wrong token: exit 1, nothing saved, an existing login stays", async () => {
     const dir = tempDir();
     const { fetch } = stubServer({ validToken: TOKEN });
     const rejected = await kiste(["login", SERVER], {
       dir,
       fetch,
-      stdin: "falsches-token-0123456789",
+      stdin: "wrong-token-0123456789",
     });
     expect(rejected.code).toBe(1);
     expect(rejected.stderr).toBe(
       "kiste: The server rejected the token (HTTP 401). Check it and try again.\n",
     );
-    expectNoToken(rejected, "falsches-token-0123456789");
+    expectNoToken(rejected, "wrong-token-0123456789");
     expect(existsSync(rejected.configFile)).toBe(false);
 
     await kiste(["login", SERVER], { dir, fetch, stdin: TOKEN });
-    await kiste(["login", SERVER], { dir, fetch, stdin: "falsches-token-0123456789" });
+    await kiste(["login", SERVER], { dir, fetch, stdin: "wrong-token-0123456789" });
     expect(JSON.parse(readFileSync(rejected.configFile, "utf8")).token).toBe(TOKEN);
   });
 
-  // `ctx.out.addSecret(token)` in login.ts ist die einzige Stelle, die ein eben eingegebenes Token vermerkt; ohne sie
-  // steht es in diesen Fehlern. (Weder 401 noch ein Netzfehler ohne Token im Text prüfen das.)
-  describe("das Token bleibt auch bei Fehlern des Anmeldens draußen", () => {
+  // `ctx.out.addSecret(token)` in login.ts is the only place that registers a token just entered; without it the token
+  // appears in these errors. (Neither a 401 nor a network error without the token in its text checks this.)
+  describe("the token also stays out of login errors", () => {
     for (const [name, make] of LEAKING_ERRORS) {
       test.each([[[]], [["--json"]]])(`${name} %j`, async (extra) => {
         const fetch: typeof globalThis.fetch = async () => {
@@ -623,7 +626,7 @@ describe("login", () => {
       });
     }
 
-    test("auch eine Serverantwort, die das Token zurückschickt", async () => {
+    test("also a server answer that sends the token back", async () => {
       const { fetch } = stubFetch({
         "GET /api/v1/auth/me": () => json({ error: { code: "x", message: `Echo: ${TOKEN}` } }, 500),
       });
@@ -636,7 +639,7 @@ describe("login", () => {
     });
   });
 
-  test("ohne Adresse gelten --server, KISTE_SERVER und die gespeicherte Anmeldung; sonst Aufruffehler", async () => {
+  test("without a URL, --server, KISTE_SERVER and the saved login apply; otherwise a usage error", async () => {
     const dir = tempDir();
     const { fetch, seen } = stubServer();
     expect(
@@ -659,7 +662,7 @@ describe("login", () => {
     expect(seen).toHaveLength(3);
   });
 
-  test("leere Eingabe: Aufruffehler, kein Request", async () => {
+  test("empty input: usage error, no request", async () => {
     const { fetch, seen } = stubServer();
     const result = await kiste(["login", SERVER], { fetch, stdin: "\n" });
     expect(result.code).toBe(2);
@@ -667,7 +670,7 @@ describe("login", () => {
     expect(seen).toEqual([]);
   });
 
-  test("Hinweis, wenn KISTE_TOKEN die gespeicherte Anmeldung überdeckt", async () => {
+  test("hint when KISTE_TOKEN hides the saved login", async () => {
     const result = await kiste(["login", SERVER], {
       env: { KISTE_TOKEN: "anderes-0123456789" },
       stdin: TOKEN,
@@ -681,7 +684,7 @@ describe("login", () => {
     expect(quiet).toMatchObject({ code: 0, stdout: "", stderr: "" });
   });
 
-  test("Speichern scheitert (kein Home): Exit 1, aber nur nach geprüftem Token", async () => {
+  test("saving fails (no home): exit 1, but only after the token was checked", async () => {
     const result = await kiste(["login", SERVER], {
       env: { XDG_CONFIG_HOME: undefined, APPDATA: undefined },
       homedir: undefined,
@@ -692,15 +695,15 @@ describe("login", () => {
     expectNoToken(result);
   });
 
-  // Unter Windows sperrt `chmod` kein Verzeichnis.
+  // On Windows `chmod` does not lock a directory.
   test.skipIf(!posix)(
-    "ein nicht beschreibbares Konfigurationsverzeichnis: Fehler ohne Token",
+    "a config directory that is not writable: error without the token",
     async () => {
       const dir = tempDir();
       chmodSync(dir, 0o500);
       try {
         const result = await kiste(["login", SERVER, "--json"], { dir, stdin: TOKEN });
-        // Als root (manche CI-Container) ist jedes Verzeichnis beschreibbar.
+        // As root (some CI containers) every directory is writable.
         if (process.getuid?.() === 0) return;
         expect(result.code).toBe(1);
         expect(JSON.parse(result.stdout).error.code).toBe("config");
@@ -711,7 +714,7 @@ describe("login", () => {
     },
   );
 
-  test("am Terminal: Aufforderung auf stderr, Eingabe ohne Echo, Token nirgends zu sehen", async () => {
+  test("on a terminal: prompt on stderr, input without echo, token nowhere to be seen", async () => {
     const stdin = new PassThrough() as PassThrough & Input;
     stdin.isTTY = true;
     stdin.setRawMode = () => undefined;
@@ -736,16 +739,16 @@ describe("login", () => {
   });
 });
 
-describe("Exit-Codes", () => {
-  test("0 ok, 1 Fehler, 2 falsche Benutzung", async () => {
+describe("exit codes", () => {
+  test("0 ok, 1 error, 2 wrong usage", async () => {
     expect((await kiste(["whoami"], { env })).code).toBe(0);
     expect((await kiste(["whoami"])).code).toBe(1);
     expect((await kiste(["whoamI"])).code).toBe(2);
   });
 
-  test("ein unerwarteter Programmfehler ist Exit 1 mit Meldung, ohne Stacktrace", async () => {
+  test("an unexpected bug is exit 1 with a message, without a stack trace", async () => {
     const fetch: typeof globalThis.fetch = async () => {
-      throw "kein Error-Objekt";
+      throw "not an Error object";
     };
     const result = await kiste(["whoami"], { env, fetch });
     expect(result.code).toBe(1);

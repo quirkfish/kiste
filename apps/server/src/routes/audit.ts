@@ -1,5 +1,5 @@
-// Audit-Log lesen (F-75, ADR 0018): nur der globale Admin (Session) und das Admin-Token, nie ein API-Token, auch nicht
-// das eines Admins (`no-token` in der Scope-Tabelle); Projekt-Admins lesen das Protokoll in M5 nicht.
+// Reading the audit log (F-75, ADR 0018): only the global admin (session) and the admin token, never an API token,
+// not even an admin's (`no-token` in the scope table); project admins do not read the audit log.
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   AUDIT_ACTIONS,
@@ -24,20 +24,20 @@ import {
 import { adminOnly } from "../access.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
 
-const tags = ["Protokoll"];
+const tags = ["Audit log"];
 
 const isAction = (value: string): value is AuditAction =>
   (AUDIT_ACTIONS as readonly string[]).includes(value);
 const isTargetType = (value: string): value is AuditTargetType =>
   (AUDIT_TARGET_TYPES as readonly string[]).includes(value);
 
-/** Eine Aktion des Katalogs oder ein Präfix `objekt.`, das mindestens eine trifft. */
+/** An action of the catalog or a prefix `object.` that matches at least one. */
 function actionsOf(value: string): AuditAction[] {
   if (isAction(value)) return [value];
   return /^[a-z_]+\.$/.test(value) ? actionsWithPrefix(value) : [];
 }
 
-/** `typ:id` mit einem Typ aus `AUDIT_TARGET_TYPES`; sonst `undefined`. */
+/** `type:id` with a type from `AUDIT_TARGET_TYPES`; otherwise `undefined`. */
 function targetOf(value: string) {
   const at = value.indexOf(":");
   const type = value.slice(0, at);
@@ -45,58 +45,58 @@ function targetOf(value: string) {
   return at > 0 && id.length > 0 && isTargetType(type) ? { type, id } : undefined;
 }
 
-/** Ein ISO-Zeitpunkt, den eine UUIDv7 abbilden kann (ab 1970). */
+/** An ISO time that a UUIDv7 can represent (from 1970). */
 const Instant = z.iso
   .datetime({ offset: true })
   .refine((v) => Date.parse(v) >= 0 && Date.parse(v) < 2 ** 48, {
-    message: "Zeitpunkt außerhalb des Protokolls",
+    message: "Time outside the audit log",
   });
 
 const AuditQuery = z
   .object({
     project: z.string().max(100).optional().openapi({
-      description: "ID oder Slug; ein unbekanntes Projekt ergibt 404",
+      description: "ID or slug; an unknown project yields 404",
     }),
     actor: z.string().max(100).optional().openapi({
       description:
-        "Benutzer-ID oder Handle, auch eines deaktivierten Benutzers; ein unbekannter ergibt eine leere Liste",
+        "User ID or handle, also of a disabled user; an unknown one yields an empty list",
     }),
     action: z
       .string()
       .max(100)
       .refine((v) => actionsOf(v).length > 0, {
-        message: "Unbekannte Aktion oder Präfix ohne Treffer",
+        message: "Unknown action or prefix without a match",
       })
       .optional()
       .openapi({
         description:
-          "Genau eine Aktion des Katalogs (`asset.archived`) oder ein Präfix `objekt.` (`asset.`)",
+          "Exactly one action of the catalog (`asset.archived`) or a prefix `object.` (`asset.`)",
         example: "asset.",
       }),
     target: z
       .string()
       .max(200)
       .refine((v) => targetOf(v) !== undefined, {
-        message: `Ziel als typ:id mit Typ aus ${AUDIT_TARGET_TYPES.join(", ")}`,
+        message: `Target as type:id with a type from ${AUDIT_TARGET_TYPES.join(", ")}`,
       })
       .optional()
       .openapi({
-        description: "Ziel als `typ:id`",
+        description: "Target as `type:id`",
         example: "asset:01920000-0000-7000-8000-000000000000",
       }),
-    from: Instant.optional().openapi({ description: "Ab diesem Zeitpunkt (einschließlich)" }),
-    to: Instant.optional().openapi({ description: "Bis vor diesen Zeitpunkt (ausschließlich)" }),
+    from: Instant.optional().openapi({ description: "From this time (inclusive)" }),
+    to: Instant.optional().openapi({ description: "Up to this time (exclusive)" }),
     cursor: z
       .string()
       .max(64)
       .optional()
-      .openapi({ description: "`nextCursor` der vorigen Seite" }),
+      .openapi({ description: "`nextCursor` of the previous page" }),
     limit: z.coerce.number().int().min(1).max(AUDIT_MAX_PAGE_SIZE).default(AUDIT_PAGE_SIZE),
   })
   .refine(
     (q) => q.from === undefined || q.to === undefined || Date.parse(q.from) < Date.parse(q.to),
     {
-      message: "`from` muss vor `to` liegen",
+      message: "`from` must be before `to`",
       path: ["from"],
     },
   );
@@ -104,45 +104,42 @@ const AuditQuery = z
 const AuditEventSchema = z
   .object({
     id: z.string(),
-    at: z.string().openapi({ description: "Zeitpunkt (aus der ID)" }),
+    at: z.string().openapi({ description: "Time (from the ID)" }),
     action: z.enum(AUDIT_ACTIONS as [AuditAction, ...AuditAction[]]),
     actor: z.object({
       auth: z.enum(AUDIT_AUTH).openapi({
-        description: "Admin-Token, Session, API-Token oder Kiste selbst",
+        description: "Admin token, session, API token or Kiste itself",
       }),
-      id: z
-        .string()
-        .nullable()
-        .openapi({ description: "Benutzer; `null` bei `admin` und `system`" }),
-      handle: z
-        .string()
-        .nullable()
-        .openapi({ description: "Handle zum Zeitpunkt (Schnappschuss)" }),
+      id: z.string().nullable().openapi({ description: "User; `null` for `admin` and `system`" }),
+      handle: z.string().nullable().openapi({ description: "Handle at the time (snapshot)" }),
       kind: z.enum(USER_KINDS).nullable().openapi({
-        description: "Heute; `null` ohne Benutzer oder wenn es ihn nicht mehr gibt",
+        description: "Today; `null` without a user or if it no longer exists",
       }),
-      disabled: z.boolean().openapi({ description: "Heute deaktiviert" }),
+      disabled: z.boolean().openapi({ description: "Disabled today" }),
     }),
     via: z.enum(AUDIT_VIA),
     project: z
       .object({
         id: z.string(),
         slug: z.string().nullable().openapi({
-          description: "Heutiger Slug; `null`, wenn es das Projekt nicht mehr gibt",
+          description: "Today's slug; `null` if the project no longer exists",
         }),
       })
       .nullable()
-      .openapi({ description: "`null` bei Ereignissen ohne Projekt" }),
+      .openapi({ description: "`null` for events without a project" }),
     target: z
       .object({
         type: z.enum(AUDIT_TARGET_TYPES),
         id: z.string(),
-        ref: z.string().nullable().openapi({ description: "Lesbare Referenz zum Zeitpunkt" }),
+        ref: z.string().nullable().openapi({ description: "Readable reference at the time" }),
       })
       .nullable(),
     details: z.record(z.string(), z.unknown()),
-    count: z.number().int().openapi({ description: "Zugriffe im Fenster (verdichtet), sonst 1" }),
-    lastAt: z.string().nullable().openapi({ description: "Letzter Zugriff im Fenster" }),
+    count: z
+      .number()
+      .int()
+      .openapi({ description: "Accesses in the window (condensed), otherwise 1" }),
+    lastAt: z.string().nullable().openapi({ description: "Last access in the window" }),
     requestId: z.string().nullable(),
   })
   .openapi("AuditEvent");
@@ -153,13 +150,13 @@ const AuditList = z
     nextCursor: z
       .string()
       .optional()
-      .openapi({ description: "Nächste Seite (als `cursor`); fehlt auf der letzten" }),
+      .openapi({ description: "Next page (as `cursor`); missing on the last one" }),
   })
   .openapi("AuditList");
 
 type AuditEventDto = z.infer<typeof AuditEventSchema>;
 
-/** Zeile als DTO; `dedupe_key`, `expires_at` und das Token des Akteurs bleiben intern. */
+/** Row as DTO; `dedupe_key`, `expires_at` and the actor's token stay internal. */
 function toAuditEventDto(row: AuditRow, refs: ReturnType<typeof auditPageRefs>): AuditEventDto {
   const user = row.actorId ? refs.users.get(row.actorId) : undefined;
   return {
@@ -197,11 +194,11 @@ export function auditRoutes(db: Db) {
       path: "/audit",
       tags,
       middleware: [adminOnly] as const,
-      summary: "Protokoll lesen, neueste zuerst",
+      summary: "Read the audit log, newest first",
       description:
-        "Nur mit Admin-Anmeldung oder Admin-Token; ein API-Token bekommt 403 `token_not_allowed`, auch das eines Admins. Filter lassen sich kombinieren; fehlt `nextCursor`, war es die letzte Seite. Neue Einträge verschieben spätere Seiten nicht.",
+        "Only with admin sign-in or admin token; an API token gets 403 `token_not_allowed`, even an admin's. Filters can be combined; if `nextCursor` is missing, it was the last page. New entries do not shift later pages.",
       request: { query: AuditQuery },
-      responses: { 200: json(AuditList, "Einträge"), ...errorResponses(404) },
+      responses: { 200: json(AuditList, "Entries"), ...errorResponses(404) },
     }),
     (c) => {
       const q = c.req.valid("query");

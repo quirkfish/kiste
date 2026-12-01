@@ -1,24 +1,23 @@
-// Selbstprüfung: Agenten geben mit, was sie an einer Version geprüft haben. Konvention: Der Uploader gibt
-// `metadata.checks = [{ name, pass, value?, detail?, rendition? }, …]` mit; `name` ist je Version eindeutig, `rendition`
-// nennt die Art einer Rendition derselben Version als Beleg (z. B. "preview-glb"). Kiste führt keine Checks aus, es
-// zeigt sie nur an.
+// Self-checks: agents supply what they checked on a version. Convention: the uploader supplies
+// `metadata.checks = [{ name, pass, value?, detail?, rendition? }, …]`; `name` is unique per version, `rendition`
+// names the kind of a rendition of the same version as evidence (e.g. "preview-glb"). Kiste runs no checks, it only
+// shows them.
 //
-// Browserfest und ohne Zod (`@kiste/core/checks`), wie `spritesheet.ts`: Ein Zod-Objektschema meldet die
-// Content-Security-Policy der Weboberfläche als Verstoß. Das Schema für die Prüfung beim Speichern steht in
-// `checks-schema.ts`.
+// Browser-safe and without Zod (`@kiste/core/checks`), like `spritesheet.ts`: a Zod object schema is reported as a
+// violation by the web UI's Content Security Policy. The schema for the check on save is in `checks-schema.ts`.
 
-/** Höchstzahl der Checks einer Version. */
+/** Maximum number of checks of a version. */
 export const CHECKS_MAX = 100;
-/** Höchstlänge des Namens eines Checks. */
+/** Maximum length of a check's name. */
 export const CHECK_NAME_MAX = 200;
-/** Höchstlänge eines Werts als Text. */
+/** Maximum length of a value as text. */
 export const CHECK_VALUE_MAX = 200;
-/** Höchstlänge der Erläuterung eines Checks. */
+/** Maximum length of a check's explanation. */
 export const CHECK_DETAIL_MAX = 2000;
-/** Form der Art einer Rendition (wie beim Hochladen von Renditions). */
+/** Shape of a rendition kind (as when uploading renditions). */
 export const RENDITION_KIND_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** Ein Check, wie er in `metadata.checks` steht (Form: `CheckSchema`). */
+/** A check as stored in `metadata.checks` (shape: `CheckSchema`). */
 export type Check = {
   name: string;
   pass: boolean;
@@ -31,7 +30,7 @@ const KEYS = new Set(["name", "pass", "value", "detail", "rendition"]);
 const textIn = (value: unknown, min: number, max: number) =>
   typeof value === "string" && value.length >= min && value.length <= max;
 
-/** Ist `value` ein gültiger Check (dieselben Regeln wie `CheckSchema`)? */
+/** Is `value` a valid check (same rules as `CheckSchema`)? */
 export function isCheck(value: unknown): value is Check {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const check = value as Record<string, unknown>;
@@ -53,15 +52,15 @@ export function isCheck(value: unknown): value is Check {
 }
 
 /**
- * Ist `value` eine gültige Liste von Checks (dieselben Regeln wie `ChecksSchema`: höchstens `CHECKS_MAX`, Namen
- * eindeutig)? Der Test hält beide Prüfungen gleich.
+ * Is `value` a valid list of checks (same rules as `ChecksSchema`: at most `CHECKS_MAX`, unique names)? The test keeps
+ * both checks in line.
  */
 export function isCheckList(value: unknown): value is Check[] {
   if (!Array.isArray(value) || value.length > CHECKS_MAX || !value.every(isCheck)) return false;
   return new Set(value.map((check) => check.name)).size === value.length;
 }
 
-/** Die Checks aus den Metadaten einer Version; `undefined`, wenn sie keine (gültige, nicht leere) Liste hat. */
+/** The checks from a version's metadata; `undefined` if it has no (valid, non-empty) list. */
 export function checksOf(
   metadata: Record<string, unknown> | null | undefined,
 ): Check[] | undefined {
@@ -69,7 +68,7 @@ export function checksOf(
   return isCheckList(value) && value.length > 0 ? value : undefined;
 }
 
-/** Wie viele Checks bestanden sind, von wie vielen. */
+/** How many checks passed, out of how many. */
 export type ChecksSummary = { passed: number; total: number };
 
 export function checksSummary(checks: readonly Check[]): ChecksSummary {
@@ -77,24 +76,23 @@ export function checksSummary(checks: readonly Check[]): ChecksSummary {
 }
 
 /**
- * Wie sich ein Check gegenüber der Vorversion verhält: `fixed` (war gescheitert, jetzt bestanden), `broken` (war
- * bestanden, jetzt gescheitert), `added` (neu), `removed` (entfallen, steht nur in der Vorversion), `same` (Ergebnis
- * gleich).
+ * How a check compares to the previous version: `fixed` (failed, now passes), `broken` (passed, now fails), `added`
+ * (new), `removed` (dropped, only in the previous version), `same` (same result).
  */
 export type CheckChange = "fixed" | "broken" | "added" | "removed" | "same";
 
 export type CheckComparison = {
   name: string;
   change: CheckChange;
-  /** Der Check in dieser Version; fehlt bei `removed`. */
+  /** The check in this version; missing for `removed`. */
   check?: Check;
-  /** Der Check in der Vorversion; fehlt bei `added`. */
+  /** The check in the previous version; missing for `added`. */
   before?: Check;
 };
 
 /**
- * Vergleicht die Checks einer Version mit denen der Vorversion, über den Namen: zuerst die Checks dieser Version in
- * ihrer Reihenfolge, danach die entfallenen in der Reihenfolge der Vorversion.
+ * Compares a version's checks with those of the previous version by name: first this version's checks in their order,
+ * then the dropped ones in the previous version's order.
  */
 export function compareChecks(
   checks: readonly Check[],

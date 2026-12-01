@@ -1,7 +1,6 @@
 /**
- * Kopiert Text in die Zwischenablage. Die moderne API gibt es nur in sicheren Kontexten (HTTPS,
- * localhost); Kiste läuft aber oft per `http://nas:3000` im Heimnetz, dort greift der Umweg über ein
- * verstecktes Textfeld. `false`, wenn beides scheitert.
+ * Copies text to the clipboard. The modern API only exists in secure contexts (HTTPS, localhost); Kiste often runs as
+ * `http://kiste.local:3000` on a home network, where the fallback via a hidden text field kicks in. `false` if both fail.
  */
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -10,7 +9,7 @@ export async function copyText(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    // Verweigert (z. B. Berechtigung): der Umweg unten versucht es noch einmal.
+    // Refused (e.g. permission): the fallback below tries again.
   }
   const area = document.createElement("textarea");
   area.value = text;

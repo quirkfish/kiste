@@ -9,10 +9,10 @@ import { hit } from "./test-utils";
 
 afterEach(cleanup);
 
-/** Jedes Rendern der Karte liest `name` des Treffers; so zählt der Test ihre Renders, ohne in React hineinzusehen. */
+/** Every render of the card reads the hit's `name`; that way the test counts its renders without looking into React. */
 function counted(name: string) {
   const reads = { name: 0 };
-  const asset = hit("space-boys", name);
+  const asset = hit("moonbase", name);
   const proxy = new Proxy(asset, {
     get(target, key) {
       if (key === "name") reads.name++;
@@ -22,7 +22,7 @@ function counted(name: string) {
   return { asset: proxy, reads };
 }
 
-test("AssetCard rendert nicht neu, wenn die Liste um sie herum neu rendert und ihre Daten gleich bleiben", () => {
+test("AssetCard does not re-render when the list around it re-renders and its data stays the same", () => {
   const { router } = createAppRouter();
   const first = counted("Hull");
   const second = counted("Anchor");
@@ -33,13 +33,13 @@ test("AssetCard rendert nicht neu, wenn die Liste um sie herum neu rendert und i
     return (
       <>
         <button type="button" onClick={() => setTicks(ticks + 1)}>
-          nachladen {ticks}
+          reload {ticks}
         </button>
         <button type="button" onClick={() => setSwapped(true)}>
-          austauschen
+          swap
         </button>
         <ul>
-          <AssetCard hit={swapped ? second.asset : first.asset} projectName="Space Boys" />
+          <AssetCard hit={swapped ? second.asset : first.asset} projectName="Moonbase" />
         </ul>
       </>
     );
@@ -53,18 +53,18 @@ test("AssetCard rendert nicht neu, wenn die Liste um sie herum neu rendert und i
   const initial = first.reads.name;
   expect(initial).toBeGreaterThan(0);
 
-  // Die Liste rendert dreimal neu (etwa weil weitere Seiten geladen werden); die Karte bleibt unberührt.
-  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: /nachladen/ }));
-  expect(screen.getByRole("button", { name: "nachladen 3" })).toBeTruthy();
+  // The list re-renders three times (say, because more pages load); the card stays untouched.
+  for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: /reload/ }));
+  expect(screen.getByRole("button", { name: "reload 3" })).toBeTruthy();
   expect(first.reads.name).toBe(initial);
 
-  // Ändern sich die Daten (anderes Objekt), rendert sie neu.
-  fireEvent.click(screen.getByRole("button", { name: "austauschen" }));
+  // When the data changes (a different object), it re-renders.
+  fireEvent.click(screen.getByRole("button", { name: "swap" }));
   expect(screen.getByRole("link", { name: "Anchor" })).toBeTruthy();
   expect(second.reads.name).toBeGreaterThan(0);
 });
 
-test("InGameBadge: liegt irgendein Verbraucher zurück, sagt die Marke „Spiel nutzt …“ (#379)", () => {
+test("InGameBadge: if any consumer lags behind, the badge says “Game uses …”", () => {
   const badge = (versions: number[]) => {
     const { container, unmount } = render(
       <InGameBadge usage={{ state: "in_game", versions, modified: false }} currentVersion={3} />,
@@ -73,7 +73,7 @@ test("InGameBadge: liegt irgendein Verbraucher zurück, sagt die Marke „Spiel 
     unmount();
     return text;
   };
-  // Ein Spiel auf v3, eines auf v2: nicht „Im Spiel“, sondern beide Versionen.
+  // One game on v3, one on v2: not “In the game” but both versions.
   expect(badge([2, 3])).toBe("Game uses v2, v3");
   expect(badge([3])).toBe("In the game");
   expect(badge([1])).toBe("Game uses v1");

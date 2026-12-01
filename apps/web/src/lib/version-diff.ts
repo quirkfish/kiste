@@ -1,16 +1,16 @@
-// Unterschiede in den Metadaten zweier Versionen für die Vergleichsseite: Prompt und die automatisch
-// ausgelesenen Werte aus `version-info`, nur was sich unterscheidet.
+// Differences in the metadata of two versions for the compare page: prompt and the automatically extracted values from
+// `version-info`, only what differs.
 import type { Version } from "@kiste/api";
 import { autoFacts, FACT_KEYS, type FactKey, mainFile, promptOf, seedOf } from "@/lib/version-info";
 
 export type DiffKey = "prompt" | "negativePrompt" | FactKey;
-/** Eine Zeile: der Wert in `a` und in `b`; `undefined`, wenn die Version ihn nicht hat. */
+/** One row: the value in `a` and in `b`; `undefined` if the version does not have it. */
 export type DiffRow = { key: DiffKey; a?: string; b?: string };
 
 const values = (version: Version, locale?: string): Map<DiffKey, string> => {
   const { prompt, negativePrompt } = promptOf(version);
   const map = new Map<DiffKey, string>(autoFacts(version, locale).map((f) => [f.key, f.value]));
-  // Der Seed, den ein Agent in der Herkunft setzt, geht dem aus der Datei vor (wie in `seedOf`).
+  // The seed an agent sets in the provenance takes precedence over the one from the file (as in `seedOf`).
   const seed = seedOf(version);
   if (seed !== undefined) map.set("seed", seed);
   if (prompt !== undefined) map.set("prompt", prompt);
@@ -19,9 +19,9 @@ const values = (version: Version, locale?: string): Map<DiffKey, string> => {
 };
 
 /**
- * Die Zeilen, in denen sich `a` und `b` unterscheiden: erst die Prompts, dann die Werte in der Reihenfolge von `FACT_KEYS`.
- * Die Dateigröße vergleicht sie in Bytes, nicht als Text: „2 KB“ ist 2.048 und 2.049 Byte zugleich. Sehen beide Seiten
- * gleich aus, stehen die Bytes dabei, damit die Zeile nicht zwei gleiche Werte als Unterschied zeigt.
+ * The rows in which `a` and `b` differ: first the prompts, then the values in the order of `FACT_KEYS`. File size is
+ * compared in bytes, not as text: "2 KB" is both 2,048 and 2,049 bytes. If both sides look the same, the bytes are added
+ * so the row does not show two equal values as a difference.
  */
 export function versionDiff(a: Version, b: Version, locale?: string): DiffRow[] {
   const [left, right] = [values(a, locale), values(b, locale)];
@@ -41,8 +41,8 @@ export function versionDiff(a: Version, b: Version, locale?: string): DiffRow[] 
 }
 
 /**
- * Kürzt `text` auf höchstens `max` UTF-16-Einheiten, ohne ein Zeichen zu zerreißen, das aus zwei Einheiten
- * besteht (Emoji): Ein halbes Zeichen erschiene als „�“.
+ * Shortens `text` to at most `max` UTF-16 units without splitting a character made of two units (emoji): half a
+ * character would appear as "�".
  */
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;

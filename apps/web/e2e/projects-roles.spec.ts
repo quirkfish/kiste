@@ -4,11 +4,11 @@ import { inviteMember, OUTSIDER, type Person, ROLE_USERS } from "./data-team.ts"
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit, projectNav } from "./helpers.ts";
 
-// Projekte nach Rolle (#194, F-72, ADR 0016): anlegen auf dem Start nur globale Admins, bearbeiten und archivieren in den
-// Einstellungen und wiederherstellen unter „Archiviert“ auf dem Start nur der Projekt-Admin (ADR 0029); wer in keinem
-// Projekt ist, sieht einen Leerzustand. Der Server bleibt maßgeblich.
+// Projects by role (F-72, ADR 0016): only global admins create on the start page; only the project admin edits and
+// archives in the settings and restores under "Archived" on the start page (ADR 0029); whoever is in no project sees an
+// empty state. The server stays authoritative.
 
-/** Meldet `person` (aus `inviteMember`) über das Formular an; danach steht der Start da. */
+/** Signs `person` (from `inviteMember`) in through the form; afterwards the start page is shown. */
 async function signIn(page: Page, person: Person) {
   await page.context().clearCookies();
   await page.goto("/login");
@@ -25,18 +25,18 @@ test("an editor sees neither “New project” on the start nor the “Project�
   baseURL,
 }) => {
   await setupAdmin(page);
-  await seed(baseURL).createProject("Space Boys");
+  await seed(baseURL).createProject("Space Crew");
   const editor = ROLE_USERS.editor;
   await inviteMember(baseURL, {
     ...editor,
-    memberships: [{ project: "space-boys", role: "editor" }],
+    memberships: [{ project: "space-crew", role: "editor" }],
   });
   await signIn(page, editor);
 
   await page.goto("/");
-  await expect(main(page).getByRole("link", { name: "Space Boys" })).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Space Crew" })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "New project" })).toHaveCount(0);
-  await page.goto("/p/space-boys/settings");
+  await page.goto("/p/space-crew/settings");
   await expect(main(page).getByRole("region", { name: "Consumers" })).toBeVisible();
   await expect(main(page).getByRole("region", { name: "Project" })).toHaveCount(0);
 
@@ -54,7 +54,7 @@ test("a project admin restores their archived project on the start, not another 
 }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
-  const space = await data.createProject("Space Boys");
+  const space = await data.createProject("Space Crew");
   const moon = await data.createProject("Moon Base");
   for (const project of [space, moon]) {
     const archived = await page.request.post(`/api/v1/projects/${project.id}/archive`, {
@@ -66,7 +66,7 @@ test("a project admin restores their archived project on the start, not another 
   await inviteMember(baseURL, {
     ...projectAdmin,
     memberships: [
-      { project: "space-boys", role: "project_admin" },
+      { project: "space-crew", role: "project_admin" },
       { project: "moon-base", role: "editor" },
     ],
   });
@@ -75,8 +75,8 @@ test("a project admin restores their archived project on the start, not another 
   await main(page).getByText("Archived (2)").click();
   await expect(main(page).getByRole("button", { name: "Restore Moon Base" })).toHaveCount(0);
   await expect(main(page).getByRole("button", { name: "New project" })).toHaveCount(0);
-  await main(page).getByRole("button", { name: "Restore Space Boys" }).click();
-  // Ohne Assets zählt die Seitenleiste es unter den leeren (ADR 0029).
+  await main(page).getByRole("button", { name: "Restore Space Crew" }).click();
+  // Without assets the sidebar counts it among the empty ones (ADR 0029).
   await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toBeVisible();
   await expect(main(page).getByText("Archived (1)")).toBeVisible();
 });
@@ -86,7 +86,7 @@ test("a person without a project sees the empty state on the start and in the si
   baseURL,
 }) => {
   await setupAdmin(page);
-  await seed(baseURL).createProject("Space Boys");
+  await seed(baseURL).createProject("Space Crew");
   await inviteMember(baseURL, OUTSIDER);
   await signIn(page, OUTSIDER);
 
@@ -103,46 +103,46 @@ test("a global admin sees “New project” on the start and the “Project” s
   baseURL,
 }) => {
   await setupAdmin(page);
-  await seed(baseURL).createProject("Space Boys");
+  await seed(baseURL).createProject("Space Crew");
 
   await page.goto("/");
   await expect(main(page).getByRole("button", { name: "New project" })).toBeVisible();
-  await page.goto("/p/space-boys/settings");
+  await page.goto("/p/space-crew/settings");
   const section = main(page).getByRole("region", { name: "Project" });
-  await expect(section.getByRole("button", { name: "Archive Space Boys" })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Archive Space Crew" })).toBeVisible();
 });
 
-// Der Abschnitt „Projekt“ der Einstellungen (#392, ADR 0029): Bearbeiten, Farbe, Archivieren und Wiederherstellen für den
-// Projekt-Admin; der Kommentator sieht ihn nicht; die Beschreibung steht im Projektkopf als gerendertes Markdown.
+// The "Project" section of the settings (ADR 0029): edit, color, archive and restore for the project admin; the
+// commenter does not see it; the description is in the project header as rendered Markdown.
 test("a project admin edits name, description and color in the settings, archives and restores", async ({
   page,
   baseURL,
 }) => {
   await setupAdmin(page);
-  await seed(baseURL).createProject("Space Boys");
+  await seed(baseURL).createProject("Space Crew");
   const projectAdmin = ROLE_USERS.project_admin;
   await inviteMember(baseURL, {
     ...projectAdmin,
-    memberships: [{ project: "space-boys", role: "project_admin" }],
+    memberships: [{ project: "space-crew", role: "project_admin" }],
   });
   await signIn(page, projectAdmin);
 
-  await page.goto("/p/space-boys/settings");
+  await page.goto("/p/space-crew/settings");
   const section = main(page).getByRole("region", { name: "Project" });
-  await expect(section.getByLabel("Name")).toHaveValue("Space Boys");
-  // Die Adresse steht nur als Information da; die Web-UI ändert den Slug nie (ADR 0016).
-  await expect(section.getByText("/p/space-boys", { exact: true })).toBeVisible();
+  await expect(section.getByLabel("Name")).toHaveValue("Space Crew");
+  // The address is only shown as information; the web UI never changes the slug (ADR 0016).
+  await expect(section.getByText("/p/space-crew", { exact: true })).toBeVisible();
   await expect(section.getByLabel("Slug")).toHaveCount(0);
   const colors = section.getByRole("radiogroup", { name: "Color" });
-  // Das erste Projekt bekommt die erste Farbe der Palette.
+  // The first project gets the palette's first color.
   await expect(colors.getByRole("radio", { name: "Amber" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
 
-  await section.getByLabel("Name").fill("Star Boys");
-  await section.getByLabel("Description").fill("A game about **Drohnenmine** and *stars*");
-  // Per Tastatur: Pfeil nach rechts wählt die nächste Kiste.
+  await section.getByLabel("Name").fill("Star Crew");
+  await section.getByLabel("Description").fill("A game about **Drone Mine** and *stars*");
+  // By keyboard: the right arrow selects the next crate color.
   await colors.getByRole("radio", { name: "Amber" }).focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
@@ -154,9 +154,9 @@ test("a project admin edits name, description and color in the settings, archive
   await expect(section.getByRole("status")).toHaveText("Saved");
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Star Boys", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Star Crew", level: 1 })).toBeVisible();
   const description = page.locator("[data-slot=project-description]");
-  await expect(description.locator("strong")).toHaveText("Drohnenmine");
+  await expect(description.locator("strong")).toHaveText("Drone Mine");
   await expect(description.locator("em")).toHaveText("stars");
   await expect(description).not.toContainText("**");
   await expect(colors.getByRole("radio", { name: "Violet" })).toHaveAttribute(
@@ -164,19 +164,19 @@ test("a project admin edits name, description and color in the settings, archive
     "true",
   );
   await expect(section.getByLabel("Description")).toHaveValue(
-    "A game about **Drohnenmine** and *stars*",
+    "A game about **Drone Mine** and *stars*",
   );
 
-  await section.getByRole("button", { name: "Archive Star Boys" }).click();
-  const confirm = page.getByRole("dialog", { name: "Archive “Star Boys”?" });
+  await section.getByRole("button", { name: "Archive Star Crew" }).click();
+  const confirm = page.getByRole("dialog", { name: "Archive “Star Crew”?" });
   await confirm.getByRole("button", { name: "Archive" }).click();
   await expect(confirm).toBeHidden();
   await expect(main(page).getByText("Archived", { exact: true })).toBeVisible();
-  await expect(projectNav(page).getByRole("link", { name: /^Star Boys/ })).toHaveCount(0);
+  await expect(projectNav(page).getByRole("link", { name: /^Star Crew/ })).toHaveCount(0);
 
-  await section.getByRole("button", { name: "Restore Star Boys" }).click();
-  await expect(section.getByRole("button", { name: "Archive Star Boys" })).toBeVisible();
-  await expect(projectNav(page).getByRole("link", { name: /^Star Boys/ })).toBeVisible();
+  await section.getByRole("button", { name: "Restore Star Crew" }).click();
+  await expect(section.getByRole("button", { name: "Archive Star Crew" })).toBeVisible();
+  await expect(projectNav(page).getByRole("link", { name: /^Star Crew/ })).toBeVisible();
 });
 
 test.describe("phone, 390 × 844", () => {
@@ -187,23 +187,23 @@ test.describe("phone, 390 × 844", () => {
     baseURL,
   }) => {
     await setupAdmin(page);
-    await seed(baseURL).createProject("Space Boys");
-    const patched = await page.request.patch("/api/v1/projects/space-boys", {
+    await seed(baseURL).createProject("Space Crew");
+    const patched = await page.request.patch("/api/v1/projects/space-crew", {
       headers: { Origin: new URL(baseURL).origin },
-      data: { description: "A game about **Drohnenmine**, with [a wiki](https://example.com)" },
+      data: { description: "A game about **Drone Mine**, with [a wiki](https://example.com)" },
     });
     expect(patched.status()).toBe(200);
 
-    await page.goto("/p/space-boys/settings");
+    await page.goto("/p/space-crew/settings");
     const section = main(page).getByRole("region", { name: "Project" });
     await expect(section.getByRole("radio")).toHaveCount(10);
     await expect(page.locator("[data-slot=project-description] strong")).toBeVisible();
     await expect(main(page).getByRole("region", { name: "Consumers" })).toBeVisible();
-    // Der Link im Fließtext der Beschreibung fällt unter die Ausnahme „inline“ in `smallTargets`.
+    // The link in the description's running text falls under the "inline" exception in `smallTargets`.
     await expectPhoneFit(page, "project settings");
 
-    await section.getByRole("button", { name: "Archive Space Boys" }).click();
-    await expect(page.getByRole("dialog", { name: "Archive “Space Boys”?" })).toBeVisible();
+    await section.getByRole("button", { name: "Archive Space Crew" }).click();
+    await expect(page.getByRole("dialog", { name: "Archive “Space Crew”?" })).toBeVisible();
     await expectPhoneFit(page, "archive confirmation");
   });
 });
@@ -213,20 +213,20 @@ test("a global admin sees the address only as information; saving never changes 
   baseURL,
 }) => {
   await setupAdmin(page);
-  await seed(baseURL).createProject("Space Boys");
+  await seed(baseURL).createProject("Space Crew");
 
-  await page.goto("/p/space-boys/settings");
+  await page.goto("/p/space-crew/settings");
   const section = main(page).getByRole("region", { name: "Project" });
   await expect(section.locator("[data-slot=project-address] dd").first()).toHaveText(
-    "/p/space-boys",
+    "/p/space-crew",
   );
   await expect(section.getByLabel("Slug")).toHaveCount(0);
-  await section.getByLabel("Name").fill("Star Boys");
+  await section.getByLabel("Name").fill("Star Crew");
   await section.getByRole("button", { name: "Save" }).click();
   await expect(section.getByRole("status")).toHaveText("Saved");
-  await expect(page).toHaveURL(/\/p\/space-boys\/settings$/);
+  await expect(page).toHaveURL(/\/p\/space-crew\/settings$/);
   await expect(section.locator("[data-slot=project-address] dd").first()).toHaveText(
-    "/p/space-boys",
+    "/p/space-crew",
   );
 });
 
@@ -235,21 +235,21 @@ test("a commenter sees no “Project” section in the settings, and the server 
   baseURL,
 }) => {
   await setupAdmin(page);
-  await seed(baseURL).createProject("Space Boys");
+  await seed(baseURL).createProject("Space Crew");
   const commenter = ROLE_USERS.commenter;
   await inviteMember(baseURL, {
     ...commenter,
-    memberships: [{ project: "space-boys", role: "commenter" }],
+    memberships: [{ project: "space-crew", role: "commenter" }],
   });
   await signIn(page, commenter);
 
-  await page.goto("/p/space-boys/settings");
+  await page.goto("/p/space-crew/settings");
   await expect(main(page).getByRole("region", { name: "Consumers" })).toBeVisible();
   await expect(main(page).getByRole("region", { name: "Project" })).toHaveCount(0);
   await expect(main(page).getByLabel("Name")).toHaveCount(0);
   await expect(main(page).getByRole("radiogroup", { name: "Color" })).toHaveCount(0);
 
-  const res = await page.request.patch("/api/v1/projects/space-boys", {
+  const res = await page.request.patch("/api/v1/projects/space-crew", {
     headers: { Origin: new URL(baseURL).origin },
     data: { color: "teal" },
   });

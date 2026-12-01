@@ -9,13 +9,13 @@ import { pageAnchor, safeUrl } from "@/lib/safe-url";
 
 const LINK_REL = "noopener noreferrer nofollow";
 
-/** Steht das Element in einem Link? Dann darf es selbst keinen enthalten (`<a>` in `<a>` ist ungültig). */
+/** Is the element inside a link? Then it must not contain one itself (`<a>` in `<a>` is invalid). */
 const InsideLink = createContext(false);
 
 /**
- * Link zu einem Ziel im selben Dokument (`#abschnitt`, Fußnoten und deren Rückverweise): Er scrollt dorthin und setzt
- * den Fokus, ohne die Adresse der Seite zu ändern (sie gehört dem Router, und ein Anker änderte sie). Das Ziel sucht er im
- * Markdown-Dokument des Links (`findAnchor`). `props` trägt `id` und `aria-*` der Fußnoten.
+ * Link to a target in the same document (`#section`, footnotes and their back references): it scrolls there and sets
+ * focus without changing the page URL (it belongs to the router, and an anchor would change it). It looks for the
+ * target in the link's Markdown document (`findAnchor`). `props` carries the footnotes' `id` and `aria-*`.
  */
 function PageLink({
   anchor,
@@ -33,9 +33,9 @@ function PageLink({
         const root = event.currentTarget.closest(".markdown");
         const target = root && findAnchor(root, anchor);
         if (!(target instanceof HTMLElement)) return;
-        // Ohne `tabindex` nähme eine Überschrift oder ein Listeneintrag keinen Fokus: Tastatur und Screenreader blieben am
-        // Link. Was sich schon fokussieren lässt (der Verweis, zu dem der Rückverweis einer Fußnote springt), bleibt, wie es
-        // ist: `-1` nähme es aus der Tab-Reihenfolge.
+        // Without `tabindex` a heading or list item would not take focus: keyboard and screen reader would stay on the
+        // link. Whatever is focusable already (the reference a footnote's back reference jumps to) stays as it is: `-1`
+        // would remove it from the tab order.
         if (target.tabIndex < 0) target.tabIndex = -1;
         target.focus({ preventScroll: true });
         target.scrollIntoView();
@@ -47,8 +47,8 @@ function PageLink({
 }
 
 /**
- * Link aus dem Markdown: `http(s)` und `mailto` in einem neuen Tab ohne Referrer, `#…` als Sprung im Dokument
- * (`PageLink`). Was `safeUrl` ablehnt (`javascript:`, relative Adressen), bleibt Text ohne Link.
+ * Link from Markdown: `http(s)` and `mailto` in a new tab without referrer, `#…` as a jump within the document
+ * (`PageLink`). Whatever `safeUrl` rejects (`javascript:`, relative URLs) stays text without a link.
  */
 function MarkdownLink({ href, children, ...props }: ComponentProps<"a"> & ExtraProps) {
   const anchor = href ? pageAnchor(href) : undefined;
@@ -70,9 +70,9 @@ function MarkdownLink({ href, children, ...props }: ComponentProps<"a"> & ExtraP
 }
 
 /**
- * Bilder lädt der Viewer nie von selbst: weder von fremden Hosts (kein Tracking-Pixel in Nutzer-Markdown, N-5)
- * noch sonst. Es erscheint der Alternativtext, bei einer Web-Adresse als Link, den man bewusst anklicken kann; in einem
- * Link (`[![Bild](…)](ziel)`) bleibt es Text, denn der Link darum gehört dem Ziel des Autors.
+ * The viewer never loads images by itself: neither from foreign hosts (no tracking pixel in user Markdown, N-5) nor
+ * otherwise. The alt text appears instead, for a web URL as a link to click deliberately; inside a link
+ * (`[![image](…)](target)`) it stays text, because the surrounding link belongs to the author's target.
  */
 function MarkdownImage({ src, alt }: ComponentProps<"img">) {
   const { t } = useTranslation();
@@ -105,7 +105,7 @@ const REMARK_PLUGINS = [remarkGfm];
 const REHYPE_PLUGINS = [rehypeHeadingIds];
 type RemarkPlugins = NonNullable<Options["remarkPlugins"]>;
 
-/** Überschriften in einem Kommentar gliedern die Seite nicht: Sie erscheinen fett im Fließtext. */
+/** Headings in a comment do not structure the page: they appear bold in the running text. */
 function CompactHeading({ children }: ComponentProps<"h1">) {
   return <p className="font-semibold">{children}</p>;
 }
@@ -120,15 +120,15 @@ const COMPACT_COMPONENTS: Components = {
 };
 
 /**
- * Markdown gerendert, aber nie als HTML des Nutzers: Rohes HTML im Text (`<script>`, `<img onerror=…>`) erscheint
- * als Text, weil `rehype-raw` fehlt und nirgends HTML-Text in die Seite gesetzt wird; Elemente baut allein React aus
- * dem Syntaxbaum. Dazu Links und Bilder wie in `MarkdownLink` und `MarkdownImage`. Mit GFM (Tabellen,
- * Aufgabenlisten, Durchgestrichenes, Fußnoten), wie Agenten es schreiben; Überschriften sind Ziele für Links wie
- * `[Setup](#setup)`. Eigener Chunk, den nur Markdown-Dateien laden.
+ * Markdown rendered, but never as user HTML: raw HTML in the text (`<script>`, `<img onerror=…>`) appears as text,
+ * because `rehype-raw` is absent and no HTML text is ever set into the page; React alone builds elements from the
+ * syntax tree. Links and images as in `MarkdownLink` and `MarkdownImage`. With GFM (tables, task lists, strikethrough,
+ * footnotes), as agents write it; headings are link targets like `[Setup](#setup)`. Own chunk, loaded only by Markdown
+ * files.
  *
- * Mit `compact` die schlichte Variante für Kommentare: ohne Karte, Überschriften als fetter Text, und
- * `@handle` ist hervorgehoben (als Text, kein Link). `mentions` nennt die Handles, die der Server als Erwähnung
- * erkannt hat; nur diese werden hervorgehoben, ohne Angabe jede Schreibweise (Vorschau vor dem Speichern).
+ * With `compact` the plain variant for comments: no card, headings as bold text, and `@handle` highlighted (as text,
+ * not a link). `mentions` lists the handles the server recognised as mentions; only those are highlighted, without it
+ * any spelling is (preview before saving).
  */
 function MarkdownView({
   text,
@@ -144,7 +144,7 @@ function MarkdownView({
     () => (compact ? [remarkGfm, [remarkMentions, mentions]] : REMARK_PLUGINS),
     [compact, mentions],
   );
-  // Die Beschriftungen der Fußnoten (sonst englisch): Überschrift des Abschnitts und Rückverweis.
+  // Localised footnote labels (remark-gfm's defaults are English only): section heading and back reference.
   const footnotes = useMemo(
     () => ({
       footnoteLabel: t("viewer.text.footnotes"),
@@ -172,5 +172,5 @@ function MarkdownView({
   );
 }
 
-// Nur neu rendern, wenn sich der Text ändert: Das Parsen großer Dokumente kostet.
+// Re-render only when the text changes: parsing large documents is expensive.
 export default memo(MarkdownView);

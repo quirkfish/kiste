@@ -1,5 +1,5 @@
-// Einladen und Reset-Links aus der Verwaltung (#204, F-71, ADR 0017): der Einladungsdialog mit Projektzeilen, die einmalige
-// Anzeige des Links samt Warnungen, die Liste der Einladungen mit Widerrufen und der Reset-Link an der Kontokarte.
+// Invitations and reset links from administration (F-71, ADR 0017): the invitation dialog with project rows, the one-time
+// display of the link with warnings, the list of invitations with revoking, and the reset link on the account card.
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -23,7 +23,7 @@ const SELF = account(ME.handle, { id: ME.id, name: ME.name, isAdmin: true });
 const ANNA = account("anna", { name: "Anna Berg", tokenCount: 2 });
 const OLGA = account("olga", { name: "Olga Alt", disabledAt: "2026-01-02T00:00:00.000Z" });
 const MOON = project("moon-base", { name: "Moon Base" });
-const SPACE = project("space-boys", { name: "Space Boys" });
+const SPACE = project("star-port", { name: "Star Port" });
 const OLD = project("old-stuff", { name: "Old Stuff", archivedAt: "2026-01-02T00:00:00.000Z" });
 const INVITE_TOKEN = "inv_Fake0001";
 const RESET_TOKEN = "rst_Fake0001";
@@ -35,7 +35,7 @@ const options = (select: HTMLElement) =>
   [...(select as HTMLSelectElement).options].map((option) => option.textContent);
 const select = (name: string | RegExp) => dialog().getByRole("combobox", { name });
 const projectSelects = () => dialog().getAllByRole("combobox", { name: "Project" });
-/** Ein Klick neben den Dialog; Radix hört darauf erst nach dem ersten Takt. */
+/** A click outside the dialog; Radix only listens for it after the first tick. */
 async function clickOutside() {
   await new Promise((resolve) => setTimeout(resolve, 10));
   fireEvent.pointerDown(document.body);
@@ -44,7 +44,7 @@ async function clickOutside() {
   await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
-/** Die Caches des Query-Clients als Text: Schlüssel und Daten der Queries, Schlüssel und Zustand der Mutationen. */
+/** The query client caches as text: keys and data of the queries, keys and state of the mutations. */
 function cacheDump(queryClient: ReturnType<typeof renderApp>["options"]["context"]["queryClient"]) {
   return JSON.stringify([
     queryClient
@@ -58,7 +58,7 @@ function cacheDump(queryClient: ReturnType<typeof renderApp>["options"]["context
   ]);
 }
 
-/** Öffnet die Benutzerseite als Admin. */
+/** Opens the users page as admin. */
 async function openUsers(extra: Partial<FakeState> = {}) {
   const state: FakeState = {
     loggedIn: true,
@@ -72,7 +72,7 @@ async function openUsers(extra: Partial<FakeState> = {}) {
   return { calls, router, state };
 }
 
-/** Öffnet den Einladungsdialog und wartet, bis die Projekte geladen sind. */
+/** Opens the invitation dialog and waits until the projects are loaded. */
 async function openInvite() {
   fireEvent.click(await screen.findByRole("button", { name: "Invite person" }));
   await screen.findByRole("dialog", { name: "Invite person" });
@@ -83,19 +83,19 @@ async function openInvite() {
   );
 }
 
-/** Stellt eine Einladung ohne Angaben aus und wartet auf die Anzeige. */
+/** Issues an invitation without details and waits for the display. */
 async function issueInvite() {
   await openInvite();
   fireEvent.click(dialog().getByRole("button", { name: "Create link" }));
   await screen.findByRole("dialog", { name: "Invitation created" });
 }
 
-test("Dialog: ohne Zeile der Hinweis, Projekte höchstens einmal, keine archivierten, Rollen mit Namen; kein Admin-Recht", async () => {
+test("dialog: the hint without rows, projects at most once, no archived ones, roles with names; no admin right", async () => {
   const { calls } = await openUsers();
   await openInvite();
 
   expect(dialog().getByText(/Without a project, the person sees nothing/)).toBeTruthy();
-  // Kein Schalter und kein Feld für Admin-Recht.
+  // No switch and no field for the admin right.
   expect(dialog().queryByRole("checkbox")).toBeNull();
   expect(dialog().queryByLabelText(/admin/i)).toBeNull();
   expect(options(select("Valid for"))).toEqual(["1 day", "7 days", "30 days"]);
@@ -106,43 +106,43 @@ test("Dialog: ohne Zeile der Hinweis, Projekte höchstens einmal, keine archivie
   const role = select("Role in Moon Base") as HTMLSelectElement;
   expect(options(role)).toEqual(["Viewer", "Commenter", "Editor", "Project admin"]);
   expect(role.value).toBe("viewer");
-  expect(options(projectSelects()[0] as HTMLElement)).toEqual(["Moon Base", "Space Boys"]);
+  expect(options(projectSelects()[0] as HTMLElement)).toEqual(["Moon Base", "Star Port"]);
 
-  // Die zweite Zeile nimmt das freie Projekt; jede Zeile bietet nur ihr eigenes und keins der anderen an.
+  // The second row takes the free project; each row offers only its own and none of the others.
   fireEvent.click(dialog().getByRole("button", { name: "Add project" }));
   const [first, second] = projectSelects();
   expect(options(first as HTMLElement)).toEqual(["Moon Base"]);
-  expect(options(second as HTMLElement)).toEqual(["Space Boys"]);
+  expect(options(second as HTMLElement)).toEqual(["Star Port"]);
   expect(dialog().queryByRole("button", { name: "Add project" })).toBeNull();
   expect(dialog().getByText("All active projects are chosen.")).toBeTruthy();
   expect(dialog().queryByText("Old Stuff")).toBeNull();
 
-  // Entfernen gibt das Projekt wieder frei.
+  // Removing frees the project again.
   fireEvent.click(dialog().getByRole("button", { name: "Remove Moon Base" }));
-  expect(options(projectSelects()[0] as HTMLElement)).toEqual(["Moon Base", "Space Boys"]);
+  expect(options(projectSelects()[0] as HTMLElement)).toEqual(["Moon Base", "Star Port"]);
   expect(dialog().getByRole("button", { name: "Add project" })).toBeTruthy();
   expect(count(calls, "POST /invitations")).toBe(0);
 });
 
-test("Dialog: sendet genau Notiz, Namensvorschlag, Gültigkeit und die Mitgliedschaften, nie isAdmin", async () => {
+test("dialog: sends exactly note, suggested name, validity and the memberships, never isAdmin", async () => {
   const { calls } = await openUsers();
   await openInvite();
 
-  type("Suggested name", "  Anna Neu ");
-  type("Note", "Für das Mondprojekt");
+  type("Suggested name", "  Anna New ");
+  type("Note", "For the moon project");
   fireEvent.change(select("Valid for"), { target: { value: "30" } });
   fireEvent.click(dialog().getByRole("button", { name: "Add project" }));
   fireEvent.click(dialog().getByRole("button", { name: "Add project" }));
-  // Die erste Zeile wechselt das Projekt nicht (Space ist vergeben); die zweite bekommt eine andere Rolle.
-  fireEvent.change(select("Role in Space Boys"), { target: { value: "editor" } });
+  // The first row does not switch projects (Star Port is taken); the second gets a different role.
+  fireEvent.change(select("Role in Star Port"), { target: { value: "editor" } });
   fireEvent.click(dialog().getByRole("button", { name: "Create link" }));
   await screen.findByRole("dialog", { name: "Invitation created" });
 
   const posts = calls.filter((c) => c.route === "POST /invitations");
   expect(posts).toHaveLength(1);
   expect(posts[0]?.body).toEqual({
-    note: "Für das Mondprojekt",
-    suggestedName: "Anna Neu",
+    note: "For the moon project",
+    suggestedName: "Anna New",
     expiresInDays: 30,
     memberships: [
       { project: MOON.id, role: "viewer" },
@@ -151,7 +151,7 @@ test("Dialog: sendet genau Notiz, Namensvorschlag, Gültigkeit und die Mitglieds
   });
 });
 
-test("Dialog: ohne Angaben gehen nur Gültigkeit und leere Mitgliedschaften", async () => {
+test("dialog: without details only validity and empty memberships are sent", async () => {
   const { calls } = await openUsers();
   await issueInvite();
   expect(calls.find((c) => c.route === "POST /invitations")?.body).toEqual({
@@ -160,13 +160,13 @@ test("Dialog: ohne Angaben gehen nur Gültigkeit und leere Mitgliedschaften", as
   });
 });
 
-test("Dialog: Wechsel des Projekts in einer Zeile behält die Rolle", async () => {
+test("dialog: switching the project in a row keeps the role", async () => {
   const { calls } = await openUsers();
   await openInvite();
   fireEvent.click(dialog().getByRole("button", { name: "Add project" }));
   fireEvent.change(select("Role in Moon Base"), { target: { value: "commenter" } });
   fireEvent.change(projectSelects()[0] as HTMLElement, { target: { value: SPACE.id } });
-  expect((select("Role in Space Boys") as HTMLSelectElement).value).toBe("commenter");
+  expect((select("Role in Star Port") as HTMLSelectElement).value).toBe("commenter");
   fireEvent.click(dialog().getByRole("button", { name: "Create link" }));
   await screen.findByRole("dialog", { name: "Invitation created" });
   expect(calls.find((c) => c.route === "POST /invitations")?.body?.memberships).toEqual([
@@ -174,7 +174,7 @@ test("Dialog: Wechsel des Projekts in einer Zeile behält die Rolle", async () =
   ]);
 });
 
-test("einmalig: Link mit Kopieren, in keinem Cache; Klick daneben schließt nicht; nach „Done“ ist er nirgends mehr", async () => {
+test('shown once: link with copy, in no cache; clicking outside does not close; after "Done" it is gone everywhere', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   const { router } = await openUsers();
@@ -186,7 +186,7 @@ test("einmalig: Link mit Kopieren, in keinem Cache; Klick daneben schließt nich
   expect(dialog().getByText(/Only visible now/)).toBeTruthy();
   expect(dialog().getByText(/Valid until/)).toBeTruthy();
   expect(cacheDump(queryClient)).not.toContain(INVITE_TOKEN);
-  // Der Fokus liegt auf der Überschrift (deren Hülle), damit der Screenreader sie vorliest.
+  // Focus is on the heading (its wrapper) so that the screen reader reads it out.
   expect(
     document.activeElement?.contains(dialog().getByRole("heading", { name: "Invitation created" })),
   ).toBe(true);
@@ -202,17 +202,17 @@ test("einmalig: Link mit Kopieren, in keinem Cache; Klick daneben schließt nich
   expect(document.body.textContent).not.toContain(INVITE_TOKEN);
   expect(cacheDump(queryClient)).not.toContain(INVITE_TOKEN);
   expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(INVITE_TOKEN);
-  // Die Liste lädt neu und zeigt die Einladung, ohne Link.
+  // The list reloads and shows the invitation, without the link.
   expect(await screen.findByText("Open")).toBeTruthy();
   expect(document.body.textContent).not.toContain(INVITE_TOKEN);
 
-  // Ein neuer Dialog beginnt mit dem Formular.
+  // A new dialog starts with the form.
   fireEvent.click(screen.getByRole("button", { name: "Invite person" }));
   await screen.findByRole("dialog", { name: "Invite person" });
   expect(document.body.textContent).not.toContain(INVITE_TOKEN);
 });
 
-test("Anfrage läuft: Esc, Klick daneben und Abbrechen schließen den Dialog nicht; danach erscheint der Link", async () => {
+test("request pending: Esc, clicking outside and Cancel do not close the dialog; then the link appears", async () => {
   let respond = () => {};
   const blocked = new Promise<void>((resolve) => {
     respond = resolve;
@@ -244,7 +244,7 @@ test.each([
   ["https://kiste.example", []],
   ["http://kiste.example", [/is not encrypted \(http\)/]],
   ["http://localhost:3000", [/points to localhost/]],
-])("Warnungen bei %s", async (publicUrl, expected) => {
+])("warnings for %s", async (publicUrl, expected) => {
   await openUsers({ publicUrl });
   await issueInvite();
   const notes = dialog().queryAllByRole("note");
@@ -254,7 +254,7 @@ test.each([
   });
 });
 
-test("Warnungen: http und localhost sind verschiedene Texte", async () => {
+test("warnings: http and localhost are different texts", async () => {
   await openUsers({ publicUrl: "http://kiste.example" });
   await issueInvite();
   const http = dialog().getByRole("note").textContent;
@@ -269,12 +269,12 @@ test("Warnungen: http und localhost sind verschiedene Texte", async () => {
   expect(local).not.toBe(http);
 });
 
-test("Liste: Status, Frist bzw. Konto und Projekte; Widerrufen nur bei offenen, nach Rückfrage, lädt neu", async () => {
+test("list: status, deadline or account, and projects; revoking only open ones, after confirmation, reloads", async () => {
   const { calls, state } = await openUsers({
     invitations: [
       invitation("i1", {
-        note: "Für Anna",
-        suggestedName: "Anna Neu",
+        note: "For Anna",
+        suggestedName: "Anna New",
         memberships: [
           { project: { id: MOON.id, slug: MOON.slug, name: MOON.name }, role: "viewer" },
           { project: { id: SPACE.id, slug: SPACE.slug, name: SPACE.name }, role: "editor" },
@@ -286,9 +286,9 @@ test("Liste: Status, Frist bzw. Konto und Projekte; Widerrufen nur bei offenen, 
         usedBy: { id: "u-ben", handle: "ben", name: "Ben", kind: "human" },
         usedAt: "2026-01-02T00:00:00.000Z",
       }),
-      invitation("i3", { note: "Alt", status: "revoked", revokedAt: "2026-01-02T00:00:00.000Z" }),
+      invitation("i3", { note: "Old", status: "revoked", revokedAt: "2026-01-02T00:00:00.000Z" }),
       invitation("i4", {
-        note: "Vergessen",
+        note: "Forgotten",
         status: "expired",
         expiresAt: "2026-01-03T00:00:00.000Z",
       }),
@@ -299,56 +299,56 @@ test("Liste: Status, Frist bzw. Konto und Projekte; Widerrufen nur bei offenen, 
     within(list.getByRole("heading", { name: title, level: 3 }).closest("li") as HTMLElement);
 
   expect(list.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-    "Für Anna",
+    "For Anna",
     "Ben",
-    "Alt",
-    "Vergessen",
+    "Old",
+    "Forgotten",
   ]);
-  const anna = item("Für Anna");
+  const anna = item("For Anna");
   expect(anna.getByText("Open")).toBeTruthy();
   expect(anna.getByText(/valid until/)).toBeTruthy();
-  expect(anna.getByText("Suggested name: Anna Neu")).toBeTruthy();
+  expect(anna.getByText("Suggested name: Anna New")).toBeTruthy();
   expect(anna.getByText("Moon Base · Viewer")).toBeTruthy();
-  expect(anna.getByText("Space Boys · Editor")).toBeTruthy();
+  expect(anna.getByText("Star Port · Editor")).toBeTruthy();
   expect(item("Ben").getByText("Used")).toBeTruthy();
   expect(item("Ben").getByText("used by @ben")).toBeTruthy();
   expect(item("Ben").getByText("No projects")).toBeTruthy();
-  expect(item("Alt").getByText("Revoked")).toBeTruthy();
-  expect(item("Vergessen").getByText("Expired")).toBeTruthy();
-  for (const title of ["Ben", "Alt", "Vergessen"]) {
+  expect(item("Old").getByText("Revoked")).toBeTruthy();
+  expect(item("Forgotten").getByText("Expired")).toBeTruthy();
+  for (const title of ["Ben", "Old", "Forgotten"]) {
     expect(item(title).queryByRole("button", { name: /Revoke/ })).toBeNull();
   }
 
-  // Abbrechen ändert nichts.
+  // Cancel changes nothing.
   const loads = count(calls, "GET /invitations");
-  fireEvent.click(anna.getByRole("button", { name: "Revoke invitation Für Anna" }));
-  await screen.findByRole("dialog", { name: "Revoke invitation “Für Anna”?" });
+  fireEvent.click(anna.getByRole("button", { name: "Revoke invitation For Anna" }));
+  await screen.findByRole("dialog", { name: "Revoke invitation “For Anna”?" });
   fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
   await closed();
   expect(count(calls, "POST /invitations/i1/revoke")).toBe(0);
 
-  fireEvent.click(anna.getByRole("button", { name: "Revoke invitation Für Anna" }));
-  await screen.findByRole("dialog", { name: "Revoke invitation “Für Anna”?" });
+  fireEvent.click(anna.getByRole("button", { name: "Revoke invitation For Anna" }));
+  await screen.findByRole("dialog", { name: "Revoke invitation “For Anna”?" });
   fireEvent.click(dialog().getByRole("button", { name: "Revoke invitation" }));
   await closed();
   expect(count(calls, "POST /invitations/i1/revoke")).toBe(1);
   expect(state.invitations?.[0]?.status).toBe("revoked");
-  await waitFor(() => expect(item("Für Anna").getByText("Revoked")).toBeTruthy());
+  await waitFor(() => expect(item("For Anna").getByText("Revoked")).toBeTruthy());
   expect(count(calls, "GET /invitations")).toBeGreaterThan(loads);
-  expect(item("Für Anna").queryByRole("button", { name: /Revoke/ })).toBeNull();
+  expect(item("For Anna").queryByRole("button", { name: /Revoke/ })).toBeNull();
 });
 
-test("Liste: Leerzustand", async () => {
+test("list: empty state", async () => {
   await openUsers();
   expect(await screen.findByText("No invitations yet")).toBeTruthy();
 });
 
-test("Liste: eine angenommene Einladung steht danach als benutzt da", async () => {
+test("list: an accepted invitation then shows as used", async () => {
   const { state, router } = await openUsers();
   await issueInvite();
   fireEvent.click(dialog().getByRole("button", { name: "Done" }));
   await closed();
-  // Die Person nimmt die Einladung an (im Fake über den Link, den das Ausstellen angelegt hat).
+  // The person accepts the invitation (in the fake via the link that issuing created).
   const link = state.links?.[INVITE_TOKEN];
   expect(link?.kind).toBe("invite");
   const response = await fetch(`${window.location.origin}/api/v1/account-links/redeem`, {
@@ -356,19 +356,19 @@ test("Liste: eine angenommene Einladung steht danach als benutzt da", async () =
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       token: INVITE_TOKEN,
-      handle: "neu",
-      name: "Neu",
-      password: "neues-passwort-1234",
+      handle: "newbie",
+      name: "Newbie",
+      password: "new-password-1234",
     }),
   });
   expect(response.status).toBe(201);
-  // Wieder als Admin (das Einlösen meldete den Fake als neue Person an).
+  // Back as admin (redeeming signed the fake in as the new person).
   state.me = {};
   await router.options.context.queryClient.invalidateQueries({ queryKey: ["invitations"] });
-  expect(await screen.findByText("used by @neu")).toBeTruthy();
+  expect(await screen.findByText("used by @newbie")).toBeTruthy();
 });
 
-test("Reset: Standard ohne Tokens und 24 Stunden; die Anzeige ersetzt den offenen Link, die Karte zeigt die Frist", async () => {
+test("reset: default without tokens and 24 hours; the display replaces the open link, the card shows the deadline", async () => {
   const { calls, router } = await openUsers();
   const { queryClient } = router.options.context;
   const anna = within(
@@ -407,13 +407,13 @@ test("Reset: Standard ohne Tokens und 24 Stunden; die Anzeige ersetzt den offene
   expect(cacheDump(queryClient)).not.toContain(RESET_TOKEN);
   expect(await anna.findByText(/Reset link open until/)).toBeTruthy();
 
-  // Ein zweiter Link: Der Dialog nennt den offenen, der ersetzt wird.
+  // A second link: the dialog names the open one that gets replaced.
   fireEvent.click(anna.getByRole("button", { name: "Issue reset link for Anna Berg" }));
   await screen.findByRole("dialog", { name: "Reset link for Anna Berg" });
   expect(dialog().getByText(/The open link \(valid until .+\) will be replaced/)).toBeTruthy();
 });
 
-test("Reset: mit „Revoke tokens“ und 7 Tagen; die Anzeige nennt die Zahl widerrufener Tokens", async () => {
+test('reset: with "Revoke tokens" and 7 days; the display names the number of revoked tokens', async () => {
   const { calls } = await openUsers();
   fireEvent.click(await screen.findByRole("button", { name: "Issue reset link for Anna Berg" }));
   await screen.findByRole("dialog", { name: "Reset link for Anna Berg" });
@@ -429,14 +429,14 @@ test("Reset: mit „Revoke tokens“ und 7 Tagen; die Anzeige nennt die Zahl wid
   expect(dialog().getByText("2 tokens revoked.")).toBeTruthy();
 });
 
-test("Reset: bei deaktivierten Konten und der eigenen Karte nicht angeboten; `account_disabled` hat einen Text", async () => {
+test("reset: not offered for disabled accounts and on one's own card; `account_disabled` has a text", async () => {
   const { state } = await openUsers({ accounts: [SELF, ANNA, OLGA] });
   const card = async (name: string) =>
     within((await screen.findByRole("heading", { name, level: 2 })).closest("li") as HTMLElement);
   expect((await card("Olga Alt")).queryByRole("button", { name: /reset link/i })).toBeNull();
-  expect((await card("Rainer")).queryByRole("button", { name: /reset link/i })).toBeNull();
+  expect((await card(ME.name)).queryByRole("button", { name: /reset link/i })).toBeNull();
 
-  // Ein anderer Admin hat Anna inzwischen deaktiviert: Der Server lehnt ab, der Dialog erklärt es.
+  // Another admin has disabled Anna meanwhile: the server refuses, the dialog explains it.
   fireEvent.click(
     (await card("Anna Berg")).getByRole("button", { name: "Issue reset link for Anna Berg" }),
   );

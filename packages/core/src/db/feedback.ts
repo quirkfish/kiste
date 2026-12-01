@@ -1,33 +1,32 @@
-// Offenes Feedback (F-64, #51): alles, was ein Akteur (Agent oder Mensch) als Nächstes bearbeiten soll, gruppiert
-// nach Asset bzw. Kandidaten-Set. Grundlage für `GET /feedback/open`, `kiste feedback` und `list_open_feedback`.
+// Open feedback (F-64): everything an actor (agent or human) should work on next, grouped by asset or candidate set.
+// Basis of `GET /feedback/open`, `kiste feedback` and `list_open_feedback`.
 //
-// Quellen:
-// (a) offene Threads an Versionen und Kandidaten, die der Akteur angelegt hat; ein eigener Wurzelkommentar zählt
-//     erst, wenn jemand anderes geantwortet hat (eine eigene Notiz ist kein Feedback);
-// (b) offene Threads, in denen jemand anderes den Akteur @erwähnt (Wurzel oder Antwort);
-// (c) offene Verwerfungen eigener Versionen (`openRejections`);
-// (d) Entscheidung über ein Set (ADR 0020), an einem Set mit Kandidaten des Akteurs, von jemand anderem: `none` offen,
-//     bis ein Folge-Set (`provenance.derivedFrom` auf das Set, angelegt nach der Entscheidung) existiert, ohne `since`
-//     also wie alt es auch ist; `picked` als Information nur im Fenster seit `since`, ohne `since` der letzten 7 Tage.
+// Sources:
+// (a) open threads on versions and candidates the actor created; an own root comment counts only once someone else
+//     has replied (a note to oneself is not feedback);
+// (b) open threads in which someone else @mentions the actor (root or reply);
+// (c) open rejections of own versions (`openRejections`);
+// (d) a decision on a set (ADR 0020), on a set with candidates of the actor, by someone else: `none` open until a
+//     follow-up set (`provenance.derivedFrom` on the set, created after the decision) exists, so without `since`
+//     however old it is; `picked` as information only in the window since `since`, without `since` the last 7 days.
 //
-// Abrufe im Kreis: Jeder Punkt hat eine Änderungszeit (Thread: letzter Beitrag anderer oder Wiederöffnen durch andere,
-// Verwerfung: ihr Zeitpunkt, Entscheidung: ihr Zeitpunkt). Eigene Kommentare, Bearbeitungen und Wiederöffnen des
-// Akteurs zählen nicht, ebenso wenig seine eigene Entscheidung; ältere Zeilen ohne Urheber (`reopened_by` leer, #185)
-// zählen. Ein Abruf zur Zeit `asOf` meldet nur Punkte, die sich davor geändert haben, mit `since` nur die ab `since`
-// (einschließlich): Jede Änderung fällt so in genau ein Fenster [since, asOf), und `nextSince` = `asOf` schließt
-// lückenlos an. Was in derselben Millisekunde wie der Abruf entsteht, kommt mit dem nächsten.
+// Polling in a loop: every point has a change time (thread: last post by others or reopening by others; rejection:
+// its time; decision: its time). The actor's own comments, edits and reopenings do not count, nor does their own
+// decision; older rows without an author (`reopened_by` empty) count. A poll at time `asOf` reports only points that
+// changed before it, with `since` only those from `since` on (inclusive): every change thus falls into exactly one
+// window [since, asOf), and `nextSince` = `asOf` continues without a gap. Whatever is created in the same millisecond
+// as the poll comes with the next one.
 //
-// Blättern: Alle Seiten rechnen mit `asOf`, `since` und Projekt der ersten Seite (im Cursor). Punkte, die sich ab
-// `asOf` ändern, zählen auf keiner Seite. Zwischen zwei Seiten kann der Schlüssel einer Gruppe (ihr ältester Punkt) so
-// nur wachsen, außer durch die Ausnahmen unten: Eine Gruppe kommt schlimmstenfalls zweimal, fehlt aber nie, und was sich
-// ab `asOf` ändert, kommt mit dem nächsten Abruf. Ausnahmen, in denen etwas nur noch ein Abruf ohne `since` zeigt:
-// - Vorgänge ohne eigenen Zeitstempel (eine ältere verworfene Version wieder aktuell machen, aus dem Archiv holen,
-//   verschieben): Ihre Punkte tragen alte Zeiten; `since` erfasst sie nicht, und beim Blättern können sie den
-//   Schlüssel ihrer Gruppe senken.
-// - Eine Antwort, die ab `asOf` geschrieben und während des Blätterns wieder gelöscht wird: Ihr Thread fehlt auf den
-//   späteren Seiten. Liegt seine Änderungszeit ohne die Antwort vor `asOf` (= `nextSince`), meldet ihn auch der
-//   nächste Abruf mit `since` nicht, sonst schon. Taucht er noch während des Blätterns wieder auf, kann er den
-//   Schlüssel seiner Gruppe senken.
+// Paging: all pages compute with `asOf`, `since` and project of the first page (in the cursor). Points that change from
+// `asOf` on count on no page. Between two pages the key of a group (its oldest point) can thus only grow, except for
+// the exceptions below: at worst a group comes twice, but it is never missing, and whatever changes from `asOf` on
+// comes with the next poll. Exceptions in which something shows up only in a poll without `since`:
+// - Operations without a timestamp of their own (making an older rejected version current again, unarchiving,
+//   moving): their points carry old times; `since` does not catch them, and while paging they can lower the key of
+//   their group.
+// - A reply written from `asOf` on and deleted again while paging: its thread is missing on the later pages. If its
+//   change time without the reply is before `asOf` (= `nextSince`), the next poll with `since` does not report it
+//   either, otherwise it does. If it reappears while paging, it can lower the key of its group.
 import { asc, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import { type Anchor, type AnchorPx, anchorPixels } from "../anchors.ts";
 import {
@@ -51,31 +50,31 @@ import { type UserRef, userRefLookup } from "./users.ts";
 
 export type FeedbackComment = {
   id: string;
-  /** `null`, wenn das Admin-Token kommentiert hat. */
+  /** `null` if the admin token commented. */
   author: UserRef | null;
-  /** Markdown, wie gespeichert. */
+  /** Markdown, as stored. */
   body: string;
   createdAt: Date;
   editedAt: Date | null;
 };
 
 export type FeedbackThread = {
-  /** ID des Wurzelkommentars: darauf antworten (`parentId`) und ihn erledigen. */
+  /** ID of the root comment: reply to it (`parentId`) and resolve it. */
   id: string;
-  /** Die kommentierte Version bzw. der kommentierte Kandidat. */
+  /** The commented version or candidate. */
   version: number;
   versionId: string;
-  /** Ort des Wurzelkommentars an der Version (F-53, ADR 0013); `null` ohne Ort. */
+  /** Place of the root comment on the version (F-53, ADR 0013); `null` without a place. */
   anchor: Anchor | null;
-  /** Der Ort in Pixeln der Hauptdatei, bei einem Bild bekannter Größe, sonst `null`. */
+  /** The place in pixels of the main file, for an image of known size, otherwise `null`. */
   anchorPx: AnchorPx | null;
-  /** Warum der Thread dabei ist; beides, wenn er an einer eigenen Version steht und den Akteur erwähnt. */
+  /** Why the thread is included; both if it is on an own version and mentions the actor. */
   reasons: FeedbackReason[];
-  /** Seit wann der Thread offen ist (Wurzelkommentar angelegt). */
+  /** Since when the thread is open (root comment created). */
   createdAt: Date;
-  /** Letzte Änderung durch andere (Kommentar, Antwort, Bearbeitung) oder letztes Wiederöffnen; `since` prüft sie. */
+  /** Last change by others (comment, reply, edit) or last reopening; `since` checks it. */
   changedAt: Date;
-  /** Wurzelkommentar zuerst, dann die Antworten, älteste zuerst. */
+  /** Root comment first, then the replies, oldest first. */
   comments: FeedbackComment[];
 };
 
@@ -89,22 +88,22 @@ export type FeedbackGroup = {
   assetId: string;
   projectSlug: string;
   slug: string;
-  /** `projekt/asset` bzw. `projekt/set`. */
+  /** `project/asset` or `project/set`. */
   ref: string;
   name: string;
-  /** Nur bei Kandidaten-Sets: ein Rohmaterial-Set (ADR 0021); bei Assets `false`. */
+  /** Only for candidate sets: a raw set (ADR 0021); `false` for assets. */
   raw: boolean;
-  /** Aktuelle Version und ihr Status; bei Kandidaten-Sets `null` (dort ohne fachliche Bedeutung, ADR 0006). */
+  /** Current version and its status; `null` for candidate sets (meaningless there, ADR 0006). */
   currentVersion: number | null;
   status: VersionStatus | null;
-  /** Ältester Punkt der Gruppe: Threads nach `createdAt`, Verwerfung nach `rejectedAt`, Entscheidung nach `at`. */
+  /** Oldest point of the group: threads by `createdAt`, rejection by `rejectedAt`, decision by `at`. */
   oldestAt: Date;
   threads: FeedbackThread[];
-  /** Nur bei Assets; ein Set hat keine fachlich aktuelle Version. */
+  /** Only for assets; a set has no current version in the domain sense. */
   rejection: FeedbackRejection | null;
   /**
-   * Nur bei Kandidaten-Sets: die Entscheidung eines anderen (ADR 0020). `none` steht da, bis ein Folge-Set folgte,
-   * `picked` nur im Fenster des Abrufs (`since`, ohne `since` sieben Tage); sonst `null`.
+   * Only for candidate sets: someone else's decision (ADR 0020). `none` is there until a follow-up set came, `picked`
+   * only in the poll's window (`since`, without `since` seven days); otherwise `null`.
    */
   decision: SetDecision | null;
 };
@@ -113,34 +112,34 @@ export type OpenFeedback = {
   items: FeedbackGroup[];
   nextCursor?: string;
   /**
-   * Serverzeit zu Beginn des Abrufs, auf allen Seiten derselbe Wert: `since` für den nächsten Abruf, nach der letzten
-   * Seite.
+   * Server time at the start of the poll, the same value on all pages: `since` for the next poll, after the last
+   * page.
    */
   nextSince: Date;
 };
 
 export type FeedbackFilter = {
-  /** Der Akteur: seine Versionen, Kandidaten und Erwähnungen. */
+  /** The actor: their versions, candidates and mentions. */
   userId: string;
-  /** Nur dieses Projekt (ID oder Slug); fremd oder unbekannt: `not_found`. Mit `cursor` ohne Wirkung. */
+  /** Only this project (ID or slug); foreign or unknown: `not_found`. No effect with `cursor`. */
   project?: string;
-  /** Erlaubte Projekte eines Tokens (ADR 0008); nicht Teil der API. Gilt auch mit `cursor`. */
+  /** Allowed projects of a token (ADR 0008); not part of the API. Applies with `cursor` too. */
   projectIds?: readonly string[];
-  /** Nur Änderungen ab diesem Zeitpunkt (einschließlich). Mit `cursor` ohne Wirkung. */
+  /** Only changes from this time on (inclusive). No effect with `cursor`. */
   since?: Date;
-  /** Aus `nextCursor` der vorigen Seite; trägt Abrufzeit, `since` und Projekt der ersten Seite. */
+  /** From `nextCursor` of the previous page; carries poll time, `since` and project of the first page. */
   cursor?: string;
-  /** Gruppen je Seite, Standard `FEEDBACK_PAGE_SIZE`, höchstens `FEEDBACK_MAX_PAGE_SIZE`. */
+  /** Groups per page, default `FEEDBACK_PAGE_SIZE`, at most `FEEDBACK_MAX_PAGE_SIZE`. */
   limit?: number;
-  /** Für Tests: Serverzeit des Abrufs. */
+  /** For tests: server time of the poll. */
   now?: Date;
 };
 
 // ---------------------------------------------------------------- Cursor
 
 /**
- * Was alle Seiten eines Abrufs gemeinsam haben (Abrufzeit, `since` und Projekt der ersten Seite) und der
- * Sortierschlüssel der letzten Gruppe (ältester Punkt, Asset-ID).
+ * What all pages of a poll have in common (poll time, `since` and project of the first page) and the sort key of the
+ * last group (oldest point, asset ID).
  */
 type Cursor = {
   asOf: number;
@@ -171,14 +170,14 @@ function decodeCursor(cursor: string): Cursor {
       }
     }
   } catch {
-    // unten: ungültig
+    // below: invalid
   }
-  throw new DomainError("invalid", "Ungültiger Cursor");
+  throw new DomainError("invalid", "Invalid cursor");
 }
 
-// ---------------------------------------------------------------- Punkte finden
+// ---------------------------------------------------------------- Finding points
 
-/** Ein offener Thread, ohne Inhalt; Zeiten in Millisekunden. */
+/** An open thread, without content; times in milliseconds. */
 type ThreadPoint = {
   id: string;
   assetId: string;
@@ -188,12 +187,12 @@ type ThreadPoint = {
 };
 
 /**
- * Ein Set mit gemeldeter Entscheidung, ohne Inhalt; `at` ist ihre Zeit in Millisekunden, `kind` der Wert von
+ * A set with a reported decision, without content; `at` is its time in milliseconds, `kind` the value of
  * `set_outcome`.
  */
 type DecisionPoint = { assetId: string; at: number; kind: SetDecisionKind };
 
-/** Nur aktive Assets in aktiven Projekten, ggf. nur erlaubte Projekte (Aliase `a` und `p`). */
+/** Only active assets in active projects, possibly only allowed projects (aliases `a` and `p`). */
 export const activeAssets = (projectIds: readonly string[] | undefined) => sql`
   a.archived_at IS NULL AND p.archived_at IS NULL
   ${
@@ -206,10 +205,9 @@ export const activeAssets = (projectIds: readonly string[] | undefined) => sql`
   }`;
 
 /**
- * Offene Threads aus (a) und (b), je Thread eine Zeile mit allen Gründen. `changedAt`: jüngster Beitrag anderer
- * (angelegt oder bearbeitet) oder letztes Wiederöffnen, außer der Akteur hat selbst wieder geöffnet (ohne Urheber zählt
- * es). Die Abfrage geht über die offenen Wurzelkommentare
- * (`comments_open`) und die Erwähnungen des Akteurs (`comment_mentions_user`).
+ * Open threads from (a) and (b), one row per thread with all reasons. `changedAt`: latest post by others (created or
+ * edited) or last reopening, unless the actor reopened it themselves (without an author it counts). The query goes via
+ * the open root comments (`comments_open`) and the actor's mentions (`comment_mentions_user`).
  */
 function threadPoints(db: Conn, userId: string, assetFilter: SQL): ThreadPoint[] {
   return db.all<ThreadPoint>(sql`
@@ -241,10 +239,10 @@ function threadPoints(db: Conn, userId: string, assetFilter: SQL): ThreadPoint[]
 }
 
 /**
- * Sets mit Entscheidung (d), in denen der Akteur Kandidaten angelegt hat, von jemand anderem entschieden (die eigene
- * Entscheidung ist kein Feedback an einen selbst): `picked` alle (das Fenster prüft der Aufrufer), `none` nur ohne
- * Folge-Set (`setsWithFollowUp`). Die Abfrage geht über den Index auf den entschiedenen Sets; das `+` vor `v.created_by`
- * hält SQLite vom Index `versions_created_by` ab, der alle Versionen des Akteurs durchliefe.
+ * Sets with a decision (d) in which the actor created candidates, decided by someone else (one's own decision is not
+ * feedback to oneself): all `picked` (the caller checks the window), `none` only without a follow-up set
+ * (`setsWithFollowUp`). The query goes via the index on the decided sets; the `+` before `v.created_by` keeps SQLite
+ * from using the index `versions_created_by`, which would run through all of the actor's versions.
  */
 function decisionPoints(db: Conn, userId: string, assetFilter: SQL): DecisionPoint[] {
   const rows = db.all<DecisionPoint>(sql`
@@ -266,36 +264,36 @@ type Group = {
   oldest: number;
   threads: ThreadPoint[];
   rejection?: OpenRejection;
-  /** Zeit der Entscheidung, wenn sie gemeldet wird. */
+  /** Time of the decision, if it is reported. */
   decisionAt?: number;
 };
 
-// ---------------------------------------------------------------- Inhalte einer Seite
+// ---------------------------------------------------------------- Content of a page
 
 /**
- * Offenes Feedback des Benutzers `userId`, gruppiert nach Asset bzw. Set, älteste Punkte zuerst (Gruppen nach ihrem
- * ältesten Punkt, darin jeder Punkt nach seiner Zeit). Ein Thread kommt nur einmal, auch wenn er aus mehreren
- * Quellen stammt; nur aktive Assets in aktiven Projekten. Geblättert wird über Gruppen.
+ * Open feedback of user `userId`, grouped by asset or set, oldest points first (groups by their oldest point, within
+ * each point by its time). A thread comes only once, even if it stems from several sources; only active assets in
+ * active projects. Paging goes by groups.
  *
- * Erst werden alle Punkte ohne Inhalt gesucht (eine Abfrage je Quelle, unabhängig von ihrer Zahl), dann nur für die
- * Gruppen der Seite Assets, Kommentare, Entscheidungen und Benutzer nachgeladen, je eine Abfrage.
+ * First all points are searched without content (one query per source, independent of their number), then assets,
+ * comments, decisions and users are loaded only for the groups of the page, one query each.
  */
 export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
   const { userId } = filter;
   const limit = Math.min(Math.max(filter.limit ?? FEEDBACK_PAGE_SIZE, 1), FEEDBACK_MAX_PAGE_SIZE);
-  // Mit Cursor gelten Abrufzeit, `since` und Projekt der ersten Seite; abweichende Angaben zählen nicht.
+  // With a cursor, poll time, `since` and project of the first page apply; different values do not count.
   const cursor = filter.cursor === undefined ? undefined : decodeCursor(filter.cursor);
   const asOf = cursor ? cursor.asOf : (filter.now ?? new Date()).getTime();
   const sinceMs = cursor ? (cursor.since ?? undefined) : filter.since?.getTime();
   const project = cursor ? (cursor.projectId ?? undefined) : filter.project;
   const nextSince = new Date(asOf);
-  // Auch ein Projekt aus dem Cursor muss der Akteur sehen dürfen.
+  // The actor must be allowed to see a project from the cursor too.
   const projectId =
     project === undefined ? undefined : getProject(db, project, filter.projectIds).id;
   const projectIds = projectId === undefined ? filter.projectIds : [projectId];
   if (projectIds?.length === 0) return { items: [], nextSince };
   const assetFilter = activeAssets(projectIds);
-  /** Im Fenster dieses Abrufs: geändert vor `asOf` und, mit `since`, ab `since`. */
+  /** In the window of this poll: changed before `asOf` and, with `since`, from `since` on. */
   const inWindow = (changedAt: number) =>
     changedAt < asOf && (sinceMs === undefined || changedAt >= sinceMs);
 
@@ -316,14 +314,14 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
     group.oldest = Math.min(group.oldest, thread.createdAt);
   }
   for (const rejection of openRejections(db, { createdBy: userId, projectIds })) {
-    // Ohne Verlauf (Altbestand) hat eine Verwerfung keine Zeit: offen ja, geändert seit `since` nie.
+    // Without history (legacy data) a rejection has no time: open yes, changed since `since` never.
     const at = rejection.rejectedAt?.getTime() ?? 0;
     if (!inWindow(at) || (sinceMs !== undefined && rejection.rejectedAt === null)) continue;
     const group = groupOf(rejection.asset.id);
     group.rejection = rejection;
     group.oldest = Math.min(group.oldest, at);
   }
-  /** Beginn des Fensters für Entscheidungen `picked`: `since`, sonst sieben Tage vor dem Abruf. */
+  /** Start of the window for `picked` decisions: `since`, otherwise seven days before the poll. */
   const from = sinceMs ?? asOf - FEEDBACK_PICKED_WINDOW_MS;
   for (const decision of decisionPoints(db, userId, assetFilter)) {
     const picked = decision.kind === "picked";
@@ -356,7 +354,7 @@ export function openFeedback(db: Conn, filter: FeedbackFilter): OpenFeedback {
   return { items: withContent(db, page), nextCursor, nextSince };
 }
 
-/** Assets, Threads und Entscheidungen einer Seite: je eine Abfrage, dazu eine für alle Benutzer. */
+/** Assets, threads and decisions of a page: one query each, plus one for all users. */
 function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
   if (page.length === 0) return [];
   const info = new Map(
@@ -427,13 +425,13 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
 
   return page.map((group): FeedbackGroup => {
     const asset = info.get(group.assetId);
-    if (!asset) throw new Error(`Asset ${group.assetId} verschwand während des Abrufs`);
+    if (!asset) throw new Error(`Asset ${group.assetId} disappeared during the query`);
     const isSet = asset.kind === "candidate_set";
     const threads = group.threads
       .map((point): FeedbackThread => {
         const rows = threadComments.get(point.id) ?? [];
         const root = rows.find((r) => r.id === point.id);
-        if (!root) throw new Error(`Kommentar ${point.id} verschwand während des Abrufs`);
+        if (!root) throw new Error(`Comment ${point.id} disappeared during the query`);
         return {
           id: point.id,
           version: root.version,
@@ -443,7 +441,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
           reasons: FEEDBACK_REASONS.filter((r) => point.reasons.split(",").includes(r)),
           createdAt: new Date(point.createdAt),
           changedAt: new Date(point.changedAt),
-          // Wurzel zuerst, auch wenn eine Antwort dieselbe Zeit hat.
+          // Root first, even if a reply has the same time.
           comments: [root, ...rows.filter((r) => r !== root)].map((r) => ({
             id: r.id,
             author: userOf(r.authorId),

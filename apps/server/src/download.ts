@@ -1,4 +1,4 @@
-// Auslieferung gespeicherter Dateien: Range-Requests, ETag, sichere Header (N-4).
+// Serving stored files: range requests, ETag, safe headers (N-4).
 import { Readable } from "node:stream";
 import type { BlobStore } from "@kiste/core/storage";
 import type { Context } from "hono";
@@ -7,9 +7,9 @@ import { errorBody } from "./errors.ts";
 export type ByteRange = { start: number; end: number };
 
 /**
- * Wertet einen `Range`-Header für eine Datei der Länge `size` aus.
- * `undefined`: ganze Datei (kein oder nicht unterstützter Header, z. B. mehrere Bereiche);
- * `null`: Bereich nicht erfüllbar (416).
+ * Evaluates a `Range` header for a file of length `size`.
+ * `undefined`: whole file (no header, or an unsupported one, e.g. multiple ranges);
+ * `null`: range not satisfiable (416).
  */
 export function parseRange(header: string | undefined, size: number): ByteRange | null | undefined {
   const match = header?.match(/^bytes=(\d*)-(\d*)$/);
@@ -17,7 +17,7 @@ export function parseRange(header: string | undefined, size: number): ByteRange 
   const [, from = "", to = ""] = match;
   if (from === "" && to === "") return undefined;
   if (from === "") {
-    // Suffix: die letzten N Bytes
+    // Suffix: the last N bytes
     const length = Number(to);
     if (length === 0 || size === 0) return null;
     return { start: Math.max(0, size - length), end: size - 1 };
@@ -28,14 +28,14 @@ export function parseRange(header: string | undefined, size: number): ByteRange 
   return { start, end };
 }
 
-// Typen, die ein Browser als Dokument mit Skripten ausführen könnte.
+// Types a browser could execute as a document with scripts.
 const ACTIVE =
   /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript)\b/i;
 
 /**
- * Der `Content-Type` einer Datei. `blobs.mime` hat keine Parameter (`normalizeMime`); Text ohne Angabe läse ein Browser,
- * der ihn direkt öffnet, mit geratener Kodierung. Kiste liest und zeigt Text als UTF-8 (Text-Viewer), darum steht es hier.
- * Aktive Typen (HTML, SVG) kommen ohnehin als Download in der Sandbox und bleiben, wie sie sind.
+ * The `Content-Type` of a file. `blobs.mime` has no parameters (`normalizeMime`); text without a charset would be read
+ * with a guessed encoding by a browser opening it directly. Kiste reads and shows text as UTF-8 (text viewer), hence here.
+ * Active types (HTML, SVG) are served as downloads in the sandbox anyway and stay as they are.
  */
 function contentType(mime: string, active: boolean) {
   return !active && /^text\//i.test(mime) && !/;\s*charset=/i.test(mime)
@@ -43,26 +43,26 @@ function contentType(mime: string, active: boolean) {
     : mime;
 }
 
-/** `rumpf v2.glb` → `inline; filename="rumpf v2.glb"; filename*=UTF-8''rumpf%20v2.glb` */
+/** `hull v2.glb` → `inline; filename="hull v2.glb"; filename*=UTF-8''hull%20v2.glb` */
 function contentDisposition(type: "inline" | "attachment", filename: string) {
   const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, "_");
   return `${type}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
-/** Standard für Dateien: Inhalt zu einem SHA-256 ändert sich nie. */
+/** Default for files: the content of a SHA-256 never changes. */
 export const IMMUTABLE_CACHE = "private, max-age=31536000, immutable";
 
 export type ServeBlobOptions = {
   /**
-   * `Cache-Control` statt `IMMUTABLE_CACHE`. Gast-Links (ADR 0019) nehmen `private, no-cache`: Jeder Abruf geht durch
-   * die Linkprüfung, ein Widerruf wirkt beim nächsten Request, ETag und 304 bleiben.
+   * `Cache-Control` instead of `IMMUTABLE_CACHE`. Guest links (ADR 0019) use `private, no-cache`: every fetch goes
+   * through the link check, a revocation takes effect on the next request, ETag and 304 remain.
    */
   cacheControl?: string;
 };
 
 /**
- * Liefert einen Blob aus. Nutzerdateien laufen nie als Dokument dieses Ursprungs:
- * CSP `sandbox` verhindert Skripte (z. B. in SVG), aktive Typen kommen als Download.
+ * Serves a blob. User files never run as a document of this origin:
+ * CSP `sandbox` prevents scripts (e.g. in SVG), active types come as downloads.
  */
 export async function serveBlob(
   c: Context,
@@ -103,7 +103,7 @@ export async function serveBlob(
   if (range === null) {
     headers.set("Content-Range", `bytes */${blob.size}`);
     return c.json(
-      errorBody("range_not_satisfiable", "Bereich liegt außerhalb der Datei"),
+      errorBody("range_not_satisfiable", "Range lies outside the file"),
       416,
       Object.fromEntries(headers),
     );
@@ -119,9 +119,9 @@ export async function serveBlob(
 }
 
 /**
- * Ob eine Antwort von `serveBlob` als Abruf ins Audit-Log gehört (`file.downloaded`): nur `GET` mit 200 oder 206. 304
- * (der Client hat die Datei schon), 416 und `HEAD` liefern keinen Inhalt aus. Ein Video mit vielen `Range`-Abrufen
- * verdichtet `recordAccess` zu einer Zeile.
+ * Whether a response of `serveBlob` belongs in the audit log as a fetch (`file.downloaded`): only `GET` with 200 or 206.
+ * 304 (the client already has the file), 416 and `HEAD` serve no content. A video with many `Range` fetches is
+ * condensed into one row by `recordAccess`.
  */
 export function deliversContent(c: Context, res: Response) {
   return c.req.method === "GET" && (res.status === 200 || res.status === 206);

@@ -1,5 +1,5 @@
--- Letzter Durchgang je Mensch und Projekt (ADR 0025, Abschnitt 2, #346). `project_seen`: eine Zeile je Mensch und Projekt;
--- keine Zeile heißt „noch nie durchgegangen“, dann gilt alles nicht Beurteilte als neu. Ein Backfill gibt es nicht.
+-- Last pass per human and project (ADR 0025, section 2). `project_seen`: one row per human and project; no row means
+-- "never passed through", then everything not judged counts as new. There is no backfill.
 CREATE TABLE `project_seen` (
 	`user_id` text NOT NULL,
 	`project_id` text NOT NULL,

@@ -32,39 +32,39 @@ import {
   type ModelStage,
 } from "@/lib/model-view";
 
-// R3F 9 legt intern noch eine `THREE.Clock` an, die three.js seit r183 bei jedem Canvas als veraltet meldet. Diese
-// eine Meldung betrifft R3F, nicht Kiste, und fällt weg; alle anderen gehen wie gewohnt auf die Konsole.
-// Entfernen, sobald R3F `THREE.Timer` nutzt.
+// R3F 9 still creates a `THREE.Clock` internally, which three.js reports as deprecated for every canvas since r183.
+// This one message concerns R3F, not Kiste, and is dropped; all others reach the console as usual.
+// Remove once R3F uses `THREE.Timer`.
 setConsoleFunction((type, message, ...params) => {
   if (type === "warn" && message.startsWith("THREE.Clock: This module has been deprecated")) return;
   console[type](message, ...params);
 });
 
-/** Umdrehungsgeschwindigkeit der OrbitControls im Turntable: eine Runde in 20 s (bei 60 Bildern/s). */
+/** Rotation speed of the OrbitControls on the turntable: one turn in 20 s (at 60 frames/s). */
 const TURNTABLE_SPEED = 3;
 
 export type ModelSceneProps = {
   model: LoadedModel;
   wireframe: boolean;
-  /** Zeigt die Knoten, die eine Game-Engine nicht zeichnet (Kollision u. a.), halbtransparent (`setHiddenShown`). */
+  /** Shows the nodes a game engine does not draw (collision etc.) semi-transparently (`setHiddenShown`). */
   hiddenShown: boolean;
   turntable: boolean;
   lighting: LightPreset;
-  /** Bekommt die Kamerasteuerung, für Tasten und „Kamera zurücksetzen“. */
+  /** Receives the camera controls, for keys and "Reset camera". */
   controls: RefObject<KeyControls | null>;
-  /** Bekommt die Bühne: Strahl, Projektion, Verdeckung und Kamerafahrt für das Werkzeug „Punkt setzen“ und die Marker. */
+  /** Receives the stage: ray, projection, occlusion and camera move for the "Place pin" tool and the markers. */
   stage: RefObject<ModelStage | null>;
-  /** Meldet vor jedem gezeichneten Bild, dass die Kamera so steht, wie es sie zeigt: Die Marker über der Szene folgen ihr. */
+  /** Reports before every drawn frame where the camera stands as the frame shows it: the markers over the scene follow it. */
   onFrame: () => void;
-  /** Meldet, dass das erste Bild mit dem Modell gezeichnet ist. */
+  /** Reports that the first frame with the model has been drawn. */
   onDrawn: () => void;
-  /** Meldet, dass der Browser den WebGL-Kontext entzogen (`lost`) bzw. zurückgegeben hat (`restored`). */
+  /** Reports that the browser revoked (`lost`) or restored (`restored`) the WebGL context. */
   onContext: (state: "lost" | "restored") => void;
 };
 
 /**
- * Die 3D-Szene: Modell, Licht, Bodengitter und Orbit-Kamera. Gezeichnet wird nur, wenn sich etwas ändert
- * (`frameloop="demand"`), im Turntable also laufend, sonst nicht: Das schont Akku und schwache Rechner.
+ * The 3D scene: model, light, ground grid and orbit camera. Frames are drawn only when something changes
+ * (`frameloop="demand"`), so continuously on the turntable and otherwise not: this spares batteries and weak machines.
  */
 export function ModelScene({ lighting, ...view }: ModelSceneProps) {
   return (
@@ -93,7 +93,7 @@ function View({
   const canvas = useThree((state) => state.gl.domElement);
   const orbit = useRef<Orbit | null>(null);
   const drawn = useRef(false);
-  // Läuft vor dem Zeichnen eines Bildes; gemeldet wird deshalb erst zum nächsten, wenn dieses auf dem Schirm ist.
+  // Runs before a frame is drawn; so it reports only on the next one, once this one is on screen.
   useFrame(() => {
     if (drawn.current) return;
     drawn.current = true;
@@ -106,11 +106,11 @@ function View({
     },
     [controls],
   );
-  // Höhe und Größe hängen nicht vom Seitenverhältnis ab; das braucht erst die Kamera.
+  // Height and size do not depend on the aspect ratio; that needs the camera first.
   const { floor, radius } = frameBounds(model.bounds, 1);
   const grid = gridSpacing(radius);
 
-  // Die Fahrt der Kamera zu einer gespeicherten Ansicht (`stage.restore`), ein Schritt je Bild.
+  // The camera move to a stored view (`stage.restore`), one step per frame.
   const flight = useRef<Run | null>(null);
   useFrame(() => {
     const run = flight.current;
@@ -120,10 +120,10 @@ function View({
     if (state === "flying") invalidate();
     else flight.current = null;
   }, -0.5);
-  // Nach Steuerung und Fahrt, vor dem Zeichnen: Die Marker stehen so, wie das Bild die Kamera zeigt.
+  // After controls and camera move, before drawing: the markers stand where the frame shows the camera.
   useFrame(() => onFrame());
 
-  // Was der Rest des Viewers von der Szene braucht. Das Modell steht im Ursprung, die Rechnung liegt in `model-anchor`.
+  // What the rest of the viewer needs from the scene. The model sits at the origin; the maths is in `model-anchor`.
   const tolerance = radius / 100;
   useLayoutEffect(() => {
     const view = (): SceneView | undefined => {
@@ -156,7 +156,7 @@ function View({
         if (!current) return;
         const camera = get().camera as PerspectiveCamera;
         stopInertia(current);
-        // Ein Sprung ist eine Fahrt ohne Dauer: Das nächste Bild stellt die Kamera.
+        // A jump is a move without duration: the next frame places the camera.
         flight.current = startFlight(
           camera,
           current,
@@ -172,8 +172,7 @@ function View({
     };
   }, [get, invalidate, model, stage, tolerance]);
 
-  // Startansicht; „Kamera zurücksetzen“ kehrt zu ihr zurück (`saveState`). Eine Größenänderung des Rahmens behält
-  // die Ansicht des Nutzers bei.
+  // Initial view; "Reset camera" returns to it (`saveState`). Resizing the frame keeps the user's view.
   useLayoutEffect(() => {
     const { size, camera, scene } = get();
     const perspective = camera as PerspectiveCamera;
@@ -190,14 +189,14 @@ function View({
       current.update();
       current.saveState();
     }
-    // Das Gitter liest im ersten Bild seine Weltmatrix, die three.js sonst erst beim Zeichnen berechnet.
+    // The grid reads its world matrix in the first frame; three.js would otherwise compute it only when drawing.
     scene.updateMatrixWorld();
     invalidate();
   }, [model, get, invalidate]);
 
-  // Der Browser kann den Kontext jederzeit entziehen (Grafiktreiber zurückgesetzt, zu viele Kontexte auf der Seite). three.js
-  // erlaubt die Wiederherstellung (`preventDefault`) und baut dann seinen Zustand neu auf; die Szene zeichnet erst auf Anstoß
-  // (`frameloop="demand"`), also stoßen wir das Bild an. Die Ansicht zeigt dazwischen einen Hinweis.
+  // The browser can revoke the context at any time (graphics driver reset, too many contexts on the page). three.js
+  // allows restoring it (`preventDefault`) and then rebuilds its state; the scene draws only on demand
+  // (`frameloop="demand"`), so we request a frame. Meanwhile the view shows a hint.
   useEffect(() => {
     const lost = () => onContext("lost");
     const restored = () => {
@@ -222,9 +221,9 @@ function View({
     invalidate();
   }, [model, hiddenShown, invalidate]);
 
-  // Der Turntable braucht Bild für Bild. Die Steuerung meldet jede Drehung selbst, aber nicht jede kleine: Am Anfang (und nach
-  // einer Fahrt der Kamera) dreht sie mit Dämpfung erst ein Zwanzigstel eines Schrittes, und liegt das unter ihrer Schwelle,
-  // bliebe das Bild nach dem ersten stehen. Darum fordert jedes Bild das nächste an, solange er läuft.
+  // The turntable needs frame after frame. The controls report every rotation themselves, but not every small one: at
+  // the start (and after a camera move) damping first rotates only a twentieth of a step, and if that is below their
+  // threshold the image would stop after the first frame. So every frame requests the next while it runs.
   useEffect(() => {
     if (turntable) invalidate();
   }, [turntable, invalidate]);
@@ -236,12 +235,12 @@ function View({
     <>
       <primitive object={model.scene} />
       <Grid
-        // Knapp unter der Unterkante, damit Gitter und Bodenfläche des Modells nicht flimmern.
+        // Just below the bottom edge so the grid and the model's base do not flicker.
         position={[0, floor - radius / 1000, 0]}
         infiniteGrid
         cellSize={grid.cell}
         sectionSize={grid.section}
-        // Neutrales Grau ohne Farbstich auf der dunklen Bühne (ADR 0029).
+        // Neutral grey without a colour cast on the dark stage (ADR 0029).
         cellColor="#8c8c8c"
         sectionColor="#5e5e5e"
         fadeDistance={radius * 30}

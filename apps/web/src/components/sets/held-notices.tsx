@@ -16,7 +16,7 @@ import {
   unknownTarget,
 } from "@/lib/held-actions";
 
-/** Der Link eines gescheiterten Hinweises zum Ziel der Aktion. */
+/** The link of a failed notice to the action's target. */
 function ToTarget({ target }: { target: HeldTarget }): ReactNode {
   const { t } = useTranslation();
   switch (target.kind) {
@@ -51,7 +51,7 @@ function ToTarget({ target }: { target: HeldTarget }): ReactNode {
   }
 }
 
-/** Unter welchem Schlüssel stehen die Fehlertexte, die zum Ziel passen (sonst die allgemeinen)? */
+/** Under which key are the error texts that fit the target (otherwise the general ones)? */
 function errorScope(target: HeldTarget): string | undefined {
   switch (target.kind) {
     case "set":
@@ -72,7 +72,7 @@ function Notice({ action, more }: { action: HeldAction; more: number }) {
 
   function undo() {
     const undone = heldActions.undo(action.id);
-    // Zurück zu dem Set, an dem gehandelt wurde: Man will es meist gleich anders entscheiden.
+    // Back to the set that was acted on: you usually want to decide it differently right away.
     if (undone && router.state.location.href !== undone.from) router.history.push(undone.from);
   }
 
@@ -114,7 +114,7 @@ function Notice({ action, more }: { action: HeldAction; more: number }) {
             <Button asChild variant="outline" size="sm">
               <ToTarget target={target} />
             </Button>
-            {/* Gehört die angezeigte Version nicht mehr zur Wahl, scheiterte ein zweiter Versuch genauso. */}
+            {/* If the shown version no longer belongs to the pick, a second attempt would fail the same way. */}
             {!isVersionChanged(action.error) && (
               <Button type="button" size="sm" onClick={() => void heldActions.retry(action.id)}>
                 {t("sets.held.retry")}
@@ -156,17 +156,17 @@ function Notice({ action, more }: { action: HeldAction; more: number }) {
 }
 
 /**
- * Die Hinweise zu den zurückgehaltenen Aktionen am oberen Rand (ADR 0020; „Alles gesehen“ ADR 0025: „Als gesehen markiert ·
- * Projekt · Rückgängig“, gescheitert mit „Zum Projekt“). Für Aktionen an Kandidaten-Sets: „Genommen: #3 · Set · Rückgängig“, solange die
- * Aktion wartet; danach kurz „Asset öffnen“, bei einer nicht gebauten Wahl eines Rohmaterial-Sets statt dessen, dass das
- * Asset bleibt, bis der Agent eine neue Version gebaut hat (ADR 0021); gescheitert bleibt der Hinweis mit „Zum Set“ und
- * „Erneut versuchen“, bis man ihn schließt. Warten mehrere, steht nur der jüngste da, mit „+n weitere“ (`noticesOf`).
- * Liegt einmal über der ganzen App; die Aktionen gehören der angemeldeten Person (`claim`).
+ * The notices for held actions at the top edge (ADR 0020; "mark all seen" ADR 0025: "Marked as seen · project · Undo",
+ * on failure with "To the project"). For actions on candidate sets: "Taken: #3 · set · Undo" while the action is
+ * pending; afterwards briefly "Open asset", or, for an unbuilt pick of a raw set, that the asset stays until the agent
+ * has built a new version (ADR 0021); on failure the notice stays with "To the set" and "Try again" until dismissed. If
+ * several are pending, only the newest is shown, with "+n more" (`noticesOf`).
+ * Mounted once over the whole app; the actions belong to the signed-in person (`claim`).
  *
- * Verlässt jemand die Seite, gehen die wartenden Aktionen sofort raus: bei `pagehide` (Neuladen, Tab schließen) und schon,
- * wenn die Seite verdeckt wird (`visibilitychange`). Am Handy ist das oft das letzte Ereignis: Wer die App wechselt oder
- * sperrt, bekommt kein `pagehide`, die Fristen stehen im Hintergrund still, und ein verworfener Tab hört nie mehr etwas.
- * Dafür endet „Rückgängig“ auch beim Wechsel des Tabs. Nach jedem Versuch laden Listen, Sets, Kommentare und Status neu.
+ * When someone leaves the page, pending actions are sent immediately: on `pagehide` (reload, closing the tab) and
+ * already when the page is hidden (`visibilitychange`). On phones that is often the last event: switching or locking
+ * the app fires no `pagehide`, timers stop in the background, and a discarded tab never hears anything again. In
+ * exchange, "Undo" also ends when switching tabs. After every attempt lists, sets, comments and status reload.
  */
 export function HeldNotices() {
   const actions = useHeldActions();
@@ -186,9 +186,9 @@ export function HeldNotices() {
       const refreshed = refreshAfterJobs(queryClient);
       void queryClient.invalidateQueries({ queryKey: COMMENTS_KEY });
       void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
-      // „Alles gesehen“ hat keinen Hinweis zum Erfolg: Erst wenn Besetzung und Zahlen neu geladen sind, endet die Sicht „alles
-      // gesehen“ der Ansichten (`useProjectNew`), sonst sprängen die alten Zahlen kurz zurück, und ein eben hochgeladenes
-      // Asset bliebe bis zum Ende des Hinweises unsichtbar.
+      // "Mark all seen" has no success notice: only once the cast and counts have reloaded does the views' "all seen"
+      // state end (`useProjectNew`); otherwise the old counts would briefly jump back, and a freshly uploaded asset
+      // would stay invisible until the notice ended.
       if (action.kind === "seen" && action.state === "done") {
         void refreshed.then(() => heldActions.dismiss(action.id));
       }
@@ -201,7 +201,7 @@ export function HeldNotices() {
   }, [queryClient]);
 
   return (
-    // Kein `role="status"`: Das ist die Rolle der Ladeanzeigen, und die Seite soll fertig keine mehr haben.
+    // No `role="status"`: that is the role of loading indicators, and a finished page should have none.
     <div
       aria-live="polite"
       data-slot="held-notices"

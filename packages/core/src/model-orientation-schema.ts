@@ -1,5 +1,5 @@
-// Das Zod-Schema von Ausrichtung und Einheit (`metadata.model`) und die Prüfung beim Speichern; nur für Server und Kern,
-// nicht für die Weboberfläche (siehe `model-orientation.ts`).
+// The Zod schema of orientation and unit (`metadata.model`) and the check on save; only for server and core, not for
+// the web UI (see `model-orientation.ts`).
 import { z } from "zod";
 import { DomainError } from "./index.ts";
 import {
@@ -9,40 +9,40 @@ import {
   type ModelUnit,
 } from "./model-orientation.ts";
 
-const upMessage = `up muss ${MODEL_UP_AXES.map((axis) => `"${axis}"`).join(" oder ")} sein`;
-const unitMessage = `unit muss ${MODEL_UNITS.slice(0, -1)
+const upMessage = `up must be ${MODEL_UP_AXES.map((axis) => `"${axis}"`).join(" or ")}`;
+const unitMessage = `unit must be ${MODEL_UNITS.slice(0, -1)
   .map((unit) => `"${unit}"`)
-  .join(", ")} oder "${MODEL_UNITS.at(-1)}" sein`;
+  .join(", ")} or "${MODEL_UNITS.at(-1)}"`;
 
-/** Ausrichtung und Einheit, wie sie in `metadata.model` stehen (Form der API); `isModelOrientation` prüft dasselbe ohne Zod. */
+/** Orientation and unit as stored in `metadata.model` (API shape); `isModelOrientation` checks the same without Zod. */
 export const ModelOrientationSchema = z
   .object({
     up: z
       .enum(MODEL_UP_AXES, { error: upMessage })
       .optional()
-      .describe("Achse, die in der Datei nach oben zeigt; ohne Angabe y"),
+      .describe("Axis that points up in the file; y if omitted"),
     unit: z
       .enum(MODEL_UNITS as [ModelUnit, ...ModelUnit[]], { error: unitMessage })
       .optional()
-      .describe("Einheit der Koordinaten in der Datei; ohne Angabe m"),
+      .describe("Unit of the coordinates in the file; m if omitted"),
   })
   .strict();
 
 type Issue = { code: string; path: PropertyKey[]; message: string; keys?: string[] };
 
-/** Die Meldung zu den Fehlern von `ModelOrientationSchema`, für Menschen und Agenten. */
+/** The message for errors of `ModelOrientationSchema`, for humans and agents. */
 export function modelOrientationMessage(issues: readonly Issue[]): string {
   const parts = issues.map(({ code, message, keys }) =>
     code === "unrecognized_keys"
-      ? `kennt ${keys?.join(", ")} nicht`
+      ? `does not know ${keys?.join(", ")}`
       : code === "invalid_type" && message.startsWith("Invalid input")
-        ? "muss ein Objekt sein"
+        ? "must be an object"
         : message,
   );
-  return `Ungültiges metadata.model: ${parts.join("; ")}`;
+  return `Invalid metadata.model: ${parts.join("; ")}`;
 }
 
-/** Prüft eine Angabe (z. B. aus einer Anfrage); `invalid` mit einer Meldung, was nicht stimmt. */
+/** Checks a value (e.g. from a request); `invalid` with a message saying what is wrong. */
 export function parseModelOrientation(value: unknown): ModelOrientation {
   const result = ModelOrientationSchema.safeParse(value);
   if (result.success) return result.data;
@@ -50,7 +50,7 @@ export function parseModelOrientation(value: unknown): ModelOrientation {
 }
 
 /**
- * Prüft die Nutzer-Metadaten einer Version beim Speichern: Steht `model` darin, muss es eine gültige Angabe sein (sonst
+ * Checks a version's user metadata on save: if it contains `model`, that must be a valid value (otherwise
  * `invalid`).
  */
 export function checkModelOrientation(metadata: Record<string, unknown> | undefined) {

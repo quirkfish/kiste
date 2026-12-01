@@ -1,6 +1,6 @@
-// Reine Regeln der Mitgliederverwaltung (F-72, ADR 0016): Reihenfolge der Liste, Kandidaten fürs Hinzufügen, der letzte
-// Projekt-Admin und wann eine eigene Änderung die Seite verlässt. Der Server prüft ohnehin alles (#186); das hier
-// entscheidet nur, was die Oberfläche anbietet und erklärt.
+// Pure rules of member management (F-72, ADR 0016): order of the list, candidates for adding, the last project admin,
+// and when a change of one's own leaves the page. The server checks everything anyway; this only decides what the UI
+// offers and explains.
 import { PROJECT_ROLES, type ProjectRole } from "@kiste/core";
 
 type MemberLike = {
@@ -9,7 +9,7 @@ type MemberLike = {
   disabledAt: string | null;
 };
 
-/** Nach Rolle absteigend (Projekt-Admins zuerst), dann nach Name; gleicher Name nach ID, damit die Reihenfolge fest ist. */
+/** By role descending (project admins first), then by name; equal names by ID so the order is stable. */
 export function sortMembers<M extends MemberLike>(members: readonly M[]): M[] {
   const rank = (role: ProjectRole) => PROJECT_ROLES.indexOf(role);
   return [...members].sort(
@@ -21,15 +21,15 @@ export function sortMembers<M extends MemberLike>(members: readonly M[]): M[] {
 }
 
 /**
- * Ist `userId` der einzige aktive Projekt-Admin? Wie der Server (`assertNotLastAdmin`): Deaktivierte zählen nicht, und ein
- * deaktivierter Projekt-Admin ist nie „der letzte“.
+ * Is `userId` the only active project admin? As on the server (`assertNotLastAdmin`): deactivated ones do not count, and a
+ * deactivated project admin is never "the last one".
  */
 export function isLastAdmin(members: readonly MemberLike[], userId: string): boolean {
   const admins = members.filter((m) => m.role === "project_admin" && m.disabledAt === null);
   return admins.length === 1 && admins[0]?.user.id === userId;
 }
 
-/** Wen die Auswahl „Mitglied hinzufügen“ anbietet: Menschen, die noch nicht Mitglied sind; keine Agenten. */
+/** Whom the "Add member" picker offers: people who are not members yet; no agents. */
 export function memberCandidates<U extends { id: string; kind: string }>(
   users: readonly U[],
   members: readonly MemberLike[],
@@ -39,9 +39,9 @@ export function memberCandidates<U extends { id: string; kind: string }>(
 }
 
 /**
- * Verliert die angemeldete Person mit dieser Änderung an ihrer eigenen Zeile die Seite? Ja, wenn sie sich entfernt
- * (`role` `null`) oder unter Projekt-Admin herabstuft, außer sie ist globaler Admin: Der bleibt Projekt-Admin in jedem
- * Projekt. Dann fragt die Seite mit dem Hinweis nach und führt danach weg.
+ * Does the signed-in person lose the page with this change to their own row? Yes if they remove themselves (`role`
+ * `null`) or demote themselves below project admin, unless they are a global admin: they remain project admin in every
+ * project. Then the page asks with the hint and navigates away afterwards.
  */
 export function leavesPage(
   me: { id: string; isAdmin: boolean },

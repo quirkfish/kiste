@@ -1,6 +1,6 @@
-// Migration 0027: Entscheidungen alter Sets (ADR 0020, „Altdaten“, #294). Getestet wird der Weg eines Updates: Eine
-// Datenbank im Stand davor bekommt per SQL ein offenes Set, eines mit Ausgang „Neuer Lauf“, eines mit Übernahmen, eines mit
-// lauter verworfenen Kandidaten und eines mit verworfenen und offenen, dann öffnet `openDb` sie mit allen Migrationen.
+// Migration 0027: decisions of old sets (ADR 0020, "legacy data"). The test follows an update: a database in the state
+// before gets, via SQL, an open set, one with the outcome "New run", one with promotions, one with only rejected
+// candidates and one with rejected and open ones, then `openDb` opens it with all migrations.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +14,8 @@ import { getCandidateSet, inbox, listCandidates, openDb, schema } from "./index.
 const MIGRATION = "0027_set_decisions";
 const SHA = "a".repeat(64);
 
-test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter Verworfene `none`, `refine` wird `none`", {
-  // Eigenes Test-Timeout: Alle Migrationen einer frischen Datenbank, zweimal, auf dem langsamen NAS-Runner.
+test("old sets get their decision: promotions become `picked`, only rejected ones `none`, `refine` becomes `none`", {
+  // Own test timeout: all migrations of a fresh database, twice, on a slow runner.
   timeout: 20_000,
 }, () => {
   const root = mkdtempSync(join(tmpdir(), "kiste-decisions-migration-"));
@@ -26,7 +26,7 @@ test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter 
   migrate(drizzle(sqlite, { schema }), { migrationsFolder: join(root, "before") });
 
   const now = 1_000_000;
-  /** Ein Set mit `n` Kandidaten (Versionen `<id>-1` …), Markierungen je Nummer. */
+  /** A set with `n` candidates (versions `<id>-1` …), marks per number. */
   const set = (id: string, n: number, marks: Record<number, [string, string, number]> = {}) => {
     sqlite.exec(`
       INSERT INTO assets (id, project_id, slug, name, type, kind, created_at, updated_at)
@@ -44,7 +44,7 @@ test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter 
       `);
     }
   };
-  /** Ein normales Asset mit `n` Versionen (`<id>-1` …). */
+  /** A normal asset with `n` versions (`<id>-1` …). */
   const asset = (id: string, n: number) => {
     sqlite.exec(`
       INSERT INTO assets (id, project_id, slug, name, type, created_at, updated_at)
@@ -68,46 +68,46 @@ test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter 
   sqlite.exec(`
     INSERT INTO projects (id, slug, name, created_at, updated_at) VALUES ('p1', 'p', 'P', ${now}, ${now});
     INSERT INTO blobs (sha256, size, mime, created_at) VALUES ('${SHA}', 1, 'image/png', ${now});
-    INSERT INTO users (id, handle, name, kind, created_at) VALUES ('u1', 'rainer', 'Rainer', 'human', ${now});
+    INSERT INTO users (id, handle, name, kind, created_at) VALUES ('u1', 'alex', 'Alex', 'human', ${now});
     INSERT INTO users (id, handle, name, kind, created_at) VALUES ('u2', 'anna', 'Anna', 'human', ${now});
   `);
-  // Offen: ein Favorit (alte Markierung) und ein unmarkierter Kandidat. Es bleibt, wie es ist, und wartet.
-  set("offen", 2, { 1: ["favorite", "u1", now + 50] });
-  // Ein alter Ausgang „Neuer Lauf“ mit Gründen und Notiz.
-  set("verfeinert", 2);
+  // Open: a favorite (old mark) and an unmarked candidate. It stays as it is and waits.
+  set("open", 2, { 1: ["favorite", "u1", now + 50] });
+  // An old outcome "New run" with reasons and note.
+  set("refined", 2);
   sqlite.exec(`
-    UPDATE assets SET set_outcome = 'refine', set_outcome_reasons = '["style"]', set_outcome_note = 'mehr Rost',
+    UPDATE assets SET set_outcome = 'refine', set_outcome_reasons = '["style"]', set_outcome_note = 'more rust',
       set_outcome_basis = '[1]', set_outcome_by = 'u2', set_outcome_at = ${now + 60}
-    WHERE id = 'verfeinert';
+    WHERE id = 'refined';
   `);
-  // Übernommen: #1 und #3 als Versionen 1 und 2 von „anker“ (#3 zuletzt), #2 als eigenes Asset „extra“, früher.
-  set("uebernommen", 3, { 2: ["rejected", "u2", now + 10] });
-  asset("anker", 2);
+  // Promoted: #1 and #3 as versions 1 and 2 of "anchor" (#3 last), #2 as an asset of its own "extra", earlier.
+  set("promoted", 3, { 2: ["rejected", "u2", now + 10] });
+  asset("anchor", 2);
   asset("extra", 1);
-  promote("uebernommen-1", "anker-1", "u2", now + 100);
-  promote("uebernommen-2", "extra-1", "u2", now + 150);
-  promote("uebernommen-3", "anker-2", "u1", now + 200);
-  // Mit Ziel (der Agent nannte es beim Anlegen, #296): Nur Übernahmen in dieses Ziel zählen. Bei „zielgetroffen“ ging #2
-  // nach „anker“, #1 später in „extra2“: Die Wahl ist #2. Bei „fremdziel“ ging keine nach „boje“: Es bleibt offen und
-  // wartet, #1 gilt als behalten.
-  set("zielgetroffen", 2);
+  promote("promoted-1", "anchor-1", "u2", now + 100);
+  promote("promoted-2", "extra-1", "u2", now + 150);
+  promote("promoted-3", "anchor-2", "u1", now + 200);
+  // With a target (the agent named it on creation): only promotions into this target count. For "targethit" #2 went to
+  // "anchor", #1 later into "extra2": the pick is #2. For "foreigntarget" none went to "buoy": it stays open and waits,
+  // #1 counts as kept.
+  set("targethit", 2);
   asset("extra2", 1);
-  sqlite.exec(`UPDATE assets SET set_target_id = 'anker' WHERE id = 'zielgetroffen'`);
+  sqlite.exec(`UPDATE assets SET set_target_id = 'anchor' WHERE id = 'targethit'`);
   sqlite.exec(`
     INSERT INTO versions (id, asset_id, number, metadata, provenance, created_at)
-      VALUES ('anker-3', 'anker', 3, '{}', '{}', ${now + 300});
+      VALUES ('anchor-3', 'anchor', 3, '{}', '{}', ${now + 300});
   `);
-  promote("zielgetroffen-2", "anker-3", "u2", now + 250);
-  promote("zielgetroffen-1", "extra2-1", "u1", now + 260);
-  set("fremdziel", 2);
-  asset("boje", 1);
+  promote("targethit-2", "anchor-3", "u2", now + 250);
+  promote("targethit-1", "extra2-1", "u1", now + 260);
+  set("foreigntarget", 2);
+  asset("buoy", 1);
   asset("extra3", 1);
-  sqlite.exec(`UPDATE assets SET set_target_id = 'boje' WHERE id = 'fremdziel'`);
-  promote("fremdziel-1", "extra3-1", "u1", now + 270);
-  // Alle verworfen: zuletzt markiert hat Rainer.
-  set("verworfen", 2, { 1: ["rejected", "u2", now + 300], 2: ["rejected", "u1", now + 400] });
-  // Verworfen und offen: wartet weiter.
-  set("teils", 2, { 1: ["rejected", "u1", now + 300] });
+  sqlite.exec(`UPDATE assets SET set_target_id = 'buoy' WHERE id = 'foreigntarget'`);
+  promote("foreigntarget-1", "extra3-1", "u1", now + 270);
+  // All rejected: Alex marked last.
+  set("allrejected", 2, { 1: ["rejected", "u2", now + 300], 2: ["rejected", "u1", now + 400] });
+  // Rejected and open: keeps waiting.
+  set("partly", 2, { 1: ["rejected", "u1", now + 300] });
   sqlite.close();
 
   const db = openDb(dataDir);
@@ -123,28 +123,28 @@ test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter 
         .get(id);
     const open = { kind: null, reasons: null, note: null, by: null, at: null, pick: null };
 
-    expect(decision("offen")).toMatchObject({ ...open, target: null, favorite: null });
-    expect(decision("teils")).toMatchObject({ ...open, target: null, favorite: null });
-    expect(decision("verfeinert")).toMatchObject({
+    expect(decision("open")).toMatchObject({ ...open, target: null, favorite: null });
+    expect(decision("partly")).toMatchObject({ ...open, target: null, favorite: null });
+    expect(decision("refined")).toMatchObject({
       kind: "none",
       reasons: '["style"]',
-      note: "mehr Rost",
+      note: "more rust",
       by: "u2",
       at: now + 60,
       pick: null,
       target: null,
     });
-    expect(decision("uebernommen")).toMatchObject({
+    expect(decision("promoted")).toMatchObject({
       kind: "picked",
       reasons: "[]",
       note: "",
       by: "u1",
       at: now + 200,
-      pick: "uebernommen-3",
-      target: "anker",
+      pick: "promoted-3",
+      target: "anchor",
       favorite: null,
     });
-    expect(decision("verworfen")).toMatchObject({
+    expect(decision("allrejected")).toMatchObject({
       kind: "none",
       reasons: "[]",
       note: "",
@@ -154,44 +154,44 @@ test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter 
       target: null,
     });
 
-    expect(decision("zielgetroffen")).toMatchObject({
+    expect(decision("targethit")).toMatchObject({
       kind: "picked",
       by: "u2",
       at: now + 250,
-      pick: "zielgetroffen-2",
-      target: "anker",
+      pick: "targethit-2",
+      target: "anchor",
     });
-    expect(decision("fremdziel")).toMatchObject({ ...open, target: "boje", favorite: null });
+    expect(decision("foreigntarget")).toMatchObject({ ...open, target: "buoy", favorite: null });
     expect(
       sql
         .prepare(
           `SELECT c.version_id AS id, c.promoted_version_id AS promoted, c.target_version_id AS target
            FROM candidates c JOIN versions v ON v.id = c.version_id
-           WHERE v.asset_id IN ('zielgetroffen', 'fremdziel') ORDER BY v.asset_id DESC, v.number`,
+           WHERE v.asset_id IN ('targethit', 'foreigntarget') ORDER BY v.asset_id DESC, v.number`,
         )
         .all(),
     ).toEqual([
-      { id: "zielgetroffen-1", promoted: "extra2-1", target: null },
-      { id: "zielgetroffen-2", promoted: null, target: "anker-3" },
-      { id: "fremdziel-1", promoted: "extra3-1", target: null },
-      { id: "fremdziel-2", promoted: null, target: null },
+      { id: "targethit-1", promoted: "extra2-1", target: null },
+      { id: "targethit-2", promoted: null, target: "anchor-3" },
+      { id: "foreigntarget-1", promoted: "extra3-1", target: null },
+      { id: "foreigntarget-2", promoted: null, target: null },
     ]);
 
-    // Was im Ziel liegt, ist danach die Version im Ziel; was in ein eigenes Asset ging, bleibt „behalten als“.
+    // What lies in the target is afterwards the version in the target; what went into an asset of its own stays "kept as".
     expect(
       sql
         .prepare(
           `SELECT c.version_id AS id, c.promoted_version_id AS promoted, c.promoted_by AS by, c.target_version_id AS target
-           FROM candidates c JOIN versions v ON v.id = c.version_id WHERE v.asset_id = 'uebernommen' ORDER BY v.number`,
+           FROM candidates c JOIN versions v ON v.id = c.version_id WHERE v.asset_id = 'promoted' ORDER BY v.number`,
         )
         .all(),
     ).toEqual([
-      { id: "uebernommen-1", promoted: null, by: null, target: "anker-1" },
-      { id: "uebernommen-2", promoted: "extra-1", by: "u2", target: null },
-      { id: "uebernommen-3", promoted: null, by: null, target: "anker-2" },
+      { id: "promoted-1", promoted: null, by: null, target: "anchor-1" },
+      { id: "promoted-2", promoted: "extra-1", by: "u2", target: null },
+      { id: "promoted-3", promoted: null, by: null, target: "anchor-2" },
     ]);
     expect(
-      listCandidates(db, "uebernommen").items.map((c) => [
+      listCandidates(db, "promoted").items.map((c) => [
         c.number,
         c.targetVersion?.version ?? null,
         c.promoted?.ref ?? null,
@@ -202,39 +202,39 @@ test("alte Sets bekommen ihre Entscheidung: Übernahmen werden `picked`, lauter 
       [3, 2, null],
     ]);
 
-    // Die Entscheidungen, wie Set und Feedback sie lesen.
-    expect(getCandidateSet(db, "uebernommen")).toMatchObject({
+    // The decisions as set and feedback read them.
+    expect(getCandidateSet(db, "promoted")).toMatchObject({
       favorite: null,
       pick: 3,
-      target: { assetId: "anker", ref: "p/anker", version: 2 },
+      target: { assetId: "anchor", ref: "p/anchor", version: 2 },
       decision: {
         kind: "picked",
-        pick: { number: 3, ref: "p/anker", version: 2 },
+        pick: { number: 3, ref: "p/anchor", version: 2 },
         favorite: null,
-        by: { handle: "rainer" },
+        by: { handle: "alex" },
       },
     });
-    expect(getCandidateSet(db, "verfeinert")).toMatchObject({
+    expect(getCandidateSet(db, "refined")).toMatchObject({
       decision: {
         kind: "none",
         reasons: ["style"],
-        note: "mehr Rost",
+        note: "more rust",
         pick: null,
         by: { handle: "anna" },
       },
     });
-    expect(getCandidateSet(db, "verworfen").decision).toMatchObject({
+    expect(getCandidateSet(db, "allrejected").decision).toMatchObject({
       kind: "none",
       at: new Date(now + 400),
-      by: { handle: "rainer" },
+      by: { handle: "alex" },
     });
 
-    // Im Eingang warten nur noch die Sets ohne Entscheidung.
+    // In the inbox only the sets without a decision still wait.
     expect(
       inbox(db, { userId: "u1", side: "me" })
         .items.map((e) => e.assetId)
         .sort(),
-    ).toEqual(["fremdziel", "offen", "teils"]);
+    ).toEqual(["foreigntarget", "open", "partly"]);
   } finally {
     db.$client.close();
   }

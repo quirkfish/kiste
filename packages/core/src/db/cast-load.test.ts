@@ -1,6 +1,6 @@
-// Besetzung unter Last (N-3, ADR 0025, #346): eine Seite der Besetzung samt Zählern und die Zähler aller Projekte (Start
-// und Seitenleiste, ADR 0029, #390) bei 100.000 Versionen, nach dem Muster von `reach-load.test.ts`. Zuerst mit dem Seed
-// auf 50 Projekte verteilt (rund 490 Assets je Projekt), dann mit allen Assets in einem Projekt als schlimmstem Fall.
+// Cast under load (N-3, ADR 0025): one page of the cast with its counters and the counters of all projects (start page
+// and sidebar, ADR 0029) with 100,000 versions, following the pattern of `reach-load.test.ts`. First with the seed
+// spread over 50 projects (about 490 assets per project), then with all assets in one project as the worst case.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,8 +12,8 @@ import { cast, castCounts, type Db, openDb } from "./index.ts";
 const PROJECTS = 50;
 const LIMIT_MS = 300;
 /**
- * Das gemessene Projekt: Seine Assets (`i % 50 === 2`) sind Entwürfe ohne Threads, und sein Set wartet (`load-seed.ts`),
- * so dass jeder Zustand vorkommt.
+ * The measured project: its assets (`i % 50 === 2`) are drafts without threads, and its set is waiting (`load-seed.ts`),
+ * so every state occurs.
  */
 const MEASURED = loadProjectId(2);
 
@@ -26,9 +26,9 @@ beforeAll(() => {
 }, 180_000);
 
 /**
- * „Im Spiel“ für jedes dritte Asset: die aktuelle Version (bei jedem neunten die Version davor) unter einem Pfad, bei
- * jedem sechsten unter einem zweiten; jedes fünfte hatte vorher Version 1 unter einem anderen Pfad (geschlossen). Jedes
- * Projekt hat einen Abgleich, und der Mensch hat in jedem Projekt einen Durchgang in der Mitte der Anlagezeiten.
+ * "In game" for every third asset: the current version (for every ninth the version before) under one path, for every
+ * sixth under a second one; every fifth had version 1 under another path before (closed). Every project has a sync, and
+ * the human has a pass in every project in the middle of the creation times.
  */
 function addUsage() {
   const raw = db.$client;
@@ -40,7 +40,7 @@ function addUsage() {
     const rows = raw
       .prepare("SELECT id, project_id AS projectId FROM assets WHERE kind = 'asset' ORDER BY id")
       .all() as { id: string; projectId: string }[];
-    // Seit vor allen Anlagezeiten im Spiel: Neu sind dann nur die nach dem Durchgang angelegten Assets.
+    // In game since before all creation times: then only the assets created after the pass are new.
     const since = now - 30_000_000;
     for (const [i, a] of rows.entries()) {
       if (i % 4 === 2 || i % 3 === 0) {
@@ -54,7 +54,7 @@ function addUsage() {
       }
     }
     raw.prepare("UPDATE projects SET usage_synced_at = ?").run(now);
-    // „Gebraucht für“ (ADR 0028) an jedem siebten Asset; im Spiel schlägt das Spiel.
+    // "Needed for" (ADR 0028) on every seventh asset; in game beats it.
     raw
       .prepare(
         "UPDATE assets SET needed_for = 'website', needed_at = ? WHERE kind = 'asset' AND rowid % 7 = 1",
@@ -63,19 +63,19 @@ function addUsage() {
     const insSeen = raw.prepare(
       "INSERT INTO project_seen (user_id, project_id, seen_at) VALUES (?, ?, ?)",
     );
-    // Die Anlagezeiten reichen von jetzt bis 24.500 s davor (`load-seed.ts`).
+    // The creation times range from now to 24,500 s before (`load-seed.ts`).
     for (const id of seed.projectIds) insSeen.run(seed.human.id, id, now - 12_000_000);
   })();
 }
 
 const timed = (run: () => unknown) => {
-  run(); // Aufwärmen (Statements, Seiten-Cache)
+  run(); // warm-up (statements, page cache)
   const start = performance.now();
   run();
   return performance.now() - start;
 };
 
-/** Die gemessenen Aufrufe für das Projekt `project`. */
+/** The measured calls for project `project`. */
 function calls(project: string) {
   const userId = seed.human.id;
   const first = cast(db, { userId, project });
@@ -91,13 +91,13 @@ function calls(project: string) {
 }
 
 /**
- * Die Zähler aller Projekte in einer Rechnung (`castCounts`, für Start und Seitenleiste) sind je Projekt die der
- * Besetzung (`cast(…).counts`, eine Rechnung je Projekt), mit dem Abgleich. Liefert die Zähler.
+ * The counters of all projects in one computation (`castCounts`, for start page and sidebar) are per project those of
+ * the cast (`cast(…).counts`, one computation per project), with the sync. Returns the counters.
  */
 function expectCountsLikeCast() {
   const userId = seed.human.id;
   const counts = castCounts(db, { userId });
-  // Der Seed nennt die Projekte so, dass die Reihenfolge nach Name die der IDs ist.
+  // The seed names the projects so that the order by name is that of the IDs.
   expect(counts.map((c) => c.projectId)).toEqual(seed.projectIds);
   for (const entry of counts) {
     const single = cast(db, { userId, project: entry.projectId });
@@ -121,8 +121,8 @@ function measure(project: string) {
   }
 }
 
-describe("Besetzung unter Last (N-3, #346)", () => {
-  test("Der Seed hat 100.000 Versionen, und die Besetzung hat Einträge in jedem Zustand", () => {
+describe("Cast under load (N-3)", () => {
+  test("the seed has 100,000 versions, and the cast has entries in every state", () => {
     const n = (sql: string) => (db.$client.prepare(sql).get() as { n: number }).n;
     expect(n("SELECT count(*) AS n FROM versions")).toBe(100_000);
     const result = cast(db, { userId: seed.human.id, project: MEASURED });
@@ -130,7 +130,7 @@ describe("Besetzung unter Last (N-3, #346)", () => {
       `SELECT count(*) AS n FROM assets WHERE kind = 'asset' AND project_id = '${MEASURED}'`,
     );
     const total = Object.values(result.counts).reduce((a, b) => a + b, 0);
-    // Alle Assets genau einmal, dazu das wartende Set ohne Ziel des Projekts.
+    // All assets exactly once, plus the project's waiting set without a target.
     expect(total).toBe(inFirst + 1);
     for (const [state, count] of Object.entries(result.counts)) {
       expect(count, state).toBeGreaterThan(0);
@@ -139,13 +139,13 @@ describe("Besetzung unter Last (N-3, #346)", () => {
     expect(result.nextCursor).not.toBeNull();
   });
 
-  test(`eine Seite samt Zählern und die Zähler aller Projekte (Start, Seitenleiste) bleiben bei ${PROJECTS} Projekten unter ${LIMIT_MS} ms`, {
+  test(`one page with counters and the counters of all projects (start page, sidebar) stay under ${LIMIT_MS} ms with ${PROJECTS} projects`, {
     timeout: 60_000,
   }, () => {
     measure(MEASURED);
   });
 
-  test(`die Zähler aller ${PROJECTS} Projekte sind je Projekt die der Besetzung, und jeder Zustand kommt vor`, {
+  test(`the counters of all ${PROJECTS} projects are per project those of the cast, and every state occurs`, {
     timeout: 60_000,
   }, () => {
     const counts = expectCountsLikeCast();
@@ -158,13 +158,13 @@ describe("Besetzung unter Last (N-3, #346)", () => {
     }
   });
 
-  test(`… und mit allen ${LOAD_ASSETS} Assets in einem Projekt`, { timeout: 60_000 }, () => {
+  test(`… and with all ${LOAD_ASSETS} assets in one project`, { timeout: 60_000 }, () => {
     db.$client.prepare("UPDATE assets SET project_id = ? WHERE kind = 'asset'").run(MEASURED);
     db.$client.prepare("UPDATE usage SET project_id = ?").run(MEASURED);
     const result = cast(db, { userId: seed.human.id, project: MEASURED });
     expect(Object.values(result.counts).reduce((a, b) => a + b, 0)).toBe(LOAD_ASSETS + 1);
     measure(MEASURED);
-    // Auch die Zähler aller Projekte stimmen: Das eine hat alle Assets, die übrigen höchstens ihr wartendes Set.
+    // The counters of all projects are right too: the one has all assets, the others at most their waiting set.
     const counts = expectCountsLikeCast();
     const measured = counts.find((c) => c.projectId === MEASURED);
     expect(Object.values(measured?.counts ?? {}).reduce((a, b) => a + b, 0)).toBe(LOAD_ASSETS + 1);

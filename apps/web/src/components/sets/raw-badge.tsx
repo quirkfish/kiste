@@ -2,7 +2,7 @@ import { HammerIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 
-/** Die Marke „Rohmaterial“ eines Rohmaterial-Sets (ADR 0021): im Kopf des Sets und in den Läufen eines Assets. */
+/** The "Raw material" badge of a raw set (ADR 0021): in the set's header and in an asset's runs. */
 export function RawBadge() {
   const { t } = useTranslation();
   return (

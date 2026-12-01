@@ -5,7 +5,7 @@ import { Panel } from "@/components/asset-detail/panel";
 import { Button } from "@/components/ui/button";
 import { type DiffRow, truncate, versionDiff } from "@/lib/version-diff";
 
-/** Ab dieser Länge (Zeichen) wird ein Wert gekürzt, bis man ihn aufklappt: Prompts können lang sein. */
+/** Values longer than this (characters) are truncated until expanded: prompts can be long. */
 const SHORT = 160;
 
 function Value({ value, full }: { value?: string; full: boolean }) {
@@ -18,7 +18,7 @@ function Value({ value, full }: { value?: string; full: boolean }) {
       </>
     );
   }
-  // Immer als Text, nie als HTML: Prompts und Werte stammen aus Dateien und Agenten.
+  // Always as text, never as HTML: prompts and values come from files and agents.
   return (
     <span className="whitespace-pre-wrap break-words">
       {full || value.length <= SHORT ? value : `${truncate(value, SHORT)}…`}
@@ -47,7 +47,7 @@ function Row({ row }: { row: DiffRow }) {
             variant="link"
             size="xs"
             className="h-auto p-0"
-            // Der Name beginnt mit dem sichtbaren Text und nennt dazu die Zeile.
+            // The name starts with the visible text and adds the row.
             aria-label={`${action} (${label})`}
             aria-expanded={full}
             onClick={() => setFull((on) => !on)}
@@ -67,9 +67,9 @@ function Row({ row }: { row: DiffRow }) {
 }
 
 /**
- * Was sich zwischen zwei Versionen in den Metadaten unterscheidet (Prompt, Seed, Auflösung, Größe, Format, …)
- * als kleine Tabelle: nur die Zeilen mit Unterschied. Lange Werte sind gekürzt und lassen sich aufklappen. Ohne Rahmen
- * und Überschrift; die trägt `MetadataDiff`.
+ * What differs between two versions in the metadata (prompt, seed, resolution, size, format, …) as a small table: only
+ * the rows with a difference. Long values are truncated and expandable. Without frame and heading; `MetadataDiff`
+ * provides those.
  */
 function MetadataDiffTable({ a, b }: { a: Version; b: Version }) {
   const { t, i18n } = useTranslation();
@@ -103,7 +103,7 @@ function MetadataDiffTable({ a, b }: { a: Version; b: Version }) {
   );
 }
 
-/** Die Unterschiede der Metadaten zweier Versionen als eigener Abschnitt der Vergleichsseite. */
+/** The metadata differences of two versions as a section of the comparison page. */
 export function MetadataDiff({ a, b }: { a: Version; b: Version }) {
   const { t } = useTranslation();
   return (

@@ -7,14 +7,13 @@ import { cn } from "@/lib/utils";
 playOneAtATime();
 
 /**
- * „Abspielen/Pause“ für eine Audio-Kachel ohne Vorschaubild (Kontaktabzug, Bibliothek; F-35): ein runder Knopf über der
- * Kachel und ein unsichtbares `<audio>`, das erst beim ersten Abspielen lädt. Es läuft immer nur eine Wiedergabe der Seite
- * (`playOneAtATime`). Der Klick geht nicht an die Kachel (sie öffnet sich nicht, wählt nichts aus); Enter und Leertaste
- * auf dem Knopf gehören ihm, nicht den Kürzeln der Seite.
+ * "Play/Pause" for an audio tile without a preview image (contact sheet, library; F-35): a round button over the tile
+ * and an invisible `<audio>` that only loads on first play. Only one playback runs per page at a time
+ * (`playOneAtATime`). The click does not reach the tile (it does not open or select anything); Enter and Space on the
+ * button belong to it, not to the page shortcuts.
  *
- * `src` ist die Adresse der Datei oder eine Funktion, die sie erst beim ersten Abspielen holt (die Bibliothek kennt nur die
- * Versionsnummer, nicht den Dateinamen). Kommt keine Adresse oder kann der Browser die Datei nicht abspielen, ist der Knopf
- * gesperrt und sagt es.
+ * `src` is the file URL or a function that fetches it on first play (the library only knows the version number, not
+ * the file name). If no URL arrives or the browser cannot play the file, the button is disabled and says so.
  */
 export function AudioPlayButton({
   src,
@@ -23,7 +22,7 @@ export function AudioPlayButton({
   onFocus,
 }: {
   src: string | (() => Promise<string | undefined>);
-  /** Was abgespielt wird, für den Namen des Knopfes („Kandidat 3 abspielen“). */
+  /** What is played, for the button's name ("Play candidate 3"). */
   name: string;
   className?: string;
   onFocus?: () => void;
@@ -31,7 +30,7 @@ export function AudioPlayButton({
   const { t } = useTranslation();
   const audio = useRef<HTMLAudioElement>(null);
   const [state, setState] = useState<"idle" | "loading" | "playing" | "failed">("idle");
-  // Nach dem Entfernen läuft nichts weiter (der Browser hält ein entferntes Element ohnehin an).
+  // After unmount nothing keeps playing (the browser pauses a removed element anyway).
   useEffect(() => {
     const element = audio.current;
     return () => element?.pause();
@@ -56,7 +55,7 @@ export function AudioPlayButton({
       await element.play();
       setState(element.paused ? "idle" : "playing");
     } catch (error) {
-      // Ein Abbruch durch `pause()` (eine andere Wiedergabe startet, bevor diese lief) ist kein Fehler.
+      // An abort by `pause()` (another playback starts before this one ran) is not an error.
       if (error instanceof DOMException && error.name === "AbortError") setState("idle");
       else setState("failed");
     }
@@ -97,8 +96,8 @@ export function AudioPlayButton({
       >
         <Icon className={cn("size-5", state === "loading" && "animate-spin")} aria-hidden />
       </button>
-      {/* Ohne `controls` unsichtbar; `preload="none"`: Erst der Klick lädt die Datei. */}
-      {/* biome-ignore lint/a11y/useMediaCaption: Klänge aus Kiste haben keine Untertitel; bedient wird über den Knopf. */}
+      {/* Invisible without `controls`; `preload="none"`: only the click loads the file. */}
+      {/* biome-ignore lint/a11y/useMediaCaption: sounds in Kiste have no captions; it is operated through the button. */}
       <audio
         ref={audio}
         preload="none"

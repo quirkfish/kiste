@@ -14,16 +14,16 @@ import { formatDate, formatRelative } from "@/lib/format";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
- * Ein Agent mit Umbenennen, Deaktivieren bzw. Aktivieren (jeweils nach Rückfrage) und seinen Tokens, die sich aufklappen
- * lassen. Ein deaktivierter Agent bekommt keine neuen Tokens; seine alten gelten nicht, bis er wieder aktiv ist.
+ * An agent with rename, deactivate or activate (each after confirmation) and its expandable tokens. A deactivated agent
+ * gets no new tokens; its old ones are not valid until it is active again.
  */
 export function AgentCard({ agent }: { agent: Agent }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [tokensOpen, setTokensOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  // Was der Dialog fragt, steht beim Öffnen fest: Nach dem Umschalten zeigt der Agent den anderen Zustand, der Dialog
-  // soll in seiner Ausblendzeit nicht schon die Gegenfrage stellen.
+  // Fix the dialog's question when it opens: after toggling, the agent shows the other state, and the dialog must not
+  // ask the opposite question while it fades out.
   const [action, setAction] = useState<"enable" | "disable">("disable");
   const panelId = useId();
   const toggleButton = useRef<HTMLButtonElement>(null);
@@ -41,7 +41,7 @@ export function AgentCard({ agent }: { agent: Agent }) {
         ),
       ),
     onSuccess: async () => {
-      // Die Tokens bleiben, wie sie sind (sie gelten nur nicht, solange der Agent deaktiviert ist); neu laden muss nur die Liste.
+      // The tokens stay as they are (they are just not valid while the agent is deactivated); only the list reloads.
       await queryClient.invalidateQueries({ queryKey: AGENTS_KEY });
       setConfirming(false);
     },
@@ -56,7 +56,7 @@ export function AgentCard({ agent }: { agent: Agent }) {
           <p className="text-muted-foreground text-xs">
             {t("agents.created", { date: formatDate(agent.createdAt, i18n.resolvedLanguage) })}
           </p>
-          {/* Wann er zuletzt ein Token benutzt hat (F-73); stand bis ADR 0029 in der Seitenleiste. */}
+          {/* When it last used a token (F-73); was in the sidebar until ADR 0029. */}
           <p className="text-muted-foreground text-xs">
             {agent.lastActiveAt
               ? t("users.lastActive", {
@@ -134,7 +134,7 @@ export function AgentCard({ agent }: { agent: Agent }) {
         errorScope="agents"
         onConfirm={() => toggle.mutate()}
         onCloseAutoFocus={(event) => {
-          // Zurück zur Schaltfläche, auch wenn der Browser sie beim Klick nicht fokussiert hat (Safari).
+          // Back to the button, even if the browser did not focus it on click (Safari).
           event.preventDefault();
           toggleButton.current?.focus();
         }}

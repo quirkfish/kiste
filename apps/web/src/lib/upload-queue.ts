@@ -1,8 +1,8 @@
-// Warteschlange für Uploads: begrenzt die gleichzeitigen, führt Buch über Stand und Fortschritt und kennt
-// weder das Netz noch React. Was ein einzelner Upload tut, bestimmt der `run`, den der Aufrufer mitgibt.
+// Upload queue: limits concurrent uploads, keeps track of state and progress, and knows neither the network nor React.
+// What a single upload does is defined by the `run` the caller passes in.
 import { newIdempotencyKey } from "@kiste/api";
 
-/** Wohin eine Datei soll: als neues Asset in ein Projekt oder als neue Version eines Assets. */
+/** Where a file should go: as a new asset into a project or as a new version of an asset. */
 export type UploadTarget =
   | { kind: "asset"; project: string }
   | {
@@ -11,7 +11,7 @@ export type UploadTarget =
       note?: string;
     };
 
-/** Das Asset, zu dem der Upload geführt hat, und die Nummer der angelegten Version. */
+/** The asset the upload led to, and the number of the version created. */
 export type UploadResult = { assetId: string; projectSlug: string; slug: string; version: number };
 
 export type UploadStatus = "queued" | "uploading" | "done" | "error";
@@ -19,29 +19,29 @@ export type UploadStatus = "queued" | "uploading" | "done" | "error";
 export type Upload = {
   id: number;
   /**
-   * Kennung des Vorgangs für den Server (`Idempotency-Key`, ADR 0011): bleibt über Wiederholungen gleich, damit ein
-   * Versuch nach verlorener Antwort kein zweites Asset anlegt.
+   * Identifier of the operation for the server (`Idempotency-Key`, ADR 0011): stays the same across retries so an attempt
+   * after a lost response does not create a second asset.
    */
   key: string;
   file: File;
   target: UploadTarget;
   status: UploadStatus;
-  /** Bytes, die der Server bestätigt hat. */
+  /** Bytes the server has confirmed. */
   sent: number;
   error?: Error;
-  /** Gesetzt, sobald der Upload fertig ist. */
+  /** Set once the upload is complete. */
   result?: UploadResult;
 };
 
 export type UploadHooks = {
-  /** Wird bei Abbruch ausgelöst; der `run` soll dann mit dem Grund des Signals enden. */
+  /** Fired on abort; the `run` should then end with the signal's reason. */
   signal: AbortSignal;
   onProgress: (sent: number) => void;
 };
 
 export type UploadRunner = (upload: Upload, hooks: UploadHooks) => Promise<UploadResult>;
 
-/** Gleichzeitige Uploads: genug für volle Leitungen, wenig genug für den Server (N-2). */
+/** Concurrent uploads: enough for full pipes, few enough for the server (N-2). */
 export const MAX_PARALLEL_UPLOADS = 3;
 
 const sameTarget = (a: UploadTarget, b: UploadTarget) =>
@@ -49,25 +49,25 @@ const sameTarget = (a: UploadTarget, b: UploadTarget) =>
     ? b.kind === "asset" && a.project === b.project
     : b.kind === "version" && a.asset.id === b.asset.id;
 
-/** Dieselbe Datei (Name, Größe, Änderungszeit) am selben Ziel: Zweimal gewählt oder abgelegt, ist es ein Upload. */
+/** The same file (name, size, modification time) for the same target: chosen or dropped twice, it is one upload. */
 const isSame = (upload: Upload, file: File, target: UploadTarget) =>
   upload.file.name === file.name &&
   upload.file.size === file.size &&
   upload.file.lastModified === file.lastModified &&
   sameTarget(upload.target, target);
 
-/** Läuft oder wartet noch etwas? */
+/** Is anything still running or waiting? */
 export const isActive = (uploads: readonly Upload[]) =>
   uploads.some((upload) => upload.status === "queued" || upload.status === "uploading");
 
 export function createUploadQueue(options: {
   run: UploadRunner;
   concurrency?: number;
-  /** Nach jedem erfolgreichen Upload. */
+  /** After every successful upload. */
   onDone?: (upload: Upload & { result: UploadResult }) => void;
   /**
-   * Verwirft den gespeicherten Stand eines abgebrochenen oder aus der Liste genommenen Uploads, der nicht fertig war
-   * (auf dem Server und lokal). Bei einem laufenden erst, wenn sein Lauf geendet hat.
+   * Discards the stored state of an aborted upload, or of one removed from the list, that was not complete (on the
+   * server and locally). For a running one only once its run has ended.
    */
   onDiscard?: (upload: Upload) => Promise<void> | void;
 }) {
@@ -75,7 +75,7 @@ export function createUploadQueue(options: {
   let uploads: readonly Upload[] = [];
   let nextId = 1;
   const controllers = new Map<number, AbortController>();
-  /** Je laufendem Upload: erfüllt, sobald sein Lauf geendet hat. */
+  /** Per running upload: resolved once its run has ended. */
   const runs = new Map<number, Promise<void>>();
   const listeners = new Set<() => void>();
 
@@ -84,13 +84,13 @@ export function createUploadQueue(options: {
     for (const listener of [...listeners]) listener();
   }
 
-  /** Ändert einen Upload, solange er noch in der Liste steht (ein abgebrochener meldet nichts mehr). */
+  /** Changes an upload while it is still in the list (an aborted one reports nothing anymore). */
   function patch(id: number, fields: Partial<Upload>) {
     if (!uploads.some((upload) => upload.id === id)) return;
     set(uploads.map((upload) => (upload.id === id ? { ...upload, ...fields } : upload)));
   }
 
-  /** Startet wartende Uploads, bis `concurrency` laufen. */
+  /** Starts waiting uploads until `concurrency` are running. */
   function pump() {
     let free = concurrency - uploads.filter((upload) => upload.status === "uploading").length;
     for (const upload of uploads) {
@@ -119,7 +119,7 @@ export function createUploadQueue(options: {
         { ...upload, status: "uploading", sent: 0 },
         { signal: controller.signal, onProgress: (sent) => patch(upload.id, { sent }) },
       );
-      // Abgebrochen: `cancel` hat den Upload schon aus der Liste genommen, sein Ausgang zählt nicht mehr.
+      // Aborted: `cancel` has already removed the upload from the list, its outcome no longer counts.
       if (!controller.signal.aborted) {
         patch(upload.id, { status: "done", sent: upload.file.size, result });
         finished = { ...upload, status: "done", sent: upload.file.size, result };
@@ -140,14 +140,14 @@ export function createUploadQueue(options: {
     if (finished) onDone?.(finished);
   }
 
-  /** Verwirft den Stand eines Uploads, der die Liste verlässt, ohne fertig zu sein; Fehler dabei zählen nicht. */
+  /** Discards the state of an upload that leaves the list without being complete; errors in doing so do not count. */
   async function discard(upload: Upload) {
     if (!onDiscard || upload.status === "done") return;
     await runs.get(upload.id);
     try {
       await onDiscard(upload);
     } catch {
-      // Bleibt der Stand auf dem Server liegen, räumt der Server ihn nach 7 Tagen auf.
+      // If the state stays on the server, the server cleans it up after 7 days.
     }
   }
 
@@ -165,8 +165,8 @@ export function createUploadQueue(options: {
     getSnapshot: () => uploads,
 
     /**
-     * Hängt jede Datei als eigenen Upload an. Steht dieselbe Datei für dasselbe Ziel schon in der Liste und ist nicht
-     * fertig, kommt sie nicht noch einmal dazu: Ein fehlgeschlagener Upload wird stattdessen erneut versucht.
+     * Adds every file as an upload of its own. If the same file for the same target is already in the list and not
+     * complete, it is not added again: a failed upload is retried instead.
      */
     add(files: File[], target: UploadTarget) {
       const added: Upload[] = [];
@@ -192,8 +192,8 @@ export function createUploadQueue(options: {
     },
 
     /**
-     * Bricht einen laufenden Upload ab bzw. nimmt einen wartenden, fertigen oder fehlgeschlagenen aus der Liste. Erfüllt,
-     * sobald sein Stand verworfen ist (`onDiscard`).
+     * Aborts a running upload or removes a waiting, complete or failed one from the list. Resolves once its state is
+     * discarded (`onDiscard`).
      */
     cancel(id: number): Promise<void> {
       const upload = uploads.find((candidate) => candidate.id === id);
@@ -203,10 +203,10 @@ export function createUploadQueue(options: {
       return upload ? discard(upload) : Promise.resolve();
     },
 
-    /** Versucht einen fehlgeschlagenen Upload noch einmal. */
+    /** Retries a failed upload. */
     retry,
 
-    /** Versucht alle fehlgeschlagenen Uploads noch einmal, deren Fehler `resumable` ist (z. B. wieder online). */
+    /** Retries all failed uploads whose error is `resumable` (e.g. back online). */
     retryFailed(resumable: (error: Error) => boolean) {
       for (const upload of uploads) {
         if (upload.status === "error" && upload.error && resumable(upload.error)) {
@@ -215,12 +215,12 @@ export function createUploadQueue(options: {
       }
     },
 
-    /** Nimmt die fertigen Uploads aus der Liste. */
+    /** Removes the completed uploads from the list. */
     clearFinished() {
       set(uploads.filter((upload) => upload.status !== "done"));
     },
 
-    /** Bricht alles ab und leert die Liste. Erfüllt, sobald der Stand aller Uploads verworfen ist (`onDiscard`). */
+    /** Aborts everything and clears the list. Resolves once the state of all uploads is discarded (`onDiscard`). */
     async cancelAll(): Promise<void> {
       const removed = uploads;
       for (const controller of controllers.values()) controller.abort();

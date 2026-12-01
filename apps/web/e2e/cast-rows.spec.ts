@@ -4,21 +4,21 @@ import { apiAs } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
 import { castRowMenu, expectPhoneFit, sidewaysFindings } from "./helpers.ts";
 
-// Zeilen und Raster der Besetzung (ADR 0029, Abschnitt 6, #396): eine Handlung je Zeile, bei Zeiger oder Fokus (am Handy
-// immer), ein Menü „…“ für das Seltene, das Raster für Bild, 3D und Video, „Durchgang starten · n“ haftet unten.
+// Rows and grid of the cast (ADR 0029, section 6): one action per row, on pointer or focus (always on the phone), a
+// "…" menu for the rare ones, the grid for image, 3D and video, "Start pass · n" sticks to the bottom.
 
-/** „Kritzel“ ohne Abgleich: Skizze ist gesehen (Bestand), danach kommen `fresh` als neue Bilder. */
+/** "Kestrel" without sync: Sketch has been seen (inventory), then `fresh` arrive as new images. */
 async function project(page: Page, baseURL: string, fresh: string[] = ["Boom"]) {
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Kritzel");
-  await data.createNote("kritzel", "Skizze");
-  const seen = await apiAs(page.context(), "PUT", "/api/v1/projects/kritzel/seen", {
+  await data.createProject("Kestrel");
+  await data.createNote("kestrel", "Sketch");
+  const seen = await apiAs(page.context(), "PUT", "/api/v1/projects/kestrel/seen", {
     until: new Date().toISOString(),
   });
   expect(seen.status()).toBe(200);
   await new Promise((resolve) => setTimeout(resolve, 20));
-  for (const name of fresh) await data.createImage("kritzel", name);
+  for (const name of fresh) await data.createImage("kestrel", name);
   return data;
 }
 
@@ -27,17 +27,17 @@ const row = (page: Page, name: string) => page.locator(`main [data-cast-row="${n
 const actionsOf = (page: Page, name: string) => row(page, name).locator("[data-slot=row-actions]");
 const layout = (page: Page) => page.getByRole("radiogroup", { name: "View" });
 
-test("Zeilenaktionen erscheinen bei Zeiger oder Fokus, Tab erreicht sie; in anderen Zuständen als „Neu“ keine Urteile an der Zeile", async ({
+test("row actions appear on pointer or focus, Tab reaches them; in states other than “New” no verdicts on the row", async ({
   page,
   baseURL,
 }) => {
   await project(page, baseURL);
-  await page.goto("/p/kritzel?state=all");
+  await page.goto("/p/kestrel?state=all");
   await expect(rows(page)).toHaveCount(2);
   await page.mouse.move(0, 0);
   await expect(actionsOf(page, "Boom")).toHaveCSS("opacity", "0");
 
-  // Tab vom Namen aus: Passt, Keiner passt, das Menü; solange der Fokus in der Zeile ist, stehen sie da.
+  // Tab from the name: Looks good, None fits, the menu; while the focus is in the row, they are shown.
   await row(page, "Boom").getByRole("link", { name: "Boom" }).focus();
   await page.keyboard.press("Tab");
   await expect(row(page, "Boom").getByRole("button", { name: "Looks good" })).toBeFocused();
@@ -55,42 +55,42 @@ test("Zeilenaktionen erscheinen bei Zeiger oder Fokus, Tab erreicht sie; in ande
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "More for Boom" })).toBeFocused();
 
-  // Bestand: keine Urteile an der Zeile, das Menü ohne Kommentieren; die Urteile stehen im Aufgeklappten.
-  await expect(row(page, "Skizze").getByRole("group")).toHaveCount(0);
-  await expect(row(page, "Skizze").getByRole("button", { name: "Looks good" })).toHaveCount(0);
-  await row(page, "Skizze").hover();
-  await expect(actionsOf(page, "Skizze")).toHaveCSS("opacity", "1");
-  await page.getByRole("button", { name: "More for Skizze" }).click();
+  // Inventory: no verdicts on the row, the menu without Comment; the verdicts are in the expanded row.
+  await expect(row(page, "Sketch").getByRole("group")).toHaveCount(0);
+  await expect(row(page, "Sketch").getByRole("button", { name: "Looks good" })).toHaveCount(0);
+  await row(page, "Sketch").hover();
+  await expect(actionsOf(page, "Sketch")).toHaveCSS("opacity", "1");
+  await page.getByRole("button", { name: "More for Sketch" }).click();
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Needed for …"]);
   await page.keyboard.press("Escape");
-  await castRowMenu(page, "Skizze", "History");
-  const details = page.getByRole("region", { name: "History of Skizze" });
-  await expect(details.getByRole("group", { name: "Verdict on Skizze" })).toBeVisible();
-  // Aufgeklappt bleiben die Aktionen sichtbar, auch ohne Zeiger und Fokus.
+  await castRowMenu(page, "Sketch", "History");
+  const details = page.getByRole("region", { name: "History of Sketch" });
+  await expect(details.getByRole("group", { name: "Verdict on Sketch" })).toBeVisible();
+  // Expanded, the actions stay visible, even without pointer and focus.
   await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(actionsOf(page, "Boom")).toHaveCSS("opacity", "0");
-  await expect(actionsOf(page, "Skizze")).toHaveCSS("opacity", "1");
+  await expect(actionsOf(page, "Sketch")).toHaveCSS("opacity", "1");
 });
 
-test("Raster: Standard für Bilder, Karte öffnet die Seite, dieselben Einträge wie die Liste, die Wahl bleibt nach dem Neuladen", async ({
+test("grid: default for images, a card opens the page, the same entries as the list, the choice stays after reloading", async ({
   page,
   baseURL,
 }) => {
-  await project(page, baseURL, ["Eins", "Zwei", "Drei"]);
-  await page.goto("/p/kritzel?state=new&type=image");
+  await project(page, baseURL, ["One", "Two", "Three"]);
+  await page.goto("/p/kestrel?state=new&type=image");
   await expect(layout(page).getByRole("radio", { name: "Grid" })).toBeChecked();
   await expect(rows(page)).toHaveCount(3);
   const inGrid = await rows(page).evaluateAll((els) =>
     els.map((el) => el.getAttribute("data-cast-row")),
   );
 
-  // Ein Klick auf die Karte (hier unter den Tasten, in der Vorschau) öffnet die Asset-Seite.
-  const card = row(page, "Zwei");
+  // A click on the card (here below the keys, in the preview) opens the asset page.
+  const card = row(page, "Two");
   const preview = await card.boundingBox();
-  if (!preview) throw new Error("Karte ohne Maße");
+  if (!preview) throw new Error("Card without a size");
   await page.mouse.click(preview.x + preview.width / 2, preview.y + 90);
-  await expect(page).toHaveURL(/\/p\/kritzel\/a\/zwei$/);
+  await expect(page).toHaveURL(/\/p\/kestrel\/a\/two$/);
   await page.goBack();
 
   await layout(page).getByRole("radio", { name: "List" }).click();
@@ -100,48 +100,48 @@ test("Raster: Standard für Bilder, Karte öffnet die Seite, dieselben Einträge
   ).toEqual(inGrid);
   await page.reload();
   await expect(layout(page).getByRole("radio", { name: "List" })).toBeChecked();
-  // Ohne Typfilter gilt die Liste.
-  await page.goto("/p/kritzel?state=all");
+  // Without a type filter the list applies.
+  await page.goto("/p/kestrel?state=all");
   await expect(layout(page).getByRole("radio", { name: "List" })).toBeChecked();
 });
 
-test("„Durchgang starten · n“ haftet im Zustand „Neu“ am unteren Rand und führt in den Durchgang", async ({
+test("“Start pass · n” sticks to the bottom edge in the “New” state and leads into the pass", async ({
   page,
   baseURL,
 }) => {
-  const names = Array.from({ length: 14 }, (_, i) => `Bild${String(i + 1).padStart(2, "0")}`);
+  const names = Array.from({ length: 14 }, (_, i) => `Image${String(i + 1).padStart(2, "0")}`);
   await project(page, baseURL, names);
   await page.setViewportSize({ width: 1280, height: 700 });
-  await page.goto("/p/kritzel?state=new");
+  await page.goto("/p/kestrel?state=new");
   await expect(rows(page)).toHaveCount(14);
   const dock = page
     .locator("[data-slot=pass-dock]")
     .getByRole("link", { name: "Start pass, 14 new" });
-  // Die Liste ist länger als das Fenster: Der Knopf steht trotzdem am unteren Rand im Bild.
+  // The list is longer than the window: the button still stands at the bottom edge in view.
   await expect(dock).toBeInViewport();
   const box = await dock.boundingBox();
   expect(box && box.y + box.height).toBeGreaterThan(600);
-  await page.goto("/p/kritzel?state=never");
+  await page.goto("/p/kestrel?state=never");
   await expect(page.locator("[data-slot=pass-dock]")).toHaveCount(0);
-  await page.goto("/p/kritzel?state=new");
+  await page.goto("/p/kestrel?state=new");
   await dock.click();
-  await expect(page).toHaveURL(/\/p\/kritzel\/durchgang/);
+  await expect(page).toHaveURL(/\/p\/kestrel\/durchgang/);
 });
 
-test("105 Einträge: Liste und Raster laden beim Scrollen nach, nichts steht seitlich über", async ({
+test("105 entries: list and grid load more while scrolling, nothing sticks out sideways", async ({
   page,
   baseURL,
 }) => {
   test.setTimeout(120_000);
   await setupAdmin(page);
   const data = seed(baseURL);
-  await data.createProject("Kritzel");
-  const names = Array.from({ length: 105 }, (_, i) => `Notiz${String(i + 1).padStart(3, "0")}`);
+  await data.createProject("Kestrel");
+  const names = Array.from({ length: 105 }, (_, i) => `Note${String(i + 1).padStart(3, "0")}`);
   for (let i = 0; i < names.length; i += 15) {
-    await Promise.all(names.slice(i, i + 15).map((name) => data.createNote("kritzel", name)));
+    await Promise.all(names.slice(i, i + 15).map((name) => data.createNote("kestrel", name)));
   }
   for (const view of ["list", "grid"] as const) {
-    await page.goto("/p/kritzel?state=new&type=text");
+    await page.goto("/p/kestrel?state=new&type=text");
     await layout(page)
       .getByRole("radio", { name: view === "list" ? "List" : "Grid" })
       .click();
@@ -157,26 +157,26 @@ test("105 Einträge: Liste und Raster laden beim Scrollen nach, nichts steht sei
 test.describe("phone, 390 × 844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("Liste und Raster passen aufs Handy, mit haftendem „Durchgang starten“; die Aktionen stehen ohne Zeiger da", async ({
+  test("list and grid fit the phone, with the sticky “Start pass”; the actions show without a pointer", async ({
     page,
     baseURL,
   }) => {
-    await project(page, baseURL, ["Eins", "Zwei", "Drei", "Vier", "Fünf"]);
-    await page.goto("/p/kritzel?state=new");
+    await project(page, baseURL, ["One", "Two", "Three", "Four", "Five"]);
+    await page.goto("/p/kestrel?state=new");
     await expect(rows(page)).toHaveCount(5);
     await expect(
       page.locator("[data-slot=pass-dock]").getByRole("link", { name: "Start pass, 5 new" }),
     ).toBeInViewport();
-    await expect(actionsOf(page, "Eins")).toHaveCSS("opacity", "1");
+    await expect(actionsOf(page, "One")).toHaveCSS("opacity", "1");
     await expectPhoneFit(page, "cast list with the pass dock");
 
     await layout(page).getByRole("radio", { name: "Grid" }).click();
-    await expect(row(page, "Eins").getByRole("button", { name: "Looks good" })).toBeVisible();
-    await expect(actionsOf(page, "Eins")).toHaveCSS("opacity", "1");
+    await expect(row(page, "One").getByRole("button", { name: "Looks good" })).toBeVisible();
+    await expect(actionsOf(page, "One")).toHaveCSS("opacity", "1");
     await expectPhoneFit(page, "cast grid with the pass dock");
 
-    await castRowMenu(page, "Zwei", "History");
-    await expect(page.getByRole("region", { name: "History of Zwei" })).toBeVisible();
+    await castRowMenu(page, "Two", "History");
+    await expect(page.getByRole("region", { name: "History of Two" })).toBeVisible();
     await expectPhoneFit(page, "cast grid with an open card");
   });
 });

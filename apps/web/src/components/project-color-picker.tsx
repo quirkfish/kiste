@@ -4,9 +4,9 @@ import { Crate } from "@/components/crate";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
 /**
- * Die Farbe eines Projekts (ADR 0029, Abschnitt 3): die zehn Kisten der Palette als Umschalter (Radiogruppe mit dem Namen
- * `label`). Jede Kiste trägt den Namen ihrer Farbe für Screenreader und als Tooltip; die gewählte steht mit Namen als Text
- * daneben, damit die Wahl nie nur an der Farbe hängt. Die Pfeile wählen sofort, gespeichert wird mit dem Formular.
+ * A project's colour (ADR 0029, section 3): the palette's ten crates as toggles (radio group named `label`). Every crate
+ * carries its colour's name for screen readers and as tooltip; the selected one's name is shown as text next to it, so
+ * the choice never depends on colour alone. The arrow keys select immediately; saving happens with the form.
  */
 export function ProjectColorPicker({
   label,
@@ -23,7 +23,7 @@ export function ProjectColorPicker({
     return {
       value: color,
       title: name,
-      // `relative`, damit der unsichtbare Name (absolut) in der Kiste bleibt und die Zeile nicht verbreitert.
+      // `relative` so the invisible (absolute) name stays inside the crate and does not widen the row.
       label: (
         <span className="relative inline-flex">
           <Crate color={color} size="sm" />

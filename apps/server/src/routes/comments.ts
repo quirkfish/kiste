@@ -33,12 +33,12 @@ import {
 
 const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
 const CommentParam = z.object({ id: z.string().openapi({ param: { name: "id", in: "path" } }) });
-const tags = ["Kommentare"];
+const tags = ["Comments"];
 
 /**
- * Ein Fehler allein im Anker (nur `POST /assets/{id}/comments` hat einen) ist fachlich, kein Formatfehler: 422
- * `anchor_invalid` wie die Prüfung gegen den Dateityp, mit der Meldung auf Deutsch und den Einzelheiten in `details`.
- * Alles andere bleibt eine ungültige Anfrage (400).
+ * An error only in the anchor (only `POST /assets/{id}/comments` has one) is semantic, not a format error: 422
+ * `anchor_invalid` like the check against the file type, with the message and the specifics in `details`.
+ * Everything else stays an invalid request (400).
  */
 const anchorHook: RequestHook = (result, c) => {
   const issues = result.success ? [] : result.error.issues;
@@ -58,22 +58,22 @@ export function commentRoutes(db: Db) {
       path: "/assets/{id}/comments",
       tags,
       summary:
-        "Kommentare aller Versionen, älteste zuerst, seitenweise; Antworten verweisen per `parentId`",
-      description: `Höchstens \`limit\` Kommentare je Seite (Standard ${COMMENTS_PAGE_SIZE}); fehlt \`nextCursor\`, war es die letzte. Eine Seite kann einen Thread teilen: Antworten stehen nach ihrem Wurzelkommentar, vielleicht auf der nächsten Seite.`,
+        "Comments of all versions, oldest first, page by page; replies reference via `parentId`",
+      description: `At most \`limit\` comments per page (default ${COMMENTS_PAGE_SIZE}); if \`nextCursor\` is missing, it was the last one. A page can split a thread: replies come after their root comment, possibly on the next page.`,
       request: {
         params: AssetParam,
         query: z.object({
           version: z.coerce.number().int().min(1).optional().openapi({
-            description: "Nur Kommentare zu dieser Versionsnummer",
+            description: "Only comments on this version number",
           }),
           state: CommentState.optional().openapi({
-            description: "Nur Threads in diesem Zustand (Wurzelkommentar samt Antworten)",
+            description: "Only threads in this state (root comment with its replies)",
           }),
           cursor: z
             .string()
             .max(100)
             .optional()
-            .openapi({ description: "`nextCursor` der vorigen Seite" }),
+            .openapi({ description: "`nextCursor` of the previous page" }),
           limit: z.coerce
             .number()
             .int()
@@ -81,7 +81,7 @@ export function commentRoutes(db: Db) {
             .max(COMMENTS_MAX_PAGE_SIZE)
             .default(COMMENTS_PAGE_SIZE)
             .openapi({
-              description: `Kommentare je Seite, höchstens ${COMMENTS_MAX_PAGE_SIZE}; Standard ${COMMENTS_PAGE_SIZE}`,
+              description: `Comments per page, at most ${COMMENTS_MAX_PAGE_SIZE}; default ${COMMENTS_PAGE_SIZE}`,
             }),
         }),
       },
@@ -93,10 +93,10 @@ export function commentRoutes(db: Db) {
               nextCursor: z
                 .string()
                 .optional()
-                .openapi({ description: "Nächste Seite (als `cursor`); fehlt auf der letzten" }),
+                .openapi({ description: "Next page (as `cursor`); missing on the last one" }),
             })
             .openapi("CommentList"),
-          "Kommentare",
+          "Comments",
         ),
         ...errorResponses(404, 422),
       },
@@ -112,11 +112,11 @@ export function commentRoutes(db: Db) {
       method: "post",
       path: "/assets/{id}/comments",
       tags,
-      summary: "Kommentar zu einer Version oder Antwort auf einen Kommentar; zählt als Aktivität",
+      summary: "Comment on a version or reply to a comment; counts as activity",
       description:
-        "Mit `anchor` hängt der Kommentar an einer Stelle der Version (Punkt im Bild, Zeilen, Zeit, Stelle am 3D-Modell; F-53). Die Art des Ankers muss zum Dateityp der Version passen (`point`/`rect` Bild, `time` Audio und Video, `lines` Text, Markdown und JSON, `surface` glTF oder die Rendition `preview-glb`), `on` muss eine Rendition der Version nennen, und Antworten tragen keinen Anker. Jeder Fehler im Anker ergibt 422 mit dem Code `anchor_invalid` und einem Hinweis in `message`.",
+        "With `anchor` the comment is attached to a spot of the version (point in the image, lines, time, spot on the 3D model; F-53). The kind of anchor must fit the file type of the version (`point`/`rect` image, `time` audio and video, `lines` text, Markdown and JSON, `surface` glTF or the rendition `preview-glb`), `on` must name a rendition of the version, and replies carry no anchor. Every error in the anchor yields 422 with the code `anchor_invalid` and a hint in `message`.",
       request: { params: AssetParam, ...jsonBody(CommentCreate) },
-      responses: { 201: json(CommentSchema, "Angelegt"), ...errorResponses(404, 422) },
+      responses: { 201: json(CommentSchema, "Created"), ...errorResponses(404, 422) },
     }),
     (c) => {
       const comment = createComment(db, actingUser(c.get("actor")), {
@@ -133,7 +133,7 @@ export function commentRoutes(db: Db) {
       path: "/comments/{id}",
       tags,
       request: { params: CommentParam },
-      responses: { 200: json(CommentSchema, "Kommentar"), ...errorResponses(404) },
+      responses: { 200: json(CommentSchema, "Comment"), ...errorResponses(404) },
     }),
     (c) => c.json(toCommentDto(getComment(db, c.req.valid("param").id)), 200),
   );
@@ -143,14 +143,14 @@ export function commentRoutes(db: Db) {
       method: "patch",
       path: "/comments/{id}",
       tags,
-      summary: "Text ändern: nur eigene Kommentare, wer moderiert auch fremde",
+      summary: "Change the text: only your own comments, moderators also other people's",
       description:
-        "Ab Kommentator. Fremde Kommentare ändert nur, wer im Projekt des Kommentars moderiert: Projekt-Admin oder globaler Admin per Anmeldung, oder das Admin-Token; nie ein API-Token (403 `forbidden`).",
+        "From commenter. Other people's comments can only be changed by whoever moderates in the comment's project: project admin or global admin when signed in, or the admin token; never an API token (403 `forbidden`).",
       request: {
         params: CommentParam,
         ...jsonBody(z.object({ body: CommentBody }).openapi("CommentUpdate")),
       },
-      responses: { 200: json(CommentSchema, "Geändert"), ...errorResponses(403, 404, 422) },
+      responses: { 200: json(CommentSchema, "Changed"), ...errorResponses(403, 404, 422) },
     }),
     (c) => {
       const comment = updateComment(
@@ -169,11 +169,11 @@ export function commentRoutes(db: Db) {
       path: "/comments/{id}",
       tags,
       summary:
-        "Löschen: nur eigene Kommentare, wer moderiert auch fremde; ein Wurzelkommentar nimmt seine Antworten mit",
+        "Delete: only your own comments, moderators also other people's; a root comment takes its replies with it",
       description:
-        "Ab Kommentator. Fremde Kommentare löscht nur, wer im Projekt des Kommentars moderiert: Projekt-Admin oder globaler Admin per Anmeldung, oder das Admin-Token; nie ein API-Token (403 `forbidden`). Hat ein Wurzelkommentar Antworten anderer (auch des Admin-Tokens), löscht ihn ebenfalls nur, wer moderiert; sonst 409.",
+        "From commenter. Other people's comments can only be deleted by whoever moderates in the comment's project: project admin or global admin when signed in, or the admin token; never an API token (403 `forbidden`). If a root comment has replies by others (the admin token's too), only a moderator can delete it as well; otherwise 409.",
       request: { params: CommentParam },
-      responses: { 204: { description: "Gelöscht" }, ...errorResponses(403, 404, 409) },
+      responses: { 204: { description: "Deleted" }, ...errorResponses(403, 404, 409) },
     }),
     (c) => {
       const actor = { ...actingUser(c.get("actor"), c.get("projectId")), audit: auditContext(c) };
@@ -187,9 +187,9 @@ export function commentRoutes(db: Db) {
       method: "post",
       path: "/comments/{id}/resolve",
       tags,
-      summary: "Erledigen, optional mit der Version, die den Kommentar behebt; zählt als Aktivität",
+      summary: "Resolve, optionally with the version that fixes the comment; counts as activity",
       description:
-        "Die Version, die den Kommentar behebt, gehört zum selben Asset und ist mindestens die kommentierte; eine ältere ergibt 422 mit dem Code `fixed_in_before_comment`.",
+        "The version that fixes the comment belongs to the same asset and is at least the commented one; an older one yields 422 with the code `fixed_in_before_comment`.",
       request: {
         params: CommentParam,
         body: {
@@ -199,7 +199,7 @@ export function commentRoutes(db: Db) {
           },
         },
       },
-      responses: { 200: json(CommentSchema, "Erledigt"), ...errorResponses(404, 422) },
+      responses: { 200: json(CommentSchema, "Resolved"), ...errorResponses(404, 422) },
     }),
     (c) => {
       const comment = resolveComment(
@@ -217,9 +217,9 @@ export function commentRoutes(db: Db) {
       method: "post",
       path: "/comments/{id}/reopen",
       tags,
-      summary: "Wieder öffnen; zählt als Aktivität",
+      summary: "Reopen; counts as activity",
       request: { params: CommentParam },
-      responses: { 200: json(CommentSchema, "Offen"), ...errorResponses(404, 422) },
+      responses: { 200: json(CommentSchema, "Open"), ...errorResponses(404, 422) },
     }),
     (c) =>
       c.json(

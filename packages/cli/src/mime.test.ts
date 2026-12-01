@@ -2,20 +2,20 @@ import { expect, test } from "vitest";
 import { mimeOfPath } from "./mime.ts";
 
 test.each([
-  ["bild.png", "image/png"],
-  ["Foto.JPG", "image/jpeg"],
-  ["modell.glb", "model/gltf-binary"],
-  ["szene.gltf", "model/gltf+json"],
-  ["schiff.blend", "application/x-blender"],
-  ["/pfad/mit.punkten/notiz.v2.md", "text/markdown"],
+  ["image.png", "image/png"],
+  ["Photo.JPG", "image/jpeg"],
+  ["model.glb", "model/gltf-binary"],
+  ["scene.gltf", "model/gltf+json"],
+  ["ship.blend", "application/x-blender"],
+  ["/path/with.dots/note.v2.md", "text/markdown"],
   ["README.markdown", "text/markdown"],
   ["take.flac", "audio/flac"],
   ["Take.WAV", "audio/wav"],
-  ["stimme.opus", "audio/ogg"],
+  ["voice.opus", "audio/ogg"],
   ["loop.m4a", "audio/mp4"],
-  ["ohne-endung", "application/octet-stream"],
+  ["no-extension", "application/octet-stream"],
   [".bashrc", "application/octet-stream"],
-  ["archiv.unbekannt", "application/octet-stream"],
-])("%s hat den MIME-Typ %s", (path, mime) => {
+  ["archive.unknown", "application/octet-stream"],
+])("%s has the MIME type %s", (path, mime) => {
   expect(mimeOfPath(path)).toBe(mime);
 });

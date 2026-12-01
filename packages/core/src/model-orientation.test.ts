@@ -15,19 +15,19 @@ describe("ModelOrientationSchema", () => {
     { up: "z" },
     { unit: "cm" },
     {},
-  ])("gültig: %j", (value) => {
+  ])("valid: %j", (value) => {
     expect(parseModelOrientation(value)).toEqual(value);
   });
 
   test.each([
-    [{ up: "x" }, 'up muss "y" oder "z" sein'],
-    [{ up: "Z" }, 'up muss "y" oder "z" sein'],
-    [{ unit: "km" }, 'unit muss "mm", "cm", "m" oder "in" sein'],
-    [{ unit: 1 }, 'unit muss "mm", "cm", "m" oder "in" sein'],
-    [{ up: "z", scale: 2 }, "kennt scale nicht"],
-    [null, "Ungültiges metadata.model"],
-    ["mm", "Ungültiges metadata.model"],
-  ])("ungültig: %j", (value, message) => {
+    [{ up: "x" }, 'up must be "y" or "z"'],
+    [{ up: "Z" }, 'up must be "y" or "z"'],
+    [{ unit: "km" }, 'unit must be "mm", "cm", "m" or "in"'],
+    [{ unit: 1 }, 'unit must be "mm", "cm", "m" or "in"'],
+    [{ up: "z", scale: 2 }, "does not know scale"],
+    [null, "Invalid metadata.model"],
+    ["mm", "Invalid metadata.model"],
+  ])("invalid: %j", (value, message) => {
     let error: unknown;
     try {
       parseModelOrientation(value);
@@ -40,7 +40,7 @@ describe("ModelOrientationSchema", () => {
   });
 });
 
-test("isModelOrientation (ohne Zod, für den Browser) urteilt wie das Schema", () => {
+test("isModelOrientation (without Zod, for the browser) judges like the schema", () => {
   const cases: unknown[] = [
     { up: "z", unit: "mm" },
     { up: "y" },
@@ -65,7 +65,7 @@ test("isModelOrientation (ohne Zod, für den Browser) urteilt wie das Schema", (
   }
 });
 
-test("checkModelOrientation: ohne `model` ist alles frei, mit muss es stimmen", () => {
+test("checkModelOrientation: without `model` anything goes, with it it must be valid", () => {
   expect(() => checkModelOrientation(undefined)).not.toThrow();
   expect(() => checkModelOrientation({ farbe: "rot" })).not.toThrow();
   expect(() => checkModelOrientation({ model: { up: "z", unit: "mm" } })).not.toThrow();
@@ -74,7 +74,7 @@ test("checkModelOrientation: ohne `model` ist alles frei, mit muss es stimmen", 
   );
 });
 
-test("modelOrientationOf: Standard Y oben und Meter, wenn nichts (Gültiges) dasteht", () => {
+test("modelOrientationOf: defaults to Y up and meters if nothing (valid) is there", () => {
   expect(modelOrientationOf(undefined)).toEqual({ up: "y", unit: "m", given: false });
   expect(modelOrientationOf({ model: "sdxl" })).toEqual({ up: "y", unit: "m", given: false });
   expect(modelOrientationOf({ model: {} })).toEqual({ up: "y", unit: "m", given: false });
@@ -90,7 +90,7 @@ test("modelOrientationOf: Standard Y oben und Meter, wenn nichts (Gültiges) das
   });
 });
 
-test("sizeInMeters: Einheit umrechnen, bei Z oben Höhe und Tiefe tauschen", () => {
+test("sizeInMeters: converts the unit, swaps height and depth with Z up", () => {
   const [w, h, d] = sizeInMeters([25, 20, 41.3], { up: "z", unit: "mm" });
   expect(w).toBeCloseTo(0.025, 10);
   expect(h).toBeCloseTo(0.0413, 10);
@@ -99,7 +99,7 @@ test("sizeInMeters: Einheit umrechnen, bei Z oben Höhe und Tiefe tauschen", () 
   expect(sizeInMeters([1, 2, 4], { up: "y", unit: "in" })).toEqual([0.0254, 0.0508, 0.1016]);
 });
 
-test("meshFormat und isViewableModel: Endung oder MIME-Typ", () => {
+test("meshFormat and isViewableModel: extension or MIME type", () => {
   expect(meshFormat({ path: "a.OBJ", mime: "application/octet-stream" })).toBe("obj");
   expect(meshFormat({ path: "a.stl", mime: "" })).toBe("stl");
   expect(meshFormat({ path: "a", mime: "model/obj" })).toBe("obj");

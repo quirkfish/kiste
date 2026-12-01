@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 const BADGE =
   "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium text-xs";
-/** Eine Marke als Link: am Handy 44 px hoch (die Schrift bleibt klein, die Tippfläche nicht). */
+/** A badge as a link: 44 px tall on phones (the text stays small, the tap target does not). */
 const BADGE_LINK = "underline-offset-3 hover:underline max-lg:min-h-11";
 
 const TONES = {
@@ -20,7 +20,7 @@ const TONES = {
   keeping: "bg-secondary text-muted-foreground",
 } as const;
 
-/** `projekt/asset` als Parameter der Route. */
+/** `project/asset` as route parameters. */
 function assetParams(ref: string) {
   const [project = "", asset = ""] = ref.split("/");
   return { project, asset };
@@ -35,7 +35,7 @@ function Mark({
   tone: keyof typeof TONES;
   icon: ReactNode;
   children: ReactNode;
-  /** Wohin die Marke führt: `ref` ist `projekt/asset`, `version` die Version dort. */
+  /** Where the badge leads: `ref` is `project/asset`, `version` the version there. */
   link?: { ref: string; version?: number; label: string };
 }) {
   const className = cn(BADGE, TONES[tone]);
@@ -62,11 +62,10 @@ function Mark({
 }
 
 /**
- * Die Marken eines Kandidaten (ADR 0020, ADR 0021): **Favorit des Agenten**, nach einer Entscheidung eines Menschen
- * **Gewählt** (nach „Keiner passt“ **Verworfen**), **Behalten** mit Link auf das eigene Asset und, solange „+ Behalten“
- * wartet, **Wird behalten …**. Der Link auf die Version der Wahl im Ziel sitzt an „Gewählt“ bzw. „Verworfen“; vor einer
- * Entscheidung ist die Wahl der Favorit, dann sitzt er an dessen Marke. `target` ist das Ziel des Sets
- * (`projekt/asset`), `null`, wenn es keins gibt oder es verborgen ist.
+ * The badges of a candidate (ADR 0020, ADR 0021): **Agent's favorite**, after a human decision **Picked** (after
+ * "None fits" **Rejected**), **Kept** with a link to its own asset and, while "+ Keep" is pending, **Keeping …**. The
+ * link to the pick's version in the target sits on "Picked" or "Rejected"; before a decision the pick is the favorite,
+ * so the link sits on its badge. `target` is the set's target (`project/asset`), `null` if there is none or it is hidden.
  */
 export function CandidateBadges({
   candidate,
@@ -85,7 +84,7 @@ export function CandidateBadges({
     target && version !== undefined
       ? { ref: target, version, label: t(key, { ref: target, version }) }
       : undefined;
-  // Ohne Entscheidung (eine Entscheidung ist `picked` oder `none`) ist die Wahl der Favorit des Agenten.
+  // Without a decision (a decision is `picked` or `none`) the pick is the agent's favorite.
   const undecidedPick = state.isPick && !state.picked && !state.rejected;
   if (!state.favorite && !state.picked && !state.rejected && !state.kept && !state.keeping) {
     return null;
@@ -140,7 +139,7 @@ export function CandidateBadges({
   );
 }
 
-/** Die Taste im Knopf, nur am Rechner; `aria-keyshortcuts` sagt sie an. */
+/** The key inside the button, desktop only; `aria-keyshortcuts` announces it. */
 export function Kbd({ children, inverse }: { children: ReactNode; inverse?: boolean }) {
   return (
     <kbd
@@ -156,10 +155,10 @@ export function Kbd({ children, inverse }: { children: ReactNode; inverse?: bool
 }
 
 /**
- * **Nehmen** und **+ Behalten** an einem Kandidaten (ADR 0020, ADR 0021): Nehmen macht seine Version zur aktuellen des
- * Ziels; an der Wahl steht es nur, wenn ihre Version nicht mehr die aktuelle ist, an einer nicht gebauten Wahl eines
- * Rohmaterial-Sets nie (`canTake`). Behalten nicht an der Wahl und nicht an einem schon behaltenen. Die Knöpfe stehen auf
- * den Kacheln des Kontaktabzugs; ihre Tasten (`n`, `b`) gelten der hervorgehobenen Kachel und stehen nicht auf ihnen.
+ * **Take** and **+ Keep** on a candidate (ADR 0020, ADR 0021): Take makes its version the target's current one; on the
+ * pick it only appears when the pick's version is no longer current, and never on an unbuilt pick of a raw set
+ * (`canTake`). Keep is not offered on the pick or on a candidate already kept. The buttons sit on the contact sheet
+ * tiles; their keys (`n`, `b`) apply to the highlighted tile and are not shown on them.
  */
 export function CandidateActions({
   candidate,

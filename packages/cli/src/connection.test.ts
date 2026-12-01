@@ -27,7 +27,7 @@ describe("normalizeServerUrl", () => {
     "https://user:secret@example.com",
     "https://example.com/?token=abc",
     "https://example.com/#x",
-  ])("%j ist keine Serveradresse", (input) => {
+  ])("%j is not a server URL", (input) => {
     expect(normalizeServerUrl(input)).toBeUndefined();
   });
 });
@@ -50,7 +50,7 @@ describe("call", () => {
       { json: false, quiet: false },
     );
 
-  test("eine Anfrage, die nicht beantwortet wird, bricht nach der Frist ab", async () => {
+  test("a request that is not answered is cancelled after the deadline", async () => {
     const hanging: typeof globalThis.fetch = (input, init) =>
       new Promise((_, reject) => {
         const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
@@ -63,11 +63,11 @@ describe("call", () => {
     });
   });
 
-  describe("Abbruch durch den Aufrufer", () => {
+  describe("cancellation by the caller", () => {
     /**
-     * `fetch`, das erst durch sein Signal endet. Es gilt wie beim echten `fetch` `init.signal`, sonst das der
-     * `Request`. Keine `new Request(input, init)` nur für das Signal: undici verknüpft deren Signal über eine
-     * `WeakRef` mit dem Original, nach einer Speicherbereinigung käme ein Abbruch nie an und der Test hinge.
+     * A `fetch` that ends only through its signal. As with the real `fetch`, `init.signal` applies, otherwise that of
+     * the `Request`. No `new Request(input, init)` just for the signal: undici links its signal to the original through
+     * a `WeakRef`; after a garbage collection a cancellation would never arrive and the test would hang.
      */
     const hangingUntilAborted: typeof globalThis.fetch = (input, init) =>
       new Promise((_, reject) => {
@@ -76,7 +76,7 @@ describe("call", () => {
         signal?.addEventListener("abort", () => reject(signal.reason));
       });
 
-    test("ein Signal an einer Anfrage des generierten Clients bricht sie ab, lange vor der Frist", async () => {
+    test("a signal on a request of the generated client cancels it, long before the deadline", async () => {
       const api = createApiClient(
         context(hangingUntilAborted),
         { server: SERVER },
@@ -88,7 +88,7 @@ describe("call", () => {
       await expect(result).rejects.toMatchObject({ code: "cancelled" });
     });
 
-    test("ein Signal in den Optionen eines Uploads bricht ihn ab (Signal an `init`)", async () => {
+    test("a signal in the options of an upload cancels it (signal on `init`)", async () => {
       const client = createApiClient(
         context(hangingUntilAborted),
         { server: SERVER },
@@ -100,13 +100,13 @@ describe("call", () => {
       await expect(upload).rejects.toMatchObject({ code: "cancelled" });
     });
 
-    // Der Aufrufer darf mit jedem Grund abbrechen; ob es ein Abbruch war, sagt sein Signal, nicht der Fehler.
+    // The caller may abort with any reason; whether it was a cancellation is said by its signal, not by the error.
     test.each([
-      ["einem Error", () => new Error("eigener Grund")],
-      ["einem Text", () => "stopp"],
-      ["dem Standardgrund (AbortError)", () => undefined],
-      ["einem Grund namens TimeoutError", () => new DOMException("x", "TimeoutError")],
-    ])("Abbruch mit %s ist `cancelled`, nicht `internal` oder `timeout`", async (_name, reason) => {
+      ["an Error", () => new Error("own reason")],
+      ["a string", () => "stop"],
+      ["the default reason (AbortError)", () => undefined],
+      ["a reason named TimeoutError", () => new DOMException("x", "TimeoutError")],
+    ])("aborting with %s is `cancelled`, not `internal` or `timeout`", async (_name, reason) => {
       const client = createApiClient(
         context(hangingUntilAborted),
         { server: SERVER },
@@ -123,7 +123,7 @@ describe("call", () => {
       }
     });
 
-    test("das Signal des Prozesses (Strg+C) bricht jede Anfrage ab, auch ohne eigenes Signal und ohne Frist", async () => {
+    test("the process's signal (Ctrl+C) cancels every request, even without its own signal and without a deadline", async () => {
       const interrupt = new AbortController();
       const client = createApiClient(
         context(hangingUntilAborted, interrupt.signal),
@@ -137,7 +137,7 @@ describe("call", () => {
       await expect(download).rejects.toMatchObject({ code: "cancelled" });
     });
 
-    test("ein schon abgebrochenes Signal bricht sofort ab", async () => {
+    test("an already aborted signal cancels at once", async () => {
       const api = createApiClient(context(hangingUntilAborted), { server: SERVER }).api;
       await expect(
         call(SERVER, api.GET("/health", { signal: AbortSignal.abort() })),
@@ -146,7 +146,7 @@ describe("call", () => {
       });
     });
 
-    test("die Frist gilt weiter, auch wenn der Aufrufer ein Signal mitgibt", async () => {
+    test("the deadline still applies when the caller passes a signal", async () => {
       const api = createApiClient(
         context(hangingUntilAborted),
         { server: SERVER },
@@ -160,7 +160,7 @@ describe("call", () => {
       });
     });
 
-    test("die Frist meldet `timeout` auch bei einem Upload, an dem kein Signal des Aufrufers hängt", async () => {
+    test("the deadline reports `timeout` also for an upload without a caller's signal", async () => {
       const client = createApiClient(
         context(hangingUntilAborted),
         { server: SERVER },
@@ -172,7 +172,7 @@ describe("call", () => {
       });
     });
 
-    test("ohne Frist (timeoutMs 0) bleibt nur das Signal des Aufrufers", async () => {
+    test("without a deadline (timeoutMs 0) only the caller's signal remains", async () => {
       const api = createApiClient(
         context(hangingUntilAborted),
         { server: SERVER },
@@ -185,7 +185,7 @@ describe("call", () => {
     });
   });
 
-  test("HTML statt JSON (kein Kiste-Server) ist ein Fehler ohne den Inhalt der Antwort", async () => {
+  test("HTML instead of JSON (no Kiste server) is an error without the response's content", async () => {
     const html = async () =>
       new Response("<html>SECRET-PAGE</html>", { headers: { "Content-Type": "text/html" } });
     const api = createApiClient(context(html), { server: SERVER }).api;
@@ -195,24 +195,23 @@ describe("call", () => {
     expect(err.message).not.toContain("SECRET-PAGE");
   });
 
-  test("Fehlerseite eines Proxys: nur Status, kein Text", async () => {
+  test("a proxy's error page: only the status, no text", async () => {
     const bad = async () => new Response("<html>SECRET-PAGE</html>", { status: 502 });
     const api = createApiClient(context(bad), { server: SERVER }).api;
     const err = await call(SERVER, api.GET("/health")).catch((e) => e);
     expect(err.message).toBe(`${SERVER} answered HTTP 502`);
   });
 
-  test("Fehlermeldung des Servers wird übernommen", async () => {
-    const forbidden = async () =>
-      json({ error: { code: "forbidden", message: "Kein Zugriff" } }, 403);
+  test("the server's error message is passed on", async () => {
+    const forbidden = async () => json({ error: { code: "forbidden", message: "No access" } }, 403);
     const api = createApiClient(context(forbidden), { server: SERVER }).api;
     await expect(call(SERVER, api.GET("/health"))).rejects.toMatchObject({
       code: "forbidden",
-      message: "Not allowed (HTTP 403): Kein Zugriff",
+      message: "Not allowed (HTTP 403): No access",
     });
   });
 
-  test("der Code des Servers bleibt als serverCode, wo der Code der CLI allgemeiner ist; ohne Code keiner", async () => {
+  test("the server's code stays as serverCode where the CLI's code is more general; without a code none", async () => {
     const failures: Record<string, unknown> = {};
     for (const [status, code] of [
       [401, "unauthorized"],
@@ -228,7 +227,7 @@ describe("call", () => {
       const api = createApiClient(context(answer), { server: SERVER }).api;
       const err = await call(SERVER, api.GET("/health")).catch((e) => e);
       failures[code] = [err.code, err.serverCode];
-      // Über die Hilfen des Clients (`KisteApiError`) ebenso.
+      // The same through the client's helpers (`KisteApiError`).
       const client = createApiClient(context(answer), { server: SERVER });
       const helper = await client
         .uploadBlob(new Blob(["x"]), { retries: 0 })
@@ -251,22 +250,22 @@ describe("call", () => {
     expect([err.code, err.serverCode]).toEqual(["forbidden", undefined]);
   });
 
-  test("ein Code des Servers, der nur wie ein Eigenschaftsname aussieht, wird nicht erklärt", async () => {
+  test("a server code that only looks like a property name is not explained", async () => {
     const answer = async () =>
-      json({ error: { code: "constructor", message: "Deutscher Satz" } }, 403);
+      json({ error: { code: "constructor", message: "Server sentence" } }, 403);
     const api = createApiClient(context(answer), { server: SERVER }).api;
     await expect(call(SERVER, api.GET("/health"))).rejects.toMatchObject({
       code: "forbidden",
-      message: "Not allowed (HTTP 403): Deutscher Satz",
+      message: "Not allowed (HTTP 403): Server sentence",
     });
   });
 
-  test("404 wird `not_found`, mit dem Server und seinem Satz; bei einer fremden Seite nur mit dem Server", async () => {
-    const missing = async () => json({ error: { code: "not_found", message: "Asset weg" } }, 404);
+  test("404 becomes `not_found`, with the server and its sentence; for a foreign page only with the server", async () => {
+    const missing = async () => json({ error: { code: "not_found", message: "Asset gone" } }, 404);
     const api = createApiClient(context(missing), { server: SERVER }).api;
     await expect(call(SERVER, api.GET("/health"))).rejects.toMatchObject({
       code: "not_found",
-      message: `${SERVER} answered HTTP 404: Asset weg`,
+      message: `${SERVER} answered HTTP 404: Asset gone`,
     });
     const page = async () => new Response("<html>SECRET-PAGE</html>", { status: 404 });
     const foreign = createApiClient(context(page), { server: SERVER }).api;
@@ -276,7 +275,7 @@ describe("call", () => {
     });
   });
 
-  test("Codes, die die CLI erklärt, ersetzen den Satz des Servers und bleiben der Code des Fehlers", async () => {
+  test("codes the CLI explains replace the server's sentence and stay the error's code", async () => {
     const cases: [number, string][] = [
       [403, "agent_status_forbidden"],
       [403, "insufficient_role"],
@@ -286,12 +285,12 @@ describe("call", () => {
     ];
     const seen: Record<string, string> = {};
     for (const [status, code] of cases) {
-      const answer = async () => json({ error: { code, message: "Deutscher Satz" } }, status);
+      const answer = async () => json({ error: { code, message: "Server sentence" } }, status);
       const api = createApiClient(context(answer), { server: SERVER }).api;
       const err = await call(SERVER, api.GET("/health")).catch((e) => e);
       expect(err.code).toBe(code);
       expect(err.message).toMatch(new RegExp(`\\(HTTP ${status}\\)$`));
-      expect(err.message).not.toContain("Deutscher Satz");
+      expect(err.message).not.toContain("Server sentence");
       seen[code] = err.message;
     }
     expect(seen.agent_status_forbidden).toBe(
@@ -303,7 +302,7 @@ describe("call", () => {
     expect(seen.already_rejected).toBe(
       "The version was already rejected with a different reason; the first reason stays. Repeat the command with the same --reason, or without one, to confirm it. (HTTP 409)",
     );
-    // Dasselbe über die Hilfen des Clients (`KisteApiError` trägt den Code).
+    // The same through the client's helpers (`KisteApiError` carries the code).
     const client = createApiClient(
       context(async () => json({ error: { code: "idempotency_in_progress", message: "x" } }, 409)),
       { server: SERVER },
@@ -317,8 +316,8 @@ describe("call", () => {
     expect(err).toMatchObject({ code: "idempotency_in_progress" });
   });
 
-  // Die Hilfen des Clients (Uploads, #54) werfen eigene Fehlerarten (ADR 0011); die CLI meldet sie wie bei `call`.
-  test("Fehler der Upload-Hilfen: Netzwerk, Protokoll und HTTP wie bei `call`, ohne Inhalt der Antwort", async () => {
+  // The client's helpers (uploads) throw their own error types (ADR 0011); the CLI reports them as in `call`.
+  test("errors of the upload helpers: network, protocol and HTTP as in `call`, without the response's content", async () => {
     const refused = Object.assign(new TypeError("fetch failed"), {
       cause: { code: "ECONNREFUSED" },
     });
@@ -327,7 +326,7 @@ describe("call", () => {
         throw refused;
       },
       protocol: async () => new Response("<html>SECRET-PAGE</html>", { status: 200 }),
-      server: async () => json({ error: { code: "too_large", message: "Zu groß" } }, 413),
+      server: async () => json({ error: { code: "too_large", message: "Too large" } }, 413),
       proxy: async () => new Response("<html>SECRET-PAGE</html>", { status: 502 }),
       unauthorized: async () => json({ error: { code: "unauthorized", message: "x" } }, 401),
     };
@@ -345,7 +344,7 @@ describe("call", () => {
         code: "server",
         message: `${SERVER} did not answer like a Kiste server. Check the server URL.`,
       },
-      server: { code: "server", message: `${SERVER} answered HTTP 413: Zu groß` },
+      server: { code: "server", message: `${SERVER} answered HTTP 413: Too large` },
       proxy: { code: "server", message: `${SERVER} answered HTTP 502` },
       unauthorized: { code: "unauthorized", message: expect.stringContaining("HTTP 401") },
     });

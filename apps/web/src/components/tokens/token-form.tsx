@@ -21,10 +21,10 @@ import {
   expiryDate,
 } from "@/lib/tokens";
 
-/** Das neue Token mit seinem Klartext; der lebt nur im Zustand des Dialogs (siehe `TokenDialog`). */
+/** The new token with its plaintext, which lives only in the dialog's state (see `TokenDialog`). */
 export type CreatedToken = { token: string; apiToken: ApiToken };
 
-/** Gruppe von Auswahlkästchen mit Überschrift (`legend`) und Hinweis darunter. */
+/** Group of checkboxes with a heading (`legend`) and a hint below. */
 function Choices({
   legend,
   hint,
@@ -47,8 +47,8 @@ function Choices({
 }
 
 /**
- * Ein Auswahlkästchen mit Beschriftung. Am Handy ist das Label die Tippfläche (mindestens 44 px hoch), das Kästchen bleibt
- * klein. Gesperrt (`disabled`) steht `note` als Grund darunter.
+ * A checkbox with label. On phones the label is the tap target (at least 44 px tall), the box stays small. When
+ * disabled, `note` appears below as the reason.
  */
 function Choice({
   label,
@@ -83,7 +83,7 @@ function Choice({
   );
 }
 
-/** Neue Auswahl: `value` ein- oder ausgeschaltet. */
+/** New selection: `value` toggled on or off. */
 const toggled = <T,>(set: ReadonlySet<T>, value: T, on: boolean) => {
   const next = new Set(set);
   if (on) next.add(value);
@@ -92,11 +92,11 @@ const toggled = <T,>(set: ReadonlySet<T>, value: T, on: boolean) => {
 };
 
 /**
- * Formular für ein neues API-Token: Name, Scopes (mindestens einer), Projekte (keins gewählt heißt alle) und Laufzeit.
- * Ohne `agent` entsteht das Token für die angemeldete Person, sonst für den Agenten. Ein persönliches Token wirkt höchstens
- * mit der Rolle der Person (F-72, ADR 0016): Scopes, die keine Rolle der Projektauswahl zulässt (`allowedScopes`), sind
- * abgewählt, gesperrt und gehen nie an den Server; ohne erlaubten Scope lässt sich nichts anlegen. Gelingt es, geht das
- * Klartext-Token an `onCreated`; im Cache der Anfrage bleibt nur das Token ohne Klartext (`ApiToken`), die Liste lädt neu.
+ * Form for a new API token: name, scopes (at least one), projects (none selected means all) and lifetime. Without
+ * `agent` the token is for the signed-in person, otherwise for the agent. A personal token acts at most with the
+ * person's role (F-72, ADR 0016): scopes that no role in the project selection allows (`allowedScopes`) are unchecked,
+ * disabled and never sent to the server; without an allowed scope nothing can be created. On success the plaintext
+ * token goes to `onCreated`; the request's cache keeps only the token without plaintext (`ApiToken`), the list reloads.
  */
 export function TokenForm({
   agent,
@@ -105,17 +105,17 @@ export function TokenForm({
 }: {
   agent?: Pick<Agent, "id" | "name">;
   onCreated: (created: CreatedToken) => void;
-  /** Meldet, ob die Anfrage läuft: Solange sie läuft, darf der Dialog nicht zugehen (die Antwort trägt das Token). */
+  /** Reports whether the request is running: while it is, the dialog must not close (the response carries the token). */
   onPendingChange: (pending: boolean) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const projects = useQuery(projectsQuery);
   const me = useQuery(meQuery);
-  // Vorbelegt, damit ein Klick auf „Anlegen“ genügt (#116): Name mit Datum, damit er je Rechner eindeutig bleibt, und alle
-  // drei Scopes, weil ein Token nur zum Lesen die Ausnahme ist. Beides lässt sich vor dem Anlegen ändern. `scopes` ist der
-  // Wunsch; wirksam ist davon nur, was die Rolle in der Projektauswahl zulässt (`chosen`), so folgt die Vorbelegung der
-  // Auswahl: Wer ein Projekt mit Schreibrecht abwählt, verliert `write`, und wählt er es wieder, ist es wieder da.
+  // Prefilled so a single click on "Create" is enough: a name with the date so it stays unique per machine, and all
+  // three scopes, because a read-only token is the exception. Both can be changed before creating. `scopes` is the
+  // wish; only what the role allows in the project selection takes effect (`chosen`), so the prefill follows the
+  // selection: deselecting a project with write access drops `write`, and selecting it again brings it back.
   const [name, setName] = useState(() =>
     defaultTokenName(agent ? agent.name : t("tokens.form.defaultName")),
   );
@@ -125,7 +125,7 @@ export function TokenForm({
 
   const isAdmin = me.data?.isAdmin ?? false;
   const list = projects.data ?? [];
-  // Für Agenten zählt keine Rolle (sie wirken als Bearbeiter, ADR 0016); das Formular bleibt dort, wie es war.
+  // No role applies to agents (they act as editors, ADR 0016); the form stays as it was there.
   const allowed = agent
     ? TOKEN_SCOPES
     : allowedScopes(
@@ -133,7 +133,7 @@ export function TokenForm({
         isAdmin,
       );
   const ready = projects.isSuccess && (agent !== undefined || me.isSuccess);
-  // Solange Projekte oder Rolle laden, steht der Wunsch da (kein Flackern der Häkchen); gesendet wird erst danach.
+  // While projects or the role are loading, the wish is shown (no flickering checkmarks); sending waits until after.
   const chosen = TOKEN_SCOPES.filter(
     (scope) => scopes.has(scope) && (!ready || allowed.includes(scope)),
   );
@@ -157,22 +157,22 @@ export function TokenForm({
               })
             : await client.api.POST("/tokens", { body }),
         );
-        // Der Klartext geht nur an den Dialog. Die Antwort der Mutation, die React Query ablegt, trägt ihn nicht.
+        // The plaintext goes only to the dialog. The mutation response React Query stores does not carry it.
         const { token, ...apiToken } = created;
         onCreated({ token, apiToken });
         return apiToken;
       } finally {
-        // Mit der Antwort (oder dem Fehler) ist das Token im Dialog oder die Anfrage vorbei; das Neuladen der Liste danach
-        // ist kein Grund, den Dialog festzuhalten.
+        // With the response (or the error) the token is in the dialog or the request is over; reloading the list
+        // afterwards is no reason to hold the dialog open.
         onPendingChange(false);
       }
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: TOKENS_KEY }),
   });
 
-  // Archivierte Projekte bieten wir nicht an; „alle Projekte“ umfasst sie trotzdem.
+  // We do not offer archived projects; "all projects" includes them anyway.
   const choices = projects.data?.filter((project) => !project.archivedAt) ?? [];
-  // Ein persönliches Token eines Menschen ohne Admin-Rechte reicht nur in seine eigenen Projekte (#175).
+  // A personal token of a human without admin rights only reaches into their own projects.
   const own = !agent && !isAdmin;
   const projectHint =
     choices.length === 0
@@ -187,7 +187,7 @@ export function TokenForm({
       aria-busy={create.isPending}
       onSubmit={(event) => {
         event.preventDefault();
-        // Der Knopf ist dann schon gesperrt; ohne erlaubten Scope geht trotzdem nie etwas an den Server.
+        // The button is already disabled then; without an allowed scope nothing is ever sent to the server anyway.
         if (!ready || chosen.length === 0) return;
         create.mutate();
       }}
@@ -211,7 +211,7 @@ export function TokenForm({
             key={scope}
             label={t(`tokens.scope.${scope}`)}
             description={t(`tokens.scopeDescription.${scope}`)}
-            // Gesperrt, nicht versteckt: Die drei Scopes bleiben die vertraute Form, der Hinweis nennt die nötige Rolle.
+            // Disabled, not hidden: the three scopes keep their familiar layout, the hint names the required role.
             note={
               ready && !allowed.includes(scope)
                 ? t("tokens.form.scopeNeedsRole", { role: t(`roles.${minRole([scope])}`) })

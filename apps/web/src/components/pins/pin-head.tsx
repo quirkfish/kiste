@@ -5,11 +5,11 @@ import { usePins } from "@/components/pins/pins-provider";
 import { anchorWhere, type Pin, pinPlace } from "@/lib/pins";
 
 /**
- * Kopfzeile eines verorteten Threads im Panel: die Nummer seines Markers und sein Ort in Mono (`x 0,61 · y 0,56`, bei
- * Text `Zeilen 12–14` mit dem Anfang des markierten Textes, am Modell `Hull_Aft · x 1,24 y 0,31 z −0,40 m` und der Hinweis,
- * dass die Kamera gespeichert ist). Gehört der Thread zur angezeigten Version (`shown`), ist
- * sie ein Knopf, der den Fokus zu seinem Marker bringt: der Weg von der Liste zurück zur Stelle für Tastatur und
- * Screenreader. Threads anderer Versionen haben dort keinen Marker.
+ * Header of an anchored thread in the panel: its marker's number and its location in mono (`x 0.61 · y 0.56`, for text
+ * `lines 12–14` with the start of the marked text, on a model `Hull_Aft · x 1.24 y 0.31 z −0.40 m` and the hint that
+ * the camera is saved). If the thread belongs to the displayed version (`shown`), it is
+ * a button that moves focus to its marker: the way back from the list to the spot for keyboard and screen readers.
+ * Threads of other versions have no marker there.
  */
 export function PinHead({ pin, shown }: { pin: Pin; shown: number }) {
   const { t, i18n } = useTranslation();
@@ -41,7 +41,7 @@ export function PinHead({ pin, shown }: { pin: Pin; shown: number }) {
       )}
       {text && <p className="mono truncate text-muted-foreground text-xs">{text}</p>}
       {anchor.kind === "surface" && (
-        // Ein Klick auf den Marker oder die Kopfzeile fährt dorthin zurück; einen Ausschnitt gibt es nicht (kein Snapshot).
+        // A click on the marker or the header moves back there; there is no snippet (no snapshot).
         <p className="flex items-center gap-1 text-muted-foreground text-xs">
           <CameraIcon aria-hidden className="size-3" />
           {t("pins.cameraSaved")}

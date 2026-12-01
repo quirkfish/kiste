@@ -2,8 +2,8 @@ import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { expectPhoneFit } from "./helpers.ts";
 
-// Das Audit-Log am Handy (ADR 0015, #210) bei 390 × 844: die Seite mit Zeilen, mit aufgeklapptem Detail und mit offener
-// Aktionsauswahl, jeweils mit `expectPhoneFit`.
+// The audit log on the phone (ADR 0015) at 390 × 844: the page with rows, with an expanded detail and with the open
+// action picker, each with `expectPhoneFit`.
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

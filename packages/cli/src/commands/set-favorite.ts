@@ -9,8 +9,8 @@ import { checkIdempotencyKey, outcomeUnknown, UPLOAD_RETRIES, withHint } from ".
 import type { Subcommand } from "./command.ts";
 
 /**
- * Was ein Agent zu den Fehlern des Favoriten wissen muss (ADR 0020); die Meldung des Servers ist Deutsch. Die Archiv-Codes
- * erklärt schon `describeFailure` (`EXPLAINED` in `connection.ts`).
+ * What an agent needs to know about the errors of the favorite (ADR 0020). The archive codes are already explained by
+ * `describeFailure` (`EXPLAINED` in `connection.ts`).
  */
 const HINTS: Record<string, string> = {
   agent_only:
@@ -29,7 +29,7 @@ export const setFavorite: Subcommand = {
     "set favorite <project/set> <number> [--idempotency-key <key>]",
     "  Mark the candidate you recommend (agent tokens only; one per set, a new one replaces it). It becomes the",
     "  current draft version of the set's target asset at once; keep working with that asset (kiste pull, kiste push)",
-    '  instead of waiting for a human. Without a target, a new asset named after the set (without "Lauf N") becomes',
+    '  instead of waiting for a human. Without a target, a new asset named after the set (without "Run N") becomes',
     "  the target. Marking an earlier favorite again makes its version current again. A human may pick another",
     "  candidate later; if they take it, its version becomes the current one of the target. kiste feedback then shows",
     "  the decision and a thread on that candidate, in the set's group.",

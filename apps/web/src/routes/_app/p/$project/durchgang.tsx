@@ -4,8 +4,8 @@ import { ProjectLoader } from "@/components/project-frame";
 import { parsePassSearch } from "@/lib/pass";
 
 /**
- * Der Durchgang (ADR 0025, Abschnitt 4): die neuen Assets des Projekts nacheinander, mit Urteilen per Tastatur. `?type=`
- * filtert wie die Liste, `?at=` ist die Stelle (Neuladen kehrt dorthin zurück).
+ * The pass (ADR 0025, section 4): the project's new assets one after another, with verdicts by keyboard. `?type=` filters
+ * like the list, `?at=` is the position (reloading returns there).
  */
 export const Route = createFileRoute("/_app/p/$project/durchgang")({
   validateSearch: parsePassSearch,

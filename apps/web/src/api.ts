@@ -23,12 +23,12 @@ import type { InboxCounts } from "@/lib/inbox";
 import { type Origin, originLevels } from "@/lib/origin";
 
 /**
- * Client für die API desselben Servers. Das Session-Cookie geht automatisch mit (fetch sendet Cookies
- * bei gleichem Origin); ändernde Requests tragen den `Origin`-Header, den der Server prüft (CSRF).
+ * Client for the API of the same server. The session cookie is sent automatically (fetch sends cookies for the
+ * same origin); mutating requests carry the `Origin` header, which the server checks (CSRF).
  */
 export const client = createKisteClient({ baseUrl: window.location.origin });
 
-/** Angemeldeter Benutzer oder `null`. Die Web-UI meldet sich per Session an, dort gibt es immer einen Benutzer. */
+/** Signed-in user or `null`. The web UI signs in with a session, so there is always a user there. */
 export const meQuery = queryOptions({
   queryKey: ["me"],
   queryFn: async () => {
@@ -38,17 +38,17 @@ export const meQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
-/** Nur Pfade dieser App als Rücksprungziel, keine fremden Adressen (`//evil.example`). */
+/** Only paths of this app as a redirect target, no foreign addresses (`//evil.example`). */
 export function safeRedirect(target: string | undefined): string {
   return target && /^\/(?![/\\])/.test(target) ? target : "/";
 }
 
-/** Wurzel der Projekt-Queries; wer Projekte ändert, macht damit alle ungültig. */
+/** Root of the project queries; whoever changes projects invalidates all of them with it. */
 export const PROJECTS_KEY = ["projects"] as const;
 
 /**
- * Alle Projekte einschließlich archivierter. Seitenleiste und Übersicht filtern selbst, damit beide
- * einen Cache-Eintrag teilen und eine Änderung beide aktualisiert.
+ * All projects including archived ones. Sidebar and overview filter themselves, so both share one cache entry and
+ * a change updates both.
  */
 export const projectsQuery = queryOptions({
   queryKey: [...PROJECTS_KEY, "list"],
@@ -56,7 +56,7 @@ export const projectsQuery = queryOptions({
     unwrap(await client.api.GET("/projects", { params: { query: { archive: "all" } } })).items,
 });
 
-/** Ein Projekt per Slug; ein unbekanntes Projekt wirft einen `KisteApiError` mit Status 404. */
+/** A project by slug; an unknown project throws a `KisteApiError` with status 404. */
 export const projectQuery = (slug: string) =>
   queryOptions({
     queryKey: [...PROJECTS_KEY, "detail", slug],
@@ -64,14 +64,14 @@ export const projectQuery = (slug: string) =>
       unwrap(await client.api.GET("/projects/{project}", { params: { path: { project: slug } } })),
   });
 
-/** Wurzel der Asset-Queries (Suche und Listen); wer Assets ändert, macht damit alle ungültig. */
+/** Root of the asset queries (search and lists); whoever changes assets invalidates all of them with it. */
 export const ASSETS_KEY = ["assets"] as const;
 
-/** Treffer pro Anfrage: durch 2, 3, 4 und 6 teilbar, damit die letzte Zeile des Rasters voll ist. */
+/** Hits per request: divisible by 2, 3, 4 and 6, so the last row of the grid is full. */
 const SEARCH_PAGE_SIZE = 48;
 
 /**
- * Assets nach Suchbegriff und Filtern, seitenweise per Cursor. Ein Wechsel der Filter ersetzt die Abfrage samt Seiten.
+ * Assets by search term and filters, page by page via cursor. Changing the filters replaces the query with its pages.
  */
 export const assetSearchQuery = (search: AssetSearch) => {
   const params = searchParams(search);
@@ -86,15 +86,15 @@ export const assetSearchQuery = (search: AssetSearch) => {
         }),
       ),
     getNextPageParam: (last) => last.nextCursor,
-    // Ein Neuladen holt alle bisherigen Seiten nacheinander; bei vielen Seiten nicht bei jedem Fokus.
+    // A refetch loads all pages so far one after another; with many pages, not on every focus.
     staleTime: 30_000,
     refetchOnWindowFocus: false,
   });
 };
 
 /**
- * Ein Asset per Adresse (`projekt-slug/asset-slug`); ein unbekanntes wirft einen `KisteApiError` mit Status
- * 404. Liegt unter `ASSETS_KEY`, damit jede Änderung an Assets es mit auffrischt.
+ * An asset by address (`project-slug/asset-slug`); an unknown one throws a `KisteApiError` with status 404. Lives
+ * under `ASSETS_KEY`, so every change to assets refreshes it as well.
  */
 export const assetQuery = (project: string, asset: string) =>
   queryOptions({
@@ -109,8 +109,8 @@ export const assetQuery = (project: string, asset: string) =>
   });
 
 /**
- * Alle Versionen eines Assets mit Dateien, Metadaten und Herkunft, älteste zuerst. 30 s lang gültig wie die einzelne
- * Version: Wer zur Detailseite zurückkehrt, bekommt die Liste sofort; Änderungen machen sie ungültig (`ASSETS_KEY`).
+ * All versions of an asset with files, metadata and provenance, oldest first. Valid for 30 s like the single
+ * version: returning to the detail page shows the list at once; changes invalidate it (`ASSETS_KEY`).
  */
 export const versionsQuery = (assetId: string) =>
   queryOptions({
@@ -126,9 +126,9 @@ export const versionsQuery = (assetId: string) =>
   });
 
 /**
- * Die Läufe eines Assets (ADR 0021, `GET /assets/{id}/runs`): die aktiven Sets mit Kandidaten, deren Ziel es ist, der Lauf
- * der aktuellen Version zuerst, sonst neueste zuerst. Liegt unter `ASSETS_KEY`: Eine Entscheidung, die ankommt
- * (`HeldNotices`), ein Upload oder „Als aktuell markieren“ frischen sie mit auf.
+ * The runs of an asset (ADR 0021, `GET /assets/{id}/runs`): the active sets with candidates that target it, the run
+ * of the current version first, otherwise newest first. Lives under `ASSETS_KEY`: an incoming decision
+ * (`HeldNotices`), an upload or "Mark as current" refresh it as well.
  */
 export const assetRunsQuery = (assetId: string) =>
   queryOptions({
@@ -143,9 +143,9 @@ export const assetRunsQuery = (assetId: string) =>
   });
 
 /**
- * Eine einzelne Version eines Assets (für den Vergleich, der nur zwei braucht). Der Schlüssel erweitert den der
- * Liste: Wer die Versionen eines Assets auffrischt (Änderungen, Hintergrund-Jobs), macht auch diese ungültig;
- * eine unbekannte Nummer wirft einen `KisteApiError` mit Status 404.
+ * A single version of an asset (for the comparison, which needs only two). The key extends that of the list:
+ * whoever refreshes the versions of an asset (changes, background jobs) invalidates this one too; an unknown
+ * number throws a `KisteApiError` with status 404.
  */
 export const versionQuery = (assetId: string, number: number) =>
   queryOptions({
@@ -157,15 +157,15 @@ export const versionQuery = (assetId: string, number: number) =>
           signal,
         }),
       ),
-    // Kommt der Vergleich von der Detailseite, stammt die Version aus deren frischer Liste (siehe `useVersion`): Sie wird
-    // nicht gleich noch einmal geholt.
+    // When the comparison comes from the detail page, the version is taken from its fresh list (see `useVersion`): it
+    // is not fetched again right away.
     staleTime: 30_000,
   });
 
 /**
- * Nach den Hintergrund-Jobs einer Version (Metadaten auslesen, Thumbnails erzeugen): alles auffrischen, was
- * ihr Ergebnis zeigt, also Versionen mit ihren Metadaten sowie Liste und Suche mit den Thumbnails. Die
- * Renditions selbst bleiben aus, denn sie liefern gerade den Anlass.
+ * After the background jobs of a version (reading metadata, generating thumbnails): refresh everything that shows
+ * their result, i.e. versions with their metadata and list and search with the thumbnails. The renditions
+ * themselves are left out, because they are what triggered this.
  */
 export const refreshAfterJobs = (queryClient: QueryClient) =>
   queryClient.invalidateQueries({
@@ -173,27 +173,27 @@ export const refreshAfterJobs = (queryClient: QueryClient) =>
     predicate: (query) => query.queryKey[1] !== "renditions",
   });
 
-/** Nachfragen bei laufender Erzeugung der Renditions: Abstand von–bis und wann es aufhört (`renditionPollInterval`). */
+/** Polling while renditions are being generated: interval from–to and when it stops (`renditionPollInterval`). */
 export const RENDITION_POLL = { minMs: 2000, maxMs: 30_000, giveUpMs: 15 * 60_000 };
 
 /**
- * Abstand der nächsten Abfrage, wenn die Erzeugung seit `pendingForMs` läuft: ein Viertel davon, mindestens 2 s,
- * höchstens 30 s, nach 15 Minuten keine mehr (Backoff mit Obergrenze). Der Thumbnail-Job hat ein Zeitlimit von
- * 2 Minuten; dauert es länger, warten viele Jobs vor ihm, und dafür genügt seltener Nachfragen. Ein Fokuswechsel fragt
- * trotzdem nach (Standard von TanStack Query).
+ * Interval of the next query when generation has been running for `pendingForMs`: a quarter of that, at least 2 s,
+ * at most 30 s, none after 15 minutes (capped backoff). The thumbnail job has a 2-minute time limit; if it takes
+ * longer, many jobs are queued ahead of it, and polling less often is enough for that. A focus change still
+ * refetches (TanStack Query default).
  */
 export function renditionPollInterval(pendingForMs: number): number | false {
   if (pendingForMs >= RENDITION_POLL.giveUpMs) return false;
   return Math.min(Math.max(RENDITION_POLL.minMs, pendingForMs / 4), RENDITION_POLL.maxMs);
 }
 
-/** Seit wann (Zeit der Antwort) eine Abfrage der Renditions `pending` meldet; je Eintrag im Cache. */
+/** Since when (time of the response) a renditions query reports `pending`; per cache entry. */
 const pendingSince = new WeakMap<object, number>();
 
 /**
- * Intervall der Abfrage der Renditions: solange `pending`, mit Backoff ab der ersten solchen Antwort, die ein Beobachter
- * sah. Gezählt wird die Zeit, nicht die Abfragen: Auch der Wächter nach Uploads (`createJobWatcher`) fragt denselben
- * Eintrag ab, und wer danach die Seite öffnet, soll nicht schon am Ende angekommen sein.
+ * Polling interval of the renditions query: while `pending`, with backoff from the first such response an observer
+ * saw. Time is counted, not queries: the watcher after uploads (`createJobWatcher`) queries the same entry too, and
+ * whoever opens the page afterwards should not already have reached the end.
  */
 export const pollForRenditions = (query: {
   state: { data: RenditionList | undefined; dataUpdatedAt: number };
@@ -208,9 +208,9 @@ export const pollForRenditions = (query: {
 };
 
 /**
- * Renditions einer Version und der Stand ihrer Erzeugung; solange Jobs laufen, wird nachgefragt
- * (`pollForRenditions`). Endet die Erzeugung, laden Versionen, Liste und Suche neu: Die Metadaten (Prompt,
- * Auslesewerte) kommen aus demselben Hintergrund-Job-Lauf, aber nicht mit der ersten Antwort.
+ * Renditions of a version and the state of their generation; polls while jobs are running
+ * (`pollForRenditions`). When generation ends, versions, list and search reload: the metadata (prompt, extracted
+ * values) come from the same background job run, but not with the first response.
  */
 export const renditionsQuery = (assetId: string, version: number) => {
   const queryKey = [...ASSETS_KEY, "renditions", assetId, version];
@@ -223,8 +223,8 @@ export const renditionsQuery = (assetId: string, version: number) => {
           signal,
         }),
       );
-      // Vor der Antwort steht im Cache noch der alte Stand; so löst der Übergang genau einmal aus,
-      // egal wie viele Stellen dieselbe Abfrage beobachten.
+      // Before the response, the cache still holds the old state; this way the transition fires exactly once,
+      // no matter how many places observe the same query.
       if (
         queryClient.getQueryData<RenditionList>(queryKey)?.status === "pending" &&
         list.status !== "pending"
@@ -238,8 +238,8 @@ export const renditionsQuery = (assetId: string, version: number) => {
 };
 
 /**
- * Intervall der Abfragen von Kandidaten: alle 3 s, solange Bild-Kandidaten noch auf ihre Thumbnails warten (sie entstehen
- * per Job nach dem Anlegen), höchstens {@link THUMBNAIL_POLLS} Mal.
+ * Polling interval of candidate queries: every 3 s while image candidates are still waiting for their thumbnails
+ * (a job creates them after the set is created), at most {@link THUMBNAIL_POLLS} times.
  */
 export const pollForThumbnails = (query: {
   state: { data: CandidateSetDetail | undefined; dataUpdateCount: number };
@@ -250,12 +250,12 @@ export const pollForThumbnails = (query: {
     ? 3000
     : false;
 
-/** Kandidaten je Anfrage; das Maximum des Servers. */
+/** Candidates per request; the server's maximum. */
 const CANDIDATES_PAGE_SIZE = 200;
 
 /**
- * Ein Set mit allen seinen Kandidaten (nach Nummer): Raster und Einzelansicht rechnen mit derselben Liste. Große Sets lädt
- * die Abfrage seitenweise, bis sie vollständig sind. Fehlen Bild-Kandidaten noch die Thumbnails, fragt sie nach
+ * A set with all its candidates (by number): grid and single view work with the same list. Large sets are loaded
+ * page by page until complete. If image candidates still lack thumbnails, the query polls
  * (`pollForThumbnails`).
  */
 export const candidateSetQuery = (setId: string) =>
@@ -282,9 +282,9 @@ export const candidateSetQuery = (setId: string) =>
   });
 
 /**
- * Die Herkunftskette eines Sets hinter seinen direkten Vorgängern (`direct`, ADR 0014): je Stufe weiter zurück eine Anfrage
- * (`GET /candidate-sets/{id}` mit einem Kandidaten, es zählt nur `derivedFrom`), höchstens `ORIGIN_LEVELS` Stufen. Sie liegt
- * unter `ASSETS_KEY`; eine Kette ändert sich nur, wenn sich Sets verschieben oder löschen, 30 s Ruhe genügen.
+ * The provenance chain of a set beyond its direct predecessors (`direct`, ADR 0014): one request per level further
+ * back (`GET /candidate-sets/{id}` with one candidate, only `derivedFrom` counts), at most `ORIGIN_LEVELS` levels.
+ * Lives under `ASSETS_KEY`; a chain only changes when sets are moved or deleted, so 30 s of staleness is enough.
  */
 export const originQuery = (setId: string, direct: readonly Origin[]) =>
   queryOptions({
@@ -305,10 +305,11 @@ export const originQuery = (setId: string, direct: readonly Origin[]) =>
   });
 
 /**
- * Eine Liste aus `GET /inbox` (F-115), auf dem Start `me` „Fragen an dich“ und `agents` „Bei Claude“, seitenweise per
- * Cursor, die jüngste Änderung zuerst; mit `project` (Slug) nur dieses Projekt. Der Server leitet sie aus Status, Entscheidungen über
- * Sets, Threads und Erwähnungen ab: Jede Änderung daran macht sie ungültig, darum liegt sie unter `ASSETS_KEY` (Status,
- * Kommentare, Uploads, Jobs und die Aktionen an Sets frischen sie damit auf, `refreshAfterComment` nennt sie ausdrücklich).
+ * A list from `GET /inbox` (F-115), on the start page `me` "Questions for you" and `agents` "With Claude", page by
+ * page via cursor, most recent change first; with `project` (slug) only that project. The server derives it from
+ * status, decisions on sets, threads and mentions: every change to those invalidates it, which is why it lives under
+ * `ASSETS_KEY` (status, comments, uploads, jobs and the actions on sets refresh it that way; `refreshAfterComment`
+ * names it explicitly).
  */
 export const inboxQuery = (side: InboxSide, project?: string) =>
   infiniteQueryOptions({
@@ -325,9 +326,10 @@ export const inboxQuery = (side: InboxSide, project?: string) =>
   });
 
 /**
- * Die Besetzung eines Projekts (ADR 0025, `GET /projects/{project}/cast`): ohne `state` alle Zustände in der Rangfolge, sonst
- * nur einer, seitenweise per Cursor; jede Seite bringt die Zahlen je Zustand mit (sie folgen `type`, nicht `state`). Liegt
- * unter `ASSETS_KEY`: Status, Kommentare, Uploads und Entscheidungen ändern Zustände, und wer sie ändert, frischt sie mit auf.
+ * The cast of a project (ADR 0025, `GET /projects/{project}/cast`): without `state` all states in ranking order,
+ * otherwise only one, page by page via cursor; every page brings the counts per state (they follow `type`, not
+ * `state`). Lives under `ASSETS_KEY`: status, comments, uploads and decisions change states, and whoever changes
+ * them refreshes it as well.
  */
 export const castQuery = (project: string, filter: { state?: CastState; type?: AssetType }) =>
   infiniteQueryOptions({
@@ -347,8 +349,8 @@ export const castQuery = (project: string, filter: { state?: CastState; type?: A
   });
 
 /**
- * Der Verlauf „im Spiel“ eines Assets (`GET /assets/{id}/usage`, ADR 0026): je Zeile Verbraucher, Pfad und Version, offene
- * zuerst. Liegt unter `ASSETS_KEY`: Abmelden eines Verbrauchers schließt Zeilen und frischt ihn damit auf.
+ * The "in game" history of an asset (`GET /assets/{id}/usage`, ADR 0026): per row consumer, path and version, open
+ * rows first. Lives under `ASSETS_KEY`: deregistering a consumer closes rows and so refreshes it.
  */
 export const assetUsageQuery = (assetId: string) =>
   queryOptions({
@@ -360,8 +362,8 @@ export const assetUsageQuery = (assetId: string) =>
   });
 
 /**
- * Die Verbraucher eines Projekts mit offenen Zeilen (`GET /projects/{project}/consumers`, ADR 0026), nach Name; ab
- * Betrachter. Liegt unter `ASSETS_KEY` wie die Besetzung, deren Zustände von denselben Zeilen abhängen.
+ * The consumers of a project with open rows (`GET /projects/{project}/consumers`, ADR 0026), by name; from viewer
+ * up. Lives under `ASSETS_KEY` like the cast, whose states depend on the same rows.
  */
 export const consumersQuery = (project: string) =>
   queryOptions({
@@ -375,7 +377,7 @@ export const consumersQuery = (project: string) =>
       ).items,
   });
 
-/** Alle neuen Einträge eines Projekts, Seite für Seite mit der größten Seite (`CAST_MAX_PAGE_SIZE`), und die erste Seite. */
+/** All new entries of a project, page by page with the largest page size (`CAST_MAX_PAGE_SIZE`), and the first page. */
 async function allNew(project: string, signal: AbortSignal) {
   const page = (cursor?: string) =>
     client.api
@@ -395,11 +397,11 @@ async function allNew(project: string, signal: AbortSignal) {
 }
 
 /**
- * Der Abzug des Durchgangs (ADR 0025, Abschnitt 4): alle neuen Einträge eines Projekts, aller Typen (Reihenfolge des
- * Servers), dazu `asOf` und `syncedAt` der ersten Seite. Den Filter nach Typ wendet der Durchgang selbst an: „Rest als
- * gesehen markieren“ gilt für das ganze Projekt und nennt die Zahl aller Einträge des Abzugs ohne Urteil (ADR 0025,
- * Nachtrag). Liegt bewusst nicht unter `ASSETS_KEY` und veraltet nie: Urteile nehmen Einträge aus „Neu“, der Durchgang soll
- * aber bei Reihenfolge und „3 von 8“ bleiben. `opened` unterscheidet die Abzüge: Jedes Öffnen (Neuladen) nimmt einen neuen.
+ * The snapshot of the pass (ADR 0025, section 4): all new entries of a project, of all types (server order), plus
+ * `asOf` and `syncedAt` of the first page. The pass applies the type filter itself: "Mark rest as seen" applies to
+ * the whole project and names the number of all entries of the snapshot without a verdict (ADR 0025, addendum).
+ * Deliberately not under `ASSETS_KEY` and never stale: verdicts take entries out of "New", but the pass should keep
+ * its order and "3 of 8". `opened` distinguishes the snapshots: every opening (reload) takes a new one.
  */
 export const passSnapshotQuery = (project: string, opened: number) =>
   queryOptions({
@@ -414,8 +416,8 @@ export const passSnapshotQuery = (project: string, opened: number) =>
   });
 
 /**
- * Wie viele Assets des Projekts seit dem Abzug des Durchgangs (`asOf`) neu sind: Sie bleiben nach „Rest als gesehen
- * markieren“ neu (ADR 0025, Nachtrag). Unter `ASSETS_KEY`: Nach jedem Urteil lädt es neu.
+ * How many assets of the project are new since the snapshot of the pass (`asOf`): they stay new after "Mark rest as
+ * seen" (ADR 0025, addendum). Under `ASSETS_KEY`: it reloads after every verdict.
  */
 export const passSinceQuery = (project: string, asOf: string) =>
   queryOptions({
@@ -427,8 +429,8 @@ export const passSinceQuery = (project: string, asOf: string) =>
   });
 
 /**
- * Nur die Zahlen und der Abgleich der Besetzung (ein Eintrag): Ohne `?state=` wählt die Seite damit den ersten nicht leeren
- * Zustand, ehe sie dessen Einträge lädt.
+ * Only the counts and the sync state of the cast (one entry): without `?state=`, the page uses them to pick the
+ * first non-empty state before loading its entries.
  */
 export const castCountsQuery = (project: string, type: AssetType | undefined) =>
   queryOptions({
@@ -442,14 +444,14 @@ export const castCountsQuery = (project: string, type: AssetType | undefined) =>
       ),
   });
 
-/** Wie oft Zähler und Besetzungszahlen von selbst nachfragen, solange die Seite sichtbar ist (ms). */
+/** How often counters and cast counts poll on their own while the page is visible (ms). */
 const INBOX_POLL_MS = 60_000;
 
 /**
- * Die Besetzungszahlen je Projekt (ADR 0025 und 0029, `GET /cast/counts`): `counts` je Zustand und `syncedAt` für alle
- * sichtbaren aktiven Projekte in einer Abfrage. Die Seitenleiste und die Schaltfläche „Alles gesehen“ lesen daraus
- * `counts.new` (über `useProjectNew`); der Start braucht alle Zustände. Liegt unter `ASSETS_KEY`:
- * Urteile, Uploads und „Alles gesehen“ ändern die Zahlen, und wer sie ändert, frischt sie mit auf.
+ * The cast counts per project (ADR 0025 and 0029, `GET /cast/counts`): `counts` per state and `syncedAt` for all
+ * visible active projects in one query. The sidebar and the "All seen" button read `counts.new` from it (via
+ * `useProjectNew`); the start page needs all states. Lives under `ASSETS_KEY`: verdicts, uploads and "All seen"
+ * change the counts, and whoever changes them refreshes it as well.
  */
 export const castSidebarQuery = queryOptions({
   queryKey: [...ASSETS_KEY, "cast", "sidebar"],
@@ -458,10 +460,9 @@ export const castSidebarQuery = queryOptions({
 });
 
 /**
- * So viele Einträge haben die beiden Listen von `GET /inbox` (Zähler „Start n“ der Seitenleiste, Titel der Listen auf dem
- * Start); ohne Beschränkung auf ein Projekt. Sie
- * fragen jede Minute nach, solange die Seite sichtbar ist (und beim Fokus): Haben sich die Zähler geändert (ein Agent hat
- * geliefert, jemand hat woanders entschieden), sind auch die Listen veraltet und laden neu.
+ * How many entries the two lists of `GET /inbox` have (sidebar counter "Start n", list titles on the start page);
+ * not limited to one project. They poll every minute while the page is visible (and on focus): if the counters
+ * changed (an agent delivered, someone decided elsewhere), the lists are stale too and reload.
  */
 export const inboxCountsQuery = queryOptions({
   queryKey: [...ASSETS_KEY, "inbox", "counts"],
@@ -469,7 +470,7 @@ export const inboxCountsQuery = queryOptions({
     const counts = unwrap(await client.api.GET("/inbox/counts", { signal }));
     const before = queryClient.getQueryData<InboxCounts>([...ASSETS_KEY, "inbox", "counts"]);
     const lists = { queryKey: [...ASSETS_KEY, "inbox", "list"] };
-    // Lädt eine Liste schon (die eigene Änderung hat alles ungültig gemacht), wäre das ein zweiter Abruf für denselben Stand.
+    // If a list is already loading (the own change invalidated everything), this would be a second fetch for the same state.
     if (
       before &&
       (before.me !== counts.me || before.agents !== counts.agents) &&
@@ -482,13 +483,13 @@ export const inboxCountsQuery = queryOptions({
   refetchInterval: INBOX_POLL_MS,
 });
 
-/** Wurzel der Kommentar-Queries (je Asset eine Liste); wer Kommentare ändert, macht damit alle ungültig. */
+/** Root of the comment queries (one list per asset); whoever changes comments invalidates all of them with it. */
 export const COMMENTS_KEY = ["comments"] as const;
 
 /**
- * Alle Kommentare eines Assets über alle Versionen, älteste zuerst; Antworten verweisen per `parentId` auf ihren
- * Wurzelkommentar. Nach Version und Zustand filtert die Oberfläche selbst, so kostet ein Wechsel keine Anfrage. Die
- * Liste kommt seitenweise; die Abfrage holt alle Seiten, bis `nextCursor` fehlt (eine Seite kann einen Thread teilen).
+ * All comments of an asset across all versions, oldest first; replies point to their root comment via `parentId`.
+ * The UI filters by version and state itself, so switching costs no request. The list comes page by page; the
+ * query fetches all pages until `nextCursor` is missing (a page can split a thread).
  */
 export const commentsQuery = (assetId: string) =>
   queryOptions({
@@ -511,10 +512,10 @@ export const commentsQuery = (assetId: string) =>
   });
 
 /**
- * Nach einer Änderung an Kommentaren: Kommentarlisten und alles auffrischen, was ihre Folgen zeigt, also das Asset
- * (Zähler `openComments`, Aktivität), Liste und Suche, die Listen des Starts (ein offener Thread legt den Ball zum
- * Agenten) und die Besetzung (ein offener Wurzelthread eines Menschen macht die Version zu einer beurteilten, ADR 0025). Versionen und
- * Renditions bleiben unberührt.
+ * After a change to comments: refresh comment lists and everything that shows their consequences, i.e. the asset
+ * (`openComments` counter, activity), list and search, the start page lists (an open thread passes the ball to the
+ * agent) and the cast (an open root thread by a human makes the version a judged one, ADR 0025). Versions and
+ * renditions stay untouched.
  */
 export const refreshAfterComment = (queryClient: QueryClient) =>
   Promise.all([
@@ -526,12 +527,12 @@ export const refreshAfterComment = (queryClient: QueryClient) =>
     }),
   ]);
 
-/** Wurzel der Status-Queries (je Asset ein Verlauf); wer einen Status ändert, macht damit alle ungültig. */
+/** Root of the status queries (one history per asset); whoever changes a status invalidates all of them with it. */
 export const STATUS_KEY = ["status-changes"] as const;
 
 /**
- * Alle Statuswechsel eines Assets über alle Versionen, älteste zuerst. Versions-Panel (Verlauf) und Kommentar-Zeitleiste
- * (Wechsel mit Begründung) filtern selbst, so teilen sie sich eine Anfrage.
+ * All status changes of an asset across all versions, oldest first. Version panel (history) and comment timeline
+ * (changes with a reason) filter themselves, so they share one request.
  */
 export const statusChangesQuery = (assetId: string) =>
   queryOptions({
@@ -546,8 +547,8 @@ export const statusChangesQuery = (assetId: string) =>
   });
 
 /**
- * Nach einer Statusänderung: Verlauf und alles auffrischen, was den Status zeigt, also Versionen, Asset sowie Liste und
- * Suche (Aktivität, Status-Filter). Die Renditions bleiben unberührt.
+ * After a status change: refresh the history and everything that shows the status, i.e. versions, asset, list and
+ * search (activity, status filter). The renditions stay untouched.
  */
 export const refreshAfterStatus = (queryClient: QueryClient) =>
   Promise.all([
@@ -558,16 +559,16 @@ export const refreshAfterStatus = (queryClient: QueryClient) =>
     }),
   ]);
 
-/** Wurzel der Benutzer-Vorschläge. */
+/** Root of the user suggestions. */
 export const USERS_KEY = ["users"] as const;
 
-/** Treffer pro Anfrage der @-Vervollständigung. */
+/** Hits per request of the @ completion. */
 const USER_SUGGESTIONS = 8;
 
 /**
- * Menschen und Agenten, deren Handle oder Name mit `prefix` beginnt, nach Handle sortiert (@-Vervollständigung). Mit
- * `project` (Slug oder ID) nur Mitglieder dieses Projekts und Agenten (ADR 0016): Wer das Asset nicht sieht, wäre
- * vergeblich erwähnt. Das Projekt steht im Schlüssel, damit zwei Projekte nicht dieselbe Liste teilen.
+ * Humans and agents whose handle or name starts with `prefix`, sorted by handle (@ completion). With `project`
+ * (slug or ID) only members of that project and agents (ADR 0016): mentioning someone who cannot see the asset would
+ * be pointless. The project is part of the key so two projects do not share the same list.
  */
 export const userSuggestionsQuery = (prefix: string, project?: string) =>
   queryOptions({
@@ -582,10 +583,10 @@ export const userSuggestionsQuery = (prefix: string, project?: string) =>
     staleTime: 60_000,
   });
 
-/** Wurzel der Tag-Vorschläge; wer Tags ändert, macht sie damit ungültig (die Häufigkeiten ändern sich). */
+/** Root of the tag suggestions; whoever changes tags invalidates them with it (the frequencies change). */
 export const TAGS_KEY = ["tags"] as const;
 
-/** Tag-Vorschläge zu einem Anfang, häufigste zuerst. */
+/** Tag suggestions for a prefix, most frequent first. */
 export const tagSuggestionsQuery = (prefix: string) =>
   queryOptions({
     queryKey: [...TAGS_KEY, prefix],
@@ -600,14 +601,15 @@ export const tagSuggestionsQuery = (prefix: string) =>
   });
 
 /**
- * Wurzel der Gast-Link-Queries, unter `ASSETS_KEY`: Archivieren, Verschieben und Rollen ändern den Zustand der Links
- * (`suspended`), und wer Assets ändert, frischt sie damit mit auf. Anlegen und Widerrufen machen sie ungültig.
+ * Root of the guest link queries, under `ASSETS_KEY`: archiving, moving and changing roles change the state of the
+ * links (`suspended`), and whoever changes assets refreshes them that way. Creating and revoking invalidate them.
  */
 export const GUEST_LINKS_KEY = [...ASSETS_KEY, "guest-links"] as const;
 
 /**
- * Gast-Links eines Assets (`GET /assets/{id}/share-links`, ab Bearbeiter), neueste zuerst, auch abgelaufene und
- * widerrufene. Das Token steht nie darin: Es gibt es nur einmal, in der Antwort auf das Anlegen (siehe `GuestLinkDialog`).
+ * Guest links of an asset (`GET /assets/{id}/share-links`, from editor up), newest first, including expired and
+ * revoked ones. The token is never in it: it exists only once, in the response to creating the link (see
+ * `GuestLinkDialog`).
  */
 export const guestLinksQuery = (assetId: string) =>
   queryOptions({
@@ -621,46 +623,46 @@ export const guestLinksQuery = (assetId: string) =>
       ).items,
   });
 
-/** Wurzel der Token-Queries (eigene und die der Agenten); wer Tokens anlegt oder widerruft, macht damit alle ungültig. */
+/** Root of the token queries (own and agents'); whoever creates or revokes tokens invalidates all of them with it. */
 export const TOKENS_KEY = ["tokens"] as const;
 
 /**
- * Eigene API-Tokens, neueste zuerst, auch widerrufene und abgelaufene. Das Klartext-Token enthält die Liste nie: Es steht
- * nur in der Antwort auf das Anlegen und nirgends im Cache (siehe `TokenDialog`).
+ * Own API tokens, newest first, including revoked and expired ones. The list never contains the plain-text token: it
+ * is only in the response to creating it and nowhere in the cache (see `TokenDialog`).
  */
 export const tokensQuery = queryOptions({
   queryKey: [...TOKENS_KEY, "own"],
   queryFn: async ({ signal }) => unwrap(await client.api.GET("/tokens", { signal })).items,
 });
 
-/** Wurzel der Agenten-Queries; wer Agenten anlegt, umbenennt oder deaktiviert, macht damit die Liste ungültig. */
+/** Root of the agent queries; whoever creates, renames or deactivates agents invalidates the list with it. */
 export const AGENTS_KEY = ["agents"] as const;
 
-/** Alle Agenten, auch deaktivierte, nach Handle; nur für Admins (sonst 403 `admin_required`). */
+/** All agents, including deactivated ones, by handle; admins only (otherwise 403 `admin_required`). */
 export const agentsQuery = queryOptions({
   queryKey: [...AGENTS_KEY, "list"],
   queryFn: async ({ signal }) => unwrap(await client.api.GET("/agents", { signal })).items,
 });
 
-/** Wurzel der Konto-Queries; wer ein Konto deaktiviert, aktiviert oder sein Admin-Recht ändert, macht damit die Liste ungültig. */
+/** Root of the account queries; whoever deactivates or activates an account or changes its admin right invalidates the list with it. */
 export const ACCOUNTS_KEY = ["accounts"] as const;
 
-/** Alle Menschen, auch deaktivierte, nach Handle; keine Agenten. Nur für Admins (sonst 403 `admin_required`). */
+/** All humans, including deactivated ones, by handle; no agents. Admins only (otherwise 403 `admin_required`). */
 export const accountsQuery = queryOptions({
   queryKey: [...ACCOUNTS_KEY, "list"],
   queryFn: async ({ signal }) => unwrap(await client.api.GET("/accounts", { signal })).items,
 });
 
-/** Wurzel der Abfragen des Audit-Logs. */
+/** Root of the audit log queries. */
 export const AUDIT_KEY = ["audit"] as const;
 
-/** Einträge je Seite des Audit-Logs (der Server erlaubt bis 200). */
+/** Entries per page of the audit log (the server allows up to 200). */
 export const AUDIT_PAGE_SIZE = 50;
 
 /**
- * Das Audit-Log mit diesen Filtern, neueste zuerst, seitenweise per Cursor. Nur für Admins (sonst 403 `admin_required`).
- * `from` rechnet der Aufrufer aus dem Zeitraum einmal je Filteränderung aus: Er steht im Abfrageschlüssel, und ein bei jedem
- * Rendern neuer Zeitpunkt hieße bei jedem Rendern eine neue Abfrage.
+ * The audit log with these filters, newest first, page by page via cursor. Admins only (otherwise 403
+ * `admin_required`). The caller computes `from` from the time range once per filter change: it is part of the query
+ * key, and a new point in time on every render would mean a new query on every render.
  */
 export const auditQuery = (search: AuditSearch, from: string | undefined) => {
   const params = auditParams(search, from);
@@ -675,7 +677,7 @@ export const auditQuery = (search: AuditSearch, from: string | undefined) => {
         }),
       ),
     getNextPageParam: (last) => last.nextCursor,
-    // Ein Neuladen holt alle bisherigen Seiten nacheinander; nicht bei jedem Fokus.
+    // A refetch loads all pages so far one after another; not on every focus.
     refetchOnWindowFocus: false,
   });
 };
@@ -683,15 +685,15 @@ export const auditQuery = (search: AuditSearch, from: string | undefined) => {
 export const INVITATIONS_KEY = ["invitations"] as const;
 
 /**
- * Einladungen, neueste zuerst, mit Status, Konto und Mitgliedschaften; nie mit Token oder Link (der steht nur in der
- * Antwort des Ausstellens). Nur für Admins (sonst 403 `admin_required`).
+ * Invitations, newest first, with status, account and memberships; never with token or link (those are only in the
+ * response to issuing one). Admins only (otherwise 403 `admin_required`).
  */
 export const invitationsQuery = queryOptions({
   queryKey: [...INVITATIONS_KEY, "list"],
   queryFn: async ({ signal }) => unwrap(await client.api.GET("/invitations", { signal })).items,
 });
 
-/** Tokens eines Agenten, neueste zuerst; liegt unter `TOKENS_KEY`, damit Anlegen und Widerrufen sie mit auffrischen. */
+/** Tokens of an agent, newest first; lives under `TOKENS_KEY` so creating and revoking refresh them as well. */
 export const agentTokensQuery = (agentId: string) =>
   queryOptions({
     queryKey: [...TOKENS_KEY, "agent", agentId],
@@ -701,10 +703,10 @@ export const agentTokensQuery = (agentId: string) =>
       ).items,
   });
 
-/** Adresse einer gespeicherten Datei (Blob), z. B. eines Thumbnails; das Session-Cookie geht mit. */
+/** Address of a stored file (blob), e.g. a thumbnail; the session cookie is sent along. */
 export const blobUrl = (sha256: string) => `/api/v1/blobs/${sha256}`;
 
-/** Adresse einer Datei der Version `version`; `path` darf `/` enthalten (z. B. `textures/hull.png`). */
+/** Address of a file of version `version`; `path` may contain `/` (e.g. `textures/hull.png`). */
 export const fileUrl = (assetId: string, version: number, path: string) =>
   `/api/v1/assets/${encodeURIComponent(assetId)}/versions/${version}/files/${path
     .split("/")
@@ -712,12 +714,12 @@ export const fileUrl = (assetId: string, version: number, path: string) =>
     .join("/")}`;
 
 /**
- * Wurzel der Mitglieder-Queries (Listen und Kandidaten); wer Mitglieder hinzufügt, ihre Rolle ändert oder sie entfernt,
- * macht damit alle ungültig.
+ * Root of the member queries (lists and candidates); whoever adds members, changes their role or removes them
+ * invalidates all of them with it.
  */
 export const MEMBERS_KEY = ["members"] as const;
 
-/** Mitglieder eines Projekts (Slug oder ID), auch deaktivierte; nur ab Projekt-Admin (sonst 403 `insufficient_role`). */
+/** Members of a project (slug or ID), including deactivated ones; project admin and up only (otherwise 403 `insufficient_role`). */
 export const membersQuery = (project: string) =>
   queryOptions({
     queryKey: [...MEMBERS_KEY, "list", project],
@@ -731,10 +733,10 @@ export const membersQuery = (project: string) =>
   });
 
 /**
- * Die Benutzer, unter denen „Mitglied hinzufügen“ wählt: alle, die die angemeldete Person sieht (globale Admins jeden
- * aktiven Menschen, Projekt-Admins die Mitglieder ihrer anderen Projekte, #184); Agenten und Mitglieder filtert die Seite.
- * ponytail: `GET /users` liefert höchstens 100 und kennt keinen Filter nach Art; mit mehr Menschen und Agenten fehlen
- * welche in der Auswahl. Dann braucht der Server einen Filter `kind` oder die Auswahl eine Suche.
+ * The users "Add member" chooses from: everyone the signed-in person sees (global admins every active human, project
+ * admins the members of their other projects); the page filters out agents and existing members.
+ * ponytail: `GET /users` returns at most 100 and has no filter by kind; with more humans and agents, some are missing
+ * from the choice. Then the server needs a `kind` filter or the choice needs a search.
  */
 export const memberCandidatesQuery = queryOptions({
   queryKey: [...MEMBERS_KEY, "candidates"],

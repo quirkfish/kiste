@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { parseAssetSearch } from "@/lib/asset-search";
 import { LIBRARY } from "@/lib/nav";
 
-/** Die alte Adresse der Suche: leitet mit Suchbegriff und Filtern zur Bibliothek um (Links, Lesezeichen). */
+/** The old search URL: redirects to the library with search term and filters (links, bookmarks). */
 export const Route = createFileRoute("/_app/search")({
   validateSearch: parseAssetSearch,
   beforeLoad: ({ search }) => {

@@ -1,5 +1,5 @@
-// Rollenfehler (#189): eigene Texte statt des CSRF-Textes, und ein 403 `insufficient_role` oder `admin_required` frischt
-// Projektliste und `me` auf (`router.ts`); ein 403 `forbidden` (CSRF) tut das nicht.
+// Role errors: their own texts instead of the CSRF text, and a 403 `insufficient_role` or `admin_required` refreshes the
+// project list and `me` (`router.ts`); a 403 `forbidden` (CSRF) does not.
 import { KisteApiError } from "@kiste/api";
 import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -18,7 +18,7 @@ import {
   version,
 } from "./test-utils";
 
-const HULL = hit("space-boys", "Hull", { currentVersion: 1 });
+const HULL = hit("moonbase", "Hull", { currentVersion: 1 });
 const ARCHIVE = `POST /assets/${HULL.id}/archive`;
 
 afterEach(() => {
@@ -30,7 +30,7 @@ const count = (calls: Call[], route: string) => calls.filter((c) => c.route === 
 const openUserMenu = async () =>
   fireEvent.keyDown(await screen.findByRole("button", { name: "User menu" }), { key: "Enter" });
 
-/** Öffnet die Asset-Seite als Bearbeiter und wartet, bis die Rolle geladen ist. */
+/** Opens the asset page as editor and waits until the role is loaded. */
 async function openAsset(extra: Partial<FakeState> = {}) {
   const state: FakeState = {
     loggedIn: true,
@@ -40,19 +40,19 @@ async function openAsset(extra: Partial<FakeState> = {}) {
     ...extra,
   };
   const calls = fakeServer(state);
-  renderApp("/p/space-boys/a/hull");
+  renderApp("/p/moonbase/a/hull");
   const page = within(await screen.findByRole("main"));
   await page.findByRole("heading", { name: "Hull", level: 1 });
-  await roleLoaded("space-boys");
+  await roleLoaded("moonbase");
   return { calls, page, state };
 }
 
-test("403 insufficient_role: eigener Text, Projektliste und me laden neu", async () => {
+test("403 insufficient_role: own text, project list and me reload", async () => {
   const { calls, page } = await openAsset({ denied: { [ARCHIVE]: "insufficient_role" } });
   const projectsBefore = count(calls, "GET /projects");
   const meBefore = count(calls, "GET /auth/me");
 
-  // Der Server lehnt ab, die Rolle bleibt aber Bearbeiter: Der Eintrag im Menü bleibt, und mit ihm die Meldung.
+  // The server refuses, but the role stays editor: the menu entry stays, and with it the message.
   await chooseAssetAction("Archive");
 
   expect((await page.findByRole("alert")).textContent).toBe(
@@ -65,20 +65,19 @@ test("403 insufficient_role: eigener Text, Projektliste und me laden neu", async
   );
 });
 
-test("403 insufficient_role nach einem Rollenwechsel: der veraltete Knopf verschwindet, der Rollenhinweis kommt (#190)", async () => {
+test("403 insufficient_role after a role change: the stale button disappears, the role notice appears", async () => {
   const { page, state } = await openAsset({ denied: { [ARCHIVE]: "insufficient_role" } });
 
-  // Ein Admin hat die Person inzwischen zur Betrachterin gemacht; der Knopf ist veraltet noch da.
-  state.projects = [project("space-boys", { role: "viewer" })];
+  // Meanwhile an admin has made the person a viewer; the stale button is still there.
+  state.projects = [project("moonbase", { role: "viewer" })];
   await chooseAssetAction("Archive");
 
-  // Die Projektliste lädt neu und kennt die neue Rolle: Archivieren (und das ganze Menü) gibt es nicht mehr, der Hinweis
-  // erklärt es.
+  // The project list reloads and knows the new role: Archive (and the whole menu) is gone, the notice explains why.
   expect(await page.findByText("In this project you can only view.")).toBeTruthy();
   expect(page.queryByRole("button", { name: "More actions" })).toBeNull();
 });
 
-test("403 forbidden (CSRF): CSRF-Text, weder Projektliste noch me laden neu", async () => {
+test("403 forbidden (CSRF): CSRF text, neither project list nor me reload", async () => {
   const { calls, page } = await openAsset({ denied: { [ARCHIVE]: "forbidden" } });
   const projectsBefore = count(calls, "GET /projects");
   const meBefore = count(calls, "GET /auth/me");
@@ -87,13 +86,13 @@ test("403 forbidden (CSRF): CSRF-Text, weder Projektliste noch me laden neu", as
   expect((await page.findByRole("alert")).textContent).toBe(
     "Request rejected: the address does not match KISTE_PUBLIC_URL",
   );
-  // Etwas Zeit, in der ein (falsches) Nachladen ankäme.
+  // Some time in which a (wrong) reload would arrive.
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(count(calls, "GET /projects")).toBe(projectsBefore);
   expect(count(calls, "GET /auth/me")).toBe(meBefore);
 });
 
-test("403 admin_required: ein herabgestufter Admin verliert den Menüeintrag „Administration“ ohne Neuladen", async () => {
+test("403 admin_required: a demoted admin loses the “Administration” menu entry without reloading", async () => {
   const state: FakeState = { loggedIn: true, me: { isAdmin: true }, agents: [] };
   const calls = fakeServer(state);
   renderApp("/admin/agents");
@@ -103,8 +102,8 @@ test("403 admin_required: ein herabgestufter Admin verliert den Menüeintrag „
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
-  // Ein anderer Admin nimmt die Admin-Rechte; `me` (staleTime unendlich) weiß davon nichts, die Agentenliste lädt beim
-  // Fokus neu und bekommt 403 `admin_required`.
+  // Another admin revokes the admin rights; `me` (infinite staleTime) does not know, the agent list reloads on focus
+  // and gets 403 `admin_required`.
   state.me = { isAdmin: false };
   act(() => {
     focusManager.setFocused(false);
@@ -121,14 +120,14 @@ test("403 admin_required: ein herabgestufter Admin verliert den Menüeintrag „
 });
 
 const apiError = (code: string, status = 403) =>
-  new KisteApiError(status, { error: { code, message: "Text des Servers" } });
+  new KisteApiError(status, { error: { code, message: "Server text" } });
 
 test.each([
   ["en", "insufficient_role", "Your role in this project does not allow this."],
   ["en", "last_project_admin", "A project needs at least one project admin."],
   ["de", "insufficient_role", "Dafür reicht deine Rolle in diesem Projekt nicht."],
   ["de", "last_project_admin", "Ein Projekt braucht mindestens einen Projekt-Admin."],
-])("FormError (%s) zeigt %s mit eigenem Text", async (language, code, text) => {
+])("FormError (%s) shows %s with its own text", async (language, code, text) => {
   try {
     await i18n.changeLanguage(language);
     render(
@@ -143,7 +142,7 @@ test.each([
   }
 });
 
-test.each(["en", "de"])("Anzeigenamen der Rollen (%s)", async (language) => {
+test.each(["en", "de"])("display names of the roles (%s)", async (language) => {
   try {
     await i18n.changeLanguage(language);
     const names = ["viewer", "commenter", "editor", "project_admin"].map((r) =>
