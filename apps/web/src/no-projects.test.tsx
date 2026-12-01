@@ -35,7 +35,7 @@ test('start page and sidebar: "not a member of any project", no "New project"', 
 
 test('library without project filter: "not a member of any project" instead of "No assets yet"', async () => {
   fakeServer({ ...NOBODY, assets: [] });
-  renderApp("/bibliothek");
+  renderApp("/library");
 
   const page = await main();
   expect(await page.findByText("You are not a member of any project yet")).toBeTruthy();
@@ -54,7 +54,7 @@ test("global admins without projects keep the usual texts in all three places", 
   cleanup();
 
   fakeServer({ ...ADMIN, assets: [] });
-  renderApp("/bibliothek");
+  renderApp("/library");
   expect(await (await main()).findByText("No assets yet")).toBeTruthy();
 });
 

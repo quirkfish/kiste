@@ -5,7 +5,7 @@
 - Replaced by [ADR 0020](0020-choice-with-agent-favorite.md): the flow of a run (review → finale → outcome) and the inline decision on sets.
 - Amended by [ADR 0021](0021-inbox-only-for-questions.md): what waits for a human (only sets without a favorite, mentions and reported fixes).
 - Amended by [ADR 0022](0022-review.md) and [ADR 0025](0025-cast-and-pass.md): the project page is its own view again (the cast), and the "Candidate sets" tab is gone.
-- Replaced by [ADR 0029](0029-ui-kasten-with-stage.md): the workshop with the inbox, the sidebar, colours, radii and fonts. The start page `/` (project wall, "Questions for you", "With Claude") takes the inbox's place.
+- Replaced by [ADR 0029](0029-ui-kasten-with-stage.md): the workshop with the inbox, the sidebar, colours, radii and fonts. The start page `/` (project wall, "Questions for you", "With agents") takes the inbox's place.
 
 ## Context
 
@@ -22,8 +22,8 @@ Three concepts were designed and compared: A "control room", B "light table" and
 
 What still holds today:
 
-- **Library as its own area** next to the generation work, reachable from the sidebar at `/bibliothek`. Search by need, with filters and the sort orders relevance and "approved first" (`approved`, F-46). Hits show a preview (image, 3D, text excerpt, audio). Quick Look with the space bar. Selection: copy the reference (`project/asset`), compare, download (F-47). An "Agent view" line shows the equivalent `kiste search` command. "Nothing suitable?" only produces a brief to copy; Kiste starts nothing and assigns nothing. The current filter set and layout of the library are in ADR 0029, section 6.
-- **What waits for whom is derived, not assigned.** Lists of what waits for a human and what waits for agents are computed from data that exists anyway (status, decisions on sets, threads, mentions). The view for agents mirrors what `list_open_feedback` shows them. There is no assignment and no due date (requirements, section 7). The queries are `GET /inbox` and `GET /inbox/counts`; since ADR 0029 they feed "Questions for you" and "With Claude" on the start page.
+- **Library as its own area** next to the generation work, reachable from the sidebar at `/library`. Search by need, with filters and the sort orders relevance and "approved first" (`approved`, F-46). Hits show a preview (image, 3D, text excerpt, audio). Quick Look with the space bar. Selection: copy the reference (`project/asset`), compare, download (F-47). An "Agent view" line shows the equivalent `kiste search` command. "Nothing suitable?" only produces a brief to copy; Kiste starts nothing and assigns nothing. The current filter set and layout of the library are in ADR 0029, section 6.
+- **What waits for whom is derived, not assigned.** Lists of what waits for a human and what waits for agents are computed from data that exists anyway (status, decisions on sets, threads, mentions). The view for agents mirrors what `list_open_feedback` shows them. There is no assignment and no due date (requirements, section 7). The queries are `GET /inbox` and `GET /inbox/counts`; since ADR 0029 they feed "Questions for you" and "With agents" on the start page.
 - **Agents are visible:** agents are rounded squares with a robot icon, humans are circles. The shape carries the difference, not the colour. "Active … ago" comes from the last token use (F-73); since ADR 0029 only global admins see it, under administration.
 - **Keyboard first:** the main actions have single-key shortcuts and a help overlay. The concrete keys have changed since: approve and reject on the asset page are `A` and `R`, the library uses `J`/`K`, `X` and the space bar, and `⌘K` focuses the library search (ADR 0029). The pass and the set page have their own keys (ADR 0025, ADR 0029).
 

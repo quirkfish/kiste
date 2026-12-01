@@ -105,11 +105,11 @@ test("library: search by need finds assets with only some of the words, approved
   await seedMusic(baseURL);
 
   // With a search term relevance applies otherwise; this test checks "Approved first".
-  await page.goto("/bibliothek?sort=approved");
+  await page.goto("/library?sort=approved");
   const names = page.locator("main [data-hit-name]");
   await expect(names).toHaveCount(4); // the rejected asset is hidden
   await page.getByRole("searchbox", { name: "Search text" }).fill("soundtrack calm cosmic");
-  await expect(page).toHaveURL(/\/bibliothek\?.*q=soundtrack(\+|%20)calm(\+|%20)cosmic/);
+  await expect(page).toHaveURL(/\/library\?.*q=soundtrack(\+|%20)calm(\+|%20)cosmic/);
 
   // The asset with two of the three words comes first (approved, more words), then the one with one, then the one in
   // review, then the draft.
@@ -147,7 +147,7 @@ test("library: select hits, copy the references, download one; the brief takes t
 }) => {
   await setupAdmin(page);
   await seedMusic(baseURL);
-  await page.goto("/bibliothek?q=cosmic");
+  await page.goto("/library?q=cosmic");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
 
   await page.getByRole("checkbox", { name: "Select Hangar-Ambience" }).check();
@@ -196,7 +196,7 @@ test("library: usable with the keyboard alone — search, hits, selection, previ
 }) => {
   await setupAdmin(page);
   await seedMusic(baseURL);
-  await page.goto("/bibliothek?view=list&sort=approved");
+  await page.goto("/library?view=list&sort=approved");
   const names = page.locator("main [data-hit-name]");
   await expect(names).toHaveCount(4);
 
@@ -251,7 +251,7 @@ test("library: recently viewed shows the assets opened last, only without a sear
   await setupAdmin(page);
   await seedMusic(baseURL);
 
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(4);
   await expect(page.getByRole("region", { name: "Recently viewed" })).toBeHidden();
 
@@ -291,7 +291,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
     const { pathname } = new URL(request.url());
     if (pathname.startsWith("/api/v1/candidate-sets/")) setRequests.push(pathname);
   });
-  await page.goto("/bibliothek?view=list");
+  await page.goto("/library?view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(5);
 
   // Table: a "Creator" column; the agent is a rounded square, the human a circle, without a user there is no mark.
@@ -311,7 +311,7 @@ test("library: a page of sets needs no request per set; the creator shows by sha
 
   // The grid shows the creator as well.
   await page.getByRole("radio", { name: "Grid" }).click();
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   const card = hitRow(page, "Agent-Note");
   await expect(card.getByText("ComfyUI")).toBeVisible();
   expect(await shapeOf(card.getByRole("img", { name: "Agent" }))).toBe("rounded square");
@@ -346,7 +346,7 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
     .poll(async () => (await data.search({ q: "hull" }))[0]?.thumbnailSha256)
     .toBeTruthy();
 
-  await page.goto("/bibliothek?view=list");
+  await page.goto("/library?view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(4);
   const preview = page.getByRole("complementary", { name: "Preview" });
   const open = (name: string) => page.getByRole("button", { name: `Preview of ${name}` }).click();
@@ -403,12 +403,12 @@ test("library: grid view, the kind of hits and the facets live in the address", 
   const data = await seedMusic(baseURL);
   await data.createCandidateSet("space-crew", "Wing", 3);
 
-  await page.goto("/bibliothek?view=list");
+  await page.goto("/library?view=list");
   await expect(page.getByRole("table", { name: "Hits" })).toBeVisible();
   await expect(hitRow(page, "Wing").getByText("Candidate set")).toBeVisible();
 
   await page.getByRole("radio", { name: "Grid" }).click();
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   await expect(page.getByRole("table")).toBeHidden();
   await expect(hitRow(page, "Hangar-Ambience").getByText("Approved")).toBeVisible();
   await hitRow(page, "Cosmic-Drone").getByRole("checkbox").check();
@@ -420,7 +420,7 @@ test("library: grid view, the kind of hits and the facets live in the address", 
     .getByRole("radiogroup", { name: "Kind" })
     .getByRole("radio", { name: "Sets", exact: true })
     .click();
-  await expect(page).toHaveURL(/\/bibliothek\?kind=candidate_set$/);
+  await expect(page).toHaveURL(/\/library\?kind=candidate_set$/);
   await expect(page.locator("main [data-hit-name]")).toHaveText(["Wing"]);
   await page.reload();
   await expect(page.getByRole("button", { name: "Remove filter Kind: Sets" })).toBeVisible();
@@ -434,7 +434,7 @@ test("library on a phone: a list instead of a table, the preview is a sheet from
   await page.setViewportSize({ width: 390, height: 844 });
   await setupAdmin(page);
   await seedMusic(baseURL);
-  await page.goto("/bibliothek?q=cosmic&view=list");
+  await page.goto("/library?q=cosmic&view=list");
   await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
   const overflows = () =>
     page.evaluate(() => document.querySelector("main")?.scrollWidth !== window.innerWidth);

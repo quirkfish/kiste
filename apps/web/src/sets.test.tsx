@@ -129,7 +129,7 @@ test('after a `picked` decision row and preview say "Picked", in German "Gewähl
     assets: [{ ...ANCHOR, pick: 3, decision: "picked" }, HULL, BACKDROP],
     choices: { set1: { favorite: 2, pick: 3, decision } },
   });
-  renderApp("/bibliothek?view=list");
+  renderApp("/library?view=list");
   await main();
   await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
   expect(hitRow("Anchor Run").getByText("Picked: #3")).toBeTruthy();
@@ -179,7 +179,7 @@ test('after "none fits" the saved pick is rejected: card, row and preview say "R
     assets: [{ ...ANCHOR, decision: "none" }, HULL, BACKDROP],
     choices: { set1: { favorite: 2, pick: 2, decision } },
   });
-  renderApp("/bibliothek?view=list");
+  renderApp("/library?view=list");
   await main();
   await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
   expect(hitRow("Anchor Run").getByText("Rejected: #2")).toBeTruthy();
@@ -190,7 +190,7 @@ test('after "none fits" the saved pick is rejected: card, row and preview say "R
 
 test("library: assets and sets share one list, the set's row leads to the contact sheet", async () => {
   const calls = server();
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
   await main();
 
   // Default: both kinds in one request (`kind=any`); the kind is not a tab choice.
@@ -227,7 +227,7 @@ test("library: assets and sets share one list, the set's row leads to the contac
 
 test('library: the "Kind" facet narrows to assets or sets and is kept in the address', async () => {
   const calls = server();
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
   await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   const kind = (await libraryFilters()).getByRole("radiogroup", { name: "Kind" });
@@ -256,7 +256,7 @@ test("library with a search term: sets and assets share one list, approved first
   const anchorAsset = hit("moonbase", "Anchor Hull", { status: "approved" });
   const draft = hit("moonbase", "Anchor Draft", { status: "draft" });
   const calls = server({ assets: [ANCHOR, draft, HULL, BACKDROP, anchorAsset] });
-  renderApp("/bibliothek?q=anchor&sort=approved");
+  renderApp("/library?q=anchor&sort=approved");
   await main();
 
   // One request (not one per kind); with "approved first" the approved asset comes before draft and set.
@@ -274,7 +274,7 @@ test("library with a search term: sets and assets share one list, approved first
 test('status: with "Kind → Sets" the filter is gone and the status drops out of the address and the request', async () => {
   const anchorAsset = hit("moonbase", "Anchor Hull", { status: "approved" });
   const calls = server({ assets: [ANCHOR, HULL, BACKDROP, anchorAsset] });
-  const router = renderApp("/bibliothek?q=anchor&status=approved");
+  const router = renderApp("/library?q=anchor&status=approved");
   await main();
 
   // With a status the server excludes sets (they have none).

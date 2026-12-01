@@ -126,7 +126,7 @@ test("`trashedBefore` names only what was trashed before the deadline", () => {
   expect(trashedBefore(db, new Date(Date.now() + 60_000), 10)).toEqual([anchor.id]);
 });
 
-test("an asset's runs go into the trash with it and come back with it; an already archived one stays archived (ADR 0027)", () => {
+test("an asset's runs go into the trash with it and come back with it; an already archived one stays archived (ADR 0027)", async () => {
   const { project, anchor, buoy } = seed();
   const open = createCandidateSet(db, { project: project.id, name: "Run 1", target: anchor.id });
   const old = createCandidateSet(db, { project: project.id, name: "Run 0", target: anchor.id });
@@ -136,6 +136,8 @@ test("an asset's runs go into the trash with it and come back with it; an alread
     target: buoy.id,
   });
   setAssetArchived(db, old.id, true);
+  // `restoreAsset` tells "archived by the trash" by `archived_at = deleted_at`; within the same millisecond it could not.
+  await new Promise((resolve) => setTimeout(resolve, 2));
 
   trashAsset(db, anchor.id, null);
   expect(getAsset(db, open.id).deletedAt).toEqual(getAsset(db, anchor.id).deletedAt);

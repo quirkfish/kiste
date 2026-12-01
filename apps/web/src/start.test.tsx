@@ -1,4 +1,4 @@
-// The Start page (ADR 0029, section 2): project wall, “Empty”, “Archived”, “Questions for you” and “With Claude”, and the
+// The Start page (ADR 0029, section 2): project wall, “Empty”, “Archived”, “Questions for you” and “With agents”, and the
 // redirects of the old addresses; plus the project page and the 404 page that leads back to Start.
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -97,7 +97,7 @@ test("wall: one tile per active project with assets, most new first; empty ones 
   expect(space.getByText("Spaceships")).toBeTruthy();
   expect(space.getByRole("link", { name: "Moonbase" }).getAttribute("href")).toBe("/p/moonbase");
   expect(space.getByRole("link", { name: /^Start pass/ }).getAttribute("href")).toBe(
-    "/p/moonbase/durchgang",
+    "/p/moonbase/pass",
   );
   // Without game sync: never in game counts as inventory, plus “no game sync”.
   expect(space.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
@@ -161,7 +161,7 @@ test("the inventory strip: one cell per asset, from 400 assets on 400 by share, 
   expect(big.querySelectorAll('[data-tone="new"]')).toHaveLength(250);
 });
 
-test("questions for you: grouped by project, title and reason, link to asset or set; With Claude with project and reason", async () => {
+test("questions for you: grouped by project, title and reason, link to asset or set; With agents with project and reason", async () => {
   fakeServer({
     loggedIn: true,
     projects: [SPACE, project("moon", { name: "Moon", color: "amber" })],
@@ -198,7 +198,7 @@ test("questions for you: grouped by project, title and reason, link to asset or 
   expect(await questions.findByRole("heading", { name: "Questions for you 3" })).toBeTruthy();
   expect(mainNav().getByRole("link", { name: "Start 3" })).toBeTruthy();
 
-  const claude = card("With Claude");
+  const claude = card("With agents");
   const links = await claude.findAllByRole("link");
   expect(links.map((a) => a.getAttribute("href"))).toEqual([
     "/p/moon/sets/crater-run-1",
@@ -213,7 +213,7 @@ test("empty: “Nothing is waiting for you”; Start in the sidebar has no count
   renderApp("/");
   await screen.findByRole("region", { name: /^Questions for you/ });
   expect(await card("Questions for you").findByText("Nothing is waiting for you.")).toBeTruthy();
-  expect(await card("With Claude").findByText("Nothing is waiting for an agent.")).toBeTruthy();
+  expect(await card("With agents").findByText("Nothing is waiting for an agent.")).toBeTruthy();
   expect(mainNav().getByRole("link", { name: "Start" }).getAttribute("aria-current")).toBe("page");
 });
 
@@ -273,7 +273,7 @@ test("search jumps to the library with ↵", async () => {
   expect(field.closest("search")).not.toBeNull();
   fireEvent.change(field, { target: { value: "anchor rust" } });
   fireEvent.submit(field);
-  await waitFor(() => expect(router.state.location.pathname).toBe("/bibliothek"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
   expect(router.state.location.search).toMatchObject({ q: "anchor rust" });
 });
 
@@ -288,6 +288,19 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(to));
   expect(router.state.location.search).toEqual({});
 });
+
+test.each([
+  ["/bibliothek?q=hull", "/library", { q: "hull" }],
+  ["/p/moonbase/durchgang?at=anchor", "/p/moonbase/pass", { at: "anchor" }],
+])(
+  "redirect: the former German URL %s leads to %s and keeps the search",
+  async (from, to, search) => {
+    fakeServer({ loggedIn: true, projects: [SPACE], assets: [hit("moonbase", "Anchor")] });
+    const router = renderApp(from);
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
+    expect(router.state.location.search).toMatchObject(search);
+  },
+);
 
 test("redirect: ?entry= of a set leads via the asset address to the set's page", async () => {
   fakeServer({
@@ -659,7 +672,7 @@ test("viewer: “View · n” instead of “Start pass · n” on the tile (in t
   await roleLoaded("Moon");
   const space = within(await tile("Moonbase"));
   const view = await space.findByRole("link", { name: "View, 2 new" });
-  expect(view.getAttribute("href")).toBe("/p/moonbase/durchgang");
+  expect(view.getAttribute("href")).toBe("/p/moonbase/pass");
   expect(space.queryByRole("link", { name: /^Start pass/ })).toBeNull();
   expect(within(await tile("Moon")).getByRole("link", { name: "Start pass, 1 new" })).toBeTruthy();
 });

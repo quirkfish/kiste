@@ -298,7 +298,7 @@ test("library: an audio asset's card plays the main file of the current version"
       ],
     },
   });
-  const router = renderApp("/bibliothek?view=grid");
+  const router = renderApp("/library?view=grid");
   const card = await waitFor(() => hitRow("Hangar Ambience"));
   expect(hitRow("Notes").queryByRole("button", { name: /^Play/ })).toBeNull();
   fireEvent.click(card.getByRole("button", { name: "Play Hangar Ambience" }));
@@ -309,6 +309,6 @@ test("library: an audio asset's card plays the main file of the current version"
   );
   expect(audio.paused).toBe(false);
   // The card neither opens nor gets selected.
-  expect(router.state.location.pathname).toBe("/bibliothek");
+  expect(router.state.location.pathname).toBe("/library");
   expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
 });

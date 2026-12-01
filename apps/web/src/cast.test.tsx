@@ -425,7 +425,7 @@ test("header: sync; the search field jumps with ↵ into the library with projec
   const field = page.getByRole("searchbox", { name: "Search the library in Starfield" });
   fireEvent.change(field, { target: { value: " boom " } });
   fireEvent.submit(field);
-  await waitFor(() => expect(router.state.location.pathname).toBe("/bibliothek"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
   expect(router.state.location.search).toEqual({ project: "starfield", q: "boom" });
   const sidebar = within(screen.getByRole("navigation", { name: "Projects" }));
   expect(sidebar.getByRole("link", { name: /^Starfield/ }).getAttribute("href")).toBe(
@@ -756,7 +756,7 @@ test('the start page names the projects with new items, each with "Start pass" i
   server([ANCHOR, BOOM]);
   renderApp("/");
   const link = await screen.findByRole("link", { name: /^Start pass/ });
-  expect(link.getAttribute("href")).toBe("/p/starfield/durchgang");
+  expect(link.getAttribute("href")).toBe("/p/starfield/pass");
   expect(link.textContent).toBe("Start pass1");
 });
 
@@ -1150,8 +1150,8 @@ test('"Start pass · n" sticks below the list in the "New" state (besides the on
   const links = screen.getAllByRole("link", { name: "Start pass, 1 new" });
   expect(links).toHaveLength(2);
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
-    "/p/starfield/durchgang",
-    "/p/starfield/durchgang",
+    "/p/starfield/pass",
+    "/p/starfield/pass",
   ]);
   expect(
     within(dock() as HTMLElement).getByRole("link", { name: "Start pass, 1 new" }),

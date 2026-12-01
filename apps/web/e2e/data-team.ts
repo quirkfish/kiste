@@ -77,7 +77,7 @@ export async function inviteMember(
 
 /**
  * Issues a reset link for the account `accountId` with the admin token (`POST /accounts/{id}/password-reset`) and
- * returns its token and the link (`<KISTE_PUBLIC_URL>/einladung#t=…`).
+ * returns its token and the link (`<KISTE_PUBLIC_URL>/invitation#t=…`).
  */
 export async function createPasswordReset(
   baseURL: string,

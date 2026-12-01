@@ -47,7 +47,7 @@ const lastSearch = (calls: Call[]) => searches(calls).at(-1)?.query;
 // seconds. Hence a generous timeout; the default 5 s stays for all others.
 test("library with project filter shows the project's assets as rows, archived ones not", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: ASSETS });
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
 
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
@@ -73,7 +73,7 @@ test("library with project filter shows the project's assets as rows, archived o
 
 test("thumbnail loads lazily from the blobs; without a thumbnail a placeholder is shown", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR] });
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
 
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
@@ -89,7 +89,7 @@ test("thumbnail loads lazily from the blobs; without a thumbnail a placeholder i
 
 test("filters live in the address and go to the server; reset clears them", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/bibliothek?project=star-port");
+  const router = renderApp("/library?project=star-port");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
@@ -130,7 +130,7 @@ test("filters live in the address and go to the server; reset clears them", asyn
 
 test("a date choice applies after a short pause without leaving the field; a half-typed year (0002, 0020, 0202) never triggers a search", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/bibliothek?project=star-port");
+  const router = renderApp("/library?project=star-port");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   const before = searches(calls).length;
@@ -164,7 +164,7 @@ test("a date choice applies after a short pause without leaving the field; a hal
 
 test("a half-typed year only applies when leaving the field or with Enter", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/bibliothek?project=star-port");
+  const router = renderApp("/library?project=star-port");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
@@ -195,7 +195,7 @@ test("a half-typed year only applies when leaving the field or with Enter", asyn
 test("search text too long and invalid tag: hint instead of error card, without a request", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
   // The tag comes from an old link; the server would reject it with 422.
-  const router = renderApp("/bibliothek?project=star-port&tag=a%20b%3F");
+  const router = renderApp("/library?project=star-port&tag=a%20b%3F");
   const page = await main();
 
   await page.findByText("Invalid search");
@@ -225,7 +225,7 @@ test("search text too long and invalid tag: hint instead of error card, without 
 
 test('tag filter "style" also shows assets with the tag "style/lowpoly"', async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor", "Cabin"]));
 
@@ -238,7 +238,7 @@ test('tag filter "style" also shows assets with the tag "style/lowpoly"', async 
 
 test("tag suggestions come from the server while typing", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
   // Before the first input the view does not ask for suggestions.
@@ -264,7 +264,7 @@ test("tag suggestions come from the server while typing", async () => {
 test("state comes from the address; invalid values are dropped", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
   renderApp(
-    "/bibliothek?project=star-port&type=model&status=review&tag=style&creator=alex&from=2026-01-01&sort=name&archived=true",
+    "/library?project=star-port&type=model&status=review&tag=style&creator=alex&from=2026-01-01&sort=name&archived=true",
   );
   const page = await main();
 
@@ -292,7 +292,7 @@ test("state comes from the address; invalid values are dropped", async () => {
 
   // Broken values (typed by hand or from old links) do not break the page.
   const bad = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  renderApp("/bibliothek?project=star-port&type=bogus&sort=relevance&from=yesterday&foo=bar");
+  renderApp("/library?project=star-port&type=bogus&sort=relevance&from=yesterday&foo=bar");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
   await libraryFilters();
   expect(chosenFilter("Type")).toBe("All types");
@@ -307,7 +307,7 @@ test("state comes from the address; invalid values are dropped", async () => {
 
 test("the back button restores the previous filter state", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/bibliothek?project=star-port");
+  const router = renderApp("/library?project=star-port");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
@@ -336,7 +336,7 @@ test("the back button restores the previous filter state", async () => {
 
 test("Enter in the search field applies the text at once, without waiting for the pause", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/bibliothek?project=star-port");
+  const router = renderApp("/library?project=star-port");
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Anchor"]));
 
@@ -376,14 +376,14 @@ test("search in the library shows hits across all projects with highlighting and
       ANCHOR,
     ],
   });
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
 
   await screen.findByRole("heading", { name: "Library", level: 1 });
   type("Search text", "hull");
 
   const page = await main();
   await waitFor(() => expect(cards(page)).toEqual(["Hull", "Hull Door"]));
-  expect(router.state.location.pathname).toBe("/bibliothek");
+  expect(router.state.location.pathname).toBe("/library");
   expect(router.state.location.search).toEqual({ q: "hull" });
   expect(lastSearch(calls)?.has("project")).toBe(false);
 
@@ -402,7 +402,7 @@ test("search in the library shows hits across all projects with highlighting and
 
 test("relevance is only selectable with search text", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: ASSETS });
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
   const page = await main();
   await waitFor(() => expect(cards(page)).toHaveLength(3));
 
@@ -439,7 +439,7 @@ test("1,000 assets load page by page via cursor, only when scrolling to the end"
     hit("star-port", `Asset ${String(i).padStart(4, "0")}`, { thumbnailSha256: SHA }),
   );
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets });
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
 
   await waitFor(() => expect(cards(page)).toHaveLength(48));
@@ -475,7 +475,7 @@ test("error while loading: message, then try again", async () => {
     failing: ["GET /search"],
   };
   fakeServer(state);
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
 
   const alert = await page.findByRole("alert");
@@ -488,7 +488,7 @@ test("error while loading: message, then try again", async () => {
 
 test('server unreachable: "No connection to the server" instead of "Unknown error"', async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL], offline: ["GET /search"] });
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
 
   const alert = await page.findByRole("alert", undefined, { timeout: 4000 });
@@ -500,7 +500,7 @@ test("an error while loading more keeps the cards and continues on request", asy
   const assets = Array.from({ length: 60 }, (_, i) => hit("star-port", `Asset ${i}`));
   const state = { loggedIn: true, projects: [SPACE], assets, failing: [] as string[] };
   const calls = fakeServer(state);
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
   await waitFor(() => expect(cards(page)).toHaveLength(48));
 
@@ -519,12 +519,12 @@ test("an error while loading more keeps the cards and continues on request", asy
 // `cast.test.tsx` checks the project page's empty state (the project page is the cast, ADR 0025).
 test("empty states: project without assets, search without hits with reset", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE, MOON], assets: [HULL] });
-  const router = renderApp("/bibliothek?project=moon-base");
+  const router = renderApp("/library?project=moon-base");
   const page = await main();
   await page.findByText("No assets yet");
   expect(page.queryByRole("button", { name: "Clear search and filters" })).toBeNull();
 
-  router.history.push("/bibliothek?q=gibtsnicht&type=image");
+  router.history.push("/library?q=gibtsnicht&type=image");
   await page.findByText("No matching assets");
   fireEvent.click(page.getByRole("button", { name: "Clear search and filters" }));
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));
@@ -533,7 +533,7 @@ test("empty states: project without assets, search without hits with reset", asy
 
 test('empty search across all projects: the hint does not speak of "this project"', async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [] });
-  renderApp("/bibliothek");
+  renderApp("/library");
   const page = await main();
 
   await page.findByText("No assets yet");
@@ -543,7 +543,7 @@ test('empty search across all projects: the hint does not speak of "this project
 
 test("loading state as skeleton until the first page arrives", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL] });
-  renderApp("/bibliothek?project=star-port");
+  renderApp("/library?project=star-port");
   const page = await main();
   expect(await page.findAllByRole("status", { name: "Loading …" })).toBeTruthy();
   await waitFor(() => expect(cards(page)).toEqual(["Hull"]));

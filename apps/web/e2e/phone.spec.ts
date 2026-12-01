@@ -184,20 +184,20 @@ test.describe("phone, 390 × 844", () => {
     }
   });
 
-  test("start: “With Claude” lists your open thread; its asset page shows it, with a reply of 44 px", async ({
+  test("start: “With agents” lists your open thread; its asset page shows it, with a reply of 44 px", async ({
     page,
     baseURL,
   }) => {
     test.slow();
     const { human, anchor } = await seedMorning(page, baseURL);
-    // Your new comment on the current version puts the ball in the agent's court: the question is under “With Claude”.
+    // Your new comment on the current version puts the ball in the agent's court: the question is under “With agents”.
     await human.createComment(anchor.id, "Rust too orange, please more blue.", { version: 2 });
 
     await page.goto("/");
-    const claude = page.getByRole("region", { name: /^With Claude/ });
+    const claude = page.getByRole("region", { name: /^With agents/ });
     const waiting = claude.getByRole("link", { name: /^Anchor/ });
     await expect(waiting).toContainText("Space Crew · Open thread");
-    await expectPhoneFit(page, "start with “With Claude”");
+    await expectPhoneFit(page, "start with “With agents”");
     await waiting.tap();
     await expect(page.getByRole("heading", { name: "Anchor", level: 1 })).toBeVisible();
     const thread = page
@@ -207,7 +207,7 @@ test.describe("phone, 390 × 844", () => {
     await expect(thread).toBeVisible();
     const reply = thread.getByRole("button", { name: "Reply", exact: true });
     expect((await box(reply)).height).toBeGreaterThanOrEqual(44);
-    await expectPhoneFit(page, "asset page from “With Claude”");
+    await expectPhoneFit(page, "asset page from “With agents”");
   });
 
   test("points: switch the tool on, tap the image, a sheet from below takes the text, the marker has a 44 px tap area", async ({
@@ -373,7 +373,7 @@ test.describe("phone, 390 × 844", () => {
   }) => {
     test.slow();
     await seedMorning(page, baseURL);
-    await page.goto("/bibliothek");
+    await page.goto("/library");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
     await expectPhoneFit(page, "library");
     // The filters sit in a sheet behind a button; there they are 44 px targets too, and the sheet scrolls when it is
@@ -387,7 +387,7 @@ test.describe("phone, 390 × 844", () => {
       .getByRole("radiogroup", { name: "Type" })
       .getByRole("radio", { name: "Audio" })
       .tap();
-    await expect(page).toHaveURL(/\/bibliothek\?type=audio$/);
+    await expect(page).toHaveURL(/\/library\?type=audio$/);
     await filterSheet.getByRole("checkbox", { name: "Trash" }).scrollIntoViewIfNeeded();
     await expect(filterSheet.getByRole("checkbox", { name: "Trash" })).toBeInViewport();
     await page.keyboard.press("Escape");
@@ -395,21 +395,21 @@ test.describe("phone, 390 × 844", () => {
     await expect(page.getByRole("button", { name: "Filters (1)" })).toBeFocused();
     // The chip removes the filter again; sort order and view sit next to the button.
     await page.getByRole("button", { name: "Remove filter Type: Audio" }).tap();
-    await expect(page).toHaveURL(/\/bibliothek$/);
+    await expect(page).toHaveURL(/\/library$/);
     await page.getByRole("button", { name: /^Sort by: / }).tap();
     await expect(page.getByRole("menuitemradio", { name: "Newest first" })).toBeVisible();
     await expectPhoneFit(page, "library sort menu");
     await page.keyboard.press("Escape");
 
     // Search by need: hits with matches, the “Nothing suitable?” brief and the grid instead of the list.
-    await page.goto("/bibliothek?q=anchor+rusty");
+    await page.goto("/library?q=anchor+rusty");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(1);
     await expect(page.getByText("Nothing suitable?")).toBeVisible();
     await expectPhoneFit(page, "library search");
-    await page.goto("/bibliothek");
+    await page.goto("/library");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
     await expectPhoneFit(page, "library grid");
-    await page.goto("/bibliothek?view=list");
+    await page.goto("/library?view=list");
     await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
 
     // Selection: a tap on the checkbox (44 px) brings up the bottom bar, which spans the full width.
@@ -493,7 +493,7 @@ test.describe("phone, 390 × 844", () => {
     const inset = 34;
     await emulateSafeArea(page, { top: 47, bottom: inset });
 
-    await page.goto("/p/kestrel/durchgang");
+    await page.goto("/p/kestrel/pass");
     await expect(page.getByRole("heading", { level: 1, name: "Boom" })).toBeVisible();
     const variants = page.getByRole("group", { name: "Variants" });
     await expect(variants.getByRole("button", { name: "Candidate 2" })).toBeVisible();
@@ -562,7 +562,7 @@ test.describe("phone, 390 × 844", () => {
     const name = `tavern_ambience_loop_variant_${"0123456789".repeat(6)}`;
     await data.createFile("kestrel", name, { path: "long.png", data: picture(RUST, TEAL) });
 
-    await page.goto("/p/kestrel/durchgang");
+    await page.goto("/p/kestrel/pass");
     const title = page.getByRole("heading", { level: 1, name });
     await expect(title).toBeVisible();
     await expect(page.locator("[data-slot=pass-stage] img").first()).toBeVisible();
@@ -630,7 +630,7 @@ test.describe("phone, 390 × 844", () => {
     page,
   }) => {
     await setupAdmin(page);
-    await page.goto("/bibliothek");
+    await page.goto("/library");
     await page.getByRole("button", { name: "Filters" }).tap();
     const sheet = page.getByRole("dialog", { name: "Filters" });
     const heading = sheet.getByRole("heading", { name: "Filters" });
@@ -712,7 +712,7 @@ for (const size of SIZES) {
       expect(approve.x).toBeGreaterThanOrEqual(side);
       expect(approve.x + approve.width).toBeLessThanOrEqual(size.width - side);
 
-      await page.goto("/bibliothek");
+      await page.goto("/library");
       await expect(page.locator("main [data-hit-name]")).toHaveCount(3);
       await expectPhoneFit(page, `library, ${where}`);
 
@@ -795,7 +795,7 @@ for (const size of SIZES) {
       const side = landscape ? 47 : 0;
       if (landscape) await emulateSafeArea(page, { left: side, right: side, bottom: 21 });
 
-      await page.goto("/p/kestrel/durchgang");
+      await page.goto("/p/kestrel/pass");
       for (const name of ["Boom", "Hero"]) {
         await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
         const strip = page.getByRole("group", { name: "Variants" });

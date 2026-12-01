@@ -10392,7 +10392,7 @@ export interface components {
         };
         PasswordResetCreated: {
             id: string;
-            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response */
+            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response */
             url: string;
             /** @description The token in plain text (`rst_…`), only in this response */
             token: string;
@@ -10409,7 +10409,7 @@ export interface components {
         InvitationCreated: components["schemas"]["Invitation"] & {
             /** @description The token in plain text (`inv_…`), only in this response */
             token: string;
-            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response */
+            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response */
             url: string;
         };
         Invitation: {

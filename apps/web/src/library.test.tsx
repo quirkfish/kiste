@@ -117,7 +117,7 @@ const server = (assets = ALL) =>
 // assets.test.tsx). Hence a generous timeout; the default 5 s stays for all others.
 test("hit list as a table: name with project, description with hits, tags, status with version", async () => {
   server();
-  renderApp("/bibliothek?q=calm+space&view=list");
+  renderApp("/library?q=calm+space&view=list");
   const page = await main();
 
   const table = await page.findByRole("table", { name: "Hits" });
@@ -152,7 +152,7 @@ test("hit list as a table: name with project, description with hits, tags, statu
 
 test('candidate set in the list: "Candidate set" mark, number of candidates, no status, link to the contact sheet', async () => {
   server();
-  renderApp("/bibliothek");
+  renderApp("/library");
   await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
 
   const set = hitRow("Anchor Run");
@@ -179,7 +179,7 @@ test("creator and pick come from the hit: shape by user kind, no request per set
     decision: "picked",
   });
   const calls = server([HANGAR, DRONE, ANCHOR, unknown, decided]);
-  renderApp("/bibliothek?view=list");
+  renderApp("/library?view=list");
   await waitFor(() => expect(hitNames()).toHaveLength(5));
 
   // Agent: rounded square with a robot icon and name; the kind is also there for screen readers.
@@ -210,7 +210,7 @@ test("creator and pick come from the hit: shape by user kind, no request per set
 
 test("any-word search: one word is enough, approved first; the defaults are not in the address", async () => {
   const calls = server();
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
   const page = await main();
   await waitFor(() => expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience", "Anchor Run"]));
 
@@ -247,7 +247,7 @@ test("any-word search: one word is enough, approved first; the defaults are not 
 
 test('rejected hits are hidden, with a hint; the "Rejected" status and the toggle show them', async () => {
   const calls = server();
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
   const page = await main();
   await waitFor(() => expect(hitNames()).not.toContain("Old Pad"));
   const hide = (await libraryFilters()).getByRole("checkbox", {
@@ -284,7 +284,7 @@ test('rejected hits are hidden, with a hint; the "Rejected" status and the toggl
 
 test("facets: project, type and sort are in the address and go to the server", async () => {
   const calls = server();
-  const router = renderApp("/bibliothek");
+  const router = renderApp("/library");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
 
@@ -329,7 +329,7 @@ test("facets: project, type and sort are in the address and go to the server", a
 
 test('"Filters (1)" with "all words": "Reset filters" shows and clears it, the search term stays', async () => {
   server();
-  const router = renderApp("/bibliothek?q=space+drone&match=all");
+  const router = renderApp("/library?q=space+drone&match=all");
   const page = await main();
   expect(await screen.findByRole("button", { name: "Filters (1)" })).toBeTruthy();
   fireEvent.click(page.getByRole("button", { name: "Reset filters" }));
@@ -342,7 +342,7 @@ test("selection: bar with count and names, copy references, download only for on
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   server();
-  renderApp("/bibliothek");
+  renderApp("/library");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   expect(page.queryByRole("region", { name: "Selection" })).toBeNull();
@@ -390,7 +390,7 @@ test("selection: bar with count and names, copy references, download only for on
 
 test("keyboard: j and k move the cursor, x selects, space shows the preview, Enter opens, Esc closes", async () => {
   server();
-  const router = renderApp("/bibliothek?view=list");
+  const router = renderApp("/library?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toEqual(["Space Drone", "Hangar Ambience", "Anchor Run"]));
 
@@ -438,7 +438,7 @@ test("keyboard: j and k move the cursor, x selects, space shows the preview, Ent
 
 test("keyboard: in the search field ↓ leads to the hits, keys in the field belong to it", async () => {
   server();
-  renderApp("/bibliothek?view=list");
+  renderApp("/library?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
 
@@ -484,7 +484,7 @@ test("image preview: details, reference, open and download; the button opens it 
       ],
     },
   });
-  renderApp("/bibliothek?view=list");
+  renderApp("/library?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
 
@@ -533,7 +533,7 @@ test("audio preview plays the file, a set preview shows count and pick from the 
   // jsdom knows no audio formats; the browser says "maybe".
   const canPlay = vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
   const calls = server();
-  renderApp("/bibliothek?view=list");
+  renderApp("/library?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
 
@@ -567,7 +567,7 @@ test("agent view: the command follows the search, is copyable and names what the
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   server();
-  const router = renderApp("/bibliothek?q=calm+space&type=audio&status=approved&creator=comfy-bot");
+  const router = renderApp("/library?q=calm+space&type=audio&status=approved&creator=comfy-bot");
   const page = await main();
   const agent = within(await page.findByRole("region", { name: "Agent view" }));
 
@@ -592,7 +592,7 @@ test("agent view: the command follows the search, is copyable and names what the
 
 test("agent view: with a project in the address the project is in the command", async () => {
   server();
-  renderApp("/bibliothek?project=starfield&q=hull");
+  renderApp("/library?project=starfield&q=hull");
   const page = await main();
   const agent = within(await page.findByRole("region", { name: "Agent view" }));
   expect(agent.getByText('kiste search "hull" --project starfield --any --kind any')).toBeTruthy();
@@ -602,7 +602,7 @@ test('brief "Nothing suitable?": text from search text, type and references, edi
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   const calls = server();
-  renderApp("/bibliothek");
+  renderApp("/library");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   // Without search text there is no brief.
@@ -663,7 +663,7 @@ test("recently viewed: without search text a row of recently opened assets, from
     ]),
   );
   server();
-  renderApp("/bibliothek");
+  renderApp("/library");
   const page = await main();
   const section = await page.findByRole("region", { name: "Recently viewed" });
   const recent = within(section);
@@ -708,7 +708,7 @@ test("recently viewed: the asset page remembers the asset, a set page does not",
 
 test("grid as default, table as second view: cards with selection and cursor, kept in the address", async () => {
   server();
-  const router = renderApp("/bibliothek?view=list");
+  const router = renderApp("/library?view=list");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   expect(page.queryByRole("list", { name: "Hits" })).toBeNull();
@@ -746,7 +746,7 @@ test("grid as default, table as second view: cards with selection and cursor, ke
 test("filters as chips: every active filter shows with its value and can be removed individually", async () => {
   server();
   const router = renderApp(
-    "/bibliothek?q=calm+space&match=all&project=starfield&type=audio&status=approved&inGame=in_game&tag=calm&creator=comfy-bot&from=2026-01-01&to=2026-02-01&openComments=true&withRejected=true&archived=true&deletionSuggested=true&trash=true",
+    "/library?q=calm+space&match=all&project=starfield&type=audio&status=approved&inGame=in_game&tag=calm&creator=comfy-bot&from=2026-01-01&to=2026-02-01&openComments=true&withRejected=true&archived=true&deletionSuggested=true&trash=true",
   );
   const page = await main();
   const chips = within(await page.findByRole("list", { name: "Active filters" }));
@@ -782,7 +782,7 @@ test("filters as chips: every active filter shows with its value and can be remo
 
   // Without a deviation from the default no chips: rejected hidden, one word is enough.
   cleanup();
-  renderApp("/bibliothek?q=calm");
+  renderApp("/library?q=calm");
   const plain = await main();
   await waitFor(() => expect(hitNames()).not.toHaveLength(0));
   expect(plain.queryByRole("list", { name: "Active filters" })).toBeNull();
@@ -791,7 +791,7 @@ test("filters as chips: every active filter shows with its value and can be remo
 
 test('"Filter" popover by keyboard: focus goes in, Esc closes, focus returns to the button', async () => {
   server();
-  renderApp("/bibliothek");
+  renderApp("/library");
   const page = await main();
   await waitFor(() => expect(hitNames()).toHaveLength(3));
   // Before the hits only the search field and the buttons: the filters are in the popover.
@@ -827,13 +827,13 @@ test('"Filter" popover by keyboard: focus goes in, Esc closes, focus returns to 
 
 test("old addresses query the server as before: filters, search term and sort from the address", async () => {
   const cases: [string, Record<string, string>][] = [
-    ["/bibliothek", { kind: "any", sort: "created" }],
+    ["/library", { kind: "any", sort: "created" }],
     [
-      "/bibliothek?q=calm+space&match=all&sort=approved",
+      "/library?q=calm+space&match=all&sort=approved",
       { q: "calm space", match: "all", kind: "any", sort: "approved" },
     ],
     [
-      "/bibliothek?project=starfield&type=audio&status=review&inGame=never&tag=calm&creator=alex",
+      "/library?project=starfield&type=audio&status=review&inGame=never&tag=calm&creator=alex",
       {
         project: "starfield",
         kind: "any",
@@ -846,7 +846,7 @@ test("old addresses query the server as before: filters, search term and sort fr
       },
     ],
     [
-      "/bibliothek?kind=candidate_set&status=approved&from=2026-01-01&to=2026-02-01&openComments=true",
+      "/library?kind=candidate_set&status=approved&from=2026-01-01&to=2026-02-01&openComments=true",
       {
         kind: "candidate_set",
         from: "2026-01-01",
@@ -856,10 +856,10 @@ test("old addresses query the server as before: filters, search term and sort fr
       },
     ],
     [
-      "/bibliothek?archived=true&deletionSuggested=true&withRejected=true&view=list",
+      "/library?archived=true&deletionSuggested=true&withRejected=true&view=list",
       { kind: "any", archive: "all", deletionSuggested: "true", sort: "created" },
     ],
-    ["/bibliothek?trash=true&archived=true", { kind: "any", archive: "trash", sort: "created" }],
+    ["/library?trash=true&archived=true", { kind: "any", archive: "trash", sort: "created" }],
   ];
   for (const [url, query] of cases) {
     const calls = server();

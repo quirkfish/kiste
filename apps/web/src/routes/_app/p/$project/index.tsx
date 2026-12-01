@@ -13,7 +13,7 @@ import { parseCastSearch } from "@/lib/cast";
 /**
  * The project page is the cast (ADR 0025, section 1): every asset of the project once, by its state. The header (ADR 0029,
  * section 6) carries the project colour, "Start pass · n" and "Upload"; the previous view (library with project filter)
- * is reached through the search field above the list (`/bibliothek?project=<slug>&q=…`).
+ * is reached through the search field above the list (`/library?project=<slug>&q=…`).
  */
 export const Route = createFileRoute("/_app/p/$project/")({
   validateSearch: parseCastSearch,

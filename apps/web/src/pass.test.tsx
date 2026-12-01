@@ -160,15 +160,15 @@ test("entry: 'Start pass · n' in the header, with the list's type filter; next 
   // The same name in the header and in the dock below the list; both carry the type filter.
   const starts = await screen.findAllByRole("link", { name: "Start pass, 3 new" });
   expect(starts.map((start) => start.getAttribute("href"))).toEqual([
-    "/p/moonbase/durchgang?type=audio",
-    "/p/moonbase/durchgang?type=audio",
+    "/p/moonbase/pass?type=audio",
+    "/p/moonbase/pass?type=audio",
   ]);
   expect(screen.getByRole("button", { name: "Mark 4 in the project as seen" })).toBeTruthy();
 });
 
 test("per asset: progress, name, in-game path, note, previous and the run's candidates with the favorite", async () => {
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   expect(screen.getByText("1 of 4")).toBeTruthy();
   expect(progress()).toEqual(["Boom: open", "Hiss: open", "Bang: open", "Hero: open"]);
@@ -189,21 +189,21 @@ test("per asset: progress, name, in-game path, note, previous and the run's cand
 
 test("the consumer precedes the in-game path unless it is called `default` (ADR 0026)", async () => {
   server([{ ...BOOM, usage: { ...BOOM.usage, consumer: "sketchpad-spiel" } }]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   expect(screen.getByText("sketchpad-spiel · sfx/boom.wav")).toBeTruthy();
 });
 
 test("`default` next to a second consumer is shown by name (ADR 0026)", async () => {
   server([{ ...BOOM, usage: { ...BOOM.usage, morePaths: 1, consumers: 2 } }]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   expect(screen.getByText("default · sfx/boom.wav")).toBeTruthy();
 });
 
 test("without a run for the current version: no candidates, 'Current' and a link to the runs; previous disabled without a comparison", async () => {
   server();
-  renderApp("/p/moonbase/durchgang?at=hiss");
+  renderApp("/p/moonbase/pass?at=hiss");
   await asset("Hiss");
   expect(
     variants()
@@ -220,7 +220,7 @@ test("without a run for the current version: no candidates, 'Current' and a link
 test("keyboard: 2 and Enter take candidate 2, the next follows and plays; X rejects; after the last verdict the summary; after 5 s all verdicts go out", async () => {
   fakeTimers();
   const calls = server();
-  const router = renderApp("/p/moonbase/durchgang");
+  const router = renderApp("/p/moonbase/pass");
   await asset("Boom");
   await variants().findByRole("button", { name: "Candidate 2" });
 
@@ -295,7 +295,7 @@ test("keyboard: 2 and Enter take candidate 2, the next follows and plays; X reje
 
 test("B plays the comparison version, Space pauses and resumes, arrows page through", async () => {
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   press("b");
   await waitFor(() =>
@@ -316,7 +316,7 @@ test("B plays the comparison version, Space pauses and resumes, arrows page thro
 
 test("the keyboard help (`?` and the header button) lists all pass shortcuts; the candidate digits in one line", async () => {
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   await variants().findByRole("button", { name: "Candidate 3" });
   expect(await helpRows()).toEqual([
@@ -341,7 +341,7 @@ test("the keyboard help (`?` and the header button) lists all pass shortcuts; th
 
 test("the film strip: favorite with a badge, a shortcut per frame, one tab stop per frame; the arrows keep paging through the pass", async () => {
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   const favorite = await variants().findByRole("button", {
     name: "Candidate 1, favorite of Agent",
@@ -407,7 +407,7 @@ test("with a run, the candidate whose copy is the current version is selected fi
     },
     choices: { [RUN.id]: { favorite: 2, pick: 2 }, [POSTER_RUN.id]: { favorite: 3, pick: 3 } },
   });
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   await variants().findByRole("button", { name: /^Candidate 2/ });
   expect(pressed()).toEqual(["Candidate 2, favorite of Agent"]);
@@ -437,7 +437,7 @@ test("pick ≠ favorite: the current version is the copy of pick #5, not of favo
     },
     choices: { [POSTER_RUN.id]: { favorite: 3, pick: 5 } },
   });
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Poster");
   await variants().findByRole("button", { name: "Candidate 6" });
   const pressed = variants()
@@ -457,7 +457,7 @@ test("marker stroke: the verdict is drawn on its asset for 0.4 s, then the pass 
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   expect(stageMarks()).toEqual([]);
   expect(tally()).toBe("4 open");
@@ -499,7 +499,7 @@ test("marker stroke: a second click on 'Looks good' while drawing has no effect;
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   const calls = server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   const looksGood = () =>
     within(screen.getByRole("group", { name: "Verdict on Boom" })).getByRole("button", {
@@ -519,7 +519,7 @@ test("marker stroke: 'Undo' while drawing keeps the pass on the asset and remove
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   press("Enter");
   expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
@@ -536,7 +536,7 @@ test("marker stroke: on the last asset the summary comes after the drawing, with
   PASS_TIMING.markDrawMs = 400;
   fakeTimers();
   server([HISS]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Hiss");
   press("Enter");
   expect(stageMarks()).toEqual([{ kind: "ring", draw: true }]);
@@ -548,18 +548,18 @@ test("marker stroke: on the last asset the summary comes after the drawing, with
 
 test("?at= restores the position after a reload; a slug that is no longer new starts at the beginning", async () => {
   server();
-  renderApp("/p/moonbase/durchgang?at=bang");
+  renderApp("/p/moonbase/pass?at=bang");
   await asset("Bang");
   expect(screen.getByText("3 of 4")).toBeTruthy();
   cleanup();
-  renderApp("/p/moonbase/durchgang?at=weg");
+  renderApp("/p/moonbase/pass?at=weg");
   await asset("Boom");
 });
 
 test("Undo returns to the judged asset; it is open again", async () => {
   fakeTimers();
   const calls = server();
-  const router = renderApp("/p/moonbase/durchgang");
+  const router = renderApp("/p/moonbase/pass");
   await asset("Boom");
   press("Enter");
   await asset("Hiss");
@@ -577,7 +577,7 @@ test("Undo returns to the judged asset; it is open again", async () => {
 
 test("Esc leads to the project page; with nothing new the pass says so", async () => {
   server([castEntry("moonbase", "Alt", { state: "never" })]);
-  const router = renderApp("/p/moonbase/durchgang");
+  const router = renderApp("/p/moonbase/pass");
   expect(await screen.findByText("Nothing new in this project")).toBeTruthy();
   press("Escape");
   await waitFor(() => expect(router.state.location.pathname).toBe("/p/moonbase"));
@@ -585,7 +585,7 @@ test("Esc leads to the project page; with nothing new the pass says so", async (
 
 test("C comments on the current version; then the summary follows with the comment", async () => {
   const calls = server([BANG]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Bang");
   press("c");
   const dialog = within(await screen.findByRole("dialog", { name: "Comment on Bang v2" }));
@@ -609,7 +609,7 @@ test("many assets: a single bar with the verdict colours instead of a button per
     castEntry("moonbase", `Beep ${i + 1}`, { state: "new", type: "audio" }),
   );
   server(many);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Beep 1");
   expect(screen.getByText("1 of 60")).toBeTruthy();
   expect(screen.queryByRole("navigation", { name: "Progress" })).toBeNull();
@@ -632,7 +632,7 @@ test("many assets: a single bar with the verdict colours instead of a button per
 
 test("after a click on the waveform or a variant, Enter and Space belong to the page again; after moving on the name has focus and the change is announced", async () => {
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   const boom = await asset("Boom");
   mouseClick(screen.getByRole("button", { name: "Play: Current · v3" }));
   expect(document.activeElement).toBe(boom);
@@ -666,7 +666,7 @@ test("if the browser refuses to play, the button stays without a message; if the
     Promise.reject(new DOMException("no gesture", "NotAllowedError")),
   );
   server();
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Boom");
   press("b");
   const button = await screen.findByRole("button", { name: "Play: Before · v2" });
@@ -768,7 +768,7 @@ test("image: the viewer in the large view; B toggles the slider with the previou
   mockFrame();
   Element.prototype.setPointerCapture = vi.fn();
   typesServer([POSTER]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Poster");
   await waitFor(() =>
     expect(stageImages()).toContain(
@@ -814,7 +814,7 @@ test("image: the viewer in the large view; B toggles the slider with the previou
 
 test("video: Space plays and pauses; after a verdict the video does not play by itself", async () => {
   typesServer([BANG, CLIP]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Bang");
   press("Enter");
   await asset("Clip");
@@ -848,7 +848,7 @@ test("on the phone: Looks good, Others, None fits at the bottom; Others opens th
   }));
   try {
     typesServer([BOOM, HISS]);
-    const router = renderApp("/p/moonbase/durchgang");
+    const router = renderApp("/p/moonbase/pass");
     await asset("Boom");
     // The progress is a strip without jumping: no finger hits 8 px strokes.
     expect(tally()).toBe("2 open");
@@ -880,7 +880,7 @@ test("on the phone: Looks good, Others, None fits at the bottom; Others opens th
     await waitFor(() =>
       expect(screen.queryByRole("group", { name: "Other candidates" })).toBeNull(),
     );
-    expect(router.state.location.pathname).toBe("/p/moonbase/durchgang");
+    expect(router.state.location.pathname).toBe("/p/moonbase/pass");
     await waitFor(() => expect(document.activeElement).toBe(others));
     expect(others.getAttribute("aria-expanded")).toBe("false");
 
@@ -920,7 +920,7 @@ test("on the phone: Looks good, Others, None fits at the bottom; Others opens th
 
 test("the verdict notices do not cover the name, not even two (a failed one and the latest): the page keeps as much space free as they are tall", async () => {
   server([HISS, BANG]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Hiss");
   const page = document.querySelector("[data-slot=pass-page]") as HTMLElement;
   const notices = document.querySelector("[data-slot=held-notices]") as HTMLElement;
@@ -940,7 +940,7 @@ test("if a verdict fails while the summary is shown, the pass opens the failed a
   server([HERO, HISS, BANG], {
     conflicts: { [`POST /assets/${HISS.assetId}/versions/1/status`]: "invalid_status" },
   });
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Hiss");
   press("Enter");
   await asset("Bang");
@@ -958,7 +958,7 @@ test("if a verdict fails while the summary is shown, the pass opens the failed a
 test("the end is reachable at any time: → after the last asset and 'End pass'; ← leads back to the last; the end names what is not judged and marks exactly the rest of the snapshot; nothing is sent meanwhile", async () => {
   fakeTimers();
   const calls = server();
-  const router = renderApp("/p/moonbase/durchgang");
+  const router = renderApp("/p/moonbase/pass");
   await asset("Boom");
   press("ArrowRight");
   await asset("Hiss");
@@ -986,7 +986,7 @@ test("the end is reachable at any time: → after the last asset and 'End pass';
   await asset("Bang");
   fireEvent.click(screen.getByRole("button", { name: "End pass" }));
   await screen.findByRole("heading", { level: 1, name: "1 asset judged" });
-  expect(router.state.location.pathname).toBe("/p/moonbase/durchgang");
+  expect(router.state.location.pathname).toBe("/p/moonbase/pass");
   expect(verdictCalls(calls)).toEqual([]);
   expect(calls.filter((c) => c.route === "PUT /projects/moonbase/seen")).toEqual([]);
 
@@ -1010,7 +1010,7 @@ test("if something new arrived since the snapshot, the end says so in one senten
   });
   const cast = { items: [HISS, BANG], syncedAt: "2026-11-28T08:00:00.000Z" };
   server([HISS, BANG], { cast: { moonbase: cast } });
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Hiss");
   // An asset arrives after the snapshot.
   cast.items = [later, HISS, BANG];
@@ -1025,7 +1025,7 @@ test("if something new arrived since the snapshot, the end says so in one senten
 test("verdict keys apply only 300 ms after an asset appears: a second quick Enter does not judge the next one", async () => {
   PASS_TIMING.verdictKeyDelayMs = 300;
   server([HISS, BANG]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Hiss");
   const keysOn = () =>
     waitFor(() =>
@@ -1047,12 +1047,12 @@ test("verdict keys apply only 300 ms after an asset appears: a second quick Ente
 
 test("without reconciliation the pass shows no 'not in game'", async () => {
   server([HISS], { cast: { moonbase: { items: [HISS], syncedAt: null } } });
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Hiss");
   expect(screen.queryByText("Not in game")).toBeNull();
   cleanup();
   server([HISS]);
-  renderApp("/p/moonbase/durchgang");
+  renderApp("/p/moonbase/pass");
   await asset("Hiss");
   expect(screen.getByText("Not in game")).toBeTruthy();
 });

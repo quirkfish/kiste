@@ -194,7 +194,7 @@ test("Approve takes effect at once: status, buttons, history and list follow wit
   expect(page.getByText("Version 2 is now: Approved.").getAttribute("aria-live")).toBe("polite");
 
   // In the library the asset shows the new status.
-  router.history.push("/bibliothek?project=moonbase");
+  router.history.push("/library?project=moonbase");
   await waitFor(() => expect(hitNames()).toEqual(["Hull"]));
   expect(hitRow("Hull").getByText("Approved")).toBeTruthy();
 });

@@ -550,7 +550,7 @@ test("set page: Keep makes a new asset on the project page; the library shows bo
   // The cast lists the new asset (the set only because it still waits for a pick); the library shows both.
   await page.goto("/p/moon-base?state=all");
   await expect(page.locator('main [data-cast-row="wing_3"]')).toBeVisible();
-  await page.goto("/bibliothek?q=wing");
+  await page.goto("/library?q=wing");
   await expect(hitRow(page, "wing_3")).toBeVisible();
   await expect(hitRow(page, "Wing").getByText("Candidate set")).toBeVisible();
   await expect(hitRow(page, "Wing").getByText(/favorited|open ·/)).toHaveCount(0);

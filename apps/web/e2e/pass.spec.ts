@@ -68,7 +68,7 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
     .locator("[data-slot=project-heading]")
     .getByRole("link", { name: "Start pass, 8 new" })
     .click();
-  await expect(page).toHaveURL(/\/p\/kestrel\/durchgang$/);
+  await expect(page).toHaveURL(/\/p\/kestrel\/pass$/);
   await expect(page.getByText("1 of 8", { exact: true })).toBeVisible();
   // Without a gesture on this page nothing plays by itself; the play button is there.
   await expect(page.getByRole("button", { name: /^Play: Current · v\d$/ })).toBeVisible();
@@ -150,7 +150,7 @@ test("keyboard only: eight sounds judged; 2 then Enter takes candidate 2, B play
 
 test("?at= restores the position after a reload", async ({ page, baseURL }) => {
   await project(page, baseURL, ["Boom", "Click", "Zap"]);
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
@@ -176,7 +176,7 @@ test("after a mouse click Enter and Space keep their meaning: click the wave, th
 }) => {
   await project(page, baseURL, ["Boom", "Click"]);
   const played = await recordPlayback(page);
-  await page.goto("/p/kestrel/durchgang?at=boom");
+  await page.goto("/p/kestrel/pass?at=boom");
   await expect(heading(page)).toHaveText("Boom");
   await loop(page);
   await page.getByRole("button", { name: /^Play: Current · v2$/ }).click();
@@ -209,7 +209,7 @@ test("many new assets: one progress strip of equal pieces without jump instead o
   await project(page, baseURL, ["Boom", ...names]);
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/p/kestrel/durchgang");
+    await page.goto("/p/kestrel/pass");
     await expect(page.getByText("1 of 46", { exact: true })).toBeVisible();
     const bar = page.locator("[data-slot=pass-progress-bar]");
     await expect(bar).toBeVisible();
@@ -240,7 +240,7 @@ test("verdict marks: the ring is drawn on the judged asset for 0.4 s, then the p
   baseURL,
 }) => {
   await project(page, baseURL, ["Boom", "Click", "Zap"]);
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   await expect(marks(page)).toHaveCount(0);
   const first = (await heading(page).textContent()) ?? "";
@@ -295,7 +295,7 @@ test("verdict marks with reduced motion: the mark stands at once without drawing
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await project(page, baseURL, ["Boom", "Click"]);
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(page.getByText("1 of 2", { exact: true })).toBeVisible();
   await pressVerdict(page, "Enter");
   const ring = marks(page);
@@ -314,7 +314,7 @@ test("progress up to 40 assets: a stroke per asset in the colour of its verdict,
   baseURL,
 }) => {
   await project(page, baseURL, ["Boom", "Click", "Zap"]);
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   const progress = page.getByRole("navigation", { name: "Progress" });
   const strokes = progress.getByRole("button");
@@ -367,7 +367,7 @@ test("one asset of each type through the pass: the image with the slider (B) and
   await agent.setFavorite(set.id, 1);
   const played = await recordPlayback(page);
 
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(page.getByText("1 of 5", { exact: true })).toBeVisible();
   const seen: string[] = [];
   for (let i = 0; i < 5; i++) {
@@ -432,7 +432,7 @@ test("the filmstrip selects a variant by click and by digit without taking the a
   await page.setViewportSize({ width: 1440, height: 900 });
   await project(page, baseURL, ["Boom", "Click"]);
   const played = await recordPlayback(page);
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(heading(page)).toHaveText("Boom");
   const strip = variants(page);
   const first = strip.getByRole("button", { name: "Candidate 1, favorite of Claude" });
@@ -477,7 +477,7 @@ test("the filmstrip selects a variant by click and by digit without taking the a
   ]);
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
-  await expect(page).toHaveURL(/durchgang/);
+  await expect(page).toHaveURL(/pass/);
   await page.getByRole("button", { name: "Show keyboard shortcuts" }).click();
   await expect(help).toBeVisible();
 });
@@ -528,7 +528,7 @@ for (const [where, viewport] of [
       }
       return route.fallback();
     });
-    await page.goto("/p/kestrel/durchgang");
+    await page.goto("/p/kestrel/pass");
     await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
     const back = page.getByRole("link", { name: "Kestrel", exact: true });
     const first = (await heading(page).textContent()) ?? "";
@@ -602,7 +602,7 @@ test("one asset is one screen at 1440 × 900 and 1280 × 720: heading, stage, va
     { width: 1280, height: 720 },
   ]) {
     await page.setViewportSize(size);
-    await page.goto("/p/kestrel/durchgang");
+    await page.goto("/p/kestrel/pass");
     for (let i = 0; i < total; i++) {
       await expect(page.getByText(`${i + 1} of ${total}`, { exact: true })).toBeVisible();
       const name = (await heading(page).textContent()) ?? "";
@@ -668,7 +668,7 @@ test("a pass with skipped assets reaches the end with → and with End pass; the
   baseURL,
 }) => {
   await project(page, baseURL, ["Boom", "Click", "Zap"]);
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(page.getByText("1 of 3", { exact: true })).toBeVisible();
   const first = (await heading(page).textContent()) ?? "";
   await pressVerdict(page, "Enter");
@@ -718,7 +718,7 @@ test("a long name without spaces wraps on the desktop: main does not scroll side
   await data.createProject("Kestrel");
   const name = `tavern_ambience_loop_variant_${"0123456789".repeat(6)}`;
   await data.createImage("kestrel", name);
-  await page.goto("/p/kestrel/durchgang");
+  await page.goto("/p/kestrel/pass");
   await expect(heading(page)).toHaveText(name);
   const main = page.locator("main");
   const overflow = await main.evaluate((el) => el.scrollWidth - el.clientWidth);

@@ -5,7 +5,7 @@ import { parseAssetSearch } from "@/lib/asset-search";
 import { inventoryTotal, type StateCounts } from "@/lib/inventory";
 
 /** The library: all assets, with `?project=` only those of one project. */
-export const LIBRARY = "/bibliothek";
+export const LIBRARY = "/library";
 
 /** `id` of the library's search field; ⌘K focuses it. */
 export const SEARCH_FIELD_ID = "library-search";

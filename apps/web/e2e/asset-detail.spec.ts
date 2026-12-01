@@ -76,7 +76,7 @@ test("asset detail: open from the list, see the prompt, switch version, add a ta
   await expect(page).toHaveURL(/\?v=1$/);
   await expect(page.getByRole("list", { name: "Tags" }).getByText("style/lowpoly")).toBeVisible();
 
-  await page.goto("/bibliothek?project=moon-base&tag=style");
+  await page.goto("/library?project=moon-base&tag=style");
   await expect(hitRow(page, "Hull")).toBeVisible();
 });
 

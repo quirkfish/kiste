@@ -186,7 +186,7 @@ export function QuestionsCard() {
 }
 
 /**
- * "With Claude" (formerly "Waiting for agents"): per entry the agent as a rounded square (ADR 0012), title, project,
+ * "With agents" (formerly "Waiting for agents"): per entry the agent as a rounded square (ADR 0012), title, project,
  * reason and date, linking to the set's or asset's page.
  */
 export function ClaudeCard() {

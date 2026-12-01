@@ -378,7 +378,7 @@ test("library: a sprite sheet's card animates on hover; 'Play all' appears only 
   const BOOM = hit("moonbase", "Boom", { spritesheet: { columns: 2, rows: 2 } });
   const HULL = hit("moonbase", "Hull");
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [BOOM, HULL] });
-  renderApp("/bibliothek?view=grid");
+  renderApp("/library?view=grid");
   await waitFor(() => hitRow("Boom"));
   act(() => scrollToEnd());
   const card = (id: string) => document.querySelector(`li[data-hit-id="${id}"]`) as HTMLElement;

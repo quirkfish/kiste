@@ -1,5 +1,5 @@
 // The token of an account link (invitation or password reset, F-71, ADR 0017). It lives in the fragment (`#t=<token>`) so
-// neither the request logger nor a proxy sees it. The `/einladung` page reads it once, removes it from the URL and keeps
+// neither the request logger nor a proxy sees it. The `/invitation` page reads it once, removes it from the URL and keeps
 // it in memory only: never in a URL, the query cache or browser storage.
 
 /** The token from the fragment (`#t=…` or `t=…`, as the router returns it without `#`); `null` without a token. */

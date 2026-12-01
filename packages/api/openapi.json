@@ -4655,7 +4655,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response"
+            "description": "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response"
           },
           "token": {
             "type": "string",
@@ -4707,7 +4707,7 @@
               },
               "url": {
                 "type": "string",
-                "description": "The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response"
+                "description": "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response"
               }
             },
             "required": [

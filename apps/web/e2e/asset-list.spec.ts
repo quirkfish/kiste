@@ -41,7 +41,7 @@ test("asset list: create via API, see it in the project, find it in the library"
 
   // In the library with the project: type, status and tags on the card.
   await page.getByRole("searchbox", { name: "Search the library in Moon Base" }).press("Enter");
-  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
+  await expect(page).toHaveURL(/\/library\?project=moon-base$/);
   const inLibrary = card(page, "Hull");
   await expect(inLibrary.getByText("Image", { exact: true })).toBeVisible();
   await expect(inLibrary.getByText("Draft", { exact: true })).toBeVisible();
@@ -53,11 +53,11 @@ test("asset list: create via API, see it in the project, find it in the library"
   // ⌘K leads from the project page into the library (not into the project page's search field); its search field finds
   // the asset by a word from the ComfyUI prompt, across projects.
   await page.keyboard.press("Control+K");
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   const search = page.getByRole("searchbox", { name: "Search text" });
   await expect(search).toBeFocused();
   await search.fill("spaceship");
-  await expect(page).toHaveURL(/\/bibliothek\?q=spaceship$/);
+  await expect(page).toHaveURL(/\/library\?q=spaceship$/);
   const found = card(page, "Hull");
   await expect(found).toBeVisible();
   await expect(found.locator("mark", { hasText: "spaceship" })).toBeVisible();
@@ -82,7 +82,7 @@ test("asset list: typing a date never searches for a half-typed year; the finish
     }
   });
 
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(card(page, "Hull")).toBeVisible();
   // In the real date field (en-US: month, day, year) every digit of the year yields a valid date: 0002, 0020, 0202, 2026.
   const from = (await libraryFilters(page)).getByLabel("Created from");
@@ -90,7 +90,7 @@ test("asset list: typing a date never searches for a half-typed year; the finish
   await page.keyboard.type("01012026");
   await expect(from).toHaveValue("2026-01-01");
   await expect(from).toBeFocused(); // nothing left
-  await expect(page).toHaveURL(/\/bibliothek\?from=2026-01-01$/);
+  await expect(page).toHaveURL(/\/library\?from=2026-01-01$/);
   await expect(card(page, "Hull")).toBeVisible();
   // Intermediate states never reached the search, only the finished date.
   expect(fromValues).toEqual(["2026-01-01"]);
@@ -100,7 +100,7 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await setupAdmin(page);
   await seedProjects(baseURL);
 
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeVisible();
 
@@ -108,7 +108,7 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await (await libraryFilters(page)).getByLabel("Tag", { exact: true }).fill("style");
   await expect(card(page, "Dome")).toBeHidden();
   await expect(card(page, "Hull")).toBeVisible();
-  await expect(page).toHaveURL(/\/bibliothek\?tag=style$/);
+  await expect(page).toHaveURL(/\/library\?tag=style$/);
 
   // The address can be shared: reloading shows the same view, the back button the previous one.
   await page.reload();
@@ -121,7 +121,7 @@ test("asset list: tag filter finds sub-tags, state lives in the URL", async ({ p
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden();
   await page.goBack();
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   await expect(card(page, "Dome")).toBeVisible();
 });
 
@@ -133,7 +133,7 @@ test("asset list: on a phone the filters sit in a sheet behind a button and noth
   await setupAdmin(page);
   await seedProjects(baseURL);
 
-  await page.goto("/bibliothek?project=moon-base");
+  await page.goto("/library?project=moon-base");
   await expect(card(page, "Hull")).toBeVisible();
   const overflows = () =>
     page.evaluate(() => document.querySelector("main")?.scrollWidth !== window.innerWidth);
@@ -145,7 +145,7 @@ test("asset list: on a phone the filters sit in a sheet behind a button and noth
     .getByRole("radiogroup", { name: "Type" })
     .getByRole("radio", { name: "Image" })
     .click();
-  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base&type=image$/);
+  await expect(page).toHaveURL(/\/library\?project=moon-base&type=image$/);
   await filters.getByRole("button", { name: "Done" }).click();
   await expect(filters).toBeHidden();
   await expect(page.getByRole("button", { name: "Filters (1)" })).toBeFocused();
@@ -172,7 +172,7 @@ test("asset list: a long project loads page by page while scrolling", async ({ p
     if (new URL(request.url()).pathname === "/api/v1/search") searches.push(request.url());
   });
 
-  await page.goto("/bibliothek?project=big");
+  await page.goto("/library?project=big");
   const cards = page.locator("main [data-hit-id]");
   await expect(cards).toHaveCount(48); // first page, not all 60
   expect(searches).toHaveLength(1);
@@ -202,7 +202,7 @@ test("asset list: a PNG uploaded as image/png; charset=binary is an image with a
     .poll(async () => (await data.search({ project: "moon-base" }))[0]?.thumbnailSha256)
     .toBeTruthy();
 
-  await page.goto("/bibliothek?project=moon-base");
+  await page.goto("/library?project=moon-base");
   const hull = card(page, "Hull");
   await expect(hull.getByText("Image", { exact: true })).toBeVisible();
   await expect

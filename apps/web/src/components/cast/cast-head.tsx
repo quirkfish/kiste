@@ -211,7 +211,7 @@ export function TypeSwitch({
 
 /**
  * The project page's search field: ↵ jumps to the library with the project as filter and the search term
- * (`/bibliothek?project=<slug>&q=…`); without a term only with the project filter.
+ * (`/library?project=<slug>&q=…`); without a term only with the project filter.
  */
 export function ProjectSearch({ project, name }: { project: string; name: string }) {
   const { t } = useTranslation();

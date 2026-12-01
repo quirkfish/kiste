@@ -139,7 +139,7 @@ test("a project without sync shows “Inventory” and the hint", async ({ page,
   const field = page.getByRole("searchbox", { name: "Search the library in Moon Base" });
   await field.fill("brief");
   await field.press("Enter");
-  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base&q=brief$/);
+  await expect(page).toHaveURL(/\/library\?project=moon-base&q=brief$/);
   await expect(hitRow(page, "Briefing")).toBeVisible();
 });
 

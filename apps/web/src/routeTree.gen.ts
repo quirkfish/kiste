@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as EinladungRouteImport } from './routes/einladung'
+import { Route as InvitationRouteImport } from './routes/invitation'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
@@ -18,6 +19,7 @@ import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAdminRouteImport } from './routes/_app/admin'
 import { Route as AppBibliothekRouteImport } from './routes/_app/bibliothek'
+import { Route as AppLibraryRouteImport } from './routes/_app/library'
 import { Route as AppPasswordRouteImport } from './routes/_app/password'
 import { Route as AppProjekteRouteImport } from './routes/_app/projekte'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
@@ -29,6 +31,7 @@ import { Route as AppAdminAuditRouteImport } from './routes/_app/admin/audit'
 import { Route as AppAdminUsersRouteImport } from './routes/_app/admin/users'
 import { Route as AppPProjectIndexRouteImport } from './routes/_app/p/$project/index'
 import { Route as AppPProjectDurchgangRouteImport } from './routes/_app/p/$project/durchgang'
+import { Route as AppPProjectPassRouteImport } from './routes/_app/p/$project/pass'
 import { Route as AppPProjectSettingsRouteImport } from './routes/_app/p/$project/settings'
 import { Route as AppPProjectAAssetRouteImport } from './routes/_app/p/$project/a.$asset'
 import { Route as AppPProjectSetsIndexRouteImport } from './routes/_app/p/$project/sets.index'
@@ -43,6 +46,11 @@ const AppRoute = AppRouteImport.update({
 const EinladungRoute = EinladungRouteImport.update({
   id: '/einladung',
   path: '/einladung',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InvitationRoute = InvitationRouteImport.update({
+  id: '/invitation',
+  path: '/invitation',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -78,6 +86,11 @@ const AppAdminRoute = AppAdminRouteImport.update({
 const AppBibliothekRoute = AppBibliothekRouteImport.update({
   id: '/bibliothek',
   path: '/bibliothek',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLibraryRoute = AppLibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPasswordRoute = AppPasswordRouteImport.update({
@@ -135,6 +148,11 @@ const AppPProjectDurchgangRoute = AppPProjectDurchgangRouteImport.update({
   path: '/p/$project/durchgang',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPProjectPassRoute = AppPProjectPassRouteImport.update({
+  id: '/p/$project/pass',
+  path: '/p/$project/pass',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPProjectSettingsRoute = AppPProjectSettingsRouteImport.update({
   id: '/p/$project/settings',
   path: '/p/$project/settings',
@@ -171,12 +189,14 @@ const AppPProjectSetsSetFinaleRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/einladung': typeof EinladungRoute
+  '/invitation': typeof InvitationRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/$': typeof AppSplatRoute
   '/account': typeof AppAccountRoute
   '/admin': typeof AppAdminRouteWithChildren
   '/bibliothek': typeof AppBibliothekRoute
+  '/library': typeof AppLibraryRoute
   '/password': typeof AppPasswordRoute
   '/projekte': typeof AppProjekteRoute
   '/search': typeof AppSearchRoute
@@ -187,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/admin/users': typeof AppAdminUsersRoute
   '/admin/': typeof AppAdminIndexRoute
   '/p/$project/durchgang': typeof AppPProjectDurchgangRoute
+  '/p/$project/pass': typeof AppPProjectPassRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project/': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -197,11 +218,13 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/einladung': typeof EinladungRoute
+  '/invitation': typeof InvitationRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/$': typeof AppSplatRoute
   '/account': typeof AppAccountRoute
   '/bibliothek': typeof AppBibliothekRoute
+  '/library': typeof AppLibraryRoute
   '/password': typeof AppPasswordRoute
   '/projekte': typeof AppProjekteRoute
   '/search': typeof AppSearchRoute
@@ -213,6 +236,7 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AppAdminUsersRoute
   '/admin': typeof AppAdminIndexRoute
   '/p/$project/durchgang': typeof AppPProjectDurchgangRoute
+  '/p/$project/pass': typeof AppPProjectPassRoute
   '/p/$project/settings': typeof AppPProjectSettingsRoute
   '/p/$project': typeof AppPProjectIndexRoute
   '/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -225,12 +249,14 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/einladung': typeof EinladungRoute
+  '/invitation': typeof InvitationRoute
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/account': typeof AppAccountRoute
   '/_app/admin': typeof AppAdminRouteWithChildren
   '/_app/bibliothek': typeof AppBibliothekRoute
+  '/_app/library': typeof AppLibraryRoute
   '/_app/password': typeof AppPasswordRoute
   '/_app/projekte': typeof AppProjekteRoute
   '/_app/search': typeof AppSearchRoute
@@ -242,6 +268,7 @@ export interface FileRoutesById {
   '/_app/admin/users': typeof AppAdminUsersRoute
   '/_app/admin/': typeof AppAdminIndexRoute
   '/_app/p/$project/durchgang': typeof AppPProjectDurchgangRoute
+  '/_app/p/$project/pass': typeof AppPProjectPassRoute
   '/_app/p/$project/settings': typeof AppPProjectSettingsRoute
   '/_app/p/$project/': typeof AppPProjectIndexRoute
   '/_app/p/$project/a/$asset': typeof AppPProjectAAssetRoute
@@ -255,12 +282,14 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/einladung'
+    | '/invitation'
     | '/login'
     | '/setup'
     | '/$'
     | '/account'
     | '/admin'
     | '/bibliothek'
+    | '/library'
     | '/password'
     | '/projekte'
     | '/search'
@@ -271,6 +300,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/admin/'
     | '/p/$project/durchgang'
+    | '/p/$project/pass'
     | '/p/$project/settings'
     | '/p/$project/'
     | '/p/$project/a/$asset'
@@ -281,11 +311,13 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/einladung'
+    | '/invitation'
     | '/login'
     | '/setup'
     | '/$'
     | '/account'
     | '/bibliothek'
+    | '/library'
     | '/password'
     | '/projekte'
     | '/search'
@@ -297,6 +329,7 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/admin'
     | '/p/$project/durchgang'
+    | '/p/$project/pass'
     | '/p/$project/settings'
     | '/p/$project'
     | '/p/$project/a/$asset'
@@ -308,12 +341,14 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/einladung'
+    | '/invitation'
     | '/login'
     | '/setup'
     | '/_app/$'
     | '/_app/account'
     | '/_app/admin'
     | '/_app/bibliothek'
+    | '/_app/library'
     | '/_app/password'
     | '/_app/projekte'
     | '/_app/search'
@@ -325,6 +360,7 @@ export interface FileRouteTypes {
     | '/_app/admin/users'
     | '/_app/admin/'
     | '/_app/p/$project/durchgang'
+    | '/_app/p/$project/pass'
     | '/_app/p/$project/settings'
     | '/_app/p/$project/'
     | '/_app/p/$project/a/$asset'
@@ -337,6 +373,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   EinladungRoute: typeof EinladungRoute
+  InvitationRoute: typeof InvitationRoute
   LoginRoute: typeof LoginRoute
   SetupRoute: typeof SetupRoute
   STokenRoute: typeof STokenRoute
@@ -356,6 +393,13 @@ declare module '@tanstack/react-router' {
       path: '/einladung'
       fullPath: '/einladung'
       preLoaderRoute: typeof EinladungRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invitation': {
+      id: '/invitation'
+      path: '/invitation'
+      fullPath: '/invitation'
+      preLoaderRoute: typeof InvitationRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -405,6 +449,13 @@ declare module '@tanstack/react-router' {
       path: '/bibliothek'
       fullPath: '/bibliothek'
       preLoaderRoute: typeof AppBibliothekRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/library': {
+      id: '/_app/library'
+      path: '/library'
+      fullPath: '/library'
+      preLoaderRoute: typeof AppLibraryRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/password': {
@@ -484,6 +535,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectDurchgangRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/p/$project/pass': {
+      id: '/_app/p/$project/pass'
+      path: '/p/$project/pass'
+      fullPath: '/p/$project/pass'
+      preLoaderRoute: typeof AppPProjectPassRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/p/$project/settings': {
       id: '/_app/p/$project/settings'
       path: '/p/$project/settings'
@@ -552,12 +610,14 @@ interface AppRouteChildren {
   AppAccountRoute: typeof AppAccountRoute
   AppAdminRoute: typeof AppAdminRouteWithChildren
   AppBibliothekRoute: typeof AppBibliothekRoute
+  AppLibraryRoute: typeof AppLibraryRoute
   AppPasswordRoute: typeof AppPasswordRoute
   AppProjekteRoute: typeof AppProjekteRoute
   AppSearchRoute: typeof AppSearchRoute
   AppTokensRoute: typeof AppTokensRoute
   AppIndexRoute: typeof AppIndexRoute
   AppPProjectDurchgangRoute: typeof AppPProjectDurchgangRoute
+  AppPProjectPassRoute: typeof AppPProjectPassRoute
   AppPProjectSettingsRoute: typeof AppPProjectSettingsRoute
   AppPProjectIndexRoute: typeof AppPProjectIndexRoute
   AppPProjectAAssetRoute: typeof AppPProjectAAssetRoute
@@ -572,12 +632,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountRoute: AppAccountRoute,
   AppAdminRoute: AppAdminRouteWithChildren,
   AppBibliothekRoute: AppBibliothekRoute,
+  AppLibraryRoute: AppLibraryRoute,
   AppPasswordRoute: AppPasswordRoute,
   AppProjekteRoute: AppProjekteRoute,
   AppSearchRoute: AppSearchRoute,
   AppTokensRoute: AppTokensRoute,
   AppIndexRoute: AppIndexRoute,
   AppPProjectDurchgangRoute: AppPProjectDurchgangRoute,
+  AppPProjectPassRoute: AppPProjectPassRoute,
   AppPProjectSettingsRoute: AppPProjectSettingsRoute,
   AppPProjectIndexRoute: AppPProjectIndexRoute,
   AppPProjectAAssetRoute: AppPProjectAAssetRoute,
@@ -592,6 +654,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   EinladungRoute: EinladungRoute,
+  InvitationRoute: InvitationRoute,
   LoginRoute: LoginRoute,
   SetupRoute: SetupRoute,
   STokenRoute: STokenRoute,

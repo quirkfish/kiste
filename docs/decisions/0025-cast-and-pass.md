@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-28
 - Amends [ADR 0022](0022-review.md) (the "submitted" list goes away), [ADR 0021](0021-inbox-only-for-questions.md) and [ADR 0020](0020-choice-with-agent-favorite.md) ("Looks good" and "Take" approve), and [ADR 0012](0012-web-ui-workshop-and-library.md) (the project page is its own view again; the "Candidate sets" tab goes away).
-- Amended by [ADR 0029](0029-ui-kasten-with-stage.md): the inbox is no longer a page (Start shows "Questions for you" and "With Claude"); cast and pass stay, their look changes. [ADR 0026](0026-consumers-per-project.md) replaces the rule "exactly one repo reports per project".
+- Amended by [ADR 0029](0029-ui-kasten-with-stage.md): the inbox is no longer a page (Start shows "Questions for you" and "With agents"); cast and pass stay, their look changes. [ADR 0026](0026-consumers-per-project.md) replaces the rule "exactly one repo reports per project".
 
 ## Context
 
@@ -79,7 +79,7 @@ What the agent learns is unchanged: the thread about the choice, the open reject
 
 ### 4. The pass
 
-`/p/<project>/durchgang` steps through the project's assets in state "New", one after the other (type filter in the address; same order as the list). For each asset:
+`/p/<project>/pass` steps through the project's assets in state "New", one after the other (type filter in the address; same order as the list). For each asset:
 
 - Name, path in the game, the run's note (two lines, expandable), progress ("3 of 8").
 - The large view of the type with the existing viewers: sound with waveform that plays at once; image fitted; 3D, video and text as on the asset page.
