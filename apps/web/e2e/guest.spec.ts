@@ -138,7 +138,8 @@ test("guest: a .glb renders in the 3D viewer through the file route", async ({
 
   await visitor.goto(link.url);
   const stage = visitor.getByRole("application", { name: "3D view: Hull" });
-  await expect(stage).toHaveAttribute("aria-busy", "false");
+  // The first 3D view of a run loads three.js and compiles shaders; with software WebGL on CI that exceeds 5 s.
+  await expect(stage).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
   await expect(stage.locator("canvas")).toBeVisible();
   expect(traffic.urls.map((url) => new URL(url).pathname)).toContain(
     `/api/v1/shared/${link.token}/files/hull.glb`,

@@ -10,6 +10,10 @@ export default defineConfig({
   // The CI runner is occasionally busy; timings and polling waits (text viewer, WebGL) then fail now and then. One retry
   // in CI; a real failure fails both runs, and `list` shows flakes as flaky.
   retries: process.env.CI ? 1 : 0,
+  // Shared CI runners render WebGL in software and vary a lot in speed: the first 3D view of a run (three.js chunk,
+  // shaders) can take well over 5 s there. Locally the defaults stay, so truly slow spots still stand out.
+  timeout: process.env.CI ? 60_000 : 30_000,
+  expect: { timeout: process.env.CI ? 20_000 : 5_000 },
   reporter: "list",
   use: {
     // The UI detects the language from the browser; the tests look for the English texts.
