@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kiste – UI-Vorschläge (ADR 0029)</title>
-<!-- Mockup zu ADR 0029. Nur zum Ansehen: Die Schriften kommen hier von Google Fonts; die App hostet sie selbst (ADR 0007, N-5). Richtungen A, B, C sind die verworfenen Alternativen, D ist die Entscheidung. Die Daten stammen aus der Live-Instanz vom 30.11.2026. -->
+<title>Kiste – UI proposals (ADR 0029)</title>
+<!-- Mockup for ADR 0029. For viewing only: here the fonts come from Google Fonts; the app hosts them itself (ADR 0007, N-5). Directions A, B, C are the rejected alternatives, D is the decision. Projects and assets are sample data. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Doto:wght@100..900&family=Hanken+Grotesk:wght@300..800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* ===== Mock-Leiste und Dokument (gehören nicht zum Entwurf) ===== */
+/* ===== Mock bar and document (not part of the design) ===== */
 *{box-sizing:border-box;margin:0;padding:0}
 html{color-scheme:dark}
 body{font:14px/1.45 system-ui,-apple-system,sans-serif;background:#1b1b1d;color:#e8e8ea;min-height:100vh;display:flex;flex-direction:column}
@@ -59,7 +59,7 @@ body[data-device=phone] .frame{width:390px;height:min(812px,calc(100vh - 150px))
 .doc .keep{margin:32px 0 6px;font-size:18px}
 @media (max-width:900px){.doc .ia{grid-template-columns:1fr}.doc .ia .arrow{display:none}.fd{grid-template-columns:1fr}}
 
-/* ===== Gerüst des Entwurfs: alles über Variablen, die jede Richtung setzt ===== */
+/* ===== Design skeleton: everything through variables that each direction sets ===== */
 [data-s=attn]{--c:var(--s-attn);--cb:var(--s-attn-bg)}
 [data-s=new]{--c:var(--s-new);--cb:var(--s-new-bg)}
 [data-s=game]{--c:var(--s-game);--cb:var(--s-game-bg)}
@@ -84,7 +84,7 @@ body[data-device=phone] .frame{width:390px;height:min(812px,calc(100vh - 150px))
 .app[data-dir=a] .only-a,.app[data-dir=b] .only-b,.app[data-dir=c] .only-c{display:block}
 .fno{display:none}
 
-/* Seitenleiste */
+/* Sidebar */
 .rail{display:flex;flex-direction:column;gap:6px;padding:14px 12px;min-height:0;overflow:auto;scrollbar-width:none}
 .rail-brand{display:flex;align-items:center;gap:10px;padding:4px 8px 12px;font:700 18px var(--f-display);letter-spacing:-.01em}
 .logo{display:grid;place-items:center;width:30px;height:30px;border-radius:var(--r3);background:var(--accent);color:var(--accent-ink)}
@@ -103,7 +103,7 @@ body[data-device=phone] .frame{width:390px;height:min(812px,calc(100vh - 150px))
 .crate.lg{width:44px;height:44px;border-radius:12px}
 .crate.xs{width:12px;height:12px;border-radius:3px}
 
-/* Kopfleiste (Richtung B und Handy) */
+/* Top bar (direction B and phone) */
 .topbar{align-items:center;gap:14px;padding:0 16px;height:52px;border-bottom:1px solid var(--line);background:var(--bg);position:relative;z-index:20}
 .tb-brand{display:flex;align-items:center;gap:9px;font:700 16px var(--f-display)}
 .tb-ctx{position:relative}
@@ -120,7 +120,7 @@ body[data-device=phone] .frame{width:390px;height:min(812px,calc(100vh - 150px))
 .tb-links .on{color:var(--ink);background:var(--hover)}
 .tb-search{margin-left:auto;width:260px;height:36px}
 
-/* Bausteine */
+/* Building blocks */
 .kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;font:600 11px/1 var(--f-ui);color:var(--ink-2);background:var(--kbd-bg);border:1px solid var(--line);margin-left:6px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 14px;border-radius:var(--r3);font-weight:600;background:var(--panel-2);color:var(--ink);border:1px solid var(--line);white-space:nowrap}
 .btn:hover{border-color:var(--ink-3)}
@@ -174,7 +174,7 @@ body[data-device=phone] .frame{width:390px;height:min(812px,calc(100vh - 150px))
 .sub{color:var(--ink-3);margin-top:4px}
 code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(--hover)}
 
-/* Ansichten */
+/* Views */
 .v{padding:26px 30px 40px;min-width:0}
 .vhead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:22px}
 .vsearch{width:min(420px,45%)}
@@ -224,7 +224,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .bot li div span{color:var(--ink-3);font-size:12px}
 .bot time{color:var(--ink-3);font-size:12px}
 
-/* Projekt */
+/* Project */
 .phead{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:18px}
 .ph-id{display:flex;gap:14px;align-items:center;min-width:0}
 .desc{color:var(--ink-3);margin-top:6px;max-width:62ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -273,7 +273,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .empty-crate-big i{height:44px;border-radius:8px;border:2px dashed var(--line)}
 .empty-state h2{font:700 22px var(--f-display);color:var(--ink)}
 
-/* Durchgang */
+/* Pass */
 .pview{display:flex;flex-direction:column;height:100%;padding:0;position:relative;min-height:0}
 .pbar{display:flex;align-items:center;gap:12px;padding:12px 18px}
 .ptitle{display:flex;align-items:baseline;gap:12px;flex:1}
@@ -311,8 +311,8 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .px-big.wide{width:min(680px,82%)}
 .ab-img{position:relative;display:grid;place-items:center;width:100%;height:100%}
 .oldtag{display:none;position:absolute;left:14px;top:14px;padding:3px 10px;border-radius:var(--rp);background:var(--ink);color:var(--bg);font:600 12px var(--f-ui)}
-.viewer.image[data-ab=bisher] .oldtag{display:block}
-.viewer.image[data-ab=bisher] .px-big{filter:grayscale(.9) sepia(.25) opacity(.8)}
+.viewer.image[data-ab=before] .oldtag{display:block}
+.viewer.image[data-ab=before] .px-big{filter:grayscale(.9) sepia(.25) opacity(.8)}
 .vmeta{position:absolute;right:14px;bottom:10px;font:12px var(--f-num);color:var(--ink-2);background:color-mix(in srgb,var(--panel) 82%,transparent);padding:2px 9px;border-radius:var(--rp)}
 .ab-row{display:flex;align-items:center;gap:14px}
 .fav-note{display:inline-flex;align-items:center;gap:6px;color:var(--fav);font-weight:600;font-size:13px}
@@ -385,7 +385,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .calm-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .composer{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:var(--r3);background:var(--panel-2);border:1px solid var(--line);color:var(--ink-3)}
 
-/* Bibliothek */
+/* Library */
 .lib-top{display:grid;gap:12px;margin-bottom:12px;position:relative}
 .lib-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lib-bar .grow{flex:1}
@@ -417,7 +417,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .selbar .inner{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:8px 10px 8px 16px;border-radius:var(--r2);background:var(--toast-bg);color:var(--toast-ink);box-shadow:var(--shadow-pop)}
 .app .selbar .inner .btn,.app .selbar .inner .btn:hover,.app .selbar .inner .btn:active{background:color-mix(in srgb,var(--toast-ink) 16%,transparent);color:var(--toast-ink);border:0;box-shadow:none;transform:none}
 
-/* Bauteile */
+/* Components */
 .kit-sec{display:grid;gap:10px;margin-bottom:22px}
 .kit-sec h3{font:650 13px var(--f-ui);color:var(--ink-3)}
 .kit-body{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
@@ -442,7 +442,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .fchip{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 12px;border-radius:var(--rp);background:var(--hover);font-size:13px;font-weight:500}
 .fchip i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--line)}
 
-/* Suche (⌘K) */
+/* Search (⌘K) */
 .scrim{position:absolute;inset:0;z-index:60;display:grid;justify-items:center;align-content:start;padding-top:90px;background:rgba(10,12,16,.45)}
 .palette{width:min(620px,92%);padding:12px;border-radius:var(--r1);background:var(--panel-2);border:1px solid var(--line);box-shadow:var(--shadow-pop);display:grid;gap:4px;align-self:start}
 .pgroup{padding:10px 8px 4px;color:var(--ink-3);font-size:12px;font-weight:600}
@@ -455,7 +455,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .pfoot{display:flex;gap:16px;padding:10px 8px 2px;margin-top:4px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12px}
 .pfoot .kbd{margin:0 2px 0 0}
 
-/* Handy: der Rahmen fragt seine eigene Breite (Container), nicht das Fenster */
+/* Phone: the frame queries its own width (container), not the window */
 @container app (max-width:700px){
   .app{grid-template-columns:1fr}
   .app .rail{display:none}
@@ -517,7 +517,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
   .selbar .inner{flex-wrap:wrap}
 }
 
-/* ===== A · Kasten: Kiste wörtlich genommen ===== */
+/* ===== A · Kasten: Kiste (crate) taken literally ===== */
 .app:is([data-dir=a],[data-dir=d]){
   --f-ui:"Hanken Grotesk",system-ui,sans-serif;
   --f-display:"Bricolage Grotesque","Hanken Grotesk",system-ui,sans-serif;
@@ -550,7 +550,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app:is([data-dir=a],[data-dir=d]) .view{background:var(--panel);border-radius:30px;box-shadow:inset 0 1px 0 var(--hl),0 3px 0 var(--wall)}
 .app:is([data-dir=a],[data-dir=d]) .h1,.app:is([data-dir=a],[data-dir=d]) .pmeta h2{font-stretch:90%}
 
-/* Seitenleiste: ein Stapel Kisten */
+/* Sidebar: a stack of crates */
 .app:is([data-dir=a],[data-dir=d]) .rail{padding:8px 2px 8px 4px;gap:8px}
 .app:is([data-dir=a],[data-dir=d]) .rail-brand{font-size:22px;padding:2px 8px 10px}
 .app:is([data-dir=a],[data-dir=d]) .logo{width:36px;height:36px;border-radius:12px;background:var(--ink);color:var(--bg);box-shadow:0 3px 0 var(--key-edge)}
@@ -565,7 +565,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app:is([data-dir=a],[data-dir=d]) .rail-list .more{box-shadow:none;background:transparent;min-height:34px}
 .app:is([data-dir=a],[data-dir=d]) .rail-foot{border-top:0}
 
-/* Die Kiste: Griffschlitz, Boden */
+/* The crate: handle slot, bottom */
 .app:is([data-dir=a],[data-dir=d]) .crate{position:relative;width:30px;height:24px;border-radius:8px 8px 7px 7px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.16)}
 .app:is([data-dir=a],[data-dir=d]) .crate::before{content:"";position:absolute;left:50%;top:5px;width:12px;height:4px;margin-left:-6px;border-radius:3px;background:rgba(0,0,0,.3)}
 .app:is([data-dir=a],[data-dir=d]) .crate.lg{width:58px;height:48px;border-radius:16px 16px 14px 14px;box-shadow:inset 0 -11px 0 rgba(0,0,0,.16)}
@@ -573,11 +573,11 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app:is([data-dir=a],[data-dir=d]) .crate.xs{width:18px;height:14px;border-radius:5px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.16)}
 .app:is([data-dir=a],[data-dir=d]) .crate.xs::before{top:3px;width:8px;height:2px;margin-left:-4px}
 
-/* Zustände sind Anhänger */
+/* States are hang tags */
 .app:is([data-dir=a],[data-dir=d]) .chip{position:relative;height:26px;padding:0 12px 0 23px;border-radius:3px 9px 9px 3px;clip-path:polygon(11px 0,100% 0,100% 100%,11px 100%,0 50%);font-weight:700}
 .app:is([data-dir=a],[data-dir=d]) .chip::before{content:"";position:absolute;left:10px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--panel-2);box-shadow:inset 0 1px 1px rgba(0,0,0,.35)}
 
-/* Tasten haben eine Kante und geben nach */
+/* Keys have an edge and give way */
 .app:is([data-dir=a],[data-dir=d]) .btn{min-height:40px;border:0;border-radius:14px;background:var(--panel-2);box-shadow:0 0 0 1px var(--line),0 3px 0 var(--key-edge);transition:transform .06s,box-shadow .06s}
 .app:is([data-dir=a],[data-dir=d]) .btn:hover{box-shadow:0 0 0 1px var(--ink-3),0 3px 0 var(--key-edge)}
 .app:is([data-dir=a],[data-dir=d]) .btn:active{transform:translateY(2px);box-shadow:0 0 0 1px var(--line),0 1px 0 var(--key-edge)}
@@ -625,7 +625,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app:is([data-dir=a],[data-dir=d]) .legend{margin-top:-2px}
 .app:is([data-dir=a],[data-dir=d]) .bot li .avatar{background:var(--wall)}
 
-/* Projekt */
+/* Project */
 .app:is([data-dir=a],[data-dir=d]) .statebar{--notch:var(--panel)}
 .app:is([data-dir=a],[data-dir=d]) .phead .desc{font-size:14.5px}
 .app:is([data-dir=a],[data-dir=d]) .st{padding:9px 16px;border:0;border-radius:16px;background:var(--panel-2);box-shadow:0 0 0 1px var(--line),0 3px 0 var(--wall)}
@@ -648,7 +648,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app:is([data-dir=a],[data-dir=d]) .empty-crate-big{border-radius:26px}
 .app:is([data-dir=a],[data-dir=d]) .empty-crate-big i{border-radius:12px}
 
-/* Durchgang */
+/* Pass */
 .app:is([data-dir=a],[data-dir=d]) .pview{--pc:#e8912d}
 .app:is([data-dir=a],[data-dir=d]) .pmeta h2{font-size:32px;letter-spacing:-.02em}
 .app:is([data-dir=a],[data-dir=d]) .ticks{gap:var(--tick-gap,2px);height:24px}
@@ -699,7 +699,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
   .app:is([data-dir=a],[data-dir=d]) .th-t h3{font-size:19px}
 }
 
-/* ===== B · Sichtung: der Rahmen tritt zurück, der Inhalt leuchtet ===== */
+/* ===== B · Sichtung (viewing): the frame steps back, the content shines ===== */
 .app[data-dir=b]{
   --f-ui:"Archivo",system-ui,sans-serif;--f-display:"Archivo",system-ui,sans-serif;--f-num:"Archivo",system-ui,sans-serif;--f-mono:"IBM Plex Mono",ui-monospace,monospace;
   --r1:8px;--r2:5px;--r3:4px;--rp:3px;
@@ -733,7 +733,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=b] .view{grid-column:1}
 .app[data-dir=b] .h1,.app[data-dir=b] .pmeta h2{font-stretch:112%}
 
-/* Kopfleiste statt Seitenleiste: die Projekte stehen im Umschalter */
+/* Top bar instead of sidebar: the projects are in the switcher */
 .app[data-dir=b] .topbar{height:48px;gap:12px;padding:0 18px}
 .app[data-dir=b] .tb-brand{font-stretch:112%;font-weight:700;font-size:15px;letter-spacing:-.01em}
 .app[data-dir=b] .logo{width:24px;height:24px;border-radius:3px}
@@ -748,7 +748,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=b] .crate.xs{width:3px;height:12px;border-radius:2px}
 .app[data-dir=b] .v{padding:24px 28px 36px}
 
-/* Zustände: Zeichen statt Farbe. Nur „Wartet auf dich“ trägt Gelb. */
+/* States: symbols instead of colour. Only “Waiting for you” is yellow. */
 .app[data-dir=b] .chip{height:22px;gap:7px;padding:0 8px 0 7px;border-radius:2px;font-size:11.5px;letter-spacing:.02em}
 .app[data-dir=b] .chip::before{content:"";flex:none;width:8px;height:8px;border:1.5px solid currentColor;border-radius:50%}
 .app[data-dir=b] .chip[data-s=attn]::before{background:currentColor}
@@ -760,7 +760,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=b] .tag{border-radius:2px;background:var(--panel-2)}
 .app[data-dir=b] .badge{border-radius:2px}
 
-/* Tasten: Kante statt Fläche */
+/* Keys: outline instead of fill */
 .app[data-dir=b] .btn{border-radius:4px;background:transparent;border-color:var(--line);min-height:36px}
 .app[data-dir=b] .btn:hover{border-color:var(--ink-2)}
 .app[data-dir=b] .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
@@ -778,7 +778,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=b] .kbd{border-radius:2px}
 .app[data-dir=b] .pill{border-radius:3px}
 
-/* Start: Kontaktstreifen statt Zählwerk */
+/* Start: contact strip instead of counter */
 .app[data-dir=b] .resume,.app[data-dir=b] .card,.app[data-dir=b] .tile{border-radius:8px;background:var(--panel);border-color:transparent}
 .app[data-dir=b] .tile:hover{border-color:var(--line)}
 .app[data-dir=b] .ring::before{background:var(--panel)}
@@ -799,7 +799,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=b] .legend{font-size:12px}
 .app[data-dir=b] .bot li .avatar{border-radius:5px}
 
-/* Projekt: Reiter mit Zählern, Zeilen als Haarlinien */
+/* Project: tabs with counts, rows as hairlines */
 .app[data-dir=b] .states{gap:4px 18px}
 .app[data-dir=b] .st{padding:6px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--ink-3);gap:8px}
 .app[data-dir=b] .st b{font:500 24px var(--f-num);font-stretch:72%;color:var(--ink-2)}
@@ -825,7 +825,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=b] .dock{background:linear-gradient(transparent,var(--bg) 45%)}
 .app[data-dir=b] .gh{font-stretch:108%;letter-spacing:.01em}
 
-/* Durchgang: Bühne, Filmstreifen, Fettstift */
+/* Pass: stage, film strip, grease pencil */
 .app[data-dir=b] .pbar{padding:10px 20px}
 .app[data-dir=b] .pprog{padding:0 24px 10px}
 .app[data-dir=b] .ticks{gap:var(--tick-gap,1px);height:16px}
@@ -876,7 +876,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
   .app[data-dir=b] .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
-/* ===== C · Pult: Messgerät statt Dashboard ===== */
+/* ===== C · Pult (console): measuring instrument instead of dashboard ===== */
 .app[data-dir=c]{
   --f-ui:"IBM Plex Sans",system-ui,sans-serif;--f-display:"IBM Plex Sans",system-ui,sans-serif;--f-num:"IBM Plex Mono",ui-monospace,monospace;--f-mono:"IBM Plex Mono",ui-monospace,monospace;--f-dot:"Doto","IBM Plex Mono",monospace;
   --rail-w:240px;--r1:12px;--r2:8px;--r3:6px;--rp:4px;
@@ -906,7 +906,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 }
 .app[data-dir=c] .h1,.app[data-dir=c] .pmeta h2{letter-spacing:-.01em}
 
-/* Seitenleiste: Kanalzüge mit Leuchtmeldern und Zählwerk */
+/* Sidebar: channel strips with indicator lights and counter */
 .app[data-dir=c] .rail{background:var(--panel);border-right:1px solid var(--line);padding:14px 12px;gap:4px}
 .app[data-dir=c] .rail-brand{font-size:17px;font-weight:700;letter-spacing:0}
 .app[data-dir=c] .logo{background:var(--accent);color:var(--accent-ink);border-radius:7px;box-shadow:0 0 14px color-mix(in srgb,var(--accent) calc(var(--glow)*45%),transparent)}
@@ -921,7 +921,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=c] .rail-foot{border-top:1px solid var(--line)}
 .app[data-dir=c] .view{background:var(--bg)}
 
-/* Bausteine */
+/* Building blocks */
 .app[data-dir=c] .chip{height:22px;gap:7px;padding:0 9px 0 8px;border-radius:4px;background:var(--well);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-2);font-weight:500}
 .app[data-dir=c] .chip::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 calc(var(--glow)*7px) var(--c)}
 .app[data-dir=c] .chip.ok::before,.app[data-dir=c] .chip.kind::before,.app[data-dir=c] .chip.ver::before{display:none}
@@ -952,7 +952,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=c] .pill{border-radius:6px;background:var(--well)}
 .app[data-dir=c] .link{text-decoration-color:var(--accent)}
 
-/* Start: Zählwerke und Pegel */
+/* Start: counters and level meters */
 .app[data-dir=c] .resume,.app[data-dir=c] .card,.app[data-dir=c] .tile{background:linear-gradient(var(--panel-2),var(--panel));border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,calc(var(--glow)*.05))}
 .app[data-dir=c] .ring{background:conic-gradient(var(--accent) calc(var(--v)*1%),var(--well) 0);box-shadow:0 0 calc(var(--glow)*14px) color-mix(in srgb,var(--accent) 30%,transparent)}
 .app[data-dir=c] .ring::before{background:var(--panel-2)}
@@ -966,7 +966,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=c] .meter i[data-s=never],.app[data-dir=c] .meter i[data-s=stock],.app[data-dir=c] .meter i[data-s=off]{box-shadow:none;opacity:.5}
 .app[data-dir=c] .bot li .avatar{background:var(--well)}
 
-/* Projekt: Schalter mit Leuchtmelder, Zeilen als Kanalzüge */
+/* Project: switches with indicator light, rows as channel strips */
 .app[data-dir=c] .st{align-items:center;gap:10px;padding:8px 14px 8px 12px;border-radius:8px;background:linear-gradient(var(--key-top),var(--key-bot));border:1px solid var(--line);box-shadow:0 2px 0 var(--key-edge),inset 0 1px 0 rgba(255,255,255,calc(var(--glow)*.05));color:var(--ink-2)}
 .app[data-dir=c] .st::before{content:"";width:7px;height:7px;border-radius:50%;background:color-mix(in srgb,var(--c,var(--ink-3)) 22%,var(--well))}
 .app[data-dir=c] .st b{font:900 22px/1 var(--f-dot);letter-spacing:.03em}
@@ -983,7 +983,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=c] .mini-play{background:var(--well);color:var(--accent);box-shadow:0 0 0 1px var(--line)}
 .app[data-dir=c] .dock{background:linear-gradient(transparent,var(--bg) 40%)}
 
-/* Durchgang: Oszilloskop, Pegelzeile, Tasten mit Leuchtmelder */
+/* Pass: oscilloscope, level row, keys with indicator light */
 .app[data-dir=c] .ticks{gap:var(--tick-gap,2px);height:16px;padding:3px;border-radius:6px;background:var(--well);border:1px solid var(--line);box-sizing:content-box}
 .app[data-dir=c] .ticks i{border-radius:1px}
 .app[data-dir=c] .ticks i[data-v=p]{box-shadow:0 0 calc(var(--glow)*5px) color-mix(in srgb,var(--tick-p) 60%,transparent)}
@@ -1033,13 +1033,13 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
   .app[data-dir=c] .pkeys{gap:8px}
 }
 
-/* ===== D · Kasten mit Bühne: Hülle wie A, Bühne wie B ===== */
-/* Palette der ADR (Kontrast gegen colors.test.ts gerechnet): gedämpfter Text hat einen Ton, kein dritter. */
+/* ===== D · Kasten with stage: shell like A, stage like B ===== */
+/* Palette of the ADR (contrast computed against colors.test.ts): muted text has one tone, no third. */
 .app[data-dir=d][data-theme=light]{--ink-3:#4a5d70;--ink-2:#4a5d70;--s-never:#4f6070;--pass:#17704f;--none:#ad3825;--none-solid:#b3392a}
 .app[data-dir=d][data-theme=dark]{--ink-3:#a8b7c5;--ink-2:#a8b7c5}
 .app[data-dir=d] .only-a{display:block}
 
-/* Die Bühne: dunkel und neutral, in beiden Themes. Alles darin trägt eigene Tokens. */
+/* The stage: dark and neutral in both themes. Everything on it has its own tokens. */
 .app[data-dir=d] :is(.viewer,.vcanvas,.cands-scroll,.palette-stage){
   --ink:#ececee;--ink-2:#a9a9b1;--ink-3:#a9a9b1;--panel:#1a1a1d;--panel-2:#222226;--line:#2e2e33;--hover:#202023;
   --stage:#0d0d0f;--wave:#cfcfd6;--wave-big:#e6e6ec;--thumb-bg:#0d0d0f;--chk-a:#1e1e21;--chk-b:#161618;
@@ -1050,14 +1050,14 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=d] .vtime{color:#a9a9b1}
 .app[data-dir=d] .playhead{background:#ececee}
 
-/* Varianten als Filmstreifen */
+/* Variants as a film strip */
 .app[data-dir=d] .cands-scroll{position:relative;gap:6px;padding:17px 12px;border-radius:18px;background-color:var(--film);background-image:repeating-linear-gradient(90deg,var(--film-line) 0 5px,transparent 5px 10px),repeating-linear-gradient(90deg,var(--film-line) 0 5px,transparent 5px 10px);background-size:100% 4px;background-position:0 5px,0 calc(100% - 5px);background-repeat:no-repeat}
 .app[data-dir=d] .cand{height:54px;border-radius:2px;background:#17171a;border:1px solid #2a2a2f;box-shadow:none;color:#d2d2d9}
 .app[data-dir=d] .cand .cn{color:#e8e8ee;font-stretch:75%;letter-spacing:.06em}
 .app[data-dir=d] .cand.on{border-color:#f2f2f3;box-shadow:0 0 0 1px #f2f2f3}
 .app[data-dir=d] .cand .star{top:-9px;right:-5px;width:auto;height:16px;padding:0 5px;border-radius:2px}
 
-/* Urteil: Zeichen auf dem Inhalt (Fettstift), nicht der Anhänger; Anhänger bleiben am Asset in der Hülle */
+/* Verdict: a mark on the content (grease pencil), not the hang tag; hang tags stay on the asset in the shell */
 .app[data-dir=d] .pstage.fx-pass .fx .hangtag.pass,.app[data-dir=d] .pstage.fx-none .fx .hangtag.none{display:none}
 .app[data-dir=d] .pstage.fx-pass .viewer,.app[data-dir=d] .pstage.fx-none .viewer{animation:none}
 .app[data-dir=d] .fx .mk{position:absolute;left:5%;top:7%;width:90%;height:86%;fill:none;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:url(#rough)}
@@ -1069,10 +1069,10 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 .app[data-dir=d] .pstage.fx-none .fx .cross path{animation:draw .24s ease-out forwards}
 .app[data-dir=d] .pstage.fx-none .fx .cross path+path{animation-delay:.2s}
 
-/* Die Tastenzeile unter der Liste ist hier nicht Teil des Entwurfs (J/K in der Besetzung gibt es noch nicht). */
+/* The key row below the list is not part of this design (J/K in the cast does not exist yet). */
 .app[data-dir=d] .dock-keys{display:none}
 
-/* Mittlere Breite (schmales Fenster, Seitenfenster der App): zuletzt geladen, damit es die Richtungen überstimmt */
+/* Medium width (narrow window, side window of the app): loaded last so it overrides the directions */
 @container app (min-width:701px) and (max-width:1060px){
   .app[data-dir]{--rail-w:212px}
   .start-grid{grid-template-columns:minmax(0,1fr)}
@@ -1094,33 +1094,33 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 </style>
 </head>
 <body data-device="desktop">
-<!-- Fettstift-Filter für Richtung B: leicht unruhige Linien -->
+<!-- Grease pencil filter for direction B: slightly shaky lines -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter></svg>
 
-<!-- Mock-Leiste: gehört nicht zum Entwurf -->
+<!-- Mock bar: not part of the design -->
 <div class="ctl">
-  <h1>Kiste · UI-Vorschläge</h1>
-  <div class="grp"><span>Richtung</span>
+  <h1>Kiste · UI proposals</h1>
+  <div class="grp"><span>Direction</span>
     <div class="cs" data-ctl="dir">
-      <button data-v="d">D · A mit Bühne</button>
+      <button data-v="d">D · A with stage</button>
       <button data-v="a">A · Kasten</button>
       <button data-v="b">B · Sichtung</button>
       <button data-v="c">C · Pult</button>
     </div>
   </div>
-  <div class="grp"><span>Ansicht</span>
+  <div class="grp"><span>View</span>
     <div class="cs" data-ctl="screen">
       <button data-v="start">Start</button>
-      <button data-v="project">Projekt</button>
-      <button data-v="pass">Durchgang</button>
+      <button data-v="project">Project</button>
+      <button data-v="pass">Pass</button>
       <button data-v="asset">Asset</button>
-      <button data-v="library">Bibliothek</button>
-      <button data-v="kit">Bauteile</button>
+      <button data-v="library">Library</button>
+      <button data-v="kit">Components</button>
     </div>
   </div>
   <div class="grp">
-    <div class="cs" data-ctl="theme"><button data-v="light">Hell</button><button data-v="dark">Dunkel</button></div>
-    <div class="cs" data-ctl="device"><button data-v="desktop">Desktop</button><button data-v="phone">Handy</button></div>
+    <div class="cs" data-ctl="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+    <div class="cs" data-ctl="device"><button data-v="desktop">Desktop</button><button data-v="phone">Phone</button></div>
   </div>
 </div>
 
@@ -1131,7 +1131,7 @@ code{font:12.5px var(--f-mono);padding:1px 6px;border-radius:5px;background:var(
 <p class="cap" id="cap"></p>
 
 <script>
-/* ===== Helfer ===== */
+/* ===== Helpers ===== */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const hash = (s) => {
@@ -1147,7 +1147,7 @@ const rng = (seed) => {
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
 };
 
-/* ===== Symbole (24er Raster, Strich) ===== */
+/* ===== Icons (24 grid, stroke) ===== */
 const ic = (d, o = {}) =>
   `<svg class="ic" viewBox="0 0 24 24" width="${o.s || 16}" height="${o.s || 16}" fill="${o.fill || "none"}" stroke="currentColor" stroke-width="${o.w || 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = {
@@ -1185,41 +1185,41 @@ const I = {
   move: ic('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 11l2.5 2.5"/>'),
 };
 
-/* ===== Zustände ===== */
-const STATES = { attn: "Wartet auf dich", new: "Neu", game: "Im Spiel", need: "Gebraucht", left: "Nicht mehr im Spiel", never: "Nie im Spiel", stock: "Bestand" };
+/* ===== States ===== */
+const STATES = { attn: "Waiting for you", new: "New", game: "In game", need: "Needed", left: "Left the game", never: "Never in game", stock: "Inventory" };
 const ORDER = ["attn", "new", "game", "need", "left", "never", "stock"];
 
-/* ===== Projekte (Zahlen aus der Live-Instanz, Stand 30.11.2026) ===== */
+/* ===== Projects (sample data) ===== */
 const PROJECTS = [
-  { id: "zwergen", name: "Zwergen-Idler", color: "#e8912d", ink: "#2a1600", pal: ["#d99a54", "#9a6532", "#f0cf95", "#5b3a1e"],
-    desc: "Idle-Spiel mit indirekter Steuerung. Pixel Art, 16-px-Kacheln, Längsschnitt durch einen Zwergenberg.",
-    st: { new: 280, stock: 12 }, last: "Claude · vor 6 Tagen",
-    types: [["all", "Alle", 292], ["audio", "Audio", 119], ["image", "Bilder", 172], ["other", "Text", 1]],
-    thumbs: [{ kind: "image", seed: "hantelbank" }, { kind: "image", seed: "strohmatte" }, { kind: "audio", seed: "armbrust", shape: "shots" }, { kind: "audio", seed: "seil" }, { kind: "image", seed: "probebilder" }, { kind: "audio", seed: "puppe" }] },
-  { id: "drohnen", name: "Drohnenmine", color: "#2a9d8f", ink: "#04201c", pal: ["#6fc7bb", "#2a9d8f", "#d9f2ee", "#14423d"],
-    desc: "Godot-Prototyp einer Demokratie-Management-Sim: 2D-Bilder, Klänge, ein Spielvideo.",
-    st: { new: 106 }, last: "Claude · vor 3 Wochen",
-    types: [["all", "Alle", 106], ["audio", "Audio", 44], ["image", "Bilder", 61], ["video", "Video", 1]],
-    thumbs: [{ kind: "audio", seed: "hint-2" }, { kind: "image", seed: "bergsaum" }, { kind: "audio", seed: "goal" }, { kind: "image", seed: "gangrand" }, { kind: "audio", seed: "start" }, { kind: "image", seed: "titel" }] },
-  { id: "dnd", name: "D&D-Begleiter", color: "#7e62d9", ink: "#ffffff", pal: ["#b4a2f0", "#7e62d9", "#ece7fb", "#3a2a78"],
-    desc: "Illustrationen und Texturen der deutschen D&D-Begleit-App.",
-    st: { new: 66 }, last: "Claude · vor 5 Wochen",
-    types: [["all", "Alle", 66], ["image", "Bilder", 66]],
-    thumbs: [{ kind: "image", seed: "goblinoide" }, { kind: "image", seed: "untoter" }, { kind: "image", seed: "pflanze" }, { kind: "image", seed: "drache" }, { kind: "image", seed: "konstrukt" }, { kind: "image", seed: "unhold" }] },
-  { id: "proto3d", name: "3d Prototyp", color: "#2f6ad0", ink: "#ffffff", pal: ["#8db4f0", "#2f6ad0", "#dce8fb", "#1f3f78"],
-    desc: "Arcade- und Low-Poly-Fassungen von Asteroiden, Station und Klängen.",
-    st: { new: 16, stock: 45 }, last: "Claude · vor 5 Wochen",
-    types: [["all", "Alle", 61], ["model", "3D", 10], ["audio", "Audio", 18], ["image", "Bilder", 33]],
-    thumbs: [{ kind: "model", seed: "asteroid-a" }, { kind: "model", seed: "asteroid-b" }, { kind: "image", seed: "himmel" }, { kind: "audio", seed: "ui-target" }, { kind: "model", seed: "station" }, { kind: "image", seed: "station-bild" }] },
-  { id: "kritzel", name: "kritzel", color: "#cc3d68", ink: "#ffffff", pal: ["#f09bb7", "#cc3d68", "#fbe0e9", "#7a1f40"],
-    desc: "Das Kritzelspiel: Seitenmusik, Effekte, Capture-Clips, Icon und Schrift.",
-    st: { game: 165, need: 52, left: 7, never: 49 }, last: "Abgleich mit dem Spiel · vor 13 Std.", sync: true,
-    types: [["all", "Alle", 273], ["audio", "Audio", 215], ["image", "Bilder", 35], ["video", "Video", 20], ["model", "3D", 2]],
-    thumbs: [{ kind: "audio", seed: "krake", shape: "music" }, { kind: "audio", seed: "tiefsee", shape: "music" }, { kind: "image", seed: "icon" }, { kind: "audio", seed: "ritterburg", shape: "music" }, { kind: "video", seed: "clip" }, { kind: "audio", seed: "aufsatz" }] },
-  { id: "space", name: "Space Boys", color: "#19a7c9", ink: "#021d25", pal: ["#7fd4e8"], desc: "", st: {} },
-  { id: "dnd2", name: "dnd", color: "#9d52a8", ink: "#ffffff", pal: ["#c9a0d0"], desc: "", st: {} },
-  { id: "erbgang", name: "erbgang", color: "#5fa23a", ink: "#08200a", pal: ["#a6d68a"], desc: "", st: {} },
-  { id: "erbgang2", name: "erbgang-lokal", color: "#9aa12c", ink: "#1b1d02", pal: ["#cfd58a"], desc: "", st: {} },
+  { id: "forge", name: "Deep Forge", color: "#e8912d", ink: "#2a1600", pal: ["#d99a54", "#9a6532", "#f0cf95", "#5b3a1e"],
+    desc: "Idle game with indirect control. Pixel art, 16 px tiles, a cross-section through a mountain.",
+    st: { new: 280, stock: 12 }, last: "Claude · 6 days ago",
+    types: [["all", "All", 292], ["audio", "Audio", 119], ["image", "Images", 172], ["other", "Text", 1]],
+    thumbs: [{ kind: "image", seed: "bench" }, { kind: "image", seed: "mat" }, { kind: "audio", seed: "crossbow", shape: "shots" }, { kind: "audio", seed: "rope" }, { kind: "image", seed: "samples" }, { kind: "audio", seed: "doll" }] },
+  { id: "harbor", name: "Harbor Sim", color: "#2a9d8f", ink: "#04201c", pal: ["#6fc7bb", "#2a9d8f", "#d9f2ee", "#14423d"],
+    desc: "Godot prototype of a management sim: 2D images, sounds, a gameplay video.",
+    st: { new: 106 }, last: "Claude · 3 weeks ago",
+    types: [["all", "All", 106], ["audio", "Audio", 44], ["image", "Images", 61], ["video", "Video", 1]],
+    thumbs: [{ kind: "audio", seed: "hint-2" }, { kind: "image", seed: "ridge" }, { kind: "audio", seed: "goal" }, { kind: "image", seed: "tunnel" }, { kind: "audio", seed: "start" }, { kind: "image", seed: "title" }] },
+  { id: "guide", name: "Field Guide", color: "#7e62d9", ink: "#ffffff", pal: ["#b4a2f0", "#7e62d9", "#ece7fb", "#3a2a78"],
+    desc: "Illustrations and textures for a companion app.",
+    st: { new: 66 }, last: "Claude · 5 weeks ago",
+    types: [["all", "All", 66], ["image", "Images", 66]],
+    thumbs: [{ kind: "image", seed: "goblins" }, { kind: "image", seed: "undead" }, { kind: "image", seed: "plant" }, { kind: "image", seed: "dragon" }, { kind: "image", seed: "construct" }, { kind: "image", seed: "fiend" }] },
+  { id: "orbit", name: "Orbit Prototype", color: "#2f6ad0", ink: "#ffffff", pal: ["#8db4f0", "#2f6ad0", "#dce8fb", "#1f3f78"],
+    desc: "Arcade and low-poly versions of asteroids, a station and sounds.",
+    st: { new: 16, stock: 45 }, last: "Claude · 5 weeks ago",
+    types: [["all", "All", 61], ["model", "3D", 10], ["audio", "Audio", 18], ["image", "Images", 33]],
+    thumbs: [{ kind: "model", seed: "asteroid-a" }, { kind: "model", seed: "asteroid-b" }, { kind: "image", seed: "sky" }, { kind: "audio", seed: "ui-target" }, { kind: "model", seed: "station" }, { kind: "image", seed: "station-image" }] },
+  { id: "moonbase", name: "moonbase", color: "#cc3d68", ink: "#ffffff", pal: ["#f09bb7", "#cc3d68", "#fbe0e9", "#7a1f40"],
+    desc: "The main game: page music, effects, capture clips, icon and font.",
+    st: { game: 165, need: 52, left: 7, never: 49 }, last: "Synced with the game · 13 h ago", sync: true,
+    types: [["all", "All", 273], ["audio", "Audio", 215], ["image", "Images", 35], ["video", "Video", 20], ["model", "3D", 2]],
+    thumbs: [{ kind: "audio", seed: "kraken", shape: "music" }, { kind: "audio", seed: "deepsea", shape: "music" }, { kind: "image", seed: "icon" }, { kind: "audio", seed: "castle", shape: "music" }, { kind: "video", seed: "clip" }, { kind: "audio", seed: "attachment" }] },
+  { id: "comet", name: "Comet Run", color: "#19a7c9", ink: "#021d25", pal: ["#7fd4e8"], desc: "", st: {} },
+  { id: "tavern", name: "tavern", color: "#9d52a8", ink: "#ffffff", pal: ["#c9a0d0"], desc: "", st: {} },
+  { id: "lineage", name: "lineage", color: "#5fa23a", ink: "#08200a", pal: ["#a6d68a"], desc: "", st: {} },
+  { id: "lineage2", name: "lineage-local", color: "#9aa12c", ink: "#1b1d02", pal: ["#cfd58a"], desc: "", st: {} },
 ];
 const proj = (id) => PROJECTS.find((p) => p.id === id);
 const total = (p) => Object.values(p.st).reduce((a, b) => a + b, 0);
@@ -1239,7 +1239,7 @@ const ledsOf = (p, n = 40) => {
   return out;
 };
 
-/* ===== Vorschau-Zeichner ===== */
+/* ===== Preview painters ===== */
 function wave(seed, { w = 120, h = 40, bars = 32, shape = "hit" } = {}) {
   const r = rng(seed);
   const bw = w / bars;
@@ -1298,16 +1298,16 @@ function rock(seed) {
 
 const thumb = (t, o = {}) => {
   if (t.kind === "audio") return wave(t.seed, { w: o.w || 120, h: o.h || 40, bars: o.bars || 28, shape: t.shape || "hit" });
-  if (t.kind === "image") return sprite(t.seed, t.pal || proj("zwergen").pal);
+  if (t.kind === "image") return sprite(t.seed, t.pal || proj("forge").pal);
   if (t.kind === "model") return rock(t.seed);
   if (t.kind === "video") return `<span class="vid">${ic('<path d="M7 4.5v15l13-7.5z"/>', { fill: "currentColor", w: 1.5, s: 22 })}</span>`;
   return `<span class="aa">Aa</span>`;
 };
 
-/* Die Hantelbank aus dem Zwergen-Idler, als Pixelbild für die Asset-Seite. */
-const hantelbank = () => {
+/* The weight bench, as a pixel image for the asset page. */
+const bench = () => {
   const r = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
-  return `<svg class="px-big" viewBox="0 0 40 24" shape-rendering="crispEdges" aria-label="Hantelbank">` +
+  return `<svg class="px-big" viewBox="0 0 40 24" shape-rendering="crispEdges" aria-label="Weight bench">` +
     r(5, 17, 30, 2, "#8a5a2b") + r(5, 17, 30, 1, "#b9824a") + r(8, 19, 2, 4, "#5b3a1e") + r(30, 19, 2, 4, "#5b3a1e") +
     r(3, 11, 34, 2, "#c7ccd1") + r(3, 11, 34, 1, "#eef0f2") +
     r(5, 6, 3, 12, "#3b4048") + r(32, 6, 3, 12, "#3b4048") + r(5, 6, 1, 12, "#5c636d") + r(32, 6, 1, 12, "#5c636d") +
@@ -1315,101 +1315,101 @@ const hantelbank = () => {
     r(15, 15, 10, 2, "#c9503a") + r(15, 15, 10, 1, "#e8745e") + `</svg>`;
 };
 
-/* ===== Listen der Projektseite ===== */
+/* ===== Lists of the project page ===== */
 const AUDIO_NEW = [
-  ["armbrust", "armbrust", "audio/armbrust.ogg", "ersetzt v1 · vor 6 Tagen · 1 Lauf", "shots"],
-  ["einsturz", "einsturz_lang, Aufnahmen", "audio/einsturz_lang.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["pfluecken", "pfluecken, Aufnahmen", "audio/pfluecken.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["gerben", "gerben, Aufnahmen", "audio/gerben.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["giessen", "giessen, Aufnahmen", "audio/giessen.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["gewicht", "gewicht, Aufnahmen", "audio/gewicht.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["puppe", "puppe, Aufnahmen", "audio/puppe.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["armbrust2", "armbrust, Aufnahmen", "audio/armbrust_raw.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["muh", "muh, Aufnahmen", "audio/muh.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["schere", "schere, Aufnahmen", "audio/schere.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["naehen", "naehen, Aufnahmen", "audio/naehen.ogg", "vor 6 Tagen · 1 Lauf"],
-  ["seil", "seil, Aufnahmen", "audio/seil.ogg", "vor 6 Tagen · 1 Lauf"],
+  ["crossbow", "crossbow", "audio/crossbow.ogg", "replaces v1 · 6 days ago · 1 run", "shots"],
+  ["collapse", "collapse_long, takes", "audio/collapse_long.ogg", "6 days ago · 1 run"],
+  ["pick", "pick, takes", "audio/pick.ogg", "6 days ago · 1 run"],
+  ["tan", "tan, takes", "audio/tan.ogg", "6 days ago · 1 run"],
+  ["cast-metal", "cast_metal, takes", "audio/cast_metal.ogg", "6 days ago · 1 run"],
+  ["weight", "weight, takes", "audio/weight.ogg", "6 days ago · 1 run"],
+  ["doll", "doll, takes", "audio/doll.ogg", "6 days ago · 1 run"],
+  ["crossbow2", "crossbow, takes", "audio/crossbow_raw.ogg", "6 days ago · 1 run"],
+  ["moo", "moo, takes", "audio/moo.ogg", "6 days ago · 1 run"],
+  ["shears", "shears, takes", "audio/shears.ogg", "6 days ago · 1 run"],
+  ["sew", "sew, takes", "audio/sew.ogg", "6 days ago · 1 run"],
+  ["rope", "rope, takes", "audio/rope.ogg", "6 days ago · 1 run"],
 ].map(([id, name, path, note, shape]) => ({ id, name, kind: "audio", path, st: "new", note, shape }));
 const IMAGE_NEW = [
-  ["probebilder", "Grafikrichtung, Probebilder", "gfx/probebilder.png", "vor 5 Tagen · 1 Lauf"],
-  ["strohmatte", "Strohmatte", "gfx/village/matte.png", "vor 7 Tagen"],
-  ["hantelbank", "Hantelbank", "gfx/village/hantelbank.png", "vor 7 Tagen"],
-  ["zwergenhelm", "Zwergenhelm", "gfx/props/helm.png", "vor 8 Tagen"],
-  ["erzader", "Erzader", "gfx/tiles/erz.png", "vor 8 Tagen"],
-  ["bierfass", "Bierfass", "gfx/props/fass.png", "vor 8 Tagen"],
+  ["samples", "Art direction, samples", "gfx/samples.png", "5 days ago · 1 run"],
+  ["mat", "Straw mat", "gfx/village/mat.png", "7 days ago"],
+  ["bench", "Weight bench", "gfx/village/bench.png", "7 days ago"],
+  ["helmet", "Helmet", "gfx/props/helmet.png", "8 days ago"],
+  ["ore", "Ore vein", "gfx/tiles/ore.png", "8 days ago"],
+  ["barrel", "Barrel", "gfx/props/barrel.png", "8 days ago"],
 ].map(([id, name, path, note]) => ({ id, name, kind: "image", path, st: "new", note }));
 const GAME_ROWS = [
-  { id: "icon", name: "icon", kind: "image", path: "assets/icon.png", st: "game", need: "icon", note: "vor 20 Stunden" },
-  { id: "krake", name: "Krake Boss-Musik", kind: "audio", shape: "music", path: "audio/music/boss_kraken.ogg", st: "game", note: "Spiel nutzt v2, aktuell ist v3 · vor 13 Stunden · 2 Läufe" },
-  { id: "tiefsee5", name: "Tiefsee Seitenmusik 5", kind: "audio", shape: "music", path: "audio/music/sea_p5.ogg", st: "game", note: "Spiel nutzt v1, aktuell ist v2 · 1 Lauf" },
-  { id: "tiefsee34", name: "Tiefsee Seitenmusik 3-4", kind: "audio", shape: "music", path: "audio/music/sea_p34.ogg", st: "game", note: "Spiel nutzt v1, aktuell ist v2 · 1 Lauf" },
-  { id: "kruemmung", name: "Aufsatz Krümmung: Bögen kreuzen sich", kind: "audio", path: "audio/sfx/kruemmung.ogg", st: "game", note: "seit 26.11. im Spiel" },
-  { id: "fangarme", name: "Aufsatz Fangarme: Treffer", kind: "audio", path: "audio/sfx/fangarme.ogg", st: "game", note: "seit 26.11. im Spiel" },
-  { id: "ritter34", name: "Ritterburg Seitenmusik 3-4", kind: "audio", shape: "music", path: "audio/music/castle_p34.ogg", st: "game", note: "Spiel nutzt v2, aktuell ist v3 · 3 Läufe" },
+  { id: "icon", name: "icon", kind: "image", path: "assets/icon.png", st: "game", need: "icon", note: "20 hours ago" },
+  { id: "kraken", name: "Kraken boss music", kind: "audio", shape: "music", path: "audio/music/boss_kraken.ogg", st: "game", note: "Game uses v2, current is v3 · 13 hours ago · 2 runs" },
+  { id: "deepsea5", name: "Deep sea page music 5", kind: "audio", shape: "music", path: "audio/music/sea_p5.ogg", st: "game", note: "Game uses v1, current is v2 · 1 run" },
+  { id: "deepsea34", name: "Deep sea page music 3-4", kind: "audio", shape: "music", path: "audio/music/sea_p34.ogg", st: "game", note: "Game uses v1, current is v2 · 1 run" },
+  { id: "curve", name: "Attachment curve: arcs cross", kind: "audio", path: "audio/sfx/curve.ogg", st: "game", note: "in game since Nov 26" },
+  { id: "tentacles", name: "Attachment tentacles: hit", kind: "audio", path: "audio/sfx/tentacles.ogg", st: "game", note: "in game since Nov 26" },
+  { id: "castle34", name: "Castle page music 3-4", kind: "audio", shape: "music", path: "audio/music/castle_p34.ogg", st: "game", note: "Game uses v2, current is v3 · 3 runs" },
 ];
 const PROTO_ROWS = [
-  ["Asteroiden Arcade", "asteroid-a"], ["Asteroiden Low-Poly", "asteroid-b"], ["Station Arcade", "station"], ["Station Low-Poly", "station2"],
-].map(([name, seed]) => ({ id: seed, name, kind: "model", path: `modelle/${seed}.glb`, st: "new", note: "ersetzt v3 · letzten Monat" }));
+  ["Asteroids arcade", "asteroid-a"], ["Asteroids low-poly", "asteroid-b"], ["Station arcade", "station"], ["Station low-poly", "station2"],
+].map(([name, seed]) => ({ id: seed, name, kind: "model", path: `models/${seed}.glb`, st: "new", note: "replaces v3 · last month" }));
 
-/* Treffer der Bibliothek (projektübergreifend) */
+/* Library hits (across projects) */
 const LIB = [
-  ["fangarme", "Aufsatz Fangarme: Treffer", "kritzel", "audio", "game"],
-  ["armbrust", "armbrust", "zwergen", "audio", "new", "shots"],
-  ["stampfer", "Aufsatz Stampfer: Brocken platzt", "kritzel", "audio", "game"],
-  ["goal", "goal", "drohnen", "audio", "new"],
-  ["wurmloch", "Aufsatz Wurmloch: Durchbruch", "kritzel", "audio", "game"],
-  ["gerben", "gerben, Aufnahmen", "zwergen", "audio", "new"],
-  ["start", "start", "drohnen", "audio", "new"],
-  ["kruemmung", "Aufsatz Krümmung: Bögen kreuzen sich", "kritzel", "audio", "game"],
-  ["target", "klang-ui-target-arcade", "proto3d", "audio", "stock"],
-  ["hint2", "hint-2", "drohnen", "audio", "new"],
-  ["ready", "klang-ui-ready-arcade", "proto3d", "audio", "stock"],
-  ["pfluecken", "pfluecken, Aufnahmen", "zwergen", "audio", "new"],
+  ["tentacles", "Attachment tentacles: hit", "moonbase", "audio", "game"],
+  ["crossbow", "crossbow", "forge", "audio", "new", "shots"],
+  ["stomper", "Attachment stomper: rock bursts", "moonbase", "audio", "game"],
+  ["goal", "goal", "harbor", "audio", "new"],
+  ["wormhole", "Attachment wormhole: breakthrough", "moonbase", "audio", "game"],
+  ["tan", "tan, takes", "forge", "audio", "new"],
+  ["start", "start", "harbor", "audio", "new"],
+  ["curve", "Attachment curve: arcs cross", "moonbase", "audio", "game"],
+  ["target", "sound-ui-target-arcade", "orbit", "audio", "stock"],
+  ["hint2", "hint-2", "harbor", "audio", "new"],
+  ["ready", "sound-ui-ready-arcade", "orbit", "audio", "stock"],
+  ["pick", "pick, takes", "forge", "audio", "new"],
 ].map(([id, name, pid, kind, st, shape]) => ({ id, name, pid, kind, st, shape }));
 
-/* Was bei Claude liegt (Seite „Wartet auf Agenten“ heute) */
+/* What is with Claude (formerly the page “Waiting for agents”) */
 const BOT = [
-  ["Ritterburg Seitenmusik 3–4, Lauf 1", "kritzel", "Offener Thread", "28. Nov."],
-  ["Grafikrichtung, Stilbilder", "zwergen", "Keiner passt", "25. Nov."],
-  ["Grafikrichtung, Stilbilder, Lauf 2", "zwergen", "Keiner passt", "25. Nov."],
-  ["Krakelbande: Titelmusik, Lauf 2", "kritzel", "Keiner passt", "4. Nov."],
-  ["Kritzelquest: Seite 1–2 Musik, Lauf 1", "kritzel", "Keiner passt", "28. Okt."],
+  ["Castle page music 3–4, run 1", "moonbase", "Open thread", "Nov 28"],
+  ["Art direction, style frames", "forge", "None fits", "Nov 25"],
+  ["Art direction, style frames, run 2", "forge", "None fits", "Nov 25"],
+  ["Title music, run 2", "moonbase", "None fits", "Nov 4"],
+  ["Page 1–2 music, run 1", "moonbase", "None fits", "Oct 28"],
 ];
 
-/* ===== Durchgang ===== */
+/* ===== Pass ===== */
 const PASS_AUDIO = [
-  { id: "armbrust", name: "armbrust", kind: "audio", shape: "shots", cands: 16, fav: 14, prev: "v1", length: "2,4 s",
-    desc: "Der Jäger schießt mit der Armbrust auf Wild (Effekt shot), gelegentlich zu hören. Zweiter Satz: Der erste (Set armbrust, Aufnahmen) setzte durchweg weich ein (Anstieg 26 bis 67 ms). Neue Aufnahmen mit härterem Anschlag." },
-  { id: "einsturz", name: "einsturz_lang, Aufnahmen", kind: "audio", cands: 6, fav: 2, prev: null, length: "4,1 s", desc: "Stollen bricht ein: tiefes Grollen, dann Steinregen. Sechs Aufnahmen, Auswahl nach Messwerten." },
-  { id: "pfluecken", name: "pfluecken, Aufnahmen", kind: "audio", cands: 4, fav: 1, prev: null, length: "0,7 s", desc: "Ein Zwerg pflückt Pilze. Kurzes Reißen, trocken." },
-  { id: "gerben", name: "gerben, Aufnahmen", kind: "audio", cands: 5, fav: 3, prev: null, length: "1,9 s", desc: "Leder wird gewalkt. Dumpf, rhythmisch, zwei Schläge." },
-  { id: "giessen", name: "giessen, Aufnahmen", kind: "audio", cands: 3, fav: 1, prev: null, length: "2,6 s", desc: "Metall wird in die Form gegossen. Zischen mit tiefem Glucksen." },
-].map((a, i) => ({ ...a, pal: proj("zwergen").pal, seed: a.id }));
+  { id: "crossbow", name: "crossbow", kind: "audio", shape: "shots", cands: 16, fav: 14, prev: "v1", length: "2.4 s",
+    desc: "The hunter shoots game with the crossbow (effect shot), heard now and then. Second batch: the first (set crossbow, takes) had a soft onset throughout (rise 26 to 67 ms). New takes with a harder attack." },
+  { id: "collapse", name: "collapse_long, takes", kind: "audio", cands: 6, fav: 2, prev: null, length: "4.1 s", desc: "A tunnel caves in: deep rumble, then falling rocks. Six takes, picked by measurements." },
+  { id: "pick", name: "pick, takes", kind: "audio", cands: 4, fav: 1, prev: null, length: "0.7 s", desc: "Picking mushrooms. A short, dry tear." },
+  { id: "tan", name: "tan, takes", kind: "audio", cands: 5, fav: 3, prev: null, length: "1.9 s", desc: "Leather being worked. Dull, rhythmic, two hits." },
+  { id: "cast-metal", name: "cast_metal, takes", kind: "audio", cands: 3, fav: 1, prev: null, length: "2.6 s", desc: "Metal poured into a mould. Hissing with a deep gurgle." },
+].map((a, i) => ({ ...a, pal: proj("forge").pal, seed: a.id }));
 const PASS_IMAGE = [
-  { id: "strohmatte", name: "Strohmatte", kind: "image", cands: 0, prev: "v1", w: 34, h: 5, desc: "Kraftraum: geflochtene Matte am Boden, darauf dehnen sich die Zwerge. 34 × 5 Pixel, von Hand gezeichnet, Stil B." },
-  { id: "hantelbank", name: "Hantelbank", kind: "image", cands: 0, prev: "v1", w: 40, h: 24, desc: "Kraftraum: Bank mit Langhantel. 40 × 24 Pixel, gleiche Palette wie die Matte." },
-  { id: "zwergenhelm", name: "Zwergenhelm", kind: "image", cands: 0, prev: null, w: 16, h: 16, desc: "Requisite für die Schmiede. 16 × 16 Pixel." },
+  { id: "mat", name: "Straw mat", kind: "image", cands: 0, prev: "v1", w: 34, h: 5, desc: "Gym: a woven mat on the floor for stretching. 34 × 5 pixels, drawn by hand, style B." },
+  { id: "bench", name: "Weight bench", kind: "image", cands: 0, prev: "v1", w: 40, h: 24, desc: "Gym: a bench with a barbell. 40 × 24 pixels, same palette as the mat." },
+  { id: "helmet", name: "Helmet", kind: "image", cands: 0, prev: null, w: 16, h: 16, desc: "Prop for the smithy. 16 × 16 pixels." },
 ];
 
-/* ===== Zustand der Mock-Seite ===== */
+/* ===== State of the mock page ===== */
 const S = {
   dir: "d",
   theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   screen: "start",
   device: "desktop",
-  proj: "zwergen",
+  proj: "forge",
   menu: false,
   drawer: false,
   amenu: false,
   palette: false,
   filters: false,
-  sel: { fangarme: 1, goal: 1 },
+  sel: { tentacles: 1, goal: 1 },
   type: "all",
   st: null,
   view: { a: "list", b: "grid", c: "list", d: "list" },
   rowv: {},
 };
-const PS = { i: 0, base: 40, verdicts: {}, playing: false, ab: "neu", cand: null, busy: false, toast: null, seq: "audio", help: false };
+const PS = { i: 0, base: 40, verdicts: {}, playing: false, ab: "current", cand: null, busy: false, toast: null, seq: "audio", help: false };
 
 const cur = () => proj(S.proj);
 const crate = (p, c = "") => `<i class="crate ${c}" style="--pc:${p.color};--pc-ink:${p.ink}"></i>`;
@@ -1417,17 +1417,17 @@ const logo = () => `<span class="logo">${I.box}</span>`;
 const chip = (s, text) => `<span class="chip" data-s="${s}">${text ?? STATES[s]}</span>`;
 const pstyle = (p) => `style="--pc:${p.color};--pc-ink:${p.ink}"`;
 
-/* ===== Streifen: dieselben Zahlen, drei Darstellungen ===== */
+/* ===== Strips: the same numbers, three presentations ===== */
 const crateStrip = (p, cap = 400) => {
   const cells = cellsOf(p).slice(0, cap);
-  return `<div class="cstrip" aria-hidden="true">${cells.length ? cells.map((k) => `<i data-s="${k}"></i>`).join("") : `<span class="empty-crate">Noch leer</span>`}</div>`;
+  return `<div class="cstrip" aria-hidden="true">${cells.length ? cells.map((k) => `<i data-s="${k}"></i>`).join("") : `<span class="empty-crate">Still empty</span>`}</div>`;
 };
 const meter = (p, n = 40) => `<div class="meter" aria-hidden="true">${ledsOf(p, n).map((k) => `<i data-s="${k}"></i>`).join("")}</div>`;
 const contact = (p) =>
   `<div class="contact">${(p.thumbs || []).slice(0, 6).map((t, i) => `<figure class="frm"><div class="thumb ${t.kind}">${thumb({ ...t, pal: p.pal }, { w: 90, h: 40, bars: 20 })}</div><figcaption>${String(i + 1).padStart(2, "0")}</figcaption></figure>`).join("")}</div>`;
 const readout = (n, s = "new") => `<span class="readout" data-s="${s}" aria-hidden="true">${String(n).padStart(3, "0")}</span>`;
 
-/* ===== Schale: Seitenleiste, Kopfleiste, Inhalt ===== */
+/* ===== Shell: sidebar, top bar, content ===== */
 function shell(inner) {
   const p = cur();
   const live = PROJECTS.filter((q) => total(q));
@@ -1436,30 +1436,30 @@ function shell(inner) {
   const inProj = ["project", "pass", "asset"].includes(S.screen);
   const projBtn = (q, cls) => `<button class="${cls} ${inProj && q.id === p.id ? "on" : ""}" ${pstyle(q)} data-go="project:${q.id}">${crate(q)}<span class="lbl">${q.name}</span>${q.st.new ? `<span class="badge" data-s="new">${q.st.new}</span>` : ""}</button>`;
   return `
-<nav class="rail" aria-label="Hauptnavigation">
+<nav class="rail" aria-label="Main">
   <a class="rail-brand" data-go="start">${logo()}<b>Kiste</b></a>
   <div class="rail-top">
     <button class="ritem ${onStart ? "on" : ""}" data-go="start">${I.home}<span class="lbl">Start</span></button>
-    <button class="ritem ${S.screen === "library" ? "on" : ""}" data-go="library">${I.grid}<span class="lbl">Bibliothek</span><kbd class="kbd">⌘K</kbd></button>
+    <button class="ritem ${S.screen === "library" ? "on" : ""}" data-go="library">${I.grid}<span class="lbl">Library</span><kbd class="kbd">⌘K</kbd></button>
   </div>
-  <p class="rail-sec">Projekte</p>
+  <p class="rail-sec">Projects</p>
   <div class="rail-list">
     ${live.map((q) => projBtn(q, "ritem proj")).join("")}
-    <button class="ritem more" data-go="start"><span class="lbl">${empty.length} leere Projekte</span></button>
+    <button class="ritem more" data-go="start"><span class="lbl">${empty.length} empty projects</span></button>
   </div>
-  <div class="rail-foot"><button class="ritem" data-go="admin"><span class="avatar human">R</span><span class="lbl">Rainer</span><span class="more-ic">${I.more}</span></button></div>
+  <div class="rail-foot"><button class="ritem" data-go="admin"><span class="avatar human">S</span><span class="lbl">Sam</span><span class="more-ic">${I.more}</span></button></div>
 </nav>
 <header class="topbar">
-  <button class="tb-menu" data-menu="drawer" aria-label="Menü">${I.list}</button>
+  <button class="tb-menu" data-menu="drawer" aria-label="Menu">${I.list}</button>
   <a class="tb-brand" data-go="start">${logo()}<b>Kiste</b></a>
   <span class="tb-title">${inProj ? p.name : "Start"}</span>
   <div class="tb-ctx">
-    <button class="tb-switch" data-menu="projects" aria-expanded="${S.menu}">${inProj ? `${crate(p)}<span class="lbl">${p.name}</span>` : `<span class="lbl">Alle Projekte</span>`}${I.down}</button>
-    ${S.menu ? `<div class="pmenu" role="menu">${live.map((q) => projBtn(q, "pm")).join("")}<hr><button class="pm" data-go="start"><span class="lbl">Start, alle Projekte</span></button></div>` : ""}
+    <button class="tb-switch" data-menu="projects" aria-expanded="${S.menu}">${inProj ? `${crate(p)}<span class="lbl">${p.name}</span>` : `<span class="lbl">All projects</span>`}${I.down}</button>
+    ${S.menu ? `<div class="pmenu" role="menu">${live.map((q) => projBtn(q, "pm")).join("")}<hr><button class="pm" data-go="start"><span class="lbl">Start, all projects</span></button></div>` : ""}
   </div>
-  <nav class="tb-links"><button class="${onStart ? "on" : ""}" data-go="start">Start</button><button class="${S.screen === "library" ? "on" : ""}" data-go="library">Bibliothek</button></nav>
-  <label class="field tb-search">${I.search}<input placeholder="Suchen"><kbd class="kbd">⌘K</kbd></label>
-  <span class="avatar human">R</span>
+  <nav class="tb-links"><button class="${onStart ? "on" : ""}" data-go="start">Start</button><button class="${S.screen === "library" ? "on" : ""}" data-go="library">Library</button></nav>
+  <label class="field tb-search">${I.search}<input placeholder="Search"><kbd class="kbd">⌘K</kbd></label>
+  <span class="avatar human">S</span>
 </header>
 <main class="view" id="view">${inner}</main>
 ${S.palette ? palette() : ""}`;
@@ -1469,15 +1469,15 @@ ${S.palette ? palette() : ""}`;
 function tile(p) {
   const n = p.st.new || 0;
   const t = total(p);
-  const legend = ORDER.filter((k) => p.st[k]).map((k) => `<span class="lg" data-s="${k}"><i></i>${p.st[k]} ${STATES[k].toLowerCase()}</span>`).join("") + (t && !p.sync ? `<span class="lg-note">kein Spiel-Abgleich</span>` : "");
+  const legend = ORDER.filter((k) => p.st[k]).map((k) => `<span class="lg" data-s="${k}"><i></i>${p.st[k]} ${STATES[k].toLowerCase()}</span>`).join("") + (t && !p.sync ? `<span class="lg-note">no game sync</span>` : "");
   return `
 <article class="tile ${t ? "" : "is-empty"}" ${pstyle(p)} data-go="project:${p.id}">
-  <header class="tile-head">${crate(p)}<div class="th-t"><h3>${p.name}</h3><p class="meta">${p.last || "Noch nichts angelegt"}</p></div>${n ? `<span class="num"><b>${n}</b><small>neu</small></span>` : ""}</header>
+  <header class="tile-head">${crate(p)}<div class="th-t"><h3>${p.name}</h3><p class="meta">${p.last || "Nothing created yet"}</p></div>${n ? `<span class="num"><b>${n}</b><small>new</small></span>` : ""}</header>
   <div class="only-a">${crateStrip(p)}</div>
   <div class="only-b">${contact(p)}</div>
   <div class="only-c">${meter(p)}${readout(n || p.st.game || 0, n ? "new" : "game")}</div>
   <p class="legend">${legend}</p>
-  <footer class="tile-foot">${n ? `<button class="btn primary" data-go="pass:${p.id}">${I.play}Durchgang starten<span class="cnt">${n}</span></button>` : `<button class="btn">Öffnen</button>`}</footer>
+  <footer class="tile-foot">${n ? `<button class="btn primary" data-go="pass:${p.id}">${I.play}Start pass<span class="cnt">${n}</span></button>` : `<button class="btn">Open</button>`}</footer>
 </article>`;
 }
 
@@ -1487,22 +1487,22 @@ function viewStart() {
   return `
 <section class="v start">
   <header class="vhead">
-    <div><h1 class="h1">Start</h1><p class="sub">Montag, 30. November · ${live.reduce((n, p) => n + (p.st.new || 0), 0)} neu in ${live.filter((p) => p.st.new).length} Projekten</p></div>
-    <label class="field vsearch">${I.search}<input placeholder="Was brauchst du? Ton, Bild, Modell …"><kbd class="kbd">⌘K</kbd></label>
+    <div><h1 class="h1">Start</h1><p class="sub">Monday, 30 November · ${live.reduce((n, p) => n + (p.st.new || 0), 0)} new in ${live.filter((p) => p.st.new).length} projects</p></div>
+    <label class="field vsearch">${I.search}<input placeholder="What do you need? Sound, image, model …"><kbd class="kbd">⌘K</kbd></label>
   </header>
   <div class="start-grid">
     <div class="start-main">
       <div class="wall">${live.map(tile).join("")}</div>
-      <p class="empties"><span>Leer</span>${empty.map((p) => `<button class="pill" ${pstyle(p)} data-go="project:${p.id}">${crate(p, "xs")}${p.name}</button>`).join("")}<button class="pill add">${I.plus}Neues Projekt</button></p>
+      <p class="empties"><span>Empty</span>${empty.map((p) => `<button class="pill" ${pstyle(p)} data-go="project:${p.id}">${crate(p, "xs")}${p.name}</button>`).join("")}<button class="pill add">${I.plus}New project</button></p>
     </div>
     <aside class="start-side">
       <section class="card asks">
-        <h3>Fragen an dich</h3>
-        <p class="calm">${I.check}Nichts wartet auf dich.</p>
-        <p class="hint">Hier stehen nur Läufe ohne Favorit, Erwähnungen und gemeldete Korrekturen. Sonst bleibt der Platz leer.</p>
+        <h3>Questions for you</h3>
+        <p class="calm">${I.check}Nothing is waiting for you.</p>
+        <p class="hint">Only runs without a favorite, mentions and reported fixes appear here. Otherwise this stays empty.</p>
       </section>
       <section class="card bot">
-        <h3>Bei Claude <span class="count">${BOT.length}</span></h3>
+        <h3>With Claude <span class="count">${BOT.length}</span></h3>
         <ul>${BOT.map(([name, pid, what, when]) => `<li ${pstyle(proj(pid))}><span class="avatar agent">${I.bot}</span><div><b>${name}</b><span>${proj(pid).name} · ${what}</span></div><time>${when}</time></li>`).join("")}</ul>
       </section>
     </aside>
@@ -1510,17 +1510,17 @@ function viewStart() {
 </section>`;
 }
 
-/* ===== Projektseite ===== */
+/* ===== Project page ===== */
 function groupsOf(p) {
-  if (p.id === "zwergen") return [{ label: "Audio", n: 119, rows: AUDIO_NEW.slice(0, 7) }, { label: "Bilder", n: 172, rows: IMAGE_NEW }];
-  if (p.id === "kritzel") return [
+  if (p.id === "forge") return [{ label: "Audio", n: 119, rows: AUDIO_NEW.slice(0, 7) }, { label: "Images", n: 172, rows: IMAGE_NEW }];
+  if (p.id === "moonbase") return [
     { label: "audio/music", n: 6, rows: GAME_ROWS.filter((r) => r.path.includes("music")) },
     { label: "audio/sfx", n: 2, rows: GAME_ROWS.filter((r) => r.path.includes("sfx")) },
     { label: "assets", n: 1, rows: GAME_ROWS.filter((r) => r.id === "icon") },
   ];
-  if (p.id === "proto3d") return [{ label: "3D-Modelle", n: 10, rows: PROTO_ROWS }];
-  const rows = (p.thumbs || []).map((t, i) => ({ id: t.seed, name: t.seed, kind: t.kind, path: `${t.kind}/${t.seed}`, st: "new", note: "vor 3 Wochen" }));
-  return rows.length ? [{ label: "Neu", n: rows.length, rows }] : [];
+  if (p.id === "orbit") return [{ label: "3D models", n: 10, rows: PROTO_ROWS }];
+  const rows = (p.thumbs || []).map((t, i) => ({ id: t.seed, name: t.seed, kind: t.kind, path: `${t.kind}/${t.seed}`, st: "new", note: "3 weeks ago" }));
+  return rows.length ? [{ label: "New", n: rows.length, rows }] : [];
 }
 const defaultState = (p) => ORDER.find((k) => p.st[k]) === "attn" ? "attn" : ORDER.find((k) => p.st[k]) || "all";
 
@@ -1529,15 +1529,15 @@ function row(a, i, p) {
   const v = S.rowv[a.id];
   const isNew = a.st === "new";
   const acts = !isNew
-    ? `<button class="btn ghost">Verlauf${I.down}</button>`
+    ? `<button class="btn ghost">History${I.down}</button>`
     : v
-      ? `<span class="decided" data-v="${v === "none" ? "n" : "p"}">${v === "none" ? I.x + "verworfen" : I.check + "bestätigt"}</span><button class="link" data-act="rowundo" data-id="${a.id}">Rückgängig</button>`
-      : `<button class="vkey pass sm" data-act="rowpass" data-id="${a.id}">${I.check}Passt</button><button class="vkey none sm" data-act="rownone" data-id="${a.id}">${I.x}Keiner passt</button><button class="btn icon" aria-label="Kommentieren">${I.msg}</button><button class="btn icon" aria-label="Mehr">${I.more}</button>`;
+      ? `<span class="decided" data-v="${v === "none" ? "n" : "p"}">${v === "none" ? I.x + "rejected" : I.check + "confirmed"}</span><button class="link" data-act="rowundo" data-id="${a.id}">Undo</button>`
+      : `<button class="vkey pass sm" data-act="rowpass" data-id="${a.id}">${I.check}Looks good</button><button class="vkey none sm" data-act="rownone" data-id="${a.id}">${I.x}None fits</button><button class="btn icon" aria-label="Comment">${I.msg}</button><button class="btn icon" aria-label="More">${I.more}</button>`;
   return `
 <article class="row ${i === 0 && isNew && !v ? "is-active" : ""} ${v ? "is-decided" : ""}" data-go="asset:${a.id}">
-  <div class="thumb ${a.kind}">${thumb(t, { w: 96, h: 40, bars: 24 })}${a.kind === "audio" ? `<button class="mini-play" aria-label="Abspielen">${I.play}</button>` : ""}</div>
+  <div class="thumb ${a.kind}">${thumb(t, { w: 96, h: 40, bars: 24 })}${a.kind === "audio" ? `<button class="mini-play" aria-label="Play">${I.play}</button>` : ""}</div>
   <div class="r-main"><h4>${a.name}</h4><p class="path">${a.path}</p></div>
-  <div class="r-state">${chip(a.st)}${a.need ? `<span class="chip" data-s="need">für ${a.need}</span>` : ""}${a.st === "game" ? `<span class="chip ok">${I.check}bestätigt</span>` : ""}<p class="r-note">${a.note}</p></div>
+  <div class="r-state">${chip(a.st)}${a.need ? `<span class="chip" data-s="need">for ${a.need}</span>` : ""}${a.st === "game" ? `<span class="chip ok">${I.check}confirmed</span>` : ""}<p class="r-note">${a.note}</p></div>
   <div class="r-act">${acts}</div>
 </article>`;
 }
@@ -1546,9 +1546,9 @@ function gcard(a, i, p) {
   const t = { ...a, seed: a.id, pal: p.pal };
   return `
 <article class="gcard ${i === 0 && a.st === "new" ? "is-active" : ""}" data-go="asset:${a.id}">
-  <div class="thumb ${a.kind}">${thumb(t, { w: 140, h: 70, bars: 30 })}${a.kind === "audio" ? `<button class="mini-play" aria-label="Abspielen">${I.play}</button>` : ""}<span class="fno">${String(i + 1).padStart(2, "0")}</span></div>
+  <div class="thumb ${a.kind}">${thumb(t, { w: 140, h: 70, bars: 30 })}${a.kind === "audio" ? `<button class="mini-play" aria-label="Play">${I.play}</button>` : ""}<span class="fno">${String(i + 1).padStart(2, "0")}</span></div>
   <div class="g-body"><h4>${a.name}</h4><div class="g-meta">${chip(a.st)}<span class="r-note">${a.note.split(" · ")[0]}</span></div></div>
-  <div class="g-act"><button class="vkey pass sm" data-act="rowpass" data-id="${a.id}">${I.check}Passt</button><button class="vkey none sm" data-act="rownone" data-id="${a.id}">${I.x}</button></div>
+  <div class="g-act"><button class="vkey pass sm" data-act="rowpass" data-id="${a.id}">${I.check}Looks good</button><button class="vkey none sm" data-act="rownone" data-id="${a.id}">${I.x}</button></div>
 </article>`;
 }
 
@@ -1568,23 +1568,23 @@ function viewProject() {
   <header class="phead">
     <div class="ph-id">${crate(p, "lg")}<div><h1 class="h1">${p.name}</h1><p class="desc">${p.desc}</p></div></div>
     <div class="ph-act">
-      ${n ? `<button class="btn primary lg" data-go="pass:${p.id}">${I.play}Durchgang starten<span class="cnt">${n}</span></button>` : ""}
-      <button class="btn">${I.upload}Hochladen</button>
-      <button class="btn icon" aria-label="Projekt-Einstellungen">${I.sliders}</button>
+      ${n ? `<button class="btn primary lg" data-go="pass:${p.id}">${I.play}Start pass<span class="cnt">${n}</span></button>` : ""}
+      <button class="btn">${I.upload}Upload</button>
+      <button class="btn icon" aria-label="Project settings">${I.sliders}</button>
     </div>
   </header>
   <div class="statebar">
-    <div class="states" role="tablist">${states.map(([k, v]) => `<button class="st ${k === sel ? "on" : ""} ${v ? "" : "zero"}" data-s="${k}" data-st="${k}"><b>${v}</b><span>${k === "all" ? "Alle" : STATES[k]}</span></button>`).join("")}</div>
+    <div class="states" role="tablist">${states.map(([k, v]) => `<button class="st ${k === sel ? "on" : ""} ${v ? "" : "zero"}" data-s="${k}" data-st="${k}"><b>${v}</b><span>${k === "all" ? "All" : STATES[k]}</span></button>`).join("")}</div>
     <div class="only-a">${crateStrip(p)}</div>
     <div class="only-b">${meter(p, 60)}</div>
     <div class="only-c">${meter(p, 60)}</div>
   </div>
-  ${p.sync || n === 0 ? "" : `<p class="hintbar">${I.game}<span>Noch kein Abgleich mit dem Spiel. <button class="link">Einrichten</button></span><code>kiste init</code><button class="link">Ausblenden</button></p>`}
+  ${p.sync || n === 0 ? "" : `<p class="hintbar">${I.game}<span>Not synced with the game yet. <button class="link">Set up</button></span><code>kiste init</code><button class="link">Hide</button></p>`}
   <div class="toolbar">
     <div class="seg" data-seg="type">${p.types.map(([k, l, c]) => `<button class="${S.type === k ? "on" : ""}" data-type="${k}">${l}</button>`).join("")}</div>
-    <label class="field">${I.search}<input placeholder="In ${p.name} suchen"></label>
-    <div class="seg icons" data-seg="view"><button class="${view === "list" ? "on" : ""}" data-view="list" aria-label="Liste">${I.list}</button><button class="${view === "grid" ? "on" : ""}" data-view="grid" aria-label="Raster">${I.grid}</button></div>
-    ${n ? `<button class="btn ghost seen">${I.check}${n} als gesehen markieren</button>` : ""}
+    <label class="field">${I.search}<input placeholder="Search in ${p.name}"></label>
+    <div class="seg icons" data-seg="view"><button class="${view === "list" ? "on" : ""}" data-view="list" aria-label="List">${I.list}</button><button class="${view === "grid" ? "on" : ""}" data-view="grid" aria-label="Grid">${I.grid}</button></div>
+    ${n ? `<button class="btn ghost seen">${I.check}Mark ${n} as seen</button>` : ""}
   </div>
   <div class="list ${view}">
     ${groups.map((g) => `
@@ -1592,23 +1592,23 @@ function viewProject() {
       <div class="${view === "list" ? "rows" : "cards"}">${list(g).map((a) => (view === "list" ? row(a, idx++, p) : gcard(a, idx++, p))).join("")}</div>
     </section>`).join("")}
   </div>
-  ${n && sel === "new" ? `<div class="dock"><button class="btn primary lg" data-go="pass:${p.id}">${I.play}Durchgang starten<span class="cnt">${n}</span></button><span class="dock-keys"><kbd class="kbd">J</kbd><kbd class="kbd">K</kbd> wählen <kbd class="kbd">↵</kbd> Passt <kbd class="kbd">X</kbd> Keiner passt</span></div>` : ""}
+  ${n && sel === "new" ? `<div class="dock"><button class="btn primary lg" data-go="pass:${p.id}">${I.play}Start pass<span class="cnt">${n}</span></button><span class="dock-keys"><kbd class="kbd">J</kbd><kbd class="kbd">K</kbd> select <kbd class="kbd">↵</kbd> Looks good <kbd class="kbd">X</kbd> None fits</span></div>` : ""}
 </section>`;
 }
 
 function viewEmpty(p) {
   return `
 <section class="v project empty-p">
-  <header class="phead" ${pstyle(p)}><div class="ph-id">${crate(p, "lg")}<div><h1 class="h1">${p.name}</h1><p class="desc">Noch nichts angelegt.</p></div></div><div class="ph-act"><button class="btn primary lg">${I.upload}Dateien hochladen</button></div></header>
+  <header class="phead" ${pstyle(p)}><div class="ph-id">${crate(p, "lg")}<div><h1 class="h1">${p.name}</h1><p class="desc">Nothing created yet.</p></div></div><div class="ph-act"><button class="btn primary lg">${I.upload}Upload files</button></div></header>
   <div class="empty-state" ${pstyle(p)}>
     <div class="empty-crate-big">${Array.from({ length: 12 }, () => "<i></i>").join("")}</div>
-    <h2>Leere Kiste</h2>
-    <p>Claude legt Assets mit <code>kiste push</code> an, du kannst auch Dateien hierher ziehen.</p>
+    <h2>Empty crate</h2>
+    <p>Claude creates assets with <code>kiste push</code>; you can also drag files here.</p>
   </div>
 </section>`;
 }
 
-/* ===== Durchgang ===== */
+/* ===== Pass ===== */
 const seqList = () => (PS.seq === "audio" ? PASS_AUDIO : PASS_IMAGE);
 const curAsset = () => seqList()[PS.i % seqList().length];
 function tickData() {
@@ -1625,43 +1625,43 @@ function tickData() {
 }
 const tally = () => tickData().reduce((a, v) => ((a[v === "c" ? "r" : v]++), a), { p: 0, u: 0, n: 0, k: 0, r: 0 });
 
-const strohmatte = () => {
+const mat = () => {
   let o = "";
   for (let y = 0; y < 5; y++)
     for (let x = 0; x < 34; x++) {
       const edge = y === 0 || y === 4 || x === 0 || x === 33;
       o += `<rect x="${x}" y="${y}" width="1" height="1" fill="${edge ? "#7a5a2e" : (x + y) % 2 ? "#d8b76a" : "#c6a257"}"/>`;
     }
-  return `<svg class="px-big wide" viewBox="0 0 34 5" shape-rendering="crispEdges" aria-label="Strohmatte">${o}</svg>`;
+  return `<svg class="px-big wide" viewBox="0 0 34 5" shape-rendering="crispEdges" aria-label="Straw mat">${o}</svg>`;
 };
 
 function stageOf(a) {
   if (a.kind === "image") {
-    const art = a.id === "hantelbank" ? hantelbank() : a.id === "strohmatte" ? strohmatte() : sprite(a.id, proj("zwergen").pal);
-    return `<div class="viewer image" data-ab="${PS.ab}"><div class="checker"><div class="ab-img">${art}<span class="oldtag">Bisher · ${a.prev || "–"}</span></div></div><div class="vmeta">${a.w} × ${a.h} px · 800 %</div>${fx()}</div>`;
+    const art = a.id === "bench" ? bench() : a.id === "mat" ? mat() : sprite(a.id, proj("forge").pal);
+    return `<div class="viewer image" data-ab="${PS.ab}"><div class="checker"><div class="ab-img">${art}<span class="oldtag">Before · ${a.prev || "–"}</span></div></div><div class="vmeta">${a.w} × ${a.h} px · 800%</div>${fx()}</div>`;
   }
-  return `<div class="viewer audio ${PS.playing ? "playing" : ""}"><div class="wavebig">${wave(a.id, { w: 960, h: 180, bars: 140, shape: a.shape || "hit" })}<i class="playhead"></i></div><button class="playbtn" data-act="play" aria-label="${PS.playing ? "Anhalten" : "Abspielen"}">${PS.playing ? I.pause : I.play}</button><div class="vtime"><span>0:00,0</span><span>${a.length}</span></div>${fx()}</div>`;
+  return `<div class="viewer audio ${PS.playing ? "playing" : ""}"><div class="wavebig">${wave(a.id, { w: 960, h: 180, bars: 140, shape: a.shape || "hit" })}<i class="playhead"></i></div><button class="playbtn" data-act="play" aria-label="${PS.playing ? "Pause" : "Play"}">${PS.playing ? I.pause : I.play}</button><div class="vtime"><span>0:00.0</span><span>${a.length}</span></div>${fx()}</div>`;
 }
 
 function candsOf(a) {
-  if (!a.cands) return `<p class="nocand">Keine Varianten · ${a.prev ? "„Bisher“ steht zum Vergleich bereit" : "erste Fassung"}</p>`;
+  if (!a.cands) return `<p class="nocand">No variants · ${a.prev ? "“Before” is ready for comparison" : "first version"}</p>`;
   const sel = PS.cand ?? a.fav;
-  return Array.from({ length: a.cands }, (_, k) => k + 1).map((n) => `<button class="cand ${n === sel ? "on" : ""} ${n === a.fav ? "fav" : ""}" data-cand="${n}"><span class="cn">${n}</span><span class="cw">${wave(a.id + n, { w: 60, h: 24, bars: 14, shape: a.shape || "hit" })}</span>${n === a.fav ? `<span class="star" title="Favorit des Agenten">${I.star}</span>` : ""}</button>`).join("");
+  return Array.from({ length: a.cands }, (_, k) => k + 1).map((n) => `<button class="cand ${n === sel ? "on" : ""} ${n === a.fav ? "fav" : ""}" data-cand="${n}"><span class="cn">${n}</span><span class="cw">${wave(a.id + n, { w: 60, h: 24, bars: 14, shape: a.shape || "hit" })}</span>${n === a.fav ? `<span class="star" title="Agent's favorite">${I.star}</span>` : ""}</button>`).join("");
 }
 
 const fx = () => `<div class="fx" aria-hidden="true">
-  <span class="hangtag pass">${I.check}Passt</span><span class="hangtag none">${I.x}Keiner passt</span>
+  <span class="hangtag pass">${I.check}Looks good</span><span class="hangtag none">${I.x}None fits</span>
   <svg class="mk ring" viewBox="0 0 200 120" preserveAspectRatio="none"><path pathLength="1" d="M100 10C46 6 8 34 12 62c4 34 52 52 98 48 50-4 84-28 78-62C184 22 148 8 102 12"/></svg>
   <svg class="mk cross" viewBox="0 0 200 120" preserveAspectRatio="none"><path pathLength="1" d="M20 14 184 106"/><path pathLength="1" d="M184 16 18 104"/></svg>
   <span class="led-flash pass"></span><span class="led-flash none"></span>
 </div>`;
 
-const toastEl = () => `<div class="toast" role="status"><span class="t-ico" data-v="${PS.toast.kind === "none" ? "n" : "p"}">${PS.toast.kind === "none" ? I.x : I.check}</span><span class="t-txt"><b>${PS.toast.kind === "none" ? "Keiner passt" : "Passt"}</b> · ${PS.toast.name}</span><button data-act="undo">${I.undo}Rückgängig</button><i class="t-bar"></i></div>`;
-const helpPop = () => `<div class="help" role="dialog" aria-label="Tasten"><h4>Tasten im Durchgang</h4><dl>
-  <dt><kbd class="kbd">Leertaste</kbd></dt><dd>abspielen</dd><dt><kbd class="kbd">B</kbd></dt><dd>Bisher / Neu</dd>
-  <dt><kbd class="kbd">1</kbd>–<kbd class="kbd">9</kbd></dt><dd>Variante wählen</dd><dt><kbd class="kbd">↵</kbd></dt><dd>Passt</dd>
-  <dt><kbd class="kbd">X</kbd></dt><dd>Keiner passt</dd><dt><kbd class="kbd">C</kbd></dt><dd>Kommentieren</dd>
-  <dt><kbd class="kbd">←</kbd><kbd class="kbd">→</kbd></dt><dd>blättern</dd><dt><kbd class="kbd">Esc</kbd></dt><dd>zurück</dd></dl></div>`;
+const toastEl = () => `<div class="toast" role="status"><span class="t-ico" data-v="${PS.toast.kind === "none" ? "n" : "p"}">${PS.toast.kind === "none" ? I.x : I.check}</span><span class="t-txt"><b>${PS.toast.kind === "none" ? "None fits" : "Looks good"}</b> · ${PS.toast.name}</span><button data-act="undo">${I.undo}Undo</button><i class="t-bar"></i></div>`;
+const helpPop = () => `<div class="help" role="dialog" aria-label="Keys"><h4>Keys in the pass</h4><dl>
+  <dt><kbd class="kbd">Space</kbd></dt><dd>play</dd><dt><kbd class="kbd">B</kbd></dt><dd>Before / new</dd>
+  <dt><kbd class="kbd">1</kbd>–<kbd class="kbd">9</kbd></dt><dd>select variant</dd><dt><kbd class="kbd">↵</kbd></dt><dd>Looks good</dd>
+  <dt><kbd class="kbd">X</kbd></dt><dd>None fits</dd><dt><kbd class="kbd">C</kbd></dt><dd>Comment</dd>
+  <dt><kbd class="kbd">←</kbd><kbd class="kbd">→</kbd></dt><dd>browse</dd><dt><kbd class="kbd">Esc</kbd></dt><dd>back</dd></dl></div>`;
 
 function viewPass() {
   const a = curAsset();
@@ -1669,36 +1669,36 @@ function viewPass() {
   const t = tally();
   const ticks = tickData().map((v) => `<i data-v="${v}"></i>`).join("");
   return `
-<section class="v pview" ${pstyle(proj("zwergen"))} data-kind="${a.kind}" data-cands="${a.cands ? 1 : 0}">
+<section class="v pview" ${pstyle(proj("forge"))} data-kind="${a.kind}" data-cands="${a.cands ? 1 : 0}">
   <header class="pbar">
-    <button class="btn ghost" data-go="project:zwergen">${I.back}<span class="hide-s">Zwergen-Idler</span></button>
-    <div class="ptitle"><b>Durchgang</b><span class="pcount">${n} von 280</span></div>
+    <button class="btn ghost" data-go="project:forge">${I.back}<span class="hide-s">Deep Forge</span></button>
+    <div class="ptitle"><b>Pass</b><span class="pcount">${n} of 280</span></div>
     <div class="pbar-r">
-      <div class="seg mini" data-seg="seq"><button class="${PS.seq === "audio" ? "on" : ""}" data-seq="audio">Ton</button><button class="${PS.seq === "image" ? "on" : ""}" data-seq="image">Bild</button></div>
-      <button class="btn ghost icon" data-act="help" aria-label="Tastenhilfe">${I.help}</button>
-      <button class="btn ghost" data-go="project:zwergen">Beenden</button>
+      <div class="seg mini" data-seg="seq"><button class="${PS.seq === "audio" ? "on" : ""}" data-seq="audio">Sound</button><button class="${PS.seq === "image" ? "on" : ""}" data-seq="image">Image</button></div>
+      <button class="btn ghost icon" data-act="help" aria-label="Keyboard help">${I.help}</button>
+      <button class="btn ghost" data-go="project:forge">End</button>
     </div>
   </header>
   <div class="pprog">
-    <div class="ticks" aria-label="Fortschritt">${ticks}</div>
-    <p class="tally"><span data-v="p"><i></i>${t.p} bestätigt</span><span data-v="u"><i></i>${t.u} umgewählt</span><span data-v="n"><i></i>${t.n} verworfen</span><span data-v="k"><i></i>${t.k} kommentiert</span><span data-v="r"><i></i>${t.r} offen</span></p>
+    <div class="ticks" aria-label="Progress">${ticks}</div>
+    <p class="tally"><span data-v="p"><i></i>${t.p} confirmed</span><span data-v="u"><i></i>${t.u} repicked</span><span data-v="n"><i></i>${t.n} rejected</span><span data-v="k"><i></i>${t.k} commented</span><span data-v="r"><i></i>${t.r} open</span></p>
   </div>
   <div class="pbody">
     <div class="pstage" id="stage">
-      <div class="pmeta"><h2>${a.name}</h2><p class="pnote">${a.desc}</p><button class="link">Mehr anzeigen</button></div>
+      <div class="pmeta"><h2>${a.name}</h2><p class="pnote">${a.desc}</p><button class="link">Show more</button></div>
       ${stageOf(a)}
       <div class="ab-row">
-        <div class="seg ab" data-seg="ab"><button class="${PS.ab === "bisher" ? "on" : ""}" data-ab="bisher" ${a.prev ? "" : "disabled"}><kbd class="kbd">B</kbd>Bisher${a.prev ? " · " + a.prev : ""}</button><button class="${PS.ab === "neu" ? "on" : ""}" data-ab="neu">Neu · aktuell</button></div>
-        ${a.cands ? `<span class="fav-note">${I.star}Favorit des Agenten: #${a.fav}</span>` : ""}
+        <div class="seg ab" data-seg="ab"><button class="${PS.ab === "before" ? "on" : ""}" data-ab="before" ${a.prev ? "" : "disabled"}><kbd class="kbd">B</kbd>Before${a.prev ? " · " + a.prev : ""}</button><button class="${PS.ab === "current" ? "on" : ""}" data-ab="current">New · current</button></div>
+        ${a.cands ? `<span class="fav-note">${I.star}Agent's favorite: #${a.fav}</span>` : ""}
       </div>
     </div>
     <div class="pcands ${a.cands ? "" : "none"}"><div class="cands-scroll">${candsOf(a)}</div></div>
   </div>
   <footer class="pkeys">
-    <button class="vkey pass" data-act="pass">${I.check}<span>Passt</span><kbd class="kbd">↵</kbd></button>
-    <button class="vkey other" data-act="other">${I.layers}<span><span class="l-long">${a.cands ? "#" + (PS.cand ?? a.fav) + " nehmen" : "Andere"}</span><span class="l-short">Andere</span></span><kbd class="kbd">1–9</kbd></button>
-    <button class="vkey none" data-act="none">${I.x}<span>Keiner passt</span><kbd class="kbd">X</kbd></button>
-    <button class="vkey talk" data-act="talk">${I.msg}<span>Kommentieren</span><kbd class="kbd">C</kbd></button>
+    <button class="vkey pass" data-act="pass">${I.check}<span>Looks good</span><kbd class="kbd">↵</kbd></button>
+    <button class="vkey other" data-act="other">${I.layers}<span><span class="l-long">${a.cands ? "Take #" + (PS.cand ?? a.fav) : "Others"}</span><span class="l-short">Others</span></span><kbd class="kbd">1–9</kbd></button>
+    <button class="vkey none" data-act="none">${I.x}<span>None fits</span><kbd class="kbd">X</kbd></button>
+    <button class="vkey talk" data-act="talk">${I.msg}<span>Comment</span><kbd class="kbd">C</kbd></button>
   </footer>
   ${PS.help ? helpPop() : ""}
   ${PS.toast ? toastEl() : ""}
@@ -1718,7 +1718,7 @@ function decide(kind) {
     PS.toast = { kind, name: a.name, idx: PS.i };
     PS.i++;
     PS.busy = false;
-    PS.ab = "neu";
+    PS.ab = "current";
     PS.cand = null;
     PS.playing = false;
     render();
@@ -1734,186 +1734,186 @@ function decide(kind) {
 
 /* ===== Asset ===== */
 const amenu = () => `<div class="amenu" role="menu">${[
-  [I.upload, "Neue Version hochladen"], [I.link, "Gast-Link"], [I.move, "Verschieben"], [I.bookmark, "Gebraucht für …"], [I.layers, "Archivieren"], [I.trash, "In den Papierkorb"],
+  [I.upload, "Upload new version"], [I.link, "Guest link"], [I.move, "Move"], [I.bookmark, "Needed for …"], [I.layers, "Archive"], [I.trash, "Move to trash"],
 ].map(([ico, l], i) => `${i === 5 ? "<hr>" : ""}<button role="menuitem" class="${i === 5 ? "danger" : ""}">${ico}${l}</button>`).join("")}</div>`;
 
 function viewAsset() {
   return `
-<section class="v asset" ${pstyle(proj("zwergen"))}>
+<section class="v asset" ${pstyle(proj("forge"))}>
   <header class="ahead">
     <div class="ah-l">
-      <button class="btn ghost" data-go="project:zwergen">${I.back}Zwergen-Idler</button>
-      <h1 class="h1">Hantelbank</h1>
-      <div class="chips"><span class="chip kind">Bild · 40 × 24 px</span>${chip("attn", "In Prüfung")}${chip("never")}<span class="chip ver">v1 · aktuell</span></div>
+      <button class="btn ghost" data-go="project:forge">${I.back}Deep Forge</button>
+      <h1 class="h1">Weight bench</h1>
+      <div class="chips"><span class="chip kind">Image · 40 × 24 px</span>${chip("attn", "In review")}${chip("never")}<span class="chip ver">v1 · current</span></div>
     </div>
     <div class="ah-r">
-      <button class="vkey pass sm">${I.check}Freigeben<kbd class="kbd">A</kbd></button>
-      <button class="vkey none sm">${I.x}Verwerfen<kbd class="kbd">R</kbd></button>
-      <div class="menu-wrap"><button class="btn icon" data-act="amenu" aria-haspopup="menu" aria-label="Weitere Aktionen">${I.more}</button>${S.amenu ? amenu() : ""}</div>
+      <button class="vkey pass sm">${I.check}Approve<kbd class="kbd">A</kbd></button>
+      <button class="vkey none sm">${I.x}Reject<kbd class="kbd">R</kbd></button>
+      <div class="menu-wrap"><button class="btn icon" data-act="amenu" aria-haspopup="menu" aria-label="More actions">${I.more}</button>${S.amenu ? amenu() : ""}</div>
     </div>
   </header>
   <div class="agrid">
     <div class="aviewer">
       <div class="atools">
-        <div class="zoom"><button class="btn icon" aria-label="Verkleinern">${I.minus}</button><span class="mono">800 %</span><button class="btn icon" aria-label="Vergrößern">${I.plus}</button><button class="btn icon" aria-label="Einpassen">${I.fit}</button></div>
-        <div class="seg mini"><button class="on">Schach</button><button>Hell</button><button>Dunkel</button></div>
-        <button class="btn">${I.pin}Marker setzen<kbd class="kbd">P</kbd></button>
+        <div class="zoom"><button class="btn icon" aria-label="Zoom out">${I.minus}</button><span class="mono">800%</span><button class="btn icon" aria-label="Zoom in">${I.plus}</button><button class="btn icon" aria-label="Fit">${I.fit}</button></div>
+        <div class="seg mini"><button class="on">Checker</button><button>Light</button><button>Dark</button></div>
+        <button class="btn">${I.pin}Place marker<kbd class="kbd">P</kbd></button>
       </div>
-      <div class="vcanvas"><div class="checker"><div class="px-wrap">${hantelbank()}</div></div></div>
-      <div class="vstrip"><span class="vv on"><b>v1</b> aktuell · Claude · 23.11.2026</span><span class="vv add">${I.plus}Neue Version</span></div>
+      <div class="vcanvas"><div class="checker"><div class="px-wrap">${bench()}</div></div></div>
+      <div class="vstrip"><span class="vv on"><b>v1</b> current · Claude · 2026-11-23</span><span class="vv add">${I.plus}New version</span></div>
     </div>
     <aside class="aside">
-      <div class="tabs" role="tablist"><button class="on">Details</button><button>Versionen<small>1</small></button><button>Kommentare<small>0</small></button></div>
+      <div class="tabs" role="tablist"><button class="on">Details</button><button>Versions<small>1</small></button><button>Comments<small>0</small></button></div>
       <div class="panel">
-        <h4>Beschreibung</h4>
-        <p>Kraftraum: Bank mit Langhantel. 40 × 24 Pixel, von Hand gezeichnet, gleiche Palette wie die Matte.</p>
+        <h4>Description</h4>
+        <p>Gym: a bench with a barbell. 40 × 24 pixels, drawn by hand, same palette as the mat.</p>
         <h4>Tags</h4>
-        <p class="tags"><span class="tag">grafik/dorf<i>×</i></span><span class="tag">hand<i>×</i></span><span class="tag">stufe11<i>×</i></span><button class="tag add">${I.plus}Tag</button></p>
-        <h4>Im Spiel</h4>
-        <p class="calm-row">Noch nicht im Spiel.<button class="btn sm">${I.bookmark}Gebraucht für …</button></p>
-        <h4>Herkunft</h4>
-        <p>Aus dem Lauf <a>hantelbank, Aufnahmen</a> · 3 weitere Kandidaten</p>
+        <p class="tags"><span class="tag">gfx/village<i>×</i></span><span class="tag">hand<i>×</i></span><span class="tag">level11<i>×</i></span><button class="tag add">${I.plus}Tag</button></p>
+        <h4>In game</h4>
+        <p class="calm-row">Not in the game yet.<button class="btn sm">${I.bookmark}Needed for …</button></p>
+        <h4>Provenance</h4>
+        <p>From the run <a>bench, takes</a> · 3 more candidates</p>
       </div>
-      <div class="panel comment"><h4>Kommentar</h4><div class="composer">Kommentar schreiben …<kbd class="kbd">C</kbd></div></div>
+      <div class="panel comment"><h4>Comment</h4><div class="composer">Write a comment …<kbd class="kbd">C</kbd></div></div>
     </aside>
   </div>
 </section>`;
 }
 
-/* ===== Bibliothek: Suche zuerst, Filter auf Abruf ===== */
+/* ===== Library: search first, filters on demand ===== */
 function lcard(a, i) {
   const p = proj(a.pid);
   const sel = S.sel[a.id];
   return `
 <article class="gcard lcard ${sel ? "is-sel" : ""}" ${pstyle(p)} data-sel="${a.id}">
-  <div class="thumb ${a.kind}">${thumb({ ...a, seed: a.id, pal: p.pal }, { w: 140, h: 70, bars: 30 })}<button class="mini-play" aria-label="Abspielen">${I.play}</button><span class="fno">${String(i + 1).padStart(2, "0")}</span><i class="sel-box">${sel ? I.check : ""}</i></div>
+  <div class="thumb ${a.kind}">${thumb({ ...a, seed: a.id, pal: p.pal }, { w: 140, h: 70, bars: 30 })}<button class="mini-play" aria-label="Play">${I.play}</button><span class="fno">${String(i + 1).padStart(2, "0")}</span><i class="sel-box">${sel ? I.check : ""}</i></div>
   <div class="g-body"><h4>${a.name}</h4><div class="proj-line">${crate(p, "xs")}${p.name}</div><div class="g-meta">${chip(a.st === "game" ? "game" : "never")}</div></div>
 </article>`;
 }
 function filterPop() {
   const tog = (l, on) => `<button class="tog ${on ? "on" : ""}">${l}<i></i></button>`;
   return `<div class="filterpop" role="dialog" aria-label="Filter">
-  <section><h4>Typ</h4><div class="seg"><button class="on">Audio</button><button>Bild</button><button>3D</button><button>Video</button><button>Text</button></div></section>
-  <section><h4>Status</h4><div class="seg"><button>Entwurf</button><button>In Prüfung</button><button class="on">Bestätigt</button></div></section>
-  <section><h4>Im Spiel</h4><div class="seg"><button>egal</button><button class="on">nein</button><button>ja</button></div></section>
-  <section><h4>Projekt</h4><div class="seg"><button class="on">Alle</button>${["zwergen", "kritzel", "drohnen"].map((id) => `<button>${proj(id).name}</button>`).join("")}</div></section>
-  <section><h4>Tag</h4><label class="field"><input placeholder="z. B. stil/lowpoly"></label></section>
-  <section><h4>Angelegt</h4><div class="seg"><button class="on">jederzeit</button><button>7 Tage</button><button>30 Tage</button></div></section>
-  <section class="wide opts"><h4>Weitere</h4>${tog("Mit offenen Kommentaren", 0)}${tog("Verworfene ausblenden", 1)}${tog("Archivierte anzeigen", 0)}${tog("Löschvorschläge", 0)}</section>
+  <section><h4>Type</h4><div class="seg"><button class="on">Audio</button><button>Image</button><button>3D</button><button>Video</button><button>Text</button></div></section>
+  <section><h4>Status</h4><div class="seg"><button>Draft</button><button>In review</button><button class="on">Approved</button></div></section>
+  <section><h4>In game</h4><div class="seg"><button>any</button><button class="on">no</button><button>yes</button></div></section>
+  <section><h4>Project</h4><div class="seg"><button class="on">All</button>${["forge", "moonbase", "harbor"].map((id) => `<button>${proj(id).name}</button>`).join("")}</div></section>
+  <section><h4>Tag</h4><label class="field"><input placeholder="e.g. style/lowpoly"></label></section>
+  <section><h4>Created</h4><div class="seg"><button class="on">any time</button><button>7 days</button><button>30 days</button></div></section>
+  <section class="wide opts"><h4>More</h4>${tog("With open comments", 0)}${tog("Hide rejected", 1)}${tog("Show archived", 0)}${tog("Deletion suggestions", 0)}</section>
 </div>`;
 }
 function viewLibrary() {
   const n = Object.keys(S.sel).length;
   return `
 <section class="v lib">
-  <header class="vhead"><div><h1 class="h1">Bibliothek</h1><p class="sub">Alle Projekte · 48+ Treffer · 15 bestätigt</p></div></header>
+  <header class="vhead"><div><h1 class="h1">Library</h1><p class="sub">All projects · 48+ hits · 15 approved</p></div></header>
   <div class="lib-top">
-    <label class="field big">${I.search}<input placeholder="Was brauchst du? Stichwörter statt Sätze" value="schuss"><kbd class="kbd">⌘K</kbd></label>
+    <label class="field big">${I.search}<input placeholder="What do you need? Keywords, not sentences" value="shot"><kbd class="kbd">⌘K</kbd></label>
     <div class="lib-bar">
       <button class="btn" data-act="filters">${I.sliders}Filter<small>3</small></button>
-      <span class="fchip">Audio<i>×</i></span><span class="fchip">Nicht im Spiel<i>×</i></span><span class="fchip">Bestätigt<i>×</i></span>
+      <span class="fchip">Audio<i>×</i></span><span class="fchip">Not in game<i>×</i></span><span class="fchip">Approved<i>×</i></span>
       <span class="grow"></span>
-      <button class="btn ghost">Freigegebene zuerst${I.down}</button>
-      <div class="seg icons"><button data-view="list" aria-label="Liste">${I.list}</button><button class="on" data-view="grid" aria-label="Raster">${I.grid}</button></div>
+      <button class="btn ghost">Approved first${I.down}</button>
+      <div class="seg icons"><button data-view="list" aria-label="List">${I.list}</button><button class="on" data-view="grid" aria-label="Grid">${I.grid}</button></div>
     </div>
     ${S.filters ? filterPop() : ""}
   </div>
-  <p class="agentline">${I.bot}<span>So sucht ein Agent dasselbe</span><code>kiste search "schuss" --kind audio --not-in-game</code><button class="link">Kopieren</button></p>
+  <p class="agentline">${I.bot}<span>This is how an agent searches the same</span><code>kiste search "shot" --kind audio --not-in-game</code><button class="link">Copy</button></p>
   <div class="cards">${LIB.map(lcard).join("")}</div>
-  ${n ? `<div class="selbar"><div class="inner"><b>${n} ausgewählt</b><button class="btn sm">Referenz kopieren</button><button class="btn sm">Vergleichen</button><button class="btn sm">Herunterladen</button></div></div>` : ""}
+  ${n ? `<div class="selbar"><div class="inner"><b>${n} selected</b><button class="btn sm">Copy reference</button><button class="btn sm">Compare</button><button class="btn sm">Download</button></div></div>` : ""}
 </section>`;
 }
 
-/* ===== Suche (⌘K) ===== */
-const palette = () => `<div class="scrim" data-act="closepal"><div class="palette" role="dialog" aria-label="Suche">
-  <label class="field big">${I.search}<input placeholder="Was brauchst du? Ton, Bild, Modell …" value="arm"><kbd class="kbd">Esc</kbd></label>
+/* ===== Search (⌘K) ===== */
+const palette = () => `<div class="scrim" data-act="closepal"><div class="palette" role="dialog" aria-label="Search">
+  <label class="field big">${I.search}<input placeholder="What do you need? Sound, image, model …" value="arm"><kbd class="kbd">Esc</kbd></label>
   <p class="pgroup">Assets</p>
-  ${[["armbrust", "Zwergen-Idler · audio/armbrust.ogg", "zwergen", "audio", "shots"], ["armbrust, Aufnahmen", "Zwergen-Idler · 16 Kandidaten", "zwergen", "audio"], ["Aufsatz Fangarme: Treffer", "kritzel · im Spiel", "kritzel", "audio"]]
+  ${[["crossbow", "Deep Forge · audio/crossbow.ogg", "forge", "audio", "shots"], ["crossbow, takes", "Deep Forge · 16 candidates", "forge", "audio"], ["Attachment tentacles: hit", "moonbase · in game", "moonbase", "audio"]]
     .map(([n, m, pid, kind, shape], i) => `<button class="pr ${i === 0 ? "on" : ""}" ${pstyle(proj(pid))}><span class="thumb ${kind}">${thumb({ kind, seed: n, shape }, { w: 60, h: 24, bars: 14 })}</span><span class="pr-t"><b>${n}</b><small>${m}</small></span>${crate(proj(pid))}</button>`).join("")}
-  <p class="pgroup">Projekte</p>
-  <button class="pr" ${pstyle(proj("zwergen"))}>${crate(proj("zwergen"))}<span class="pr-t"><b>Zwergen-Idler</b><small>280 neu</small></span></button>
-  <div class="pfoot"><span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> wählen</span><span><kbd class="kbd">↵</kbd> öffnen</span><span><kbd class="kbd">⌘↵</kbd> alle Treffer in der Bibliothek</span></div>
+  <p class="pgroup">Projects</p>
+  <button class="pr" ${pstyle(proj("forge"))}>${crate(proj("forge"))}<span class="pr-t"><b>Deep Forge</b><small>280 new</small></span></button>
+  <div class="pfoot"><span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> select</span><span><kbd class="kbd">↵</kbd> open</span><span><kbd class="kbd">⌘↵</kbd> all hits in the library</span></div>
 </div></div>`;
 
-/* ===== Bauteile ===== */
+/* ===== Components ===== */
 function viewKit() {
-  const p = proj("zwergen");
+  const p = proj("forge");
   const sec = (t, body, cls = "") => `<section class="kit-sec"><h3>${t}</h3><div class="kit-body ${cls}">${body}</div></section>`;
   return `
 <section class="v kit">
-  <header class="vhead"><div><h1 class="h1">Bauteile</h1><p class="sub">Alles, was die Oberfläche aus denselben Teilen baut</p></div></header>
-  ${sec("Tasten", `<button class="btn primary lg">${I.play}Durchgang starten<span class="cnt">280</span></button><button class="btn primary">Speichern</button><button class="btn">${I.upload}Hochladen</button><button class="btn ghost">Abbrechen</button><button class="btn danger">${I.trash}Löschen</button><button class="btn" disabled>Gesperrt</button><button class="btn icon" aria-label="Mehr">${I.more}</button>`)}
-  ${sec("Urteil", `<button class="vkey pass">${I.check}<span>Passt</span><kbd class="kbd">↵</kbd></button><button class="vkey other">${I.layers}<span>#14 nehmen</span><kbd class="kbd">1–9</kbd></button><button class="vkey none">${I.x}<span>Keiner passt</span><kbd class="kbd">X</kbd></button><button class="vkey talk">${I.msg}<span>Kommentieren</span><kbd class="kbd">C</kbd></button><button class="vkey pass sm">${I.check}Passt</button><button class="vkey none sm">${I.x}Keiner passt</button>`)}
-  ${sec("Zustände", `${ORDER.filter((k) => k !== "stock").map((k) => chip(k)).join("")}${chip("stock")}<span class="chip ok">${I.check}bestätigt</span><span class="chip kind">Bild · 40 × 24 px</span>`)}
-  ${sec("Tags", `<span class="tag">grafik/dorf<i>×</i></span><span class="tag">hand<i>×</i></span><span class="tag">stufe11<i>×</i></span><button class="tag add">${I.plus}Tag</button>`)}
-  ${sec("Umschalter und Auswahl", `<div class="seg" data-seg="kit"><button class="on">Alle<small>292</small></button><button>Audio<small>119</small></button><button>Bilder<small>172</small></button><button>Text<small>1</small></button></div>
-    <div class="select"><button class="sel-btn">Nur mit offenen Kommentaren${I.down}</button><div class="sel-menu"><button class="on">${I.check}Alle Status</button><button>Entwurf</button><button>In Prüfung</button><button>Bestätigt</button></div></div>
-    <span class="fchip">Projekt: Zwergen-Idler<i>×</i></span><span class="fchip">Tag: stufe11<i>×</i></span><button class="link">Filter zurücksetzen</button>`, "top")}
-  ${sec("Suche", `<label class="field big">${I.search}<input placeholder="Was brauchst du? Ton, Bild, Modell …"><kbd class="kbd">⌘K</kbd></label>`)}
-  ${sec("Fortschritt und Bestand", `<div class="kit-col"><p class="kit-l">Bestand eines Projekts</p><div class="only-a">${crateStrip(p)}</div><div class="only-b">${meter(p, 60)}</div><div class="only-c">${meter(p, 60)}</div></div><div class="kit-col"><p class="kit-l">Durchgang, 280 Assets</p><div class="ticks small">${tickData().map((v) => `<i data-v="${v}"></i>`).join("")}</div></div>`, "col")}
-  ${sec("Ton", `<div class="kit-audio"><div class="thumb audio">${thumb({ kind: "audio", seed: "armbrust", shape: "shots" }, { w: 96, h: 40, bars: 24 })}<button class="mini-play">${I.play}</button></div><div class="kit-audio big"><div class="wavebig">${wave("armbrust", { w: 480, h: 90, bars: 70, shape: "shots" })}<i class="playhead" style="left:38%"></i></div><button class="playbtn">${I.play}</button></div>`)}
-  ${sec("Varianten", [1, 2, 3, 14].map((n) => `<button class="cand ${n === 14 ? "on fav" : ""}"><span class="cn">${n}</span><span class="cw">${wave("armbrust" + n, { w: 60, h: 24, bars: 14, shape: "shots" })}</span>${n === 14 ? `<span class="star">${I.star}</span>` : ""}</button>`).join(""))}
-  ${sec("Personen", `<span class="who"><span class="avatar human">R</span>Rainer</span><span class="who"><span class="avatar agent">${I.bot}</span>Claude · aktiv vor 12 Min.</span>`)}
-  ${sec("Meldungen", `<div class="toast static" role="status"><span class="t-ico" data-v="p">${I.check}</span><span class="t-txt"><b>Passt</b> · armbrust</span><button>${I.undo}Rückgängig</button><i class="t-bar"></i></div><p class="hintbar">${I.game}<span>Noch kein Abgleich mit dem Spiel. <button class="link">Einrichten</button></span><code>kiste init</code><button class="link">Ausblenden</button></p>`, "col")}
+  <header class="vhead"><div><h1 class="h1">Components</h1><p class="sub">Everything the interface builds from the same parts</p></div></header>
+  ${sec("Keys", `<button class="btn primary lg">${I.play}Start pass<span class="cnt">280</span></button><button class="btn primary">Save</button><button class="btn">${I.upload}Upload</button><button class="btn ghost">Cancel</button><button class="btn danger">${I.trash}Delete</button><button class="btn" disabled>Disabled</button><button class="btn icon" aria-label="More">${I.more}</button>`)}
+  ${sec("Verdict", `<button class="vkey pass">${I.check}<span>Looks good</span><kbd class="kbd">↵</kbd></button><button class="vkey other">${I.layers}<span>Take #14</span><kbd class="kbd">1–9</kbd></button><button class="vkey none">${I.x}<span>None fits</span><kbd class="kbd">X</kbd></button><button class="vkey talk">${I.msg}<span>Comment</span><kbd class="kbd">C</kbd></button><button class="vkey pass sm">${I.check}Looks good</button><button class="vkey none sm">${I.x}None fits</button>`)}
+  ${sec("States", `${ORDER.filter((k) => k !== "stock").map((k) => chip(k)).join("")}${chip("stock")}<span class="chip ok">${I.check}confirmed</span><span class="chip kind">Image · 40 × 24 px</span>`)}
+  ${sec("Tags", `<span class="tag">gfx/village<i>×</i></span><span class="tag">hand<i>×</i></span><span class="tag">level11<i>×</i></span><button class="tag add">${I.plus}Tag</button>`)}
+  ${sec("Switches and selection", `<div class="seg" data-seg="kit"><button class="on">All<small>292</small></button><button>Audio<small>119</small></button><button>Images<small>172</small></button><button>Text<small>1</small></button></div>
+    <div class="select"><button class="sel-btn">Only with open comments${I.down}</button><div class="sel-menu"><button class="on">${I.check}All statuses</button><button>Draft</button><button>In review</button><button>Approved</button></div></div>
+    <span class="fchip">Project: Deep Forge<i>×</i></span><span class="fchip">Tag: level11<i>×</i></span><button class="link">Reset filters</button>`, "top")}
+  ${sec("Search", `<label class="field big">${I.search}<input placeholder="What do you need? Sound, image, model …"><kbd class="kbd">⌘K</kbd></label>`)}
+  ${sec("Progress and inventory", `<div class="kit-col"><p class="kit-l">Inventory of a project</p><div class="only-a">${crateStrip(p)}</div><div class="only-b">${meter(p, 60)}</div><div class="only-c">${meter(p, 60)}</div></div><div class="kit-col"><p class="kit-l">Pass, 280 assets</p><div class="ticks small">${tickData().map((v) => `<i data-v="${v}"></i>`).join("")}</div></div>`, "col")}
+  ${sec("Sound", `<div class="kit-audio"><div class="thumb audio">${thumb({ kind: "audio", seed: "crossbow", shape: "shots" }, { w: 96, h: 40, bars: 24 })}<button class="mini-play">${I.play}</button></div><div class="kit-audio big"><div class="wavebig">${wave("crossbow", { w: 480, h: 90, bars: 70, shape: "shots" })}<i class="playhead" style="left:38%"></i></div><button class="playbtn">${I.play}</button></div>`)}
+  ${sec("Variants", [1, 2, 3, 14].map((n) => `<button class="cand ${n === 14 ? "on fav" : ""}"><span class="cn">${n}</span><span class="cw">${wave("crossbow" + n, { w: 60, h: 24, bars: 14, shape: "shots" })}</span>${n === 14 ? `<span class="star">${I.star}</span>` : ""}</button>`).join(""))}
+  ${sec("People", `<span class="who"><span class="avatar human">S</span>Sam</span><span class="who"><span class="avatar agent">${I.bot}</span>Claude · active 12 min ago</span>`)}
+  ${sec("Notices", `<div class="toast static" role="status"><span class="t-ico" data-v="p">${I.check}</span><span class="t-txt"><b>Looks good</b> · crossbow</span><button>${I.undo}Undo</button><i class="t-bar"></i></div><p class="hintbar">${I.game}<span>Not synced with the game yet. <button class="link">Set up</button></span><code>kiste init</code><button class="link">Hide</button></p>`, "col")}
 </section>`;
 }
 
-/* ===== Befund (Dokument, kein App-Bildschirm) ===== */
+/* ===== Findings (document, not an app screen) ===== */
 function viewBefund() {
   const shot = (f, cap) => `<figure><img src="/files/shot-${f}.jpg" alt="${cap}"><figcaption>${cap}</figcaption></figure>`;
   const find = (n, t, d, f, cap) => `<article class="fd"><div class="fd-t"><span class="n">${n}</span><div><h3>${t}</h3><p>${d}</p></div></div>${shot(f, cap)}</article>`;
   return `
 <div class="doc-in">
-  <h1>Was heute nicht mehr passt</h1>
-  <p class="lead">Bestand aufgenommen am 30.11.2026 auf der laufenden Instanz (Desktop 1440 px, Dunkel) und im Code. Die Funktionen tragen; die Oberfläche trägt noch das Weltbild vom Oktober.</p>
+  <h1>What no longer fits today</h1>
+  <p class="lead">Taken stock on 2026-11-30 on the running instance (desktop 1440 px, dark) and in the code. The features hold up; the interface still reflects the model of an earlier stage.</p>
   <div class="ia">
-    <div><h2>Heute</h2><ul>
-      <li><b>Werkstatt</b><span>Eingang (0) · Wartet auf Agenten (5)</span></li>
-      <li><b>Bibliothek</b><span>Alle Assets · Suche, <em>beide öffnen dieselbe Seite</em>; davor eine Wand aus 15 Filtern</span></li>
-      <li><b>Projekte</b><span>neun Einträge · Verwalten (eigene Karten-Seite)</span></li>
-      <li><b>Agenten</b><span>je Agent ein Eintrag, unter der Kante</span></li>
-      <li><b>unten</b><span>Benutzer · Sprache · Hell/Dunkel</span></li></ul>
-      <p class="muted">Startseite: der Eingang, aktuell leer.</p></div>
+    <div><h2>Today</h2><ul>
+      <li><b>Workshop</b><span>Inbox (0) · Waiting for agents (5)</span></li>
+      <li><b>Library</b><span>All assets · Search, <em>both open the same page</em>; in front of it a wall of 15 filters</span></li>
+      <li><b>Projects</b><span>nine entries · Manage (separate card page)</span></li>
+      <li><b>Agents</b><span>one entry per agent, below the fold</span></li>
+      <li><b>bottom</b><span>User · language · light/dark</span></li></ul>
+      <p class="muted">Home page: the inbox, currently empty.</p></div>
     <div class="arrow">→</div>
-    <div class="new"><h2>Vorschlag</h2><ul>
-      <li><b>Start</b><span>Projekte mit Lage, „Fortsetzen“, Fragen nur wenn welche da sind, „Bei Claude“ als Randspalte</span></li>
-      <li><b>Projekte</b><span>direkt in der Leiste, mit Farbe und Zähler; Neu, Bearbeiten, Archivieren im Projekt</span></li>
-      <li><b>Bibliothek</b><span>ein Eintrag; Suchfeld zuerst, Filter im Popover, ⌘K sucht von überall</span></li>
-      <li><b>Verwaltung</b><span>im Benutzermenü: Agenten, Benutzer, Tokens, Audit-Log</span></li></ul>
-      <p class="muted">Entfällt: Eingang als Seite, <code>/projekte</code>, der doppelte Eintrag „Suche“, Agenten in der Leiste.</p></div>
+    <div class="new"><h2>Proposal</h2><ul>
+      <li><b>Start</b><span>Projects with their status, “Continue”, questions only when there are some, “With Claude” as a side column</span></li>
+      <li><b>Projects</b><span>directly in the sidebar, with colour and count; new, edit, archive in the project</span></li>
+      <li><b>Library</b><span>one entry; search field first, filters in a popover, ⌘K searches from anywhere</span></li>
+      <li><b>Admin</b><span>in the user menu: agents, users, tokens, audit log</span></li></ul>
+      <p class="muted">Removed: the inbox as a page, <code>/projekte</code>, the duplicate entry “Search”, agents in the sidebar.</p></div>
   </div>
   <div class="finds">
-    ${find(1, "Der Eingang ist leer, und er ist die Startseite", "„Wartet auf dich“ steht bei 0. Brauchbar ist nur der Leerzustand: „Neu seit deinem letzten Durchgang“ listet Projekte, also eine Übersicht in der Verkleidung eines Eingangs. Die rechte Hälfte der Seite zeigt nichts.", "eingang", "Eingang, 30.11.2026")}
-    ${find(2, "Die Projektseite ist eine Wand aus gleich gewichteten Tasten", "280 Zeilen mit je vier Tasten und „Verlauf“. Beurteilt wird im Durchgang; die Zeile braucht eine Handlung, die übrigen erscheinen bei Bedarf. Der Hinweis „Noch kein Abgleich“ steht dauerhaft vor dem Inhalt.", "projekt", "Zwergen-Idler, Zustand Neu")}
-    ${find(3, "Auf der Asset-Seite kommt der Inhalt zuletzt", "Titel, Beschreibung, sechs Aktionen, Status, Freigeben/Verwerfen, Tags und Tag-Feld liegen vor dem Bild. Papierkorb und Gast-Link wiegen so viel wie Freigeben.", "asset", "Strohmatte: Das Bild beginnt auf halber Höhe")}
-    ${find(4, "Der Durchgang ist die beste Idee und sieht aus wie ein Formular", "Eine schmale Mittelspalte auf leerer Fläche, Varianten als Mini-Reiter, die Tastenhilfe als Textzeile. Es fehlt der Raum, in dem man urteilt.", "durchgang", "Durchgang, Ton")}
-    ${find(5, "Die Bibliothek beginnt mit einer Filterwand", "Fünfzehn Bedienelemente vor dem ersten Treffer, native Auswahl- und Datumsfelder, die zum Rest nicht passen.", "bibliothek", "Bibliothek")}
-    ${find(6, "Verwaltung und Stil", "Projekte verwalten ist eine Karten-Seite mit rohem Markdown („**Drohnenmine**“). Die Seitenleiste schneidet Zähler ab („16 ne“) und scrollt waagerecht; drei Projekte beginnen mit „D“, zwei mit „E“. Alles besteht aus Standard-Bausteinen in Grau und Blau: Man erkennt nicht, dass es Kiste ist.", "projekte", "Projekte verwalten")}
+    ${find(1, "The inbox is empty, and it is the home page", "“Waiting for you” is at 0. Only the empty state is useful: “New since your last pass” lists projects, so it is an overview dressed up as an inbox. The right half of the page shows nothing.", "inbox", "Inbox, 2026-11-30")}
+    ${find(2, "The project page is a wall of equally weighted buttons", "280 rows with four buttons and “History” each. Judging happens in the pass; the row needs one action, the others appear when needed. The notice “Not synced yet” sits permanently in front of the content.", "project", "Deep Forge, state New")}
+    ${find(3, "On the asset page the content comes last", "Title, description, six actions, status, approve/reject, tags and the tag field come before the image. Trash and guest link weigh as much as approve.", "asset", "Straw mat: the image starts halfway down")}
+    ${find(4, "The pass is the best idea and looks like a form", "A narrow middle column on an empty surface, variants as mini tabs, the keyboard help as a line of text. What is missing is the space in which you judge.", "pass", "Pass, sound")}
+    ${find(5, "The library starts with a wall of filters", "Fifteen controls before the first hit, native select and date fields that do not match the rest.", "library", "Library")}
+    ${find(6, "Admin and style", "Managing projects is a card page with raw Markdown (“**Harbor Sim**”). The sidebar cuts off counts (“16 ne”) and scrolls sideways; three projects start with “D”, two with “E”. Everything is made of standard building blocks in grey and blue: nothing tells you it is Kiste.", "projects", "Manage projects")}
   </div>
-  <h2 class="keep">Was bleiben soll</h2>
-  <p class="lead">Der Zustandsbegriff (Neu, Im Spiel, Gebraucht), der Durchgang mit Tastatur, Rückgängig innerhalb von fünf Sekunden, Mensch als Kreis und Agent als abgerundetes Quadrat, die Handy-Fassung. Daran ändern die Vorschläge nichts; sie geben ihnen Raum.</p>
+  <h2 class="keep">What should stay</h2>
+  <p class="lead">The notion of states (new, in game, needed), the pass with the keyboard, undo within five seconds, a human as a circle and an agent as a rounded square, the phone layout. The proposals change none of this; they give it room.</p>
 </div>`;
 }
 
-/* ===== Beschriftung unter dem Rahmen ===== */
+/* ===== Caption below the frame ===== */
 const DIRS = {
-  d: ["D · Kasten mit Bühne", "Die Wahl: Hülle wie A (Kisten, Anhänger, Tasten), aber alles, was Inhalt beurteilt, steht auf einer dunklen neutralen Bühne mit Filmstreifen und Fettstift-Zeichen. Regel: Zeichen auf dem Inhalt, Anhänger am Asset."],
-  a: ["A · Kasten", "Kiste wörtlich genommen: Jedes Projekt ist eine Kiste in eigener Farbe, jedes Asset ein Fach darin. Zustände sind Anhänger, Urteile sind Tasten mit eingeprägtem Kürzel."],
-  b: ["B · Sichtung", "Der Rahmen tritt zurück, der Inhalt leuchtet. Grau statt Farbe, Urteile als Fettstift-Markierung, Varianten als Filmstreifen: wenig Fläche für Bedienung, viel für das Asset."],
-  c: ["C · Pult", "Messgerät statt Dashboard: Pegel für den Bestand, Leuchtmelder für Zustände, Tasten mit LED. Gebaut für Ton; die Vorschau ist ein Oszilloskop."],
+  d: ["D · Kasten with stage", "The choice: a shell like A (crates, hang tags, keys), but everything that judges content sits on a dark, neutral stage with a film strip and grease pencil marks. Rule: marks on the content, hang tags on the asset."],
+  a: ["A · Kasten", "Kiste (crate) taken literally: every project is a crate in its own colour, every asset a compartment in it. States are hang tags, verdicts are keys with an embossed shortcut."],
+  b: ["B · Sichtung", "The frame steps back, the content shines. Grey instead of colour, verdicts as grease pencil marks, variants as a film strip: little space for controls, a lot for the asset."],
+  c: ["C · Pult", "A measuring instrument instead of a dashboard: level meters for the inventory, indicator lights for states, keys with LEDs. Built for sound; the preview is an oscilloscope."],
 };
 const SCRS = {
-  start: "Start ersetzt den Eingang: Pro Projekt siehst du, was neu ist, und startest den Durchgang direkt. Fragen an dich erscheinen nur, wenn welche da sind; „Bei Claude“ ist eine ruhige Randspalte.",
-  project: "Eine Aktion pro Zeile statt vier; Urteile erscheinen am Zeiger oder per Tastatur. Typ und Ansicht sind Umschalter statt Auswahlfelder. Klick auf „Passt“ probiert das Rückgängig.",
-  pass: "Der Durchgang als Bühne. Probiere ↵ (Passt), X (Keiner passt), ← →, Leertaste, B, 1–9. Der Streifen oben zeigt alle 280 Assets und färbt sich mit jedem Urteil.",
-  asset: "Inhalt zuerst: Das Bild steht über der Falz, das Urteil oben rechts, Seltenes hinter „…“. Details, Versionen und Kommentare als Reiter.",
-  library: "Suche zuerst, Filter auf Abruf: ein Feld, aktive Filter als Chips, die übrigen im Popover statt in einer Wand. Karten antippen wählt aus (Referenz kopieren, Vergleichen).",
-  kit: "Die Bauteile dieser Richtung, aus denselben Teilen wie die Seiten.",
+  start: "Start replaces the inbox: for each project you see what is new and start the pass right away. Questions for you appear only when there are some; “With Claude” is a quiet side column.",
+  project: "One action per row instead of four; verdicts appear on hover or by keyboard. Type and view are switches instead of select fields. Click “Looks good” to try the undo.",
+  pass: "The pass as a stage. Try ↵ (Looks good), X (None fits), ← →, Space, B, 1–9. The strip at the top shows all 280 assets and takes on colour with every verdict.",
+  asset: "Content first: the image is above the fold, the verdict at the top right, rare actions behind “…”. Details, versions and comments as tabs.",
+  library: "Search first, filters on demand: one field, active filters as chips, the rest in a popover instead of a wall. Tapping cards selects them (copy reference, compare).",
+  kit: "The components of this direction, made of the same parts as the pages.",
   befund: "",
 };
 const caption = () => (S.screen === "befund" ? "" : `<b>${DIRS[S.dir][0]}</b> — ${DIRS[S.dir][1]}<br><span class="dim">${SCRS[S.screen]}</span>`);
 
-/* ===== Rendern ===== */
+/* ===== Render ===== */
 const VIEWS = { start: viewStart, project: viewProject, pass: viewPass, asset: viewAsset, library: viewLibrary, kit: viewKit };
 function render() {
   document.body.dataset.device = S.device;
@@ -1941,7 +1941,7 @@ function go(target) {
   else if (kind === "search") S.palette = true;
   else if (kind === "admin") return;
   else if (kind === "project") { S.proj = id; S.screen = "project"; S.st = null; S.type = "all"; }
-  else if (kind === "pass") { S.screen = "pass"; S.proj = "zwergen"; }
+  else if (kind === "pass") { S.screen = "pass"; S.proj = "forge"; }
   else if (kind === "asset") { S.screen = "asset"; }
   else if (kind === "library") { S.screen = "library"; S.filters = false; }
   render();
@@ -1981,7 +1981,7 @@ document.addEventListener("click", (e) => {
     else if (d.st) S.st = d.st;
     else if (d.ab && !sw.disabled) { PS.ab = d.ab; }
     else if (d.cand) PS.cand = +d.cand;
-    else if (d.seq) { PS.seq = d.seq; PS.i = 0; PS.verdicts = {}; PS.toast = null; PS.ab = "neu"; PS.cand = null; }
+    else if (d.seq) { PS.seq = d.seq; PS.i = 0; PS.verdicts = {}; PS.toast = null; PS.ab = "current"; PS.cand = null; }
     else if (d.menu === "drawer") S.drawer = !S.drawer;
     else if (d.menu) S.menu = !S.menu;
     return render();
@@ -1999,19 +1999,19 @@ document.addEventListener("keydown", (e) => {
   }
   const k = e.key.toLowerCase();
   if ((e.metaKey || e.ctrlKey) && k === "k") { e.preventDefault(); S.palette = !S.palette; return render(); }
-  if (k === "escape") { if (S.palette || S.menu || S.amenu || PS.help) { S.palette = S.menu = S.amenu = PS.help = false; return render(); } if (S.screen === "pass") return go("project:zwergen"); }
+  if (k === "escape") { if (S.palette || S.menu || S.amenu || PS.help) { S.palette = S.menu = S.amenu = PS.help = false; return render(); } if (S.screen === "pass") return go("project:forge"); }
   if (S.screen !== "pass") return;
   if (k === "enter" || k === "p") { e.preventDefault(); decide("pass"); }
   else if (k === "x") decide("none");
   else if (k === "c") decide("comment");
   else if (k === " ") { e.preventDefault(); $("[data-act='play']")?.click(); }
-  else if (k === "b" && curAsset().prev) { PS.ab = PS.ab === "bisher" ? "neu" : "bisher"; render(); }
+  else if (k === "b" && curAsset().prev) { PS.ab = PS.ab === "before" ? "current" : "before"; render(); }
   else if (/^[1-9]$/.test(k) && curAsset().cands) { PS.cand = Math.min(+k, curAsset().cands); render(); }
-  else if (k === "arrowright") { PS.i++; PS.ab = "neu"; PS.cand = null; render(); }
-  else if (k === "arrowleft") { PS.i = Math.max(0, PS.i - 1); PS.ab = "neu"; PS.cand = null; render(); }
+  else if (k === "arrowright") { PS.i++; PS.ab = "current"; PS.cand = null; render(); }
+  else if (k === "arrowleft") { PS.i = Math.max(0, PS.i - 1); PS.ab = "current"; PS.cand = null; render(); }
 });
 
-/* Adresse lesen (#richtung/ansicht/theme/gerät/projekt), beim Start und bei jeder Änderung von außen */
+/* Read the address (#direction/view/theme/device/project), at start and on every outside change */
 function readHash() {
   const [d, s, th, dev, pr] = location.hash.slice(1).split("/");
   const before = JSON.stringify([S.dir, S.screen, S.theme, S.device, S.proj]);

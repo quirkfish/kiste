@@ -1,229 +1,221 @@
-# Kiste – Anforderungen
+# Kiste – Requirements
 
-Stand: 30.11.2026 · v0.8 (nach M5.6 „Oberfläche Kasten“, ADR 0029)
+Kiste is a self-hosted asset manager for game development and creative projects. It is built so that **AI agents create and upload assets** and **humans find, view, compare, comment on and approve them**.
 
-Kiste ist ein web-basiertes Asset-Management für Spieleentwicklung und kreative Projekte. Es ist darauf ausgelegt, dass **KI-Agenten Assets erzeugen und ablegen** und **Menschen sie finden, ansehen, vergleichen, kommentieren und freigeben**. Später ggf. Open Source.
+Requirement IDs (`F-xx` functional, `N-xx` non-functional) are stable; code, ADRs and other docs refer to them. Each requirement carries its state as of today's code:
 
-## 1. Leitidee
+- **done**: implemented as described.
+- **partial**: implemented in part; the note says what is missing.
+- **open**: not implemented.
+- **dropped**: no longer planned (kept so the ID stays reserved).
 
-Der Kern ist ein Kreislauf:
+## 1. Core idea
 
-1. Ein Agent (oder Mensch) erzeugt Dateien und lädt sie hoch – mit Herkunft (Prompt, Seed, Werkzeug, Quell-Assets).
-2. Menschen sehen die Ergebnisse, vergleichen Kandidaten und Versionen, kommentieren und geben frei oder verwerfen.
-3. Der Agent liest das offene Feedback und liefert die nächste Version.
+Kiste is built around one loop:
 
-Alles andere ordnet sich diesem Kreislauf unter. Kiste soll **einfach** bleiben: ein Container, wenig Konfiguration, kein Pipeline-Monster.
+1. An agent (or a human) creates files and uploads them with provenance (prompt, seed, tool, source assets).
+2. Humans look at the results, compare candidates and versions, comment, and approve or reject.
+3. The agent reads the open feedback and delivers the next version.
 
-## 2. Getroffene Entscheidungen
+Everything else serves this loop. Kiste should stay **simple**: one container, little configuration, no pipeline monster.
 
-| Thema | Entscheidung |
+## 2. Decisions
+
+| Topic | Decision |
 |---|---|
-| Nutzerkreis | Mehrere Personen (kleines Team, Tester) plus Agenten |
-| Viele Kandidaten aus einem Lauf | Eigenes Konzept **Kandidaten-Set** |
-| Blender-Vorschau | Hybrid: mitgelieferte Vorschau hat Vorrang, optionaler Blender-Worker füllt Lücken (Phase 2) |
-| Sprache | Durchgehend **TypeScript** (Server, Web, CLI, MCP) |
-| Web-Framework | **React** (Vite-SPA), siehe ADR 0001 |
-| Repository | GitHub, zunächst privat |
-| Name | **Kiste** (npm-Name `kiste` ist belegt → Pakete unter einem Scope, z. B. `@kiste/cli`) |
-| Login | Lokale Konten mit Login seit M2 (Web-UI, Kommentar-Autoren und Tokens brauchen Identitäten); Einladungen, Passwort-Reset per Link und Projektrollen sind mit M5 umgesetzt (ADR 0016, 0017) |
-| Feedback für Agenten | Ein Agent sieht offenes Feedback zu dem, was er hochgeladen hat, und Kommentare, in denen er @erwähnt wird – kein eigenes Zuweisungs-Konzept |
-| CLI-Verteilung | Eine gebündelte Datei, die der Kiste-Server zum Download anbietet (ADR 0010) |
-| Web-UI | **Start** (Projektwand, „Fragen an dich“, „Bei Claude“), **Bibliothek** (Suche nach Bedarf, Vorschau, Auswahl) und die **Projekte** mit eigener Farbe: je Projekt die **Besetzung**, jedes Asset einmal, und der **Durchgang** zum Beurteilen; beurteilt wird auf der **Bühne**, einer dunklen, neutralen Fläche. Bibliothek aus Konzept „Leitstand“ (ADR 0012), Besetzung und Durchgang (ADR 0025, umgesetzt als M5.5), Start, Projektfarben, Bühne und eigener Stil „Kasten“ (ADR 0029, umgesetzt als M5.6) |
-| Verortete Kommentare | Ein Kommentar kann an einer Stelle hängen (Punkt, Fläche am 3D-Modell, Zeilen, Zeit); der Anker gehört zur Version (ADR 0013) |
-| Auswahl aus einem Lauf | Der Agent markiert seinen Favoriten; der wird sofort Entwurf im Ziel-Asset, und der Agent arbeitet damit weiter. Ein Mensch entscheidet später: „Passt“, „Nehmen“ (ein anderer wird die Wahl), „+ Behalten“ (weiteres eigenes Asset) oder „Keiner passt“; Läufe verweisen auf ihren Ursprung (ADR 0020, ersetzt ADR 0014) |
-| Projektrollen | Vier Rollen pro Projekt plus globaler Admin; die Rollenleiter ist die Scope-Leiter (Betrachter lesen, Kommentatoren kommentieren, Bearbeiter schreiben, Projekt-Admins verwalten das Projekt). **Bearbeiter und höher geben frei und verwerfen**, Kommentatoren nur kommentieren; Projekte legen globale Admins und Agenten-Tokens ohne Projektbeschränkung an (ADR 0016, 0020) |
-| Einladung und Reset | Weitere Konten nur über einen einmaligen Einladungslink eines globalen Admins; das Zurücksetzen eines Passworts ebenfalls über einen einmaligen Link statt per E-Mail (ADR 0017) |
-| Audit-Log | Nur anhängende Tabelle in der Datenbank, geschrieben in der Transaktion der Änderung; Zugriffe verdichtet und standardmäßig 90 Tage aufbewahrt; lesen darf in M5 nur der globale Admin (ADR 0018) |
-| Gast-Link | Ein öffentlicher, ablaufender Link auf **ein** Asset in einer eingefrorenen Version, nur Ansicht, ohne Kommentare; Name „Gast-Link“, weil „freigegeben“ ein Status ist (F-52); Sammlungen erst mit Boards (ADR 0019) |
+| Users | Several people (a small team, testers) plus agents |
+| Many candidates from one run | A dedicated concept: the **candidate set** |
+| Blender previews | Hybrid: a preview supplied by the uploader wins; an optional Blender worker fills gaps (not built yet) |
+| Language | **TypeScript** throughout (server, web, CLI, MCP) |
+| Web framework | **React** (Vite SPA), see [ADR 0001](decisions/0001-tech-stack.md) |
+| Name | **Kiste**; packages live under the `@kiste/` scope (the npm name `kiste` is taken) |
+| Login | Local accounts; more accounts only by invitation link, password reset by link, project roles ([ADR 0016](decisions/0016-project-roles-and-membership.md), [ADR 0017](decisions/0017-accounts-invitation-and-reset.md)) |
+| Feedback for agents | An agent sees open feedback on what it uploaded and comments that @mention it; no separate assignment concept |
+| CLI distribution | One bundled file that the Kiste server offers for download ([ADR 0010](decisions/0010-cli-as-bundle.md)) |
+| Web UI | **Start** (project wall, "Questions for you", "With Claude"), **library** (search by need, preview, selection) and **projects**, each with its own color: per project the **cast** (every asset once) and the **pass** for judging; judging happens on the **stage**, a dark, neutral surface. UI style "Kasten" ([ADR 0012](decisions/0012-web-ui-workshop-and-library.md), [ADR 0025](decisions/0025-cast-and-pass.md), [ADR 0029](decisions/0029-ui-kasten-with-stage.md)) |
+| Anchored comments | A comment can be attached to a location (point, spot on a 3D model, lines, time range); the anchor belongs to the version ([ADR 0013](decisions/0013-anchored-comments.md)) |
+| Choosing from a run | The agent marks its favorite; it becomes the current version of the target asset at once, and the agent keeps working with it. A human decides later: "Looks good", "Take" (another candidate becomes the pick), "Keep" (another asset of its own) or "None fits"; runs refer to their origin ([ADR 0020](decisions/0020-choice-with-agent-favorite.md)) |
+| Project roles | Four roles per project plus the global admin; the role ladder matches the scope ladder (viewers read, commenters comment, editors write, project admins manage the project). **Editors and above approve and reject**; commenters only comment. Projects are created by global admins and by agent tokens without a project restriction ([ADR 0016](decisions/0016-project-roles-and-membership.md), [ADR 0020](decisions/0020-choice-with-agent-favorite.md)) |
+| Invitation and reset | More accounts only through a one-time invitation link from a global admin; password reset also through a one-time link instead of email ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)) |
+| Audit log | Append-only table in the database, written in the transaction of the change; accesses are condensed and kept 90 days by default; only global admins read it ([ADR 0018](decisions/0018-audit-log.md)) |
+| Guest link | A public, expiring link to **one** asset in a frozen version, view only, no comments; called "guest link" because "approved" is a status (F-52); collections only once boards exist ([ADR 0019](decisions/0019-guest-links.md)) |
+| License | AGPL-3.0-only; the API client `packages/api` is MIT ([ADR 0030](decisions/0030-license.md)) |
 
-## 3. Begriffe und Datenmodell
+## 3. Terms and data model
 
-- **Projekt**: oberste Klammer (z. B. „Space Boys“). Rechte werden pro Projekt vergeben.
-- **Mitgliedschaft / Rolle**: Zuordnung eines Menschen zu einem Projekt mit einer Rolle (Betrachter, Kommentator, Bearbeiter, Projekt-Admin; F-72). Wer in einem Projekt keine Mitgliedschaft hat, sieht es nicht; globale Admins sehen alles. Agenten haben keine Mitgliedschaft, ihr Zugriff hängt am Token (ADR 0008, 0016).
-- **Asset**: ein logisches Ding (z. B. „Bergeschlepper Rumpf“). Hat Name, Beschreibung, Typ, Tags, Status, Metadaten.
-- **Version**: unveränderlicher Stand eines Assets. Besteht aus einer **Hauptdatei** und optional weiteren Dateien (z. B. `.blend` + Texturen). Ein Asset hat eine „aktuelle Version“.
-- **Datei (Blob)**: per SHA-256 adressiert; gleicher Inhalt wird nur einmal gespeichert.
-- **Abgeleitete Datei (Rendition)**: automatisch oder vom Uploader erzeugt – Thumbnail, Vorschau (`.glb` aus `.blend`), Waveform, Video-Poster. Gehört zu einer Version.
-- **Kandidaten-Set**: eine Gruppe von Varianten, die im selben Lauf entstanden sind (z. B. 41 ComfyUI-Bilder mit verschiedenen Seeds). Der Agent markiert höchstens einen **Favoriten**; der wird sofort die aktuelle Version (Entwurf) des **Ziels**, eines normalen Assets, das der Agent nennt oder das dabei entsteht, und der Agent arbeitet damit weiter; ein Set mit Favorit wartet nicht auf einen Menschen. In einem **Rohmaterial-Set** baut der Agent das Asset selbst aus einem Kandidaten und meldet die gebaute Version; Kiste kopiert dort keinen Kandidaten ins Ziel. Die **Wahl** ist erst der Favorit, dann der Kandidat, den ein Mensch nimmt. Ein Mensch **entscheidet** das Set mit „Passt“, „Nehmen“ (ein anderer Kandidat wird neue Version des Ziels) oder „Keiner passt“ (mit Gründen); weitere Kandidaten **behält** er als eigene Assets. Nicht gewählte Kandidaten bleiben archiviert und durchsuchbar. Läufe verweisen auf ihren Ursprung; ein neueres Set mit demselben Ziel, das entschieden ist oder aktiv mit Kandidaten, **überholt** ein älteres (ADR 0020, 0021).
-- **Sammlung (Board)**: frei zusammengestellte Liste von Assets oder Versionen (z. B. „Anker v5“), auch projektübergreifend lesbar. **Noch nicht umgesetzt** (kein Datenmodell, keine Oberfläche); offen ist auch, wie „projektübergreifend lesbar“ zu den Projektrollen passt.
-- **Gast-Link**: öffentlicher, ablaufender Link ohne Konto auf ein Asset in einer eingefrorenen Version, nur Ansicht (F-76, ADR 0019).
-- **Herkunft (Provenance)**: Ersteller (Person oder Agent), Werkzeug, Prompt, Seed, Workflow, Quell-Assets/-Versionen (Lineage).
-- **Status**: Entwurf → im Review → freigegeben / verworfen. Gilt pro Version; der Status des Assets ergibt sich aus der aktuellen Version.
-- **Kommentar**: gehört zu einer Version (oder einem Kandidaten), kann an einer Stelle hängen (Anker: Punkt, Fläche am 3D-Modell, Zeilen, Zeit; ADR 0013) und hat den Zustand offen/erledigt.
+- **Project**: the top-level container (for example "Moonbase"). Permissions are granted per project.
+- **Membership / role**: a human's assignment to a project with a role (viewer, commenter, editor, project admin; F-72). Without a membership a human does not see the project; global admins see everything. Agents have no membership; their access depends on their token ([ADR 0008](decisions/0008-api-tokens-scopes-and-project-restriction.md), [ADR 0016](decisions/0016-project-roles-and-membership.md)).
+- **Asset**: one logical thing (for example "tugboat hull"). It has a name, description, type, tags, status and metadata.
+- **Version**: an immutable state of an asset. It consists of a **main file** and optionally more files (for example `.blend` plus textures). An asset has one "current version".
+- **File (blob)**: addressed by SHA-256; identical content is stored once.
+- **Rendition**: a derived file, generated by Kiste or supplied by the uploader: thumbnail, preview (`.glb` from `.blend`), poster. It belongs to a version.
+- **Candidate set**: a group of variants from the same run (for example 40 ComfyUI images with different seeds). The agent marks at most one **favorite**; it becomes the current version (draft) of the **target** at once, a normal asset that the agent names or that is created on the way, and the agent keeps working with it. A set with a favorite does not wait for a human. In a **raw set** the agent builds the asset from a candidate itself and reports the built version; Kiste never copies a candidate into the target there. The **pick** is first the favorite, then the candidate a human takes. A human **decides** the set with "Looks good", "Take" (another candidate becomes a new version of the target) or "None fits" (with reasons); more candidates can be **kept** as assets of their own. Candidates that are not picked stay archived and searchable. Runs refer to their origin; a newer set with the same target that is decided or active with candidates **supersedes** an older one ([ADR 0020](decisions/0020-choice-with-agent-favorite.md), [ADR 0021](decisions/0021-inbox-only-for-questions.md)).
+- **Collection (board)**: a freely assembled list of assets or versions, also readable across projects. **Not implemented** (no data model, no UI); it is also open how "readable across projects" fits the project roles.
+- **Guest link**: a public, expiring link without an account to an asset in a frozen version, view only (F-76).
+- **Provenance**: creator (person or agent), tool, prompt, seed, workflow, source assets and versions (lineage).
+- **Status**: draft → in review → approved / rejected. It applies per version; the asset's status follows from its current version.
+- **Comment**: belongs to a version (or a candidate), can be anchored to a location (point, spot on a 3D model, lines, time range) and is open or resolved.
 
-## 4. Funktionale Anforderungen
+## 4. Functional requirements
 
-Priorität: **MVP** = erste nutzbare Version · **P2** = Phase 2 · **Später** = Ideen.
+### 4.1 Assets and upload
+- F-1 (done) Create, rename, describe, move (between projects) and archive assets.
+- F-2 (done) Upload via the web UI (drag and drop, several files), the API and the CLI.
+- F-3 (done) Large files (several GB) with resumable upload (tus; the CLI resumes files over 50 MB, the web UI resumes too).
+- F-4 (done) Deduplication by SHA-256.
+- F-5 (partial) Read metadata automatically: image size and format, ComfyUI and A1111 prompts from PNG metadata, polycount and bounding box for glTF and OBJ. Missing: duration of audio and video (needs F-83).
+- F-6 (done) Free metadata as JSON per version.
+- F-7 (partial) Several files per version with relative paths (for example a model plus textures): the REST API accepts them and the glTF viewer loads them. The web UI, CLI `push` and MCP `upload_version` upload only the main file.
+- F-8 (open) Folder import (for example an existing ComfyUI output folder). Dropping a folder on the web UI is rejected with a notice.
 
-### 4.1 Assets und Upload
-- F-1 (MVP) Assets anlegen, umbenennen, beschreiben, verschieben (zwischen Projekten), archivieren.
-- F-2 (MVP) Upload per Web (Drag & Drop, mehrere Dateien), API und CLI.
-- F-3 (MVP) Große Dateien (mehrere GB) mit fortsetzbarem Upload.
-- F-4 (MVP) Deduplizierung über SHA-256.
-- F-5 (MVP) Metadaten automatisch auslesen: Bildgröße, Format, Dauer; ComfyUI-/A1111-Prompts aus PNG-Metadaten; Polycount und Bounding Box bei glTF.
-- F-6 (MVP) Freie Metadaten als JSON pro Version.
-- F-7 (P2) Mehrere Dateien pro Version mit relativen Pfaden (z. B. Modell + Texturen).
-- F-8 (Später) Ordner-Import (z. B. bestehender ComfyUI-Ausgabeordner).
+### 4.2 Versions
+- F-10 (done) Every upload to an existing asset creates a new, immutable version.
+- F-11 (done) Version list with creator, date, change note and status.
+- F-12 (done) Mark an older version as current (without deleting anything).
+- F-13 (done) Compare two versions side by side; for images also a slider overlay.
+- F-14 (partial) Compare 3D models: the comparison shows two 3D viewers side by side, but their cameras are not coupled.
+- F-15 (done) "In game": which version a consumer (for example the game) uses, taken from `kiste.json` in the consumer's repo, maintained by `kiste pull` and reported by `kiste sync`; filters "in game", "left the game", "never in game" ([ADR 0023](decisions/0023-in-game.md)). Every repo that uses assets from Kiste reports under its own name (the consumer) for every project it has files from; there is one list per project and consumer, and an asset is in the game as long as any consumer reports it. The web UI shows the consumer before the path, the project settings list the consumers, and a project admin can sign one off ([ADR 0026](decisions/0026-consumers-per-project.md)). What is never in the game but still needed (website, store page, social media) is marked "Needed for <purpose>", appears under "Needed" on the project page and is protected like an asset in the game ([ADR 0028](decisions/0028-needed-for.md)).
+- Not planned: branching and merging.
 
-### 4.2 Versionierung
-- F-10 (MVP) Jeder Upload zu einem bestehenden Asset erzeugt eine neue, unveränderliche Version.
-- F-11 (MVP) Versionsliste mit Ersteller, Datum, Änderungsnotiz, Status.
-- F-12 (MVP) Ältere Version als aktuelle markieren (ohne Löschen).
-- F-13 (MVP) Vergleich zweier Versionen nebeneinander; bei Bildern zusätzlich Schieberegler-Überblendung.
-- F-14 (P2) Vergleich auch bei 3D (zwei Viewer, gekoppelte Kamera).
-- F-15 (MVP) „Im Spiel“: welche Version ein Verbraucher (z. B. das Spiel) benutzt, aus `kiste.json` im Repo des Verbrauchers, gepflegt von `kiste pull`, gemeldet von `kiste sync`; Filter „im Spiel“, „nicht mehr im Spiel“, „nie im Spiel“ (ADR 0023). Jedes Repo, das Assets aus Kiste benutzt, meldet unter seinem eigenen Namen (Verbraucher) für jedes Projekt, aus dem es Dateien hat; je Projekt und Verbraucher eine Liste, im Spiel ist ein Asset, solange irgendein Verbraucher es meldet. Die Web-UI zeigt den Verbraucher vor dem Pfad, die Einstellungen eines Projekts listen seine Verbraucher, ein Projekt-Admin meldet einen ab (ADR 0026). Was nie im Spiel ist, aber gebraucht wird (Website, Store-Seite, Social Media), trägt „Gebraucht für <Zweck>“, steht auf der Projektseite unter „Gebraucht“ und ist wie ein Asset im Spiel geschützt (ADR 0028).
-- Nicht vorgesehen: Branching und Merging.
+### 4.3 Candidate sets
+- F-20 (done) An agent creates a set and uploads N candidates, each with its own provenance (seed, prompt).
+- F-21 (done) Grid view ("contact sheet") with a large single view and keyboard control (next/previous, Take, Keep, Looks good, None fits); the agent's favorite, the pick and kept candidates are marked ([ADR 0020](decisions/0020-choice-with-agent-favorite.md)). The set page is linked from its target asset; there is no per-project list of sets ([ADR 0025](decisions/0025-cast-and-pass.md)).
+- F-22 (done) The pick becomes the new current version of the target (in a raw set the agent builds it); more candidates can be kept as new assets of their own. Provenance is preserved. "Looks good" does not change the current version; "Take" makes a candidate's version the current one. Every human `picked` decision approves the picked version in the target (`approved`); in a raw set only if the request names the version the human looked at, otherwise 409 `version_changed` ([ADR 0025](decisions/0025-cast-and-pass.md)). Every decision can be undone without a trace for 5 seconds ([ADR 0020](decisions/0020-choice-with-agent-favorite.md), [ADR 0021](decisions/0021-inbox-only-for-questions.md)).
+- F-23 (done) Comments on candidates as well.
+- F-24 (dropped) Several people rate independently; replaced by the favorite and pick ([ADR 0020](decisions/0020-choice-with-agent-favorite.md)).
+- F-25 (done) Agent favorite and decision: the agent marks its favorite (only with an agent token) and keeps working with the target without waiting. A human decides with "Looks good", "Take" or "None fits" (reasons and a note; the pick is rejected). If the human takes a candidate other than the favorite, the agent gets a thread "Picked: … instead of …"; "None fits" stays open for the agent until a follow-up set exists. A follow-up set inherits its predecessor's target. A set with a favorite does not appear in "Questions for you" (F-115). In a raw set the agent reports built versions (`set_built`); if a human takes a candidate that was not built, the agent gets a thread asking it to build a new version from it. The "Picked …" thread always hangs on the picked candidate ([ADR 0021](decisions/0021-inbox-only-for-questions.md)). "Looks good" and "Take" approve the picked version (F-22); the same four verdicts (Looks good, Take, None fits, Comment) exist on a cast row and in the pass (F-116, F-117).
+- F-26 (dropped) A "finale" step; the candidates stand side by side in one view instead ([ADR 0020](decisions/0020-choice-with-agent-favorite.md)).
+- F-27 (done) An asset's page shows its runs (active sets with this target) with links; the run that produced the current version comes first ([ADR 0021](decisions/0021-inbox-only-for-questions.md)). Candidate sets have no rows of their own in the cast (F-116); they appear as runs of their target. A set without a target has a row only while it waits for a human ([ADR 0025](decisions/0025-cast-and-pass.md)).
 
-### 4.3 Kandidaten-Sets
-- F-20 (MVP) Ein Agent legt ein Set an und lädt N Kandidaten mit je eigener Herkunft (Seed, Prompt) hoch.
-- F-21 (MVP) Rasteransicht („Kontaktabzug“) mit großer Einzelansicht und Tastatursteuerung (vor/zurück, Nehmen, Behalten, Passt, Keiner passt); der Favorit des Agenten, die Wahl und behaltene Kandidaten sind gekennzeichnet (ADR 0020). Die Seite eines Sets bleibt, ist aber vom Asset aus verlinkt; einen Reiter „Kandidaten-Sets“ und eine Set-Liste je Projekt gibt es nicht mehr (ADR 0025).
-- F-22 (MVP) Die Wahl wird neue, aktuelle Version des Ziels (in einem Rohmaterial-Set baut sie der Agent); weitere Kandidaten lassen sich als eigene neue Assets behalten. Herkunft bleibt erhalten. „Passt“ ändert die aktuelle Version nicht; „Nehmen“ macht die Version eines Kandidaten zur aktuellen. Jede Entscheidung `picked` eines Menschen gibt die Version der Wahl im Ziel frei (`approved`); in einem Rohmaterial-Set nur, wenn die Anfrage die angesehene Version nennt, sonst 409 `version_changed` (ADR 0025). Jede Entscheidung lässt sich 5 s lang spurlos zurücknehmen (ADR 0020, 0021).
-- F-23 (MVP) Kommentare auch an Kandidaten.
-- ~~F-24 (P2) Mehrere Personen bewerten unabhängig~~ – entfällt mit den Markierungen (ADR 0020).
-- F-25 (MVP) Agenten-Favorit und Entscheidung: Der Agent markiert seinen Favoriten (nur mit Agenten-Token) und arbeitet ohne Warten mit dem Ziel weiter. Ein Mensch entscheidet mit „Passt“, „Nehmen“ oder „Keiner passt“ (Gründe und Notiz; die Wahl wird verworfen). Nimmt er einen anderen als den Favoriten, bekommt der Agent einen Thread „Gewählt: … statt …“; „Keiner passt“ bleibt für ihn offen bis zu einem Folge-Set. Ein Folge-Set erbt das Ziel seines Vorgängers (ADR 0020). Ein Set mit Favorit steht nicht in „Fragen an dich“ (F-115). In einem Rohmaterial-Set meldet der Agent gebaute Versionen (`set_built`); nimmt ein Mensch einen nicht gebauten Kandidaten, bekommt der Agent einen Thread „Gewählt: … Bau daraus eine neue Version.“ Der Thread „Gewählt …“ hängt immer am gewählten Kandidaten (ADR 0021). „Passt“ und „Nehmen“ geben die Version der Wahl frei (F-22, ADR 0025); dieselben vier Urteile (Passt, Nehmen, Keiner passt, Kommentieren) gibt es an der Zeile der Besetzung und im Durchgang (F-116, F-117).
-- ~~F-26 (MVP) Finale~~ – entfällt; die Kandidaten liegen in einer Ansicht nebeneinander (ADR 0020).
-- F-27 (MVP) Die Seite eines Assets zeigt seine Läufe (aktive Sets mit diesem Ziel) mit Link; der Lauf, aus dessen Wahl die aktuelle Version stammt, steht zuerst (ADR 0021). Kandidaten-Sets haben in der Besetzung (F-116) keine eigenen Zeilen, sie erscheinen als Läufe ihres Ziels; ein Set ohne Ziel hat eine Zeile nur, solange es auf einen Menschen wartet (ADR 0025).
+### 4.4 Viewers
+- F-30 (done) Images (PNG, JPG, WebP, GIF, SVG): zoom, 1:1 pixel view, transparency checkerboard, metadata panel.
+- F-31 (done) 3D (`.glb`/`.gltf`): orbit camera, lighting presets, wireframe, polycount, bounding box in meters, turntable.
+- F-32 (done) Text, Markdown, JSON, YAML and Godot `.tscn`/`.tres` with syntax highlighting.
+- F-33 (done) Fallback: file info and download.
+- F-34 (done) Video (MP4, WebM, whatever the browser plays): player, frame steps, loop, poster. The poster is the version's thumbnail, which today only exists if the uploader supplied it (a server-side poster needs F-83).
+- F-35 (done) Audio (WAV, OGG, MP3, FLAC): waveform (computed in the browser), loop, volume.
+- F-36 (partial) `.blend` through a supplied `preview-glb` rendition; OBJ (with MTL) and STL directly in the viewer, with up axis and unit from `metadata.model`. Missing: FBX, and `.blend` previews without a supplied rendition (F-84).
+- F-37 (open) PDF.
+- F-38 (partial) Sprite sheets play as a flipbook from `metadata.spritesheet` in the viewer, the contact sheet and the library. Missing: textures on a test sphere.
 
-### 4.4 Viewer
-- F-30 (MVP) Bilder (PNG, JPG, WebP, GIF, SVG): Zoom, 1:1-Pixelansicht, Transparenz-Schachbrett, Metadaten-Panel.
-- F-31 (MVP) 3D (`.glb`/`.gltf`): Orbit-Kamera, Licht-Presets, Wireframe, Polycount, Bounding Box in Metern, Turntable.
-- F-32 (MVP) Text, Markdown, JSON, YAML, Godot-`.tscn`/`.tres` mit Syntax-Hervorhebung.
-- F-33 (MVP) Fallback: Dateiinfo und Download.
-- F-34 (P2) Video (MP4, WebM): Player, Einzelbild-Schritte, Poster-Frame.
-- F-35 (P2) Audio (WAV, OGG, MP3, FLAC): Waveform, Schleife, Lautstärke.
-- F-36 (P2) `.blend` über Vorschau (siehe 4.9); weitere 3D-Formate (`.obj`, `.fbx`, `.stl`) per Konvertierung oder direkt im Viewer.
-- F-37 (P2) PDF.
-- F-38 (Später) Spritesheets/Animationen als Abspielvorschau; Texturen auf Testkugel.
+### 4.5 Search and discovery
+- F-40 (done) Tags (also hierarchical, for example `style/lowpoly`) with suggestions while typing.
+- F-41 (done) Filters: project, type, status, tag, creator (person or agent), time range, "has open comments", in game, deletion suggested.
+- F-42 (done) Full-text search over name, description, tags, prompts (from metadata and provenance) and comments. Other free metadata is not indexed.
+- F-43 (done) Sort by relevance, creation date, last change, name, and "approved first".
+- F-44 (open) Saved searches.
+- F-45 (open) Similarity search with image embeddings ("similar assets"), also for agents.
+- F-46 (done) Search by need: words may match partially (OR) with ranking and the sort "approved first"; the API default stays AND. The same in CLI and MCP, plus tags and description set by agents on creation ([ADR 0012](decisions/0012-web-ui-workshop-and-library.md)).
+- F-47 (done) Selection in the library: preview (Quick Look), copy the reference `project/asset`, agent view (the equivalent `kiste search` command). "Nothing suitable?" produces a brief to copy for an agent; Kiste starts nothing and assigns nothing ([ADR 0012](decisions/0012-web-ui-workshop-and-library.md)).
 
-### 4.5 Suchen und Finden
-- F-40 (MVP) Tags (auch hierarchisch, z. B. `stil/lowpoly`), Vorschläge beim Tippen.
-- F-41 (MVP) Filter: Projekt, Typ, Status, Tag, Ersteller (Person/Agent), Zeitraum, „hat offene Kommentare“.
-- F-42 (MVP) Volltextsuche über Name, Beschreibung, Metadaten (inkl. Prompts) und Kommentare.
-- F-43 (MVP) Sortierung nach Datum, Name, Aktivität.
-- F-44 (P2) Gespeicherte Suchen.
-- F-45 (Später) Ähnlichkeitssuche per Bild-Embeddings („ähnliche Assets“), auch für Agenten.
-- F-46 (MVP) Suche nach Bedarf: Wörter dürfen teilweise treffen (ODER) mit Rangfolge und der Sortierung „Freigegebene zuerst“; das Standardverhalten der API bleibt UND. Dasselbe in CLI und MCP, dazu Tags und Beschreibung beim Anlegen durch Agenten (ADR 0012).
-- F-47 (MVP) Auswahl in der Bibliothek: Vorschau (Quick Look), Referenz `projekt/asset` kopieren, Agent-Sicht (der gleichwertige `kiste search`-Befehl). „Nichts Passendes dabei?“ erzeugt einen kopierbaren Brief für den Agenten; Kiste startet nichts und weist nichts zu (ADR 0012).
+### 4.6 Feedback and review
+- F-50 (done) Comments per version as threads, Markdown, @mentions.
+- F-51 (done) Comment state open/resolved; resolved by a person or an agent (with a reference to the version that fixes it).
+- F-52 (done) Approve and reject as separate actions with an optional reason. Only humans do this; an agent never changes the status of an approved or rejected version (403 `agent_status_forbidden`; [ADR 0008](decisions/0008-api-tokens-scopes-and-project-restriction.md), [ADR 0025](decisions/0025-cast-and-pass.md)).
+- F-53 (partial) Anchored comments ([ADR 0013](decisions/0013-anchored-comments.md)): point on images, spot on 3D models (position, node, camera), lines in text, time range in audio and video. The anchor belongs to the version; agents read it with pixels, times, lines and node names. Missing: the web UI can neither place nor show time anchors yet (they work through API, CLI and MCP).
+- F-54 (partial) Notifications in the web UI (mention, new feedback, new version). Today only the derived lists on the Start page (F-115) and the count next to "Start" in the sidebar cover this.
+- F-55 (open) Email and webhook notifications.
 
-### 4.6 Feedback und Review
-- F-50 (MVP) Kommentare pro Version als Threads, Markdown, @Erwähnungen.
-- F-51 (MVP) Kommentar-Zustand offen/erledigt; erledigt durch Person oder Agent (mit Verweis auf die Version, die es behebt).
-- F-52 (MVP) Freigeben/Verwerfen als eigene Aktion mit optionaler Begründung. Beides tun nur Menschen; den Status einer freigegebenen oder verworfenen Version ändert ein Agent nicht (403 `agent_status_forbidden`, ADR 0008, ADR 0025 Nachtrag).
-- F-53 (MVP) Verortete Kommentare (ADR 0013): Punkt auf Bildern, Fläche auf 3D-Modellen (Position, Knoten, Kamera), Zeilen in Text, Zeit bei Audio und Video (mit F-34/F-35). Der Anker gehört zur Version; Agenten lesen ihn mit Pixeln, Zeiten, Zeilen und Knotennamen.
-- F-54 (P2) Benachrichtigungen in der Web-UI (Erwähnung, neues Feedback, neue Version).
-- F-55 (Später) E-Mail-/Webhook-Benachrichtigungen. (Pins auf 3D-Oberflächen sind in F-53 aufgegangen.)
+### 4.7 Agent access (API, CLI, MCP)
+- F-60 (done) REST API with an OpenAPI specification as the only interface; the web UI, CLI and MCP use it as well.
+- F-61 (done) Upload and download of large files through presigned URLs and streaming, not through JSON or Base64.
+- F-62 (done) CLI `kiste`: `login`, `whoami`, `project create`, `push`, `pull`, `init`, `sync`, `search`, `show`, `update`, `status`, `suggest-delete`, `needed`, `comment`, `feedback`, `set create|add|built|favorite|promote`; `set create --target`, `set promote` only as a new asset ([ADR 0020](decisions/0020-choice-with-agent-favorite.md)); `set create --raw` and `set built` for raw sets ([ADR 0021](decisions/0021-inbox-only-for-questions.md)). Output is human-readable or `--json`.
+- F-63 (done) MCP server (Streamable HTTP, token auth) with 20 tools: `search_assets`, `get_asset`, `list_versions`, `create_project`, `create_asset`, `update_asset`, `upload_version` (returns an upload URL, takes `renditions`), `get_download_url`, `create_candidate_set` (with `target`, `derivedFrom` and `raw`), `set_favorite`, `set_built`, `upload_rendition`, `add_candidates`, `list_open_feedback`, `list_comments`, `add_comment`, `resolve_comment`, `suggest_deletion`, `set_needed`, `set_status`. Every tool description names the scopes and the minimum role it needs.
+- F-64 (done) `list_open_feedback` is the central entry point for agents: all open comments and rejections on versions and candidates the agent uploaded, open comments that @mention it, and the decision on its sets (`decision`, [ADR 0020](decisions/0020-choice-with-agent-favorite.md)). A rejection stays open until the asset has a newer version.
+- F-65 (open) Webhooks (for example "comment created") so that agent runs can be triggered.
+- F-66 (open) CLI option `push --render` that creates Blender previews locally.
 
-### 4.7 Agenten-Zugang (API, CLI, MCP)
-- F-60 (MVP) REST-API mit OpenAPI-Spezifikation als einzige Schnittstelle; Web-UI, CLI und MCP nutzen sie ebenfalls.
-- F-61 (MVP) Upload/Download großer Dateien über vorsignierte URLs bzw. Streaming, nicht über JSON/Base64.
-- F-62 (MVP) CLI `kiste`: `login`, `whoami`, `push`, `pull`, `search`, `show`, `update`, `comment`, `feedback`, `status`, `set create|add|built|favorite|promote`, `project create`; `set create --target`, `set promote` nur noch als neues Asset (ADR 0020); `set create --raw` und `set built` für Rohmaterial-Sets (ADR 0021). Ausgabe wahlweise menschenlesbar oder `--json`.
-- F-63 (MVP) MCP-Server (Streamable HTTP, Token-Auth) mit Werkzeugen: `search_assets`, `get_asset`, `list_versions`, `create_asset`, `update_asset`, `upload_version` (liefert Upload-URL, nimmt `renditions`), `get_download_url`, `create_candidate_set` (mit `target` und `raw`), `set_favorite`, `set_built` (Rohmaterial-Sets, ADR 0021), `create_project`, `upload_rendition` (Upload-URLs für Renditions), `add_candidates`, `list_open_feedback`, `list_comments`, `add_comment`, `resolve_comment`, `set_status`. Jede Werkzeugbeschreibung nennt die nötigen Scopes und die Mindestrolle.
-- F-64 (MVP) `list_open_feedback` ist der zentrale Einstieg für Agenten: alle offenen Kommentare und Verwerfungen zu Versionen und Kandidaten, die der Agent hochgeladen hat, sowie offene Kommentare, in denen er @erwähnt wird, und die Entscheidung über seine Sets (`decision`, ADR 0020). Eine Verwerfung ist offen, bis das Asset eine neuere Version hat.
-- F-65 (P2) Webhooks (z. B. „Kommentar erstellt“), damit Agenten-Läufe angestoßen werden können.
-- F-66 (P2) CLI-Option `push --render` erzeugt Blender-Vorschauen lokal.
+### 4.8 Users and permissions
+- F-70 (done) Local user accounts with a password; the first user becomes admin (setup page, needs the admin token).
+- F-71 (done) More accounts only by invitation from a global admin: a one-time link (256 bits, only the hash is stored), valid 1, 7 or 30 days (default 7), never with admin rights, optionally with project memberships right away. The invitee picks a handle on acceptance (reserved ones like `admin` or `all` are blocked; a collision does not burn the link); the handle is immutable afterwards. Password reset by an admin is also a one-time reset link instead of email, valid 1 to 168 hours (default 24), optionally revoking the account's tokens. The link's token sits in the URL fragment and only reaches the server in the body of a `POST`; unknown, used, expired and revoked links answer the same. New passwords have 12 to 1000 characters (existing shorter ones stay valid). The old password stays valid until the link is redeemed; redeeming ends all sessions of the account. Agents are never invited and have no reset link. The last admin cannot be deactivated or demoted, and nobody deactivates or demotes themselves; the admin token remains the fallback (it can issue a reset link). Deactivating ends the person's sessions and revokes open reset links ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
+- F-72 (done) Roles per project, each including the ones below: viewer (see), commenter (comment, resolve threads), editor (upload, change, decide sets and keep candidates, **approve and reject**, create guest links and revoke their own, F-76), project admin (change and archive the project, manage members, moderate others' comments, revoke others' guest links, move an asset out of the project; in the target project editor is enough). Only global admins change a project's slug. Project admins can only add humans from their own projects, because only those are visible to them; new people are added by a global admin, and only global admins invite. The global admin can do everything, including creating projects, accounts and agents; otherwise only agent tokens without a project restriction create projects ([ADR 0020](decisions/0020-choice-with-agent-favorite.md)). A human without a membership sees nothing. What someone may not see answers like something unknown (404); visible but with too small a role: 403 `insufficient_role`. Role changes apply at once. The last project admin of a project is protected (409 `last_project_admin`). Agents have no membership; their token limits them (scopes, projects; empty means all). Personal tokens of humans act as the intersection of token and role, at most as editor (project management, members, moderation and guest links only with a session). Humans see other humans only from shared projects (and themselves); agents are visible to everyone; only global admins see when an agent was last active. "Questions for you" (F-115) shows sets without a decision and without a favorite only from projects where one is editor; mentions and reported fixes come from all visible projects ([ADR 0016](decisions/0016-project-roles-and-membership.md), [ADR 0021](decisions/0021-inbox-only-for-questions.md)).
+- F-73 (done) Agents as identities of their own (service accounts) with API tokens: scopes (read, write, comment), project restriction, expiry date, revocable, last use visible.
+- F-74 (done) Personal tokens for humans (CLI).
+- F-75 (done) Audit log (who uploaded, downloaded, approved, deleted what). An append-only table with the actor (handle, token prefix and target as a snapshot), the action, the project and small details without free text; the row is written in the transaction of the change, and retries with an `Idempotency-Key` do not count twice. File downloads (`file.downloaded`) and issued download URLs (`download_url.issued`) are recorded, both condensed per actor, file and 10 minutes, and fail-open (an error while writing does not abort a download); `GET /blobs/{sha256}` (thumbnails, renditions, 3D preview) is not: a named gap. No IP, no user agent. Failed attempts (login, 403, signature) only go to the server log; the database only records `login.locked` for existing users, condensed per handle and day. Retention: events unlimited, accesses (downloads, download URLs, `login.locked`) 90 days, configurable with `KISTE_AUDIT_RETENTION_DAYS` (0 = unlimited) and `KISTE_AUDIT_ACCESS_RETENTION_DAYS` (default 90); no backfill. Only the global admin (and the admin token) reads the log, never an API token ([ADR 0018](decisions/0018-audit-log.md)).
+- F-76 (done) Guest link instead of "share link" ("approved" is a status, F-52). A public link without an account to **one** asset in **one frozen version** (never "always current"), view only (no comments, no guest comments). Mandatory expiry (default 7, at most 90 days), revocable at once; only the hash is stored, the link is shown once, and unknown, expired and revoked links answer the same. The token is in the path (`/s/<token>`); the request log redacts it, every request re-checks the link, and responses ask search engines not to index. The guest sees name, type, version number, main file and renditions, plus image and model dimensions; never prompts, provenance, workflow, users, project name, comments or SHA-256. Files come through dedicated guest routes, never through `/blobs/{sha256}`: only the main file, the renditions `thumb-1024` and `preview-glb`, and for a `.gltf` main file its extra files. Creating and revoking: a session with role editor or above, never a token, not even the admin token (it reaches guest links only by deactivating their creator); project admins and global admins also revoke others' links. The link is bound to its active creator with a role (editor in the asset's current project, or global admin; fail closed): archiving the asset or project, or losing the role (also by moving the asset), suspends it (404; it comes back when unarchived or when the role returns, unless it expired or was revoked); deactivating the creator revokes their active guest links. No extending (create a new one, revoke the old one) and no global list of all links; guest requests are not in the audit log, the only trace is "last opened" on the link. Collections as targets only once boards exist ([ADR 0019](decisions/0019-guest-links.md)).
+- F-77 (open) OIDC login (Authentik, Keycloak, GitHub, Google).
 
-### 4.8 Benutzer und Rechte (IAM)
-- F-70 (MVP) Lokale Benutzerkonten mit Passwort; der erste Benutzer wird Admin.
-- F-71 (MVP) Weitere Konten nur über Einladung durch globale Admins: ein einmaliger Link (256 Bit, nur der Hash gespeichert, Ablauf Standard 7 Tage), nie mit Admin-Recht, auf Wunsch gleich mit Mitgliedschaften in Projekten; der Eingeladene wählt bei der Annahme seinen Handle (reservierte wie `admin` oder `all` sind gesperrt; eine Kollision verbrennt den Link nicht), der Handle bleibt danach unveränderlich. Passwort-Reset durch Admin ebenfalls als einmaliger Reset-Link statt E-Mail (E-Mail-Versand bleibt P2), auf Wunsch mit Widerruf der Tokens des Kontos. Das Token des Links steht im URL-Fragment und geht nur im Body eines POST an den Server; unbekannte, benutzte, abgelaufene und widerrufene Links antworten gleich. Neue Passwörter haben 12 bis 1000 Zeichen (bestehende kürzere bleiben gültig). Einladungen gelten 1, 7 oder 30 Tage (Standard 7), Reset-Links 1 bis 168 Stunden (Standard 24); bis zum Einlösen gilt das alte Passwort, mit dem Einlösen enden alle Sitzungen des Kontos. Agenten werden nie eingeladen und haben keinen Reset-Link. Der letzte Admin lässt sich nicht deaktivieren oder herabstufen, und niemand deaktiviert oder stuft sich selbst herab; das Admin-Token bleibt der Rückfall (es stellt einen Reset-Link aus). Deaktivieren beendet die Sessions des Menschen und widerruft seine offenen Reset-Links (ADR 0017).
-- F-72 (MVP) Rollen pro Projekt, jede schließt die darunter ein: Betrachter (sehen), Kommentator (kommentieren, Threads erledigen), Bearbeiter (hochladen, ändern, Sets entscheiden und Kandidaten behalten, **freigeben und verwerfen**, Gast-Links anlegen und die eigenen widerrufen, F-76), Projekt-Admin (Projekt ändern und archivieren, Mitglieder verwalten, fremde Kommentare moderieren, fremde Gast-Links widerrufen, ein Asset aus dem Projekt verschieben; im Zielprojekt genügt Bearbeiter; den Slug eines Projekts ändern nur globale Admins, eine Auslegung der Planung in ADR 0016; Projekt-Admins tragen nur Menschen aus ihren Projekten ein, denn nur die sehen sie; neue Mitglieder trägt ein globaler Admin ein, und einladen dürfen nur globale Admins); dazu globaler Admin (alles, dazu Projekte, Konten und Agenten anlegen; Projekte legen sonst nur Agenten-Tokens ohne Projektbeschränkung an, ADR 0020). Ein Mensch ohne Mitgliedschaft sieht nichts. Was jemand nicht sehen darf, antwortet wie Unbekanntes (404); sichtbar, aber mit zu kleiner Rolle: 403 `insufficient_role`. Rollenänderungen gelten sofort. Der letzte Projekt-Admin eines Projekts ist geschützt (409 `last_project_admin`). Agenten haben keine Mitgliedschaft; sie bleiben durch ihr Token begrenzt (Scopes, Projekte; leer = alle). Persönliche Tokens von Menschen wirken als Schnittmenge aus Token und Rolle, höchstens als Bearbeiter (Projektverwaltung, Mitglieder, Moderation und Gast-Links nur per Session). Menschen sehen andere Menschen nur aus gemeinsamen Projekten (und sich selbst), Agenten sind global sichtbar, wann ein Agent zuletzt aktiv war, sehen nur globale Admins. „Fragen an dich“ (F-115) zeigt Sets ohne Entscheidung und ohne Favorit nur aus Projekten, in denen man Bearbeiter ist; Erwähnungen und gemeldete Korrekturen kommen aus allen sichtbaren (ADR 0016, 0021).
-- F-73 (MVP) Agenten als eigene Identitäten (Service-Accounts) mit API-Tokens: Scopes (lesen, schreiben, kommentieren), Projektbeschränkung, Ablaufdatum, widerrufbar, letzte Nutzung sichtbar.
-- F-74 (MVP) Persönliche Tokens für Menschen (CLI).
-- F-75 (MVP) Audit-Log (wer hat was hoch-/runtergeladen, freigegeben, gelöscht); aus P2 in M5 vorgezogen. Eine nur anhängende Tabelle mit dem Akteur (Handle, Token-Präfix und Ziel als Schnappschuss), der Aktion, dem Projekt und kleinen Angaben ohne Freitext; die Zeile entsteht in der Transaktion der Änderung, Wiederholungen mit `Idempotency-Key` zählen nicht doppelt. Löschen gibt es in M5 nur bei Kommentaren (ohne Text im Protokoll). Downloads von Dateien (`file.downloaded`) und das Ausstellen von Download-URLs (`download_url.issued`) sind erfasst, beide verdichtet je Akteur, Datei und 10 Minuten und fail-open (ein Fehler beim Schreiben bricht keinen Download ab); `GET /blobs/{sha256}` (Thumbnails, Renditions, 3D-Vorschau) ist es nicht: eine benannte Lücke. Keine IP, kein User-Agent; Fehlversuche (Login, 403, Signatur) nur im Log, in der Datenbank nur `login.locked` für bestehende Benutzer; es zählt zu den Zugriffen (verdichtet je Handle und Tag), ein Unangemeldeter erzeugt so höchstens eine verdichtete Zeile je bestehendem Handle und Tag. Aufbewahrung: Ereignisse unbegrenzt, Zugriffe (Downloads, Download-URLs und `login.locked`) 90 Tage, einstellbar mit `KISTE_AUDIT_RETENTION_DAYS` (0 = unbegrenzt) und `KISTE_AUDIT_ACCESS_RETENTION_DAYS` (Standard 90); kein Backfill. Wer übernommen, einen Kommentar bearbeitet oder wiedereröffnet hat, halten zusätzlich die Fachtabellen fest (`promoted_by`, `edited_by`, `reopened_by`). Lesen darf das Protokoll in M5 nur der globale Admin (und das Admin-Token), kein API-Token (ADR 0018).
-- F-76 (MVP; umgesetzt in #212 bis #216) Gast-Link statt Freigabelink („freigegeben“ ist ein Status, F-52); aus P2 in M5 vorgezogen, als letzter Block abtrennbar. Ein öffentlicher Link ohne Konto auf **ein** Asset in **einer eingefrorenen Version** (nie „immer aktuell“), nur Ansicht (kein Kommentieren, keine Gast-Kommentare). Pflichtablauf (Standard 7, höchstens 90 Tage), sofort widerrufbar; gespeichert wird nur der Hash, der Link ist nur einmal sichtbar, unbekannt, abgelaufen und widerrufen antworten gleich. Das Token steht im Pfad (`/s/<token>`); das Request-Log schwärzt es, jeder Abruf prüft den Link neu, Suchmaschinen sollen nichts indexieren. Der Gast sieht Name, Typ, Versionsnummer, Hauptdatei und Renditions, dazu Bild- und Modellmaße, nie Prompts, Herkunft, Workflow, Benutzer, Projektname, Kommentare oder SHA-256; Dateien kommen über eigene Gast-Routen, nie über `/blobs/{sha256}`, und nur die Hauptdatei, die Renditions `thumb-1024` und `preview-glb` und bei einer `.gltf`-Hauptdatei ihre Extra-Dateien. Anlegen und Widerrufen: Session mit Rolle ab Bearbeiter, nie mit Token, auch nicht mit dem Admin-Token (es erreicht Gast-Links nur über das Deaktivieren des Erstellers); Projekt-Admins und globale Admins widerrufen auch fremde Links. Der Link ist an den aktiven Ersteller mit Rolle gebunden (Bearbeiter im jetzigen Projekt des Assets oder globaler Admin; fail closed): Archivieren von Asset oder Projekt und der Verlust der Rolle (auch durch Verschieben des Assets) lassen ihn ruhen (404; er lebt mit dem Dearchivieren oder der zurückgegebenen Rolle wieder auf, solange er nicht abgelaufen oder widerrufen ist); das Deaktivieren des Erstellers widerruft seine aktiven Gast-Links, und wer wieder aktiviert wird, stellt neu aus. Kein Verlängern (neu anlegen, den alten widerrufen) und keine Gesamtliste aller Links; Abrufe von Gästen stehen nicht im Audit-Log, die einzige Spur ist „zuletzt geöffnet“ am Link. Sammlungen als Ziel erst, wenn es Boards gibt (ADR 0019).
-- F-77 (Später) OIDC-Login (Authentik, Keycloak, GitHub, Google).
+### 4.9 Preview pipeline
+- F-80 (done) Job queue in the server (in the database, no extra service) for derived files.
+- F-81 (done) Image thumbnails in several sizes (`thumb-256`, `thumb-1024`).
+- F-82 (done) Renditions supplied by the uploader (thumbnail, `.glb` preview) are taken over and win over generated ones.
+- F-83 (open) Video posters and transcoding (ffmpeg) and server-side audio waveforms. Waveforms are drawn in the browser today (F-35).
+- F-84 (open) Optional Blender worker (own container, own compose profile): `.blend` → `.glb` + thumbnail + turntable; autoexec off, isolated, Blender version configurable; reports version conflicts clearly.
+- F-85 (partial) Regenerate renditions: per version (`POST /assets/{id}/versions/{n}/renditions/regenerate`; supplied renditions stay). Missing: for all assets of a type at once.
 
-### 4.9 Vorschau-Pipeline
-- F-80 (MVP) Job-Queue im Server (in der Datenbank, ohne zusätzlichen Dienst) für abgeleitete Dateien.
-- F-81 (MVP) Bild-Thumbnails in mehreren Größen.
-- F-82 (MVP) Vom Uploader mitgelieferte Renditions (Thumbnail, `.glb`-Vorschau) werden übernommen und haben Vorrang.
-- F-83 (P2) Video-Poster und Transkodierung (ffmpeg), Audio-Waveforms.
-- F-84 (P2) Optionaler Blender-Worker (eigener Container, eigenes Compose-Profil): `.blend` → `.glb` + Thumbnail + Turntable; Autoexec aus, isoliert, Blender-Version konfigurierbar; meldet Versionskonflikte verständlich.
-- F-85 (P2) Renditions lassen sich neu erzeugen (einzeln oder für alle Assets eines Typs).
+### 4.10 Storage
+- F-90 (done) Storage abstraction with a "local file system" backend.
+- F-91 (open) "S3-compatible" backend (MinIO, Garage, Cloudflare R2, AWS and others) including presigned uploads and downloads.
+- F-92 (done) Files are stored in a predictable layout (`blobs/ab/cd/<sha256>`); the database and the storage together form a complete backup.
+- F-93 (open) Export of a project as a folder structure with readable file names plus metadata JSON.
+- F-94 (done) Trash with a deadline (`KISTE_TRASH_DAYS`, default 30); permanent deletion removes blobs nothing refers to any more. Only humans with role editor or above move assets to the trash (with a session); project admins delete permanently before the deadline; agents only suggest deletion; assets in the game and needed assets (F-15) are protected ([ADR 0024](decisions/0024-trash-and-deletion-suggestions.md), [ADR 0028](decisions/0028-needed-for.md)). The project page cleans up "Left the game" and "Never in game" at once; an asset's runs go to the trash with it and come back with it ([ADR 0027](decisions/0027-cleanup-per-state.md)).
 
-### 4.10 Speicher
-- F-90 (MVP) Speicher-Abstraktion mit Backend „lokales Dateisystem“.
-- F-91 (P2) Backend „S3-kompatibel“ (MinIO, Garage, Cloudflare R2, Hetzner, AWS) inkl. vorsignierter Uploads/Downloads.
-- F-92 (MVP) Dateien liegen nachvollziehbar abgelegt (`blobs/ab/cd/<sha256>`); Datenbank und Speicher zusammen ergeben ein vollständiges Backup.
-- F-93 (P2) Export eines Projekts als Ordnerstruktur mit lesbaren Dateinamen plus Metadaten-JSON.
-- F-94 (MVP) Papierkorb mit Frist (`KISTE_TRASH_DAYS`, Standard 30); endgültiges Löschen räumt nicht mehr referenzierte Blobs auf. In den Papierkorb legen nur Menschen ab Bearbeiter per Session, vorzeitig endgültig löschen Projekt-Admins; Agenten schlagen nur vor; Assets im Spiel und gebrauchte Assets (F-15) sind geschützt (ADR 0024, ADR 0028). Die Projektseite räumt „Nicht mehr im Spiel“ und „Nie im Spiel“ auf einmal auf; die Läufe eines Assets gehen mit in den Papierkorb und kommen mit zurück (ADR 0027).
+### 4.11 Deployment and operations
+- F-100 (done) One Docker image; `docker-compose.yml` as the standard installation.
+- F-101 (partial) Default: SQLite plus the local file system, no other services needed. Missing: the optional Postgres backend.
+- F-102 (done) Configuration through environment variables with sensible defaults.
+- F-103 (done) Database migrations run automatically on start.
+- F-104 (done) Health endpoint (`GET /api/v1/health`, also used by the image's `HEALTHCHECK`) and structured logs (JSON via pino).
+- F-105 (open) Backup command (`kiste backup`). A manual procedure is documented in [features.md](features.md#backups).
+- F-106 (open) Helm chart; single binary without Docker.
 
-### 4.11 Deployment und Betrieb
-- F-100 (MVP) Ein Docker-Image; `docker-compose.yml` als Standard-Installation.
-- F-101 (MVP) Standard: SQLite + lokales Dateisystem, keine weiteren Dienste nötig. Optional Postgres (P2).
-- F-102 (MVP) Konfiguration über Umgebungsvariablen; sinnvolle Defaults.
-- F-103 (MVP) Datenbank-Migrationen laufen beim Start automatisch.
-- F-104 (MVP) Health-Endpoint, strukturierte Logs.
-- F-105 (P2) Backup-Anleitung bzw. Befehl (`kiste backup`).
-- F-106 (Später) Helm-Chart; Single-Binary ohne Docker.
+### 4.12 Web UI in general
+- F-110 (done) Responsive: viewing, commenting and approving work on a phone, including the account, admin and project settings pages ([ADR 0015](decisions/0015-phone-layout.md)).
+- F-111 (done) Light and dark mode.
+- F-112 (done) UI in German and English (i18n from the start).
+- F-113 (done) Keyboard shortcuts for review views, including the pass: Space plays, `B` "Before" (the current version), `1`–`9` candidate, `↵` Looks good or "Take #n", `X` None fits, `C` comment, `←`/`→` browse, `Esc` back (F-117, [ADR 0025](decisions/0025-cast-and-pass.md)).
+- F-114 (partial) Activity feed per project ("what is new since my last visit?"). The cast answers this per asset and person ("new since your last pass", stored as `project_seen`); a feed of events is still open.
+- F-115 (done) Two lists on the Start page (F-118), derived from status, decisions on sets, threads and mentions, without assignment and without due dates ([ADR 0012](decisions/0012-web-ui-workshop-and-library.md)). **"Questions for you"** shows only questions: sets without a decision and without a favorite that are not superseded, mentions, and reported fixes ([ADR 0020](decisions/0020-choice-with-agent-favorite.md), [ADR 0021](decisions/0021-inbox-only-for-questions.md)), grouped by project; each entry links to the asset or set page, where the decision happens. Its count shows next to "Start" in the sidebar while it is above 0. **"With Claude"** shows open threads, rejections and "None fits", without a count in the sidebar. An asset is never in both lists. What an agent submitted for review appears in the project's cast (F-116). The API endpoints are `GET /inbox` and `GET /inbox/counts` (views `me` and `agents`).
+- F-116 (done) Cast: the project page `/p/<project>` shows every asset of the project exactly once, in one of these states (in this order): **Waiting for you**, **New**, **In game**, **Needed**, **Left the game**, **Never in game** (switches with counts, only the first highlighted). A row shows the preview, name, path in the game, one sentence on its state and the verdicts; expanded it shows versions, the run of the current version with its candidates, and the run's note. Rows are grouped by folder in the game or by type, newest change first. Without a sync (`kiste sync` never reported) the three game states are replaced by "Inventory" and a hint. The cast does not show "draft" and "in review", but it does show "confirmed" and "rejected". **New** means: not judged, and changed since the viewer's last pass (`project_seen`, `PUT /projects/{project}/seen`); an unbuilt pick by a human counts as a verdict, and an asset without a version is never new; "Mark … in the project as seen" sets the mark for the whole project. In "New" and for reported fixes, a row shows "Looks good" and "None fits" on hover or focus (always on a phone); in the other states the verdicts are in the expanded row; a "…" menu holds Comment, "Needed for …" and History. Besides the list there is a grid, the default for images, 3D and video; the browser remembers list or grid per type filter. In "New", "Start pass · n" sticks to the bottom edge. The sidebar shows Start, Library and the active projects with assets in their color, each with a quiet "n new", plus "n empty projects" ([ADR 0025](decisions/0025-cast-and-pass.md), [ADR 0029](decisions/0029-ui-kasten-with-stage.md)). The library with a project filter is at `/bibliothek?project=<project>`.
+- F-117 (done) Pass: `/p/<project>/durchgang` goes through the assets in state "New" one by one, with the large view for the type (audio plays at once), the variants ("Before", candidates of the current version's run), the verdicts (F-25, keys in F-113) and at the end a summary with "Mark the rest as seen". The end can be reached at any time (`→` after the last asset, "End pass"), also with unjudged assets ([ADR 0025](decisions/0025-cast-and-pass.md)). With a phone layout (F-110).
+- F-118 (done) Start: the start page `/` shows the project wall, one tile per active project with assets, in the project color (crate, name, description, **inventory strip** with one cell per asset in the color of its state, proportional from 400 assets on, legend, "Start pass · n" or "Open"), sorted by the number of new assets, then by size. Projects without assets are in an "Empty" row, followed by "New project" (global admins). Next to the wall are "Questions for you" and "With Claude" (F-115); below it, collapsed, "Archived (n)" with "Restore" for project admins; the header has a search field that jumps to the library on ↵. The **project color** is one of ten colors from a fixed palette (text on it ≥ 4.5:1); a new project gets the next free one, and project admins change it in the project settings. Counts come from one query for all projects (`GET /cast/counts`). F-110 (phone: one column) and F-111 apply here too ([ADR 0029](decisions/0029-ui-kasten-with-stage.md)).
 
-### 4.12 Web-UI allgemein
-- F-110 (MVP) Responsiv: Sichten, Kommentieren und Freigeben funktionieren auf dem Handy. Die Seiten aus M5 (Einladung und Reset-Link annehmen, Verwaltung mit Benutzern, Einladungen und Audit-Log, Projekteinstellungen mit Mitgliedern) haben ebenfalls die Handy-Fassung (ADR 0015).
-- F-111 (MVP) Hell/Dunkel-Modus.
-- F-112 (MVP) Oberfläche auf Deutsch und Englisch (i18n von Anfang an).
-- F-113 (MVP) Tastaturkürzel für Review-Ansichten, darunter der Durchgang: Leertaste abspielen, `B` bisher, `1`–`9` Kandidat, `↵` Passt bzw. „#n nehmen“, `X` Keiner passt, `C` kommentieren, `←`/`→` blättern, `Esc` zurück (F-117, ADR 0025).
-- F-114 (P2; zum Teil erfüllt durch F-116: „neu seit dem letzten Durchgang“) Aktivitäts-Feed pro Projekt („Was ist neu seit meinem letzten Besuch?“). Die Besetzung beantwortet das je Asset und Mensch mit dem Zeitstempel `project_seen`; ein Feed mit Ereignissen bleibt offen.
-- F-115 (MVP; geändert mit M5.6, ADR 0029) Zwei Listen auf dem Start (F-118), abgeleitet aus Status, Entscheidungen an Sets, Threads und Erwähnungen; ohne Zuweisung und ohne Fälligkeit (ADR 0012). **„Fragen an dich“** (bis M5.5 der Eingang „Wartet auf dich“) zeigt nur Fragen: Sets ohne Entscheidung und ohne Favorit, die nicht überholt sind, Erwähnungen und gemeldete Korrekturen (ADR 0020, 0021), nach Projekt gruppiert; jeder Eintrag verlinkt auf die Seite des Assets oder Sets, wo wie bisher entschieden wird. Ihre Zahl steht in der Seitenleiste am Eintrag „Start“, solange sie über 0 liegt. **„Bei Claude“** (bis M5.5 „Wartet auf Agenten“) zeigt offene Threads, Verwerfungen und „Keiner passt“, ohne Zähler in der Seitenleiste. Ein Asset steht nie in beiden Listen; was Pflicht ist, zählt als Pflicht. Die frühere dritte Liste „Vorgelegt“ (ADR 0022) entfällt mit ADR 0025, ebenso die Gründe `set_open` und `review` und die Sicht `pile`; was ein Agent vorgelegt hat, steht in der Besetzung des Projekts (F-116). Die Abfragen heißen weiter `GET /inbox` und `GET /inbox/counts` (Sichten `me` und `agents`).
-- F-116 (MVP; umgesetzt als M5.5 am 28.11.2026, ADR 0025) Besetzung: Die Projektseite `/p/<projekt>` zeigt jedes Asset des Projekts genau einmal in einem von fünf Zuständen (in dieser Rangfolge): **Wartet auf dich**, **Neu**, **Im Spiel**, **Nicht mehr im Spiel**, **Nie im Spiel** (Schalter mit Zahl, nur der erste hervorgehoben). Eine Zeile zeigt Vorschau, Name, Pfad im Spiel, einen Satz zum Stand und die Urteile; aufgeklappt Versionen, den Lauf der aktuellen Version mit seinen Kandidaten und die Notiz des Laufs. Gruppiert nach Ordner im Spiel bzw. Typ, jüngste Änderung zuerst. Ohne Abgleich (`kiste sync` nie gemeldet) gibt es statt der drei Spiel-Zustände „Bestand“ und einen Hinweis. „Entwurf“ und „In Prüfung“ zeigt die Besetzung nicht, wohl „bestätigt“ und „verworfen“. **Neu** heißt: nicht beurteilt und seit dem letzten Durchgang des Betrachters geändert (Tabelle `project_seen`, `PUT /projects/{project}/seen`); eine ungebaute Wahl eines Menschen zählt als Urteil, ein Asset ohne Version ist nie neu (ADR 0025, Nachtrag); „Alles gesehen“ setzt die Marke für das ganze Projekt. Seit M5.6 (ADR 0029) hat eine Zeile eine Handlung: In „Neu“ und bei gemeldeten Korrekturen erscheinen „Passt“ und „Keiner passt“ bei Zeiger oder Fokus (am Handy immer), in den übrigen Zuständen stehen die Urteile im Aufgeklappten; dazu ein Menü „…“ mit Kommentieren (nur in „Neu“ und bei gemeldeten Korrekturen), „Gebraucht für …“ und Verlauf (der Verlauf nur dort). Neben der Liste gibt es ein Raster, Standard für Bild, 3D und Video; die Wahl Liste oder Raster merkt sich der Browser je Typfilter. Im Zustand „Neu“ haftet „Durchgang starten · n“ am unteren Rand. Die Seitenleiste zeigt Start, Bibliothek und die aktiven Projekte mit Assets in ihrer Farbe, je Projekt ruhig „n neu“, dazu „n leere Projekte“ (ADR 0029). Die Bibliothek mit Projektfilter bleibt unter `/bibliothek?project=<projekt>`. Antwortzeit wie N-3.
-- F-117 (MVP; umgesetzt als M5.5 am 28.11.2026, ADR 0025) Durchgang: `/p/<projekt>/durchgang` geht die Assets im Zustand „Neu“ nacheinander durch, mit der großen Ansicht des Typs (Ton spielt sofort), den Varianten („Bisher“, Kandidaten des Laufs der aktuellen Version), den Urteilen (F-25, Tasten in F-113) und am Ende einer Zusammenfassung mit „Rest als gesehen markieren“. Das Ende ist jederzeit erreichbar (`→` hinter dem letzten Asset, „Durchgang beenden“), auch mit unbeurteilten Assets (ADR 0025, Nachtrag). Mit Handy-Fassung (F-110, ADR 0015).
-- F-118 (MVP; umgesetzt als M5.6 am 30.11.2026, ADR 0029) Start: Die Startseite `/` zeigt die Projektwand, je aktivem Projekt mit Assets eine Kachel in der Projektfarbe (Kiste, Name, Beschreibung, **Bestandsstreifen** mit einer Zelle je Asset in der Farbe seines Zustands, ab 400 Assets anteilig, Legende, „Durchgang starten · n“ bzw. „Öffnen“), sortiert nach der Zahl neuer Assets, dann nach Größe; Projekte ohne Assets stehen in einer Zeile „Leer“, dahinter „Neues Projekt“ (globale Admins). Daneben „Fragen an dich“ und „Bei Claude“ (F-115), unter der Wand zugeklappt „Archiviert (n)“ mit „Wiederherstellen“ für Projekt-Admins, im Kopf ein Suchfeld, das mit ↵ zur Bibliothek springt. Die **Projektfarbe** ist eine von zehn Farben einer festen Palette (Schrift darauf ≥ 4,5:1); ein neues Projekt bekommt die nächste freie, Projekt-Admins ändern sie in den Einstellungen des Projekts, wo auch Bearbeiten und Archivieren stehen. Der Start ersetzt den Eingang und `/projekte`; alte Adressen leiten weiter. Die Zahlen kommen aus einer Abfrage für alle Projekte (`GET /cast/counts`, Antwortzeit wie N-3). F-110 (Handy: eine Spalte) und F-111 gelten auch hier.
+## 5. Non-functional requirements
 
-## 5. Nicht-funktionale Anforderungen
+- N-1 (done) Simplicity: installation in under 5 minutes with `docker compose up`.
+- N-2 (unverified) Runs on a home NAS: basic operation with 1 CPU core and 512 MB RAM (without the Blender worker). Not measured systematically.
+- N-3 (partial) Response times: list and search pages under 300 ms with 100,000 versions. Load tests cover the cast, the Start counts and access checks; other lists are not measured.
+- N-4 (done) Security: passwords with Argon2id; tokens stored only as hashes (API tokens as well as invitation, reset and guest link tokens); CSRF protection (origin check, also on public `POST` routes such as login and accepting an invitation or reset link); uploaded files are never executed on the server; Content Security Policy for viewers (especially SVG and HTML). An independent security review is still open (see Roadmap).
+- N-5 (done) Data sovereignty: no telemetry; no external services needed. The web UI loads nothing from foreign hosts; its fonts are self-hosted (Bricolage Grotesque, Hanken Grotesk, JetBrains Mono, all OFL-1.1).
+- N-6 (done) API stability: versioned API (`/api/v1`); the OpenAPI specification is the source of the generated client.
+- N-7 (partial) Testability: unit and integration tests (Vitest), end-to-end tests for the main flows (Playwright). The CI workflow runs on a self-hosted runner and skips pull requests from forks; public contributions need a hosted runner.
+- N-8 (done) AI-friendly development: clear module boundaries, `CLAUDE.md` with rules, ADRs.
+- N-9 (partial) License hygiene: only dependencies with an OSI license that fits the project license (AGPL-3.0). A full license check of dependencies, fonts and fixtures is still open ([ADR 0030](decisions/0030-license.md)).
 
-- N-1 Einfachheit: Installation in unter 5 Minuten mit `docker compose up`.
-- N-2 Läuft auf einem Heim-NAS: Grundbetrieb mit 1 CPU-Kern und 512 MB RAM (ohne Blender-Worker).
-- N-3 Antwortzeiten: Listen- und Suchseiten < 300 ms bei 100.000 Versionen.
-- N-4 Sicherheit: Passwörter mit Argon2id; Tokens nur gehasht gespeichert (API-Tokens ebenso wie die Tokens von Einladungs-, Reset- und Gast-Links); CSRF-Schutz (Origin-Prüfung, auch auf öffentlichen `POST`-Routen wie dem Anmelden und dem Annehmen eines Einladungs- oder Reset-Links); Upload-Dateien werden nie serverseitig ausgeführt; Content-Security-Policy für Viewer (insbesondere SVG und HTML).
-- N-5 Datenhoheit: keine Telemetrie; keine externen Dienste nötig. Die Web-UI lädt nichts von fremden Hosts; ihre Schriften sind selbst gehostet (Bricolage Grotesque, Hanken Grotesk, JetBrains Mono, alle OFL-1.1, ADR 0029).
-- N-6 API-Stabilität: versionierte API (`/api/v1`); OpenAPI-Spezifikation ist die Quelle für den generierten Client.
-- N-7 Testbarkeit: Unit- und Integrationstests; E2E-Tests für die wichtigsten Abläufe; CI auf jedem PR.
-- N-8 KI-freundliche Entwicklung: klare Modulgrenzen, `CLAUDE.md` mit Regeln, Issues im festen Format.
-- N-9 Lizenz-Hygiene: nur Abhängigkeiten mit OSI-Lizenz, die zur späteren Projektlizenz passen.
+## 6. Architecture (details in [ADR 0001](decisions/0001-tech-stack.md))
 
-## 6. Architektur (Details in `docs/decisions/0001-tech-stack.md`)
+- **Monorepo** with pnpm workspaces:
+  - `apps/server` – HTTP API, auth, job queue, MCP endpoint; serves the built web app and the CLI bundle
+  - `apps/web` – web UI
+  - `packages/api` – OpenAPI specification and generated TypeScript client (MIT)
+  - `packages/cli` – the `kiste` CLI
+  - `packages/core` – domain logic, database schema and migrations, storage, jobs
+- **Server**: Node.js 24 runs TypeScript directly ([ADR 0002](decisions/0002-typescript-without-build.md)); Hono; Drizzle ORM on SQLite (better-sqlite3); Zod for validation and OpenAPI generation; tus for resumable uploads.
+- **Web**: React and Vite, TanStack Router and Query, Tailwind and shadcn/ui (Radix); `react-three-fiber` for 3D; Shiki for syntax highlighting.
+- **MCP**: the official TypeScript SDK, Streamable HTTP transport, inside the server process.
+- **Search**: SQLite FTS5.
 
-- **Monorepo** mit pnpm-Workspaces:
-  - `apps/server` – HTTP-API, Auth, Job-Queue, MCP-Endpunkt
-  - `apps/web` – Web-UI
-  - `packages/api` – OpenAPI-Spezifikation + generierter TypeScript-Client
-  - `packages/cli` – CLI `kiste`
-  - `packages/core` – Domänenlogik und Typen, die Server und Worker teilen
-  - `workers/blender` – optionaler Blender-Worker (P2)
-- **Server**: Node.js (LTS) mit Hono; Drizzle ORM (SQLite und Postgres); Zod für Validierung und OpenAPI-Erzeugung.
-- **Web**: React + Vite, TanStack Router/Query, Tailwind + shadcn/ui; `react-three-fiber` für 3D, wavesurfer.js für Audio. Der Server liefert die gebaute App aus.
-- **MCP**: offizielles TypeScript-SDK, Transport Streamable HTTP, im Server-Prozess.
-- **Suche**: SQLite FTS5 bzw. Postgres-Volltext hinter einer gemeinsamen Schnittstelle.
-- **Uploads**: tus-Protokoll oder S3-Multipart mit vorsignierten URLs.
+## 7. Out of scope
 
-## 7. Abgrenzung (nicht im Umfang)
+- No Git-like branching or merging of assets.
+- No editing of assets in the browser (no image or 3D editor).
+- No real-time collaboration (live cursors and the like).
+- No DCC plugins (Blender add-on, Godot plugin) for now; candidates for later.
+- No task management; issue trackers stay responsible for that. "Questions for you" and "With Claude" on the Start page (F-115) are derived views on status, decisions on candidate sets and comments: they assign nothing and know no due dates.
 
-- Kein Git-artiges Branching/Mergen von Assets.
-- Keine Bearbeitung von Assets im Browser (kein Bild- oder 3D-Editor).
-- Keine Echtzeit-Zusammenarbeit (Live-Cursor o. Ä.).
-- Keine DCC-Plugins (Blender-Addon, Godot-Plugin) im MVP – Kandidaten für später.
-- Keine Aufgabenverwaltung; dafür bleiben GitHub-Issues/Notion zuständig. „Fragen an dich“ und „Bei Claude“ auf dem Start (F-115) sind abgeleitete Sichten auf Status, Entscheidungen über Kandidaten-Sets und Kommentare: Sie weisen nichts zu und kennen keine Fälligkeit.
+## 8. Roadmap
 
-## 8. Vorschlag Meilensteine
+Still open, roughly in this order:
 
-| # | Name | Inhalt |
-|---|---|---|
-| M0 | Fundament | Monorepo, Lint/Format, CI, Docker-Image, Health-Endpoint, `CLAUDE.md`, ADR-Struktur |
-| M1 | Kern | Datenmodell, Speicher (lokal), Upload/Download, Versionen, Metadaten-Extraktion, Thumbnails, OpenAPI |
-| M2 | Sichten | Login mit lokalen Konten, Web-UI: Projekte, Asset-Liste, Asset-Detail, Upload, Bild-/3D-/Text-Viewer, Versionsvergleich, Tags, Suche |
-| M3 | Review | Kommentare, Status, Freigabe, Kandidaten-Sets mit Kontaktabzug und Übernahme |
-| M4 | Agenten | Service-Accounts und Tokens, vorsignierte URLs, CLI, MCP-Server, `list_open_feedback`; Praxistest mit ComfyUI- und Blender-Workflows |
-| M4.5 | Web-UI neu | Werkstatt und Bibliothek (Eingang, Suche nach Bedarf), verortete Kommentare, Ausgang eines Laufs und Finale, neue Tokens und Schriften, Handy-Fassung (ADR 0012–0015) |
-| M5 | Team (**umgesetzt**) | Konten und Einladung (Einladungs- und Reset-Links, Benutzerverwaltung), Projektrollen (Mitgliedschaften, Rollenprüfung für Sessions und Tokens), Audit-Log, Gast-Links (letzter, abtrennbarer Block); dazu die Nachbesserungen aus früheren Reviews (#78, #91 und #107, in kleinere Issues neu geschnitten, sowie #116) (ADR 0016–0019) |
-| M5.5 | Besetzung und Durchgang (**umgesetzt** am 28.11.2026, #346 bis #354) | Besetzung je Projekt mit Zuständen und „neu seit dem letzten Durchgang“ (`project_seen`), Urteile an der Zeile, `picked` gibt frei, Durchgang (Ton, übrige Typen, Handy), Wegfall von „Vorgelegt“ und der Set-Liste, Anleitung der Agenten (ADR 0025) |
-| M5.6 | Oberfläche Kasten (**umgesetzt** am 30.11.2026, #388 bis #403) | Start statt Eingang und `/projekte` (Projektwand mit Bestandsstreifen, „Fragen an dich“, „Bei Claude“), Projektfarben, Seitenleiste mit Projekten und Benutzermenü mit Verwaltung, neue Tokens, Schriften und Bausteine, Projektkopf mit Bestandsstreifen, Zeilen mit einer Handlung und Raster, Bühne für Durchgang, Viewer, Set-Seite (Kontaktabzug, Filmstreifen, „Bisher“) und Vorschau der Bibliothek, Fettstift-Zeichen und Fortschrittsstreifen, Asset-Seite mit Reitern, Bibliothek mit Suchfeld zuerst und Filter-Popover (ADR 0029) |
-| M6 | Medien & Speicher | S3, Video/Audio (mit Zeitmarken in Kommentaren), Blender-Worker |
-| M7 | Open Source | Lizenzwahl, Doku, Beispiel-Deployment, Demo-Daten, Sicherheitsreview |
+- **Media and storage**: S3-compatible storage (F-91); audio and video completed: time anchors in the web UI (F-53), posters, transcoding and duration via ffmpeg (F-83, F-5); the optional Blender worker for `.blend` previews (F-84, F-66).
+- **Windows support** for the server and CLI.
+- **Accessibility review** of the web UI.
+- **Security review** before the first release (N-4), plus the dependency license check (N-9).
 
-## 9. Offene Fragen
+Later ideas: collections/boards, saved searches (F-44), similarity search (F-45), notifications and webhooks (F-54, F-55, F-65), OIDC (F-77), Postgres (F-101), project export and a backup command (F-93, F-105), PDF viewer (F-37), FBX (F-36).
 
-1. ~~Web-Framework~~ → React (18.10.2026).
-2. Lizenz für die Veröffentlichung: MIT/Apache-2.0 oder AGPL-3.0?
-3. ~~Kommentare von Gästen (ohne Konto)~~ → nein in M5: Ein anonymer Text würde über `list_open_feedback` bei Agenten mit Schreibrechten landen (Prompt-Injection); „Externe kommentieren“ geht über Einladung und Rolle Kommentator. Nach der Auslieferung der Einladungen neu bewerten (20.10.2026, ADR 0019).
-4. ~~Adressierung von Assets~~ → Slug pro Projekt zusätzlich zur ID, z. B. `space-boys/bergeschlepper-rumpf` (umgesetzt in #9, `GET /api/v1/assets/by-ref`).
-5. ~~Endgültiges Löschen von Versionen~~ → in M5 nicht: Es gibt nur Archivieren (Kommentare bleiben löschbar); wer endgültig löschen darf, entscheidet F-94 (20.10.2026, ADR 0018, 0019).
-6. Gast-Links (F-76, Go am 21.10.2026, umgesetzt in #212 bis #216): Offen sind die Neubewertung der Gast-Kommentare aus Frage 3 (die Einladungen sind seit M5 ausgeliefert), Sammlungen/Boards als Ziel eines Gast-Links (erst, wenn es Boards gibt) und ob das Admin-Token Gast-Links direkt widerrufen können soll (heute nur über das Deaktivieren des Erstellers, ADR 0019).
-7. Das Admin-Token hat keine Sperre bei Fehlversuchen (ADR 0017); die README empfiehlt mindestens 32 zufällige Zeichen. Braucht es eine Sperre oder einen Wechsel des Tokens ohne Neustart?
+## 9. Open questions
+
+1. Guest comments (without an account): not for now. An anonymous text would reach agents with write access through `list_open_feedback` (prompt injection); outside commenters get an invitation with the commenter role. To be re-evaluated now that invitations exist ([ADR 0019](decisions/0019-guest-links.md)).
+2. Guest links: collections/boards as targets (only once boards exist), and whether the admin token should be able to revoke guest links directly (today only by deactivating the creator).
+3. The admin token has no lockout after failed attempts ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)); the docs recommend at least 32 random characters. Does it need a lockout, or rotation without a restart?
