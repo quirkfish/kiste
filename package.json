@@ -1,5 +1,6 @@
 {
   "name": "kiste",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.14.0",
