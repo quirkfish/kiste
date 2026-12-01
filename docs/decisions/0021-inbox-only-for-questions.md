@@ -26,7 +26,7 @@ Findings on a real instance:
 - **A set waits** only while it has no decision, at least one candidate and **no favorite**, and is not superseded (plus, as before: active, role editor or higher). A set with a favorite never waits; the favorite counts until a human decides otherwise. A set without a favorite means the agent explicitly leaves the choice to the human.
 - **Superseded** stays as implemented: a later set in the same project with the same target supersedes an older one if it is decided, or active with at least one candidate, with or without a favorite. The query only adds `a.set_favorite_id IS NULL` for the waiting set.
 - **Review requests leave the inbox** (reason `review` is dropped from "Waiting for you"). The status `review` stays the agent's sign that it considers a version finished.
-- "Waiting for you" keeps: sets without a favorite (`candidates`), mentions (`mentioned`) and reported fixes (`fix_reported`). "Waiting for agents" (today "With Claude" on Start) is unchanged.
+- "Waiting for you" keeps: sets without a favorite (`candidates`), mentions (`mentioned`) and reported fixes (`fix_reported`). "Waiting for agents" (today "With agents" on Start) is unchanged.
 
 ### Raw sets
 

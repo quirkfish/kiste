@@ -37,7 +37,7 @@ const lastSearch = (calls: Call[]) => calls.filter((c) => c.route === "GET /sear
 // seconds. Hence a generous timeout; the default 5 s stay for all the others.
 test("card shows the number of open comments, no badge without open ones", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  renderApp("/bibliothek?project=moonbase");
+  renderApp("/library?project=moonbase");
   await main();
 
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
@@ -48,7 +48,7 @@ test("card shows the number of open comments, no badge without open ones", async
 
 test("the match in the comment is on the card, the hit highlighted", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, CABIN] });
-  renderApp("/bibliothek?project=moonbase");
+  renderApp("/library?project=moonbase");
   await main();
 
   await waitFor(() => expect(cards()).toEqual(["Hull", "Cabin"]));
@@ -61,7 +61,7 @@ test("the match in the comment is on the card, the hit highlighted", async () =>
 
 test("filter “With open comments” is in the address, goes to the server and counts as a filter", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  const router = renderApp("/bibliothek?project=moonbase");
+  const router = renderApp("/library?project=moonbase");
   const page = await main();
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
   expect(lastSearch(calls)?.has("openComments")).toBe(false);
@@ -83,7 +83,7 @@ test("filter “With open comments” is in the address, goes to the server and 
   // From the address: checkbox checked and request with the filter; invalid values are dropped.
   cleanup();
   const again = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  renderApp("/bibliothek?project=moonbase&openComments=true");
+  renderApp("/library?project=moonbase&openComments=true");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor"]));
   expect(
     (
@@ -95,14 +95,14 @@ test("filter “With open comments” is in the address, goes to the server and 
   expect(lastSearch(again)?.get("openComments")).toBe("true");
   cleanup();
   const bad = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  renderApp("/bibliothek?project=moonbase&openComments=yes");
+  renderApp("/library?project=moonbase&openComments=yes");
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
   expect(lastSearch(bad)?.has("openComments")).toBe(false);
 });
 
 test("sort “Latest activity” orders by the most recent change, comments included", async () => {
   const calls = fakeServer({ loggedIn: true, projects: [SPACE], assets: [HULL, ANCHOR, CABIN] });
-  const router = renderApp("/bibliothek?project=moonbase");
+  const router = renderApp("/library?project=moonbase");
   await main();
   await waitFor(() => expect(cards()).toEqual(["Hull", "Anchor", "Cabin"]));
 
@@ -122,7 +122,7 @@ test("resolving the last open comment removes the badge in the list", async () =
     versions: { [mine.id]: [version(mine.id, 1)] },
     comments: [comment(mine.id, "c1", { body: "Please check" })],
   });
-  const router = renderApp("/bibliothek?project=moonbase");
+  const router = renderApp("/library?project=moonbase");
   const page = await main();
   await waitFor(() => expect(cards()).toEqual(["Hull"]));
   expect(card("Hull").getByText("1 open comment")).toBeTruthy();

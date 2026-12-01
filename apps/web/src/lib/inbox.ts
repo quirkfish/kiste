@@ -1,4 +1,4 @@
-// The lists from `GET /inbox` (F-115, ADR 0029): "Questions for you" (`me`) and "With Claude" (`agents`) on the start
+// The lists from `GET /inbox` (F-115, ADR 0029): "Questions for you" (`me`) and "With agents" (`agents`) on the start
 // page. The rendering lives in `components/start/`.
 import type { components } from "@kiste/api";
 import { formatRelative } from "@/lib/format";

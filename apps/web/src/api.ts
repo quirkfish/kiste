@@ -305,7 +305,7 @@ export const originQuery = (setId: string, direct: readonly Origin[]) =>
   });
 
 /**
- * A list from `GET /inbox` (F-115), on the start page `me` "Questions for you" and `agents` "With Claude", page by
+ * A list from `GET /inbox` (F-115), on the start page `me` "Questions for you" and `agents` "With agents", page by
  * page via cursor, most recent change first; with `project` (slug) only that project. The server derives it from
  * status, decisions on sets, threads and mentions: every change to those invalidates it, which is why it lives under
  * `ASSETS_KEY` (status, comments, uploads, jobs and the actions on sets refresh it that way; `refreshAfterComment`

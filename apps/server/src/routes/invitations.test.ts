@@ -94,7 +94,7 @@ describe("issuing and managing", () => {
     const before = Date.now();
     const created = await t.invite({ note: "for Anna" });
     expect(created.token).toMatch(/^inv_[A-Za-z0-9_-]{43}$/);
-    expect(created.url).toBe(`${TEST_PUBLIC_URL}/einladung#t=${created.token}`);
+    expect(created.url).toBe(`${TEST_PUBLIC_URL}/invitation#t=${created.token}`);
     const expires = new Date(created.expiresAt).getTime();
     expect(expires).toBeGreaterThanOrEqual(before + 7 * DAY);
     expect(expires).toBeLessThan(before + 7 * DAY + 60_000);

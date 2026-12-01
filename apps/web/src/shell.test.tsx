@@ -53,17 +53,17 @@ test("sidebar: Start with the count of questions, Library, the projects with ass
       agents: [inboxEntry("moonbase", "Door")],
     },
   });
-  renderApp("/bibliothek");
+  renderApp("/library");
 
   const main = await nav("Main");
-  // Start with the number of “Questions for you” (ADR 0029); “With Claude” has no count and no entry.
+  // Start with the number of “Questions for you” (ADR 0029); “With agents” has no count and no entry.
   const start = await main.findByRole("link", { name: "Start 2" });
   expect(start.getAttribute("href")).toBe("/");
   // On the library it is not the current view.
   expect(start.getAttribute("aria-current")).toBeNull();
   // The library is one entry; “Search”, “All assets” and the groups “Workshop” and “Library” no longer exist.
   const library = main.getByRole("link", { name: "Library" });
-  expect(library.getAttribute("href")).toBe("/bibliothek");
+  expect(library.getAttribute("href")).toBe("/library");
   expect(library.getAttribute("aria-keyshortcuts")).toBe("Control+K Meta+K");
   expect(main.getAllByRole("link")).toHaveLength(2);
   expect(main.queryByRole("button")).toBeNull();
@@ -92,7 +92,7 @@ test("sidebar: Start with the count of questions, Library, the projects with ass
 
 test("without questions there is no count on Start", async () => {
   fakeServer({ loggedIn: true, inbox: { me: [], agents: [inboxEntry("moonbase", "Door")] } });
-  renderApp("/bibliothek");
+  renderApp("/library");
 
   const main = await nav("Main");
   expect(await main.findByRole("link", { name: "Start" })).toBeTruthy();
@@ -111,7 +111,7 @@ test("counts: “n new” on the project, also with three digits; without empty 
       },
     },
   });
-  renderApp("/bibliothek");
+  renderApp("/library");
 
   const projects = await nav("Projects");
   expect(await projects.findByRole("link", { name: "Moonbase, 280 new" })).toBeTruthy();
@@ -121,7 +121,7 @@ test("counts: “n new” on the project, also with three digits; without empty 
 
 test("exactly one entry is marked: the library or the project of the address", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: STOCK });
-  const router = renderApp("/bibliothek?q=hull");
+  const router = renderApp("/library?q=hull");
 
   const library = await screen.findByRole("link", { name: "Library" });
   const space = await screen.findByRole("link", { name: "Moonbase" });
@@ -129,12 +129,12 @@ test("exactly one entry is marked: the library or the project of the address", a
 
   // Search term, filters and creator do not change which view is meant.
   expect(marked()).toEqual([true, false]);
-  router.history.push("/bibliothek?type=image");
+  router.history.push("/library?type=image");
   await waitFor(() => expect(marked()).toEqual([true, false]));
-  router.history.push("/bibliothek?creator=comfy-bot");
+  router.history.push("/library?creator=comfy-bot");
   await waitFor(() => expect(marked()).toEqual([true, false]));
 
-  router.history.push("/bibliothek?project=moonbase&type=image");
+  router.history.push("/library?project=moonbase&type=image");
   await waitFor(() => expect(marked()).toEqual([false, true]));
   // Within a project (its page) it stays marked.
   router.history.push("/p/moonbase");
@@ -153,7 +153,7 @@ test("an empty project is listed in the sidebar while you are on its pages", asy
   expect(empty.getAttribute("aria-current")).toBe("page");
   expect(projects.queryByRole("link", { name: /empty project/ })).toBeNull();
 
-  router.history.push("/bibliothek");
+  router.history.push("/library");
   await projects.findByRole("link", { name: "1 empty project" });
   expect(projects.queryByRole("link", { name: "Empty Box" })).toBeNull();
 });
@@ -174,16 +174,16 @@ test("`/` is Start, and the sidebar marks it; old inbox addresses also land ther
   router.history.push("/?side=agents&project=moonbase");
   await waitFor(() => expect(router.state.location.search).toEqual({}));
   expect(marked()).toEqual([true, false]);
-  router.history.push("/bibliothek");
+  router.history.push("/library");
   await waitFor(() => expect(marked()).toEqual([false, true]));
 });
 
-test("the old address /search redirects to /bibliothek with search term and filters", async () => {
+test("the old address /search redirects to /library with search term and filters", async () => {
   fakeServer({ loggedIn: true });
   const router = renderApp("/search?q=hull&type=image&tag=style");
 
   await screen.findByRole("heading", { name: "Library", level: 1 });
-  expect(router.state.location.pathname).toBe("/bibliothek");
+  expect(router.state.location.pathname).toBe("/library");
   expect(router.state.location.search).toEqual({ q: "hull", type: "image", tag: "style" });
 });
 
@@ -198,7 +198,7 @@ test("library with a project (linked from the project page): filters keep it, th
   const field = await screen.findByRole("searchbox", { name: "Search the library in Moonbase" });
   fireEvent.submit(field);
   await waitFor(() => expect(cards()).toEqual(["Hull"]));
-  expect(router.state.location.pathname).toBe("/bibliothek");
+  expect(router.state.location.pathname).toBe("/library");
   expect(router.state.location.search).toEqual({ project: "moonbase" });
   expect(searches(calls).at(-1)?.query.get("project")).toBe("moonbase");
   // The project's sidebar entry stays marked.
@@ -227,14 +227,14 @@ test("⌘K leads from any page to the library and focuses the search field", asy
 
   fireEvent.keyDown(document.body, { key: "k", metaKey: true });
 
-  await waitFor(() => expect(router.state.location.pathname).toBe("/bibliothek"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
   const field = await screen.findByRole("searchbox", { name: "Search text" });
   await waitFor(() => expect(document.activeElement).toBe(field));
 });
 
 test("Ctrl+K works too; in the library it brings the focus back and keeps the address", async () => {
   fakeServer({ loggedIn: true });
-  const router = renderApp("/bibliothek?q=hull");
+  const router = renderApp("/library?q=hull");
   const field = (await screen.findByRole("searchbox", { name: "Search text" })) as HTMLInputElement;
   expect(document.activeElement).not.toBe(field);
 
@@ -300,7 +300,7 @@ test("⌘K does not apply in an open dialog: the page behind it stays where it i
 
 test("light/dark: the toggle at the bottom of the sidebar sets the class and remembers the choice", async () => {
   fakeServer({ loggedIn: true });
-  renderApp("/bibliothek");
+  renderApp("/library");
   const toggle = await screen.findByRole("button", { name: "Toggle light/dark" });
 
   try {
@@ -318,7 +318,7 @@ test("light/dark: the toggle at the bottom of the sidebar sets the class and rem
 
 test("language: the sidebar follows the switch", async () => {
   fakeServer({ loggedIn: true, projects: [SPACE], assets: STOCK });
-  renderApp("/bibliothek");
+  renderApp("/library");
 
   // The German names match de.json.
   try {
@@ -336,7 +336,7 @@ test("language: the sidebar follows the switch", async () => {
 
 test("phone: Esc closes the drawer, but an open menu inside it first", async () => {
   fakeServer({ loggedIn: true });
-  renderApp("/bibliothek");
+  renderApp("/library");
   const drawer = await screen.findByRole("button", { name: "Menu" });
   fireEvent.click(drawer);
   expect(drawer.getAttribute("aria-expanded")).toBe("true");

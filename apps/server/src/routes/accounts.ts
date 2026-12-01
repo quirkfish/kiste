@@ -87,7 +87,7 @@ const PasswordResetCreated = z
     id: z.string(),
     url: z.string().openapi({
       description:
-        "The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response",
+        "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response",
     }),
     token: z
       .string()

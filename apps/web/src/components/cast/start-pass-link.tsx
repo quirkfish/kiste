@@ -34,7 +34,7 @@ export function StartPassLink({
   return (
     <Button asChild variant="crate" size={size} className={className}>
       <Link
-        to="/p/$project/durchgang"
+        to="/p/$project/pass"
         params={{ project }}
         search={{ type, at: undefined }}
         aria-label={t(viewOnly ? "cast.viewPassLabel" : "cast.startPassLabel", { count })}

@@ -11,12 +11,12 @@ const counts = (slug: string, fields: Partial<StateCounts>) => ({
 
 test("navScope: in the library the project in the address counts, otherwise it is the library itself", () => {
   // Search, filters and the creator do not make it a different view: it stays the library.
-  expect(navScope("/bibliothek", {})).toEqual({});
-  expect(navScope("/bibliothek", { q: "hull", type: "image" })).toEqual({});
-  expect(navScope("/bibliothek", { creator: "comfy-bot" })).toEqual({});
+  expect(navScope("/library", {})).toEqual({});
+  expect(navScope("/library", { q: "hull", type: "image" })).toEqual({});
+  expect(navScope("/library", { creator: "comfy-bot" })).toEqual({});
 
-  expect(navScope("/bibliothek", { project: "moon-base" })).toEqual({ project: "moon-base" });
-  expect(navScope("/bibliothek", { project: "a", creator: "b" })).toEqual({ project: "a" });
+  expect(navScope("/library", { project: "moon-base" })).toEqual({ project: "moon-base" });
+  expect(navScope("/library", { project: "a", creator: "b" })).toEqual({ project: "a" });
 });
 
 test("navScope: on a project's pages its entry stays marked as well", () => {
@@ -33,8 +33,8 @@ test("navScope: otherwise no project is marked, not even on the start page", () 
 });
 
 test("navScope reads the slug like the page: `?project=2024` arrives as a number", () => {
-  expect(navScope("/bibliothek", { project: 2024 })).toEqual({ project: "2024" });
-  expect(navScope("/bibliothek", { project: "  " })).toEqual({});
+  expect(navScope("/library", { project: 2024 })).toEqual({ project: "2024" });
+  expect(navScope("/library", { project: "  " })).toEqual({});
 });
 
 test("sidebarProjects: the active ones with assets by name, the empty ones as a count, archived ones not at all", () => {

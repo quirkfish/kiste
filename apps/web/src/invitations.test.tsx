@@ -179,7 +179,7 @@ test('shown once: link with copy, in no cache; clicking outside does not close; 
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   const { router } = await openUsers();
   const { queryClient } = router.options.context;
-  const url = `https://kiste.example/einladung#t=${INVITE_TOKEN}`;
+  const url = `https://kiste.example/invitation#t=${INVITE_TOKEN}`;
 
   await issueInvite();
   expect(dialog().getByText(url).tagName).toBe("CODE");
@@ -392,7 +392,7 @@ test("reset: default without tokens and 24 hours; the display replaces the open 
     revokeTokens: false,
     expiresInHours: 24,
   });
-  expect(dialog().getByText(`https://kiste.example/einladung#t=${RESET_TOKEN}`).tagName).toBe(
+  expect(dialog().getByText(`https://kiste.example/invitation#t=${RESET_TOKEN}`).tagName).toBe(
     "CODE",
   );
   expect(dialog().getByText(/an earlier reset link for the account no longer does/)).toBeTruthy();

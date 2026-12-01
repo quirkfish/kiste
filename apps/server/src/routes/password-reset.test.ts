@@ -82,7 +82,7 @@ describe("issuing", () => {
     const before = Date.now();
     const created = await t.issue();
     expect(created.token).toMatch(/^rst_[A-Za-z0-9_-]{43}$/);
-    expect(created.url).toBe(`${TEST_PUBLIC_URL}/einladung#t=${created.token}`);
+    expect(created.url).toBe(`${TEST_PUBLIC_URL}/invitation#t=${created.token}`);
     expect(created.revokedTokens).toBe(0);
     const expires = new Date(created.expiresAt).getTime();
     expect(expires).toBeGreaterThanOrEqual(before + 24 * HOUR);

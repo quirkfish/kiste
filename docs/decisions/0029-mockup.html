@@ -1502,7 +1502,7 @@ function viewStart() {
         <p class="hint">Only runs without a favorite, mentions and reported fixes appear here. Otherwise this stays empty.</p>
       </section>
       <section class="card bot">
-        <h3>With Claude <span class="count">${BOT.length}</span></h3>
+        <h3>With agents <span class="count">${BOT.length}</span></h3>
         <ul>${BOT.map(([name, pid, what, when]) => `<li ${pstyle(proj(pid))}><span class="avatar agent">${I.bot}</span><div><b>${name}</b><span>${proj(pid).name} · ${what}</span></div><time>${when}</time></li>`).join("")}</ul>
       </section>
     </aside>
@@ -1876,7 +1876,7 @@ function viewBefund() {
       <p class="muted">Home page: the inbox, currently empty.</p></div>
     <div class="arrow">→</div>
     <div class="new"><h2>Proposal</h2><ul>
-      <li><b>Start</b><span>Projects with their status, “Continue”, questions only when there are some, “With Claude” as a side column</span></li>
+      <li><b>Start</b><span>Projects with their status, “Continue”, questions only when there are some, “With agents” as a side column</span></li>
       <li><b>Projects</b><span>directly in the sidebar, with colour and count; new, edit, archive in the project</span></li>
       <li><b>Library</b><span>one entry; search field first, filters in a popover, ⌘K searches from anywhere</span></li>
       <li><b>Admin</b><span>in the user menu: agents, users, tokens, audit log</span></li></ul>
@@ -1903,7 +1903,7 @@ const DIRS = {
   c: ["C · Pult", "A measuring instrument instead of a dashboard: level meters for the inventory, indicator lights for states, keys with LEDs. Built for sound; the preview is an oscilloscope."],
 };
 const SCRS = {
-  start: "Start replaces the inbox: for each project you see what is new and start the pass right away. Questions for you appear only when there are some; “With Claude” is a quiet side column.",
+  start: "Start replaces the inbox: for each project you see what is new and start the pass right away. Questions for you appear only when there are some; “With agents” is a quiet side column.",
   project: "One action per row instead of four; verdicts appear on hover or by keyboard. Type and view are switches instead of select fields. Click “Looks good” to try the undo.",
   pass: "The pass as a stage. Try ↵ (Looks good), X (None fits), ← →, Space, B, 1–9. The strip at the top shows all 280 assets and takes on colour with every verdict.",
   asset: "Content first: the image is above the fold, the verdict at the top right, rare actions behind “…”. Details, versions and comments as tabs.",

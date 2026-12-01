@@ -126,7 +126,7 @@ test("the start page names the projects with something new and leads into their 
   ]);
   await expect(wall.getByRole("link", { name: /^Start pass/ })).toHaveAttribute(
     "href",
-    "/p/kestrel/durchgang",
+    "/p/kestrel/pass",
   );
 
   await page.goto("/p/kestrel?state=new");

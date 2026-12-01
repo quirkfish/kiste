@@ -298,7 +298,7 @@ export function PassPage({
   const verdicts = useVerdicts(
     (entry) =>
       router.buildLocation({
-        to: "/p/$project/durchgang",
+        to: "/p/$project/pass",
         params: { project: project.slug },
         search: { type: search.type, at: entry.slug },
       }).href,

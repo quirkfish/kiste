@@ -349,7 +349,7 @@ for (const role of ROLES) {
       await member.keyboard.press("a");
       await expect(member.getByRole("combobox", { name: "New comment" })).toHaveCount(0);
       // Shortcuts without the right trigger nothing: no API request, not even a late one.
-      await member.goto("/bibliothek");
+      await member.goto("/library");
       await expect(member.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
       expect(writes).toEqual([]);
     }

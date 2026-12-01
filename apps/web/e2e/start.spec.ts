@@ -14,7 +14,7 @@ const BLUE: Rgba = [30, 60, 200, 255];
 const image = (color: Rgba) => new Blob([png(64, 48, () => color)], { type: "image/png" });
 
 const questions = (page: Page) => page.getByRole("region", { name: /^Questions for you/ });
-const withClaude = (page: Page) => page.getByRole("region", { name: /^With Claude/ });
+const withAgents = (page: Page) => page.getByRole("region", { name: /^With agents/ });
 const entry = (region: ReturnType<typeof questions>, name: string) =>
   region.getByRole("link", { name: new RegExp(`^${name}`) });
 const startHeading = (page: Page) => page.getByRole("heading", { name: "Start", level: 1 });
@@ -83,7 +83,7 @@ test("fix reported: Start → asset page → A approves; the entry leaves the st
   await expect(mainNav(page).getByRole("link", { name: "Start 1" })).toBeVisible();
 });
 
-test("fix reported, then commented: the entry moves to “With Claude” (open thread); resolving that thread ends the wait there", async ({
+test("fix reported, then commented: the entry moves to “With agents” (open thread); resolving that thread ends the wait there", async ({
   page,
   baseURL,
 }) => {
@@ -119,10 +119,10 @@ test("fix reported, then commented: the entry moves to “With Claude” (open t
   await backToStart(page);
   await expect(questions(page).getByText("Nothing is waiting for you.")).toBeVisible();
   await expect(mainNav(page).getByRole("link", { name: "Start", exact: true })).toBeVisible();
-  const waiting = entry(withClaude(page), "Anchor");
+  const waiting = entry(withAgents(page), "Anchor");
   await expect(waiting).toContainText("Space Crew · Open thread");
 
-  // With Claude → the asset's page: the open thread; "Resolve" ends the wait.
+  // With agents → the asset's page: the open thread; "Resolve" ends the wait.
   await waiting.click();
   await expect(page).toHaveURL(/\/p\/space-crew\/a\/anchor\?tab=comments$/);
   await comments
@@ -132,7 +132,7 @@ test("fix reported, then commented: the entry moves to “With Claude” (open t
     .click();
   await expect(comments.getByText("The rust is too orange")).toBeHidden();
   await backToStart(page);
-  await expect(withClaude(page).getByText("Nothing is waiting for an agent.")).toBeVisible();
+  await expect(withAgents(page).getByText("Nothing is waiting for an agent.")).toBeVisible();
   // Without an own open thread the reported fix applies again: the question is back.
   await expect(entry(questions(page), "Anchor")).toHaveText("AnchorFixes your feedback");
 });
@@ -169,7 +169,7 @@ test("mentioned: Start → asset page → reply in the thread and resolve it; th
   await expect(questions(page).getByText("Nothing is waiting for you.")).toBeVisible();
 });
 
-test("candidates: Start → set page → Take; None fits with a reason → “With Claude” (outcome) → set page → Take", async ({
+test("candidates: Start → set page → Take; None fits with a reason → “With agents” (outcome) → set page → Take", async ({
   page,
   baseURL,
 }) => {
@@ -203,7 +203,7 @@ test("candidates: Start → set page → Take; None fits with a reason → “Wi
   await backToStart(page);
   await expect(entry(questions(page), "Ship run 2")).toHaveCount(0);
 
-  // None fits with a reason: the set goes to "With Claude" (outcome, no follow-up set yet).
+  // None fits with a reason: the set goes to "With agents" (outcome, no follow-up set yet).
   await entry(questions(page), "Hull run 1").click();
   await expect(page.getByRole("region", { name: "Decision" })).toContainText("No pick yet");
   await page.keyboard.press("x");
@@ -214,10 +214,10 @@ test("candidates: Start → set page → Take; None fits with a reason → “Wi
   await expect(heldNotice(page)).toHaveAttribute("data-state", "done", SENT);
   await backToStart(page);
   await expect(questions(page).getByText("Nothing is waiting for you.")).toBeVisible();
-  const outcome = entry(withClaude(page), "Hull run 1");
+  const outcome = entry(withAgents(page), "Hull run 1");
   await expect(outcome).toContainText("Space Crew · None fits");
 
-  // With Claude → the set's page: the decision is shown; Take replaces it, the wait ends.
+  // With agents → the set's page: the decision is shown; Take replaces it, the wait ends.
   await outcome.click();
   await expect(page).toHaveURL(/\/p\/space-crew\/sets\/hull-run-1$/);
   await expect(page.getByRole("region", { name: "Decided" })).toContainText("Too much rust");
@@ -231,11 +231,11 @@ test("candidates: Start → set page → Take; None fits with a reason → “Wi
     SENT,
   );
   await backToStart(page);
-  await expect(withClaude(page).getByText("Nothing is waiting for an agent.")).toBeVisible();
+  await expect(withAgents(page).getByText("Nothing is waiting for an agent.")).toBeVisible();
   expect((await data.candidateSet(hull.id)).decision).toMatchObject({ kind: "picked" });
 });
 
-test("rejected: “With Claude” → asset page → Approve ends the wait", async ({ page, baseURL }) => {
+test("rejected: “With agents” → asset page → Approve ends the wait", async ({ page, baseURL }) => {
   await setupAdmin(page);
   const data = seed(baseURL);
   await data.createProject("Space Crew");
@@ -250,7 +250,7 @@ test("rejected: “With Claude” → asset page → Approve ends the wait", asy
   );
 
   await page.goto("/");
-  const waiting = entry(withClaude(page), "Door");
+  const waiting = entry(withAgents(page), "Door");
   await expect(waiting).toContainText("Space Crew · Rejected");
   await waiting.click();
   await expect(page).toHaveURL(/\/p\/space-crew\/a\/door$/);
@@ -264,7 +264,7 @@ test("rejected: “With Claude” → asset page → Approve ends the wait", asy
       .getByRole("button", { name: "Approve" }),
   ).toHaveCount(0);
   await backToStart(page);
-  await expect(withClaude(page).getByText("Nothing is waiting for an agent.")).toBeVisible();
+  await expect(withAgents(page).getByText("Nothing is waiting for an agent.")).toBeVisible();
 });
 
 test("wall: tiles with strip, legend and “Start pass”; empty projects as chips; New project; archived projects come back", async ({
@@ -299,7 +299,7 @@ test("wall: tiles with strip, legend and “Start pass”; empty projects as chi
   await expect(tile.locator("[data-slot=inventory-strip] [data-tone=new]")).toHaveCount(2);
   await expect(tile.locator("[data-slot=inventory-legend]")).toHaveText("2 Newno game sync");
   const pass = tile.getByRole("link", { name: /^Start pass/ });
-  await expect(pass).toHaveAttribute("href", "/p/space-crew/durchgang");
+  await expect(pass).toHaveAttribute("href", "/p/space-crew/pass");
   const empty = page.getByRole("list", { name: "Empty" });
   await expect(empty.getByRole("link")).toHaveText(["Moon Base"]);
 
@@ -330,7 +330,7 @@ test("the search field jumps to the library with ↵", async ({ page, baseURL })
   await page.goto("/");
   await page.getByRole("searchbox", { name: "Search the library" }).fill("anchor");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/bibliothek\?q=anchor$/);
+  await expect(page).toHaveURL(/\/library\?q=anchor$/);
 });
 
 test("redirects: /projekte and /?side=… to the start, /?entry=<project>/<asset> to the asset page", async ({

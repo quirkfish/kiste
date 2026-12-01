@@ -13,7 +13,7 @@ async function takeLink(page: Page, title: string) {
   const dialog = page.getByRole("dialog", { name: title });
   await expect(dialog).toBeVisible();
   const url = (await dialog.locator("code").textContent()) ?? "";
-  expect(url).toContain("/einladung#t=");
+  expect(url).toContain("/invitation#t=");
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   return url;
@@ -55,7 +55,7 @@ test("invite with project A as viewer: the link works, the person sees A and not
   // The test server runs on localhost: the display warns that others cannot reach the link.
   await expect(page.getByRole("note")).toContainText("points to localhost");
   const url = await takeLink(page, "Invitation created");
-  expect(url.startsWith(`${baseURL}/einladung#t=inv_`)).toBe(true);
+  expect(url.startsWith(`${baseURL}/invitation#t=inv_`)).toBe(true);
 
   const list = page.getByRole("list", { name: "Invitations" });
   await expect(list.getByText("Open", { exact: true })).toBeVisible();

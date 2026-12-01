@@ -104,7 +104,7 @@ test("sign out: two people at one browser do not see each other's recently viewe
   // A opens the asset; the library shows it under "Recently viewed".
   await page.goto("/p/moon-base/a/spaceship");
   await expect(page.getByRole("heading", { name: "Spaceship", level: 1 })).toBeVisible();
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(recent.getByRole("link", { name: "Spaceship" })).toBeVisible();
 
   // After signing out: A's resume keys are gone (there were none), A's row stays for A.
@@ -115,13 +115,13 @@ test("sign out: two people at one browser do not see each other's recently viewe
 
   // B on the same browser sees none of it.
   await signIn(page, OUTSIDER);
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
   await expect(recent).toBeHidden();
   await signOut(page);
 
   // A sees the row again after signing in again.
   await signIn(page, ADMIN);
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(recent.getByRole("link", { name: "Spaceship" })).toBeVisible();
 });

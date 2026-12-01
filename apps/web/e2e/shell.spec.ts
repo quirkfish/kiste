@@ -57,7 +57,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   );
 
   await all.click();
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   await expect(library(page)).toBeVisible();
   await expect(all).toHaveAttribute("aria-current", "page");
   await expect(card(page, "Hull")).toBeVisible();
@@ -70,7 +70,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
   await expect(moon).toHaveAttribute("aria-current", "page");
   await page.getByRole("searchbox", { name: "Search the library in Moon Base" }).press("Enter");
-  await expect(page).toHaveURL(/\/bibliothek\?project=moon-base$/);
+  await expect(page).toHaveURL(/\/library\?project=moon-base$/);
   await expect(card(page, "Hull")).toBeVisible();
   await expect(card(page, "Dome")).toBeHidden();
   await expect(moon).toHaveAttribute("aria-current", "page");
@@ -82,7 +82,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
   const project = (await libraryFilters(page)).getByLabel("Project", { exact: true });
   await expect(project).toHaveValue("moon-base");
   await project.selectOption("");
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   await expect(card(page, "Dome")).toBeVisible();
   await expect(all).toHaveAttribute("aria-current", "page");
 
@@ -112,7 +112,7 @@ test("sidebar: from the start to the library and a project; empty projects only 
 
   // The old search address redirects with its parameters.
   await page.goto("/search?q=hull&type=text");
-  await expect(page).toHaveURL(/\/bibliothek\?q=hull&type=text$/);
+  await expect(page).toHaveURL(/\/library\?q=hull&type=text$/);
   await expect(library(page)).toBeVisible();
 });
 
@@ -123,7 +123,7 @@ test.describe("light and dark", () => {
     page,
   }) => {
     await setupAdmin(page);
-    await page.goto("/bibliothek");
+    await page.goto("/library");
     await expect(library(page)).toBeVisible();
 
     // Background light `#E2E8EE`, dark `#0E1318` (ADR 0029).
@@ -157,7 +157,7 @@ test("language: the switch translates the sidebar and the page and survives a re
 }) => {
   await setupAdmin(page);
   await seedShell(baseURL);
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(library(page)).toBeVisible();
 
   // The German labels below come from de.json: the test switches the UI language.
@@ -184,7 +184,7 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await page.goto("/tokens");
   await expect(page.getByRole("heading", { name: "My tokens", level: 1 })).toBeVisible();
   await page.keyboard.press("Control+K");
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   await expect(searchField(page)).toBeFocused();
 
   // From the project page (the cast, without a search field of its own).
@@ -192,19 +192,19 @@ test("⌘K: from any page into the search field of the library", async ({ page, 
   await expect(page.getByRole("heading", { name: "Moon Base", level: 1 })).toBeVisible();
   await expect(searchField(page)).toHaveCount(0);
   await page.keyboard.press("Meta+K");
-  await expect(page).toHaveURL(/\/bibliothek$/);
+  await expect(page).toHaveURL(/\/library$/);
   await expect(searchField(page)).toBeFocused();
 
   // In the library itself: the focus returns, the text is selected, the address stays.
   await searchField(page).fill("hull");
-  await expect(page).toHaveURL(/\/bibliothek\?q=hull$/);
+  await expect(page).toHaveURL(/\/library\?q=hull$/);
   await library(page).click();
   await expect(searchField(page)).not.toBeFocused();
   await page.keyboard.press("Control+K");
   await expect(searchField(page)).toBeFocused();
   await page.keyboard.type("dome");
   await expect(searchField(page)).toHaveValue("dome");
-  await expect(page).toHaveURL(/\/bibliothek\?q=dome$/);
+  await expect(page).toHaveURL(/\/library\?q=dome$/);
   await expect(card(page, "Dome")).toBeVisible();
   await expect(card(page, "Hull")).toBeHidden();
 
@@ -268,7 +268,7 @@ test("fonts: Bricolage Grotesque, Hanken Grotesk and JetBrains Mono come from ou
     if (request.resourceType() === "font") fonts.push(url.pathname);
   });
 
-  await page.goto("/bibliothek");
+  await page.goto("/library");
   await expect(library(page)).toBeVisible();
   const loaded = () =>
     page.evaluate(async () => {
@@ -312,7 +312,7 @@ test.describe("phone", () => {
     await setupAdmin(page);
     await seedShell(baseURL);
 
-    await page.goto("/bibliothek");
+    await page.goto("/library");
     await expect(library(page)).toBeVisible();
     const drawer = sidebar(page);
     await expect(drawer).toBeHidden();
@@ -369,8 +369,8 @@ test.describe("phone", () => {
 
     // On no page of the shell does anything scroll horizontally, neither the page nor the area inside it.
     for (const path of [
-      "/bibliothek",
-      "/bibliothek?project=moon-base",
+      "/library",
+      "/library?project=moon-base",
       "/",
       "/tokens",
       "/account",

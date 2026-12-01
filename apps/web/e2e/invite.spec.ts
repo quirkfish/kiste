@@ -21,12 +21,12 @@ test("invitation: the link opens the form without the fragment, creating the acc
 }) => {
   await setupAdmin(page);
   const { url } = await createInvitation(baseURL, { suggestedName: ANNA.name });
-  expect(url.startsWith(`${baseURL}/einladung#t=`)).toBe(true);
+  expect(url.startsWith(`${baseURL}/invitation#t=`)).toBe(true);
 
   await visitor.goto(url);
   await expect(visitor.getByRole("heading", { name: "Accept invitation" })).toBeVisible();
   // The token has disappeared from the address: no `#` any more.
-  await expect(visitor).toHaveURL(`${baseURL}/einladung`);
+  await expect(visitor).toHaveURL(`${baseURL}/invitation`);
   expect(visitor.url()).not.toContain("#");
   await expect(visitor.getByLabel("Name")).toHaveValue(ANNA.name);
   await expect(visitor.getByLabel("Handle")).toHaveValue("anna-berg");

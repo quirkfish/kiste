@@ -294,7 +294,7 @@ test("?v in the address: a known version is shown, unknown and invalid ones are 
 
 test("making an older version current: the list updates, the asset list shows its thumbnail", async () => {
   const calls = server();
-  const router = renderApp("/bibliothek?project=starfield");
+  const router = renderApp("/library?project=starfield");
   const page = await main();
 
   // From the library via a card to the detail page (cards are links).

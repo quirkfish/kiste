@@ -1,30 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PassPage } from "@/components/pass/pass-page";
-import { ProjectLoader } from "@/components/project-frame";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { parsePassSearch } from "@/lib/pass";
 
-/**
- * The pass (ADR 0025, section 4): the project's new assets one after another, with verdicts by keyboard. `?type=` filters
- * like the list, `?at=` is the position (reloading returns there).
- */
+/** The pass's former German URL: redirects with position and filter (links, bookmarks). */
 export const Route = createFileRoute("/_app/p/$project/durchgang")({
   validateSearch: parsePassSearch,
-  component: PassRoute,
+  beforeLoad: ({ params, search }) => {
+    throw redirect({ to: "/p/$project/pass", params, search, replace: true });
+  },
 });
-
-function PassRoute() {
-  const { project: slug } = Route.useParams();
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  return (
-    <ProjectLoader slug={slug}>
-      {(project) => (
-        <PassPage
-          project={project}
-          search={search}
-          onAt={(at) => void navigate({ search: { ...search, at }, replace: true })}
-        />
-      )}
-    </ProjectLoader>
-  );
-}

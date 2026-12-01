@@ -110,9 +110,9 @@ function nextSecret(data: AccountsData, prefix: string) {
   return `${prefix}Fake${String(n).padStart(4, "0")}`;
 }
 
-/** An issued link as on the server: `<KISTE_PUBLIC_URL>/einladung#t=<token>`. */
+/** An issued link as on the server: `<KISTE_PUBLIC_URL>/invitation#t=<token>`. */
 const linkUrl = (data: AccountsData, token: string) =>
-  `${data.publicUrl.replace(/\/$/, "")}/einladung#t=${token}`;
+  `${data.publicUrl.replace(/\/$/, "")}/invitation#t=${token}`;
 
 /** `POST /account-links/lookup` and `POST /account-links/redeem`; `undefined` for all other routes. */
 export function accountsApi(

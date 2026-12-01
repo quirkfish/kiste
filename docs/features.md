@@ -19,7 +19,7 @@ This document describes what Kiste does today and how to run it. The setup of an
 
 The web UI has its own style, "Kasten" ([ADR 0029](decisions/0029-ui-kasten-with-stage.md)), in German and English, light and dark.
 
-- **Start** (`/`): the project wall with one tile per project in its color, each with an inventory strip (one cell per asset in the color of its state) and "Start pass". Next to it two derived lists, without assignment and without due dates: **"Questions for you"** (sets without a favorite, mentions, reported fixes) and **"With Claude"** (what lies with the agents: open threads, rejections, "None fits").
+- **Start** (`/`): the project wall with one tile per project in its color, each with an inventory strip (one cell per asset in the color of its state) and "Start pass". Next to it two derived lists, without assignment and without due dates: **"Questions for you"** (sets without a favorite, mentions, reported fixes) and **"With agents"** (what lies with the agents: open threads, rejections, "None fits").
 - **Library** ([ADR 0012](decisions/0012-web-ui-workshop-and-library.md)): search field first, filters in a popover, preview (Quick Look) and selection. The "agent view" shows the equivalent `kiste search` command; "Nothing suitable?" produces a brief to copy for an agent.
 - **Projects**: each project has the **cast** and the **pass** (see [Review](#review-comments-status-cast-and-pass)), and settings for color, members and consumers.
 - **Stage**: images, 3D, video and audio are judged on a dark, neutral surface in both themes, where only the content has color. Variants appear as a film strip.
@@ -200,7 +200,7 @@ All configuration is through environment variables (`environment:` in `docker-co
 | `KISTE_PORT` | `3000` | Port the server listens on |
 | `KISTE_DATA_DIR` | `./data` (`/data` in the image) | Database and files |
 | `KISTE_LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` |
-| `KISTE_PUBLIC_URL` | `http://localhost:<port>` | The address browsers use to open Kiste, for example behind a reverse proxy. The web UI accepts changes only from this origin (CSRF protection), and with `https` the session cookie is `Secure`. Links for agents, presigned URLs, invitation and reset links (`<KISTE_PUBLIC_URL>/einladung#t=…`) and guest links (`<KISTE_PUBLIC_URL>/s/…`) point here. **Set it whenever Kiste is not opened as `http://localhost:3000`**, otherwise sign-in and changes from the browser are rejected. |
+| `KISTE_PUBLIC_URL` | `http://localhost:<port>` | The address browsers use to open Kiste, for example behind a reverse proxy. The web UI accepts changes only from this origin (CSRF protection), and with `https` the session cookie is `Secure`. Links for agents, presigned URLs, invitation and reset links (`<KISTE_PUBLIC_URL>/invitation#t=…`) and guest links (`<KISTE_PUBLIC_URL>/s/…`) point here. **Set it whenever Kiste is not opened as `http://localhost:3000`**, otherwise sign-in and changes from the browser are rejected. |
 | `KISTE_ADMIN_TOKEN` | generated | Admin token for the API, at least 16 characters; use **at least 32 random characters** (for example `openssl rand -hex 32`), because failed attempts with the admin token lock nothing. Without it, Kiste generates one on first start and logs it **once**: `docker compose logs kiste \| grep adminToken`. |
 | `KISTE_JOB_CONCURRENCY` | `1` | Concurrent background jobs (thumbnails, metadata), 1–16 |
 | `KISTE_MAX_UPLOAD_BYTES` | `4294967296` (4 GiB) | Maximum size of one file uploaded through a presigned URL |

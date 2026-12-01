@@ -69,7 +69,7 @@ function StartHeader({ fresh, projects }: { fresh: number; projects: number }) {
 
 /**
  * The start page (ADR 0029, section 2): on the left the project wall with "Empty" and "Archived (n)", on the right
- * "Questions for you" and "With Claude"; on phones one column, the side column below the wall. Replaces the former
+ * "Questions for you" and "With agents"; on phones one column, the side column below the wall. Replaces the former
  * entry page and `/projekte`.
  *
  * The wall's counts come from the sidebar's query (`castSidebarQuery`, not a second one), name, colour and description

@@ -22,7 +22,7 @@ import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.t
 import { orNull, ProjectRole, UserRef, webUrl } from "../schemas.ts";
 
 /** Path of the acceptance page in the web UI; the token goes into the fragment, never into the path. */
-export const INVITATION_PAGE = "/einladung";
+export const INVITATION_PAGE = "/invitation";
 
 export const InvitationSchema = z
   .object({
@@ -56,7 +56,7 @@ const InvitationCreated = InvitationSchema.extend({
   }),
   url: z.string().openapi({
     description:
-      "The link to pass on: `<KISTE_PUBLIC_URL>/einladung#t=<token>`, only in this response",
+      "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response",
   }),
 }).openapi("InvitationCreated");
 

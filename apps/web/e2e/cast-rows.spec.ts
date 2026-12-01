@@ -125,7 +125,7 @@ test("“Start pass · n” sticks to the bottom edge in the “New” state and
   await expect(page.locator("[data-slot=pass-dock]")).toHaveCount(0);
   await page.goto("/p/kestrel?state=new");
   await dock.click();
-  await expect(page).toHaveURL(/\/p\/kestrel\/durchgang/);
+  await expect(page).toHaveURL(/\/p\/kestrel\/pass/);
 });
 
 test("105 entries: list and grid load more while scrolling, nothing sticks out sideways", async ({

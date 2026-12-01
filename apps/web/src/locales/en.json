@@ -46,7 +46,7 @@
       "hint": "Only runs without a favorite, mentions and reported fixes appear here. Otherwise this stays empty."
     },
     "claude": {
-      "title": "With Claude",
+      "title": "With agents",
       "empty": "Nothing is waiting for an agent."
     },
     "reason": {

@@ -26,7 +26,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
       return !main || main.scrollWidth > main.clientWidth;
     });
 
-  await page.goto("/bibliothek?project=moon-base");
+  await page.goto("/library?project=moon-base");
   await expect(card(page, "Brief")).toBeVisible();
   await expect(card(page, "Brief").getByText(/open comment/)).toBeHidden();
 
@@ -115,7 +115,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
   await backToProject();
   await expect(card(page, "Brief")).toBeVisible();
   await expect(card(page, "Brief").getByText(/open comment/)).toBeHidden();
-  await page.goto("/bibliothek?project=moon-base&openComments=true");
+  await page.goto("/library?project=moon-base&openComments=true");
   await expect(page.getByText("No matching assets")).toBeVisible();
 }
 
