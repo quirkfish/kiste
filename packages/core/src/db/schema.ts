@@ -274,6 +274,11 @@ export const versionFiles = sqliteTable(
       .notNull()
       .references(() => blobs.sha256),
     role: text("role", { enum: ["main", "extra"] }).notNull(),
+    /**
+     * The type this reference's creator declared (normalized like `blobs.mime`), not that of whoever uploaded the same
+     * bytes first (#31). The default only serves migration 0038; every insert sets it.
+     */
+    mime: text("mime").notNull().default("application/octet-stream"),
   },
   (t) => [
     primaryKey({ columns: [t.versionId, t.path] }),
@@ -292,6 +297,8 @@ export const renditions = sqliteTable(
       .notNull()
       .references(() => blobs.sha256),
     source: text("source", { enum: ["generated", "uploaded"] }).notNull(),
+    /** Like `version_files.mime`: the type declared for this rendition (#31). */
+    mime: text("mime").notNull().default("application/octet-stream"),
     createdAt: createdAt(),
   },
   (t) => [

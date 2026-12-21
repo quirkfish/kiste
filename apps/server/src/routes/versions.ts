@@ -293,8 +293,8 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     (c) => {
       const { id, n } = c.req.valid("param");
       const { id: versionId } = getVersion(db, id, n);
-      const { kind, sha256 } = c.req.valid("json");
-      const added = addUploadedRendition(db, versionId, kind, sha256);
+      const { kind, sha256, mime } = c.req.valid("json");
+      const added = addUploadedRendition(db, versionId, kind, sha256, mime);
       return c.json(renditionStatus(db, versionId), added ? 201 : 200);
     },
   );

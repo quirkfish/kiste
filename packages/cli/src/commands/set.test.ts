@@ -518,12 +518,14 @@ describe("set add", () => {
     expect(jsonBody(post)).toEqual({
       candidates: [
         {
-          files: [{ path: "a.png", sha256: sha256Of("file a"), role: "main" }],
+          files: [{ path: "a.png", sha256: sha256Of("file a"), role: "main", mime: "image/png" }],
           provenance: { seed: 7, prompt: "an anchor" },
         },
-        { files: [{ path: "b.png", sha256: sha256Of("file b"), role: "main" }] },
         {
-          files: [{ path: "c.png", sha256: sha256Of("file c"), role: "main" }],
+          files: [{ path: "b.png", sha256: sha256Of("file b"), role: "main", mime: "image/png" }],
+        },
+        {
+          files: [{ path: "c.png", sha256: sha256Of("file c"), role: "main", mime: "image/png" }],
           provenance: { seed: "123456789012345678901", extra: { a: [1] } },
         },
       ],
@@ -978,15 +980,38 @@ describe("set add", () => {
       expect(jsonBody(server.requests.at(-1))).toEqual({
         candidates: [
           {
-            files: [{ path: "a.blend", sha256: answered(Buffer.from("blend a")), role: "main" }],
+            files: [
+              {
+                path: "a.blend",
+                sha256: answered(Buffer.from("blend a")),
+                role: "main",
+                mime: "application/x-blender",
+              },
+            ],
             provenance: { seed: 1 },
             renditions: [{ kind: "preview-glb", sha256: glb }],
           },
           {
-            files: [{ path: "b.blend", sha256: answered(Buffer.from("blend b")), role: "main" }],
+            files: [
+              {
+                path: "b.blend",
+                sha256: answered(Buffer.from("blend b")),
+                role: "main",
+                mime: "application/x-blender",
+              },
+            ],
             renditions: [{ kind: "preview-glb", sha256: glb }],
           },
-          { files: [{ path: "c.png", sha256: answered(Buffer.from("file c")), role: "main" }] },
+          {
+            files: [
+              {
+                path: "c.png",
+                sha256: answered(Buffer.from("file c")),
+                role: "main",
+                mime: "image/png",
+              },
+            ],
+          },
         ],
       });
     });

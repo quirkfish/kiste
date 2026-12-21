@@ -274,11 +274,18 @@ export const NoticeSchema = z
   })
   .openapi("Notice");
 
+const DeclaredMime = z.string().max(255).optional().openapi({
+  example: "image/png",
+  description:
+    "MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste.",
+});
+
 export const VersionFileInput = z
   .object({
     path: z.string().min(1).max(1024).openapi({ example: "hull.glb" }),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
     role: z.enum(["main", "extra"]),
+    mime: DeclaredMime,
   })
   .openapi("VersionFileInput");
 
@@ -292,6 +299,7 @@ export const RenditionInput = z
         description: `Kind of rendition, freely chosen. \`thumb-256\` and \`thumb-1024\` have a fixed meaning (thumbnails; if they are missing, the server generates them from images), as does \`${PREVIEW_GLB_KIND}\`: the 3D preview of the version as \`.glb\`, e.g. for a \`.blend\` main file. The 3D viewer shows it when the main file itself is not glTF, and the metadata job then reads triangles and bounding box from it (\`metadata.auto.model.source\` is \`${PREVIEW_GLB_KIND}\`).`,
       }),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    mime: DeclaredMime,
   })
   .openapi("RenditionInput");
 

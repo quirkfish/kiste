@@ -465,7 +465,12 @@ export type SharedLink = Pick<ResolvedShareLink, "assetId" | "versionId" | "expi
 /** The main file of a version with its blob; without a main file (broken data) `undefined`. */
 function mainFileOf(db: Conn, versionId: string): SharedFile | undefined {
   return db
-    .select({ path: versionFiles.path, sha256: blobs.sha256, size: blobs.size, mime: blobs.mime })
+    .select({
+      path: versionFiles.path,
+      sha256: blobs.sha256,
+      size: blobs.size,
+      mime: versionFiles.mime,
+    })
     .from(versionFiles)
     .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
     .where(and(eq(versionFiles.versionId, versionId), eq(versionFiles.role, "main")))
@@ -485,7 +490,7 @@ export function sharedFile(db: Conn, link: SharedLink, path: string): SharedFile
       role: versionFiles.role,
       sha256: blobs.sha256,
       size: blobs.size,
-      mime: blobs.mime,
+      mime: versionFiles.mime,
     })
     .from(versionFiles)
     .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
@@ -506,7 +511,12 @@ export function sharedRendition(
 ): SharedRendition | undefined {
   if (!SHARED_RENDITION_KINDS.includes(kind)) return undefined;
   return db
-    .select({ kind: renditions.kind, sha256: blobs.sha256, size: blobs.size, mime: blobs.mime })
+    .select({
+      kind: renditions.kind,
+      sha256: blobs.sha256,
+      size: blobs.size,
+      mime: renditions.mime,
+    })
     .from(renditions)
     .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
     .where(and(eq(renditions.versionId, link.versionId), eq(renditions.kind, kind)))
@@ -567,7 +577,7 @@ export function getSharedView(db: Conn, link: SharedLink): SharedView | undefine
   const main = mainFileOf(db, link.versionId);
   if (!asset || !version || !main) return undefined;
   const shared = db
-    .select({ kind: renditions.kind, size: blobs.size, mime: blobs.mime })
+    .select({ kind: renditions.kind, size: blobs.size, mime: renditions.mime })
     .from(renditions)
     .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
     .where(

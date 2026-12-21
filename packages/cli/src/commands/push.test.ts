@@ -120,7 +120,10 @@ describe("push --asset", () => {
     expect(requests[1]?.headers.get("content-type")).toBe("image/png");
     expect(requests[1]?.body.toString()).toBe("PNG-Bytes");
     expect(jsonBody(requests[2])).toEqual({
-      files: [{ path: "anchor.png", sha256: sha256Of("PNG-Bytes"), role: "main" }],
+      // The declared type goes along: the blob may carry the type of an earlier upload (#31).
+      files: [
+        { path: "anchor.png", sha256: sha256Of("PNG-Bytes"), role: "main", mime: "image/png" },
+      ],
       note: "bigger",
       metadata: { seed: 7 },
       provenance: { tool: "blender" },
@@ -185,9 +188,16 @@ describe("push --asset", () => {
     ]);
     const created = jsonBody(requests.at(-1));
     expect(created.files).toEqual([
-      { path: "model.blend", sha256: sha256Of("BLENDER-v400"), role: "main" },
+      {
+        path: "model.blend",
+        sha256: sha256Of("BLENDER-v400"),
+        role: "main",
+        mime: "application/x-blender",
+      },
     ]);
-    expect(created.renditions).toEqual([{ kind: "preview-glb", sha256: sha256Of("glTF-Bytes") }]);
+    expect(created.renditions).toEqual([
+      { kind: "preview-glb", sha256: sha256Of("glTF-Bytes"), mime: "model/gltf-binary" },
+    ]);
   });
 
   test("a candidate set aborts with a hint to `kiste set add`: exit 1, nothing uploaded", async () => {
@@ -535,7 +545,11 @@ describe("push --new", () => {
     expect(jsonBody(requests[1])).toEqual({
       project: "space",
       name: "hull.v2",
-      version: { files: [{ path: "hull.v2.glb", sha256: sha256Of("GLB"), role: "main" }] },
+      version: {
+        files: [
+          { path: "hull.v2.glb", sha256: sha256Of("GLB"), role: "main", mime: "model/gltf-binary" },
+        ],
+      },
     });
   });
 
@@ -603,7 +617,9 @@ describe("push --new", () => {
       name: "cloud",
       description: "Calm and wide",
       tags: ["style/rust", "ship"],
-      version: { files: [{ path: "cloud.png", sha256: sha256Of("PNG"), role: "main" }] },
+      version: {
+        files: [{ path: "cloud.png", sha256: sha256Of("PNG"), role: "main", mime: "image/png" }],
+      },
     });
   });
 

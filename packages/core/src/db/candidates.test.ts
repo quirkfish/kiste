@@ -461,7 +461,13 @@ describe("Keeping", () => {
     registerBlob(db, { sha256: sha(601), size: 20, mime: "image/webp" });
     addGeneratedRendition(db, c7.id, "thumb-256", sha(600));
     db.insert(schema.renditions)
-      .values({ versionId: c7.id, kind: "thumb-1024", blobSha256: sha(601), source: "uploaded" })
+      .values({
+        versionId: c7.id,
+        kind: "thumb-1024",
+        blobSha256: sha(601),
+        source: "uploaded",
+        mime: "image/webp",
+      })
       .run();
     setAutoMetadata(db, c7.id, {
       width: 1024,

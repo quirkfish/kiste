@@ -103,7 +103,11 @@ export function createUploader({
       blob = await sendBlob(file, hooks);
       uploaded.set(file, blob);
     }
-    const files = [{ path: file.name, sha256: blob.sha256, role: "main" as const }];
+    // The declared type goes into the version: the blob's type is that of whoever uploaded the bytes first.
+    const mime = uploadMime(file) ?? file.type;
+    const files = [
+      { path: file.name, sha256: blob.sha256, role: "main" as const, ...(mime && { mime }) },
+    ];
     // The same key on every attempt of this upload: if the response did not arrive, the next one creates nothing twice.
     const header = { "idempotency-key": upload.key };
 

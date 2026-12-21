@@ -75,6 +75,6 @@ export async function createThumbnails(
     const stored = await blobs.put(Readable.from([webp]));
     signal?.throwIfAborted();
     registerBlob(db, { ...stored, mime: "image/webp" });
-    addGeneratedRendition(db, versionId, `thumb-${size}`, stored.sha256);
+    addGeneratedRendition(db, versionId, `thumb-${size}`, stored.sha256, "image/webp");
   }
 }

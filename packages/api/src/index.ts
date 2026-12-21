@@ -483,10 +483,13 @@ export function createKisteClient(options: ClientOptions) {
     const uploaded: components["schemas"]["VersionFileInput"][] = [];
     for (const [i, file] of files.entries()) {
       const blob = await uploadBlob(file.data, { ...options, ...file.upload, mime: file.mime });
+      // The declared type goes into the version: the blob's type is that of whoever uploaded the bytes first.
+      const mime = file.mime ?? file.data.type;
       uploaded.push({
         path: file.path,
         sha256: blob.sha256,
         role: file.role ?? (i === 0 ? "main" : "extra"),
+        ...(mime && { mime }),
       });
     }
     return uploaded;

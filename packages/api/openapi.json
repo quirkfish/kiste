@@ -841,6 +841,12 @@
               "main",
               "extra"
             ]
+          },
+          "mime": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "image/png",
+            "description": "MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste."
           }
         },
         "required": [
@@ -861,6 +867,12 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
+          },
+          "mime": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "image/png",
+            "description": "MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste."
           }
         },
         "required": [
@@ -1063,16 +1075,16 @@
           {
             "type": "object",
             "properties": {
-              "size": {
-                "type": "integer"
-              },
               "mime": {
                 "type": "string"
+              },
+              "size": {
+                "type": "integer"
               }
             },
             "required": [
-              "size",
-              "mime"
+              "mime",
+              "size"
             ]
           }
         ]
@@ -1254,6 +1266,9 @@
           {
             "type": "object",
             "properties": {
+              "mime": {
+                "type": "string"
+              },
               "source": {
                 "type": "string",
                 "enum": [
@@ -1263,15 +1278,12 @@
               },
               "size": {
                 "type": "integer"
-              },
-              "mime": {
-                "type": "string"
               }
             },
             "required": [
+              "mime",
               "source",
-              "size",
-              "mime"
+              "size"
             ]
           }
         ]
@@ -14898,7 +14910,7 @@
           "Files"
         ],
         "summary": "Download a file by SHA-256 (range, ETag, immutably cacheable)",
-        "description": "The `Content-Type` is the stored MIME type (without parameters); text (`text/*`) comes with `; charset=utf-8`. Active types (HTML, SVG) are served as downloads.",
+        "description": "The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403.",
         "parameters": [
           {
             "schema": {

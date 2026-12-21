@@ -8444,7 +8444,7 @@ export interface paths {
         };
         /**
          * Download a file by SHA-256 (range, ETag, immutably cacheable)
-         * @description The `Content-Type` is the stored MIME type (without parameters); text (`text/*`) comes with `; charset=utf-8`. Active types (HTML, SVG) are served as downloads.
+         * @description The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403.
          */
         get: {
             parameters: {
@@ -9269,6 +9269,11 @@ export interface components {
             sha256: string;
             /** @enum {string} */
             role: "main" | "extra";
+            /**
+             * @description MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste.
+             * @example image/png
+             */
+            mime?: string;
         };
         RenditionInput: {
             /**
@@ -9277,6 +9282,11 @@ export interface components {
              */
             kind: string;
             sha256: string;
+            /**
+             * @description MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste.
+             * @example image/png
+             */
+            mime?: string;
         };
         AssetCreate: {
             /** @description ID or slug of the project */
@@ -9333,8 +9343,8 @@ export interface components {
             files: components["schemas"]["VersionFile"][];
         };
         VersionFile: components["schemas"]["VersionFileInput"] & {
-            size: number;
             mime: string;
+            size: number;
         };
         VersionUpdate: {
             note?: string;
@@ -9407,10 +9417,10 @@ export interface components {
             };
         };
         Rendition: components["schemas"]["RenditionInput"] & {
+            mime: string;
             /** @enum {string} */
             source: "generated" | "uploaded";
             size: number;
-            mime: string;
         };
         StatusUpdate: {
             /** @enum {string} */

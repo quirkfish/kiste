@@ -199,7 +199,8 @@ export const push: Command = {
           ...shared,
           ...(await resumption.optionsFor(rendition)),
         });
-        uploaded.push({ kind: rendition.kind, sha256: blob.sha256 });
+        const mime = rendition.data.type;
+        uploaded.push({ kind: rendition.kind, sha256: blob.sha256, ...(mime && { mime }) });
       }
       ctx.out.note(`Uploading ${fileName} (${formatSize(file.size)})…`);
       const files = [

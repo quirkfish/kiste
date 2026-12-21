@@ -699,7 +699,16 @@ export function getBlob(db: Conn, sha256: string) {
   return blob && { sha256: blob.sha256, size: blob.size, mime: blob.mime };
 }
 
-export type VersionFileInput = { path: string; sha256: string; role: "main" | "extra" };
+export type VersionFileInput = {
+  path: string;
+  sha256: string;
+  role: "main" | "extra";
+  /**
+   * The type the creator declares for this file (normalized on save). Without it the reference takes `blobs.mime`,
+   * the type of whoever uploaded the bytes first (#31).
+   */
+  mime?: string | null;
+};
 
 /** Relative path with `/`, without `..`, `.` or empty parts (paths later end up in downloads and exports). */
 function checkPath(path: string) {
@@ -709,7 +718,24 @@ function checkPath(path: string) {
   }
 }
 
-export type RenditionInput = { kind: string; sha256: string };
+export type RenditionInput = { kind: string; sha256: string; mime?: string | null };
+
+/** The type stored on a reference: the declared one if given, otherwise the blob's (#31). */
+const referenceMime = (declared: string | null | undefined, blobMime: string | undefined) =>
+  declared ? normalizeMime(declared) : (blobMime ?? normalizeMime(undefined));
+
+/** `blobs.mime` of the given blobs. */
+function blobMimes(db: Conn, shas: string[]) {
+  if (shas.length === 0) return new Map<string, string>();
+  return new Map(
+    db
+      .select({ sha256: blobs.sha256, mime: blobs.mime })
+      .from(blobs)
+      .where(inArray(blobs.sha256, [...new Set(shas)]))
+      .all()
+      .map((b) => [b.sha256, b.mime]),
+  );
+}
 
 export type VersionInput = {
   files: VersionFileInput[];
@@ -900,6 +926,10 @@ export function insertVersion(
       createdAt: versions.createdAt,
     })
     .get();
+  const known = blobMimes(
+    db,
+    [...files, ...uploaded].map((f) => f.sha256),
+  );
   db.insert(versionFiles)
     .values(
       files.map((f) => ({
@@ -907,6 +937,7 @@ export function insertVersion(
         path: f.path,
         blobSha256: f.sha256,
         role: f.role,
+        mime: referenceMime(f.mime, known.get(f.sha256)),
       })),
     )
     .run();
@@ -919,15 +950,14 @@ export function insertVersion(
           kind: r.kind,
           blobSha256: r.sha256,
           source: "uploaded" as const,
+          mime: referenceMime(r.mime, known.get(r.sha256)),
         })),
       )
       .run();
   }
   if (isCandidate) db.insert(candidates).values({ versionId: version.id }).run();
 
-  const mainMime =
-    db.select({ mime: blobs.mime }).from(blobs).where(eq(blobs.sha256, mainFile.sha256)).get()
-      ?.mime ?? "";
+  const mainMime = referenceMime(mainFile.mime, known.get(mainFile.sha256));
   db.update(assets)
     .set({
       currentVersionId: version.id,
@@ -974,7 +1004,7 @@ const versionFilesOf = (db: Conn, versionIds: string[]) =>
       sha256: versionFiles.blobSha256,
       role: versionFiles.role,
       size: blobs.size,
-      mime: blobs.mime,
+      mime: versionFiles.mime,
     })
     .from(versionFiles)
     .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
@@ -1011,7 +1041,7 @@ export function listRenditions(db: Conn, versionId: string) {
       sha256: renditions.blobSha256,
       source: renditions.source,
       size: blobs.size,
-      mime: blobs.mime,
+      mime: renditions.mime,
     })
     .from(renditions)
     .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
@@ -1020,10 +1050,25 @@ export function listRenditions(db: Conn, versionId: string) {
     .all();
 }
 
-/** Stores a generated rendition; an existing one (e.g. supplied) stays untouched. */
-export function addGeneratedRendition(db: Conn, versionId: string, kind: string, sha256: string) {
+/**
+ * Stores a generated rendition of type `mime` (without it, the blob's); an existing one (e.g. supplied) stays
+ * untouched.
+ */
+export function addGeneratedRendition(
+  db: Conn,
+  versionId: string,
+  kind: string,
+  sha256: string,
+  mime?: string,
+) {
   db.insert(renditions)
-    .values({ versionId, kind, blobSha256: sha256, source: "generated" })
+    .values({
+      versionId,
+      kind,
+      blobSha256: sha256,
+      source: "generated",
+      mime: referenceMime(mime, mime ? undefined : blobMimes(db, [sha256]).get(sha256)),
+    })
     .onConflictDoNothing()
     .run();
 }
@@ -1041,9 +1086,10 @@ export function addUploadedRendition(
   versionId: string,
   kind: string,
   sha256: string,
+  mime?: string | null,
 ): boolean {
   const known = db
-    .select({ sha256: blobs.sha256 })
+    .select({ sha256: blobs.sha256, mime: blobs.mime })
     .from(blobs)
     .where(eq(blobs.sha256, sha256))
     .get();
@@ -1051,7 +1097,13 @@ export function addUploadedRendition(
   return (
     db
       .insert(renditions)
-      .values({ versionId, kind, blobSha256: sha256, source: "uploaded" })
+      .values({
+        versionId,
+        kind,
+        blobSha256: sha256,
+        source: "uploaded",
+        mime: referenceMime(mime, known.mime),
+      })
       .onConflictDoNothing()
       .run().changes > 0
   );
