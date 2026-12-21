@@ -113,12 +113,10 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "PATCH /api/v1/assets/:id/versions/:n": ["version.updated"],
     "POST /api/v1/assets/:id/versions/:n/make-current": ["version.made_current"],
     "POST /api/v1/assets/:id/versions/:n/status": ["version.status_changed"],
-    "POST /api/v1/assets/:id/versions/:n/renditions": {
-      none: "Renditions are derived and do not change the version; `source` names the supplied ones. Those that come along when a version is created have no event of their own either.",
-    },
-    "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": {
-      none: "Renditions are derived and do not change the version.",
-    },
+    // Renditions change how a version looks (#23); those that come along when a version is created are part of
+    // `version.created`.
+    "POST /api/v1/assets/:id/versions/:n/renditions": ["version.rendition_added"],
+    "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": ["version.renditions_regenerated"],
     // Showing in the viewer counts like downloading; only `GET` with 200 or 206 (`deliversContent`).
     "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": ["file.downloaded"],
 

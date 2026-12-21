@@ -1,7 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { DomainError } from "@kiste/core";
 import {
-  addUploadedRendition,
   type Db,
   getVersion,
   listVersionPage,
@@ -9,7 +8,7 @@ import {
   updateVersion,
   versionTarget,
 } from "@kiste/core/db";
-import { regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
+import { addSuppliedRendition, regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
 import {
   ModelOrientationSchema as ModelOrientationShape,
   modelOrientationMessage,
@@ -276,7 +275,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       tags,
       summary: "Attach a supplied rendition to an existing version",
       description:
-        "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.",
+        "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.\n\nA kind the server generates for this version (`thumb-256` and `thumb-1024` of an image it can read) is refused with 409 `rendition_generated`: a supplied file never takes the place of a generated thumbnail. Every attached rendition is in the audit log (`version.rendition_added`).",
       request: {
         params: VersionParams,
         body: {
@@ -287,14 +286,13 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       responses: {
         200: json(RenditionList, "The kind already existed; unchanged"),
         201: json(RenditionList, "Attached"),
-        ...errorResponses(404),
+        ...errorResponses(404, 409),
       },
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
       const { id: versionId } = getVersion(db, id, n);
-      const { kind, sha256 } = c.req.valid("json");
-      const added = addUploadedRendition(db, versionId, kind, sha256);
+      const added = addSuppliedRendition(db, versionId, c.req.valid("json"), auditContext(c));
       return c.json(renditionStatus(db, versionId), added ? 201 : 200);
     },
   );
@@ -313,7 +311,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     (c) => {
       const { id, n } = c.req.valid("param");
       const { id: versionId } = getVersion(db, id, n);
-      regenerateRenditions(db, versionId);
+      regenerateRenditions(db, versionId, auditContext(c));
       return c.json(renditionStatus(db, versionId), 202);
     },
   );

@@ -2880,6 +2880,8 @@ export interface paths {
          * @description For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.
          *
          *     An existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.
+         *
+         *     A kind the server generates for this version (`thumb-256` and `thumb-1024` of an image it can read) is refused with 409 `rendition_generated`: a supplied file never takes the place of a generated thumbnail. Every attached rendition is in the audit log (`version.rendition_added`).
          */
         post: {
             parameters: {
@@ -2946,6 +2948,15 @@ export interface paths {
                 };
                 /** @description Not found, or in a project the actor may not see (same response) */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. slug taken */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8444,7 +8455,7 @@ export interface paths {
         };
         /**
          * Download a file by SHA-256 (range, ETag, immutably cacheable)
-         * @description The `Content-Type` is the stored MIME type (without parameters); text (`text/*`) comes with `; charset=utf-8`. Active types (HTML, SVG) are served as downloads.
+         * @description The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403.
          */
         get: {
             parameters: {
@@ -9269,6 +9280,11 @@ export interface components {
             sha256: string;
             /** @enum {string} */
             role: "main" | "extra";
+            /**
+             * @description MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste.
+             * @example image/png
+             */
+            mime?: string;
         };
         RenditionInput: {
             /**
@@ -9277,6 +9293,11 @@ export interface components {
              */
             kind: string;
             sha256: string;
+            /**
+             * @description MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste.
+             * @example image/png
+             */
+            mime?: string;
         };
         AssetCreate: {
             /** @description ID or slug of the project */
@@ -9333,8 +9354,8 @@ export interface components {
             files: components["schemas"]["VersionFile"][];
         };
         VersionFile: components["schemas"]["VersionFileInput"] & {
-            size: number;
             mime: string;
+            size: number;
         };
         VersionUpdate: {
             note?: string;
@@ -9407,10 +9428,10 @@ export interface components {
             };
         };
         Rendition: components["schemas"]["RenditionInput"] & {
+            mime: string;
             /** @enum {string} */
             source: "generated" | "uploaded";
             size: number;
-            mime: string;
         };
         StatusUpdate: {
             /** @enum {string} */
@@ -10343,7 +10364,7 @@ export interface components {
             /** @description Time (from the ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "asset.needed_set" | "asset.needed_cleared" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "asset.needed_set" | "asset.needed_cleared" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "version.rendition_added" | "version.renditions_regenerated" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin token, session, API token or Kiste itself

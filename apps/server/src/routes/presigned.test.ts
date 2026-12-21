@@ -269,6 +269,19 @@ describe("upload intents", () => {
     expect((await json(res)).files[0].mime).toBe("application/octet-stream");
   });
 
+  test("bytes already known with another type: the version takes the type this upload declared (#31)", async () => {
+    const { put, versionIntent, upload, api, asset, drain } = await setup();
+    // Someone uploaded the same bytes first, without a usable type.
+    const sha = await upload(png, "application/octet-stream");
+    const created = await json(await put((await versionIntent({ mime: "image/png" })).url, png));
+    expect(created.files[0]).toMatchObject({ sha256: sha, mime: "image/png" });
+    await drain();
+    expect((await api("GET", `/assets/${asset.id}`)).body.type).toBe("image");
+    // The thumbnails come from the reference's type, too.
+    const renditions = (await api("GET", `/assets/${asset.id}/versions/1/renditions`)).body;
+    expect(renditions.items.map((r: { kind: string }) => r.kind)).toContain("thumb-256");
+  });
+
   test("target unknown or in another project → 404 as with the REST routes; without write 403", async () => {
     const { api, asset, project, agent, token } = await setup();
     const other = (await api("POST", "/projects", { name: "Other" })).body;

@@ -230,10 +230,11 @@ export type FulfilledUpload =
 function uploadTarget(
   intent: UploadIntent,
   target: Exclude<UploadIntent["target"], { kind: "blob" }>,
-  sha256: string,
+  blob: { sha256: string; mime: string | null | undefined },
 ): VersionTarget {
   const version: VersionInput = {
-    files: [{ path: intent.path, sha256, role: "main" }],
+    // The type this upload declared, not that of an earlier upload of the same bytes (#31).
+    files: [{ path: intent.path, sha256: blob.sha256, role: "main", mime: blob.mime }],
     renditions: intent.renditions,
     note: intent.note,
     metadata: intent.metadata,
@@ -292,7 +293,7 @@ export function fulfilUploadIntent(
     }
     const created = createVersionsIn(
       tx,
-      uploadTarget(intent, target, blob.sha256),
+      uploadTarget(intent, target, blob),
       intent.issuedBy ?? undefined,
       audit,
       id,

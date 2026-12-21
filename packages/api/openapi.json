@@ -841,6 +841,12 @@
               "main",
               "extra"
             ]
+          },
+          "mime": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "image/png",
+            "description": "MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste."
           }
         },
         "required": [
@@ -861,6 +867,12 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
+          },
+          "mime": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "image/png",
+            "description": "MIME type of this file as the creator declares it (stored normalized, like the upload's `Content-Type`). Without it the type of the blob applies, which is the type of whoever uploaded the same bytes first; declare it if the content may already exist in Kiste."
           }
         },
         "required": [
@@ -1063,16 +1075,16 @@
           {
             "type": "object",
             "properties": {
-              "size": {
-                "type": "integer"
-              },
               "mime": {
                 "type": "string"
+              },
+              "size": {
+                "type": "integer"
               }
             },
             "required": [
-              "size",
-              "mime"
+              "mime",
+              "size"
             ]
           }
         ]
@@ -1254,6 +1266,9 @@
           {
             "type": "object",
             "properties": {
+              "mime": {
+                "type": "string"
+              },
               "source": {
                 "type": "string",
                 "enum": [
@@ -1263,15 +1278,12 @@
               },
               "size": {
                 "type": "integer"
-              },
-              "mime": {
-                "type": "string"
               }
             },
             "required": [
+              "mime",
               "source",
-              "size",
-              "mime"
+              "size"
             ]
           }
         ]
@@ -4420,6 +4432,8 @@
               "version.updated",
               "version.made_current",
               "version.status_changed",
+              "version.rendition_added",
+              "version.renditions_regenerated",
               "candidates.promoted",
               "set.outcome_set",
               "set.outcome_cleared",
@@ -8838,7 +8852,7 @@
           "Versions"
         ],
         "summary": "Attach a supplied rendition to an existing version",
-        "description": "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.",
+        "description": "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.\n\nA kind the server generates for this version (`thumb-256` and `thumb-1024` of an image it can read) is refused with 409 `rendition_generated`: a supplied file never takes the place of a generated thumbnail. Every attached rendition is in the audit log (`version.rendition_added`).",
         "parameters": [
           {
             "schema": {
@@ -8923,6 +8937,16 @@
           },
           "404": {
             "description": "Not found, or in a project the actor may not see (same response)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, e.g. slug taken",
             "content": {
               "application/json": {
                 "schema": {
@@ -14898,7 +14922,7 @@
           "Files"
         ],
         "summary": "Download a file by SHA-256 (range, ETag, immutably cacheable)",
-        "description": "The `Content-Type` is the stored MIME type (without parameters); text (`text/*`) comes with `; charset=utf-8`. Active types (HTML, SVG) are served as downloads.",
+        "description": "The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403.",
         "parameters": [
           {
             "schema": {

@@ -1,8 +1,8 @@
 // Worker for the job queue in the server process (F-80) and the jobs around versions.
 import {
+  addUploadedRendition,
   type Conn,
   claimJob,
-  deleteGeneratedRenditions,
   enqueueJob,
   failJob,
   finishJob,
@@ -13,9 +13,11 @@ import {
   type JobFailure,
   latestJobs,
   listRenditions,
+  recordAudit,
   releaseRunningJobs,
+  versionTarget,
 } from "./db/index.ts";
-import { errorDetail, type Notice } from "./index.ts";
+import { type AuditContext, DomainError, errorDetail, type Notice } from "./index.ts";
 import { applyAutoMetadata } from "./metadata.ts";
 import type { BlobStore } from "./storage.ts";
 import {
@@ -187,8 +189,8 @@ export function versionJobHandlers(db: Conn, blobs: BlobStore): Record<string, J
     [JOB_TYPES.metadata]: async ({ versionId }, _job, signal) => {
       await applyAutoMetadata(db, blobs, String(versionId), signal);
     },
-    [JOB_TYPES.thumbnail]: ({ versionId }, _job, signal) =>
-      createThumbnails(db, blobs, String(versionId), signal),
+    [JOB_TYPES.thumbnail]: ({ versionId, regenerate }, _job, signal) =>
+      createThumbnails(db, blobs, String(versionId), signal, { regenerate: regenerate === true }),
   };
 }
 
@@ -203,16 +205,78 @@ export function enqueueVersionJobs(db: Conn, versionId: string) {
 }
 
 /**
- * Discards generated renditions and has them generated again (F-85), in one transaction; supplied ones stay. Besides
- * the thumbnails it queues the metadata job: it catches up on what was missing at the first extraction (e.g. triangles
- * and dimensions from `preview-glb`). What is already in `metadata.auto` stays, as with every extraction
- * (`setAutoMetadata`).
+ * Has the generated renditions made again (F-85), in one transaction; supplied ones stay. The generated rows stay until
+ * the job replaces them in place (#23): between the request and the job there is no gap a supplied rendition could
+ * fill. Besides the thumbnails it queues the metadata job: it catches up on what was missing at the first extraction
+ * (e.g. triangles and dimensions from `preview-glb`). What is already in `metadata.auto` stays, as with every
+ * extraction (`setAutoMetadata`). `audit`: `version.renditions_regenerated`.
  */
-export function regenerateRenditions(db: Conn, versionId: string) {
+export function regenerateRenditions(db: Conn, versionId: string, audit?: AuditContext) {
   db.transaction((tx) => {
-    deleteGeneratedRenditions(tx, versionId);
-    enqueueJob(tx, { type: JOB_TYPES.thumbnail, ref: versionId, payload: { versionId } });
+    enqueueJob(tx, {
+      type: JOB_TYPES.thumbnail,
+      ref: versionId,
+      payload: { versionId, regenerate: true },
+    });
     enqueueJob(tx, { type: JOB_TYPES.metadata, ref: versionId, payload: { versionId } });
+    recordAudit(tx, audit, () => {
+      const { assetId, number } = getVersionById(tx, versionId);
+      return {
+        action: "version.renditions_regenerated",
+        ...versionTarget(tx, assetId, number),
+        details: { number },
+      };
+    });
+  });
+}
+
+/**
+ * Attaches a supplied rendition to an existing version (ADR 0022, `addUploadedRendition`), in one transaction with its
+ * audit row `version.rendition_added` (#23). A kind the server generates for this version (`thumb-256`, `thumb-1024`
+ * of an image it can read) is refused with `conflict` (`rendition_generated`): a supplied file never takes the place of
+ * a generated thumbnail, so what a human approved keeps looking as it did. For audio, video and other main files the
+ * server makes no thumbnails, and a supplied `thumb-256` stays the way to give them one. Returns whether it was attached
+ * (`false`: the kind already existed, nothing changed, no audit row).
+ */
+export function addSuppliedRendition(
+  db: Conn,
+  versionId: string,
+  rendition: { kind: string; sha256: string; mime?: string | null },
+  audit?: AuditContext,
+): boolean {
+  return db.transaction((tx) => {
+    const version = getVersionById(tx, versionId);
+    const main = version.files.find((f) => f.role === "main");
+    if (thumbnailKinds.includes(rendition.kind) && main && canThumbnail(main.mime)) {
+      throw new DomainError(
+        "conflict",
+        `The server generates "${rendition.kind}" for this version; a supplied file cannot take its place`,
+        "rendition_generated",
+      );
+    }
+    const added = addUploadedRendition(
+      tx,
+      versionId,
+      rendition.kind,
+      rendition.sha256,
+      rendition.mime,
+    );
+    if (added) {
+      recordAudit(tx, audit, () => {
+        const stored = listRenditions(tx, versionId).find((r) => r.kind === rendition.kind);
+        return {
+          action: "version.rendition_added",
+          ...versionTarget(tx, version.assetId, version.number),
+          details: {
+            number: version.number,
+            kind: rendition.kind,
+            sha256: rendition.sha256,
+            mime: stored?.mime ?? "",
+          },
+        };
+      });
+    }
+    return added;
   });
 }
 

@@ -3,7 +3,7 @@
 // once, in the return value of creating; its SHA-256 is stored. Whether a link is valid is never in the row: revocation
 // and expiry are, everything else (creator's role, archive state, asset's project) is read anew on every check.
 import { timingSafeEqual } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import {
   type AssetType,
@@ -229,6 +229,8 @@ export function createShareLink(
     const asset = tx
       .select({
         kind: assets.kind,
+        name: assets.name,
+        type: assets.type,
         archivedAt: assets.archivedAt,
         currentVersionId: assets.currentVersionId,
         projectArchivedAt: projects.archivedAt,
@@ -266,6 +268,21 @@ export function createShareLink(
       versionId = version.id;
     }
 
+    // What guests see is frozen now (#22): a later rename or an attached rendition does not reach them.
+    const frozen = Object.fromEntries(
+      tx
+        .select({ kind: renditions.kind, sha256: renditions.blobSha256, mime: renditions.mime })
+        .from(renditions)
+        .where(
+          and(
+            eq(renditions.versionId, versionId),
+            eq(renditions.source, "uploaded"),
+            inArray(renditions.kind, [...SHARED_RENDITION_KINDS]),
+          ),
+        )
+        .all()
+        .map(({ kind, sha256, mime }) => [kind, { sha256, mime }]),
+    );
     const token = newSecret("");
     const id = newId();
     tx.insert(shareLinks)
@@ -275,6 +292,9 @@ export function createShareLink(
         assetId: input.assetId,
         versionId,
         label,
+        assetName: asset.name,
+        assetType: asset.type,
+        renditions: frozen,
         createdBy: input.createdBy,
         expiresAt: new Date(now.getTime() + days * DAY_MS),
         createdAt: now,
@@ -460,12 +480,73 @@ export type SharedView = {
 };
 
 /** What the guest functions need from the valid link: asset and version come from the row, never from the client. */
-export type SharedLink = Pick<ResolvedShareLink, "assetId" | "versionId" | "expiresAt">;
+export type SharedLink = Pick<ResolvedShareLink, "id" | "assetId" | "versionId" | "expiresAt">;
+
+/**
+ * The renditions guests get, by kind (#22): the supplied ones frozen in the link row when it was created, plus the
+ * generated ones of the version that are read live (the server makes them from the frozen main file; thumbnails may
+ * still be in the making when the link is created). A rendition supplied later never counts; a frozen kind wins over a
+ * live row of the same kind. Only `SHARED_RENDITION_KINDS`; a frozen rendition whose blob is gone is left out.
+ */
+function sharedRenditionsOf(db: Conn, link: SharedLink): SharedRendition[] {
+  const row = db
+    .select({ renditions: shareLinks.renditions })
+    .from(shareLinks)
+    .where(eq(shareLinks.id, link.id))
+    .get();
+  const frozen = Object.entries(row?.renditions ?? {}).filter(([kind]) =>
+    SHARED_RENDITION_KINDS.includes(kind),
+  );
+  const sizes = new Map(
+    frozen.length === 0
+      ? []
+      : db
+          .select({ sha256: blobs.sha256, size: blobs.size })
+          .from(blobs)
+          .where(
+            inArray(
+              blobs.sha256,
+              frozen.map(([, r]) => r.sha256),
+            ),
+          )
+          .all()
+          .map((b) => [b.sha256, b.size]),
+  );
+  const result = new Map<string, SharedRendition>();
+  for (const [kind, { sha256, mime }] of frozen) {
+    const size = sizes.get(sha256);
+    if (size !== undefined) result.set(kind, { kind, sha256, size, mime });
+  }
+  const generated = db
+    .select({
+      kind: renditions.kind,
+      sha256: blobs.sha256,
+      size: blobs.size,
+      mime: renditions.mime,
+    })
+    .from(renditions)
+    .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
+    .where(
+      and(
+        eq(renditions.versionId, link.versionId),
+        eq(renditions.source, "generated"),
+        inArray(renditions.kind, [...SHARED_RENDITION_KINDS]),
+      ),
+    )
+    .all();
+  for (const r of generated) if (!result.has(r.kind)) result.set(r.kind, r);
+  return [...result.values()].sort((a, b) => a.kind.localeCompare(b.kind));
+}
 
 /** The main file of a version with its blob; without a main file (broken data) `undefined`. */
 function mainFileOf(db: Conn, versionId: string): SharedFile | undefined {
   return db
-    .select({ path: versionFiles.path, sha256: blobs.sha256, size: blobs.size, mime: blobs.mime })
+    .select({
+      path: versionFiles.path,
+      sha256: blobs.sha256,
+      size: blobs.size,
+      mime: versionFiles.mime,
+    })
     .from(versionFiles)
     .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
     .where(and(eq(versionFiles.versionId, versionId), eq(versionFiles.role, "main")))
@@ -485,7 +566,7 @@ export function sharedFile(db: Conn, link: SharedLink, path: string): SharedFile
       role: versionFiles.role,
       sha256: blobs.sha256,
       size: blobs.size,
-      mime: blobs.mime,
+      mime: versionFiles.mime,
     })
     .from(versionFiles)
     .innerJoin(blobs, eq(blobs.sha256, versionFiles.blobSha256))
@@ -505,12 +586,7 @@ export function sharedRendition(
   kind: string,
 ): SharedRendition | undefined {
   if (!SHARED_RENDITION_KINDS.includes(kind)) return undefined;
-  return db
-    .select({ kind: renditions.kind, sha256: blobs.sha256, size: blobs.size, mime: blobs.mime })
-    .from(renditions)
-    .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
-    .where(and(eq(renditions.versionId, link.versionId), eq(renditions.kind, kind)))
-    .get();
+  return sharedRenditionsOf(db, link).find((r) => r.kind === kind);
 }
 
 /**
@@ -541,10 +617,11 @@ const BOX_SIZE = "$.auto.model.boundingBox.size";
  * `auto.model.unitAssumed` says so.
  */
 export function getSharedView(db: Conn, link: SharedLink): SharedView | undefined {
+  // Name and type as they were when the link was created (#22).
   const asset = db
-    .select({ name: assets.name, type: assets.type })
-    .from(assets)
-    .where(eq(assets.id, link.assetId))
+    .select({ name: shareLinks.assetName, type: shareLinks.assetType })
+    .from(shareLinks)
+    .where(and(eq(shareLinks.id, link.id), eq(shareLinks.assetId, link.assetId)))
     .get();
   const version = db
     .select({
@@ -566,18 +643,7 @@ export function getSharedView(db: Conn, link: SharedLink): SharedView | undefine
     .get();
   const main = mainFileOf(db, link.versionId);
   if (!asset || !version || !main) return undefined;
-  const shared = db
-    .select({ kind: renditions.kind, size: blobs.size, mime: blobs.mime })
-    .from(renditions)
-    .innerJoin(blobs, eq(blobs.sha256, renditions.blobSha256))
-    .where(
-      and(
-        eq(renditions.versionId, link.versionId),
-        inArray(renditions.kind, [...SHARED_RENDITION_KINDS]),
-      ),
-    )
-    .orderBy(asc(renditions.kind))
-    .all();
+  const shared = sharedRenditionsOf(db, link).map(({ kind, size, mime }) => ({ kind, size, mime }));
 
   const view: SharedView = {
     name: asset.name,

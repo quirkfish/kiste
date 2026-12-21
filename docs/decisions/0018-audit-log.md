@@ -113,6 +113,8 @@ The authoritative list of actions, their class, target type and `details` shape 
 - `asset.moved` writes **two rows**, one with the source project's `project_id` (`direction: "out"`) and one with the target's (`"in"`), so both projects see it.
 - `candidates.added` writes **one row per request** (count, first and last number), not one per candidate.
 - `version.status_changed` refers to the `status_changes` row; the reason text stays there.
+- Renditions change how a version looks, also after a human judged it (#23): `version.rendition_added` (`POST …/renditions`, with kind, SHA-256 and type) and `version.renditions_regenerated` (`POST …/renditions/regenerate`). The thumbnails the job then makes are not logged; it replaces only generated ones.
+- `version.updated` names `metadata.auto` among the changed fields when a `PATCH` overwrites what the server read from the file (#23); a change of the job itself is not logged.
 - Archiving, "make current" or a `PATCH` without an actual change writes nothing.
 - `comment.deleted` records comment ID, asset, version, author and number of replies, **never the text** (see below). `comment.edited_by_other` is written only when the editor is not the author.
 
@@ -128,7 +130,7 @@ The authoritative list of actions, their class, target type and `details` shape 
 
 - Creating and resolving comments: `comments` holds author and time. Only deleting, reopening and editing someone else's comment would lose the trace.
 - Blob uploads (`PUT /blobs`, tus) and `POST /upload-intents`: meaningless without a version; the version logs the file.
-- Renditions (uploaded or regenerated): derived files.
+- Renditions that come along when a version is created: part of `version.created`. Attaching one later and regenerating are logged (see below).
 - `POST /account-links/lookup`: checks a link and consumes nothing.
 - `PUT /projects/{project}/seen`: personal display state.
 - Successful logins and logouts: without IP and user agent, "@x logged in" has little evidential value but is a personal time series. Active sessions are in `sessions`.

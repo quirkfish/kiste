@@ -28,19 +28,43 @@ export function parseRange(header: string | undefined, size: number): ByteRange 
   return { start, end };
 }
 
-// Types a browser could execute as a document with scripts.
-const ACTIVE =
-  /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript)\b/i;
+/**
+ * Types a browser may show inline: media the app embeds itself (`<img>`, `<audio>`, `<video>`), plain text and models.
+ * Everything else is an attachment, so no stored file renders as a page on this host (HTML, SVG, XML with an XSL
+ * stylesheet, PDF, ...); an allowlist, because a blocklist misses types nobody thought of (`text/xsl`).
+ * `Content-Disposition` does not affect `fetch` or media elements, so the viewers work either way.
+ */
+const INLINE =
+  /^(image\/(png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)|audio\/[\w.+-]+|video\/[\w.+-]+|text\/plain|model\/[\w.+-]+)\s*(;|$)/i;
+
+/**
+ * Script and style types. A same-origin `<script src>` or `<link rel=stylesheet>` would pass the shell's
+ * `script-src 'self'` (ADR 0007), and neither `nosniff` nor the file's own CSP applies to such a load; as
+ * `text/plain` the browser refuses to run or apply it. The text viewer reads the body and does not care.
+ */
+const EXECUTABLE =
+  /^(text|application)\/(x-)?(javascript|ecmascript|jscript|livescript)\b|^text\/(css|js)\b|^text\/javascript1\.\d\b/i;
+
+/** Fetch destinations that would run or apply a file: scripts, stylesheets, workers, worklets, XSLT. */
+const REFUSED_DESTINATIONS = new Set([
+  "script",
+  "style",
+  "worker",
+  "sharedworker",
+  "serviceworker",
+  "audioworklet",
+  "paintworklet",
+  "xslt",
+]);
 
 /**
  * The `Content-Type` of a file. `blobs.mime` has no parameters (`normalizeMime`); text without a charset would be read
  * with a guessed encoding by a browser opening it directly. Kiste reads and shows text as UTF-8 (text viewer), hence here.
- * Active types (HTML, SVG) are served as downloads in the sandbox anyway and stay as they are.
+ * Script and style types are never sent (see `EXECUTABLE`).
  */
-function contentType(mime: string, active: boolean) {
-  return !active && /^text\//i.test(mime) && !/;\s*charset=/i.test(mime)
-    ? `${mime}; charset=utf-8`
-    : mime;
+function contentType(mime: string) {
+  if (EXECUTABLE.test(mime)) return "text/plain; charset=utf-8";
+  return /^text\//i.test(mime) && !/;\s*charset=/i.test(mime) ? `${mime}; charset=utf-8` : mime;
 }
 
 /** `hull v2.glb` → `inline; filename="hull v2.glb"; filename*=UTF-8''hull%20v2.glb` */
@@ -61,8 +85,9 @@ export type ServeBlobOptions = {
 };
 
 /**
- * Serves a blob. User files never run as a document of this origin:
- * CSP `sandbox` prevents scripts (e.g. in SVG), active types come as downloads.
+ * Serves a blob. User files never run as a document, script or stylesheet of this origin:
+ * CSP `sandbox` prevents scripts (e.g. in SVG), only allowlisted types come inline, script and style types are not
+ * sent, and script, style and worker loads are refused.
  */
 export async function serveBlob(
   c: Context,
@@ -71,10 +96,17 @@ export async function serveBlob(
   filename?: string,
   options: ServeBlobOptions = {},
 ) {
+  const destination = c.req.header("sec-fetch-dest")?.toLowerCase();
+  if (destination && REFUSED_DESTINATIONS.has(destination)) {
+    return c.json(
+      errorBody("destination_refused", `Stored files are not served as ${destination}`),
+      403,
+    );
+  }
   const etag = `"${blob.sha256}"`;
-  const active = ACTIVE.test(blob.mime);
+  const inline = INLINE.test(blob.mime);
   const headers = new Headers({
-    "Content-Type": contentType(blob.mime, active),
+    "Content-Type": contentType(blob.mime),
     ETag: etag,
     "Cache-Control": options.cacheControl ?? IMMUTABLE_CACHE,
     "Accept-Ranges": "bytes",
@@ -83,10 +115,10 @@ export async function serveBlob(
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
   });
-  if (filename || active) {
+  if (filename || !inline) {
     headers.set(
       "Content-Disposition",
-      contentDisposition(active ? "attachment" : "inline", filename ?? blob.sha256),
+      contentDisposition(inline ? "inline" : "attachment", filename ?? blob.sha256),
     );
   }
 
@@ -102,6 +134,9 @@ export async function serveBlob(
   const range = parseRange(c.req.header("range"), blob.size);
   if (range === null) {
     headers.set("Content-Range", `bytes */${blob.size}`);
+    // The error is JSON, not the file: without this, the blob's type (and its disposition) would label it.
+    headers.set("Content-Type", "application/json");
+    headers.delete("Content-Disposition");
     return c.json(
       errorBody("range_not_satisfiable", "Range lies outside the file"),
       416,

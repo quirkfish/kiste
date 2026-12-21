@@ -1125,7 +1125,12 @@ function copyCandidate(
 ): string {
   const version = insertVersion(tx, {
     assetId: into.targetId,
-    files: candidate.files.map((f) => ({ path: f.path, sha256: f.sha256, role: f.role })),
+    files: candidate.files.map((f) => ({
+      path: f.path,
+      sha256: f.sha256,
+      role: f.role,
+      mime: f.mime,
+    })),
     note: candidate.note,
     metadata: into.metadata,
     provenance: {
@@ -1140,6 +1145,7 @@ function copyCandidate(
       kind: renditions.kind,
       blobSha256: renditions.blobSha256,
       source: renditions.source,
+      mime: renditions.mime,
     })
     .from(renditions)
     .where(eq(renditions.versionId, candidate.id))

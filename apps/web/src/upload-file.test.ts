@@ -67,7 +67,10 @@ test("new asset: upload the blob, then create the asset with version 1 from the 
   expect(bodyOf(calls, "POST /assets")).toEqual({
     project: "moon-base",
     name: "Hull.final",
-    version: { files: [{ path: "Hull.final.png", sha256: sha("bytes"), role: "main" }] },
+    // The declared type goes along: the blob may carry the type of an earlier upload of the same bytes.
+    version: {
+      files: [{ path: "Hull.final.png", sha256: sha("bytes"), role: "main", mime: "image/png" }],
+    },
   });
   expect(progress).toEqual([0, 5]);
 });

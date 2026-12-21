@@ -96,10 +96,9 @@ describe("without a context", () => {
 });
 
 describe("No-ops write nothing", () => {
-  test("version: same note and metadata, only `auto` changed, empty patch, current version", () => {
+  test("version: same note and metadata, empty patch, current version", () => {
     const { asset } = fixture();
     updateVersion(db, asset.id, 1, { note: "n", metadata: { color: "red" } }, audit);
-    updateVersion(db, asset.id, 1, { metadata: { color: "red", auto: { width: 3 } } }, audit);
     updateVersion(db, asset.id, 1, {}, audit);
     makeVersionCurrent(db, asset.id, 1, audit);
     expect(rows()).toEqual([]);
@@ -136,6 +135,20 @@ describe("Changes", () => {
       ["version.updated", "moonbase/anchor@1", { number: 1, fields: ["metadata"] }],
     ]);
     expect(JSON.stringify(rows())).not.toContain("SECRET");
+  });
+
+  test("`version.updated` names `metadata.auto` when only what the server read was overwritten (#23)", () => {
+    const { asset } = fixture();
+    updateVersion(db, asset.id, 1, { metadata: { color: "red" } }, audit);
+    const before = rows().length;
+    updateVersion(db, asset.id, 1, { metadata: { color: "red", auto: { width: 3 } } }, audit);
+    // The same value again is no change.
+    updateVersion(db, asset.id, 1, { metadata: { color: "red", auto: { width: 3 } } }, audit);
+    expect(
+      rows()
+        .slice(before)
+        .map((r) => r.details),
+    ).toEqual([{ number: 1, fields: ["metadata.auto"] }]);
   });
 
   test("`version.made_current` with the previous number", () => {
