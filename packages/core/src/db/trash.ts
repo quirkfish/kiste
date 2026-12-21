@@ -8,6 +8,7 @@ import {
   assets,
   assetTags,
   blobs,
+  blobTokenUploaders,
   blobUploaders,
   candidates,
   commentMentions,
@@ -288,6 +289,9 @@ export function purgeAsset(
       // Who uploaded a blob that goes away no longer needs a record of it (#34).
       tx.delete(blobUploaders)
         .where(and(eq(blobUploaders.sha256, sha), unreferenced(sha)))
+        .run();
+      tx.delete(blobTokenUploaders)
+        .where(and(eq(blobTokenUploaders.sha256, sha), unreferenced(sha)))
         .run();
       return (
         tx

@@ -101,10 +101,12 @@ function MarkdownImage({ src, alt }: ComponentProps<"img">) {
   );
 }
 
-const COMPONENTS: Components = { a: MarkdownLink, img: MarkdownImage };
-const REMARK_PLUGINS = [remarkGfm];
-const REHYPE_PLUGINS = [rehypeHeadingIds];
 type RemarkPlugins = NonNullable<Options["remarkPlugins"]>;
+
+const COMPONENTS: Components = { a: MarkdownLink, img: MarkdownImage };
+// The depth limit (#28) holds for Markdown files too: a file is user content like a comment.
+const REMARK_PLUGINS: RemarkPlugins = [remarkGfm, remarkFlattenDeep];
+const REHYPE_PLUGINS = [rehypeHeadingIds];
 
 /** Headings in a comment do not structure the page: they appear bold in the running text. */
 function CompactHeading({ children }: ComponentProps<"h1">) {
@@ -124,11 +126,10 @@ const COMPACT_COMPONENTS: Components = {
  * Markdown rendered, but never as user HTML: raw HTML in the text (`<script>`, `<img onerror=…>`) appears as text,
  * because `rehype-raw` is absent and no HTML text is ever set into the page; React alone builds elements from the
  * syntax tree. Links and images as in `MarkdownLink` and `MarkdownImage`. With GFM (tables, task lists, strikethrough,
- * footnotes), as agents write it; headings are link targets like `[Setup](#setup)`. Own chunk, loaded only by Markdown
- * files.
+ * footnotes), as agents write it; headings are link targets like `[Setup](#setup)`. Nesting deeper than
+ * `MAX_MARKDOWN_DEPTH` is shown flat (#28). Own chunk, loaded only by Markdown files.
  *
- * With `compact` the plain variant for comments: no card, headings as bold text, nesting deeper than
- * `MAX_MARKDOWN_DEPTH` shown flat (#28), and `@handle` highlighted (as text, not a link). `mentions` lists the handles the server recognised as mentions; only those are highlighted, without it
+ * With `compact` the plain variant for comments: no card, headings as bold text, and `@handle` highlighted (as text, not a link). `mentions` lists the handles the server recognised as mentions; only those are highlighted, without it
  * any spelling is (preview before saving).
  */
 function MarkdownView({

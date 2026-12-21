@@ -55,7 +55,14 @@ export type Actor = {
       /** The session (`getSession(…).ref`) presigned URLs are bound to (ADR 0009); `null` only in tests. */
       sessionRef: string | null;
     }
-  | { kind: "token"; user: User; isAdmin: false; tokenId: string }
+  | {
+      kind: "token";
+      user: User;
+      isAdmin: false;
+      tokenId: string;
+      /** Whether the token names projects (stored list not empty); it then reads only its own uploads (`blobReachOf`). */
+      projectRestricted: boolean;
+    }
 );
 /** `projectId`: the project of the object in the path, where `authorize` knows it (rule `path`, restricted actors). */
 export type AuthVariables = { actor: Actor; projectId?: string };
@@ -77,11 +84,14 @@ const TOKEN_CEILING: ProjectRole = "editor";
 /**
  * The actor for the domain logic: the acting user (`null` with the admin token), as `createdBy`, author, marker or
  * actor of a status change, and whether they may moderate other people's comments in project `projectId`
- * (`mayModerate` in `access.ts`; the comment routes pass the project from the context).
+ * (`mayModerate` in `access.ts`; the comment routes pass the project from the context). `mayJudge`: whether it may give
+ * or undo a human's verdict (issue #35): a session, the admin token or a token with the scope `verdict`; the domain
+ * logic refuses agents in any case.
  */
 export const actingUser = (actor: Actor, projectId?: string) => ({
   userId: actor.user?.id ?? null,
   mayModerate: mayModerate(actor, projectId),
+  mayJudge: actor.kind !== "token" || actor.scopes.includes("verdict"),
 });
 
 export const SESSION_COOKIE = "kiste_session";
@@ -162,6 +172,7 @@ export function tokenActor(db: Db, { apiToken, user }: { apiToken: ApiToken; use
     user,
     isAdmin: false,
     tokenId: apiToken.id,
+    projectRestricted: apiToken.projectIds.length > 0,
     scopes: apiToken.scopes,
     ceiling: TOKEN_CEILING,
   } as const;

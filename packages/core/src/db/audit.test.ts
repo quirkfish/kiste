@@ -555,7 +555,7 @@ describe("details", () => {
       },
       "user.enabled": { kind: "agent" },
       "user.admin_granted": {},
-      "user.admin_revoked": {},
+      "user.admin_revoked": { revokedInvitations: big },
       "member.added": { role: "project_admin", invitationId: id },
       "member.role_changed": { from: "project_admin", to: "commenter" },
       "member.removed": { role: "project_admin" },

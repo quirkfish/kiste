@@ -41,6 +41,7 @@ import type { Conn } from "./index.ts";
 import {
   assets,
   blobs,
+  blobTokenUploaders,
   blobUploaders,
   candidates,
   comments,
@@ -692,31 +693,61 @@ export function moveAsset(db: Conn, id: string, project: string, audit?: AuditCo
 export function registerBlob(
   db: Conn,
   blob: { sha256: string; size: number; mime: string | null | undefined },
-  /** The user who uploaded it (#34): they may attach and read it by its SHA-256 from then on. */
-  uploadedBy?: string | null,
+  /**
+   * Who uploaded it (#34): the user may attach and read it by its SHA-256 from then on; `tokenId` is the API token used
+   * (`null` for a session), which counts alone for a token restricted to projects (`BlobReach.restrictedTokenId`).
+   */
+  uploadedBy?: { userId: string | null; tokenId?: string | null } | null,
 ) {
   db.insert(blobs)
     .values({ ...blob, mime: normalizeMime(blob.mime) })
     .onConflictDoNothing()
     .run();
-  if (uploadedBy) {
+  if (uploadedBy?.userId) {
     db.insert(blobUploaders)
-      .values({ sha256: blob.sha256, userId: uploadedBy })
+      .values({ sha256: blob.sha256, userId: uploadedBy.userId })
       .onConflictDoNothing()
       .run();
+    if (uploadedBy.tokenId) {
+      db.insert(blobTokenUploaders)
+        .values({ sha256: blob.sha256, tokenId: uploadedBy.tokenId })
+        .onConflictDoNothing()
+        .run();
+    }
   }
   return db.select().from(blobs).where(eq(blobs.sha256, blob.sha256)).get();
 }
 
 /**
+ * What an upload answers about its blob (review of #66/#71): the stored record if the uploader could read the blob
+ * before, otherwise its own normalized MIME type. The stored type is that of the first upload; answering it for a blob
+ * someone else uploaded first would tell the caller that the file already existed.
+ */
+export function uploadedBlobView(
+  stored: { sha256: string; size: number; mime: string },
+  sentMime: string | null | undefined,
+  readableBefore: boolean,
+) {
+  const { sha256, size } = stored;
+  return { sha256, size, mime: readableBefore ? stored.mime : normalizeMime(sentMime) };
+}
+
+/**
  * Who reads or attaches blobs by their SHA-256 (#34, ADR 0008 amendment): the projects they can read (`"all"` for the
  * admin token, global admins and agent tokens without project restriction) and the user who may have uploaded them.
+ * `restrictedTokenId`: an API token restricted to projects; of the user's uploads only those made with this token count
+ * (review of #66/#71), so a project token does not read what its human uploaded elsewhere.
  */
-export type BlobReach = { projectIds: readonly string[] | "all"; userId: string | null };
+export type BlobReach = {
+  projectIds: readonly string[] | "all";
+  userId: string | null;
+  restrictedTokenId?: string | null;
+};
 
 /**
  * The blobs among `shas` that exist and that `reach` may read: referenced by a file or rendition of a version in a
- * project it can read (any asset, trashed ones and sets included), or uploaded by its user. Everything else counts as
+ * project it can read (any asset, trashed ones and sets included), or uploaded by its user (by a restricted token: by
+ * that token). Everything else counts as
  * unknown, like a foreign object (404, or "Unknown blobs"); storage deduplication stays global.
  */
 export function readableBlobs(db: Conn, shas: readonly string[], reach: BlobReach): Set<string> {
@@ -730,7 +761,19 @@ export function readableBlobs(db: Conn, shas: readonly string[], reach: BlobReac
     .map((b) => b.sha256);
   if (reach.projectIds === "all" || known.length === 0) return new Set(known);
   const readable = new Set<string>();
-  if (reach.userId) {
+  if (reach.restrictedTokenId) {
+    for (const row of db
+      .select({ sha256: blobTokenUploaders.sha256 })
+      .from(blobTokenUploaders)
+      .where(
+        and(
+          eq(blobTokenUploaders.tokenId, reach.restrictedTokenId),
+          inArray(blobTokenUploaders.sha256, known),
+        ),
+      )
+      .all())
+      readable.add(row.sha256);
+  } else if (reach.userId) {
     for (const row of db
       .select({ sha256: blobUploaders.sha256 })
       .from(blobUploaders)
@@ -1283,8 +1326,13 @@ export function listVersions(db: Conn, assetId: string): Version[] {
   return withVersionDetails(db, rows);
 }
 
-/** Who changes a version: the acting user, `null` for the admin token. Agents have narrower rights (ADR 0025). */
-export type VersionActor = { userId: string | null };
+/**
+ * Who changes a version: the acting user, `null` for the admin token. Agents have narrower rights (ADR 0025).
+ * `mayJudge`: whether the actor may give or undo a human's verdict (issue #35): a session, the admin token or a human's
+ * token with the scope `verdict`; `false` for a human's token without it. Without it (internal paths) only the agent
+ * rule counts.
+ */
+export type VersionActor = { userId: string | null; mayJudge?: boolean };
 
 /** Whether the user is an agent; the admin token (`null`) and the system are not. */
 export function isAgent(db: Conn, userId: string | null | undefined): boolean {
@@ -1294,32 +1342,59 @@ export function isAgent(db: Conn, userId: string | null | undefined): boolean {
   );
 }
 
+/**
+ * Why the actor may not touch a human's verdict: `agent` (never, ADR 0025), `scope` (a human's token without the scope
+ * `verdict`, issue #35), or `null` if it may.
+ */
+export function verdictBarrier(
+  db: Conn,
+  actor: VersionActor | undefined,
+): "agent" | "scope" | null {
+  if (!actor) return null;
+  if (isAgent(db, actor.userId)) return "agent";
+  return actor.mayJudge === false ? "scope" : null;
+}
+
+/** 403 `insufficient_scope` naming the scope `verdict` (issue #35): what a human's token without it gets. */
+export const verdictScopeMissing = (message: string) =>
+  new DomainError("forbidden", message, "insufficient_scope", { scope: "verdict" });
+
 /** Statuses that are a human's verdict (ADR 0025). */
 const VERDICTS: readonly VersionStatus[] = ["approved", "rejected"];
 
 /**
  * #23 (follow-up, ADR 0025 addendum): once a human has judged a version (approved or rejected), an agent no longer
  * changes its note, metadata or renditions; `forbidden` with the reason `agent_verdict_locked`. Its way forward is a new
- * version. Humans may.
+ * version. Neither does a human's token without the scope `verdict` (`insufficient_scope`): the change would alter
+ * what was judged. Sessions, the admin token and tokens with `verdict` may.
  */
-export function assertAgentMayEdit(
+export function assertMayEditJudged(
   db: Conn,
   actor: VersionActor | undefined,
   version: { status: VersionStatus },
 ) {
-  if (!VERDICTS.includes(version.status) || !isAgent(db, actor?.userId)) return;
-  throw new DomainError(
-    "forbidden",
-    `A human has ${version.status} this version; an agent no longer changes its note, metadata or renditions. Upload a new version instead`,
-    "agent_verdict_locked",
-  );
+  if (!VERDICTS.includes(version.status)) return;
+  const barrier = verdictBarrier(db, actor);
+  if (barrier === "agent") {
+    throw new DomainError(
+      "forbidden",
+      `A human has ${version.status} this version; an agent no longer changes its note, metadata or renditions. Upload a new version instead`,
+      "agent_verdict_locked",
+    );
+  }
+  if (barrier === "scope") {
+    throw verdictScopeMissing(
+      `This version is ${version.status}; changing its note, metadata or renditions needs a token with the scope "verdict"`,
+    );
+  }
 }
 
 /**
  * Makes an older version current again (F-12); nothing is deleted. A candidate set has no current version in the domain
  * sense; there this is invalid. `audit`: `version.made_current`, only if the current version actually changes.
- * `actor`: an agent may not make a rejected version current (D-4, #37: `forbidden`, `agent_rejected_version`); humans
- * may. Without it (internal paths) nothing is checked.
+ * `actor`: an agent may not make a rejected version current (D-4, #37: `forbidden`, `agent_rejected_version`), nor may
+ * a human's token without the scope `verdict` (`insufficient_scope`); sessions, the admin token and tokens with
+ * `verdict` may. Without it (internal paths) nothing is checked.
  */
 export function makeVersionCurrent(
   db: Conn,
@@ -1338,16 +1413,20 @@ export function makeVersionCurrent(
     }
     const version = getVersion(tx, assetId, number);
     // D-4 (#37): an agent rolls back to its own drafts, but a version a human rejected does not come back through it.
-    if (
-      version.status === "rejected" &&
-      asset.currentVersionId !== version.id &&
-      isAgent(tx, actor?.userId)
-    ) {
-      throw new DomainError(
-        "forbidden",
-        "A human rejected this version; an agent does not make it current again. Upload a new version instead",
-        "agent_rejected_version",
-      );
+    if (version.status === "rejected" && asset.currentVersionId !== version.id) {
+      const barrier = verdictBarrier(tx, actor);
+      if (barrier === "agent") {
+        throw new DomainError(
+          "forbidden",
+          "A human rejected this version; an agent does not make it current again. Upload a new version instead",
+          "agent_rejected_version",
+        );
+      }
+      if (barrier === "scope") {
+        throw verdictScopeMissing(
+          'This version is rejected; making it current again needs a token with the scope "verdict"',
+        );
+      }
     }
     const previousId = asset.currentVersionId;
     tx.update(assets).set({ currentVersionId: version.id }).where(eq(assets.id, assetId)).run();
@@ -1431,7 +1510,7 @@ export function updateVersion(
   const model = patch.model && parseModelOrientation(patch.model);
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);
-    assertAgentMayEdit(tx, actor, version);
+    assertMayEditJudged(tx, actor, version);
     let metadata: Record<string, unknown> | undefined = patch.metadata && {
       auto: version.metadata.auto,
       ...patch.metadata,

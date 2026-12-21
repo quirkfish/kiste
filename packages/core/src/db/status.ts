@@ -11,17 +11,25 @@ import {
   type VersionStatus,
 } from "../index.ts";
 import { recordAudit, versionTarget } from "./audit.ts";
-import { getAsset, getVersion, touchAsset } from "./catalog.ts";
+import {
+  getAsset,
+  getVersion,
+  touchAsset,
+  type VersionActor,
+  verdictBarrier,
+  verdictScopeMissing,
+} from "./catalog.ts";
 import type { Conn } from "./index.ts";
-import { assets, projects, statusChanges, users, versions } from "./schema.ts";
+import { assets, projects, statusChanges, versions } from "./schema.ts";
 import { indexAsset } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
 
 /**
  * Who sets the status: a user or the admin token (`userId: null`). Agents set only `AGENT_STATUSES`; project roles
- * restrict the rest. `audit`: context for the audit log (`version.status_changed`).
+ * restrict the rest. `mayJudge` as in `VersionActor`: `false` for a human's token without the scope `verdict`. `audit`:
+ * context for the audit log (`version.status_changed`).
  */
-export type StatusActor = { userId: string | null; audit?: AuditContext };
+export type StatusActor = VersionActor & { audit?: AuditContext };
 
 export type StatusChange = {
   id: string;
@@ -80,7 +88,9 @@ const HUMAN_STATUSES: readonly VersionStatus[] = ["approved", "rejected"];
  * Agents may only set `draft` and `review`; approving and rejecting is reserved for humans (ADR 0008); otherwise
  * `forbidden` with the reason `agent_status_forbidden`, even if nothing would change. The same applies to every change
  * by an agent on a version with `approved` or `rejected` (ADR 0025, addendum): only humans set these statuses, and an
- * agent does not undo their verdict; its way forward is a new version.
+ * agent does not undo their verdict; its way forward is a new version. A human's token without the scope `verdict`
+ * (`mayJudge: false`, issue #35) may neither give nor undo a verdict: `forbidden` with the reason `insufficient_scope`
+ * and `details.scope` `verdict`.
  */
 export function setVersionStatus(
   db: Conn,
@@ -93,19 +103,22 @@ export function setVersionStatus(
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);
     const judged = HUMAN_STATUSES.includes(version.status);
-    if (actor.userId !== null && (judged || !AGENT_STATUSES.includes(input.status))) {
-      const user = tx
-        .select({ kind: users.kind })
-        .from(users)
-        .where(eq(users.id, actor.userId))
-        .get();
-      if (user?.kind === "agent") {
+    if (judged || !AGENT_STATUSES.includes(input.status)) {
+      const barrier = verdictBarrier(tx, actor);
+      if (barrier === "agent") {
         throw new DomainError(
           "forbidden",
           AGENT_STATUSES.includes(input.status)
             ? "A human has judged this version; an agent does not change its status. The way forward is a new version"
             : `Agents set only ${AGENT_STATUSES.join(" or ")}; approving and rejecting is reserved for humans`,
           "agent_status_forbidden",
+        );
+      }
+      if (barrier === "scope") {
+        throw verdictScopeMissing(
+          judged
+            ? `This version is ${version.status}; changing its status needs a token with the scope "verdict"`
+            : 'Approving and rejecting needs a token with the scope "verdict"',
         );
       }
     }

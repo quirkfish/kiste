@@ -386,7 +386,8 @@ export type AuditDetailsMap = {
   };
   "user.enabled": { kind: UserKind };
   "user.admin_granted": Empty;
-  "user.admin_revoked": Empty;
+  /** `revokedInvitations`: the open invitations the demoted admin issued (each also `invitation.revoked`; older entries lack it). */
+  "user.admin_revoked": { revokedInvitations?: number };
   "member.added": { role: ProjectRole; invitationId?: string };
   "member.role_changed": FromTo<ProjectRole>;
   "member.removed": { role: ProjectRole };

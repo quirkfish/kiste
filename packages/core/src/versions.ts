@@ -18,12 +18,14 @@ import {
   type PickResult,
   type PromoteTarget,
   promoteCandidates,
+  readableBlobs,
   recordAudit,
   registerBlob,
   schema,
   setFavorite,
   setUploadIntentVersion,
   type UploadIntent,
+  uploadedBlobView,
   type Version,
   type VersionInput,
   versionTarget,
@@ -286,14 +288,21 @@ export function fulfilUploadIntent(
       throw new DomainError("forbidden", "The URL has expired", "url_expired");
     }
     const blobReach = authorize(intent);
+    // Whether the issuer could read the blob before this upload: only then does the answer carry its stored type.
+    const readableBefore =
+      intent.target.kind === "blob" &&
+      blobReach !== undefined &&
+      readableBlobs(tx, [blob.sha256], blobReach).has(blob.sha256);
     // The issuer uploaded the file (#34): they may attach and read it by its SHA-256, also with target `blob`.
-    const registered = registerBlob(tx, blob, intent.issuedBy);
+    const registered = registerBlob(tx, blob, {
+      userId: intent.issuedBy,
+      tokenId: intent.tokenId,
+    });
     if (!registered) throw new Error(`Blob ${blob.sha256} not found after registering`);
     const { target } = intent;
     if (target.kind === "blob") {
       commit();
-      const { sha256, size, mime } = registered;
-      return { kind: "blob", blob: { sha256, size, mime } };
+      return { kind: "blob", blob: uploadedBlobView(registered, blob.mime, readableBefore) };
     }
     const created = createVersionsIn(
       tx,

@@ -58,8 +58,13 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "POST /api/v1/agents/:id/tokens": ["token.created"],
     "POST /api/v1/agents/:id/tokens/:tokenId/revoke": ["token.revoked"],
 
-    // Accounts: one row per changed field.
-    "PATCH /api/v1/accounts/:id": ["user.renamed", "user.admin_granted", "user.admin_revoked"],
+    // Accounts: one row per changed field; demoting revokes the open invitations, one row each.
+    "PATCH /api/v1/accounts/:id": [
+      "user.renamed",
+      "user.admin_granted",
+      "user.admin_revoked",
+      "invitation.revoked",
+    ],
     // Disabling a human revokes their active guest links, one row per link (ADR 0019).
     "POST /api/v1/accounts/:id/disable": [
       "user.disabled",

@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-21
 - Amends [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) and [ADR 0016](0016-project-roles-and-membership.md) (blobs readable by any role anywhere), [ADR 0025](0025-cast-and-pass.md) (an agent never overrides a human's verdict)
+- Amended 2026-12-21 after the security review of #66 and #71 (last section): the rules for judged versions also bind a human's token without `verdict`; restricted tokens read only their own uploads; uploads no longer reveal the stored MIME type; a known timing limit.
 
 ## Context
 
@@ -43,3 +44,12 @@ The security review (#8) left three questions to the owner:
 - `blob_uploaders` rows of a blob are deleted when the blob itself is purged with its last referencing asset; otherwise they stay (a few bytes per upload).
 - New error reasons `agent_rejected_version` and `agent_verdict_locked` (403), documented in `docs/agents.md` with hints for MCP.
 - Agents that edited metadata of approved versions (e.g. to add a check result) must upload a new version instead.
+
+## Amendment 2026-12-21: review of #66 and #71
+
+A security review of the two pull requests that implemented this ADR found gaps; the owner decided to close four and document one.
+
+- **Judged versions bind every actor that may not judge.** The three rules above (status of an `approved` or `rejected` version, note, metadata and renditions of a judged version, making a rejected version current) only checked for agents. A human's personal token without the scope `verdict` (ADR 0008, D-2) could therefore undo a verdict, e.g. `approved` → `draft`, which is exactly what the scope keeps from it. Now the rules hold for everyone who **may not judge**: agents (always) and a human's token without `verdict`. Sessions, the admin token and tokens with `verdict` may. The server passes `mayJudge` from the actor into the domain logic (`setVersionStatus`, `assertMayEditJudged`, `makeVersionCurrent`). Agents keep their codes (`agent_status_forbidden`, `agent_verdict_locked`, `agent_rejected_version`); a human's token gets 403 `insufficient_scope` with `error.details.scope` = `verdict` and `WWW-Authenticate` naming the scope, so the person knows which token to create.
+- **A token restricted to projects reads only its own uploads.** The uploader grant was per user, so a token for project A could read and attach every blob its human had uploaded with any other token or the session, from any project. A new table `blob_token_uploaders` (token, SHA-256) records the API token of every upload (`PUT /blobs`, tus, presigned URLs issued with a token); a token with a project list counts only its own rows. Tokens without a project list and sessions keep counting all of the user's uploads (`blob_uploaders`). No backfill: a restricted token that uploaded a blob before this change uploads it again to attach it.
+- **Uploads no longer reveal the stored MIME type.** `PUT /blobs` and a presigned upload with target `blob` answered with `blobs.mime`, the type of the first upload: for a blob someone else had uploaded first, a differing type showed that the file existed. They now answer with the caller's own normalized type unless the caller could read the blob before. (Reading the blob afterwards still serves the stored type, as every blob route does.)
+- **Known limit: timing.** `GET /blobs/{sha256}` answers 404 for an unknown and for someone else's existing blob alike, but the second takes measurably longer (about 0.14 ms on a LAN: the existence check finds a row and then looks for references). The same holds for "Unknown blobs" when attaching. Telling them apart needs the exact hash, many requests over a quiet network, and reveals only that a file with that hash exists somewhere on the instance, not its content or project. Making both paths equally slow is not worth the cost for a self-hosted team tool; it stays documented here.

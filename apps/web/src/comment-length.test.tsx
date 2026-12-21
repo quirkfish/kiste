@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "vitest";
 import MarkdownView from "@/components/asset-detail/markdown-view";
 import { CommentBody } from "@/components/comments/comment-body";
 import {
+  COMMENT_MARKDOWN_MAX_CHARS,
   COMMENT_PREVIEW_CHARS,
   COMMENT_PREVIEW_LINES,
   commentPreview,
@@ -67,4 +68,33 @@ test("normal nesting renders as before", () => {
   expect(container.querySelectorAll("ul")).toHaveLength(3);
   expect(container.querySelector("strong")?.textContent).toBe("three");
   expect(container.querySelector("blockquote")).toBeTruthy();
+});
+
+test("a table at the cut-off depth does not carry unlimited nesting in its cells", () => {
+  // Quotes up to the cut-off, then a table whose cell holds deeply nested emphasis (review of #66/#71).
+  const quotes = "> ".repeat(MAX_MARKDOWN_DEPTH - 2);
+  const cell = `${"*a ".repeat(300)}deepest${" a*".repeat(300)}`;
+  const text = `${quotes}| h |\n${quotes}| - |\n${quotes}| ${cell} |`;
+  const { container } = render(<MarkdownView compact text={text} />);
+  const deepest = (node: Element): number =>
+    Math.max(0, ...[...node.children].map((child) => 1 + deepest(child)));
+  expect(deepest(container)).toBeLessThan(MAX_MARKDOWN_DEPTH + 8);
+  expect(container.textContent).toContain("deepest");
+});
+
+test("Markdown files are depth-limited too", () => {
+  const { container } = render(<MarkdownView text={`${"> ".repeat(200)}deepest`} />);
+  expect(container.querySelectorAll("blockquote").length).toBeLessThan(MAX_MARKDOWN_DEPTH);
+  expect(container.textContent).toContain("deepest");
+});
+
+test("an expanded comment longer than COMMENT_MARKDOWN_MAX_CHARS shows as plain text", async () => {
+  const text = `**bold** ${"word ".repeat(COMMENT_MARKDOWN_MAX_CHARS / 5)}the end`;
+  const { container } = render(<CommentBody text={text} />);
+  await screen.findByText(/bold/);
+  expect(container.querySelector("strong")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+  expect(await screen.findByText(/the end/)).toBeTruthy();
+  expect(container.querySelector("strong")).toBeNull();
+  expect(container.textContent).toContain("**bold**");
 });

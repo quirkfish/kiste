@@ -307,6 +307,13 @@ export function createApp(options: AppOptions) {
   app.notFound((c) => c.json(errorBody("not_found", "Not found"), 404));
   app.onError((err, c) => {
     if (err instanceof DomainError) {
+      // A scope the domain logic found missing (`verdict`, issue #35): the same header as from `requireScope`.
+      if (err.reason === "insufficient_scope" && typeof err.details?.scope === "string") {
+        c.header(
+          "WWW-Authenticate",
+          `Bearer realm="kiste", error="insufficient_scope", scope="${err.details.scope}"`,
+        );
+      }
       return c.json(
         errorBody(err.reason ?? err.code, err.message, err.details),
         DOMAIN_STATUS[err.code],
