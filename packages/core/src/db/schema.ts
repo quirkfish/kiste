@@ -333,7 +333,12 @@ export const renditions = sqliteTable(
     blobSha256: text("blob_sha256")
       .notNull()
       .references(() => blobs.sha256),
-    source: text("source", { enum: ["generated", "uploaded"] }).notNull(),
+    /**
+     * `generated`: made by the server from the main file; `uploaded`: supplied by whoever uploads (agent, CLI, REST);
+     * `viewer`: a still the web UI's 3D viewer rendered for a model without a supplied thumbnail (ADR 0034). A supplied
+     * rendition replaces a viewer-made one of the same kind.
+     */
+    source: text("source", { enum: ["generated", "uploaded", "viewer"] }).notNull(),
     /** Like `version_files.mime`: the type declared for this rendition (#31). */
     mime: text("mime").notNull().default("application/octet-stream"),
     createdAt: createdAt(),

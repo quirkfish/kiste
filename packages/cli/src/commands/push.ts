@@ -3,7 +3,7 @@ import { type Asset, newIdempotencyKey } from "@quirkfish/kiste-api";
 import { explainNotFound, parseRef, resolveAsset } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";
-import { formatSize, plain } from "../format.ts";
+import { formatSize, plain, uploadWarningLine } from "../format.ts";
 import { optionsHelp } from "../help.ts";
 import {
   jsonObjectOption,
@@ -223,6 +223,9 @@ export const push: Command = {
           version,
           `Pushed ${fileName} to ${plain(plan.asset.ref)} as version ${version.number} (${size})\nWeb UI: ${plain(plan.asset.url)}${renditionLine}`,
         );
+        for (const { code } of version.warnings ?? []) {
+          ctx.out.note(uploadWarningLine(code, fileName));
+        }
       } else {
         const created = await uploader.uploadAsset(
           {
@@ -241,6 +244,9 @@ export const push: Command = {
           created,
           `Created ${plain(created.ref)} from ${fileName} (${size}), version ${created.currentVersion ?? 1}\nWeb UI: ${plain(created.url)}${tagLine}${renditionLine}`,
         );
+        for (const { code } of created.warnings ?? []) {
+          ctx.out.note(uploadWarningLine(code, fileName));
+        }
       }
       await resumption.settled();
     } catch (err) {

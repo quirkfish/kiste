@@ -276,7 +276,8 @@ export function createShareLink(
         .where(
           and(
             eq(renditions.versionId, versionId),
-            eq(renditions.source, "uploaded"),
+            // A still from the 3D viewer (ADR 0034) is bytes an editor sent, like a supplied one: frozen too.
+            inArray(renditions.source, ["uploaded", "viewer"]),
             inArray(renditions.kind, [...SHARED_RENDITION_KINDS]),
           ),
         )

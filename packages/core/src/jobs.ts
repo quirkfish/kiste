@@ -9,18 +9,28 @@ import {
   failJob,
   finishJob,
   getVersionById,
+  isAgent,
   JOB_TYPES,
   type Job,
   JobError,
   type JobFailure,
   latestJobs,
   listRenditions,
+  type RenditionAttach,
+  type RenditionOrigin,
   recordAudit,
   releaseRunningJobs,
   type VersionActor,
   versionTarget,
 } from "./db/index.ts";
-import { type AuditContext, DomainError, errorDetail, type Notice } from "./index.ts";
+import {
+  type AuditContext,
+  DomainError,
+  errorDetail,
+  type Notice,
+  type UploadWarningCode,
+  uploadWarnings,
+} from "./index.ts";
 import { applyAutoMetadata } from "./metadata.ts";
 import type { BlobStore } from "./storage.ts";
 import {
@@ -241,24 +251,51 @@ export function regenerateRenditions(
 }
 
 /**
- * Attaches a supplied rendition to an existing version (ADR 0022, `addUploadedRendition`), in one transaction with its
- * audit row `version.rendition_added` (#23). A kind the server generates for this version (`thumb-256`, `thumb-1024`
- * of an image it can read) is refused with `conflict` (`rendition_generated`): a supplied file never takes the place of
- * a generated thumbnail, so what a human approved keeps looking as it did. For audio, video and other main files the
- * server makes no thumbnails, and a supplied `thumb-256` stays the way to give them one. Returns whether it was attached
- * (`false`: the kind already existed, nothing changed, no audit row). `actor`: neither an agent nor a human's token
- * without `verdict` adds renditions to a judged version (`assertMayEditJudged`, #23); `blobReach`: only a blob it may read (#34), otherwise "Unknown blobs".
+ * Attaches a rendition to an existing version (ADR 0022, `addUploadedRendition`), in one transaction with its audit row
+ * `version.rendition_added` (#23). A kind the server generates for this version (`thumb-256`, `thumb-1024` of an image
+ * it can read) is refused with `conflict` (`rendition_generated`): a supplied file never takes the place of a generated
+ * thumbnail, so what a human approved keeps looking as it did. For audio, video and other main files the server makes no
+ * thumbnails, and a supplied `thumb-256` stays the way to give them one.
+ *
+ * `origin` `viewer` (ADR 0034): a still the web UI's 3D viewer rendered, only for `thumb-256` and `thumb-1024`. A
+ * supplied rendition replaces a viewer-made one; `replace` (a human's "Use this view as thumbnail", never an agent's)
+ * lets a viewer still replace a supplied one. Returns what happened (`kept`: nothing changed, no audit row). `actor`:
+ * neither an agent nor a human's token without `verdict` adds renditions to a judged version (`assertMayEditJudged`,
+ * #23); `blobReach`: only a blob it may read (#34), otherwise "Unknown blobs".
  */
 export function addSuppliedRendition(
   db: Conn,
   versionId: string,
-  rendition: { kind: string; sha256: string; mime?: string | null },
+  rendition: {
+    kind: string;
+    sha256: string;
+    mime?: string | null;
+    origin?: RenditionOrigin;
+    replace?: boolean;
+  },
   audit?: AuditContext,
   actor?: VersionActor & { blobReach?: BlobReach },
-): boolean {
+): RenditionAttach {
   return db.transaction((tx) => {
     const version = getVersionById(tx, versionId);
     assertMayEditJudged(tx, actor, version);
+    const origin = rendition.origin ?? "uploaded";
+    if (origin === "viewer" && !thumbnailKinds.includes(rendition.kind)) {
+      throw new DomainError(
+        "invalid",
+        `The 3D viewer only makes thumbnails (${thumbnailKinds.join(", ")}), not "${rendition.kind}"`,
+      );
+    }
+    if (rendition.replace && origin !== "viewer") {
+      throw new DomainError("invalid", 'Only a rendition with origin "viewer" takes replace');
+    }
+    if (rendition.replace && isAgent(tx, actor?.userId)) {
+      throw new DomainError(
+        "forbidden",
+        "Only a human replaces a supplied thumbnail with a view from the 3D viewer",
+        "human_only",
+      );
+    }
     const main = version.files.find((f) => f.role === "main");
     if (thumbnailKinds.includes(rendition.kind) && main && canThumbnail(main.mime)) {
       throw new DomainError(
@@ -267,15 +304,16 @@ export function addSuppliedRendition(
         "rendition_generated",
       );
     }
-    const added = addUploadedRendition(
+    const result = addUploadedRendition(
       tx,
       versionId,
       rendition.kind,
       rendition.sha256,
       rendition.mime,
       actor?.blobReach,
+      { origin, replace: rendition.replace },
     );
-    if (added) {
+    if (result !== "kept") {
       recordAudit(tx, audit, () => {
         const stored = listRenditions(tx, versionId).find((r) => r.kind === rendition.kind);
         return {
@@ -286,12 +324,31 @@ export function addSuppliedRendition(
             kind: rendition.kind,
             sha256: rendition.sha256,
             mime: stored?.mime ?? "",
+            ...(origin === "viewer" ? { origin } : {}),
+            ...(result === "replaced" ? { replaced: true } : {}),
           },
         };
       });
     }
-    return added;
+    return result;
   });
+}
+
+/**
+ * The upload hints (`uploadWarnings`) for a version just created, from its main file and its renditions; `undefined`
+ * when there are none, so the response leaves `warnings` out.
+ */
+export function createdVersionWarnings(
+  db: Conn,
+  version: { id: string; files: { role: string; mime: string; path: string }[] },
+): Notice<UploadWarningCode>[] | undefined {
+  const main = version.files.find((f) => f.role === "main");
+  if (!main) return undefined;
+  const warnings = uploadWarnings(
+    main,
+    listRenditions(db, version.id).map((r) => r.kind),
+  );
+  return warnings.length > 0 ? warnings : undefined;
 }
 
 export type RenditionStatus = "none" | "pending" | "done" | "failed";

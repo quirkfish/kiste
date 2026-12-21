@@ -21,6 +21,7 @@ const png = readFileSync(
 const TOOLS = [
   "add_candidates",
   "add_comment",
+  "add_rendition",
   "create_asset",
   "create_candidate_set",
   "create_project",
@@ -1570,6 +1571,92 @@ describe("renditions via MCP", () => {
     expect(renditions.items).toContainEqual(
       expect.objectContaining({ kind: "preview-glb", sha256: glbSha, source: "uploaded" }),
     );
+  });
+
+  test("a model without thumb-256: upload_version warns, add_rendition attaches it later and replaces a viewer still", async () => {
+    const t = await setup();
+    const { ok, fails } = await t.agentMcp();
+    await ok("create_asset", { project: "moonbase", name: "Anchor" });
+    const intent = await ok("upload_version", {
+      asset: "moonbase/anchor",
+      path: "anchor.glb",
+      mime: "model/gltf-binary",
+    });
+    expect(intent.warnings).toEqual([
+      expect.objectContaining({
+        code: "model_without_thumbnail",
+        message: expect.stringContaining("add_rendition"),
+      }),
+    ]);
+    const created = await t.put(intent.url, glb);
+    expect(((await created.json()) as { warnings?: unknown }).warnings).toEqual([
+      { code: "model_without_thumbnail" },
+    ]);
+    const asset = (await t.api("GET", "/assets/by-ref?ref=moonbase/anchor")).body;
+
+    // A human's viewer still comes first (ADR 0034); the agent's thumbnail replaces it.
+    const still = await t.upload(new TextEncoder().encode("viewer-still"), "image/webp");
+    const viewer = await t.api("POST", `/assets/${asset.id}/versions/1/renditions`, {
+      kind: "thumb-256",
+      sha256: still,
+      origin: "viewer",
+    });
+    expect(viewer.status).toBe(201);
+
+    const thumbs = ["thumb-a", "thumb-b"].map((n) => new TextEncoder().encode(n));
+    const { uploads } = await ok("upload_rendition", {
+      files: thumbs.map((_, i) => ({ path: `t${i}.webp`, mime: "image/webp" })),
+    });
+    const shas: string[] = [];
+    for (const [i, u] of uploads.entries()) {
+      const res = await t.put(u.url, thumbs[i] as Uint8Array);
+      shas.push(((await res.json()) as { sha256: string }).sha256);
+    }
+    const attached = await ok("add_rendition", {
+      asset: "moonbase/anchor",
+      kind: "thumb-256",
+      sha256: shas[0],
+    });
+    expect(attached).toMatchObject({ asset: "moonbase/anchor", version: 1, attached: true });
+    const items = (await t.api("GET", `/assets/${asset.id}/versions/1/renditions`)).body.items;
+    expect(items).toContainEqual(
+      expect.objectContaining({ kind: "thumb-256", sha256: shas[0], source: "uploaded" }),
+    );
+
+    // A supplied one stays: a second thumbnail is not attached, and an agent may not replace it as a "viewer" still.
+    const again = await ok("add_rendition", {
+      asset: "moonbase/anchor",
+      version: 1,
+      kind: "thumb-256",
+      sha256: shas[1],
+    });
+    expect(again).toMatchObject({ attached: false, note: expect.stringContaining("uploaded") });
+    const replace = await t
+      .token(t.bot.id)
+      .request("POST", `/assets/${asset.id}/versions/1/renditions`, {
+        kind: "thumb-256",
+        sha256: shas[1],
+        origin: "viewer",
+        replace: true,
+      });
+    expect(replace.status).toBe(403);
+    expect(replace.body.error.code).toBe("human_only");
+
+    // A version with its thumbnail gets no warning.
+    const withThumb = await ok("upload_version", {
+      asset: "moonbase/anchor",
+      path: "anchor.glb",
+      mime: "model/gltf-binary",
+      renditions: [{ kind: "thumb-256", sha256: shas[0] }],
+    });
+    expect(withThumb.warnings).toBeUndefined();
+    expect(
+      await fails("add_rendition", {
+        asset: "moonbase/nothing",
+        kind: "thumb-256",
+        sha256: shas[0],
+      }),
+    ).toContain("not_found");
   });
 
   test("add_candidates with renditions per candidate: each carries its own", async () => {

@@ -9,6 +9,12 @@ export type Bounds = { min: Vec3; max: Vec3 };
 export const LIGHT_PRESETS = ["studio", "outdoor", "neutral"] as const;
 export type LightPreset = (typeof LIGHT_PRESETS)[number];
 
+/**
+ * Background of thumbnails the viewer renders (ADR 0034): the dark slate of the cards (`--secondary` of the dark theme),
+ * so a model's tile looks like the type icon's it replaces.
+ */
+export const THUMBNAIL_BACKGROUND = "#26313c";
+
 /** The camera's (vertical) field of view in degrees. */
 export const FOV = 45;
 /** Margin around the model in the initial view. */
@@ -99,6 +105,12 @@ export type ModelStage = {
   occluded(position: Vec3): boolean;
   /** Flies the camera to a saved view; `instant` jumps without flying (reduced motion). */
   restore(look: Look, instant: boolean): void;
+  /**
+   * Renders a square still of the model (ADR 0034), `size` pixels wide, without grid, on the thumbnail background:
+   * `initial` from the initial view (three-quarter front, the whole model), `current` from where the camera stands now.
+   * Offscreen at that size, not a copy of the canvas on screen. Missing in stand-ins (tests).
+   */
+  capture?(view: "initial" | "current", size: number): HTMLCanvasElement;
 };
 
 /** Duration of the flight to a saved view in milliseconds. */

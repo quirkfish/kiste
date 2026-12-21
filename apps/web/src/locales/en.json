@@ -1171,6 +1171,9 @@
       "reset": "Reset camera",
       "turntable": "Turntable (rotate automatically)",
       "wireframe": "Wireframe",
+      "useAsThumbnail": "Use this view as thumbnail",
+      "thumbnailSaved": "Thumbnail updated from this view.",
+      "thumbnailFailed": "The thumbnail could not be saved.",
       "showHidden": "Show collision and helper shapes",
       "lighting": "Lighting",
       "light": {

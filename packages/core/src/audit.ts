@@ -233,8 +233,18 @@ export type AuditDetailsMap = {
   };
   "version.updated": { number: number; fields: ("note" | "metadata" | "metadata.auto")[] };
   "version.made_current": { number: number; previousNumber: number | null };
-  /** A supplied rendition attached to an existing version (#23); `mime` as stored for it. */
-  "version.rendition_added": { number: number; kind: string; sha256: string; mime: string };
+  /**
+   * A rendition attached to an existing version (#23); `mime` as stored for it. `origin` `viewer`: a still from the web
+   * UI's 3D viewer; `replaced`: it took the place of an existing one of the kind (ADR 0034).
+   */
+  "version.rendition_added": {
+    number: number;
+    kind: string;
+    sha256: string;
+    mime: string;
+    origin?: "viewer";
+    replaced?: true;
+  };
   /** Generated renditions and metadata queued again (#23); the job replaces generated ones in place. */
   "version.renditions_regenerated": { number: number };
   "version.status_changed": {

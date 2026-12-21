@@ -2,6 +2,7 @@
 
 - Status: superseded by [ADR 0025](0025-cast-and-pass.md)
 - Date: 2026-11-24
+- Amended by [ADR 0034](0034-model-thumbnails-from-the-viewer.md): attaching a rendition later replaces a thumbnail the 3D viewer made.
 - Amended [ADR 0021](0021-inbox-only-for-questions.md) (review requests had left the inbox; a favorite took a set out of it) and [ADR 0012](0012-web-ui-workshop-and-library.md) (the inbox had two lists).
 
 [ADR 0025](0025-cast-and-pass.md) replaced this list by the project's cast and the pass: the list "Submitted", the inbox side `pile` and the reasons `set_open` and `review` are gone, and "mark everything as seen" became a timestamp per human and project (`project_seen`). This record is kept for its reasoning, which ADR 0025 builds on.

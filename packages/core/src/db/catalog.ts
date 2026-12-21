@@ -1218,13 +1218,21 @@ export function addGeneratedRendition(
     .run();
 }
 
+/** Who made a rendition attached afterwards: supplied by the uploader, or a still from the web UI's 3D viewer (ADR 0034). */
+export type RenditionOrigin = "uploaded" | "viewer";
+
+/** What attaching a rendition did: `added` (new kind), `replaced` (took the place of an existing one), `kept` (unchanged). */
+export type RenditionAttach = "added" | "replaced" | "kept";
+
 /**
- * Attaches a supplied rendition to a version that already exists. When a version is created, renditions go along
+ * Attaches a rendition to a version that already exists. When a version is created, renditions go along
  * (`renditions` on `createVersion`); for anything uploaded before, there was no way, and so no waveform for audio and
  * video versions, because `createThumbnails` only generates from images (ADR 0022).
  *
- * An existing kind stays as it is: `false` means "already there", nothing was overwritten. So a repeated run is
- * harmless, and `renditions/regenerate` (generated ones only) does not get in its way.
+ * An existing kind stays as it is (`kept`): a repeated run is harmless, and `renditions/regenerate` (generated ones
+ * only) does not get in its way. Exceptions (ADR 0034): a supplied rendition (`origin` `uploaded`) replaces one the 3D
+ * viewer made, and a viewer still with `replace` (a human's explicit "Use this view as thumbnail") replaces a viewer-made
+ * or supplied one. A generated one is never replaced here.
  */
 export function addUploadedRendition(
   db: Conn,
@@ -1233,7 +1241,9 @@ export function addUploadedRendition(
   sha256: string,
   mime?: string | null,
   blobReach?: BlobReach,
-): boolean {
+  options: { origin?: RenditionOrigin; replace?: boolean } = {},
+): RenditionAttach {
+  const origin = options.origin ?? "uploaded";
   const known = db
     .select({ sha256: blobs.sha256, mime: blobs.mime })
     .from(blobs)
@@ -1242,19 +1252,27 @@ export function addUploadedRendition(
   if (!known || (blobReach && !readableBlobs(db, [sha256], blobReach).has(sha256))) {
     throw new DomainError("invalid", `Unknown blobs: ${sha256}`);
   }
-  return (
-    db
-      .insert(renditions)
-      .values({
-        versionId,
-        kind,
-        blobSha256: sha256,
-        source: "uploaded",
-        mime: referenceMime(mime, known.mime),
-      })
-      .onConflictDoNothing()
-      .run().changes > 0
-  );
+  const row = { blobSha256: sha256, source: origin, mime: referenceMime(mime, known.mime) };
+  const existing = db
+    .select({ source: renditions.source })
+    .from(renditions)
+    .where(and(eq(renditions.versionId, versionId), eq(renditions.kind, kind)))
+    .get();
+  if (!existing) {
+    db.insert(renditions)
+      .values({ versionId, kind, ...row })
+      .run();
+    return "added";
+  }
+  const replaces =
+    existing.source !== "generated" &&
+    (origin === "viewer" ? options.replace === true : existing.source === "viewer");
+  if (!replaces) return "kept";
+  db.update(renditions)
+    .set({ ...row, createdAt: new Date() })
+    .where(and(eq(renditions.versionId, versionId), eq(renditions.kind, kind)))
+    .run();
+  return "replaced";
 }
 
 /**
