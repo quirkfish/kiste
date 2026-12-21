@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-20
 - Amends [ADR 0004](0004-sessions-for-web-tokens-for-agents.md) (checks at first setup; the login lock can be reset from outside) and [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) (disabled users, token revocation).
+- Amended 2026-12-21: session hygiene and the login lock, decisions D-7 and D-9 of the security review (see the last section).
 
 ## Context
 
@@ -212,3 +213,20 @@ Every write function of this ADR takes the optional audit context (ADR 0018) and
 - A link is shown only once and, without email, is only as reliable as the admin's channel; expiry and revocation limit the damage.
 - The handle namespace stays global: `handle_taken` tells the holder of a valid link that a handle exists, including handles of humans in foreign projects and of disabled accounts (ADR 0016 only limits whom `GET /users` shows).
 - **Argon2 is capped (issue #13, verified):** many parallel logins did fill the libuv thread pool (19 MiB per check, the pool shared with all file I/O); 1000 queued attempts made a legitimate login and an `fs.stat` wait seconds. Now at most 2 hashes or checks run at a time (`packages/core/src/db/password-hash.ts`), at most 16 more wait, and anything beyond that gets 429 `busy` with `Retry-After: 2` before any work and before it counts toward the lock: login, password change, first setup and accepting a link alike. The lock map holds at most 10,000 handles; beyond that the oldest entry (by last attempt) goes, instead of a scan of the whole map per attempt. A flood with fresh handles can thereby push out an older lock; a lock per client address would stop that, but the server trusts no proxy header (decision D-7 in issue #8). Remaining gap: a flood still slows sign-in for everyone (the queue is shared), it just no longer stalls file access.
+
+## Amendment 2026-12-21: session hygiene and the login lock (D-7, D-9)
+
+Decided by the owner on 2026-12-21 (issues #40 and #42, from the security review #8).
+
+**Login lock stays per handle (D-7, #40).** Ten failed attempts lock a handle for 15 minutes, whoever makes them, also for the only admin. Kept on purpose:
+
+- **The admin token is the recovery path.** It is never locked (see Consequences) and issues a reset link or does the admin's work through the API ([recovery without an admin account](../features.md#recovery-without-an-admin-account)). An attacker can therefore delay a sign-in, but not take an instance away from its operator.
+- **No lock per client address:** Kiste trusts no proxy headers (no `Forwarded`, no trusted-proxy setting). Behind a reverse proxy every request comes from the proxy's address, so a lock per (handle, IP) would be a lock per proxy: the same as now, plus a false sense of protection. A trusted-proxy setting would be a configuration trap of its own.
+- **Revisit** with an exponential delay instead of a hard lock (option C in #40) if people report lockouts.
+
+**Session hygiene (D-9, #42).**
+
+- **Own password change revokes open reset links.** `setPassword` (only `POST /auth/password`) ends the other sessions as before and now also revokes the account's open reset link in the same transaction: otherwise a link issued earlier (perhaps because the account was thought compromised) would still replace the password just chosen. `password.changed` counts it (`revokedLinks`).
+- **Login ends the replaced session.** `POST /auth/login` deletes the session of a session cookie sent along before it sets the new one, as accepting a link already did (step 6 of acceptance). A failed login leaves it alone. So a shared browser does not leave a valid session row behind that only the cookie forgot.
+- **Disabling revokes the invitations the human issued.** An invitation creates an account with memberships its issuer chose; a disabled admin's must not. Disabling a human revokes their open invitations in the same transaction (one `invitation.revoked` row each, `user.disabled` counts them as `revokedInvitations`). Final like guest links: enabling does not revive them, the admin issues new ones.
+- **`Cache-Control` of files on session routes** was already `private, max-age=31536000, immutable` (`IMMUTABLE_CACHE` in `download.ts`, since the files were first served): a shared cache never stores them, the browser keeps them because a SHA-256 never changes. Kept as it is; a test now covers the header on the file routes of a session.

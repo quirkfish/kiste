@@ -562,10 +562,10 @@ export const searchDocs = sqliteTable("search_docs", {
  * Upload intents (F-61, ADR 0009): what becomes of the file that arrives once without authentication via a presigned
  * URL. It is the main file of a new version with `path`, note, metadata, provenance and supplied renditions (already
  * uploaded blobs). Issuers are the kind of authentication (`issuer_kind`), the user (empty for the admin token) and the
- * token they created the intent with (empty for session and admin token); on redemption their rights at that time count,
- * and if the three do not match, the intent is invalid. Redeeming sets `used_at` when it creates the version, and
- * `version_id` in the same transaction: so whoever lost the response to the upload learns on a second `PUT`
- * (`url_used`) which version was created.
+ * token they created the intent with (empty for session and admin token) or the session (`session_ref`, ADR 0009); on
+ * redemption their rights at that time count, and if these do not match, the intent is invalid. Redeeming sets
+ * `used_at` when it creates the version, and `version_id` in the same transaction: so whoever lost the response to the
+ * upload learns on a second `PUT` (`url_used`) which version was created.
  */
 export const uploadIntents = sqliteTable("upload_intents", {
   id: text("id").primaryKey(),
@@ -582,6 +582,11 @@ export const uploadIntents = sqliteTable("upload_intents", {
   issuerKind: text("issuer_kind", { enum: ISSUER_KINDS }).notNull(),
   issuedBy: text("issued_by").references(() => users.id),
   tokenId: text("token_id").references(() => apiTokens.id),
+  /**
+   * Issued via a session: the session it was issued with (derived from its hash, `getSession(…).ref`); empty otherwise,
+   * and for intents created before this column existed, which therefore no longer apply (ADR 0009).
+   */
+  sessionRef: text("session_ref"),
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
   usedAt: integer("used_at", { mode: "timestamp_ms" }),
   /** The created version or candidate; empty while unused, and for intents used before this column existed. */

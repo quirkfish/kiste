@@ -61,7 +61,11 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     // Accounts: one row per changed field.
     "PATCH /api/v1/accounts/:id": ["user.renamed", "user.admin_granted", "user.admin_revoked"],
     // Disabling a human revokes their active guest links, one row per link (ADR 0019).
-    "POST /api/v1/accounts/:id/disable": ["user.disabled", "share_link.revoked"],
+    "POST /api/v1/accounts/:id/disable": [
+      "user.disabled",
+      "share_link.revoked",
+      "invitation.revoked",
+    ],
     "POST /api/v1/accounts/:id/enable": ["user.enabled"],
     "POST /api/v1/accounts/:id/password-reset": ["reset.issued"],
     "PATCH /api/v1/auth/me": ["user.renamed"],

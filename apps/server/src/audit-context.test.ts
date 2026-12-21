@@ -24,7 +24,7 @@ function setup() {
   const session = createSession(db, userId);
   const { token, apiToken } = createApiToken(db, { userId, name: "ci", scopes: ["read"] });
   /** Who issued the presigned URL; on redemption they act, not the HTTP client. */
-  let issuer: Issuer = { kind: "admin", userId: null, tokenId: null };
+  let issuer: Issuer = { kind: "admin", userId: null, tokenId: null, sessionRef: null };
 
   const app = createRouter();
   app.use(requestId());
@@ -136,8 +136,12 @@ describe("auditContext", () => {
 
 describe("contexts without an HTTP actor", () => {
   test("issuerContext: an unknown kind is an error, never the admin token", () => {
-    expect(() => issuerContext({ kind: "guest", userId: null, tokenId: null }, null)).toThrow();
-    expect(() => issuerContext({ kind: "toString", userId: null, tokenId: null }, null)).toThrow();
+    expect(() =>
+      issuerContext({ kind: "guest", userId: null, tokenId: null, sessionRef: null }, null),
+    ).toThrow();
+    expect(() =>
+      issuerContext({ kind: "toString", userId: null, tokenId: null, sessionRef: null }, null),
+    ).toThrow();
   });
 
   test("accountLinkContext: the account of the link with a session", () => {

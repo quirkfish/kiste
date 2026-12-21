@@ -59,8 +59,8 @@ export type ApiTokenInput = {
 /**
  * Creates a token and returns it in plain text, the only time. The token is `kiste_` plus 32 random bytes as base64url;
  * its SHA-256 and the first eight characters after `kiste_` as a prefix are stored. Projects must exist and lie in
- * `allowedProjects`; a disabled user gets no token (`conflict`). With context `token.created` (target the token with
- * prefix, never token or hash); the actor can be someone other than the owner.
+ * `allowedProjects`; a disabled user gets no token (`conflict`), an agent no `verdict` scope (`invalid`). With context
+ * `token.created` (target the token with prefix, never token or hash); the actor can be someone other than the owner.
  */
 export function createApiToken(
   db: Conn,
@@ -81,12 +81,16 @@ export function createApiToken(
   }
   return db.transaction((tx) => {
     const user = tx
-      .select({ handle: users.handle, disabledAt: users.disabledAt })
+      .select({ handle: users.handle, kind: users.kind, disabledAt: users.disabledAt })
       .from(users)
       .where(eq(users.id, input.userId))
       .get();
     if (!user) throw new DomainError("not_found", "User not found");
     if (user.disabledAt) throw new DomainError("conflict", "The user is disabled");
+    // Agents never judge (ADR 0008): a token that could approve or reject would only ever get 403 from the status rule.
+    if (user.kind === "agent" && scopes.includes("verdict")) {
+      throw new DomainError("invalid", "An agent token cannot have the scope verdict");
+    }
     const projectIds = [
       ...new Set((input.projects ?? []).map((p) => resolveProject(tx, p, input.allowedProjects))),
     ];

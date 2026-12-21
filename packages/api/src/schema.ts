@@ -165,7 +165,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in with handle and password; sets the session cookie */
+        /**
+         * Sign in with handle and password; sets the session cookie
+         * @description A session cookie sent along is replaced: its session ends, also when it belongs to another user. A failed sign-in leaves it as it is.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3153,7 +3156,7 @@ export interface paths {
         put?: never;
         /**
          * Set the status of a version (draft, review, approved, rejected), optionally with a reason; counts as activity
-         * @description Every change to another status is allowed. With the same status nothing changes: no history row, 200 with the unchanged version (safe to repeat). Exception: rejecting an already rejected version again with a non-empty reason that differs from the reason of the last rejection (if it has none, it counts as empty) yields 409 with the code `already_rejected`; `error.details` names the existing rejection (`reason`, `by`, `at`), nothing changes. With the same reason or without one it stays 200. A rejection is open as long as the rejected version is the current one of the asset. Agents only set `draft` and `review`; `approved` and `rejected` yield 403 with the code `agent_status_forbidden` for them. The same applies to every change by an agent on a version that is already `approved` or `rejected`: a human has judged it, the agent's way is a new version.
+         * @description Every change to another status is allowed. With the same status nothing changes: no history row, 200 with the unchanged version (safe to repeat). Exception: rejecting an already rejected version again with a non-empty reason that differs from the reason of the last rejection (if it has none, it counts as empty) yields 409 with the code `already_rejected`; `error.details` names the existing rejection (`reason`, `by`, `at`), nothing changes. With the same reason or without one it stays 200. A rejection is open as long as the rejected version is the current one of the asset. Agents only set `draft` and `review`; `approved` and `rejected` yield 403 with the code `agent_status_forbidden` for them. The same applies to every change by an agent on a version that is already `approved` or `rejected`: a human has judged it, the agent's way is a new version. With an API token, `approved` and `rejected` also need the scope `verdict` (403 `insufficient_scope` otherwise); a token never has it by default.
          */
         post: {
             parameters: {
@@ -5326,7 +5329,7 @@ export interface paths {
          *
          *     The thread "Picked: #n instead of your favorite #m." follows from the decision: if it is `picked` and the pick differs from the agent's favorite or is unbuilt in a raw set, there is afterwards exactly one open thread on that candidate (version = number of the candidate, author: the human); if it is missing, it is created, and the one of an earlier pick is resolved. With an unbuilt pick it ends with "Build a new version from it." (without a favorite: "Picked: #n. Build a new version from it."). In all other cases (pick = favorite, no favorite, `none`) an open thread of this kind is resolved.
          *
-         *     The agent reads the decision in the open feedback (`FeedbackGroup.decision`), the thread in the set's group. A decided set accepts neither favorite nor candidates (409 `set_decided`). Needs the scope `write`, with `none` also `comment` (reasons and note are feedback). 409 `set_archived`, `target_archived`, `target_moved` as with `PUT …/favorite`.
+         *     The agent reads the decision in the open feedback (`FeedbackGroup.decision`), the thread in the set's group. A decided set accepts neither favorite nor candidates (409 `set_decided`). Needs the scopes `write` and `verdict` (a token never has `verdict` by default), with `none` also `comment` (reasons and note are feedback). 409 `set_archived`, `target_archived`, `target_moved` as with `PUT …/favorite`.
          */
         put: {
             parameters: {
@@ -8650,7 +8653,7 @@ export interface paths {
          *
          *     When uploading, use `--fail-with-body` (curl 7.76+) instead of `-f`: `-f` drops the body of an error response, i.e. code and `details` (such as `url_used`, `sha256_mismatch`, `too_large`, `issuer_not_authorized`).
          *
-         *     The URL is valid for one hour and can be redeemed once. Redeeming creates what `target` describes (new version, new asset with a first version, or candidate of a set), with note, metadata, provenance and supplied renditions (blobs already uploaded) of this intent; the file is the main file under `path`. The issuer's rights at that time count: token not revoked or expired, user active, scope `write` and at least the role editor in the project the target is in by then. An unknown target, or one in another project, yields 404 here as with the REST routes.
+         *     The URL is valid for one hour and can be redeemed once. Redeeming creates what `target` describes (new version, new asset with a first version, or candidate of a set), with note, metadata, provenance and supplied renditions (blobs already uploaded) of this intent; the file is the main file under `path`. The issuer's rights at that time count: token not revoked or expired (issued with a session: that session still open), user active, scope `write` and at least the role editor in the project the target is in by then. An unknown target, or one in another project, yields 404 here as with the REST routes.
          *
          *     A fixed `slug` for target `asset` that another asset has taken by the time of redeeming yields 409 `conflict` on every redemption; the URL does not expire because of it, but never succeeds. Then issue a new intent with another `slug` (or without).
          *
@@ -8885,7 +8888,7 @@ export interface paths {
         put?: never;
         /**
          * Presigned download URL for a file or rendition of a version (15 minutes)
-         * @description A URL that serves the file without sign-in, for 15 minutes and any number of times (also with `Range`), e.g. `curl -fsS -o image.png "$URL"`. On fetching, the issuer's rights at that time count (token, user, scope `read`, at least viewer in the project).
+         * @description A URL that serves the file without sign-in, for 15 minutes and any number of times (also with `Range`), e.g. `curl -fsS -o image.png "$URL"`. On fetching, the issuer's rights at that time count (token not revoked or expired, or for a URL issued with a session that session still open; user active, scope `read`, at least viewer in the project).
          */
         post: {
             parameters: {
@@ -9123,10 +9126,10 @@ export interface components {
             } | null;
         };
         /**
-         * @description `read`: read; `write`: create, upload, change, set status, set favorite, decide, keep; `comment`: comment
+         * @description `read`: read; `write`: create, upload, change, set status, set favorite, decide, keep; `comment`: comment; `verdict`: together with `write`, approve and reject versions and decide candidate sets (a human's token only, never by default, never an agent's)
          * @enum {string}
          */
-        TokenScope: "read" | "write" | "comment";
+        TokenScope: "read" | "write" | "comment" | "verdict";
         /**
          * @description Role in a project (ADR 0016), ascending: `viewer` reads, `commenter` also comments, `editor` also writes, `project_admin` manages the project. An API token acts at most as `editor`
          * @enum {string}
@@ -10341,6 +10344,7 @@ export interface components {
              * @example Laptop
              */
             name: string;
+            /** @description At least one. `verdict` only when the token should approve, reject and decide in its human's name; agent tokens cannot have it (422 `invalid`) */
             scopes: components["schemas"]["TokenScope"][];
             /** @description IDs or slugs of the allowed projects; empty or not given: all projects */
             projects?: string[];

@@ -15,6 +15,7 @@ import {
   passwordWorkAvailable,
   projectRolesOf,
   SESSION_TTL_MS,
+  sessionAlive,
   setSetting,
   type User,
   verifyApiToken,
@@ -47,7 +48,13 @@ export type Actor = {
   ceiling: ProjectRole | null;
 } & (
   | { kind: "admin"; user: null; isAdmin: true }
-  | { kind: "session"; user: User; isAdmin: boolean }
+  | {
+      kind: "session";
+      user: User;
+      isAdmin: boolean;
+      /** The session (`getSession(…).ref`) presigned URLs are bound to (ADR 0009); `null` only in tests. */
+      sessionRef: string | null;
+    }
   | { kind: "token"; user: User; isAdmin: false; tokenId: string }
 );
 /** `projectId`: the project of the object in the path, where `authorize` knows it (rule `path`, restricted actors). */
@@ -188,8 +195,8 @@ export function tokenActor(db: Db, { apiToken, user }: { apiToken: ApiToken; use
  * their memberships with their role (without: nothing). A session of an agent exists only in tests (agents have no
  * password); it has no reach and no admin rights (fail closed).
  */
-export function sessionActor(db: Db, user: User): Actor {
-  const base = { kind: "session", user, scopes: TOKEN_SCOPES, ceiling: null } as const;
+export function sessionActor(db: Db, user: User, sessionRef: string | null = null): Actor {
+  const base = { kind: "session", user, sessionRef, scopes: TOKEN_SCOPES, ceiling: null } as const;
   if (user.kind === "agent") {
     return { ...base, isAdmin: false, projectIds: [], roles: new Map(), fixedRole: null };
   }
@@ -218,21 +225,28 @@ export function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Acto
 
 /**
  * Who issued a presigned URL (ADR 0009): by what means (`kind`, as for the actor), the user (`null` with the admin
- * token) and the token they used (`null` with session and admin token). Stored as a `string`; only `issuerActor`
- * checks whether it is a known kind and everything fits together.
+ * token), the token they used (`null` with session and admin token) and the session (`null` with token and admin
+ * token). Stored as a `string`; only `issuerActor` checks whether it is a known kind and everything fits together.
  */
-export type Issuer = { kind: string; userId: string | null; tokenId: string | null };
+export type Issuer = {
+  kind: string;
+  userId: string | null;
+  tokenId: string | null;
+  sessionRef: string | null;
+};
 
 export const issuerOf = (actor: Actor): Issuer & { kind: Actor["kind"] } => ({
   kind: actor.kind,
   userId: actor.user?.id ?? null,
   tokenId: actor.kind === "token" ? actor.tokenId : null,
+  sessionRef: actor.kind === "session" ? actor.sessionRef : null,
 });
 
 /**
  * The issuer of a presigned URL as an actor, as they would stand now, or `undefined` if they no longer apply: a
- * token revoked or expired, the user disabled (the same rules as at sign-in). Issued via a session, only the user
- * counts, not the session; issued via the admin token, it applies until expiry. Fail closed: if kind, user and token
+ * token revoked or expired, the user disabled (the same rules as at sign-in). Issued via a session, that session must
+ * still exist (signing out ends it, issue #38); issued via the admin token, it applies until expiry (the signature
+ * binds it to the admin token, `presign.ts`). Fail closed: if kind, user and token
  * do not fit together (e.g. a token issuer without a token because a row was cleared later, or a token of another
  * user), it does not apply; it never turns into the admin token.
  */
@@ -243,9 +257,10 @@ export function issuerActor(db: Db, issuer: Issuer, now = new Date()): Actor | u
     const found = getUsableApiToken(db, issuer.tokenId, now);
     return found?.user.id === issuer.userId ? tokenActor(db, found) : undefined;
   }
-  if (issuer.kind === "session" && issuer.userId) {
+  if (issuer.kind === "session" && issuer.userId && issuer.sessionRef) {
+    if (!sessionAlive(db, issuer.userId, issuer.sessionRef, now)) return undefined;
     const user = getActiveUser(db, issuer.userId);
-    return user && sessionActor(db, user);
+    return user && sessionActor(db, user, issuer.sessionRef);
   }
   return undefined;
 }
@@ -295,7 +310,7 @@ export function authenticate(options: {
     const session = token ? getSession(db, token) : undefined;
     if (session && token) {
       if (session.renewed) cookie.set(c, token);
-      c.set("actor", sessionActor(db, session.user));
+      c.set("actor", sessionActor(db, session.user, session.ref));
     } else if (!isPublic(c)) {
       return unauthorized();
     }
@@ -321,7 +336,7 @@ export function reauthenticate(options: { db: Db; adminTokenHash: Buffer }) {
     } else {
       const token = getCookie(c, SESSION_COOKIE);
       const session = token ? getSession(db, token) : undefined;
-      actor = session && sessionActor(db, session.user);
+      actor = session && sessionActor(db, session.user, session.ref);
     }
     if (!actor) {
       c.header("WWW-Authenticate", 'Bearer realm="kiste"');

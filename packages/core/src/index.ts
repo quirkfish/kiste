@@ -207,10 +207,17 @@ export type UserKind = (typeof USER_KINDS)[number];
 
 /**
  * Rights of an API token (F-73, ADR 0008): `read` reads, `write` creates, uploads, changes, sets status, favorite and
- * decision and keeps candidates, `comment` comments.
+ * decision and keeps candidates, `comment` comments. `verdict` (ADR 0008, amendment of 2026-12-21) additionally lets a human's token approve and
+ * reject versions and decide candidate sets; it is never part of a token by default, and agent tokens never get it.
  */
-export const TOKEN_SCOPES = ["read", "write", "comment"] as const;
+export const TOKEN_SCOPES = ["read", "write", "comment", "verdict"] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
+/** The scopes an agent token can have (ADR 0008): agents never judge, so never `verdict`. */
+export const AGENT_TOKEN_SCOPES = [
+  "read",
+  "write",
+  "comment",
+] as const satisfies readonly TokenScope[];
 
 /**
  * What a presigned URL was issued with (ADR 0009), like the kind of actor: admin token (without user and token), session

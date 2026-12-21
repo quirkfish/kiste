@@ -23,7 +23,7 @@ test('expiry: 30, 90 and 365 days from now, "never" is no expiry', () => {
   expect(expiryDate("never", NOW)).toBeNull();
 });
 
-test("defaults: all three scopes; name with the local date, cut to the maximum length", () => {
+test("defaults: read, write and comment, never verdict; name with the local date, cut to the maximum length", () => {
   expect(DEFAULT_SCOPES).toEqual(["read", "write", "comment"]);
   const day = new Date(2026, 9, 20, 23, 59);
   expect(defaultTokenName("ComfyUI", day)).toBe("ComfyUI 2026-10-20");
@@ -85,14 +85,16 @@ test("handle suggestion follows the name and always matches the pattern and the 
 
 test("allowedScopes: what the roles in the selection allow (by hand per role); global admins all; empty nothing", () => {
   const as = (role: ProjectRole) => project(`p-${role}`, { role });
+  const all = ["read", "write", "comment", "verdict"];
   expect(allowedScopes([as("viewer")], false)).toEqual(["read"]);
   expect(allowedScopes([as("commenter")], false)).toEqual(["read", "comment"]);
-  expect(allowedScopes([as("editor")], false)).toEqual(["read", "write", "comment"]);
-  expect(allowedScopes([as("project_admin")], false)).toEqual(["read", "write", "comment"]);
+  // `verdict` needs the same role as `write` (issue #35).
+  expect(allowedScopes([as("editor")], false)).toEqual(all);
+  expect(allowedScopes([as("project_admin")], false)).toEqual(all);
   // Mixed: a scope applies as soon as one project in the selection allows it.
   expect(allowedScopes([as("viewer"), as("commenter")], false)).toEqual(["read", "comment"]);
-  expect(allowedScopes([as("viewer"), as("editor")], false)).toEqual(["read", "write", "comment"]);
-  expect(allowedScopes([as("viewer")], true)).toEqual(["read", "write", "comment"]);
-  expect(allowedScopes([], true)).toEqual(["read", "write", "comment"]);
+  expect(allowedScopes([as("viewer"), as("editor")], false)).toEqual(all);
+  expect(allowedScopes([as("viewer")], true)).toEqual(all);
+  expect(allowedScopes([], true)).toEqual(all);
   expect(allowedScopes([], false)).toEqual([]);
 });

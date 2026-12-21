@@ -479,7 +479,7 @@ Also allowed after a decision. \`isPick\` says whether the candidate is the set'
 
 The thread "Picked: #n instead of your favorite #m." follows from the decision: if it is \`picked\` and the pick differs from the agent's favorite or is unbuilt in a raw set, there is afterwards exactly one open thread on that candidate (version = number of the candidate, author: the human); if it is missing, it is created, and the one of an earlier pick is resolved. With an unbuilt pick it ends with "Build a new version from it." (without a favorite: "Picked: #n. Build a new version from it."). In all other cases (pick = favorite, no favorite, \`none\`) an open thread of this kind is resolved.
 
-The agent reads the decision in the open feedback (\`FeedbackGroup.decision\`), the thread in the set's group. A decided set accepts neither favorite nor candidates (409 \`set_decided\`). Needs the scope \`write\`, with \`none\` also \`comment\` (reasons and note are feedback). 409 \`set_archived\`, \`target_archived\`, \`target_moved\` as with \`PUT …/favorite\`.`,
+The agent reads the decision in the open feedback (\`FeedbackGroup.decision\`), the thread in the set's group. A decided set accepts neither favorite nor candidates (409 \`set_decided\`). Needs the scopes \`write\` and \`verdict\` (a token never has \`verdict\` by default), with \`none\` also \`comment\` (reasons and note are feedback). 409 \`set_archived\`, \`target_archived\`, \`target_moved\` as with \`PUT …/favorite\`.`,
       middleware: [idempotent(db)] as const,
       request: { params: SetParam, ...jsonBody(DecisionInput), headers: IdempotencyHeaders },
       responses: {
@@ -493,10 +493,16 @@ The agent reads the decision in the open feedback (\`FeedbackGroup.decision\`), 
     (c) => {
       const input = c.req.valid("json");
       const acting = c.get("actor");
-      // Agents fail in `decide` with `agent_decision_forbidden`; a missing `comment` scope should not hide that or
-      // suggest a broader token.
-      if (input.kind === "none" && acting.user?.kind !== "agent") {
-        requireScope(c, acting, "comment", ["write", "comment"]);
+      // A decision is a verdict (issue #35): a human's token needs the scope `verdict`, with `none` also `comment`.
+      // Agents fail in `decide` with `agent_decision_forbidden`; a missing scope should not hide that or suggest a
+      // broader token.
+      if (acting.user?.kind !== "agent") {
+        const all =
+          input.kind === "none"
+            ? (["write", "comment", "verdict"] as const)
+            : (["write", "verdict"] as const);
+        requireScope(c, acting, "verdict", all);
+        if (input.kind === "none") requireScope(c, acting, "comment", all);
       }
       const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
       const { set } = decide(db, actor, c.req.valid("param").id, input);

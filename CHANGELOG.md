@@ -50,3 +50,12 @@ Findings of the security review before publishing (#8):
   versions (#49).
 - **cli:** keep one token per server and send `KISTE_TOKEN` only to `KISTE_SERVER`, never to a `--server` naming
   another server; an old single login is read as the login for its server (#39).
+- **server:** a personal token approves, rejects and decides candidate sets only with the new scope `verdict`, which is
+  never preselected and which agent tokens cannot have; without it `/mcp` offers `set_status` only with `draft` and
+  `review` (#35). **Existing tokens do not have `verdict`**: create a new token if one should judge.
+- **server:** presigned URLs issued in the web UI are bound to that session and end when it ends (signing out, password
+  change, disabling); URLs issued before the update stop working once (#38).
+- **server:** changing your own password revokes an open reset link, signing in ends the session of the cookie it
+  replaces, and disabling a person revokes the open invitations they issued (#42).
+- **server:** the audit log names the assets that left the game when a usage list is shortened, emptied or signed off
+  (#36). The login lock stays per handle; the admin token is the documented way back in (#40).

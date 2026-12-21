@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
-- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (project roles, project checks for sessions, minimum role per route, floor rule for blob routes), [ADR 0017](0017-accounts-invitation-and-reset.md) (accounts, disabled users), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0020](0020-choice-with-agent-favorite.md) (agents create projects)
+- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (project roles, project checks for sessions, minimum role per route, floor rule for blob routes), [ADR 0017](0017-accounts-invitation-and-reset.md) (accounts, disabled users), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0020](0020-choice-with-agent-favorite.md) (agents create projects); amended 2026-12-21 by the scope `verdict` (last section)
 
 ## Context
 
@@ -115,3 +115,19 @@ Reasons:
 - Presigned URLs check the issuer's token again when they are used: revoked, expired, user disabled, scope, project ([ADR 0009](0009-presigned-urls.md)).
 - A new MCP tool needs no entry in `ROUTE_ACCESS`, but every route it calls does. What a route checks applies over MCP too; what it does not check, does not.
 - For Claude Code: `claude mcp add --transport http kiste <KISTE_PUBLIC_URL>/mcp --header "Authorization: Bearer <token>"` (see [docs/agents.md](../agents.md)).
+
+## Amendment 2026-12-21: the scope `verdict` (D-2)
+
+Decided by the owner on 2026-12-21 (issue #35, decision D-2 of the security review #8, option C).
+
+**Context.** An AI agent that runs with a human's personal token at `/mcp` could approve and reject versions in that human's name: the status rule only stops tokens of agents (`kind = agent`), and a personal token carried all of its human's rights. Verdicts are the one thing the review flow reserves for humans (ADR 0022, ADR 0025).
+
+**Decision.**
+
+- **A fourth scope `verdict`** (`TOKEN_SCOPES`). It covers the verdicts: `approved` and `rejected` with `POST /assets/{id}/versions/{n}/status`, and a decision on a candidate set (`PUT /candidate-sets/{id}/decision`, both kinds; "None fits" also needs `comment`). It comes on top of `write`, never instead: the routes still need `write` in the scope table, and the handler adds `verdict` with `requireScope` (403 `insufficient_scope`, `WWW-Authenticate` names e.g. `scope="write verdict"`). The check sits in the handler, after the agent rule, so an agent still gets `agent_status_forbidden` and `agent_decision_forbidden` and is not told to get a broader token. `minRole(["verdict"])` is editor, like `write`.
+- **Never by default.** The token form of the web UI offers it from editor but never ticks it; `POST /tokens` takes only what is listed. Sessions and the admin token have it (all scopes), as before.
+- **Agent tokens cannot have it:** `createApiToken` refuses it for an agent with 422 `invalid`, and the agent token form does not offer it (`AGENT_TOKEN_SCOPES`). Agents never judge; the status rule stays as the second line.
+- **MCP:** `/mcp` builds the server per request knowing the token's scopes. Without `verdict`, `set_status` lists and accepts only `draft` and `review` (the SDK rejects anything else as invalid input); with it, all four. The REST route checks again on every call, so the listing is convenience, not the guard.
+- **Existing tokens** were created when the scope did not exist and have only `read`, `write`, `comment`: after the update none of them can approve, reject or decide. Whoever wants that creates a new token with `verdict`. No migration: `api_tokens.scopes` is a JSON list, and a missing entry is a missing scope.
+
+**Rejected.** Never offering verdict tools at `/mcp` for any token (option B): a person who drives Kiste through an AI client on purpose could then never judge from there. Keeping the token's full rights (option A): exactly the risk above.

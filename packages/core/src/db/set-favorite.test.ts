@@ -938,6 +938,7 @@ describe("decided sets get no candidates", () => {
       issuerKind: "session",
       issuedBy: bot.id,
       tokenId: null,
+      sessionRef: "s",
     });
     let commits = 0;
     const upload = { sha256: sha(95), size: 1, mime: "image/png", commit: () => void commits++ };

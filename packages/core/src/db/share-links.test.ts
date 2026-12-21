@@ -585,6 +585,7 @@ describe("Disabling revokes", () => {
       endedSessions: 0,
       revokedLinks: 0,
       revokedShareLinks: 2,
+      revokedInvitations: 0,
     });
 
     setUserDisabled(db, l.ed.id, "human", false, l.admin.id);
@@ -632,6 +633,7 @@ describe("Disabling revokes", () => {
       endedSessions: 0,
       revokedLinks: 0,
       revokedShareLinks: 0,
+      revokedInvitations: 0,
     });
   });
 });

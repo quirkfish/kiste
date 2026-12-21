@@ -84,7 +84,7 @@ describe("authenticate with a bearer token", () => {
       kind: "admin",
       user: null,
       isAdmin: true,
-      scopes: ["read", "write", "comment"],
+      scopes: ["read", "write", "comment", "verdict"],
       projectIds: null,
       roles: null,
       fixedRole: "project_admin",

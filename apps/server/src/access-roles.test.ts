@@ -22,7 +22,12 @@ type App = ReturnType<typeof testApp>;
  * maintained list of deviations. It uses neither `minRole` nor the table's `role` field.
  */
 const RANK = { viewer: 0, commenter: 1, editor: 2, project_admin: 3 } as const;
-const SCOPE_ROLE = { read: "viewer", comment: "commenter", write: "editor" } as const;
+const SCOPE_ROLE = {
+  read: "viewer",
+  comment: "commenter",
+  write: "editor",
+  verdict: "editor",
+} as const;
 const EXCEPTIONS: Record<string, ProjectRole> = {
   "PATCH /api/v1/projects/:project": "project_admin",
   "POST /api/v1/projects/:project/archive": "project_admin",

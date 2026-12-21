@@ -509,7 +509,7 @@ async function openAs(projects: ReturnType<typeof project>[]) {
 }
 /** Which scopes are checked and which are locked, in form order. */
 const scopeState = () =>
-  [/^Read/, /^Write/, /^Comment/].map((name) => {
+  [/^Read/, /^Write/, /^Comment/, /^Verdict/].map((name) => {
     const box = checkbox(name);
     return box.disabled ? "locked" : box.checked ? "on" : "off";
   });
@@ -519,10 +519,11 @@ const sentBody = (calls: { route: string; body?: unknown }[]) =>
   calls.find((c) => c.route === "POST /tokens")?.body as { scopes: string[]; projects: string[] };
 
 test.each([
-  ["viewer", ["on", "locked", "locked"], [NEEDS_EDITOR, NEEDS_COMMENTER], ["read"]],
-  ["commenter", ["on", "locked", "on"], [NEEDS_EDITOR], ["read", "comment"]],
-  ["editor", ["on", "on", "on"], [], ["read", "write", "comment"]],
-  ["project_admin", ["on", "on", "on"], [], ["read", "write", "comment"]],
+  // `verdict` is never prefilled (issue #35): offered from editor, but off.
+  ["viewer", ["on", "locked", "locked", "locked"], [NEEDS_EDITOR, NEEDS_COMMENTER], ["read"]],
+  ["commenter", ["on", "locked", "on", "locked"], [NEEDS_EDITOR], ["read", "comment"]],
+  ["editor", ["on", "on", "on", "off"], [], ["read", "write", "comment"]],
+  ["project_admin", ["on", "on", "on", "off"], [], ["read", "write", "comment"]],
 ] as const)(
   "token form as %s: only the role's scopes, locked ones with a notice and never in the body",
   async (role, state, notes, sent) => {
@@ -530,7 +531,9 @@ test.each([
     await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
     await waitFor(() => expect(scopeState()).toEqual(state));
     for (const note of [NEEDS_COMMENTER, NEEDS_EDITOR]) {
-      expect(dialog().queryByText(note) !== null).toBe((notes as readonly string[]).includes(note));
+      expect(dialog().queryAllByText(note).length > 0).toBe(
+        (notes as readonly string[]).includes(note),
+      );
     }
     // For humans without admin rights the notice mentions only their own projects.
     expect(
@@ -556,21 +559,21 @@ test("token form: the defaults follow the project selection", async () => {
   ]);
   await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
   // Nothing selected: all projects; Asteroid Belt allows everything.
-  await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on"]));
+  await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on", "off"]));
   fireEvent.click(checkbox("Asteroid Belt"));
   fireEvent.click(checkbox("Moonbase"));
-  expect(scopeState()).toEqual(["on", "on", "on"]);
+  expect(scopeState()).toEqual(["on", "on", "on", "off"]);
   // Asteroid Belt unchecked: in Moonbase the person is only a viewer, so `write` and `comment` drop out.
   fireEvent.click(checkbox("Asteroid Belt"));
-  expect(scopeState()).toEqual(["on", "locked", "locked"]);
+  expect(scopeState()).toEqual(["on", "locked", "locked", "locked"]);
   // Checked again: the earlier choice applies again.
   fireEvent.click(checkbox("Asteroid Belt"));
-  expect(scopeState()).toEqual(["on", "on", "on"]);
+  expect(scopeState()).toEqual(["on", "on", "on", "off"]);
   // What the person unchecks themselves stays unchecked.
   fireEvent.click(checkbox(/^Comment/));
-  expect(scopeState()).toEqual(["on", "on", "off"]);
+  expect(scopeState()).toEqual(["on", "on", "off", "off"]);
   fireEvent.click(checkbox("Asteroid Belt"));
-  expect(scopeState()).toEqual(["on", "locked", "locked"]);
+  expect(scopeState()).toEqual(["on", "locked", "locked", "locked"]);
   fireEvent.click(submitButton());
   await screen.findByRole("dialog", { name: "Token created" });
   expect(sentBody(calls)).toMatchObject({ scopes: ["read"], projects: ["id-moonbase"] });
@@ -586,14 +589,14 @@ test("token form: without a selection archived projects count too", async () => 
     }),
   ]);
   await dialog().findByRole("checkbox", { name: "Moonbase" });
-  await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on"]));
+  await waitFor(() => expect(scopeState()).toEqual(["on", "on", "on", "off"]));
   fireEvent.click(checkbox("Moonbase"));
-  expect(scopeState()).toEqual(["on", "locked", "locked"]);
+  expect(scopeState()).toEqual(["on", "locked", "locked", "locked"]);
 });
 
 test('token form without a project: no scope allowed, "Create token" disabled, a notice explains why', async () => {
   const calls = await openAs([]);
-  await waitFor(() => expect(scopeState()).toEqual(["locked", "locked", "locked"]));
+  await waitFor(() => expect(scopeState()).toEqual(["locked", "locked", "locked", "locked"]));
   expect(
     dialog().getByText("You are not in any project yet; a token could not reach anything."),
   ).toBeTruthy();

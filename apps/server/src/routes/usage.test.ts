@@ -132,7 +132,10 @@ test("the consumers of a project are read from viewer; unregistering only with a
   ).toEqual(["moonbase"]);
   const audit = await t.api("GET", "/audit?action=usage.consumer_removed");
   expect(audit.body.items).toEqual([
-    expect.objectContaining({ details: { consumer: "doodle", closed: 1 } }),
+    // Anchor stays in the game through `moonbase`, so nothing lost the protection.
+    expect.objectContaining({
+      details: { consumer: "doodle", closed: 1, leftGame: [], leftGameCount: 0 },
+    }),
   ]);
 
   expect((await pia.request("DELETE", path)).status).toBe(404);

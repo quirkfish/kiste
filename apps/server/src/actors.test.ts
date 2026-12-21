@@ -1,7 +1,13 @@
 // Actor, role and permission per request (ADR 0016): building the actor for every kind, `roleOf`, `can`, `canAnywhere`
 // and `assertRole`, plus the role ladder and role changes via real requests.
 import { createHash } from "node:crypto";
-import { PROJECT_ROLES, type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
+import {
+  AGENT_TOKEN_SCOPES,
+  PROJECT_ROLES,
+  type ProjectRole,
+  TOKEN_SCOPES,
+  type TokenScope,
+} from "@kiste/core";
 import { createProject, getUser, removeMember, verifyApiToken } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
 import { assertRole, can, canAnywhere, roleOf } from "./access.ts";
@@ -160,7 +166,8 @@ describe("building actors according to the table", () => {
     });
     const later = createProject(db, { name: "Later" });
     expect(roleOf(all, later.id)).toBe("editor");
-    expect(scopesIn(all, later.id)).toEqual(TOKEN_SCOPES);
+    // An agent token never has `verdict` (issue #35).
+    expect(scopesIn(all, later.id)).toEqual(AGENT_TOKEN_SCOPES);
 
     const onlyA = tokenOf(bot.id, { projects: [a.id] });
     expect(onlyA.projectIds).toEqual([a.id]);
@@ -186,8 +193,8 @@ describe("roleOf, can, canAnywhere for every role, with ceiling", () => {
   const ALLOWED: Record<ProjectRole, TokenScope[]> = {
     viewer: ["read"],
     commenter: ["read", "comment"],
-    editor: ["read", "write", "comment"],
-    project_admin: ["read", "write", "comment"],
+    editor: ["read", "write", "comment", "verdict"],
+    project_admin: ["read", "write", "comment", "verdict"],
   };
 
   test.each(PROJECT_ROLES)("member as %s: session and token", async (role) => {
@@ -246,7 +253,9 @@ describe("roleOf, can, canAnywhere for every role, with ceiling", () => {
     const found = verifyApiToken(t.db, t.token(bot.id).token);
     if (!found) throw new Error("token invalid");
     const actor = tokenActor(t.db, found);
-    for (const scope of TOKEN_SCOPES) expect(canAnywhere(actor, scope)).toBe(true);
+    for (const scope of TOKEN_SCOPES) {
+      expect(canAnywhere(actor, scope)).toBe(scope !== "verdict");
+    }
     const robin = t.user("robin", { isAdmin: true });
     const admin = sessionActor(t.db, getUser(t.db, robin.id));
     for (const scope of TOKEN_SCOPES) expect(canAnywhere(admin, scope)).toBe(true);

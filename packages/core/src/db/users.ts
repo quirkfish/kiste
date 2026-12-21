@@ -299,7 +299,7 @@ export async function verifyPassword(
 }
 
 /**
- * Sets a new password and ends all of the user's sessions except `keepSessionToken`. With context `password.changed`
+ * Sets a new password, ends all of the user's sessions except `keepSessionToken` and revokes their open reset links. With context `password.changed`
  * (only `POST /auth/password`; accepting a reset writes `reset.redeemed`, ADR 0018).
  */
 export async function setPassword(
@@ -318,11 +318,13 @@ export async function setPassword(
       .delete(sessions)
       .where(and(eq(sessions.userId, userId), keep))
       .run().changes;
+    // A reset link issued before would otherwise still replace the password just chosen (issue #42).
+    const revokedLinks = revokeResetLinks(tx, userId);
     recordAudit(tx, audit, () => ({
       action: "password.changed",
       projectId: null,
       target: userTarget(tx, userId),
-      details: { endedSessions },
+      details: { endedSessions, revokedLinks },
     }));
   });
 }
@@ -352,7 +354,7 @@ export function getSession(
   db: Conn,
   token: string,
   now = new Date(),
-): { user: User; renewed: boolean } | undefined {
+): { user: User; renewed: boolean; ref: string } | undefined {
   const row = db
     .select({ session: sessions, user: users })
     .from(sessions)
@@ -367,7 +369,27 @@ export function getSession(
       .where(eq(sessions.tokenSha256, row.session.tokenSha256))
       .run();
   }
-  return { user: toUser(row.user), renewed };
+  return { user: toUser(row.user), renewed, ref: sessionRef(row.session.tokenSha256) };
+}
+
+/**
+ * What a presigned URL issued with a session records of it (ADR 0009): derived from the stored hash, so neither the
+ * URL nor `upload_intents` carry the key of the `sessions` table.
+ */
+const sessionRef = (tokenSha256: string) => sha256(`presign\n${tokenSha256}`);
+
+/**
+ * Whether the session behind `ref` (`getSession(…).ref`) of this user still exists and has not expired: signing out,
+ * a password change or disabling ends it, and with it the presigned URLs issued with it (ADR 0009). One query over
+ * the user's sessions (few, index `sessions_user`).
+ */
+export function sessionAlive(db: Conn, userId: string, ref: string, now = new Date()): boolean {
+  return db
+    .select({ tokenSha256: sessions.tokenSha256 })
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, now)))
+    .all()
+    .some((row) => sessionRef(row.tokenSha256) === ref);
 }
 
 export function deleteSession(db: Conn, token: string) {
@@ -556,6 +578,37 @@ export function revokeResetLinks(tx: Conn, userId: string, now = new Date()): nu
     .run().changes;
 }
 
+/**
+ * Revokes the open invitations a human issued (issue #42), when they are disabled: an invitation acts with the rights
+ * of its issuer, and a disabled admin's must not create accounts. Final like guest links: enabling does not revive
+ * them. One `invitation.revoked` row each. Returns the number.
+ */
+function revokeInvitationsOf(tx: Conn, userId: string, now: Date, audit?: AuditContext): number {
+  const revoked = tx
+    .update(accountLinks)
+    .set({ revokedAt: now })
+    .where(
+      and(
+        eq(accountLinks.kind, "invite"),
+        eq(accountLinks.createdBy, userId),
+        isNull(accountLinks.usedAt),
+        isNull(accountLinks.revokedAt),
+        gt(accountLinks.expiresAt, now),
+      ),
+    )
+    .returning({ id: accountLinks.id })
+    .all();
+  for (const { id } of revoked) {
+    recordAudit(tx, audit, () => ({
+      action: "invitation.revoked",
+      projectId: null,
+      target: { type: "invitation", id, ref: id },
+      details: {},
+    }));
+  }
+  return revoked.length;
+}
+
 /** Target of an administration function: does the user of this kind exist? Otherwise `not_found`. */
 function getTarget(db: Conn, id: string, kind: UserKind) {
   const user = db
@@ -610,13 +663,14 @@ function assertAdminLeft(tx: Conn) {
 /**
  * Disables a human or agent or enables them again (ADR 0008, ADR 0017); `kind` is the kind the route expects, any other
  * gives `not_found`. Disabling deletes all sessions (otherwise they would be valid again after enabling) and revokes open
- * reset links and a human's active guest links (ADR 0019, with `actingUserId` as `revoked_by`; enabling revives
- * neither); tokens only rest and are valid again after enabling, unless revoked or expired. Disabling or enabling twice
- * changes nothing. For humans, disabling first checks the self-change lock (`actingUserId`, `null` for the admin
- * token), then the last-admin count.
+ * reset links, a human's active guest links (ADR 0019, with `actingUserId` as `revoked_by`) and the open invitations
+ * they issued (enabling revives none of them); tokens only rest and are valid again after enabling, unless revoked or
+ * expired. Disabling or enabling twice changes nothing. For humans, disabling first checks the self-change lock
+ * (`actingUserId`, `null` for the admin token), then the last-admin count.
  *
  * All in one transaction. With context `user.disabled` or `user.enabled` with `kind`, only on a state change; agents
- * write the same actions. Each revoked guest link is preceded by a `share_link.revoked` row.
+ * write the same actions. Each revoked guest link is preceded by a `share_link.revoked` row, each revoked invitation by
+ * an `invitation.revoked` row.
  */
 export function setUserDisabled(
   db: Conn,
@@ -651,12 +705,13 @@ export function setUserDisabled(
     // Revoking guest links is final (ADR 0019): enabling would otherwise bring back old public access.
     const revokedShareLinks =
       kind === "human" ? revokeShareLinksOf(tx, id, actingUserId, now, audit) : 0;
+    const revokedInvitations = kind === "human" ? revokeInvitationsOf(tx, id, now, audit) : 0;
     if (kind === "human" && target.isAdmin) assertAdminLeft(tx);
     recordAudit(tx, audit, () => ({
       action: "user.disabled",
       projectId: null,
       target: userTarget(tx, id),
-      details: { kind, endedSessions, revokedLinks, revokedShareLinks },
+      details: { kind, endedSessions, revokedLinks, revokedShareLinks, revokedInvitations },
     }));
   });
 }

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { AUDIT_CATALOG, type AuditAction, auditClassOf } from "@kiste/core";
-import { createPasswordReset, createSession } from "@kiste/core/db";
+import { createInvitation, createPasswordReset, createSession } from "@kiste/core/db";
 import { pino } from "pino";
 import { afterEach, describe, expect, test } from "vitest";
 import { ROUTE_AUDIT, type RouteAudit } from "./audit-routes.ts";
@@ -278,11 +278,12 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/auth/password",
-    name: "changing the password ends the other sessions",
+    name: "changing the password ends the other sessions and revokes an open reset link",
     auth: ["session"],
     setup: async (f) => {
       createSession(f.db, f.robin.id);
       createSession(f.db, f.robin.id);
+      createPasswordReset(f.db, { userId: f.robin.id, createdBy: null });
     },
     run: (_f, send) =>
       send("POST", "/auth/password", { currentPassword: PASSWORD, newPassword: NEW_PASSWORD }),
@@ -291,7 +292,7 @@ const SCENARIOS: Scenario[] = [
         action: "password.changed",
         target_ref: "@robin",
         target_id: f.robin.id,
-        details: { endedSessions: 2 },
+        details: { endedSessions: 2, revokedLinks: 1 },
       },
     ],
   },
@@ -397,7 +398,13 @@ const SCENARIOS: Scenario[] = [
         action: "user.disabled",
         target_ref: "@comfy-bot",
         target_id: f.bot.id,
-        details: { kind: "agent", endedSessions: 0, revokedLinks: 0, revokedShareLinks: 0 },
+        details: {
+          kind: "agent",
+          endedSessions: 0,
+          revokedLinks: 0,
+          revokedShareLinks: 0,
+          revokedInvitations: 0,
+        },
       },
     ],
   },
@@ -490,26 +497,34 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "POST /api/v1/accounts/:id/disable",
-    name: "disable a human: sessions, reset links and one row per guest link",
+    name: "disable a human: sessions, reset links, one row per guest link and per invitation they issued",
     auth: ADMINS,
     setup: async (f) => {
       createSession(f.db, f.anna.id);
       createPasswordReset(f.db, { userId: f.anna.id, createdBy: null });
-      return annasShareLink(f);
+      const { invitation } = createInvitation(f.db, { createdBy: f.anna.id });
+      return { ...(await annasShareLink(f)), invitation };
     },
     run: (f, send) => send("POST", `/accounts/${f.anna.id}/disable`),
-    expect: (f, { link }) => [
+    expect: (f, { link, invitation }) => [
       {
         action: "share_link.revoked",
         project_id: f.project.id,
         target_ref: "moonbase/anchor",
         target_id: link.id,
       },
+      { action: "invitation.revoked", target_ref: invitation.id, target_id: invitation.id },
       {
         action: "user.disabled",
         target_ref: "@anna",
         target_id: f.anna.id,
-        details: { kind: "human", endedSessions: 2, revokedLinks: 1, revokedShareLinks: 1 },
+        details: {
+          kind: "human",
+          endedSessions: 2,
+          revokedLinks: 1,
+          revokedShareLinks: 1,
+          revokedInvitations: 1,
+        },
       },
     ],
   },

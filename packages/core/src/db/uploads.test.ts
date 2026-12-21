@@ -156,16 +156,23 @@ describe("Target blob", () => {
   });
 });
 
-test("issuer: user and token must match the kind", () => {
+test("issuer: user, token and session must match the kind", () => {
   const asset = createAsset(db, { project, name: "Anchor" });
   const create =
-    (kind: "admin" | "session" | "token", issuedBy: string | null, tokenId: string | null) => () =>
+    (
+      kind: "admin" | "session" | "token",
+      issuedBy: string | null,
+      tokenId: string | null,
+      sessionRef: string | null = kind === "session" ? "s" : null,
+    ) =>
+    () =>
       createUploadIntent(db, {
         target: { kind: "version", assetId: asset.id },
         path: "a.png",
         issuerKind: kind,
         issuedBy,
         tokenId,
+        sessionRef,
       });
   const user = createAgent(db, { handle: "comfy-bot", name: "Comfy" }).id;
   const token = createApiToken(db, { userId: user, name: "t", scopes: ["write"] }).apiToken.id;
@@ -179,6 +186,10 @@ test("issuer: user and token must match the kind", () => {
   ] as const) {
     expect(create(kind, userId, tokenId), `${kind} ${userId} ${tokenId}`).toThrow(/does not fit/);
   }
+  // A session issuer needs its session (issue #38), the others none.
+  expect(create("session", user, null, null)).toThrow(/does not fit/);
+  expect(create("admin", null, null, "s")).toThrow(/does not fit/);
+  expect(create("token", user, token, "s")).toThrow(/does not fit/);
   expect(create("admin", null, null)).not.toThrow();
   expect(create("session", user, null)).not.toThrow();
   expect(create("token", user, token)).not.toThrow();

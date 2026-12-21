@@ -55,21 +55,28 @@ export type UploadIntentInput = {
   issuedBy: string | null;
   /** Token they create it with; `null` for session and admin token. */
   tokenId: string | null;
+  /** Session they create it with (`getSession(…).ref`); missing or `null` for token and admin token. */
+  sessionRef?: string | null;
 };
 
-/** Whether user and token match the kind of issuer (see `ISSUER_KINDS`). */
+/**
+ * Whether user, token and session match the kind of issuer (see `ISSUER_KINDS`). A session issuer needs its session
+ * (ADR 0009: signing out ends the URL); a missing `sessionRef` counts as `null`.
+ */
 export function issuerConsistent(issuer: {
   kind: string;
   userId: string | null;
   tokenId: string | null;
+  sessionRef?: string | null;
 }): boolean {
+  const session = issuer.sessionRef ?? null;
   switch (issuer.kind) {
     case "admin":
-      return issuer.userId === null && issuer.tokenId === null;
+      return issuer.userId === null && issuer.tokenId === null && session === null;
     case "session":
-      return issuer.userId !== null && issuer.tokenId === null;
+      return issuer.userId !== null && issuer.tokenId === null && session !== null;
     case "token":
-      return issuer.userId !== null && issuer.tokenId !== null;
+      return issuer.userId !== null && issuer.tokenId !== null && session === null;
     default:
       return false;
   }
@@ -157,7 +164,12 @@ export function createUploadIntent(
   allowed?: readonly string[],
   now = new Date(),
 ): UploadIntent {
-  const issuer = { kind: input.issuerKind, userId: input.issuedBy, tokenId: input.tokenId };
+  const issuer = {
+    kind: input.issuerKind,
+    userId: input.issuedBy,
+    tokenId: input.tokenId,
+    sessionRef: input.sessionRef ?? null,
+  };
   if (!issuerConsistent(issuer))
     throw new Error(`Issuer does not fit together: ${JSON.stringify(issuer)}`);
   if (input.target.kind === "blob") {
@@ -196,6 +208,7 @@ export function createUploadIntent(
       issuerKind: input.issuerKind,
       issuedBy: input.issuedBy,
       tokenId: input.tokenId,
+      sessionRef: input.sessionRef ?? null,
       expiresAt: new Date(now.getTime() + UPLOAD_INTENT_TTL_MS),
       createdAt: now,
     })

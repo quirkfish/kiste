@@ -467,16 +467,31 @@ describe("PUT /candidate-sets/{id}/decision", () => {
     expect(agentNone.body.error.code).toBe("agent_decision_forbidden");
     expect(agentNone.res.headers.get("WWW-Authenticate")).toBeNull();
 
-    const writer = s.t.token(s.anna.id, { scopes: ["read", "write"] });
-    const none = await writer.request("PUT", `/candidate-sets/${s.set.id}/decision`, {
+    // A decision is a verdict (issue #35): a human's token without `verdict` gets 403, for both kinds.
+    const writer = s.t.token(s.anna.id, { scopes: ["read", "write", "comment"] });
+    for (const kind of ["picked", "none"] as const) {
+      const res = await writer.request(
+        "PUT",
+        `/candidate-sets/${s.set.id}/decision`,
+        kind === "none" ? { kind } : { kind, number: 1, makeCurrent: true },
+      );
+      expect(res.status, kind).toBe(403);
+      expect(res.body.error.code).toBe("insufficient_scope");
+      expect(res.body.error.message).toContain('"verdict"');
+      expect(res.res.headers.get("WWW-Authenticate")).toContain(
+        kind === "none" ? 'scope="write comment verdict"' : 'scope="write verdict"',
+      );
+    }
+    const judge = s.t.token(s.anna.id, { scopes: ["read", "write", "verdict"] });
+    const none = await judge.request("PUT", `/candidate-sets/${s.set.id}/decision`, {
       kind: "none",
     });
     expect(none.status).toBe(403);
     expect(none.body.error.code).toBe("insufficient_scope");
-    expect(none.res.headers.get("WWW-Authenticate")).toContain('scope="write comment"');
+    expect(none.res.headers.get("WWW-Authenticate")).toContain('scope="write comment verdict"');
     expect((await s.t.api("GET", `/candidate-sets/${s.set.id}`)).body.decision).toBeNull();
-    // `picked` only needs `write`.
-    const picked = await writer.request("PUT", `/candidate-sets/${s.set.id}/decision`, {
+    // `picked` needs `write` and `verdict`.
+    const picked = await judge.request("PUT", `/candidate-sets/${s.set.id}/decision`, {
       kind: "picked",
       number: 1,
       makeCurrent: true,

@@ -30,8 +30,9 @@ Only a global admin manages agents and their tokens.
 | `read` | Read projects, assets, files, comments and history; open feedback |
 | `write` | Create assets, versions and candidate sets, upload, set the status (`draft`, `review`), set the favorite, report built versions, keep candidates; with an agent token for all projects also create projects |
 | `comment` | Write, edit and resolve comments |
+| `verdict` | Only for a human's personal token, never preselected: together with `write`, approve and reject versions and decide candidate sets in that human's name. An agent token cannot have it (422 `invalid`) |
 
-All three are usual, so all three are preselected. An agent that only reviews needs `read` and `comment`. Most commands also need `read`: Kiste resolves a reference such as `moonbase/anchor` with a read request (tables in 2.1 and 4.1).
+For an agent, all three are usual, so all three are preselected; the form does not offer `verdict` for agents. An agent that only reviews needs `read` and `comment`. Most commands also need `read`: Kiste resolves a reference such as `moonbase/anchor` with a read request (tables in 2.1 and 4.1).
 
 **Roles.** Humans have a role per project ([ADR 0016](decisions/0016-project-roles-and-membership.md)); each role includes the ones below it. The role ladder matches the scope ladder: `read` needs at least viewer, `comment` commenter, `write` editor. A token gets the "API token" column, and only as far as the role also allows (see below). The README has the same table.
 
@@ -39,8 +40,9 @@ All three are usual, so all three are preselected. An agent that only reviews ne
 |---|---|---|---|---|---|---|
 | Read project, assets, versions, files, comments, sets, search and open feedback; issue a download URL | yes | yes | yes | yes | yes | yes (`read`) |
 | Comment, reply, resolve and reopen threads, edit and delete your own comments | – | yes | yes | yes | yes | yes (`comment`) |
-| Upload, change an asset or version, tags, mark as current, archive; create candidate sets, set the favorite and report built versions (agents only), decide on a set (humans only), keep candidates | – | – | yes | yes | yes | yes (`write`; "None fits" with `comment`) |
-| Set the status, including approve and reject | – | – | yes | yes | yes | yes (`write`; agents only `draft` and `review`) |
+| Upload, change an asset or version, tags, mark as current, archive; create candidate sets, set the favorite and report built versions (agents only), keep candidates | – | – | yes | yes | yes | yes (`write`) |
+| Set the status `draft` or `review` | – | – | yes | yes | yes | yes (`write`) |
+| Verdicts: approve and reject, decide on a set (humans only) | – | – | yes | yes | yes | a personal token with `write` and `verdict` ("None fits" also `comment`); never an agent's |
 | Edit or delete other people's comments (moderation) | – | – | – | yes | yes | no |
 | Move an asset or set to another project | – | – | – | in the source project (editor is enough in the target) | yes | no |
 | Change, archive, restore a project; manage members | – | – | – | yes | yes | no |
@@ -56,7 +58,7 @@ Only an agent token without a project restriction (empty list) and with `write` 
 
 Expiry is 30, 90 or 365 days or never (default 90 days). Every token can be revoked; the list shows when it was last used. Disabling an agent blocks all its tokens until it is enabled again. Use one token per machine and task, with a meaningful name, so you can revoke one without touching the others.
 
-**Personal tokens.** A human gets an account through an invitation from a global admin ([accounts and roles](features.md#accounts-and-roles)) and then creates a personal token for their own command line under "My tokens" (user menu); it acts as them. The name "Command line" with today's date is preselected, and the scopes are as for an agent, but only as far as the human's role allows in the chosen projects: a scope that none of their roles allows there is greyed out and labelled with the role it needs. The effective right of a personal token is the **intersection of token scopes, token projects and the human's role**, at most editor, even for a project admin or global admin. A human sees no project they are not a member of (global admins see all), not even with a token for all projects. The server rejects a token for projects the human cannot see (422).
+**Personal tokens.** A human gets an account through an invitation from a global admin ([accounts and roles](features.md#accounts-and-roles)) and then creates a personal token for their own command line under "My tokens" (user menu); it acts as them. The name "Command line" with today's date is preselected, and the scopes are as for an agent, but only as far as the human's role allows in the chosen projects: a scope that none of their roles allows there is greyed out and labelled with the role it needs. The effective right of a personal token is the **intersection of token scopes, token projects and the human's role**, at most editor, even for a project admin or global admin. The scope `verdict` is offered from editor but never preselected: a token, and an AI agent using it through MCP, approves, rejects or decides a set in the human's name only if the human ticked it when creating the token. Without it these give 403 `insufficient_scope`, and MCP's `set_status` takes only `draft` and `review`. Tokens created before `verdict` existed do not have it; create a new token if one should judge. A human sees no project they are not a member of (global admins see all), not even with a token for all projects. The server rejects a token for projects the human cannot see (422).
 
 The admin token (`KISTE_ADMIN_TOKEN`) does not belong in an agent's configuration: it has no user, so it gets no feedback and no MCP. It is the fallback for humans: if someone forgot their password, a global admin issues a reset link in the administration; if no admin is reachable, the admin token issues it (`GET /api/v1/accounts`, then `POST /api/v1/accounts/{id}/password-reset`; see [recovery without an admin account](features.md#recovery-without-an-admin-account)).
 
@@ -211,7 +213,7 @@ Global options go before or after the command, a command's own options after its
 | `sync [--dry-run] [--yes]` | check the files from `kiste.json` and tell Kiste which versions the game uses; an empty list to a project needs `--yes` (section 2.2) | `write` |
 | `search [term…] [--any] [--sort s] [--kind k] [--project s] [--type t] [--status s] [--tag t] [--in-game state] [--limit n]` | full text and filters; `--any`: one word is enough, `--sort approved`: approved first, `--kind any`: sets too (without `--kind`, sets are not listed; section 8) | `read` |
 | `show <project/asset>` | asset, versions (for a set: the candidates, `Derived from:`, `Raw:` for a raw set, `Target:`, `Favorite:`, `Pick:` and `Decision:`), all open comments, each with its spot (pages through by itself; thread IDs only with `--json`) | `read` |
-| `status <project/asset> <status> [--version n] [--reason t]` | status of a version (`draft`, `review`, `approved`, `rejected`; an agent may set only the first two, section 5) | `read`, `write` |
+| `status <project/asset> <status> [--version n] [--reason t]` | status of a version (`draft`, `review`, `approved`, `rejected`; an agent may set only the first two, section 5) | `read`, `write`; `approved` and `rejected` also `verdict` |
 | `suggest-delete <project/asset> --reason t [--withdraw]` | suggest that a human delete an asset or set (section 2.4) | `read`, `write` |
 | `needed <project/asset> <purpose>`, `needed <project/asset> --clear` | mark an asset as needed outside the game, or remove the mark (section 2.3) | `read`, `write` |
 | `comment <project/asset> <text> [--version n] [--at x,y \| --at-time from-to \| --at-line from[-to]]` | new comment (without `--version`: the current version), optionally at a spot (section 10) | `read`, `comment` |
@@ -289,7 +291,7 @@ The response is the new version as JSON (for a candidate: the candidate; for a r
   `details` (`kind` is `version` or `candidate`, `number` the version or candidate number) names what the first upload created: there is nothing left to do. `details` is missing if the token may no longer write to the project, and always for a rendition (the agent knows the SHA-256 of its file).
 - **Checksum (optional):** `-H "X-Content-SHA256: <hex>"`; on a mismatch 422 `sha256_mismatch`, and the file is not stored.
 - **Limits:** at most `KISTE_MAX_UPLOAD_BYTES` (default 4 GiB, otherwise 413 `too_large`); the upload must finish within the server's request timeout (Node's default, 5 minutes). Very large files and slow connections belong to the CLI (resumable).
-- **Other errors:** `url_expired` (the hour is over; get a new URL from the tool), `invalid_signature` (the URL was altered), `issuer_not_authorized` (the token has been revoked or has expired, the user is disabled, or the scope, the project, the issuer's **current role** (editor in the target's project; for a rendition in any reachable project) or the URL's target is gone: the rights at redemption count, not at issue; get a new URL with a valid token), `upload_in_progress` (409: the same URL is being used right now).
+- **Other errors:** `url_expired` (the hour is over; get a new URL from the tool), `invalid_signature` (the URL was altered), `issuer_not_authorized` (the token has been revoked or has expired, the user is disabled, the web session the URL was issued with has ended, or the scope, the project, the issuer's **current role** (editor in the target's project; for a rendition in any reachable project) or the URL's target is gone: the rights at redemption count, not at issue; get a new URL with a valid token), `upload_in_progress` (409: the same URL is being used right now).
 
 **Download.** `get_download_url` returns a URL that is valid for 15 minutes and can be used any number of times (also with `Range`):
 
@@ -297,7 +299,7 @@ The response is the new version as JSON (for a candidate: the candidate; for a r
 curl -fsSo anchor.png "<url>"
 ```
 
-Here too the issuer's rights at the time of the download count (valid token, scope `read`, at least viewer in the project), otherwise 403 `issuer_not_authorized`. Downloads through a download URL are recorded (condensed) in the audit log, for the issuer, even if someone else uses the URL (see [privacy and audit log](features.md#privacy-and-audit-log)). The CLI does not need this: `kiste pull` downloads the main file and verifies its SHA-256.
+Here too the issuer's rights at the time of the download count (valid token, scope `read`, at least viewer in the project; for a URL issued in the web UI, the session it was issued with), otherwise 403 `issuer_not_authorized`. Downloads through a download URL are recorded (condensed) in the audit log, for the issuer, even if someone else uses the URL (see [privacy and audit log](features.md#privacy-and-audit-log)). The CLI does not need this: `kiste pull` downloads the main file and verifies its SHA-256.
 
 ## 4. MCP
 
@@ -330,7 +332,7 @@ Each tool is a sequence of API calls with the agent's token: it may do exactly w
 | `resolve_comment` | `commentId`, `version` | `comment` (commenter) |
 | `suggest_deletion` | `asset` (also a set), `reason`, `withdraw` (section 2.4) | `read`, `write` (editor) |
 | `set_needed` | `asset` (assets only), `purpose`, `withdraw` (section 2.3) | `read`, `write` (editor) |
-| `set_status` | `asset`, `version`, `status`, `reason` | `read`, `write` (editor) |
+| `set_status` | `asset`, `version`, `status`, `reason` | `read`, `write` (editor); `status` lists `approved` and `rejected` only for a personal token with `verdict` |
 
 - Outputs are compact JSON with references and absolute links into the web UI (users as handles). Free values over 2000 characters, such as a whole ComfyUI workflow in the provenance, are replaced by a note; the web UI shows them in full.
 - Errors are text with the code and HTTP status of the API (`Error insufficient_scope (HTTP 403): …`) and `isError`. For the common codes (including `unauthorized`, `insufficient_scope`, `insufficient_role`, `not_found`, `validation_failed`, `invalid`, `anchor_invalid`, `agent_status_forbidden`, `already_rejected`, `fixed_in_before_comment`, `agent_only`, `set_decided`, `target_moved`, `not_built`, `set_not_raw`, `target_mismatch`, `version_taken`, `idempotency_*`, `intent_expired`, `token_not_allowed`, `slug_taken`) an English hint on what to do follows.
@@ -371,7 +373,7 @@ To brief an agent in more detail, give it this page.
 
 Every version has a status: `draft` (the initial status of every new version), `review`, `approved`, `rejected`. The status is per version; an asset's status is that of its current version.
 
-**Agents set only `draft` and `review`.** Approving and rejecting is reserved for humans with at least the **editor** role in the project (editor, project admin, global admin; also with their personal token). Commenters and viewers set no status at all (403 `insufficient_role`). An agent gets 403 `agent_status_forbidden` for `approved` and `rejected`, even if the version already has that status. **An agent never undoes a verdict:** on a version a human has approved or rejected, `draft` and `review` also give 403 `agent_status_forbidden` ([ADR 0025](decisions/0025-cast-and-pass.md)). The way forward is a new version; it starts as `draft`. The rule lives in the domain logic and applies on every path: CLI, MCP, REST.
+**Agents set only `draft` and `review`.** Approving and rejecting is reserved for humans with at least the **editor** role in the project (editor, project admin, global admin; with their personal token only if it has the scope `verdict`, otherwise 403 `insufficient_scope`). Commenters and viewers set no status at all (403 `insufficient_role`). An agent gets 403 `agent_status_forbidden` for `approved` and `rejected`, even if the version already has that status. **An agent never undoes a verdict:** on a version a human has approved or rejected, `draft` and `review` also give 403 `agent_status_forbidden` ([ADR 0025](decisions/0025-cast-and-pass.md)). The way forward is a new version; it starts as `draft`. The rule lives in the domain logic and applies on every path: CLI, MCP, REST.
 
 If someone rejects an already rejected version with a **different** reason, the server answers 409 `already_rejected`; the first reason stays, and `error.details` names it with author and time (`{reason, by, at}`). The same or an empty reason gives 200, so a retry is safe.
 

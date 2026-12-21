@@ -1642,12 +1642,14 @@
     "scope": {
       "read": "Read",
       "write": "Write",
-      "comment": "Comment"
+      "comment": "Comment",
+      "verdict": "Verdict"
     },
     "scopeDescription": {
       "read": "View projects, assets, files, comments and history",
-      "write": "Create and change assets, upload files, set the status, decide on candidates and keep them",
-      "comment": "Write, edit and resolve comments"
+      "write": "Create and change assets, upload files, set the status to draft or review, keep candidates",
+      "comment": "Write, edit and resolve comments",
+      "verdict": "Approve and reject versions and decide on candidate sets as you, together with Write. Only for a token that should judge for you; agents should not judge."
     },
     "expiry": {
       "30": "In 30 days",

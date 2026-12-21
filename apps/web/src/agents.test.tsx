@@ -302,6 +302,8 @@ test("an agent's tokens: expand, create (shown once), revoke", async () => {
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toMatch(
     /^Comfy Bot \d{4}-\d{2}-\d{2}$/,
   );
+  // Agents never judge (issue #35): the form does not offer `verdict`.
+  expect(dialog().queryByRole("checkbox", { name: /^Verdict/ })).toBeNull();
   type("Name", "Workstation");
   fireEvent.click(dialog().getByRole("checkbox", { name: /^Comment/ }));
   fireEvent.click(dialog().getByRole("checkbox", { name: "Mars Base" }));

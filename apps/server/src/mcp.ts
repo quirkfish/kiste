@@ -140,6 +140,8 @@ export function mcpRoute(options: {
     const server = createMcpServer(apiFor(request, authorization, c.get("requestId")), {
       publicUrl,
       version,
+      // Verdict tools only for a token with the scope `verdict` (issue #35); the route checks it again on every call.
+      verdict: actor.scopes.includes("verdict"),
     });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

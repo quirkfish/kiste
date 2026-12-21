@@ -161,7 +161,7 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/assets/:id/versions/:n/renditions/regenerate": write("path"),
     "GET /api/v1/assets/:id/versions/:n{[0-9]+}/files/:path{.+}": read("path"),
 
-    // Status
+    // Status: `approved` and `rejected` are verdicts and also need `verdict`; the handler checks it (issue #35).
     "POST /api/v1/assets/:id/versions/:n/status": write("path"),
     "GET /api/v1/assets/:id/versions/:n/status-history": read("path"),
     "GET /api/v1/assets/:id/status-history": read("path"),
@@ -199,7 +199,8 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
     "POST /api/v1/candidate-sets/:id/candidates": write("path"),
     // Keeping (ADR 0020): set from the path, the new asset is created in its project.
     "POST /api/v1/candidate-sets/:id/promote": write("path"),
-    // Favorite (agents only) and decision (humans only), ADR 0020; `none` also needs `comment`, the handler checks that.
+    // Favorite (agents only) and decision (humans only), ADR 0020; a decision is a verdict and also needs `verdict`,
+    // `none` also `comment`: the handler checks both, after the agent rule (issue #35).
     "PUT /api/v1/candidate-sets/:id/favorite": write("path"),
     // Report a built version of a raw set (agents only, ADR 0021).
     "PUT /api/v1/candidate-sets/:id/built": write("path"),
