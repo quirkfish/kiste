@@ -5,6 +5,7 @@ import { DomainError, PRODUCT_NAME } from "@kiste/core";
 import { configureAuditRetention, type Db } from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 import type { Context } from "hono";
+import { every } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
 import { type RequestIdVariables, requestId } from "hono/request-id";
 import { TrieRouter } from "hono/router/trie-router";
@@ -14,7 +15,13 @@ import pkg from "../package.json" with { type: "json" };
 import { apiMiddleware, authorize, endpointKey } from "./access.ts";
 import { createAccessRecorder, createLockRecorder } from "./audit.ts";
 import { auditPruneMiddleware, createAuditPruner } from "./audit-prune.ts";
-import { authenticate, createPasswordGuard, type PasswordGuard, SESSION_COOKIE } from "./auth.ts";
+import {
+  authenticate,
+  createPasswordGuard,
+  type PasswordGuard,
+  reauthenticate,
+  SESSION_COOKIE,
+} from "./auth.ts";
 import { readBody } from "./body.ts";
 import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
@@ -144,6 +151,7 @@ export function createApp(options: AppOptions) {
   const isPublic = (c: Context) => PUBLIC_ROUTES.has(endpointKey(c) ?? "");
   api.use("*", apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, isPublic })));
   api.use("*", authorize(db));
+  const recheck = every(reauthenticate({ db, adminTokenHash }), authorize(db));
   // Keep JSON bodies small; files come through /blobs, /uploads and presigned URLs with their own limits
   // (`RAW_BODY_ROUTES`). Every other body is read here with the JSON limit, whatever its `Content-Type` says: the
   // validator parses any `…+json` spelling, and `idempotent()` hashes the body of any type. What the routes see
@@ -160,7 +168,8 @@ export function createApp(options: AppOptions) {
         return c.json(errorBody("timeout", "The request body took too long to arrive"), 408);
       }
       c.req.raw = new Request(c.req.raw, { body: body.bytes });
-      return next();
+      // The body may have taken long: who sent it and what they may do is checked again now (issue #20).
+      return recheck(c, next);
     }),
   );
 

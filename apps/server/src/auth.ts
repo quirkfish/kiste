@@ -289,6 +289,35 @@ export function authenticate(options: {
   });
 }
 
+/**
+ * Builds the actor again from the same credentials, after the body has arrived (`app.ts` then runs `authorize` again).
+ * `authenticate` runs when the headers arrive; a client that stalls its body could otherwise land a write after its
+ * token was revoked, its session ended or its account disabled. A request without an actor (public route, not signed
+ * in) stays as it is; one whose credentials no longer hold gets 401, as a fresh request would. Role and membership
+ * changes are picked up because the actor is rebuilt from the database.
+ */
+export function reauthenticate(options: { db: Db; adminTokenHash: Buffer }) {
+  const { db, adminTokenHash } = options;
+  return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
+    if (!c.get("actor")) return next();
+    const header = c.req.header("authorization");
+    let actor: Actor | undefined;
+    if (header !== undefined) {
+      actor = bearerActor(db, adminTokenHash, bearerToken(header));
+    } else {
+      const token = getCookie(c, SESSION_COOKIE);
+      const session = token ? getSession(db, token) : undefined;
+      actor = session && sessionActor(db, session.user);
+    }
+    if (!actor) {
+      c.header("WWW-Authenticate", 'Bearer realm="kiste"');
+      return c.json(errorBody("unauthorized", "Not signed in or token invalid"), 401);
+    }
+    c.set("actor", actor);
+    await next();
+  });
+}
+
 const MAX_FAILURES = 10;
 const LOCK_MS = 15 * 60 * 1000;
 
