@@ -3,6 +3,7 @@ import { createKisteClient, unwrap } from "@quirkfish/kiste-api";
 import { ADMIN, seed, setupAdmin } from "./data.ts";
 import { inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";
+import { clipboardText } from "./helpers.ts";
 
 const TOKEN = /^kiste_[A-Za-z0-9_-]{43}$/;
 const card = (page: Page, name: string) =>
@@ -94,9 +95,9 @@ test("agent → token → the token works against the API → revoke → 401", a
   ).toBeVisible();
   await shown.getByRole("button", { name: "Copy token" }).click();
   await expect(shown.getByText("Copied").first()).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token);
+  expect(await clipboardText(page)).toBe(token);
   await shown.getByRole("button", { name: "Copy the MCP command" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+  expect(await clipboardText(page)).toBe(
     `claude mcp add --transport http kiste ${baseURL}/mcp --header "Authorization: Bearer ${token}"`,
   );
 

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Asset } from "@quirkfish/kiste-api";
 import { DIRECT_UPLOAD_LIMIT } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
@@ -585,7 +585,7 @@ describe("set add", () => {
     const names = posts.flatMap((p) =>
       jsonBody(p).candidates.map((c: { files: { path: string }[] }) => c.files[0]?.path),
     );
-    expect(names).toEqual(list.map((path) => path.split("/").pop()));
+    expect(names).toEqual(list.map((path) => basename(path)));
     const parsed = JSON.parse(result.stdout);
     expect(parsed.items.map((c: { number: number }) => c.number)).toEqual(
       Array.from({ length: 250 }, (_, i) => i + 1),
@@ -777,7 +777,7 @@ describe("set add", () => {
     test("a file that is not on the command line is a usage error (exit 2) before any request", async () => {
       const { dir } = files({});
       const unknown = join(dir, "fremd.png");
-      const result = await withProvenance(`{"file": "${unknown}", "seed": 1}\n`);
+      const result = await withProvenance(`{"file": ${JSON.stringify(unknown)}, "seed": 1}\n`);
       expect(result.code).toBe(2);
       expect(result.stderr).toBe(
         `kiste: --provenance-from: "${unknown}" (line 1) is not one of the files given on the command line. Nothing was uploaded.\n`,
@@ -868,7 +868,7 @@ describe("set add", () => {
 
     test("a line with only `file` and an empty file: no provenance, it is uploaded anyway", async () => {
       const { dir, paths } = files({ "a.png": "a", "b.png": "b" });
-      writeFileSync(join(dir, "prov.jsonl"), `{"file": "${paths["a.png"]}"}\n`);
+      writeFileSync(join(dir, "prov.jsonl"), `{"file": ${JSON.stringify(paths["a.png"])}}\n`);
       writeFileSync(join(dir, "empty.jsonl"), "\n\n");
       for (const jsonl of ["prov.jsonl", "empty.jsonl"]) {
         const server = setServer();

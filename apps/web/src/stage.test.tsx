@@ -1,7 +1,7 @@
 // The stage (ADR 0029, section 5): the `Stage` component carries the class `stage`, which reassigns the tokens in
 // `index.css` (`colors.test.ts` checks the values); image, 3D, video, audio and sprite sit on it, text and file info do not.
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, expect, test } from "vitest";
@@ -60,7 +60,10 @@ function components(dir = join(import.meta.dirname, "components")): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return components(path);
-    return /\.tsx?$/.test(entry.name) ? [path.slice(import.meta.dirname.length + 1)] : [];
+    // Paths with `/` on every platform, as the allow list writes them.
+    return /\.tsx?$/.test(entry.name)
+      ? [path.slice(import.meta.dirname.length + 1).replaceAll(sep, "/")]
+      : [];
   });
 }
 

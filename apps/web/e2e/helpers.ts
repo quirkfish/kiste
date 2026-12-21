@@ -420,3 +420,10 @@ export async function libraryFilters(page: Page) {
   await expect(filters).toBeVisible();
   return filters;
 }
+
+/**
+ * The text on the clipboard, with line ends as the page wrote them: on Windows Chromium stores text with CRLF (the
+ * platform's convention) and reads it back that way, although the page copied `\n`.
+ */
+export const clipboardText = async (page: Page) =>
+  (await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n");

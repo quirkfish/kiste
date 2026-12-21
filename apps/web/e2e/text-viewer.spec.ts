@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
+import { clipboardText } from "./helpers.ts";
 
 const viewerOf = (page: Page) => page.getByRole("region", { name: "Text viewer" });
 const contentOf = (page: Page, file: string) =>
@@ -338,7 +339,7 @@ test("text viewer: single-line JSON is indented, copy gives the indented text, i
 
   await page.getByRole("button", { name: "Copy text" }).click();
   await expect(page.getByText("Copied", { exact: true })).toBeAttached();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+  expect(await clipboardText(page)).toBe(
     [
       "{",
       `  "name": "hull",`,
