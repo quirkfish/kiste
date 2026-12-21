@@ -821,17 +821,32 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 const fieldOf = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
+/** Longer prompts are indexed only up to here; real ones are a few hundred characters. */
+export const MAX_SEARCH_PROMPT_LENGTH = 16 * 1024;
+
+/** Without spaces at both ends; a loop, because `/^ +| +$/g` is quadratic on long inner runs of spaces (S-02 of #8). */
+function trimSpaces(text: string) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === " ") start++;
+  while (end > start && text[end - 1] === " ") end--;
+  return text.slice(start, end);
+}
+
 /**
  * Prompt of a version for the full-text index (`versions.search_prompt`): `metadata.auto.generator.prompt` (read from the
  * file, e.g. ComfyUI) and `provenance.prompt`, with a space in between, trimmed. Like migration 0018, which fills older
- * rows with it.
+ * rows with it. At most `MAX_SEARCH_PROMPT_LENGTH` characters.
  */
 export function searchPromptOf(
   metadata: Record<string, unknown>,
   provenance: Record<string, unknown>,
 ): string {
   const generated = textOf(fieldOf(fieldOf(metadata.auto, "generator"), "prompt"));
-  return `${generated} ${textOf(provenance.prompt)}`.replace(/^ +| +$/g, "");
+  const prompt = trimSpaces(`${generated} ${textOf(provenance.prompt)}`);
+  return prompt.length > MAX_SEARCH_PROMPT_LENGTH
+    ? trimSpaces(prompt.slice(0, MAX_SEARCH_PROMPT_LENGTH))
+    : prompt;
 }
 
 /**
