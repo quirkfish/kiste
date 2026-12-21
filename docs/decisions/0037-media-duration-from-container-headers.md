@@ -53,5 +53,9 @@ without "fast start"), or the last page of the file (Ogg).
 
 - Formats beyond the list (AAC in ADTS, AIFF, AVI) have no duration; adding one is a function in the same file.
 - An MP4 with `moov` behind tens of thousands of top-level boxes, or a WebM with `Info` after its clusters, has no
-  duration (the walk stops). Neither is produced by common encoders.
+  duration (the walk stops). Neither is produced by common encoders. A fragmented MP4 without `mehd` (ffmpeg's
+  `empty_moov`) has none either: its length is only the sum of its fragments.
+- MP3 durations include the encoder delay and padding (LAME writes them, ffprobe subtracts them): a few hundredths of a
+  second longer than ffprobe says. Checked against ffprobe on files made with ffmpeg: WAV, FLAC, Ogg Vorbis and Opus, MP4
+  with `moov` first and last, MOV, M4A and WebM match to the millisecond.
 - The web UI shows the fact "Duration" (`m:ss`, `h:mm:ss`, tenths under 10 seconds) and lists it in version comparison.
