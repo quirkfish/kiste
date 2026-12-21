@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { minRole, PROJECT_COLORS, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
-import { createComment } from "@kiste/core/db";
+import { createComment, insertVersion } from "@kiste/core/db";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, afterEach, describe, expect, test } from "vitest";
@@ -2205,6 +2205,71 @@ describe("list_comments", () => {
   });
 });
 
+describe("list_versions for assets (S-05)", () => {
+  /** `count` versions of `moonbase/anchor` directly in the database, each with `provenance`. */
+  async function assetWith(t: Setup, count: number, provenance: Record<string, unknown> = {}) {
+    const asset = (await t.api("POST", "/assets", { project: "moonbase", name: "Anchor" })).body;
+    const sha = await t.upload(png, "image/png");
+    t.db.transaction((tx) => {
+      for (let i = 0; i < count; i++) {
+        insertVersion(tx, {
+          assetId: asset.id,
+          files: [{ path: "a.png", sha256: sha, role: "main" }],
+          provenance,
+        });
+      }
+    });
+    return asset;
+  }
+
+  test("pages by number, default 20, up to 100, all versions without gaps", async () => {
+    const t = await setup();
+    await assetWith(t, 130);
+    const { ok, fails } = await t.agentMcp({ scopes: ["read"] });
+    const first = await ok("list_versions", { asset: "moonbase/anchor" });
+    expect(first.items).toHaveLength(20);
+    expect(first.nextCursor).toBe("20");
+    const numbers: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await ok("list_versions", { asset: "moonbase/anchor", limit: 100, cursor });
+      numbers.push(...page.items.map((v: { number: number }) => v.number));
+      cursor = page.nextCursor;
+    } while (cursor !== undefined);
+    expect(numbers).toEqual(Array.from({ length: 130 }, (_, i) => i + 1));
+    expect(await fails("list_versions", { asset: "moonbase/anchor", limit: 101 })).toContain(
+      "limit",
+    );
+  });
+
+  test("a page ends early when it gets too long; the cursor continues behind it", async () => {
+    const t = await setup();
+    // 20 values just below the shortening limit: about 40,000 characters per version.
+    const long = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [`k${i}`, "x".repeat(1_900)]),
+    );
+    await assetWith(t, 5, long);
+    const { ok } = await t.agentMcp({ scopes: ["read"] });
+    const page = await ok("list_versions", { asset: "moonbase/anchor" });
+    expect(page.items.map((v: { number: number }) => v.number)).toEqual([1]);
+    expect(page.nextCursor).toBe("1");
+    const next = await ok("list_versions", { asset: "moonbase/anchor", cursor: page.nextCursor });
+    expect(next.items.map((v: { number: number }) => v.number)).toEqual([2]);
+  });
+
+  test("a result over the total limit is an error result_too_large, not a giant response", async () => {
+    const t = await setup();
+    // 130 values below the shortening limit: about 250,000 characters in a single version.
+    const huge = Object.fromEntries(
+      Array.from({ length: 130 }, (_, i) => [`k${i}`, "x".repeat(1_900)]),
+    );
+    await assetWith(t, 1, huge);
+    const { call } = await t.agentMcp({ scopes: ["read"] });
+    const result = await call("list_versions", { asset: "moonbase/anchor" });
+    expect(result.error).toContain("Error result_too_large");
+  });
+});
+
 describe("list_versions for candidate sets", () => {
   /** A prompt as a ComfyUI run gives all candidates, and a workflow just below the shortening limit. */
   const PROMPT = `a rusty space anchor, ${"highly detailed, ".repeat(60)}`;
@@ -2342,7 +2407,7 @@ describe("list_versions for candidate sets", () => {
     ]);
   });
 
-  test("regular assets: all versions as before, limit and cursor do not count", async () => {
+  test("regular assets: limit and cursor page the versions as well", async () => {
     const t = await setup();
     const { ok } = await t.agentMcp();
     await ok("create_asset", { project: "moonbase", name: "Anchor" });
@@ -2355,9 +2420,12 @@ describe("list_versions for candidate sets", () => {
       expect((await t.put(url, png)).status).toBe(201);
     }
     const result = await ok("list_versions", { asset: "moonbase/anchor", limit: 1 });
-    expect(result.items.map((v: { number: number }) => v.number)).toEqual([1, 2]);
+    expect(result.items.map((v: { number: number }) => v.number)).toEqual([1]);
     expect(result.items[0]).toHaveProperty("files");
-    expect(result.nextCursor).toBeUndefined();
+    expect(result.nextCursor).toBe("1");
+    const rest = await ok("list_versions", { asset: "moonbase/anchor", cursor: "1" });
+    expect(rest.items.map((v: { number: number }) => v.number)).toEqual([2]);
+    expect(rest.nextCursor).toBeUndefined();
   });
 });
 

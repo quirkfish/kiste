@@ -18,6 +18,7 @@ import { createLocalBlobStore } from "@kiste/core/storage";
 import { type Logger, pino } from "pino";
 import { createApp } from "./app.ts";
 import { createPasswordGuard } from "./auth.ts";
+import { presignSecret } from "./presign.ts";
 
 export const TEST_TOKEN = "test-token-0123456789";
 export const TEST_PUBLIC_URL = "http://localhost:3000";
@@ -73,6 +74,7 @@ export function testApp(
     blobs,
     uploadDir: join(dataDir, "uploads"),
     adminTokenHash: createHash("sha256").update(TEST_TOKEN).digest(),
+    presignSecret: presignSecret(dataDir, db).secret,
     publicUrl: options.publicUrl ?? TEST_PUBLIC_URL,
     maxUploadBytes: options.maxUploadBytes,
     webDir: options.webDir,

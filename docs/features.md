@@ -204,7 +204,7 @@ All configuration is through environment variables (`environment:` in `docker-co
 | `KISTE_PUBLIC_URL` | `http://localhost:<port>` | The address browsers use to open Kiste, for example behind a reverse proxy. The web UI accepts changes only from this origin (CSRF protection), and with `https` the session cookie is `Secure`. Links for agents, presigned URLs, invitation and reset links (`<KISTE_PUBLIC_URL>/invitation#t=…`) and guest links (`<KISTE_PUBLIC_URL>/s/…`) point here. **Set it whenever Kiste is not opened as `http://localhost:3000`**, otherwise sign-in and changes from the browser are rejected. |
 | `KISTE_ADMIN_TOKEN` | generated | Admin token for the API, at least 16 characters; use **at least 32 random characters** (for example `openssl rand -hex 32`), because failed attempts with the admin token lock nothing. Without it, Kiste generates one on first start and logs it **once**: `docker compose logs kiste \| grep adminToken`. |
 | `KISTE_JOB_CONCURRENCY` | `1` | Concurrent background jobs (thumbnails, metadata), 1–16 |
-| `KISTE_MAX_UPLOAD_BYTES` | `4294967296` (4 GiB) | Maximum size of one file uploaded through a presigned URL |
+| `KISTE_MAX_UPLOAD_BYTES` | `4294967296` (4 GiB) | Maximum size of one file uploaded through a presigned URL or as a resumable (tus) upload |
 | `KISTE_TRASH_DAYS` | `30` | Days in the trash before permanent deletion; `0` means never |
 | `KISTE_AUDIT_RETENTION_DAYS` | `0` | Days to keep security and content events in the audit log; `0` means unlimited. Applies to new entries only. |
 | `KISTE_AUDIT_ACCESS_RETENTION_DAYS` | `90` | Days to keep file downloads, issued download URLs and account locks in the audit log; `0` means unlimited. Applies to new entries only. |
@@ -220,14 +220,19 @@ Put Kiste behind `https` whenever it is reachable from other machines: the CLI i
 The data directory (`/data` in the container, volume `kiste-data` in `docker-compose.yml`) holds:
 
 - `kiste.db` – the SQLite database (with `kiste.db-wal` and `kiste.db-shm` while running);
+- `presign.key` – the key that signs presigned upload and download URLs ([ADR 0009](decisions/0009-presigned-urls.md)), created on first start;
 - `blobs/ab/cd/<sha256>` – all files, addressed by content;
 - `uploads/` – unfinished resumable uploads.
 
 Database migrations run automatically on start; there are no down migrations.
 
+A new install creates the data directory with mode 0700 and `kiste.db` and `presign.key` with 0600, so only the user the server runs as can read them. An install created by an older version keeps its permissions; outside the container, tighten them once with `chmod 700 <data dir>` and `chmod 600 <data dir>/kiste.db*`.
+
 ### Backups
 
-The database and the `blobs/` directory together are a complete backup ([requirements](requirements.md), F-92). There is no backup command yet. The safe way is to stop Kiste and copy the whole data directory:
+The database and the `blobs/` directory together are a complete backup of the content ([requirements](requirements.md), F-92). `presign.key` is not needed to restore: without it, Kiste creates a new key and only the presigned URLs open at that moment become invalid. Keep it out of backups you hand to others; together with the database it lets anyone sign download URLs. The database alone does not: it holds no signing key, only hashes of the admin token, API tokens and sessions, plus password hashes, so still treat it as confidential.
+
+**Rotating the presign key:** stop Kiste, delete `presign.key`, start Kiste. All open presigned URLs (at most one hour old) become invalid. URLs issued with the admin token also become invalid whenever `KISTE_ADMIN_TOKEN` changes. There is no backup command yet. The safe way is to stop Kiste and copy the whole data directory:
 
 ```bash
 docker compose stop kiste

@@ -1,12 +1,14 @@
 // Presigned upload and download URLs (F-61, ADR 0009).
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Writable } from "node:stream";
-import { removeMember } from "@kiste/core/db";
+import { getSetting, openDb, removeMember, setSetting } from "@kiste/core/db";
 import { pino } from "pino";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createPresigner, presignSecret } from "../presign.ts";
+import { createApp } from "../app.ts";
+import { createPresigner, PRESIGN_KEY_FILE, presignSecret } from "../presign.ts";
 import { TEST_PUBLIC_URL, TEST_TOKEN, testApp } from "../testing.ts";
 
 const png = readFileSync(
@@ -14,6 +16,7 @@ const png = readFileSync(
 );
 const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 const MINUTE = 60 * 1000;
+const adminHash = createHash("sha256").update(TEST_TOKEN).digest();
 
 /** Path and query of an absolute URL, for `app.request`. */
 const local = (url: string) => {
@@ -402,9 +405,10 @@ describe("upload intents", () => {
       const created = await versionIntent({}, client.request);
       update.run(kind, userId, tokenId, created.id);
       const label = `${kind} ${userId} ${tokenId}`;
+      // A row turned into `admin` already fails the signature: admin URLs are signed over the admin token.
       expect(await errorCode(await put(created.url, png)), label).toEqual([
         403,
-        "issuer_not_authorized",
+        kind === "admin" ? "invalid_signature" : "issuer_not_authorized",
       ]);
     }
     expect(stored()).toEqual([]);
@@ -934,7 +938,7 @@ describe("download URLs: the issuer's permissions", () => {
   });
 
   test("if kind, user and token in the signed data do not fit together → 403", async () => {
-    const { api, asset, agent, token, get, upload, db } = await setup();
+    const { api, asset, agent, token, get, upload, db, dataDir } = await setup();
     const sha = await upload("0123456789", "text/plain");
     await api("POST", `/assets/${asset.id}/versions`, {
       files: [{ path: "a.txt", sha256: sha, role: "main" }],
@@ -950,10 +954,11 @@ describe("download URLs: the issuer's permissions", () => {
     const grant = JSON.parse(Buffer.from(id, "base64url").toString());
     expect(grant).toMatchObject({ k: "token", u: bot.id, t: client.id });
     // Signed with the server's secret, so genuine: it is only about checking the data.
-    const presigner = createPresigner(presignSecret(db));
+    const presigner = createPresigner(presignSecret(dataDir, db).secret, adminHash);
     const signed = (changes: Record<string, unknown>) => {
-      const forged = Buffer.from(JSON.stringify({ ...grant, ...changes })).toString("base64url");
-      return `${TEST_PUBLIC_URL}/api/v1/downloads/${forged}?sig=${presigner.sign("download", forged)}`;
+      const claims = { ...grant, ...changes };
+      const forged = Buffer.from(JSON.stringify(claims)).toString("base64url");
+      return `${TEST_PUBLIC_URL}/api/v1/downloads/${forged}?sig=${presigner.sign("download", forged, claims.k)}`;
     };
     expect((await get(signed({}))).status).toBe(200);
     for (const changes of [
@@ -1082,3 +1087,148 @@ test("signatures appear neither in the request log nor in error messages", async
 function newIdLike(id: string) {
   return `${id.slice(0, -1)}${id.endsWith("0") ? "1" : "0"}`;
 }
+
+describe("signing key and admin binding (S-07)", () => {
+  /** A download URL issued with the admin token (`api` is the admin token in `testApp`). */
+  async function adminDownloadUrl(t: Awaited<ReturnType<typeof setup>>) {
+    const sha = await t.upload("0123456789", "text/plain");
+    await t.api("POST", `/assets/${t.asset.id}/versions`, {
+      files: [{ path: "a.txt", sha256: sha, role: "main" }],
+    });
+    const res = await t.api("POST", "/download-urls", {
+      assetId: t.asset.id,
+      version: 1,
+      path: "a.txt",
+    });
+    expect(res.status).toBe(200);
+    return res.body.url as string;
+  }
+
+  test("the key is not in the database: a grant forged with anything a database copy contains → 403", async () => {
+    const t = await setup();
+    const url = await adminDownloadUrl(t);
+    const id = new URL(url).pathname.split("/").at(-1) ?? "";
+    const grant = JSON.parse(Buffer.from(id, "base64url").toString());
+    const forged = Buffer.from(JSON.stringify({ ...grant, e: Date.UTC(2036, 0, 1) })).toString(
+      "base64url",
+    );
+    const settings = t.db.$client.prepare("SELECT value FROM settings").all() as {
+      value: string;
+    }[];
+    // Nowhere in the database files, in any encoding.
+    const key = presignSecret(t.dataDir, t.db).secret;
+    const files = ["kiste.db", "kiste.db-wal"]
+      .map((f) => join(t.dataDir, f))
+      .filter(existsSync)
+      .map((f) => readFileSync(f));
+    for (const file of files) {
+      for (const encoded of [
+        key,
+        Buffer.from(key.toString("base64url")),
+        Buffer.from(key.toString("hex")),
+      ]) {
+        expect(file.includes(encoded)).toBe(false);
+      }
+    }
+    for (const { value } of settings) {
+      for (const key of [
+        Buffer.from(value, "base64url"),
+        Buffer.from(value, "hex"),
+        Buffer.from(value),
+      ]) {
+        const sig = createPresigner(key, adminHash).sign("download", forged, "admin");
+        const forgedUrl = `${TEST_PUBLIC_URL}/api/v1/downloads/${forged}?sig=${sig}`;
+        expect(await errorCode(await t.get(forgedUrl))).toEqual([403, "invalid_signature"]);
+      }
+    }
+    expect((await t.get(url)).status).toBe(200);
+  });
+
+  test("a grant whose expiry lies beyond the maximum lifetime → 403, even with the real key", async () => {
+    const t = await setup();
+    const url = await adminDownloadUrl(t);
+    const id = new URL(url).pathname.split("/").at(-1) ?? "";
+    const grant = JSON.parse(Buffer.from(id, "base64url").toString());
+    const presigner = createPresigner(presignSecret(t.dataDir, t.db).secret, adminHash);
+    const signed = (e: number) => {
+      const forged = Buffer.from(JSON.stringify({ ...grant, e })).toString("base64url");
+      return `${TEST_PUBLIC_URL}/api/v1/downloads/${forged}?sig=${presigner.sign("download", forged, "admin")}`;
+    };
+    expect((await t.get(signed(Date.now() + 10 * MINUTE))).status).toBe(200);
+    expect(await errorCode(await t.get(signed(Date.now() + 60 * MINUTE)))).toEqual([
+      403,
+      "invalid_signature",
+    ]);
+  });
+
+  test("after changing the admin token, URLs issued with the old one → 403; others stay valid", async () => {
+    const t = await setup();
+    const download = await adminDownloadUrl(t);
+    const upload = await t.versionIntent();
+    const anna = t.user("anna", { projects: { moonbase: "editor" } });
+    const annas = await t.versionIntent({}, anna.request);
+    // The same data directory, restarted with another KISTE_ADMIN_TOKEN.
+    const restarted = createApp({
+      logger: pino({ level: "silent" }),
+      db: t.db,
+      blobs: t.blobs,
+      uploadDir: join(t.dataDir, "uploads"),
+      adminTokenHash: createHash("sha256").update("another-admin-token-0123456789").digest(),
+      presignSecret: presignSecret(t.dataDir, t.db).secret,
+      publicUrl: TEST_PUBLIC_URL,
+      auditPrune: false,
+    });
+    const request = (url: string, init: RequestInit = {}) => restarted.request(local(url), init);
+    expect(await errorCode(await request(download))).toEqual([403, "invalid_signature"]);
+    expect(await errorCode(await request(upload.url, { method: "PUT", body: png }))).toEqual([
+      403,
+      "invalid_signature",
+    ]);
+    expect((await request(annas.url, { method: "PUT", body: png })).status).toBe(201);
+    // The old token's app still accepts its own URL: only the binding changed.
+    expect((await t.get(download)).status).toBe(200);
+  });
+});
+
+describe("presignSecret", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const fresh = () => {
+    const dir = mkdtempSync(join(tmpdir(), "kiste-presign-"));
+    dirs.push(dir);
+    const db = openDb(join(dir, "data"));
+    return { dataDir: join(dir, "data"), db };
+  };
+
+  test("generates the key once into presign.key (0600) and reads it on the next start", () => {
+    const { dataDir, db } = fresh();
+    const first = presignSecret(dataDir, db);
+    expect(first.secret).toHaveLength(32);
+    expect(first.replacedLegacy).toBe(false);
+    expect(presignSecret(dataDir, db).secret.equals(first.secret)).toBe(true);
+    if (process.platform !== "win32") {
+      expect(statSync(join(dataDir, PRESIGN_KEY_FILE)).mode & 0o777).toBe(0o600);
+    }
+    db.$client.close();
+  });
+
+  test("an older instance: the key in settings is deleted and replaced, not moved", () => {
+    const { dataDir, db } = fresh();
+    const legacy = randomBytes(32);
+    setSetting(db, "presign_hmac_secret", legacy.toString("base64url"));
+    const migrated = presignSecret(dataDir, db);
+    expect(migrated.replacedLegacy).toBe(true);
+    expect(migrated.secret.equals(legacy)).toBe(false);
+    expect(getSetting(db, "presign_hmac_secret")).toBeUndefined();
+    expect(readFileSync(join(dataDir, PRESIGN_KEY_FILE), "utf8").trim()).toBe(
+      migrated.secret.toString("base64url"),
+    );
+    // The next start finds nothing to replace and keeps the key.
+    const again = presignSecret(dataDir, db);
+    expect(again.replacedLegacy).toBe(false);
+    expect(again.secret.equals(migrated.secret)).toBe(true);
+    db.$client.close();
+  });
+});

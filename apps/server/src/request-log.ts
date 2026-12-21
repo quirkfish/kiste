@@ -26,6 +26,8 @@ export const SUSPICIOUS_CODES: ReadonlySet<string> = new Set([
 export const PATH_REDACTIONS: { pattern: RegExp; replacement: string }[] = [
   { pattern: /^(\/+api\/+v1\/+shared\/+)[^/]+/i, replacement: "$1[redacted]" },
   { pattern: /^(\/+s\/+)[^/]+/i, replacement: "$1[redacted]" },
+  // tus upload IDs (S-08): whoever knows one could try to resume it; only its creator may, but it stays out of logs.
+  { pattern: /^(\/+api\/+v1\/+uploads\/+)[^/]+/i, replacement: "$1[redacted]" },
 ];
 
 /** The path as it goes into the log: redacted with all rules from `PATH_REDACTIONS`. */

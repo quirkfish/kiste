@@ -176,6 +176,7 @@ export function createUploadIntent(
     files: [{ path: input.path, sha256: "", role: "main" }],
     renditions,
     metadata: input.metadata,
+    provenance: input.provenance,
   });
   const missing = missingBlobs(db, [{ files: [], renditions }]);
   if (missing.length > 0) {

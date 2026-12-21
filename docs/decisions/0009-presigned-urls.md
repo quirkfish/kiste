@@ -44,9 +44,10 @@ curl -fsS -o image.png "$URL"
 
 - **Upload:** `<KISTE_PUBLIC_URL>/api/v1/upload-intents/<id>?sig=<signature>`; `id` is the UUIDv7 of the row in `upload_intents`.
 - **Download:** `<KISTE_PUBLIC_URL>/api/v1/downloads/<claims>?sig=<signature>`; `claims` is base64url JSON with version, path or rendition, kind, issuing user and token, and expiry. Download URLs have no database row.
-- **Signature:** base64url of HMAC-SHA256 over `<purpose>\n<id>`, purpose `upload` or `download`, so the signature of an upload URL never works for a download with the same ID. The check compares the string in constant time, not the decoded bytes, because base64url decoding is lenient.
+- **Signature:** base64url of HMAC-SHA256 over `<purpose>\n<id>`, purpose `upload` or `download`, so the signature of an upload URL never works for a download with the same ID. For a URL issued with the admin token, `\nadmin\n<hex SHA-256 of the admin token>` is appended (see "Permission check on use"). The check compares the string in constant time, not the decoded bytes, because base64url decoding is lenient.
 - **Signature only in the query:** the request log writes the path, never the query, and no error message contains the signature (tested). The path is not a secret.
-- **Secret:** 32 random bytes, created on first start, stored in `settings` (`presign_hmac_secret`). Unlike the admin token (hash only), the server must be able to read it to sign. If the row is deleted, the next start creates a new one and all open URLs become invalid.
+- **Secret:** 32 random bytes, created on first start, stored in `<KISTE_DATA_DIR>/presign.key` (base64url, mode 0600). Unlike the admin token (hash only), the server must be able to read it to sign. It is deliberately not in the database (security review #8, S-07): with the key from a copy of `kiste.db` alone, anyone could sign a download grant for any version. If the file is deleted, the next start creates a new key and all open URLs become invalid; that is how the key is rotated. Up to #17 the key was in `settings` (`presign_hmac_secret`); on the first start after the update the server deletes that row and generates a new key instead of moving the old one, because the old one is in every backup made so far. Open URLs (at most one hour) become invalid once.
+- **Expiry is capped on redemption:** a download grant whose expiry lies further ahead than 15 minutes from now is refused like a wrong signature. The server never issues one, so it can only have been signed with a leaked key.
 
 ### Validity and single use
 
@@ -64,7 +65,7 @@ curl -fsS -o image.png "$URL"
 - **Fail closed:** the kind is stored explicitly, not inferred from empty fields. If kind, user and token do not fit together (admin with a user, token without token ID, session without user, unknown kind, a token of another user), the issuer is not valid: 403 `issuer_not_authorized`. So a column emptied later (for example by a future `ON DELETE SET NULL`) never turns into a URL with admin token rights.
 - **On redemption, the rights at that moment apply** (ADR 0008): the issuer becomes the actor as it would be now (`issuerActor`, same rules as at sign-in): token not revoked and not expired, user not disabled. It then needs the scope of the transfer (`write` or `read`) and the required role in the project the target is in now (ADR 0016; an asset may have moved). Otherwise 403 `issuer_not_authorized`, also when the target's project cannot be determined.
 - For uploads this is checked before reading the body (a 4 GiB upload should not run for nothing) and again in the redeeming transaction.
-- **Issued via a session**, the user counts, not the session: signing out does not invalidate the URL; its lifetime is short. **Issued via the admin token**, it stays valid until expiry, even if `KISTE_ADMIN_TOKEN` has changed since.
+- **Issued via a session**, the user counts, not the session: signing out does not invalidate the URL; its lifetime is short. **Issued via the admin token**, it is bound to that token: the signature covers the SHA-256 of the admin token at issuing time, so after a change of `KISTE_ADMIN_TOKEN` the URL gets 403 `invalid_signature` (S-07; the admin token has no row that could be revoked).
 - **On issuing**, the rules of the REST routes apply: an unknown or foreign target gives 404 with the same message ("asset/project/candidate set not found"). Path and renditions are checked at this point, so an error does not show up only after the upload.
 
 ### Target `blob`
@@ -117,7 +118,7 @@ Reasons:
 
 ## Consequences
 
-- New: table `upload_intents` (with `version_id`), setting `presign_hmac_secret`, configuration `KISTE_MAX_UPLOAD_BYTES`, error codes `invalid_signature`, `url_expired`, `url_used`, `issuer_not_authorized` (403), `upload_in_progress` (409), `too_large` (413, here too) and `sha256_mismatch` (422); `BlobStore.stage` next to `put`.
+- New: table `upload_intents` (with `version_id`), key file `presign.key` (until #17 the setting `presign_hmac_secret`), configuration `KISTE_MAX_UPLOAD_BYTES`, error codes `invalid_signature`, `url_expired`, `url_used`, `issuer_not_authorized` (403), `upload_in_progress` (409), `too_large` (413, here too) and `sha256_mismatch` (422); `BlobStore.stage` next to `put`.
 - **`KISTE_PUBLIC_URL` must be correct**, otherwise the URLs point nowhere.
 - Whoever has a URL can use it: until it expires it is a secret like a token, only for one file.
 - The request log contains the IDs, for downloads therefore version, path, user and token ID in base64url, but never a signature.

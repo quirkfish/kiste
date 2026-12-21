@@ -369,13 +369,98 @@ describe("roles for files and uploads: floor rule (ADR 0016)", () => {
     expect(uploadIds[0]).not.toBe(uploadIds[1]);
   });
 
-  test("known gap: tus uploads are not bound to the actor; another editor with the ID gets 200 on HEAD", async () => {
+  test("tus uploads are bound to their creator: another editor with the ID gets 404 on HEAD (S-08)", async () => {
     const s = await setup();
     const created = await s.create(s.actors.editor);
     const location = created.headers.get("location") ?? "";
-    // Current state, not the target: whoever knows the 128-bit ID and is editor somewhere reaches the upload.
     const other = await s.head(s.actors.projectAdmin, location);
-    expect(other.status).toBe(200);
-    expect(other.headers.get("upload-length")).toBe("5");
+    expect(other.status).toBe(404);
+    expect(other.headers.get("upload-length")).toBeNull();
+    const own = await s.head(s.actors.editor, location);
+    expect(own.status).toBe(200);
+    expect(own.headers.get("upload-length")).toBe("5");
+  });
+});
+
+describe("tus uploads belong to their creator (S-08)", () => {
+  const tusHeaders = { "Tus-Resumable": "1.0.0" };
+  const b64 = (s: string) => Buffer.from(s).toString("base64");
+
+  function setup(options: Parameters<typeof testApp>[0] = {}) {
+    const t = testApp(options);
+    const owner = { Authorization: `Bearer ${TEST_TOKEN}` };
+    const send = (headers: Record<string, string>, path: string, init: RequestInit = {}) =>
+      t.app.request(path, {
+        ...init,
+        headers: { ...tusHeaders, ...(init.headers as Record<string, string>), ...headers },
+      });
+    const create = (headers: Record<string, string>, extra: Record<string, string> = {}) =>
+      send(headers, "/api/v1/uploads", {
+        method: "POST",
+        headers: {
+          "Upload-Length": "5",
+          "Upload-Metadata": `filetype ${b64("text/plain")}`,
+          ...extra,
+        },
+      });
+    return { ...t, owner, send, create };
+  }
+
+  test("a second actor gets 404 on HEAD, PATCH and DELETE; the creator continues; GET is 405", async () => {
+    const t = setup();
+    await t.api("POST", "/projects", { name: "Moonbase" });
+    const other = {
+      Authorization: `Bearer ${t.token(t.agent("comfy-bot").id).token}`,
+    };
+    const created = await t.create(t.owner, {
+      // A client cannot claim someone else's upload through the metadata.
+      "Upload-Metadata": `filetype ${b64("text/plain")},kisteOwner ${b64("token::")}`,
+    });
+    expect(created.status).toBe(201);
+    const location = created.headers.get("location") ?? "";
+    expect(created.headers.get("access-control-allow-origin")).toBeNull();
+
+    const patch = (headers: Record<string, string>, body: string) =>
+      t.send(headers, location, {
+        method: "PATCH",
+        headers: { "Upload-Offset": "0", "Content-Type": "application/offset+octet-stream" },
+        body,
+      });
+    expect((await t.send(other, location, { method: "HEAD" })).status).toBe(404);
+    expect((await patch(other, "evil!")).status).toBe(404);
+    expect((await t.send(other, location, { method: "DELETE" })).status).toBe(404);
+    expect((await t.send(other, location)).status).toBe(405);
+    expect((await t.send(t.owner, location)).status).toBe(405);
+    expect((await t.send(t.owner, "/api/v1/uploads")).status).toBe(405);
+    // An ID that is not one (path traversal, other form) is unknown, not an error.
+    expect((await t.send(t.owner, "/api/v1/uploads/..%2Fkiste", { method: "HEAD" })).status).toBe(
+      404,
+    );
+
+    const head = await t.send(t.owner, location, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("upload-offset")).toBe("0");
+    const done = await patch(t.owner, "hello");
+    expect(done.status).toBe(204);
+    expect(done.headers.get("kiste-blob-sha256")).toBe(sha256("hello"));
+  });
+
+  test("KISTE_MAX_UPLOAD_BYTES: refused at creation and while streaming (deferred length)", async () => {
+    const t = setup({ maxUploadBytes: 10 });
+    expect((await t.create(t.owner, { "Upload-Length": "11" })).status).toBe(413);
+    expect((await t.create(t.owner, { "Upload-Length": "10" })).status).toBe(201);
+
+    const deferred = await t.send(t.owner, "/api/v1/uploads", {
+      method: "POST",
+      headers: { "Upload-Defer-Length": "1" },
+    });
+    expect(deferred.status).toBe(201);
+    const location = deferred.headers.get("location") ?? "";
+    const tooMuch = await t.send(t.owner, location, {
+      method: "PATCH",
+      headers: { "Upload-Offset": "0", "Content-Type": "application/offset+octet-stream" },
+      body: "x".repeat(11),
+    });
+    expect(tooMuch.status).toBe(413);
   });
 });

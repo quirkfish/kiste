@@ -2409,10 +2409,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`. */
+        /** @description One page of versions, oldest first; if `nextCursor` is present, request the next page with `cursor` = `nextCursor`. The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`. */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description `nextCursor` of the previous page */
+                    cursor?: string;
+                    limit?: number;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -2429,6 +2433,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["Version"][];
+                            /** @description Next page (as `cursor`); missing on the last one */
+                            nextCursor?: string;
                         };
                     };
                 };
@@ -8540,7 +8546,7 @@ export interface paths {
         put?: never;
         /**
          * Create a resumable upload (tus 1.0, extensions creation, termination, expiration)
-         * @description Further requests (HEAD, PATCH, DELETE) go to the URL from the `Location` header. After the last PATCH, `Kiste-Blob-Sha256` contains the hash of the blob. The MIME type is the metadata item `filetype` from `Upload-Metadata`, stored normalized as with `PUT /blobs`.
+         * @description Further requests (HEAD, PATCH, DELETE) go to the URL from the `Location` header; only the actor that created the upload (same kind of sign-in, user and token) may send them, anyone else gets 404. `GET` is 405: an upload cannot be read back. At most `KISTE_MAX_UPLOAD_BYTES` (default 4 GiB), otherwise 413 on creation or while sending. After the last PATCH, `Kiste-Blob-Sha256` contains the hash of the blob. The MIME type is the metadata item `filetype` from `Upload-Metadata`, stored normalized as with `PUT /blobs`.
          */
         post: {
             parameters: {

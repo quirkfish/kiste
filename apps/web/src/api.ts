@@ -5,6 +5,7 @@ import {
   createKisteClient,
   type RenditionList,
   unwrap,
+  type Version,
 } from "@kiste/api";
 import {
   type AssetType,
@@ -115,13 +116,22 @@ export const assetQuery = (project: string, asset: string) =>
 export const versionsQuery = (assetId: string) =>
   queryOptions({
     queryKey: [...ASSETS_KEY, "versions", assetId],
-    queryFn: async ({ signal }) =>
-      unwrap(
-        await client.api.GET("/assets/{id}/versions", {
-          params: { path: { id: assetId } },
-          signal,
-        }),
-      ).items,
+    // The route pages (at most 200 per page); the tab shows all versions, so it follows `nextCursor` to the end.
+    queryFn: async ({ signal }) => {
+      const items: Version[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = unwrap(
+          await client.api.GET("/assets/{id}/versions", {
+            params: { path: { id: assetId }, query: { limit: 200, cursor } },
+            signal,
+          }),
+        );
+        items.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return items;
+    },
     staleTime: 30_000,
   });
 

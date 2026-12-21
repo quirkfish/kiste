@@ -182,6 +182,22 @@ export const show: Command = {
       } while (cursor);
       return items;
     }
+    /** All versions, oldest first: the route pages like the comments. */
+    async function allVersions() {
+      const items: Version[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await call(
+          server,
+          client.api.GET("/assets/{id}/versions", {
+            params: { path, query: { limit: 200, cursor } },
+          }),
+        );
+        items.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return items;
+    }
     /**
      * Chain, favorite, pick, target and decision of a set: only `GET /candidate-sets/{id}` returns them (with one
      * candidate; we do not need the list).
@@ -202,18 +218,14 @@ export const show: Command = {
         raw: set.raw === true,
       };
     }
-    const [versions, comments, set] = await Promise.all([
-      call(server, client.api.GET("/assets/{id}/versions", { params: { path } })),
-      openComments(),
-      choice(),
-    ]);
+    const [versions, comments, set] = await Promise.all([allVersions(), openComments(), choice()]);
     const { derivedFrom } = set;
 
     const openThreads = comments.filter((c) => c.parentId === null).length;
     ctx.out.result(
       {
         asset,
-        versions: versions.items,
+        versions,
         comments,
         ...(derivedFrom.length > 0 ? { derivedFrom } : {}),
         ...(set.favorite !== null ? { favorite: set.favorite } : {}),
@@ -225,8 +237,8 @@ export const show: Command = {
       [
         describeAsset(asset, set),
         "",
-        `Versions (${versions.items.length}):`,
-        describeVersions(asset, versions.items),
+        `Versions (${versions.length}):`,
+        describeVersions(asset, versions),
         "",
         `Open comments (${openThreads}):`,
         describeComments(comments),

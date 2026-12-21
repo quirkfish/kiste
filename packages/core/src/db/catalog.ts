@@ -7,6 +7,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  gt,
   inArray,
   isNotNull,
   isNull,
@@ -721,8 +722,29 @@ export type VersionInput = {
 };
 
 /**
+ * Maximum size of the free JSON of a version, `metadata` and `provenance` each, serialized as UTF-8 (security review
+ * S-05): the JSON body limit alone (2 MB) would allow a list of 500 versions to grow to a gigabyte.
+ */
+export const MAX_FREE_JSON_BYTES = 256 * 1024;
+
+/** 422 `too_large` if `value` serializes to more than `MAX_FREE_JSON_BYTES`. */
+export function checkFreeJsonSize(field: string, value: Record<string, unknown> | undefined) {
+  if (value === undefined) return;
+  const size = Buffer.byteLength(JSON.stringify(value));
+  if (size > MAX_FREE_JSON_BYTES) {
+    throw new DomainError(
+      "invalid",
+      `${field} is ${size} bytes as JSON, at most ${MAX_FREE_JSON_BYTES} are allowed; store large data (e.g. a whole workflow) as a file of the version`,
+      "too_large",
+      { field, size, max: MAX_FREE_JSON_BYTES },
+    );
+  }
+}
+
+/**
  * Checks a version without a database: exactly one main file, valid and unique paths and rendition kinds, a valid
- * `metadata.spritesheet`, valid `metadata.checks` and a valid `metadata.model` (if given).
+ * `metadata.spritesheet`, valid `metadata.checks` and a valid `metadata.model` (if given), and the size of `metadata`
+ * and `provenance`.
  */
 export function checkVersionInput(input: VersionInput) {
   const { files } = input;
@@ -731,6 +753,8 @@ export function checkVersionInput(input: VersionInput) {
     throw new DomainError("invalid", "A version needs exactly one main file");
   }
   for (const f of files) checkPath(f.path);
+  checkFreeJsonSize("metadata", input.metadata);
+  checkFreeJsonSize("provenance", input.provenance);
   checkMetadata(input.metadata);
   checkChecks(input.metadata);
   checkModelOrientation(input.metadata);
@@ -854,6 +878,8 @@ export function insertVersion(
   const provenance = isCandidate
     ? { ...asset.sharedProvenance, ...input.provenance }
     : (input.provenance ?? {});
+  // The set's shared provenance and the candidate's own are each within the limit, together they may not be.
+  if (isCandidate) checkFreeJsonSize("provenance", provenance);
   const version = db
     .insert(versions)
     .values({
@@ -1068,6 +1094,33 @@ export function withVersionDetails(db: Conn, rows: (typeof versions.$inferSelect
   return rows.map((v) => ({ ...v, files: files.get(v.id) ?? [], creator: creatorOf(v.createdBy) }));
 }
 
+/**
+ * One page of the versions of an asset, oldest first (S-05: a list of every version is unbounded). `cursor` is the
+ * `nextCursor` of the previous page, the number of its last version.
+ */
+export function listVersionPage(
+  db: Conn,
+  assetId: string,
+  page: { cursor?: number; limit?: number } = {},
+): { items: Version[]; nextCursor?: number } {
+  getAsset(db, assetId);
+  const limit = page.limit ?? 50;
+  const rows = db
+    .select(listVersionColumns())
+    .from(versions)
+    .where(
+      and(
+        eq(versions.assetId, assetId),
+        page.cursor === undefined ? undefined : gt(versions.number, page.cursor),
+      ),
+    )
+    .orderBy(asc(versions.number))
+    .limit(limit + 1)
+    .all();
+  const items = withVersionDetails(db, rows.slice(0, limit));
+  return { items, nextCursor: rows.length > limit ? items.at(-1)?.number : undefined };
+}
+
 /** All versions of an asset, oldest first; their `metadata` without `auto.raw` (see `listVersionColumns`). */
 export function listVersions(db: Conn, assetId: string): Version[] {
   getAsset(db, assetId);
@@ -1171,6 +1224,7 @@ export function updateVersion(
   },
   audit?: AuditContext,
 ): Version {
+  checkFreeJsonSize("metadata", patch.metadata);
   checkMetadata(patch.metadata);
   checkChecks(patch.metadata);
   checkModelOrientation(patch.metadata);

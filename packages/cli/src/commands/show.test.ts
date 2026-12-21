@@ -265,6 +265,32 @@ describe("show", () => {
     expect(result.stderr).toBe("");
   });
 
+  test("more versions than one page: follows nextCursor and lists all (S-05)", async () => {
+    const many = Array.from({ length: 250 }, (_, i) => ({ ...v1, id: `v${i + 1}`, number: i + 1 }));
+    const { fetch, requests } = recordingFetch({
+      [`GET ${API}/assets/by-ref`]: () => json(ASSET),
+      [`GET ${API}/assets/a1/versions`]: ({ query }) => {
+        const after = Number(query.get("cursor") ?? 0);
+        const limit = Number(query.get("limit") ?? 50);
+        const items = many.filter((v) => v.number > after).slice(0, limit);
+        const last = items.at(-1);
+        return json({
+          items,
+          ...(last && last.number < many.length ? { nextCursor: String(last.number) } : {}),
+        });
+      },
+      [`GET ${API}/assets/a1/comments`]: () => json({ items: [] }),
+    });
+    const result = await kiste(["show", "space/anchor", "--json"], { env, fetch });
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed.versions.map((v: { number: number }) => v.number)).toEqual(
+      many.map((v) => v.number),
+    );
+    const pages = requests.filter((r) => r.path === `${API}/assets/a1/versions`);
+    expect(pages.map((r) => r.query.get("cursor"))).toEqual([null, "200"]);
+  });
+
   test("without versions and without comments", async () => {
     const { fetch } = showServer({
       asset: { ...ASSET, status: null, currentVersion: null, description: "" },

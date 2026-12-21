@@ -9,6 +9,7 @@ import { pino } from "pino";
 import { createApp } from "./app.ts";
 import { adminTokenHash } from "./auth.ts";
 import { type Config, loadConfig } from "./config.ts";
+import { presignSecret } from "./presign.ts";
 
 let config: Config;
 try {
@@ -25,6 +26,13 @@ if (admin.generated) {
   logger.warn(
     { adminToken: admin.generated },
     "Admin token created. It is shown only this once; KISTE_ADMIN_TOKEN sets your own.",
+  );
+}
+
+const presign = presignSecret(config.dataDir, db);
+if (presign.replacedLegacy) {
+  logger.warn(
+    "Presign key moved out of the database: a new key is in presign.key, presigned URLs issued before this start are invalid.",
   );
 }
 
@@ -50,6 +58,7 @@ const app = createApp({
   blobs,
   uploadDir: join(config.dataDir, "uploads"),
   adminTokenHash: admin.hash,
+  presignSecret: presign.secret,
   publicUrl: config.publicUrl,
   maxUploadBytes: config.maxUploadBytes,
   auditRetention: config.auditRetention,
