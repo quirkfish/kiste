@@ -221,11 +221,19 @@ export function createApp(options: AppOptions) {
     }),
   );
 
-  api.doc31("/openapi.json", {
-    openapi: "3.1.0",
-    info: { title: `${PRODUCT_NAME} API`, version: pkg.version },
-    servers: [{ url: "/api/v1" }],
-    security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  // Built once, on the first request (all routes are registered by then), and served as the cached string: building
+  // it takes milliseconds of synchronous work, and the route is anonymous.
+  let openApiDocument: string | undefined;
+  api.get("/openapi.json", (c) => {
+    openApiDocument ??= JSON.stringify(
+      api.getOpenAPI31Document({
+        openapi: "3.1.0",
+        info: { title: `${PRODUCT_NAME} API`, version: pkg.version },
+        servers: [{ url: "/api/v1" }],
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+      }),
+    );
+    return c.body(openApiDocument, 200, { "Content-Type": "application/json" });
   });
   api.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",

@@ -8,7 +8,7 @@ import { createLocalBlobStore } from "@kiste/core/storage";
 import { pino } from "pino";
 import { createApp } from "./app.ts";
 import { adminTokenHash } from "./auth.ts";
-import { type Config, loadConfig } from "./config.ts";
+import { type Config, configWarnings, loadConfig } from "./config.ts";
 import { presignSecret } from "./presign.ts";
 
 let config: Config;
@@ -21,7 +21,13 @@ try {
 
 const logger = pino({ level: config.logLevel });
 const db = openDb(config.dataDir);
+for (const warning of configWarnings(config)) logger.warn(warning);
 const admin = adminTokenHash(db, config.adminToken);
+if (admin.dropped) {
+  logger.warn(
+    "KISTE_ADMIN_TOKEN is set: the admin token generated on first start is no longer valid and was deleted.",
+  );
+}
 if (admin.generated) {
   logger.warn(
     { adminToken: admin.generated },

@@ -5,6 +5,7 @@ import { type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
   type ApiToken,
   type Db,
+  deleteSetting,
   getActiveUser,
   getSession,
   getSetting,
@@ -83,9 +84,20 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest();
 /**
  * Hash of the valid admin token. If `configured` (KISTE_ADMIN_TOKEN) is empty, a token is generated on first start
  * and only its hash is stored; `generated` then contains it this one time.
+ *
+ * A configured token deletes the stored hash of a generated one (`dropped`, to be logged): otherwise, once the variable
+ * is removed again, the old generated token, printed once in the container log, would be valid again without notice.
+ * Without the variable a new one is generated and shown then.
  */
-export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; generated?: string } {
-  if (configured) return { hash: sha256(configured) };
+export function adminTokenHash(
+  db: Db,
+  configured?: string,
+): { hash: Buffer; generated?: string; dropped?: true } {
+  if (configured) {
+    return deleteSetting(db, "admin_token_sha256")
+      ? { hash: sha256(configured), dropped: true }
+      : { hash: sha256(configured) };
+  }
   const stored = getSetting(db, "admin_token_sha256");
   if (stored) return { hash: Buffer.from(stored, "hex") };
   const token = randomBytes(32).toString("base64url");
@@ -94,9 +106,9 @@ export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; gen
   return { hash, generated: token };
 }
 
-/** Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` with an HTTPS address. */
+/** Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` with an HTTPS address (any spelling of the scheme). */
 export function sessionCookie(publicUrl: string) {
-  const secure = publicUrl.startsWith("https:");
+  const secure = new URL(publicUrl).protocol === "https:";
   return {
     set: (c: Context, token: string) =>
       setCookie(c, SESSION_COOKIE, token, {

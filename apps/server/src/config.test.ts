@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { loadConfig } from "./config.ts";
+import { configWarnings, loadConfig } from "./config.ts";
 
 describe("loadConfig", () => {
   test("defaults without environment variables", () => {
@@ -33,6 +33,24 @@ describe("loadConfig", () => {
     expect(config.port).toBe(8080);
     expect(config.publicUrl).toBe("https://kiste.example");
     expect(config.maxUploadBytes).toBe(1024 * 1024);
+  });
+
+  test.each([
+    ["HTTPS://Kiste.Example", "https://kiste.example"],
+    ["https://kiste.example/", "https://kiste.example"],
+    ["https://kiste.example/sub/", "https://kiste.example/sub"],
+  ])("KISTE_PUBLIC_URL %s is normalized to %s", (value, expected) => {
+    expect(loadConfig({ KISTE_PUBLIC_URL: value }).publicUrl).toBe(expected);
+  });
+
+  test.each([
+    [{}, 1],
+    [{ KISTE_PUBLIC_URL: "http://kiste.lan" }, 1],
+    [{ KISTE_PUBLIC_URL: "HTTP://kiste.lan" }, 1],
+    [{ KISTE_PUBLIC_URL: "http://localhost:3000" }, 0],
+    [{ KISTE_PUBLIC_URL: "https://kiste.example" }, 0],
+  ])("startup warnings for %j: %i", (env, count) => {
+    expect(configWarnings(loadConfig(env))).toHaveLength(count);
   });
 
   test.each([

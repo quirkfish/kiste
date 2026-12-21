@@ -22,6 +22,10 @@ describe("API", () => {
     expect(doc.openapi).toBe("3.1.0");
     expect(doc.servers).toEqual([{ url: "/api/v1" }]);
     expect(doc.paths["/health"]?.get).toBeDefined();
+    // Built once and served from the cache: the same bytes again.
+    const again = await app.request("/api/v1/openapi.json");
+    expect(again.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(await again.text()).toBe(JSON.stringify(doc));
   });
 
   test("unknown path returns the error format", async () => {

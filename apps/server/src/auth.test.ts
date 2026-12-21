@@ -38,6 +38,16 @@ describe("adminTokenHash", () => {
     expect(configured.generated).toBeUndefined();
     expect(configured.hash).not.toEqual(generated.hash);
   });
+
+  test("a configured token deletes the generated one: dropping the variable does not revive it (S-24)", () => {
+    const db = freshDb();
+    const generated = adminTokenHash(db);
+    expect(adminTokenHash(db, TOKEN).dropped).toBe(true);
+    expect(adminTokenHash(db, TOKEN).dropped).toBeUndefined();
+    const later = adminTokenHash(db);
+    expect(later.generated).toBeDefined();
+    expect(later.hash).not.toEqual(generated.hash);
+  });
 });
 
 describe("authenticate with a bearer token", () => {

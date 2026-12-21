@@ -59,6 +59,11 @@ export function getSetting(db: Conn, key: string): string | undefined {
   return db.select().from(schema.settings).where(eq(schema.settings.key, key)).get()?.value;
 }
 
+/** Deletes a setting; whether there was one. */
+export function deleteSetting(db: Conn, key: string): boolean {
+  return db.delete(schema.settings).where(eq(schema.settings.key, key)).run().changes > 0;
+}
+
 export function setSetting(db: Conn, key: string, value: string) {
   db.insert(schema.settings)
     .values({ key, value })

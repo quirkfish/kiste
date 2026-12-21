@@ -45,7 +45,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: e.KISTE_PORT,
     dataDir: resolve(e.KISTE_DATA_DIR),
     logLevel: e.KISTE_LOG_LEVEL,
-    publicUrl: e.KISTE_PUBLIC_URL ?? `http://localhost:${e.KISTE_PORT}`,
+    publicUrl: normalizePublicUrl(e.KISTE_PUBLIC_URL ?? `http://localhost:${e.KISTE_PORT}`),
+    /** Whether KISTE_PUBLIC_URL was set; without it the address is the localhost default. */
+    publicUrlSet: e.KISTE_PUBLIC_URL !== undefined,
     adminToken: e.KISTE_ADMIN_TOKEN,
     jobConcurrency: e.KISTE_JOB_CONCURRENCY,
     maxUploadBytes: e.KISTE_MAX_UPLOAD_BYTES,
@@ -55,4 +57,31 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     },
     trashDays: e.KISTE_TRASH_DAYS,
   };
+}
+
+/**
+ * The public URL as `URL` writes it: scheme and host in lower case (`HTTPS://Kiste.Example` → `https://kiste.example`),
+ * so that `Secure`, the CSRF origin and absolute links do not depend on how it was typed; without a trailing slash,
+ * because the server appends paths to it.
+ */
+export function normalizePublicUrl(value: string): string {
+  return new URL(value).href.replace(/\/+$/, "");
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Warnings for the log at start: an address that only works locally, or one without HTTPS (no `Secure` cookie). */
+export function configWarnings(config: Pick<Config, "publicUrl" | "publicUrlSet">): string[] {
+  const url = new URL(config.publicUrl);
+  const warnings: string[] = [];
+  if (!config.publicUrlSet) {
+    warnings.push(
+      `KISTE_PUBLIC_URL is not set; using ${config.publicUrl}. Links and sign-in only work on this machine; set it to the address users open.`,
+    );
+  } else if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) {
+    warnings.push(
+      `KISTE_PUBLIC_URL uses plain http (${config.publicUrl}): session cookies are sent without Secure and can be read on the network. Put Kiste behind HTTPS.`,
+    );
+  }
+  return warnings;
 }
