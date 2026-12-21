@@ -16,7 +16,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tus/file-store": "^2.1.2",
     "@tus/server": "^2.4.7",
-    "hono": "^4.13.16",
+    "hono": "^5.0.3",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
