@@ -13,10 +13,10 @@ import { minRole } from "./roles.ts";
 describe("roleAllows", () => {
   // Written out, not computed from the ladder, so a wrong mapping shows up.
   const TABLE: Record<ProjectRole, Record<TokenScope, boolean>> = {
-    viewer: { read: true, comment: false, write: false },
-    commenter: { read: true, comment: true, write: false },
-    editor: { read: true, comment: true, write: true },
-    project_admin: { read: true, comment: true, write: true },
+    viewer: { read: true, comment: false, write: false, verdict: false },
+    commenter: { read: true, comment: true, write: false, verdict: false },
+    editor: { read: true, comment: true, write: true, verdict: true },
+    project_admin: { read: true, comment: true, write: true, verdict: true },
   };
 
   test.each(PROJECT_ROLES.flatMap((role) => TOKEN_SCOPES.map((scope) => [role, scope] as const)))(
@@ -55,6 +55,14 @@ describe("minRole", () => {
     ["read", "write"],
     ["comment", "write"],
     ["read", "comment", "write"],
+    ["verdict"],
+    ["read", "verdict"],
+    ["comment", "verdict"],
+    ["write", "verdict"],
+    ["read", "comment", "verdict"],
+    ["read", "write", "verdict"],
+    ["comment", "write", "verdict"],
+    ["read", "comment", "write", "verdict"],
   ];
 
   test("returns the lowest role with all scopes for every subset of scopes, including the empty one", () => {
@@ -71,6 +79,7 @@ describe("minRole", () => {
     expect(minRole(["comment"])).toBe("commenter");
     expect(minRole(["write"])).toBe("editor");
     expect(minRole(["write", "comment"])).toBe("editor");
+    expect(minRole(["verdict"])).toBe("editor");
   });
 });
 

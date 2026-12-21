@@ -241,6 +241,7 @@ describe("fulfilUploadIntent", () => {
       issuerKind: "session",
       issuedBy: bot.id,
       tokenId: null,
+      sessionRef: "s",
     });
     const now = new Date();
     const created = fulfilUploadIntent(db, intent.id, upload, allow, now, now);

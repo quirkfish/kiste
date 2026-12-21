@@ -1642,12 +1642,14 @@
     "scope": {
       "read": "Lesen",
       "write": "Schreiben",
-      "comment": "Kommentieren"
+      "comment": "Kommentieren",
+      "verdict": "Urteilen"
     },
     "scopeDescription": {
       "read": "Projekte, Assets, Dateien, Kommentare und Verlauf ansehen",
-      "write": "Assets anlegen und ändern, Dateien hochladen, Status setzen, über Kandidaten entscheiden und sie behalten",
-      "comment": "Kommentare schreiben, ändern und erledigen"
+      "write": "Assets anlegen und ändern, Dateien hochladen, Status Entwurf oder Review setzen, Kandidaten behalten",
+      "comment": "Kommentare schreiben, ändern und erledigen",
+      "verdict": "Versionen freigeben und ablehnen und über Kandidaten entscheiden, in deinem Namen, zusammen mit Schreiben. Nur für ein Token, das für dich urteilen soll; Agents sollen nicht urteilen."
     },
     "expiry": {
       "30": "In 30 Tagen",

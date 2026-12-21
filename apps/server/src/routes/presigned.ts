@@ -67,7 +67,7 @@ curl -sS --fail-with-body -T image.png "$URL"
 
 When uploading, use \`--fail-with-body\` (curl 7.76+) instead of \`-f\`: \`-f\` drops the body of an error response, i.e. code and \`details\` (such as \`url_used\`, \`sha256_mismatch\`, \`too_large\`, \`issuer_not_authorized\`).
 
-The URL is valid for one hour and can be redeemed once. Redeeming creates what \`target\` describes (new version, new asset with a first version, or candidate of a set), with note, metadata, provenance and supplied renditions (blobs already uploaded) of this intent; the file is the main file under \`path\`. The issuer's rights at that time count: token not revoked or expired, user active, scope \`write\` and at least the role editor in the project the target is in by then. An unknown target, or one in another project, yields 404 here as with the REST routes.
+The URL is valid for one hour and can be redeemed once. Redeeming creates what \`target\` describes (new version, new asset with a first version, or candidate of a set), with note, metadata, provenance and supplied renditions (blobs already uploaded) of this intent; the file is the main file under \`path\`. The issuer's rights at that time count: token not revoked or expired (issued with a session: that session still open), user active, scope \`write\` and at least the role editor in the project the target is in by then. An unknown target, or one in another project, yields 404 here as with the REST routes.
 
 A fixed \`slug\` for target \`asset\` that another asset has taken by the time of redeeming yields 409 \`conflict\` on every redemption; the URL does not expire because of it, but never succeeds. Then issue a new intent with another \`slug\` (or without).
 
@@ -81,7 +81,7 @@ Response as with the REST routes: the new version, with target \`candidate\` the
 
 With target \`blob\` the response is the blob, \`{ sha256, size, mime }\`; give this SHA-256 in \`renditions\` (\`[{ kind, sha256 }]\`). Neither a version nor a job is created. \`url_used\` never has \`details\` here (there is no created object): whoever lost the response knows the SHA-256 of their file, and \`GET /blobs/{sha256}\` shows whether it arrived. A second upload to the same URL while one is running yields 409 \`upload_in_progress\` without the server reading anything. A failed attempt (409, 413, 422, abort) does not use up the URL and leaves no file behind.`;
 
-const DOWNLOAD_URL_DESCRIPTION = `A URL that serves the file without sign-in, for 15 minutes and any number of times (also with \`Range\`), e.g. \`curl -fsS -o image.png "$URL"\`. On fetching, the issuer's rights at that time count (token, user, scope \`read\`, at least viewer in the project).`;
+const DOWNLOAD_URL_DESCRIPTION = `A URL that serves the file without sign-in, for 15 minutes and any number of times (also with \`Range\`), e.g. \`curl -fsS -o image.png "$URL"\`. On fetching, the issuer's rights at that time count (token not revoked or expired, or for a URL issued with a session that session still open; user active, scope \`read\`, at least viewer in the project).`;
 
 const DOWNLOAD_DESCRIPTION = `Without sign-in, the signature in the URL is enough. Like \`GET /assets/{id}/versions/{n}/files/{path}\` or \`GET /blobs/{sha256}\`: \`Range\`, \`ETag\`, safe headers. 403 for a wrong signature (\`invalid_signature\`), an expired URL (\`url_expired\`) and when the issuer may no longer do it (\`issuer_not_authorized\`).`;
 
@@ -96,10 +96,12 @@ const DownloadGrant = z
     v: z.string(),
     p: z.string().optional(),
     r: z.string().optional(),
-    // Kind of issuer (`ISSUER_KINDS`); `issuerActor` checks it against `u` and `t`.
+    // Kind of issuer (`ISSUER_KINDS`); `issuerActor` checks it against `u`, `t` and `s`.
     k: z.string(),
     u: z.string().nullable(),
     t: z.string().nullable(),
+    // The issuing session (`getSession(…).ref`, issue #38); missing in grants from before, which then no longer apply.
+    s: z.string().nullable().optional(),
     e: z.number().int(),
   })
   .strict();
@@ -192,7 +194,7 @@ export function presignedRoutes({
       403,
       "issuer_not_authorized",
       !issuerValid
-        ? "Whoever issued the URL may no longer do this (token revoked or expired, user disabled)"
+        ? "Whoever issued the URL may no longer do this (signed out, token revoked or expired, user disabled)"
         : where === ANYWHERE
           ? "Whoever issued the URL no longer has the required role in any reachable project"
           : "The target of the URL no longer exists, or whoever issued it no longer has access to its project",
@@ -211,6 +213,7 @@ export function presignedRoutes({
     kind: intent.issuerKind,
     userId: intent.issuedBy,
     tokenId: intent.tokenId,
+    sessionRef: intent.sessionRef,
   });
 
   // Like the route `POST /upload-intents` (scope table): uploading is writing. A blob has no project, the floor rule
@@ -307,6 +310,7 @@ export function presignedRoutes({
           issuerKind: issuer.kind,
           issuedBy: issuer.userId,
           tokenId: issuer.tokenId,
+          sessionRef: issuer.sessionRef,
         },
         allowedProjects(actor),
       );
@@ -471,6 +475,7 @@ export function presignedRoutes({
         k: issuer.kind,
         u: issuer.userId,
         t: issuer.tokenId,
+        s: issuer.sessionRef,
         e: expiresAt,
       });
       const sig = presigner.sign("download", id, issuer.kind);
@@ -529,7 +534,12 @@ export function presignedRoutes({
       // The server never issues a longer one: a grant that claims it was signed by someone else (a leaked key).
       if (grant.e > Date.now() + DOWNLOAD_URL_TTL_MS) throw invalidSignature();
       const version = getVersionById(db, grant.v);
-      const issuer: Issuer = { kind: grant.k, userId: grant.u, tokenId: grant.t };
+      const issuer: Issuer = {
+        kind: grant.k,
+        userId: grant.u,
+        tokenId: grant.t,
+        sessionRef: grant.s ?? null,
+      };
       authorizeIssuer(issuer, "read", owningProjectId(db, "asset", version.assetId));
       /** A fetch counts for the issuer (ADR 0009), even if someone else uses the URL. */
       const downloaded = (res: Response, details: { path: string } | { rendition: string }) => {

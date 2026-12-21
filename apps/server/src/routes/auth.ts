@@ -152,6 +152,8 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       tags,
       security: [],
       summary: "Sign in with handle and password; sets the session cookie",
+      description:
+        "A session cookie sent along is replaced: its session ends, also when it belongs to another user. A failed sign-in leaves it as it is.",
       request: jsonBody(
         z
           .object({
@@ -170,6 +172,9 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       const user = await guard.check(handle, password, c.get("requestId") ?? null);
       if (user === "locked") throw locked();
       if (!user) throw new ApiError(401, "invalid_credentials", "Wrong handle or password");
+      // The cookie this one replaces would otherwise live on in the database until it expires (issue #42).
+      const replaced = getCookie(c, SESSION_COOKIE);
+      if (replaced) deleteSession(db, replaced);
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 200);
     },

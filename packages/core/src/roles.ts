@@ -15,6 +15,8 @@ const SCOPE_ROLE: Record<TokenScope, ProjectRole> = {
   read: "viewer",
   comment: "commenter",
   write: "editor",
+  // Approving, rejecting and deciding sets need write access to the project as well (ADR 0008).
+  verdict: "editor",
 };
 
 /** true if `role` is at least `min`. */

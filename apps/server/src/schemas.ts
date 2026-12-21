@@ -906,7 +906,7 @@ export const ProjectColor = z.enum(PROJECT_COLORS).openapi("ProjectColor", {
 
 export const TokenScope = z.enum(TOKEN_SCOPES).openapi("TokenScope", {
   description:
-    "`read`: read; `write`: create, upload, change, set status, set favorite, decide, keep; `comment`: comment",
+    "`read`: read; `write`: create, upload, change, set status, set favorite, decide, keep; `comment`: comment; `verdict`: together with `write`, approve and reject versions and decide candidate sets (a human's token only, never by default, never an agent's)",
 });
 
 export const ApiTokenSchema = z
@@ -949,7 +949,10 @@ export const ApiTokenCreate = z
       .min(1)
       .max(TOKEN_NAME_MAX_LENGTH)
       .openapi({ example: "Laptop", description: "What the token is for" }),
-    scopes: z.array(TokenScope).min(1).max(TOKEN_SCOPES.length),
+    scopes: z.array(TokenScope).min(1).max(TOKEN_SCOPES.length).openapi({
+      description:
+        "At least one. `verdict` only when the token should approve, reject and decide in its human's name; agent tokens cannot have it (422 `invalid`)",
+    }),
     projects: z.array(z.string().max(200)).max(100).optional().openapi({
       description: "IDs or slugs of the allowed projects; empty or not given: all projects",
     }),

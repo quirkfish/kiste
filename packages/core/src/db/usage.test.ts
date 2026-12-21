@@ -267,9 +267,47 @@ test("`usage.synced` names the consumer", () => {
     audit,
     consumer: "sketchbook",
   });
+  const unchanged = { removed: 0, changed: 0, emptied: false, leftGame: [], leftGameCount: 0 };
   expect(auditRows("usage.synced")).toEqual([
-    { consumer: "default", added: 1, removed: 0, changed: 0 },
-    { consumer: "sketchbook", added: 1, removed: 0, changed: 0 },
+    { consumer: "default", added: 1, ...unchanged },
+    { consumer: "sketchbook", added: 1, ...unchanged },
+  ]);
+});
+
+test("`usage.synced` names what an emptied or shortened list lifted: assets no consumer uses anymore (issue #36)", () => {
+  const { project } = seed();
+  const both = [
+    { asset: "anchor", version: 1, path: "a.png" },
+    { asset: "cabin", version: 1, path: "k.png" },
+  ];
+  syncUsage(db, project.slug, both, { audit });
+  syncUsage(db, project.slug, [{ asset: "cabin", version: 1, path: "k.png" }], {
+    audit,
+    consumer: "sketchbook",
+  });
+  // Another version at the same path is no removal: the asset stays in the game.
+  syncUsage(db, project.slug, [{ ...both[0], version: 2 }, both[1]] as typeof both, { audit });
+  // Emptying the default list: anchor leaves the game, cabin stays in it through sketchbook.
+  syncUsage(db, project.slug, [], { audit });
+  expect(auditRows("usage.synced").slice(2)).toEqual([
+    {
+      consumer: "default",
+      added: 1,
+      removed: 0,
+      changed: 0,
+      emptied: false,
+      leftGame: [],
+      leftGameCount: 0,
+    },
+    {
+      consumer: "default",
+      added: 0,
+      removed: 2,
+      changed: 0,
+      emptied: true,
+      leftGame: ["anchor"],
+      leftGameCount: 1,
+    },
   ]);
 });
 
@@ -306,7 +344,9 @@ test("unregistering closes only the one consumer's rows; an unknown one: `not_fo
   expect(state(cabin.id).state).toBe("in_game");
   // Unregistering is not a sync.
   expect(getProject(db, project.slug).usageSyncedAt).toEqual(synced);
-  expect(auditRows("usage.consumer_removed")).toEqual([{ consumer: "a", closed: 1 }]);
+  expect(auditRows("usage.consumer_removed")).toEqual([
+    { consumer: "a", closed: 1, leftGame: ["anchor"], leftGameCount: 1 },
+  ]);
   // Without an open row the consumer is unknown, a second time too.
   for (const name of ["a", "does-not-exist", "Invalid"]) {
     expect(() => removeConsumer(db, project.slug, name), name).toThrowError(

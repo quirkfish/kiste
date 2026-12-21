@@ -3,12 +3,19 @@ import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { newId, type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
+import {
+  AGENT_TOKEN_SCOPES,
+  newId,
+  type ProjectRole,
+  TOKEN_SCOPES,
+  type TokenScope,
+} from "@kiste/core";
 import {
   createAgent,
   createApiToken,
   createSession,
   getProject,
+  getUser,
   openDb,
   schema,
   setMember,
@@ -198,7 +205,10 @@ export function testApp(
   /** Creates an agent, like `POST /agents`. */
   const agent = (handle: string) => createAgent(db, { handle, name: handle });
 
-  /** Creates an API token for `userId` (default: all scopes, all projects) and returns a client for it. */
+  /**
+   * Creates an API token for `userId` (default: all scopes the user can have, i.e. without `verdict` for an agent; all
+   * projects) and returns a client for it.
+   */
   function token(
     userId: string,
     options: { scopes?: TokenScope[]; projects?: string[]; expiresAt?: Date; name?: string } = {},
@@ -206,7 +216,9 @@ export function testApp(
     const created = createApiToken(db, {
       userId,
       name: options.name ?? "test",
-      scopes: options.scopes ?? [...TOKEN_SCOPES],
+      scopes:
+        options.scopes ??
+        (getUser(db, userId).kind === "agent" ? [...AGENT_TOKEN_SCOPES] : [...TOKEN_SCOPES]),
       projects: options.projects,
       expiresAt: options.expiresAt,
     });

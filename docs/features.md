@@ -139,7 +139,7 @@ Kiste is an MCP server (Streamable HTTP) at `<KISTE_PUBLIC_URL>/mcp`. With Claud
 claude mcp add --transport http kiste http://localhost:3000/mcp --header "Authorization: Bearer <TOKEN>"
 ```
 
-- **Token**: an API token, preferably an agent's with only the scopes and projects it needs. The admin token is rejected (403 `api_token_required`) because it has no user to attribute uploads and comments to. Keep the token out of the repository; in a shared `.mcp.json` use `"headers": {"Authorization": "Bearer ${KISTE_TOKEN}"}`.
+- **Token**: an API token, preferably an agent's with only the scopes and projects it needs. A personal token without the scope `verdict` (the default) offers `set_status` only with `draft` and `review`; agents never approve or reject. The admin token is rejected (403 `api_token_required`) because it has no user to attribute uploads and comments to. Keep the token out of the repository; in a shared `.mcp.json` use `"headers": {"Authorization": "Bearer ${KISTE_TOKEN}"}`.
 - **Tools** (20): `search_assets`, `get_asset`, `list_versions`, `create_project`, `create_asset`, `update_asset`, `upload_version`, `get_download_url`, `create_candidate_set`, `set_favorite`, `set_built`, `upload_rendition`, `add_candidates`, `list_open_feedback`, `list_comments`, `add_comment`, `resolve_comment`, `suggest_deletion`, `set_needed`, `set_status`. Each tool is a sequence of API calls with the token, so it can do exactly what the token can do through the API; every description names the scopes and minimum role it needs.
 - **Files never go through MCP**: upload tools return presigned URLs for `curl -sS --fail-with-body -T <file> "<url>"`, `get_download_url` one for `curl -fsSo <file> "<url>"` ([ADR 0009](decisions/0009-presigned-urls.md)).
 - The entry point for agents is `list_open_feedback`: comments on their versions (with anchors), mentions, rejections and human decisions on their candidate sets.
@@ -149,7 +149,9 @@ claude mcp add --transport http kiste http://localhost:3000/mcp --header "Author
 
 On the first visit the **setup** page creates the first user as a global admin; it needs the admin token. Everyone else joins by **invitation**: a global admin opens Administration → Users → "Invite person" (optionally with project roles right away) and passes on the link, which is shown only once. The invitee picks a handle, name and password (at least 12 characters). Agents are created under Administration → Agents and are never invited ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
 
-**Forgotten password**: a global admin issues a **reset link** on the account card (Administration → Users; default 24 hours, at most 7 days, optionally revoking the account's personal tokens). Opening it sets a new password and ends all sessions of the account. People change their own password under "Account". There is no email.
+**Forgotten password**: a global admin issues a **reset link** on the account card (Administration → Users; default 24 hours, at most 7 days, optionally revoking the account's personal tokens). Opening it sets a new password and ends all sessions of the account. People change their own password under "Account"; that ends their other sessions and revokes an open reset link. There is no email.
+
+**Signing in** replaces the session of a cookie the browser still sends; that session ends. **Failed sign-ins** lock the handle: after 10 failed attempts within 15 minutes it is locked for 15 minutes, even with the right password, whoever tries (the lock counts per handle, not per address). So anyone can keep a known handle locked, also the only admin's. The admin token is the way back in: it is never locked and can issue a reset link or do the admin's work through the API (see "Recovery without an admin account"). A lock per IP address would not help: Kiste trusts no proxy headers, so behind a reverse proxy every request comes from the proxy's address ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
 
 Permissions apply per project ([ADR 0016](decisions/0016-project-roles-and-membership.md)); each role includes the ones to its left.
 
@@ -157,8 +159,9 @@ Permissions apply per project ([ADR 0016](decisions/0016-project-roles-and-membe
 |---|---|---|---|---|---|---|
 | Read projects, assets, versions, files, comments, sets, search and open feedback; issue download URLs | yes | yes | yes | yes | yes | yes (`read`) |
 | Comment, reply, resolve and reopen threads, edit and delete own comments | – | yes | yes | yes | yes | yes (`comment`) |
-| Upload, change assets and versions, tags, mark as current, archive; create candidate sets, set favorites and report built versions (agents only), decide sets (humans only), keep candidates | – | – | yes | yes | yes | yes (`write`; "None fits" with `comment`) |
-| Set status, including approve and reject | – | – | yes | yes | yes | yes (`write`; agents only `draft` and `review`) |
+| Upload, change assets and versions, tags, mark as current, archive; create candidate sets, set favorites and report built versions (agents only), keep candidates | – | – | yes | yes | yes | yes (`write`) |
+| Set status `draft` or `review` | – | – | yes | yes | yes | yes (`write`) |
+| Verdicts: approve and reject versions, decide sets (humans only) | – | – | yes | yes | yes | a personal token with `write` and `verdict` ("None fits" also `comment`); never an agent's |
 | Mark as needed; suggest deletion | – | – | yes | yes | yes | yes (`write`) |
 | Move to trash, restore | – | – | yes | yes | yes | no |
 | Delete permanently before the deadline | – | – | – | yes | yes | no |
@@ -175,9 +178,9 @@ Permissions apply per project ([ADR 0016](decisions/0016-project-roles-and-membe
 - Project admins manage members in the project settings, but can only add people they already see from their own projects; new people are assigned by a global admin.
 - Humans see other humans only from shared projects (and themselves); agents are visible to everyone. @mentions work for project members, global admins and agents.
 - **Agents** have no membership. Their token limits them (scopes and projects; no projects means all, including later ones), and in every reachable project they act as editors that never set `approved` or `rejected`.
-- **Personal tokens** act as the intersection of token scopes, token projects and the person's role, at most as editor.
+- **Personal tokens** act as the intersection of token scopes, token projects and the person's role, at most as editor. The scope **`verdict`** (approve, reject, decide sets) is never ticked by default: a token judges in its person's name only if it was created for that. Tokens created before it existed do not have it. Agent tokens cannot have it.
 - **The admin token** can do what a global admin can, but has no user (no feedback, no MCP) and cannot manage guest links (403 `forbidden`).
-- **Deactivating** an account (Administration → Users) ends its sessions, revokes an open reset link and permanently revokes its guest links; its personal tokens stop working while it is deactivated. The handle stays taken. Nobody deactivates or demotes themselves (409 `self_change`), and the last active admin cannot be deactivated or demoted (409 `last_admin`).
+- **Deactivating** an account (Administration → Users) ends its sessions, revokes an open reset link and permanently revokes its guest links and the open invitations it issued; its personal tokens stop working while it is deactivated. The handle stays taken. Nobody deactivates or demotes themselves (409 `self_change`), and the last active admin cannot be deactivated or demoted (409 `last_admin`).
 
 ## Guest links
 
@@ -255,7 +258,7 @@ The health endpoint is `GET /api/v1/health`; the Docker image uses it for its `H
 
 Kiste keeps an audit log that only global admins read (web UI: Administration → Audit log; API: `GET /api/v1/audit` with a session or the admin token), never an API token. It records who did what and when ([ADR 0018](decisions/0018-audit-log.md)):
 
-- **Recorded**: changes to projects, assets, versions, candidates and status; trash and permanent deletion; edits and deletions of others' comments (without the text); accounts, roles and memberships, tokens, agents, invitations and password resets; creating and revoking guest links; account locks after too many failed logins (10 attempts lock for 15 minutes); file downloads (including viewing in the viewer) and issued download URLs, condensed to one row per actor, route, file and ten minutes. Changes by an agent carry its token prefix; an upload through a presigned URL counts for whoever issued the URL.
+- **Recorded**: changes to projects, assets, versions, candidates and status; changes to "in game" lists with the assets that left the game; trash and permanent deletion; edits and deletions of others' comments (without the text); accounts, roles and memberships, tokens, agents, invitations and password resets; creating and revoking guest links; account locks after too many failed logins (10 attempts lock for 15 minutes); file downloads (including viewing in the viewer) and issued download URLs, condensed to one row per actor, route, file and ten minutes. Changes by an agent carry its token prefix; an upload through a presigned URL counts for whoever issued the URL.
 - **Not recorded**: IP addresses and user agents, single failed logins (only the lock), thumbnails, renditions and the 3D preview (`GET /blobs/{sha256}`, a deliberate gap), comment and description texts, tokens, passwords and links, and requests by guests through a guest link (the only trace is "last opened" on the link).
 - **Retention**: events are kept without limit, accesses and locks 90 days (see `KISTE_AUDIT_RETENTION_DAYS` and `KISTE_AUDIT_ACCESS_RETENTION_DAYS`). Expired entries are deleted at most hourly in small batches, and each deletion run leaves an entry itself. The database file does not shrink; the space is reused.
 - **Attribution**: actions with the admin token cannot be attributed to a person. A download URL that is passed on counts for the person who issued it. Redeeming a reset link names the account that was reset, not who opened the link.

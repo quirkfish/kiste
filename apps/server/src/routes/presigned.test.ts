@@ -455,22 +455,29 @@ describe("upload intents", () => {
     expect((await json(await put(fromRevoked.url, png))).error).toEqual({
       code: "issuer_not_authorized",
       message:
-        "Whoever issued the URL may no longer do this (token revoked or expired, user disabled)",
+        "Whoever issued the URL may no longer do this (signed out, token revoked or expired, user disabled)",
     });
   });
 
-  test("session as issuer: the user counts, not the session", async () => {
+  test("session as issuer: bound to that session; signing out ends the URL (issue #38)", async () => {
     const { put, asset, user } = await setup();
     const robin = user("robin", { projects: { moonbase: "editor" } });
-    const created = await robin.request("POST", "/upload-intents", {
-      target: { kind: "version", assetId: asset.id },
-      path: "image.png",
-    });
-    expect(created.status).toBe(201);
-    await robin.request("POST", "/auth/logout");
-    const res = await put(created.body.url, png);
+    const intent = () =>
+      robin.request("POST", "/upload-intents", {
+        target: { kind: "version", assetId: asset.id },
+        path: "image.png",
+      });
+    const kept = await intent();
+    expect(kept.status).toBe(201);
+    const res = await put(kept.body.url, png);
     expect(res.status).toBe(201);
     expect((await json(res)).creator).toMatchObject({ handle: "robin" });
+
+    const created = await intent();
+    expect(created.status).toBe(201);
+    await robin.request("POST", "/auth/logout");
+    const after = await put(created.body.url, png);
+    expect(await errorCode(after)).toEqual([403, "issuer_not_authorized"]);
   });
 
   test("over KISTE_MAX_UPLOAD_BYTES → 413 without a partial file; the URL stays usable", async () => {
@@ -928,6 +935,38 @@ describe("Download-URLs", () => {
 });
 
 describe("download URLs: the issuer's permissions", () => {
+  test("issued via a session: bound to that session; signing out ends it (issue #38)", async () => {
+    const { api, asset, get, upload, user } = await setup();
+    const sha = await upload("0123456789", "text/plain");
+    await api("POST", `/assets/${asset.id}/versions`, {
+      files: [{ path: "a.txt", sha256: sha, role: "main" }],
+    });
+    const issue = async (browser: ReturnType<typeof user>) => {
+      const created = await browser.request("POST", "/download-urls", {
+        assetId: asset.id,
+        version: 1,
+        path: "a.txt",
+      });
+      expect(created.status).toBe(200);
+      return created.body.url as string;
+    };
+    const robin = user("robin", { projects: { moonbase: "viewer" } });
+    const url = await issue(robin);
+    const grant = JSON.parse(
+      Buffer.from(new URL(url).pathname.split("/").at(-1) ?? "", "base64url").toString(),
+    );
+    // The session is named by a value derived from its hash, never the cookie or the stored hash.
+    expect(grant).toMatchObject({
+      k: "session",
+      t: null,
+      s: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(robin.cookie).not.toContain(grant.s);
+    expect((await get(url)).status).toBe(200);
+    expect((await robin.request("POST", "/auth/logout")).status).toBe(204);
+    expect(await errorCode(await get(url))).toEqual([403, "issuer_not_authorized"]);
+  });
+
   test("asset moves out of the restricted token's projects → 403; back → 200", async () => {
     const { api, asset, project, agent, token, get, upload } = await setup();
     const sha = await upload("0123456789", "text/plain");
@@ -979,6 +1018,10 @@ describe("download URLs: the issuer's permissions", () => {
       { k: "admin" },
       { k: "admin", u: null },
       { k: "session", u: null, t: null },
+      // A session grant needs its session (issue #38): without one, or with one that does not exist.
+      { k: "session", t: null },
+      { k: "session", t: null, s: "0".repeat(64) },
+      { s: "0".repeat(64) },
       { u: null, t: null },
       { k: "unknown" },
     ]) {

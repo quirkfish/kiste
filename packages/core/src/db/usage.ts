@@ -4,6 +4,7 @@
 // all consumers.
 import { and, asc, count, eq, inArray, isNull, min } from "drizzle-orm";
 import {
+  AUDIT_USAGE_ASSETS_MAX,
   type AuditContext,
   DomainError,
   newId,
@@ -15,6 +16,39 @@ import { projectTarget, recordAudit } from "./audit.ts";
 import { getProject } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { assets, projects, usage, versions } from "./schema.ts";
+
+/**
+ * The assets among `assetIds` that no consumer of the project uses anymore (no open row left): they lost the "in game"
+ * protection (ADR 0023). As slugs, sorted, at most `AUDIT_USAGE_ASSETS_MAX`, plus the count of all, for the audit log
+ * (issue #36): whoever empties a list shows up with what it lifted.
+ */
+function leftGame(tx: Conn, assetIds: Iterable<string>) {
+  const ids = [...new Set(assetIds)];
+  const left: string[] = [];
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const still = new Set(
+      tx
+        .select({ assetId: usage.assetId })
+        .from(usage)
+        .where(and(inArray(usage.assetId, chunk), isNull(usage.until)))
+        .all()
+        .map((r) => r.assetId),
+    );
+    const gone = chunk.filter((id) => !still.has(id));
+    if (gone.length === 0) continue;
+    left.push(
+      ...tx
+        .select({ slug: assets.slug })
+        .from(assets)
+        .where(inArray(assets.id, gone))
+        .all()
+        .map((r) => r.slug),
+    );
+  }
+  left.sort();
+  return { leftGame: left.slice(0, AUDIT_USAGE_ASSETS_MAX), leftGameCount: left.length };
+}
 
 /** At most this many entries per sync. */
 export const USAGE_MAX_ENTRIES = 10_000;
@@ -139,13 +173,17 @@ export function syncUsage(
     const close = (id: string) =>
       tx.update(usage).set({ until: now }).where(eq(usage.id, id)).run();
     const counts = { added: 0, removed: 0, changed: 0, unchanged: 0 };
+    /** Assets with a closed row: whether they are still in the game is known only after the inserts below. */
+    const closedAssets: string[] = [];
     for (const row of open) {
       const next = wanted.get(row.path);
       if (!next) {
         close(row.id);
+        closedAssets.push(row.assetId);
         counts.removed++;
       } else if (next.versionId !== row.versionId) {
         close(row.id); // the new row is created below
+        closedAssets.push(row.assetId);
       } else {
         wanted.delete(row.path);
         if (next.modified !== row.modified) {
@@ -181,6 +219,9 @@ export function syncUsage(
           added: counts.added,
           removed: counts.removed,
           changed: counts.changed,
+          // An emptied list lifts the "in game" protection of everything it held (issue #36).
+          emptied: open.length > 0 && entries.length === 0,
+          ...leftGame(tx, closedAssets),
         },
       }));
     }
@@ -292,22 +333,31 @@ export function removeConsumer(
 ): { closed: number } {
   return db.transaction((tx) => {
     const { id: projectId } = getProject(tx, project, options.allowed);
-    const closed = validConsumer(consumer)
+    const closedRows = validConsumer(consumer)
       ? tx
           .update(usage)
           .set({ until: new Date() })
           .where(
             and(eq(usage.projectId, projectId), eq(usage.consumer, consumer), isNull(usage.until)),
           )
-          .run().changes
-      : 0;
+          .returning({ assetId: usage.assetId })
+          .all()
+      : [];
+    const closed = closedRows.length;
     if (closed === 0) {
       throw new DomainError("not_found", `Consumer "${consumer}" reports nothing here`);
     }
     recordAudit(tx, options.audit, () => ({
       action: "usage.consumer_removed",
       ...projectTarget(tx, projectId),
-      details: { consumer, closed },
+      details: {
+        consumer,
+        closed,
+        ...leftGame(
+          tx,
+          closedRows.map((r) => r.assetId),
+        ),
+      },
     }));
     return { closed };
   });

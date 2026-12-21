@@ -479,7 +479,18 @@ const WRITES = { readOnlyHint: false, destructiveHint: false, openWorldHint: fal
 // ---------------------------------------------------------------- Tools
 
 /** An MCP server with all tools; a new one per request (stateless), with this agent's `Api`. */
-export function createMcpServer(api: Api, options: { publicUrl: string; version: string }) {
+export function createMcpServer(
+  api: Api,
+  options: {
+    publicUrl: string;
+    version: string;
+    /**
+     * Whether the token has the scope `verdict` (issue #35): only then does `set_status` take `approved` and `rejected`.
+     * Agent tokens never have it; without it the tool lists only `draft` and `review`.
+     */
+    verdict?: boolean;
+  },
+) {
   const { publicUrl } = options;
   const server = new McpServer(
     { name: "kiste", version: options.version },
@@ -1693,11 +1704,15 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     "set_status",
     {
       title: "Set the status of a version",
-      description: `Set the review status of a version (default: the current version), optionally with a reason. Agents may only set draft or review; approved and rejected are up to humans (error agent_status_forbidden). A version a human approved or rejected keeps its status: an agent gets agent_status_forbidden there too and uploads a new version instead. Typical: after uploading a fix, set it to review. ${needs("read", "write")}`,
+      description: options.verdict
+        ? `Set the review status of a version (default: the current version), optionally with a reason. approved and rejected are verdicts: this token may give them in its human's name because it has the scope verdict; give one only when the human asked for exactly this verdict. A version a human approved or rejected keeps its status for agents. Typical: after uploading a fix, set it to review. ${needs("read", "write")} approved and rejected also need scope verdict.`
+        : `Set the review status of a version (default: the current version) to draft or review, optionally with a reason. Agents may only set draft or review; approving and rejecting is up to humans (a personal token would need the scope verdict, which agent tokens never have). A version a human approved or rejected keeps its status: an agent gets agent_status_forbidden there and uploads a new version instead. Typical: after uploading a fix, set it to review. ${needs("read", "write")}`,
       inputSchema: z.object({
         asset: AssetRef,
         version: VersionNumber.optional().describe("Version number; default: the current version"),
-        status: StatusUpdate.shape.status.describe("draft, review, approved or rejected"),
+        status: options.verdict
+          ? StatusUpdate.shape.status.describe("draft, review, approved or rejected")
+          : z.enum(["draft", "review"]).describe("draft or review"),
         reason: StatusUpdate.shape.reason.describe("Optional reason, shown in the status history"),
       }),
       annotations: WRITES,

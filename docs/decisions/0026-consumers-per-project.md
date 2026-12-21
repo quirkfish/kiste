@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-28
 - Amends [ADR 0023](0023-in-game.md) (no. 4: exactly one list per project) and [ADR 0025](0025-cast-and-pass.md) (exactly one repo reports per project).
+- Amended 2026-12-21: usage lists stay shared, every change is audited with what lost the protection (last section).
 
 ## Context
 
@@ -40,3 +41,11 @@ ADR 0023 rejected "several lists per project" because they were not in sight, an
 - Migration `0034_usage_consumer` (`usage.consumer`); the contract only grows (optional fields, two routes for a project's consumers).
 - A deleted or renamed repo leaves its list behind until someone signs it off; the project settings show it.
 - Two repos without a name both report as `default` and overwrite each other's list; the settings and the CLI explain this.
+
+## Amendment 2026-12-21: lists stay shared, changes are audited (D-3)
+
+Decided by the owner on 2026-12-21 (issue #36, decision D-3 of the security review #8, option A). Any token with `write` and the editor role may replace or empty a consumer's list and so lift the "in game" protection of an asset (ADR 0023, ADR 0024). That stays: instances are single-team, and the CLI asks for `--yes` before `sync` or `init` empties a list (#25, #44).
+
+What changes is the trace. `usage.synced` (every sync that changes a list) and `usage.consumer_removed` now also record **what lost the protection**: `leftGame`, the slugs of the assets no consumer of the project uses anymore after the change (sorted, at most 50), and `leftGameCount`, all of them; `usage.synced` also `emptied` when the list held rows and is now empty. Who did it and which consumer were recorded already (actor, token prefix, `consumer`). An asset that only moves to another version, or that another consumer still uses, is not in `leftGame`.
+
+Revisit with owned lists (option B: only the creator may remove) once instances with several teams exist.

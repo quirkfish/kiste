@@ -1,5 +1,5 @@
 import type { ApiToken, Project, TokenScope } from "@kiste/api";
-import { TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
+import { AGENT_TOKEN_SCOPES, TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
 import { can } from "@/lib/can";
 
 /** Choice of lifetime when creating a token: days or `never`. */
@@ -11,15 +11,16 @@ export const DEFAULT_EXPIRY: ExpiryChoice = "90";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Default scopes: all three. A read-only token is the exception; whoever wants less deselects.
+ * Default scopes: read, write and comment. A read-only token is the exception; whoever wants less deselects. `verdict`
+ * is never a default (issue #35): a token that approves and rejects in its human's name is ticked on purpose.
  */
-export const DEFAULT_SCOPES: readonly TokenScope[] = TOKEN_SCOPES;
+export const DEFAULT_SCOPES: readonly TokenScope[] = AGENT_TOKEN_SCOPES;
 
 /**
  * The scopes a personal token can take effect with in `projects` at all (F-72, ADR 0016): any the role allows in at least
  * one of the projects (`can`). A personal token acts as the intersection of scopes, projects and role; a scope no role of
  * the selection has would only yield 403 `insufficient_role`. Global admins get all three (the editor ceiling covers
- * them). Without projects nothing. `projects` is the selection, without a selection the whole list (archived ones too:
+ * them). Without projects nothing. `verdict` needs the same role as `write`. `projects` is the selection, without a selection the whole list (archived ones too:
  * "all projects" includes them).
  */
 export function allowedScopes(
@@ -28,7 +29,9 @@ export function allowedScopes(
 ): TokenScope[] {
   if (isAdmin) return [...TOKEN_SCOPES];
   return TOKEN_SCOPES.filter((scope) =>
-    projects.some((project) => can({ isAdmin: false, role: project.role }, scope)),
+    projects.some((project) =>
+      can({ isAdmin: false, role: project.role }, scope === "verdict" ? "write" : scope),
+    ),
   );
 }
 

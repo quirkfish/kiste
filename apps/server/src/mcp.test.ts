@@ -583,7 +583,7 @@ describe("permissions as with the API", () => {
 
   test("agent sets approved → agent_status_forbidden; review works", async () => {
     const t = await setup();
-    const { ok, fails } = await t.agentMcp();
+    const { ok, fails, call } = await t.agentMcp();
     await ok("create_asset", { project: "moonbase", name: "Anchor" });
     expect(await fails("set_status", { asset: "moonbase/anchor", status: "review" })).toBe(
       "Error no_version: moonbase/anchor has no version yet; upload one with upload_version.",
@@ -594,10 +594,11 @@ describe("permissions as with the API", () => {
       mime: "image/png",
     });
     expect((await t.put(url, png)).status).toBe(201);
+    // An agent token never has `verdict` (issue #35): set_status does not even take the two values.
     for (const status of ["approved", "rejected"]) {
-      const error = await fails("set_status", { asset: "moonbase/anchor", status });
-      expect(error).toContain("Error agent_status_forbidden (HTTP 403)");
-      expect(error).toContain("approving and rejecting is up to a human");
+      const result = await call("set_status", { asset: "moonbase/anchor", status });
+      expect(result.value).toBeUndefined();
+      expect(result.error).toMatch(/Input validation error/);
     }
     expect(await ok("set_status", { asset: "moonbase/anchor", status: "review" })).toEqual({
       asset: "moonbase/anchor",
@@ -605,9 +606,23 @@ describe("permissions as with the API", () => {
       status: "review",
       url: `${TEST_PUBLIC_URL}/p/moonbase/a/anchor?v=1`,
     });
-    // A human with a personal token may approve: the rule depends on the user, not on MCP.
+    // A human's personal token approves only with the scope `verdict` (issue #35), which is never a default.
     const robin = t.user("robin", { projects: { moonbase: "editor" } });
-    const human = await t.mcp(t.token(robin.id).token);
+    const plain = await t.mcp(t.token(robin.id, { scopes: ["read", "write", "comment"] }).token);
+    /** The values `set_status` offers this client for `status`. */
+    const statuses = async (client: typeof plain.client) => {
+      const tool = (await client.listTools()).tools.find((t) => t.name === "set_status");
+      const properties = tool?.inputSchema.properties as Record<string, { enum?: string[] }>;
+      return properties?.status?.enum;
+    };
+    expect(await statuses(plain.client)).toEqual(["draft", "review"]);
+    expect(
+      (await plain.call("set_status", { asset: "moonbase/anchor", status: "approved" })).error,
+    ).toMatch(/Input validation error/);
+    const human = await t.mcp(
+      t.token(robin.id, { scopes: ["read", "write", "comment", "verdict"] }).token,
+    );
+    expect(await statuses(human.client)).toEqual(["draft", "review", "approved", "rejected"]);
     expect(
       (await human.ok("set_status", { asset: "moonbase/anchor", status: "approved" })).status,
     ).toBe("approved");

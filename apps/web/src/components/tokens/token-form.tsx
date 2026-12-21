@@ -1,6 +1,6 @@
 import type { Agent, ApiToken, TokenScope } from "@kiste/api";
 import { unwrap } from "@kiste/api";
-import { minRole, TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
+import { AGENT_TOKEN_SCOPES, minRole, TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
@@ -112,8 +112,8 @@ export function TokenForm({
   const queryClient = useQueryClient();
   const projects = useQuery(projectsQuery);
   const me = useQuery(meQuery);
-  // Prefilled so a single click on "Create" is enough: a name with the date so it stays unique per machine, and all
-  // three scopes, because a read-only token is the exception. Both can be changed before creating. `scopes` is the
+  // Prefilled so a single click on "Create" is enough: a name with the date so it stays unique per machine, and read,
+  // write and comment, because a read-only token is the exception (`verdict` is never prefilled, issue #35). Both can be changed before creating. `scopes` is the
   // wish; only what the role allows in the project selection takes effect (`chosen`), so the prefill follows the
   // selection: deselecting a project with write access drops `write`, and selecting it again brings it back.
   const [name, setName] = useState(() =>
@@ -125,16 +125,18 @@ export function TokenForm({
 
   const isAdmin = me.data?.isAdmin ?? false;
   const list = projects.data ?? [];
+  // Agents never judge, so their tokens never offer `verdict` (issue #35).
+  const offered: readonly TokenScope[] = agent ? AGENT_TOKEN_SCOPES : TOKEN_SCOPES;
   // No role applies to agents (they act as editors, ADR 0016); the form stays as it was there.
-  const allowed = agent
-    ? TOKEN_SCOPES
+  const allowed: readonly TokenScope[] = agent
+    ? AGENT_TOKEN_SCOPES
     : allowedScopes(
         picked.size === 0 ? list : list.filter((project) => picked.has(project.id)),
         isAdmin,
       );
   const ready = projects.isSuccess && (agent !== undefined || me.isSuccess);
   // While projects or the role are loading, the wish is shown (no flickering checkmarks); sending waits until after.
-  const chosen = TOKEN_SCOPES.filter(
+  const chosen = offered.filter(
     (scope) => scopes.has(scope) && (!ready || allowed.includes(scope)),
   );
 
@@ -206,12 +208,12 @@ export function TokenForm({
           ready && allowed.length === 0 ? "tokens.form.scopesNone" : "tokens.form.scopesHint",
         )}
       >
-        {TOKEN_SCOPES.map((scope) => (
+        {offered.map((scope) => (
           <Choice
             key={scope}
             label={t(`tokens.scope.${scope}`)}
             description={t(`tokens.scopeDescription.${scope}`)}
-            // Disabled, not hidden: the three scopes keep their familiar layout, the hint names the required role.
+            // Disabled, not hidden: the scopes keep their familiar layout, the hint names the required role.
             note={
               ready && !allowed.includes(scope)
                 ? t("tokens.form.scopeNeedsRole", { role: t(`roles.${minRole([scope])}`) })

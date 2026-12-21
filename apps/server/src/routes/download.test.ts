@@ -26,6 +26,25 @@ describe("GET /blobs/{sha256}", () => {
     expect(res.headers.get("content-length")).toBe("10");
   });
 
+  test("files on session routes: `private`, so no shared cache keeps them, and still immutable (issue #42)", async () => {
+    const { upload, api, user, app } = await setup();
+    const sha = await upload("0123456789", "text/plain");
+    const project = (await api("POST", "/projects", { name: "Moonbase" })).body;
+    const asset = (
+      await api("POST", "/assets", {
+        project: project.id,
+        name: "Anchor",
+        version: { files: [{ path: "a.txt", sha256: sha, role: "main" }] },
+      })
+    ).body;
+    const robin = user("robin", { projects: { moonbase: "viewer" } });
+    for (const path of [`/blobs/${sha}`, `/assets/${asset.id}/versions/1/files/a.txt`]) {
+      const res = await app.request(`/api/v1${path}`, { headers: { Cookie: robin.cookie } });
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("cache-control"), path).toBe("private, max-age=31536000, immutable");
+    }
+  });
+
   test("range requests return 206 with the right bytes", async () => {
     const { upload, get } = await setup();
     const sha = await upload("0123456789");

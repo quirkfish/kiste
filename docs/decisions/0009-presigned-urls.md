@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
-- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (issuer rights on use are checked by role instead of project access), [ADR 0018](0018-audit-log.md) (audit log of downloads and redemptions)
+- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (issuer rights on use are checked by role instead of project access), [ADR 0018](0018-audit-log.md) (audit log of downloads and redemptions); amended 2026-12-21: URLs issued via a session are bound to that session (last section)
 
 ## Context
 
@@ -65,7 +65,7 @@ curl -fsS -o image.png "$URL"
 - **Fail closed:** the kind is stored explicitly, not inferred from empty fields. If kind, user and token do not fit together (admin with a user, token without token ID, session without user, unknown kind, a token of another user), the issuer is not valid: 403 `issuer_not_authorized`. So a column emptied later (for example by a future `ON DELETE SET NULL`) never turns into a URL with admin token rights.
 - **On redemption, the rights at that moment apply** (ADR 0008): the issuer becomes the actor as it would be now (`issuerActor`, same rules as at sign-in): token not revoked and not expired, user not disabled. It then needs the scope of the transfer (`write` or `read`) and the required role in the project the target is in now (ADR 0016; an asset may have moved). Otherwise 403 `issuer_not_authorized`, also when the target's project cannot be determined.
 - For uploads this is checked before reading the body (a 4 GiB upload should not run for nothing) and again in the redeeming transaction.
-- **Issued via a session**, the user counts, not the session: signing out does not invalidate the URL; its lifetime is short. **Issued via the admin token**, it is bound to that token: the signature covers the SHA-256 of the admin token at issuing time, so after a change of `KISTE_ADMIN_TOKEN` the URL gets 403 `invalid_signature` (S-07; the admin token has no row that could be revoked).
+- **Issued via a session**, the URL is bound to that session (amendment of 2026-12-21, last section): signing out ends it. *Until then the user counted, not the session.* **Issued via the admin token**, it is bound to that token: the signature covers the SHA-256 of the admin token at issuing time, so after a change of `KISTE_ADMIN_TOKEN` the URL gets 403 `invalid_signature` (S-07; the admin token has no row that could be revoked).
 - **On issuing**, the rules of the REST routes apply: an unknown or foreign target gives 404 with the same message ("asset/project/candidate set not found"). Path and renditions are checked at this point, so an error does not show up only after the upload.
 
 ### Target `blob`
@@ -126,3 +126,18 @@ Reasons:
 - Public routes with path parameters are now possible; each must check its permission itself, like these two.
 - If several server processes ran (not intended, N-2), the upload lock would apply per process only: single use stays safe, but concurrent uploads to the same URL would again each write a temporary file.
 - A blob that no version references stays until a garbage collection removes it (F-94, not implemented yet); `PUT /blobs` and tus behave the same way.
+
+## Amendment 2026-12-21: bound to the issuing session (D-5)
+
+Decided by the owner on 2026-12-21 (issue #38, decision D-5 of the security review #8, option B).
+
+**Context.** A URL issued via a session stayed valid after signing out until it expired (one hour for uploads, 15 minutes for downloads). Signing out on a shared machine should end everything the session handed out. Token issuers were already bound to their token (revoked or expired ends the URL), the admin token since #17 to its hash.
+
+**Decision.**
+
+- **The issuer of a session URL names the session:** `getSession` returns `ref`, a SHA-256 over a fixed prefix and the session's stored hash (`sessions.token_sha256`), so neither the URL nor another table carries the key of the `sessions` table, and the cookie cannot be derived from it. Upload intents store it in `upload_intents.session_ref` (migration `0040_upload_intent_session`); download grants carry it as claim `s`, covered by the signature like the other claims.
+- **On use**, `issuerActor` checks that this user still has an unexpired session with that `ref` (one query over the user's sessions, index `sessions_user`), in addition to the existing checks. Signing out, a password change (it ends the other sessions), disabling the account and the session's expiry therefore end the URL: 403 `issuer_not_authorized`, as for a revoked token.
+- **Fail closed:** `issuerConsistent` requires `ref` for kind `session` and refuses it for `token` and `admin`. Intents and grants issued before the update have none and no longer apply; that affects at most the URLs of the last hour, once.
+- **Tokens** stay bound by their ID (revoking ends the URL, as before); the admin token by its hash in the signature.
+
+**Consequences.** One more indexed query per use of a session URL. A URL a person passed on stops working when they sign out, which is the point. URLs issued via a token are unaffected by signing out in the web UI.

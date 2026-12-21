@@ -190,6 +190,24 @@ describe("Cookie", () => {
 });
 
 describe("signing in and out", () => {
+  test("signing in ends the session of the cookie it replaces; a failed attempt leaves it (issue #42)", async () => {
+    const { http, setup } = setUp();
+    await setup();
+    const login = (cookie: string, password = ADMIN.password) =>
+      http("POST", "/auth/login", { cookie, body: { handle: ADMIN.handle, password } });
+    const first = await http("POST", "/auth/login", {
+      body: { handle: ADMIN.handle, password: ADMIN.password },
+    });
+    expect(first.status).toBe(200);
+    expect((await login(first.cookie, "wrong-password")).status).toBe(401);
+    expect((await http("GET", "/auth/me", { cookie: first.cookie })).status).toBe(200);
+    const second = await login(first.cookie);
+    expect(second.status).toBe(200);
+    expect(second.cookie).not.toBe(first.cookie);
+    expect((await http("GET", "/auth/me", { cookie: first.cookie })).status).toBe(401);
+    expect((await http("GET", "/auth/me", { cookie: second.cookie })).status).toBe(200);
+  });
+
   test("login, me, logout; only the SHA-256 of the session token is in the database", async () => {
     const { http, setup, login, db } = setUp();
     await setup();
@@ -226,7 +244,7 @@ describe("signing in and out", () => {
     const { http, setup } = setUp();
     expect((await http("GET", "/projects")).status).toBe(401);
     expect((await http("GET", "/auth/me")).status).toBe(401);
-    const all = ["read", "write", "comment"];
+    const all = ["read", "write", "comment", "verdict"];
     expect((await http("GET", "/auth/me", { bearer: TEST_TOKEN })).body).toEqual({
       auth: "admin",
       user: null,

@@ -154,6 +154,8 @@ export const AUDIT_TAG_MAX_LENGTH = 60;
 export const AUDIT_MEMBERSHIPS_MAX = 20;
 /** Maximum number of project IDs in `token.created`. */
 export const AUDIT_TOKEN_PROJECTS_MAX = 20;
+/** At most this many asset slugs in `leftGame` of `usage.synced` and `usage.consumer_removed`. */
+export const AUDIT_USAGE_ASSETS_MAX = 50;
 
 type FromTo<T> = { from: T; to: T };
 type Empty = Record<string, never>;
@@ -303,11 +305,26 @@ export type AuditDetailsMap = {
   };
   /**
    * `kiste sync` changed a consumer's "in game" list (ADR 0023, 0026): how many paths new, removed, changed. Entries from
-   * before ADR 0026 have no `consumer` (`default` was meant).
+   * before ADR 0026 have no `consumer` (`default` was meant). Since issue #36: `emptied` when the list held rows and is
+   * now empty, and the assets that no consumer uses anymore, i.e. lost the "in game" protection (`leftGame`, slugs, at
+   * most `AUDIT_USAGE_ASSETS_MAX`; `leftGameCount` all); older entries lack all three.
    */
-  "usage.synced": { consumer: string; added: number; removed: number; changed: number };
-  /** A consumer was unregistered (ADR 0026): `closed` open rows closed. */
-  "usage.consumer_removed": { consumer: string; closed: number };
+  "usage.synced": {
+    consumer: string;
+    added: number;
+    removed: number;
+    changed: number;
+    emptied?: boolean;
+    leftGame?: string[];
+    leftGameCount?: number;
+  };
+  /** A consumer was unregistered (ADR 0026): `closed` open rows closed; `leftGame` as for `usage.synced`. */
+  "usage.consumer_removed": {
+    consumer: string;
+    closed: number;
+    leftGame?: string[];
+    leftGameCount?: number;
+  };
   "comment.deleted": {
     assetId: string;
     version: number;
@@ -322,7 +339,8 @@ export type AuditDetailsMap = {
   };
   "comment.reopened": { assetId: string; previousResolvedById: string | null };
   "setup.completed": Empty;
-  "password.changed": { endedSessions: number };
+  /** `revokedLinks`: the account's open reset links, revoked with the change (issue #42); older entries lack it. */
+  "password.changed": { endedSessions: number; revokedLinks?: number };
   /** `projectIds` at most `AUDIT_TOKEN_PROJECTS_MAX`, `projectCount` all; empty means all projects. */
   "token.created": {
     name: string;
@@ -356,13 +374,15 @@ export type AuditDetailsMap = {
   "user.renamed": FromTo<string>;
   /**
    * `revokedLinks`: revoked open reset links (not guest links); `revokedShareLinks`: the human's revoked guest links (plus
-   * one `share_link.revoked` row per link), `0` for agents.
+   * one `share_link.revoked` row per link), `0` for agents; `revokedInvitations`: the open invitations the human issued
+   * (issue #42, plus one `invitation.revoked` row per invitation; older entries lack it).
    */
   "user.disabled": {
     kind: UserKind;
     endedSessions: number;
     revokedLinks: number;
     revokedShareLinks: number;
+    revokedInvitations?: number;
   };
   "user.enabled": { kind: UserKind };
   "user.admin_granted": Empty;

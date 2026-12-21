@@ -385,6 +385,42 @@ describe("agents as actors", () => {
         .status,
     ).toBe(200);
   });
+
+  test("verdicts with a personal token only with the scope `verdict`; draft and review without (issue #35)", async () => {
+    const { asset, user, token } = await setup();
+    const anna = user("anna", { projects: { moonbase: "editor" } });
+    const status = (client: { request: typeof anna.request }, value: string) =>
+      client.request("POST", `/assets/${asset.id}/versions/1/status`, { status: value });
+    const plain = token(anna.id, { scopes: ["read", "write", "comment"] });
+    for (const value of ["approved", "rejected"]) {
+      const res = await status(plain, value);
+      expect([res.status, res.body.error.code], value).toEqual([403, "insufficient_scope"]);
+      expect(res.res.headers.get("WWW-Authenticate")).toContain('scope="write verdict"');
+    }
+    expect((await status(plain, "review")).status).toBe(200);
+    const judge = token(anna.id, { scopes: ["read", "write", "verdict"] });
+    expect((await status(judge, "approved")).body.status).toBe("approved");
+    // `verdict` without `write` is not enough: the route needs `write` first.
+    const verdictOnly = token(anna.id, { scopes: ["verdict"] });
+    expect((await status(verdictOnly, "rejected")).body.error.code).toBe("insufficient_scope");
+  });
+
+  test("an agent token cannot get the scope `verdict` (422); a human's can, but never by default", async () => {
+    const { api, bot, user } = await setup();
+    const denied = await api("POST", `/agents/${bot.id}/tokens`, {
+      name: "Judge",
+      scopes: ["read", "verdict"],
+    });
+    expect([denied.status, denied.body.error.code]).toEqual([422, "invalid"]);
+    expect(denied.body.error.message).toContain("verdict");
+    const robin = user("robin");
+    const own = await robin.request("POST", "/tokens", {
+      name: "Judge",
+      scopes: ["read", "write", "verdict"],
+    });
+    expect(own.status).toBe(201);
+    expect(own.body.scopes).toEqual(["read", "write", "verdict"]);
+  });
 });
 
 /**
