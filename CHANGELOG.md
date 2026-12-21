@@ -59,8 +59,22 @@ Findings of the security review before publishing (#8):
   replaces, and disabling a person revokes the open invitations they issued (#42).
 - **server:** the audit log names the assets that left the game when a usage list is shortened, emptied or signed off
   (#36). The login lock stays per handle; the admin token is the documented way back in (#40).
+- **core:** a file can be read or attached by its SHA-256 only if a version in a project you can see uses it or you
+  uploaded it yourself; a token restricted to projects counts only its own uploads, and uploads no longer reveal
+  whether someone else stored the file first (#34, #71, #75).
+- **core:** an agent no longer makes a rejected version current, and no longer changes note, metadata or renditions of
+  a version a human approved or rejected; a human's token without `verdict` is bound the same way (#37, #71, #75).
+- **server:** taking a person's admin rights away revokes the open invitations they issued (#75).
+- **web:** long comments show their start with "Show more"; Markdown nested too deeply, also inside tables and in `.md`
+  files, is shown flat instead of stalling the browser (#71, #75).
+
+Other fixes:
+
+- **core:** parallel uploads of the same file no longer fail on Windows (#74).
 
 ### Changes
 
+- `docker-compose.yml` publishes port 3000 only on `127.0.0.1`; put a reverse proxy with https in front to reach Kiste
+  from other machines (#41).
 - The publishable packages are named `@quirkfish/kiste` (the CLI, command `kiste`) and `@quirkfish/kiste-api` (the API
   client): the npm name `kiste` and the scope `@kiste` belong to others. The internal packages keep `@kiste/*` (#55).

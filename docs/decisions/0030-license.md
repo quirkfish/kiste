@@ -30,4 +30,5 @@ Kiste is going to be published as open source under `quirkfish/kiste` (Quirkfish
 ## Consequences
 
 - `LICENSE` (AGPL-3.0 text from gnu.org), `packages/api/LICENSE` (MIT), `license` fields in all `package.json`.
-- Still to do (quirkfish/kiste#1): license check of all dependencies, fonts and fixtures; DCO check on pull requests; license section in README and CONTRIBUTING; the CLI bundle served by the server carries the AGPL notice.
+- Contributions are signed off under the Developer Certificate of Origin instead of a CLA; a DCO check runs on pull requests (`CONTRIBUTING.md`).
+- The CLI bundle served by the server carries the AGPL notice in its header; the web app serves the notices of everything it bundles at `/third-party-licenses.txt`.

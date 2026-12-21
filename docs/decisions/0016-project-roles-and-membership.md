@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-20
 - Amended by [ADR 0020](0020-choice-with-agent-favorite.md): agent tokens without a project restriction may create projects (see "Creating projects, moving, moderation").
+- Amended by [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md#amendment-2026-12-21-the-scope-verdict-d-2) (amendment 2026-12-21): with a token, approving, rejecting and deciding a set also need the scope `verdict`, which only a human's personal token can have.
 - Amended by [ADR 0033](0033-blob-access-and-judged-versions.md): a blob is read or attached by SHA-256 only if a version in a reachable project references it or the actor's user uploaded it; agents keep judged versions as they are and do not make rejected ones current.
 - Amends [ADR 0004](0004-sessions-for-web-tokens-for-agents.md) (one actor per request, now with a role) and [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) (project checks for sessions, which ADR 0008 deferred).
 

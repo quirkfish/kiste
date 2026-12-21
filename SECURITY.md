@@ -20,6 +20,8 @@ Kiste has no stable release yet. Fixes go into `main` and the next release; olde
 Kiste is meant to be self-hosted. Its security model is described in the ADRs, notably sessions and tokens
 ([0004](docs/decisions/0004-sessions-for-web-tokens-for-agents.md), [0008](docs/decisions/0008-api-tokens-scopes-and-project-restriction.md)),
 the content security policy ([0007](docs/decisions/0007-csp-of-the-app-shell.md)), presigned URLs
-([0009](docs/decisions/0009-presigned-urls.md)), project roles ([0016](docs/decisions/0016-project-roles-and-membership.md))
-and guest links ([0019](docs/decisions/0019-guest-links.md)). Running Kiste without HTTPS outside `localhost`, or
+([0009](docs/decisions/0009-presigned-urls.md)), project roles ([0016](docs/decisions/0016-project-roles-and-membership.md)),
+guest links ([0019](docs/decisions/0019-guest-links.md)) and access to stored files
+([0033](docs/decisions/0033-blob-access-and-judged-versions.md)). Limits that are known and accepted are listed in
+those records; reports about them are welcome if you see a way to exploit them beyond what they describe. Running Kiste without HTTPS outside `localhost`, or
 sharing the admin token, is outside what Kiste can protect against.

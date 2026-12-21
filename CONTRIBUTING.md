@@ -7,8 +7,9 @@ Thanks for wanting to help. Bug reports, ideas and pull requests are all welcome
 - **Bugs and small fixes:** open a pull request directly, or an issue if you are not sure it is a bug.
 - **Larger changes and new features:** open an issue first and describe the problem you want to solve. Kiste has a fairly
   opinionated design; agreeing on the approach early saves you work.
-- **Architectural decisions** are recorded as ADRs in [`docs/decisions/`](docs/decisions/). A change that alters one of
-  them, or makes a new one, comes with a new ADR (next free number, sections Context, Decision, Rejected, Consequences).
+- **Architectural decisions** are recorded as ADRs in [`docs/decisions/`](docs/decisions/README.md). A new decision
+  comes with a new ADR (next free number, sections Context, Decision, Rejected, Consequences); a change to an existing
+  one amends or supersedes it as described in the [ADR index](docs/decisions/README.md#how-records-change).
 - **Security problems:** do not open a public issue; see [SECURITY.md](SECURITY.md).
 
 Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -34,6 +35,7 @@ All of these must pass before a pull request is merged; CI runs them too:
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e                    # when the web UI or its behaviour changes
 pnpm api:generate           # after API changes; commit the result in packages/api
+docker build .              # when the Dockerfile or dependencies change
 ```
 
 The checks also pass on Windows (use `corepack pnpm` if the global `pnpm` is older than the `packageManager` in
@@ -42,7 +44,11 @@ The checks also pass on Windows (use `corepack pnpm` if the global `pnpm` is old
 can still go over it, then run them again on their own.
 
 Database migrations (`packages/core/drizzle/`) are generated from the schema, never written by hand:
-`pnpm --filter @kiste/core db:generate --name <name>`. A merged migration is never changed.
+`pnpm --filter @kiste/core db:generate --name <name>`. A merged migration is never changed; CI checks both.
+
+Behaviour that users or agents see is documented in [`docs/features.md`](docs/features.md) and
+[`docs/agents.md`](docs/agents.md); a change to it updates those pages, and the MCP instructions in
+`apps/server/src/mcp-tools.ts` if agents are affected.
 
 ## Code
 

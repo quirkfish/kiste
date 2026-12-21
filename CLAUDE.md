@@ -2,7 +2,8 @@
 
 ## Sources
 - Requirements: `docs/requirements.md` (requirement IDs such as F-10, N-4)
-- Decisions: `docs/decisions/` (ADRs, numbered in sequence). A new architectural decision gets a new ADR.
+- Decisions: `docs/decisions/` (ADRs, numbered in sequence; index and amendment rules in `docs/decisions/README.md`). A new architectural decision gets a new ADR.
+- Behaviour: `docs/features.md` (users and admins) and `docs/agents.md` (agents, mirrored in the MCP instructions in `apps/server/src/mcp-tools.ts`). A change of behaviour updates them in the same pull request.
 - Tasks and specs: GitHub issues in `quirkfish/kiste`. The issue text is the spec.
 
 ## Language
@@ -19,7 +20,7 @@
 3. Pull request with `Closes #<number>` and a short description of what and why.
 4. CI (`.github/workflows/ci.yml`: lint, typecheck, tests, migrations, E2E, Docker build) must be green; then squash merge, the title is the pull request title (Conventional Commit).
 
-**Until the repository goes public, GitHub Actions is switched off** (the free minutes of a private repository do not cover CI). Step 4 is then the local gate: `pnpm lint && pnpm typecheck && pnpm test`, `node packages/core/test/check-journal-base.ts` when a migration changed, `pnpm api:generate && git diff --exit-code -- packages/api` when the API changed, `pnpm e2e` when the web app changed, and `docker build .` when the Dockerfile or dependencies changed. The gate is green on Windows too (see CONTRIBUTING.md, "Checks"). Switch Actions back on before going public (#1).
+**Until the repository goes public, GitHub Actions is switched off** (the free minutes of a private repository do not cover CI). Step 4 is then the local gate: `pnpm lint && pnpm typecheck && pnpm test`, `GH_TOKEN=$(gh auth token) REPO=quirkfish/kiste BASE_SHA=$(git rev-parse origin/main) node packages/core/test/check-journal-base.ts` when a migration changed, `pnpm api:generate && git diff --exit-code -- packages/api` when the API changed, `pnpm e2e` when the web app changed, and `docker build .` when the Dockerfile or dependencies changed. The gate is green on Windows too (see CONTRIBUTING.md, "Checks"). Switch Actions back on before going public (#1).
 
 ## Code
 - TypeScript `strict`; no `any` without a comment giving the reason.
