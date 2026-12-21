@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   renameSync,
+  rmSync,
   unlinkSync,
 } from "node:fs";
 import { mkdir, rename, rm, stat, unlink } from "node:fs/promises";
@@ -49,6 +50,57 @@ export interface BlobStore {
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
+
+/**
+ * Errors with which Windows refuses a rename onto a target that exists or that another process holds open (a parallel
+ * rename of the same content, a reader, antivirus or the search indexer). POSIX replaces the target atomically and never
+ * gets here.
+ */
+const RENAME_BUSY = new Set(["EPERM", "EACCES", "EBUSY", "EEXIST"]);
+const RENAME_TRIES = 5;
+const RENAME_WAIT_MS = 20;
+
+const isRenameBusy = (err: unknown) => RENAME_BUSY.has((err as NodeJS.ErrnoException).code ?? "");
+
+/**
+ * Moves `tmp` to the content-addressed `target`. If the rename fails because the target already exists, the content is
+ * stored (same name, same bytes) and the temporary file is dropped; a busy target is retried briefly.
+ */
+async function moveInto(tmp: string, target: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await rename(tmp, target);
+      return;
+    } catch (err) {
+      if (!isRenameBusy(err)) throw err;
+      if (existsSync(target)) {
+        await rm(tmp, { force: true, maxRetries: RENAME_TRIES, retryDelay: RENAME_WAIT_MS });
+        return;
+      }
+      if (attempt >= RENAME_TRIES) throw err;
+      await new Promise((resolve) => setTimeout(resolve, RENAME_WAIT_MS * attempt));
+    }
+  }
+}
+
+/** Synchronous `moveInto` for `StagedBlob.commit`. */
+function moveIntoSync(tmp: string, target: string) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      renameSync(tmp, target);
+      return;
+    } catch (err) {
+      if (!isRenameBusy(err)) throw err;
+      if (existsSync(target)) {
+        rmSync(tmp, { force: true, maxRetries: RENAME_TRIES, retryDelay: RENAME_WAIT_MS });
+        return;
+      }
+      if (attempt >= RENAME_TRIES) throw err;
+      // A short blocking wait: only on Windows, and only while another process holds the file.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RENAME_WAIT_MS * attempt);
+    }
+  }
+}
 
 /** Whether `BlobStore.get` failed because the file is missing although its row in `blobs` exists (`DomainError` `not_found`). */
 export const isBlobMissing = (err: unknown) =>
@@ -108,7 +160,7 @@ export function createLocalBlobStore(root: string): BlobStore {
           await unlink(tmp);
         } else {
           await mkdir(dirname(pathOf(sha256)), { recursive: true });
-          await rename(tmp, pathOf(sha256));
+          await moveInto(tmp, pathOf(sha256));
         }
         return { sha256, size };
       } catch (err) {
@@ -129,7 +181,7 @@ export function createLocalBlobStore(root: string): BlobStore {
             unlinkSync(tmp);
           } else {
             mkdirSync(dirname(target), { recursive: true });
-            renameSync(tmp, target);
+            moveIntoSync(tmp, target);
           }
         },
         discard: () => rm(tmp, { force: true }),

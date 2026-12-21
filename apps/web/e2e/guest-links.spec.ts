@@ -1,6 +1,6 @@
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
-import { assetAction } from "./helpers.ts";
+import { assetAction, clipboardText } from "./helpers.ts";
 
 // Guest links on the asset page against the real server (F-76, ADR 0019): create, the link visible and copyable once,
 // afterwards nowhere in the page; the list; fetching without sign-in (Playwright's `request`, without a cookie) answers
@@ -39,7 +39,7 @@ test("create a guest link, see it once, list it, the guest fetch works; revoke i
   await expect(created.getByRole("note")).toHaveCount(2);
   await created.getByRole("button", { name: "Copy guest link" }).click();
   await expect(created.getByRole("status")).toHaveText("Copied");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+  expect(await clipboardText(page)).toBe(url);
   await created.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 

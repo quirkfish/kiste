@@ -5,7 +5,7 @@ import type { Locator } from "@playwright/test";
 import { unwrap } from "@quirkfish/kiste-api";
 import { seed, seedAsAgent, seedAsHuman, setupAdmin } from "./data.ts";
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
-import { box, hitRow, libraryFilters } from "./helpers.ts";
+import { box, clipboardText, hitRow, libraryFilters } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../../../packages/cli/src/index.ts", import.meta.url));
 
@@ -168,9 +168,7 @@ test("library: select hits, copy the references, download one; the brief takes t
     "true",
   );
   await bar.getByRole("button", { name: "Copy reference" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    "space-crew/hangar-ambience\nspace-crew/cosmic-drone",
-  );
+  expect(await clipboardText(page)).toBe("space-crew/hangar-ambience\nspace-crew/cosmic-drone");
 
   // "Nothing suitable?": a brief from search text and references, editable, copyable; Kiste starts nothing.
   const brief = page.getByRole("textbox", { name: "Brief" });
@@ -183,7 +181,7 @@ test("library: select hits, copy the references, download one; the brief takes t
   );
   await brief.fill("My version");
   await page.getByRole("button", { name: "Copy brief" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("My version");
+  expect(await clipboardText(page)).toBe("My version");
   await expect(page.getByText("Nothing is assigned or started.")).toBeVisible();
 
   await bar.getByRole("button", { name: "Clear selection" }).click();
@@ -368,7 +366,7 @@ test("library: the preview shows an image, text, a 3D model and the number of ca
   ).toBeVisible();
   await expect(preview.getByText("space-crew/hull")).toBeVisible();
   await preview.getByRole("button", { name: "Copy reference" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("space-crew/hull");
+  expect(await clipboardText(page)).toBe("space-crew/hull");
 
   // Text: the first lines.
   await open("Note");

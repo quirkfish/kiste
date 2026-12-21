@@ -36,6 +36,11 @@ pnpm e2e                    # when the web UI or its behaviour changes
 pnpm api:generate           # after API changes; commit the result in packages/api
 ```
 
+The checks also pass on Windows (use `corepack pnpm` if the global `pnpm` is older than the `packageManager` in
+`package.json`). The load tests (`*-load.test.ts`) measure queries against a fixed budget in milliseconds, so
+`pnpm test` runs them after all other tests, one file at a time; on a machine that is busy with something else they
+can still go over it, then run them again on their own.
+
 Database migrations (`packages/core/drizzle/`) are generated from the schema, never written by hand:
 `pnpm --filter @kiste/core db:generate --name <name>`. A merged migration is never changed.
 

@@ -36,11 +36,21 @@ export function VersionStrip({
     const strip = list.current;
     const item = strip?.querySelector<HTMLElement>("[data-shown]");
     if (!strip || !item) return;
-    const left = item.offsetLeft;
-    const right = left + item.offsetWidth;
-    if (left < strip.scrollLeft) strip.scrollLeft = left;
-    else if (right > strip.scrollLeft + strip.clientWidth)
-      strip.scrollLeft = right - strip.clientWidth;
+    const reveal = () => {
+      const left = item.offsetLeft;
+      const right = left + item.offsetWidth;
+      if (left < strip.scrollLeft) strip.scrollLeft = left;
+      else if (right > strip.scrollLeft + strip.clientWidth)
+        strip.scrollLeft = right - strip.clientWidth;
+    };
+    reveal();
+    // The layout can still change after the first paint (the web font arrives and widens the entries, the column
+    // narrows): then the shown entry would be cut off at the edge again.
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    observer.observe(item);
+    return () => observer.disconnect();
   }, [shown]);
   return (
     <nav aria-label={t("assetPage.strip")} className="min-w-0">

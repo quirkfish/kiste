@@ -48,6 +48,21 @@ describe("LocalBlobStore", () => {
     expect(await files(root)).toHaveLength(1);
   });
 
+  test("staged commits and puts of the same content while it is being read give one blob (Windows: rename onto an open target)", async () => {
+    const data = Buffer.alloc(1_000_000, 9);
+    const first = await store.put(Readable.from([data]));
+    const reading = Array.from({ length: 4 }, async () =>
+      (await store.get(first.sha256)).toArray(),
+    );
+    const staged = await Promise.all(
+      Array.from({ length: 4 }, () => store.stage(Readable.from([data]))),
+    );
+    const puts = Array.from({ length: 4 }, () => store.put(Readable.from([data])));
+    for (const s of staged) s.commit();
+    await Promise.all([...reading, ...puts]);
+    expect(await files(root)).toHaveLength(1);
+  });
+
   test("an aborted write leaves nothing behind", async () => {
     // Aborts as soon as the store reads (after the 64 KiB in the buffer): a timer could fire before `put` on a slow
     // runner, and there would be no `error` listener yet.

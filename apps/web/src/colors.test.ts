@@ -2,7 +2,7 @@
 // surface, light and dark, on the stage and on every project color. The test reads the CSS file itself so that it does
 // not keep a second copy of the values.
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { PROJECT_COLORS } from "@kiste/core";
 import { expect, test } from "vitest";
 
@@ -530,7 +530,9 @@ function sources(dir = import.meta.dirname, tests = false): { file: string; text
     if (entry.isDirectory()) return sources(path, tests);
     if (!/\.(tsx?|css)$/.test(entry.name) || (!tests && /\.test\.tsx?$/.test(entry.name)))
       return [];
-    return [{ file: path.slice(import.meta.dirname.length + 1), text: readFileSync(path, "utf8") }];
+    // Paths with `/` on every platform, as the allow lists write them.
+    const file = path.slice(import.meta.dirname.length + 1).replaceAll(sep, "/");
+    return [{ file, text: readFileSync(path, "utf8") }];
   });
 }
 
