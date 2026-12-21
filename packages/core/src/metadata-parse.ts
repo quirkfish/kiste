@@ -47,6 +47,11 @@ export type AutoMetadata = {
     hiddenNodes?: number;
   };
   generator?: Generator;
+  /**
+   * Audio and video (`media-duration.ts`): the length in seconds, rounded to milliseconds. Missing if the format is
+   * unknown or the file is broken (no warning: the file itself may be fine for whoever uses it).
+   */
+  media?: { durationSeconds: number };
   /** Unchanged PNG text chunks, e.g. ComfyUI `workflow`. */
   raw?: Record<string, string>;
   /** Why values are missing, as codes (ADR 0011); older versions have German sentences here. */

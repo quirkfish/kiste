@@ -1,10 +1,12 @@
-// Automatic metadata (F-5): image size, AI provenance from PNG text chunks, metrics of glTF, OBJ and STL. The parsers
-// themselves are in `metadata-parse.ts` and run in a process of their own (#11).
+// Automatic metadata (F-5): image size, AI provenance from PNG text chunks, metrics of glTF, OBJ and STL, the duration of
+// audio and video. The parsers themselves are in `metadata-parse.ts` and run in a process of their own (#11); OBJ, STL
+// (`mesh-metrics.ts`) and media (`media-duration.ts`) are read in bounded chunks here.
 import { type ChildProcess, fork } from "node:child_process";
 import { buffer } from "node:stream/consumers";
 import sharp from "sharp";
 import { type Conn, getVersionById, listRenditions, setAutoMetadata } from "./db/index.ts";
 import {
+  deriveAssetType,
   gltfFormat,
   isGltf,
   isViewableModel,
@@ -13,6 +15,7 @@ import {
   normalizeMime,
   PREVIEW_GLB_KIND,
 } from "./index.ts";
+import { mediaDuration } from "./media-duration.ts";
 import { objMetrics, stlMetrics } from "./mesh-metrics.ts";
 import {
   type AutoMetadata,
@@ -207,10 +210,11 @@ class MetadataTimeout extends Error {}
 const timeout = (ms: number) =>
   new Promise<never>((_, reject) => setTimeout(() => reject(new MetadataTimeout()), ms).unref());
 
-/** A file in memory: fully read (images, glTF) or as a stream (OBJ, STL). */
+/** A file in memory: fully read (images, glTF), as a stream (OBJ, STL) or in ranges (audio, video). */
 type BlobSource = {
   buffer: () => Promise<Buffer>;
   stream: () => Promise<AsyncIterable<Uint8Array>>;
+  range: (offset: number, length: number) => Promise<Buffer>;
 };
 type Extract = (source: BlobSource, signal: AbortSignal) => Promise<AutoMetadata>;
 
@@ -241,6 +245,17 @@ const extractMesh =
   };
 
 /**
+ * Reads the duration of an audio or video file from its container headers (`media-duration.ts`, ADR 0037): only a few
+ * ranges of the file, so its size does not matter. Unknown or broken: no `media`, no warning.
+ */
+const extractMedia =
+  (file: { size: number }): Extract =>
+  async (source, signal) => {
+    const durationSeconds = await mediaDuration(source.range, file.size, signal);
+    return durationSeconds === undefined ? {} : { media: { durationSeconds } };
+  };
+
+/**
  * The warnings when reading a file fails. The preview has its own codes so the warning says which file is meant: both
  * files of a version can fail, and "file missing" without a name would leave open which one.
  */
@@ -267,8 +282,9 @@ async function readMetadata(
   extract: Extract,
   codes: typeof MAIN_FILE_CODES | typeof PREVIEW_CODES,
   timeoutMs: number,
+  maxBytes = MAX_METADATA_BYTES,
 ): Promise<AutoMetadata> {
-  if (file.size > MAX_METADATA_BYTES) {
+  if (file.size > maxBytes) {
     return {
       warnings: [{ code: codes.tooLarge, params: { maxMb: MAX_METADATA_BYTES / 1024 / 1024 } }],
     };
@@ -279,6 +295,15 @@ async function readMetadata(
   const source: BlobSource = {
     buffer: async () => buffer(await blobs.get(file.sha256)),
     stream: () => blobs.get(file.sha256),
+    range: async (offset, length) =>
+      offset >= file.size || length <= 0
+        ? Buffer.alloc(0)
+        : buffer(
+            await blobs.get(file.sha256, {
+              start: offset,
+              end: Math.min(offset + length, file.size) - 1,
+            }),
+          ),
   };
   try {
     return await Promise.race([extract(source, controller.signal), timeout(timeoutMs)]);
@@ -307,6 +332,12 @@ async function readMetadata(
 const hasFileMetadata = (file: { path: string; mime: string }) =>
   normalizeMime(file.mime).startsWith("image/") || /\.png$/i.test(file.path) || isGltf(file);
 
+/** Audio and video by MIME type, or audio by extension if the type is generic (`deriveAssetType`). */
+const isMedia = (file: { path: string; mime: string }) => {
+  const type = deriveAssetType(file.mime, file.path);
+  return type === "audio" || type === "video";
+};
+
 /** Only for tests: another parser module (`ParserOptions.parser`) and another time limit. */
 export type MetadataOptions = { parser?: URL; timeoutMs?: number };
 
@@ -328,16 +359,18 @@ export async function applyAutoMetadata(
 
   const auto: AutoMetadata = meshFormat(main)
     ? await readMetadata(blobs, main, extractMesh(main), MAIN_FILE_CODES, timeoutMs)
-    : hasFileMetadata(main)
-      ? await readMetadata(
-          blobs,
-          main,
-          async (source, signal) =>
-            extractMetadata(await source.buffer(), main, { parser, signal }),
-          MAIN_FILE_CODES,
-          timeoutMs,
-        )
-      : {};
+    : isMedia(main)
+      ? await readMetadata(blobs, main, extractMedia(main), MAIN_FILE_CODES, timeoutMs, Infinity)
+      : hasFileMetadata(main)
+        ? await readMetadata(
+            blobs,
+            main,
+            async (source, signal) =>
+              extractMetadata(await source.buffer(), main, { parser, signal }),
+            MAIN_FILE_CODES,
+            timeoutMs,
+          )
+        : {};
   const preview = isViewableModel(main)
     ? undefined
     : listRenditions(db, version.id).find((r) => r.kind === PREVIEW_GLB_KIND);

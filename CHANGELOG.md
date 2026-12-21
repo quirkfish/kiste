@@ -13,7 +13,8 @@ instead of listing its commits.
 
 - **Assets and versions:** immutable versions with provenance (prompt, seed, tool, workflow), metadata read from PNG
   (ComfyUI, A1111), glTF and OBJ, thumbnails and agent-supplied renditions, version comparison, sprite sheets as
-  flipbooks, agent self-checks per version.
+  flipbooks, agent self-checks per version. The duration of audio and video (WAV, FLAC, MP3, Ogg, MP4/MOV, WebM) is
+  read from the container headers ([#52](https://github.com/quirkfish/kiste/issues/52)).
 - **Viewers:** images, 3D (glTF/GLB, OBJ, STL, others through a preview rendition), video, audio with waveform, and text,
   Markdown, JSON, YAML and Godot scenes with syntax highlighting.
 - **Candidate sets:** the variants of a generation run side by side; the agent's favorite becomes the current version
