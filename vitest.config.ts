@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 /**
- * The load tests (N-3) measure queries against a fixed budget of milliseconds. Next to the other test files, which run in
+ * The load tests (N-3) measure queries against a fixed budget of milliseconds, the storage memory test a budget of bytes. Next to the other test files, which run in
  * parallel on every core, they measure the machine's load as much as the query (on Windows they regularly went over
  * the budget, #53). They therefore run as their own group after all other tests, one file at a time.
  */
