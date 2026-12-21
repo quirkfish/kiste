@@ -563,12 +563,14 @@ export async function seedAsAgent(baseUrl: string, handle: string, name: string)
 /**
  * The seed tools in the name of the signed-in human (a token of the browser session's user): what they create,
  * comment or mark has that human as the author, unlike with the admin token. This is how, for example, the thread is
- * created that an agent later reports as resolved (question on the start page, `fix_reported`).
+ * created that an agent later reports as resolved (question on the start page, `fix_reported`). The token has every
+ * scope, `verdict` included, so it can judge like the human in the browser.
  */
 export async function seedAsHuman(page: Page, baseUrl: string) {
   const res = await page.request.post("/api/v1/tokens", {
     headers: { Origin: new URL(baseUrl).origin },
-    data: { name: "e2e", scopes: ["read", "write", "comment"] },
+    // `verdict` too: the tests approve, reject and decide in the human's name (issue #35).
+    data: { name: "e2e", scopes: ["read", "write", "comment", "verdict"] },
   });
   expect(res.status()).toBe(201);
   return seed(baseUrl, ((await res.json()) as { token: string }).token);
