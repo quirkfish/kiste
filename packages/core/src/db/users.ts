@@ -277,16 +277,24 @@ export async function createFirstAdmin(
 /**
  * User for handle and password, or `undefined`. Unknown handles are checked against a dummy hash so the run time does
  * not reveal whether the handle exists. Disabled users get the same answer as for a wrong password.
+ *
+ * Argon2 takes a while, and meanwhile the password may change (`setPassword`, a redeemed reset link) or the account
+ * may be disabled. So after the check the row is read again, and only if it still holds the hash that was checked and
+ * is active does the password count; otherwise the answer is the same as for a wrong password. The caller creates the
+ * session right after, without awaiting anything in between, so no change can slip in (issue #19).
  */
 export async function verifyPassword(
   db: Conn,
   handle: string,
   password: string,
 ): Promise<User | undefined> {
-  const user = db.select().from(users).where(eq(users.handle, handle)).get();
+  const before = db.select().from(users).where(eq(users.handle, handle)).get();
   dummyHash ??= hash(randomBytes(16).toString("hex"));
-  const ok = await verify(user?.passwordHash ?? (await dummyHash), password);
-  return ok && user?.passwordHash && !user.disabledAt ? toUser(user) : undefined;
+  const checked = before?.passwordHash;
+  const ok = await verify(checked ?? (await dummyHash), password);
+  if (!ok || !before || !checked) return undefined;
+  const now = db.select().from(users).where(eq(users.id, before.id)).get();
+  return now && now.passwordHash === checked && !now.disabledAt ? toUser(now) : undefined;
 }
 
 /**
