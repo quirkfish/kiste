@@ -23,13 +23,16 @@ Kiste is a self-hosted asset manager for game development, built for AI agents a
 
 ## Quick start with Docker
 
-Requirements: Docker with Compose (or Podman with `podman compose`). There is no published image yet, so Compose builds it from this repository; that takes a few minutes the first time.
+Requirements: Docker with Compose (or Podman with `podman compose`). Compose pulls the published image [`ghcr.io/quirkfish/kiste`](https://github.com/quirkfish/kiste/pkgs/container/kiste); all you need from this repository is `docker-compose.yml`.
 
 ```bash
-git clone https://github.com/quirkfish/kiste.git
-cd kiste
-docker compose up -d --build
+mkdir kiste && cd kiste
+curl -fsSLO https://raw.githubusercontent.com/quirkfish/kiste/main/docker-compose.yml
+docker compose pull
+docker compose up -d
 ```
+
+To build the image yourself instead, clone the repository and run `docker compose up -d --build` in it. `KISTE_VERSION` pins a release, see [Upgrade](docs/operations.md#upgrade).
 
 Kiste now runs at http://localhost:3000. Its data lives in the Docker volume `kiste_kiste-data`.
 

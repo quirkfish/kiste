@@ -1,7 +1,7 @@
 # Kiste with Docker Compose. Quick start and upgrades: README.md and docs/operations.md.
 #
-#   docker compose up -d --build   # build the image from this repository (no published image yet)
-#   docker compose pull && docker compose up -d   # once released: use the image from GHCR
+#   docker compose pull && docker compose up -d   # the published image from GHCR
+#   docker compose up -d --build                  # or build it from a clone of this repository
 #
 # All settings are environment variables. Uncomment and change what you need; every value shown is the default
 # (KISTE_ADMIN_TOKEN must not be set to an empty value, so it stays commented out until you set one).
@@ -10,7 +10,7 @@ services:
   kiste:
     # The published image; KISTE_VERSION pins a release (for example 0.1.0), `latest` is the newest one.
     image: ghcr.io/quirkfish/kiste:${KISTE_VERSION:-latest}
-    # Local fallback: `docker compose up -d --build` builds the image from this repository and tags it as above.
+    # Alternative: `docker compose up -d --build` builds the image from this repository and tags it as above.
     build: .
     ports:
       # Only on this machine (127.0.0.1): Docker publishes ports past host firewalls such as ufw, so the default does not
