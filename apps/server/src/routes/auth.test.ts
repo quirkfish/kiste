@@ -181,6 +181,12 @@ describe("Cookie", () => {
     const res = await http("POST", "/setup", { bearer: TEST_TOKEN, body: ADMIN });
     expect(res.setCookie).toContain("Secure");
   });
+
+  test("Secure for any spelling of https (S-20)", async () => {
+    const { http } = setUp({ publicUrl: "HTTPS://kiste.example" });
+    const res = await http("POST", "/setup", { bearer: TEST_TOKEN, body: ADMIN });
+    expect(res.setCookie).toContain("Secure");
+  });
 });
 
 describe("signing in and out", () => {

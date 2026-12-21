@@ -8,6 +8,7 @@ import type { Context } from "hono";
 import type { RequestIdVariables } from "hono/request-id";
 import { API_PREFIX } from "./access.ts";
 import { bearerActor, bearerToken } from "./auth.ts";
+import { readBody } from "./body.ts";
 import { ErrorSchema, errorBody } from "./errors.ts";
 import { type Api, ApiCallError, type ApiRequest, createMcpServer } from "./mcp-tools.ts";
 import { JSON_BODY_LIMIT } from "./openapi.ts";
@@ -57,13 +58,17 @@ function apiFor(request: AppRequest, authorization: string, requestId: string): 
   };
 }
 
+/** A JSON-RPC error without an `id`, in the shape the SDK transport uses for its own refusals. */
+const rpcError = (c: Context, status: 400 | 408 | 413, code: number, message: string) =>
+  c.json({ jsonrpc: "2.0", error: { code, message }, id: null }, status);
+
 /**
  * `ALL /mcp`. First who: a valid bearer token as with the API (unknown, revoked, expired, user disabled: 401), never
  * a cookie, so no CSRF question either (ADR 0004). The admin token gets 403 `api_token_required`, a code that only
  * exists here (ADR 0008; `GET /feedback/open` rejects it too, but with `forbidden`): it has no user to whom Kiste
  * could attribute uploads, comments and feedback, and it does not belong in an agent's configuration. Then only POST:
  * without a session there is no SSE stream for GET and nothing to end for DELETE (405, as the specification allows).
- * The body is limited to 2 MB as with the API (413).
+ * The body is limited to 2 MB as with the API (413), and it holds one JSON-RPC message, never a batch (400).
  */
 export function mcpRoute(options: {
   db: Db;
@@ -107,6 +112,31 @@ export function mcpRoute(options: {
       );
     }
 
+    // One request, one message: the SDK would run a JSON-RPC batch (up to 100 tool calls) concurrently and hold every
+    // result until the last is done, so one small request could fill the heap. The current MCP specification has no
+    // batches; they are refused before any tool runs.
+    const body = await readBody(c.req.raw, JSON_BODY_LIMIT);
+    if (body.state === "too_large") {
+      return rpcError(c, 413, -32000, `Request body larger than ${JSON_BODY_LIMIT} bytes`);
+    }
+    if (body.state === "timeout") {
+      return rpcError(c, 408, -32000, "The request body took too long to arrive");
+    }
+    let message: unknown;
+    try {
+      message = JSON.parse(new TextDecoder().decode(body.bytes));
+    } catch {
+      return rpcError(c, 400, -32700, "Parse error: Invalid JSON");
+    }
+    if (Array.isArray(message)) {
+      return rpcError(
+        c,
+        400,
+        -32600,
+        "Invalid Request: batches are not supported, one message per request",
+      );
+    }
+
     const server = createMcpServer(apiFor(request, authorization, c.get("requestId")), {
       publicUrl,
       version,
@@ -114,12 +144,10 @@ export function mcpRoute(options: {
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
-      // Larger than 2 MB (`Content-Length` or counted while reading): 413 before anything is parsed.
-      maxRequestBodySize: JSON_BODY_LIMIT,
     });
     await server.connect(transport);
     try {
-      return await transport.handleRequest(c.req.raw);
+      return await transport.handleRequest(c.req.raw, { parsedBody: message });
     } finally {
       await server.close();
     }

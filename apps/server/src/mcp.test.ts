@@ -252,6 +252,47 @@ describe("endpoint /mcp", () => {
     expect(res.status).toBe(413);
   });
 
+  test("a JSON-RPC batch → 400 -32600 before any tool runs; one message works", async () => {
+    const t = await setup();
+    const { token } = t.token(t.bot.id);
+    const call = (id: number, name: string) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name: "create_project", arguments: { name } },
+    });
+    const send = (body: unknown) =>
+      t.app.request("/mcp", {
+        method: "POST",
+        headers: { ...MCP_HEADERS, Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+    const projects = () =>
+      t.db.$client.prepare("select slug from projects order by slug").pluck().all();
+
+    const batch = await send([call(1, "Alpha"), call(2, "Beta")]);
+    expect(batch.status).toBe(400);
+    expect(await batch.json()).toMatchObject({ jsonrpc: "2.0", error: { code: -32600 }, id: null });
+    expect(projects()).toEqual(["moonbase"]);
+
+    const single = await send(call(3, "Gamma"));
+    expect(single.status).toBe(200);
+    expect(await single.json()).toMatchObject({ jsonrpc: "2.0", id: 3, result: {} });
+    expect(projects()).toEqual(["gamma", "moonbase"]);
+  });
+
+  test("invalid JSON → 400 -32700", async () => {
+    const t = await setup();
+    const { token } = t.token(t.bot.id);
+    const res = await t.app.request("/mcp", {
+      method: "POST",
+      headers: { ...MCP_HEADERS, Authorization: `Bearer ${token}` },
+      body: "{",
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: -32700 } });
+  });
+
   test("comes before the SPA fallback: JSON, never index.html, without the app shell CSP", async () => {
     const t = await setup({ webDir });
     const { token } = t.token(t.bot.id);

@@ -91,10 +91,10 @@ export type IdempotentOptions = {
 
 /**
  * Middleware of a creating route (`createRoute({ middleware })`), runs after authentication and the scope check,
- * before validation. Without the header it changes nothing. With the header it reserves the key before reading the
- * body: a concurrent second request gets 409 while the first is running, even while its body is still in transit
- * (with `Content-Length`; without it, the JSON limit reads it beforehand). Only a successful response (2xx) is stored;
- * after an error the key is free again.
+ * before validation. Without the header it changes nothing. With the header it reserves the key: a concurrent second
+ * request gets 409 while the first is running. The body it hashes is the copy the JSON limit in `app.ts` has already
+ * read (at most 2 MB), never the raw stream. Only a successful response (2xx) is stored; after an error the key is
+ * free again.
  */
 export function idempotent(db: Db, options: IdempotentOptions = {}) {
   return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {

@@ -20,6 +20,7 @@ export * from "./idempotency.ts";
 export * from "./inbox.ts";
 export * from "./jobs.ts";
 export * from "./members.ts";
+export * from "./password-hash.ts";
 export * from "./search.ts";
 export * from "./share-links.ts";
 export * from "./status.ts";
@@ -56,6 +57,11 @@ export function openDb(dataDir: string) {
 
 export function getSetting(db: Conn, key: string): string | undefined {
   return db.select().from(schema.settings).where(eq(schema.settings.key, key)).get()?.value;
+}
+
+/** Deletes a setting; whether there was one. */
+export function deleteSetting(db: Conn, key: string): boolean {
+  return db.delete(schema.settings).where(eq(schema.settings.key, key)).run().changes > 0;
 }
 
 export function setSetting(db: Conn, key: string, value: string) {

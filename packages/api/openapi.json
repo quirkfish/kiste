@@ -5820,6 +5820,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5883,7 +5893,7 @@
             }
           },
           "429": {
-            "description": "Too many failed attempts",
+            "description": "Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6090,7 +6100,7 @@
             }
           },
           "429": {
-            "description": "Too many failed attempts",
+            "description": "Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds)",
             "content": {
               "application/json": {
                 "schema": {
@@ -14351,6 +14361,16 @@
           },
           "422": {
             "description": "Semantically invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds)",
             "content": {
               "application/json": {
                 "schema": {

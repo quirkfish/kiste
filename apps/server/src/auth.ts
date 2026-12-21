@@ -5,11 +5,14 @@ import { type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
   type ApiToken,
   type Db,
+  deleteSetting,
   getActiveUser,
   getSession,
   getSetting,
   getUsableApiToken,
   issuerConsistent,
+  PasswordBusyError,
+  passwordWorkAvailable,
   projectRolesOf,
   SESSION_TTL_MS,
   setSetting,
@@ -81,9 +84,20 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest();
 /**
  * Hash of the valid admin token. If `configured` (KISTE_ADMIN_TOKEN) is empty, a token is generated on first start
  * and only its hash is stored; `generated` then contains it this one time.
+ *
+ * A configured token deletes the stored hash of a generated one (`dropped`, to be logged): otherwise, once the variable
+ * is removed again, the old generated token, printed once in the container log, would be valid again without notice.
+ * Without the variable a new one is generated and shown then.
  */
-export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; generated?: string } {
-  if (configured) return { hash: sha256(configured) };
+export function adminTokenHash(
+  db: Db,
+  configured?: string,
+): { hash: Buffer; generated?: string; dropped?: true } {
+  if (configured) {
+    return deleteSetting(db, "admin_token_sha256")
+      ? { hash: sha256(configured), dropped: true }
+      : { hash: sha256(configured) };
+  }
   const stored = getSetting(db, "admin_token_sha256");
   if (stored) return { hash: Buffer.from(stored, "hex") };
   const token = randomBytes(32).toString("base64url");
@@ -92,9 +106,9 @@ export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; gen
   return { hash, generated: token };
 }
 
-/** Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` with an HTTPS address. */
+/** Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` with an HTTPS address (any spelling of the scheme). */
 export function sessionCookie(publicUrl: string) {
-  const secure = publicUrl.startsWith("https:");
+  const secure = new URL(publicUrl).protocol === "https:";
   return {
     set: (c: Context, token: string) =>
       setCookie(c, SESSION_COOKIE, token, {
@@ -289,8 +303,42 @@ export function authenticate(options: {
   });
 }
 
+/**
+ * Builds the actor again from the same credentials, after the body has arrived (`app.ts` then runs `authorize` again).
+ * `authenticate` runs when the headers arrive; a client that stalls its body could otherwise land a write after its
+ * token was revoked, its session ended or its account disabled. A request without an actor (public route, not signed
+ * in) stays as it is; one whose credentials no longer hold gets 401, as a fresh request would. Role and membership
+ * changes are picked up because the actor is rebuilt from the database.
+ */
+export function reauthenticate(options: { db: Db; adminTokenHash: Buffer }) {
+  const { db, adminTokenHash } = options;
+  return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
+    if (!c.get("actor")) return next();
+    const header = c.req.header("authorization");
+    let actor: Actor | undefined;
+    if (header !== undefined) {
+      actor = bearerActor(db, adminTokenHash, bearerToken(header));
+    } else {
+      const token = getCookie(c, SESSION_COOKIE);
+      const session = token ? getSession(db, token) : undefined;
+      actor = session && sessionActor(db, session.user);
+    }
+    if (!actor) {
+      c.header("WWW-Authenticate", 'Bearer realm="kiste"');
+      return c.json(errorBody("unauthorized", "Not signed in or token invalid"), 401);
+    }
+    c.set("actor", actor);
+    await next();
+  });
+}
+
 const MAX_FAILURES = 10;
 const LOCK_MS = 15 * 60 * 1000;
+/**
+ * Handles the lock remembers at most. A flood with a new handle per request would otherwise grow the map without
+ * bound; beyond this the oldest entry goes, without scanning the map per attempt (issue #13).
+ */
+export const MAX_LOCK_ENTRIES = 10_000;
 
 export type PasswordGuard = ReturnType<typeof createPasswordGuard>;
 
@@ -306,7 +354,7 @@ export type PasswordLock = { handle: string; lockedUntil: Date; requestId: strin
  * `onLock(listener)` reports a lock kicking in: exactly the attempt that brings the counter to 10 and fails, not the
  * ones rejected after it (`createApp` writes `login.locked` from it). The listener must not throw.
  */
-export function createPasswordGuard(db: Db) {
+export function createPasswordGuard(db: Db, maxEntries = MAX_LOCK_ENTRIES) {
   // ponytail: in memory, so per process and empty after a restart; enough for one server (N-2).
   const failures = new Map<string, { count: number; until: number }>();
   let listener: ((lock: PasswordLock) => void) | undefined;
@@ -320,11 +368,16 @@ export function createPasswordGuard(db: Db) {
     const entry = failures.get(handle);
     const active = entry && entry.until > now ? entry : undefined;
     if (active && active.count >= MAX_FAILURES) return "locked";
+    // Refused before it counts and before any Argon2 work: a flood must not lock out the handles it names either.
+    if (!passwordWorkAvailable()) throw new PasswordBusyError();
     // Count in advance so parallel attempts do not overtake the limit; success resets.
     const counted = { count: (active?.count ?? 0) + 1, until: now + LOCK_MS };
+    // Delete first so the map's insertion order is the order of the last attempt: the first key is the oldest.
+    failures.delete(handle);
     failures.set(handle, counted);
-    if (failures.size > 10_000) {
-      for (const [key, value] of failures) if (value.until <= now) failures.delete(key);
+    if (failures.size > maxEntries) {
+      const oldest = failures.keys().next().value;
+      if (oldest !== undefined) failures.delete(oldest);
     }
     const user = await verifyPassword(db, handle, password);
     if (user) failures.delete(handle);
@@ -336,8 +389,10 @@ export function createPasswordGuard(db: Db) {
   const reset = (handle: string) => {
     failures.delete(handle);
   };
+  /** Number of remembered handles (tests). */
+  const size = () => failures.size;
   const onLock = (next: (lock: PasswordLock) => void) => {
     listener = next;
   };
-  return { check, reset, onLock };
+  return { check, reset, onLock, size };
 }

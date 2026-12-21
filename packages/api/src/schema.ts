@@ -139,6 +139,15 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
+                /** @description Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds) */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -206,7 +215,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Too many failed attempts */
+                /** @description Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds) */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -443,7 +452,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description Too many failed attempts */
+                /** @description Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds) */
                 429: {
                     headers: {
                         [name: string]: unknown;
@@ -7842,6 +7851,15 @@ export interface paths {
                 };
                 /** @description Semantically invalid */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds) */
+                429: {
                     headers: {
                         [name: string]: unknown;
                     };

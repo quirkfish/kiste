@@ -2,10 +2,15 @@ import { randomBytes } from "node:crypto";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { DomainError, PRODUCT_NAME } from "@kiste/core";
-import { configureAuditRetention, type Db } from "@kiste/core/db";
+import {
+  configureAuditRetention,
+  type Db,
+  PASSWORD_BUSY_RETRY_SECONDS,
+  PasswordBusyError,
+} from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 import type { Context } from "hono";
-import { bodyLimit } from "hono/body-limit";
+import { every } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
 import { type RequestIdVariables, requestId } from "hono/request-id";
 import { TrieRouter } from "hono/router/trie-router";
@@ -15,7 +20,14 @@ import pkg from "../package.json" with { type: "json" };
 import { apiMiddleware, authorize, endpointKey } from "./access.ts";
 import { createAccessRecorder, createLockRecorder } from "./audit.ts";
 import { auditPruneMiddleware, createAuditPruner } from "./audit-prune.ts";
-import { authenticate, createPasswordGuard, type PasswordGuard, SESSION_COOKIE } from "./auth.ts";
+import {
+  authenticate,
+  createPasswordGuard,
+  type PasswordGuard,
+  reauthenticate,
+  SESSION_COOKIE,
+} from "./auth.ts";
+import { readBody } from "./body.ts";
 import { CLI_BUNDLE_PATH, cliBundleRoute } from "./cli-bundle.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
 import { ApiError, errorBody } from "./errors.ts";
@@ -144,24 +156,26 @@ export function createApp(options: AppOptions) {
   const isPublic = (c: Context) => PUBLIC_ROUTES.has(endpointKey(c) ?? "");
   api.use("*", apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, isPublic })));
   api.use("*", authorize(db));
-  // Keep JSON bodies small; files come through /blobs, /uploads and presigned URLs with their own limits. There, a
-  // JSON file is not a JSON body either (`RAW_BODY_ROUTES`).
-  const jsonLimit = bodyLimit({
-    maxSize: JSON_BODY_LIMIT,
-    onError: (c) =>
-      c.json(
-        errorBody("too_large", `JSON body larger than ${JSON_BODY_LIMIT / 1024 ** 2} MB`),
-        413,
-      ),
-  });
+  const recheck = every(reauthenticate({ db, adminTokenHash }), authorize(db));
+  // Keep JSON bodies small; files come through /blobs, /uploads and presigned URLs with their own limits
+  // (`RAW_BODY_ROUTES`). Every other body is read here with the JSON limit, whatever its `Content-Type` says: the
+  // validator parses any `…+json` spelling, and `idempotent()` hashes the body of any type. What the routes see
+  // afterwards is the buffered copy.
+  const tooLarge = (c: Context) =>
+    c.json(errorBody("too_large", `JSON body larger than ${JSON_BODY_LIMIT / 1024 ** 2} MB`), 413);
   api.use(
     "*",
-    apiMiddleware((c, next) =>
-      c.req.header("content-type")?.startsWith("application/json") &&
-      !RAW_BODY_ROUTES.has(endpointKey(c) ?? "")
-        ? jsonLimit(c, next)
-        : next(),
-    ),
+    apiMiddleware(async (c, next) => {
+      if (!c.req.raw.body || RAW_BODY_ROUTES.has(endpointKey(c) ?? "")) return next();
+      const body = await readBody(c.req.raw, JSON_BODY_LIMIT);
+      if (body.state === "too_large") return tooLarge(c);
+      if (body.state === "timeout") {
+        return c.json(errorBody("timeout", "The request body took too long to arrive"), 408);
+      }
+      c.req.raw = new Request(c.req.raw, { body: body.bytes });
+      // The body may have taken long: who sent it and what they may do is checked again now (issue #20).
+      return recheck(c, next);
+    }),
   );
 
   api.openapi(healthRoute, (c) => c.json({ status: "ok" as const, version: pkg.version }, 200));
@@ -207,11 +221,19 @@ export function createApp(options: AppOptions) {
     }),
   );
 
-  api.doc31("/openapi.json", {
-    openapi: "3.1.0",
-    info: { title: `${PRODUCT_NAME} API`, version: pkg.version },
-    servers: [{ url: "/api/v1" }],
-    security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+  // Built once, on the first request (all routes are registered by then), and served as the cached string: building
+  // it takes milliseconds of synchronous work, and the route is anonymous.
+  let openApiDocument: string | undefined;
+  api.get("/openapi.json", (c) => {
+    openApiDocument ??= JSON.stringify(
+      api.getOpenAPI31Document({
+        openapi: "3.1.0",
+        info: { title: `${PRODUCT_NAME} API`, version: pkg.version },
+        servers: [{ url: "/api/v1" }],
+        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
+      }),
+    );
+    return c.body(openApiDocument, 200, { "Content-Type": "application/json" });
   });
   api.openAPIRegistry.registerComponent("securitySchemes", "bearerAuth", {
     type: "http",
@@ -289,6 +311,10 @@ export function createApp(options: AppOptions) {
         errorBody(err.reason ?? err.code, err.message, err.details),
         DOMAIN_STATUS[err.code],
       );
+    }
+    if (err instanceof PasswordBusyError) {
+      c.header("Retry-After", String(PASSWORD_BUSY_RETRY_SECONDS));
+      return c.json(errorBody("busy", err.message), 429);
     }
     if (err instanceof ApiError) {
       if (err.status === 429) c.header("Retry-After", "900");

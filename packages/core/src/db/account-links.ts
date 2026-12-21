@@ -2,8 +2,6 @@
 // links; looking up and redeeming both. The token exists in plain text exactly once, in the return value of issuing;
 // its SHA-256 is stored.
 import { timingSafeEqual } from "node:crypto";
-// Argon2id as with setup and password change (`users.ts`).
-import { hash } from "@node-rs/argon2";
 import { and, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import {
   type AccountLinkKind,
@@ -30,6 +28,7 @@ import { recordAudit, userTarget } from "./audit.ts";
 import { getProject } from "./catalog.ts";
 import type { Conn } from "./index.ts";
 import { setMember } from "./members.ts";
+import { hashPassword } from "./password-hash.ts";
 import { accountLinks, apiTokens, projects, sessions, users } from "./schema.ts";
 import {
   assertHandleFree,
@@ -524,7 +523,7 @@ async function redeemInvitation(
   checkHandle(handle);
   assertHandleFree(db, handle);
   checkNewPassword(input.password);
-  const passwordHash = await hash(input.password);
+  const passwordHash = await hashPassword(input.password);
 
   return db.transaction((tx) => {
     // Second safeguard next to the 409 on issuing: the first human is created only via the setup.
@@ -591,7 +590,7 @@ async function redeemReset(
     throw new DomainError("invalid", "A reset link only sets the password; handle and name stay");
   }
   checkNewPassword(input.password);
-  const passwordHash = await hash(input.password);
+  const passwordHash = await hashPassword(input.password);
 
   return db.transaction((tx) => {
     claim(tx, link.id, now);
