@@ -101,8 +101,8 @@ test("tabs: the active one has aria-current, “Agents” shows the agents page 
 
   expect(tabs().getByRole("link", { name: "Users" }).getAttribute("aria-current")).toBe("page");
   expect(tabs().getByRole("link", { name: "Agents" }).getAttribute("aria-current")).toBeNull();
-  // The tabs are in a list: users, agents, audit log.
-  expect(tabs().getAllByRole("listitem")).toHaveLength(3);
+  // The tabs are in a list: users, agents, audit log, storage.
+  expect(tabs().getAllByRole("listitem")).toHaveLength(4);
 
   fireEvent.click(tabs().getByRole("link", { name: "Agents" }));
   await screen.findByRole("heading", { name: "Agents", level: 1 });

@@ -52,5 +52,6 @@ and [agents.md](../agents.md).
 | [0033](0033-blob-access-and-judged-versions.md) | Blobs only with access; agents keep judged versions as they are | accepted, amended |
 | [0034](0034-model-thumbnails-from-the-viewer.md) | Model thumbnails from the 3D viewer | accepted |
 | [0035](0035-deleting-archived-projects.md) | Deleting archived projects for good | accepted |
+| [0036](0036-storage-usage.md) | Storage usage per project and in total | accepted |
 
 The header of each record names the records that amend it.

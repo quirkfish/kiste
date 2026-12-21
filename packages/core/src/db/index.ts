@@ -25,6 +25,7 @@ export * from "./project-deletion.ts";
 export * from "./search.ts";
 export * from "./share-links.ts";
 export * from "./status.ts";
+export * from "./storage-usage.ts";
 export * from "./tokens.ts";
 export * from "./trash.ts";
 export * from "./uploads.ts";

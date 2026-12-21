@@ -131,6 +131,14 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
       noToken: true,
     },
     "DELETE /api/v1/projects/:project": { ...projectAdmin("path"), noToken: true },
+    // Storage usage (ADR 0036): the project's numbers for its project admins, all projects for global admins.
+    "GET /api/v1/projects/:project/storage": {
+      scopes: ["read"],
+      project: "path",
+      role: "project_admin",
+      noToken: true,
+    },
+    "GET /api/v1/storage": "no-token",
 
     // Members: from project admin, the list too (it names the others' role and deactivation); a token gets
     // 403 `token_not_allowed` before the scope, even that of a project admin or global admin.
