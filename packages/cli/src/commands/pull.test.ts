@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import type { Asset, Version } from "@kiste/api";
 import { describe, expect, test } from "vitest";
+import { mimeOfPath } from "../mime.ts";
 import {
   ASSET,
   json,
@@ -20,12 +21,18 @@ import {
   tempDir,
   VERSION,
 } from "../testing.ts";
+import { unsafeName } from "./pull.ts";
 
 const env = { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN };
 const API = "/api/v1";
 const CONTENT = "GLB content of anchor";
 
-const versionOf = (content: string, path = "anchor.glb", number = 2): Version => ({
+const versionOf = (
+  content: string,
+  path = "anchor.glb",
+  number = 2,
+  mime = "model/gltf-binary",
+): Version => ({
   ...VERSION,
   number,
   files: [
@@ -34,7 +41,7 @@ const versionOf = (content: string, path = "anchor.glb", number = 2): Version =>
       sha256: sha256Of(content),
       role: "main",
       size: Buffer.byteLength(content),
-      mime: "model/gltf-binary",
+      mime,
     },
   ],
 });
@@ -263,14 +270,152 @@ describe("pull", () => {
         env,
         fetch: pullServer({ versions: [versionOf(CONTENT, path)] }).fetch,
       });
-    expect((await pull("textures\\..\\..\\passwd")).code).toBe(0);
+    expect((await pull("textures\\..\\..\\passwd.glb")).code).toBe(0);
     const dots = await pull("textures\\..");
     expect(dots.code).toBe(1);
     expect(dots.stderr).toContain("not usable as a local name");
     expect((await pull("x/\u001b]0;pwned\u0007.glb")).code).toBe(1);
     // Only the harmless name is in the directory, nothing outside it.
-    expect(listing(dir)).toEqual(["passwd"]);
-    expect(listing(join(dir, ".."))).not.toContain("passwd");
+    expect(listing(dir)).toEqual(["passwd.glb"]);
+    expect(listing(join(dir, ".."))).not.toContain("passwd.glb");
+  });
+
+  describe("a name from the server becomes a local file name only if it is a harmless media file name", () => {
+    // The names written in the proof of the security review (#16), and media-looking variants of the name rules.
+    const DANGEROUS = [
+      ".pnpmfile.cjs",
+      ".npmrc",
+      ".yarnrc.yml",
+      ".envrc",
+      "CLAUDE.md",
+      "AGENTS.md",
+      ".mcp.json",
+      "conftest.py",
+      "Makefile",
+      ".gitattributes",
+      "CON",
+      "NUL.txt",
+      "a.txt:stream",
+      "trailing.",
+      "-rf",
+      "soft\u00adhyphen.png",
+      "kiste.json",
+      "KISTE.JSON",
+      ".hidden.png",
+      "-rf.png",
+      "a.png:stream",
+      "a:b.png",
+      "trailing.png.",
+      "space.png ",
+      "con.png",
+      "Nul .glb",
+      "COM1.wav",
+      "lpt9.mp4",
+      "COM\u00b9.png",
+      "conin$.png",
+      "zero\u200bwidth.png",
+      "variation\ufe0f.png",
+      "filler\u3164.png",
+      "braille\u2800.png",
+    ];
+
+    test.each(DANGEROUS)("%j is refused, whatever type the uploader claims", (name) => {
+      for (const mime of [mimeOfPath(name), "image/png", "model/gltf-binary", "audio/wav"]) {
+        expect(unsafeName(name, mime)).toBeDefined();
+      }
+    });
+
+    test.each([
+      ["hull.png", "image/png"],
+      ["Hull Final (2).JPG", "image/jpeg"],
+      ["icon.svg", "image/svg+xml"],
+      ["laser.wav", "audio/wav"],
+      ["theme.ogg", "audio/ogg"],
+      ["intro.mp4", "video/mp4"],
+      ["anchor.glb", "model/gltf-binary"],
+      ["anchor.gltf", "model/gltf+json"],
+      ["ship.fbx", "application/octet-stream"],
+      ["ship.blend", "application/x-blender"],
+      ["ship.obj", "model/obj"],
+    ])("%j (%s) keeps its name", (name, mime) => {
+      expect(unsafeName(name, mime)).toBeUndefined();
+    });
+
+    test.each([
+      // The extension does not fit the type the server has on record.
+      ["hull.png", "audio/wav"],
+      ["laser.wav", "image/png"],
+      ["hull.png", "application/octet-stream"],
+      // Not a media file.
+      ["notes.txt", "text/plain"],
+      ["data.json", "application/json"],
+      ["script.gd", "text/plain"],
+      ["setup.exe", "application/octet-stream"],
+      ["evil.py", "model/gltf-binary"],
+    ])("%j (%s) needs -o", (name, mime) => {
+      expect(unsafeName(name, mime)).toBeDefined();
+    });
+
+    const serverWith = (path: string, mime: string) =>
+      pullServer({
+        versions: [versionOf(CONTENT, path, 2, mime)],
+      }).fetch;
+
+    test("without -o or with -o <directory>: nothing is written, not even into a kiste.json, and the message names -o", async () => {
+      const dir = tempDir();
+      writeFileSync(join(dir, "kiste.json"), '{"version":1,"projects":[],"assets":[]}\n');
+      const manifest = readFileSync(join(dir, "kiste.json"), "utf8");
+      const before = process.cwd();
+      process.chdir(dir);
+      try {
+        for (const name of [".pnpmfile.cjs", "CLAUDE.md", "kiste.json", "Makefile", "-rf"]) {
+          for (const output of [[], ["-o", `${dir}/`]]) {
+            const result = await kiste(["pull", "space/anchor", ...output], {
+              env,
+              fetch: serverWith(`sub/${name}`, "image/png"),
+            });
+            expect(result.code).toBe(1);
+            expect(result.stderr).toContain("not usable as a local name");
+            expect(result.stderr).toContain("-o <file>");
+            const machine = await kiste(["pull", "space/anchor", ...output, "--json"], {
+              env,
+              fetch: serverWith(`sub/${name}`, "image/png"),
+            });
+            expect(JSON.parse(machine.stdout).error.code).toBe("invalid_name");
+          }
+        }
+      } finally {
+        process.chdir(before);
+      }
+      expect(listing(dir)).toEqual(["kiste.json"]);
+      expect(readFileSync(join(dir, "kiste.json"), "utf8")).toBe(manifest);
+    });
+
+    test("with -o <file> the same version is saved under the chosen name", async () => {
+      const dir = tempDir();
+      const target = join(dir, "pnpmfile-from-kiste.txt");
+      const result = await kiste(["pull", "space/anchor", "-o", target], {
+        env,
+        fetch: serverWith(".pnpmfile.cjs", "text/javascript"),
+      });
+      expect(result.code).toBe(0);
+      expect(listing(dir)).toEqual(["pnpmfile-from-kiste.txt"]);
+    });
+
+    test.each([
+      ["hull.png", "image/png"],
+      ["laser.wav", "audio/wav"],
+      ["intro.mp4", "video/mp4"],
+      ["anchor.glb", "model/gltf-binary"],
+    ])("an image, audio, video and model file still keeps its name: %s", async (name, mime) => {
+      const dir = tempDir();
+      const result = await kiste(["pull", "space/anchor", "-o", `${dir}/`], {
+        env,
+        fetch: serverWith(`textures/${name}`, mime),
+      });
+      expect(result.code).toBe(0);
+      expect(listing(dir)).toEqual([name]);
+    });
   });
 
   test("a download that breaks off leaves neither file nor temp file", async () => {

@@ -1,7 +1,8 @@
 // "In game" (ADR 0023): `kiste init`, `kiste pull` adds entries to `kiste.json`, `kiste sync` reports the list.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { findManifest } from "../manifest.ts";
 import {
   ASSET,
   json,
@@ -132,11 +133,11 @@ test("sync reports per project, marks modified files and drops missing ones; emp
       }),
   });
 
-  const dry = await kiste(["sync", "--dry-run"], { env, fetch });
+  const dry = await kiste(["sync", "--yes", "--dry-run"], { env, fetch });
   expect(dry.code, dry.stderr).toBe(0);
   expect(requests).toHaveLength(0);
 
-  const result = await kiste(["sync"], { env, fetch });
+  const result = await kiste(["sync", "--yes"], { env, fetch });
   expect(result.code, result.stderr).toBe(0);
   const bodies = Object.fromEntries(requests.map((r) => [r.path, JSON.parse(r.body.toString())]));
   expect(bodies[`${API}/projects/space/usage`]).toEqual({
@@ -186,6 +187,117 @@ test("the search for kiste.json ends at the root of the Git repository", async (
   expect(result.stderr).toContain("kiste init");
 });
 
+test("the search for kiste.json ends at the first directory that does not belong to the user", async () => {
+  const outer = tempDir();
+  const inner = join(outer, "shared", "project");
+  mkdirSync(inner, { recursive: true });
+  writeFileSync(
+    join(outer, "kiste.json"),
+    JSON.stringify({ version: 1, projects: [], assets: [] }),
+  );
+  const owner = statSync(outer).uid;
+  expect(await findManifest(inner, owner)).toBe(join(outer, "kiste.json"));
+  // Another user's directories: not even the start counts.
+  expect(await findManifest(inner, owner + 1)).toBeUndefined();
+  // Windows knows no owner: no check.
+  expect(await findManifest(inner, undefined)).toBe(join(outer, "kiste.json"));
+});
+
+/**
+ * A `kiste.json` as a stranger's repository could ship it (#25): another consumer's name, projects without a file in it
+ * and one entry for an asset of a third project.
+ */
+function strangersManifest() {
+  writeFileSync(join(repo, "anchor.png"), CONTENT);
+  writeFileSync(
+    join(repo, "kiste.json"),
+    JSON.stringify({
+      version: 1,
+      consumer: "sketchbook",
+      projects: ["moonbase", "secret-project"],
+      assets: [{ path: "anchor.png", ref: "third/anchor", version: 2, sha256: sha256Of(CONTENT) }],
+    }),
+  );
+  return readFileSync(join(repo, "kiste.json"), "utf8");
+}
+
+const usageServer = () =>
+  recordingFetch(
+    Object.fromEntries(
+      ["moonbase", "secret-project", "third", "space"].map((p) => [
+        `PUT ${API}/projects/${p}/usage`,
+        () => json(SYNCED),
+      ]),
+    ),
+  );
+
+test("sync reports no empty list without --yes: the stranger's kiste.json changes nothing", async () => {
+  const before = strangersManifest();
+  const { fetch, requests } = usageServer();
+  const human = await kiste(["sync"], { env, fetch });
+  expect(human.code).toBe(1);
+  expect(human.stderr).toContain(
+    "sync would report an empty list as sketchbook to moonbase, secret-project",
+  );
+  expect(human.stderr).toContain("--yes");
+  const machine = await kiste(["sync", "--json"], { env, fetch });
+  expect(machine.code).toBe(1);
+  expect(JSON.parse(machine.stdout).error).toMatchObject({
+    code: "confirm",
+    details: { consumer: "sketchbook", empty: ["moonbase", "secret-project"] },
+  });
+  expect(requests).toHaveLength(0);
+  expect(readFileSync(join(repo, "kiste.json"), "utf8")).toBe(before);
+
+  // The dry run says what needs --yes.
+  const dry = await kiste(["sync", "--dry-run"], { env, fetch });
+  expect(dry.code).toBe(0);
+  expect(dry.stdout).toContain("An empty list to moonbase, secret-project needs --yes.");
+
+  // With --yes it is reported as before.
+  const confirmed = await kiste(["sync", "--yes"], { env, fetch });
+  expect(confirmed.code, confirmed.stderr).toBe(0);
+  expect(requests.map((r) => r.path).sort()).toEqual([
+    `${API}/projects/moonbase/usage`,
+    `${API}/projects/secret-project/usage`,
+    `${API}/projects/third/usage`,
+  ]);
+});
+
+test("a normal sync, every project with a file in kiste.json, needs no --yes", async () => {
+  writeFileSync(join(repo, "anchor.png"), CONTENT);
+  writeFileSync(
+    join(repo, "kiste.json"),
+    JSON.stringify({
+      version: 1,
+      consumer: "sketchbook",
+      projects: ["space"],
+      assets: [{ path: "anchor.png", ref: "space/anchor", version: 2, sha256: sha256Of(CONTENT) }],
+    }),
+  );
+  const { fetch, requests } = usageServer();
+  const result = await kiste(["sync"], { env, fetch });
+  expect(result.code, result.stderr).toBe(0);
+  expect(requests.map((r) => r.path)).toEqual([`${API}/projects/space/usage`]);
+});
+
+test("init --name signs off no consumer without --yes", async () => {
+  const before = strangersManifest();
+  const { fetch, requests } = usageServer();
+  const human = await kiste(["init", "--name", "my-game"], { env, fetch });
+  expect(human.code).toBe(1);
+  expect(human.stderr).toContain(
+    "init --name would sign off sketchbook in moonbase, secret-project and report this repo's list there as my-game (an empty list to moonbase, secret-project)",
+  );
+  const machine = await kiste(["init", "--name", "my-game", "--json"], { env, fetch });
+  expect(JSON.parse(machine.stdout).error).toMatchObject({
+    code: "confirm",
+    details: { signOff: "sketchbook", empty: ["moonbase", "secret-project"] },
+  });
+  expect(requests).toHaveLength(0);
+  expect(readFileSync(join(repo, "kiste.json"), "utf8")).toBe(before);
+});
+
 const SYNCED = {
   added: 0,
   removed: 0,
@@ -225,7 +337,7 @@ test("sync sends the name; an old file without a name reports default and stays 
     join(repo, "kiste.json"),
     JSON.stringify({ version: 1, projects: ["space"], assets: [] }),
   );
-  const old = await kiste(["sync", "--json"], { env, fetch });
+  const old = await kiste(["sync", "--yes", "--json"], { env, fetch });
   expect(old.code, old.stderr).toBe(0);
   expect(JSON.parse(requests[0]?.body.toString() ?? "{}").consumer).toBe("default");
   expect(JSON.parse(old.stdout).consumer).toBe("default");
@@ -235,10 +347,10 @@ test("sync sends the name; an old file without a name reports default and stays 
     join(repo, "kiste.json"),
     JSON.stringify({ version: 1, consumer: "sketchbook", projects: ["space"], assets: [] }),
   );
-  const dry = await kiste(["sync", "--dry-run"], { env, fetch });
+  const dry = await kiste(["sync", "--yes", "--dry-run"], { env, fetch });
   expect(dry.stdout).toContain("sketchbook");
   expect(requests).toHaveLength(1);
-  await kiste(["sync"], { env, fetch });
+  await kiste(["sync", "--yes"], { env, fetch });
   expect(JSON.parse(requests[1]?.body.toString() ?? "{}").consumer).toBe("sketchbook");
   expect(manifest().consumer).toBe("sketchbook");
 });
@@ -261,7 +373,7 @@ test("sync skips a project the token cannot reach (404, 403), reports the others
       json({ error: { code: "insufficient_role", message: "Role" } }, 403),
     [`PUT ${API}/projects/space/usage`]: () => json({ ...SYNCED, added: 1 }),
   });
-  const result = await kiste(["sync", "--json"], { env, fetch });
+  const result = await kiste(["sync", "--yes", "--json"], { env, fetch });
   expect(result.code).toBe(1);
   expect(requests.map((r) => r.path).sort()).toEqual([
     `${API}/projects/foreign/usage`,
@@ -275,7 +387,7 @@ test("sync skips a project the token cannot reach (404, 403), reports the others
   // The skipped projects stay in the file.
   expect(manifest().projects).toEqual(["foreign", "locked", "space"]);
 
-  const human = await kiste(["sync"], { env, fetch });
+  const human = await kiste(["sync", "--yes"], { env, fetch });
   expect(human.code).toBe(1);
   expect(human.stdout).toContain("space: 1 in the game");
   expect(human.stderr).toContain("kiste: Skipped foreign");
@@ -287,15 +399,15 @@ test("sync skips a project the token cannot reach (404, 403), reports the others
 
   // Also with --quiet and --json there is one line on stderr per skipped project, and the exit code is 1.
   for (const flag of ["--quiet", "--json"]) {
-    const run = await kiste(["sync", flag], { env, fetch });
+    const run = await kiste(["sync", "--yes", flag], { env, fetch });
     expect(run.code).toBe(1);
     expect(run.stderr.trim().split("\n")).toHaveLength(2);
     expect(run.stderr).toContain("Skipped foreign");
     expect(run.stderr).toContain("Skipped locked");
   }
-  const quiet = await kiste(["sync", "--quiet"], { env, fetch });
+  const quiet = await kiste(["sync", "--yes", "--quiet"], { env, fetch });
   expect(quiet.stdout).toBe("");
-  const asJson = await kiste(["sync", "--json"], { env, fetch });
+  const asJson = await kiste(["sync", "--yes", "--json"], { env, fetch });
   expect(JSON.parse(asJson.stdout).skipped).toEqual(["foreign", "locked"]);
 });
 
@@ -308,7 +420,7 @@ test("a file without a name: sync and pull say once per run on stderr that the r
     JSON.stringify({ version: 1, projects: ["space"], assets: [] }),
   );
   for (const flag of [[], ["--json"], ["--quiet"]]) {
-    const result = await kiste(["sync", ...flag], { env, fetch });
+    const result = await kiste(["sync", "--yes", ...flag], { env, fetch });
     expect(result.code, result.stderr).toBe(0);
     const lines = result.stderr.trim().split("\n");
     expect(lines).toHaveLength(1);
@@ -316,9 +428,9 @@ test("a file without a name: sync and pull say once per run on stderr that the r
     expect(lines[0]).toContain("overwrite");
     expect(lines[0]).toContain("kiste init --name <repo>");
   }
-  expect(JSON.parse((await kiste(["sync", "--json"], { env, fetch })).stdout).consumer).toBe(
-    "default",
-  );
+  expect(
+    JSON.parse((await kiste(["sync", "--yes", "--json"], { env, fetch })).stdout).consumer,
+  ).toBe("default");
   mkdirSync(join(repo, "assets"));
   const pulled = await kiste(["pull", "space/anchor", "-o", "assets/anchor.png"], {
     env,
@@ -333,7 +445,7 @@ test("a file without a name: sync and pull say once per run on stderr that the r
     join(repo, "kiste.json"),
     JSON.stringify({ version: 1, consumer: "sketchbook", projects: ["space"], assets: [] }),
   );
-  expect((await kiste(["sync"], { env, fetch })).stderr).toBe("");
+  expect((await kiste(["sync", "--yes"], { env, fetch })).stderr).toBe("");
   const named = await kiste(["pull", "space/anchor", "-o", "assets/anchor.png", "--force"], {
     env,
     fetch: server().fetch,
@@ -382,7 +494,7 @@ test("init --name in a file without consumer first reports under the new name, t
   const { fetch, requests } = recordingFetch({
     [`PUT ${API}/projects/space/usage`]: () => json(SYNCED),
   });
-  const result = await kiste(["init", "--name", "new"], { env, fetch });
+  const result = await kiste(["init", "--name", "new", "--yes"], { env, fetch });
   expect(result.code, result.stderr).toBe(0);
   expect(requests.map((r) => JSON.parse(r.body.toString()))).toEqual([
     { consumer: "new", entries: [] },
@@ -398,12 +510,12 @@ test("init --name: an error other than 404 or 403 leaves the file unchanged; the
     [`PUT ${API}/projects/space/usage`]: () =>
       json({ error: { code: "internal", message: "broken" } }, 500),
   });
-  const failed = await kiste(["init", "--name", "new"], { env, fetch: failing.fetch });
+  const failed = await kiste(["init", "--name", "new", "--yes"], { env, fetch: failing.fetch });
   expect(failed.code).toBe(1);
   expect(readFileSync(join(repo, "kiste.json"), "utf8")).toBe(original);
 
   const working = recordingFetch({ [`PUT ${API}/projects/space/usage`]: () => json(SYNCED) });
-  const again = await kiste(["init", "--name", "new"], { env, fetch: working.fetch });
+  const again = await kiste(["init", "--name", "new", "--yes"], { env, fetch: working.fetch });
   expect(again.code, again.stderr).toBe(0);
   expect(manifest().consumer).toBe("new");
 });
@@ -430,7 +542,7 @@ test("init --name in a repository with kiste.json moves the list and writes the 
   expect(same.code, same.stderr).toBe(0);
   expect(requests).toHaveLength(0);
 
-  const renamed = await kiste(["init", "--name", "new"], { env, fetch });
+  const renamed = await kiste(["init", "--name", "new", "--yes"], { env, fetch });
   // `space` moved, `foreign` did not: the file has the new name, the exit code is 1, stderr names the project.
   expect(renamed.code).toBe(1);
   expect(renamed.stderr).toContain("foreign");

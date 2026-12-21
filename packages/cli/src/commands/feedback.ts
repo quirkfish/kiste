@@ -265,7 +265,7 @@ export const feedback: Command = {
     "  Location: 0:42-0:48                                audio, video: from and to (m:ss)",
     "  Location: lines 12-14: “const x = 1;”              text: 1-based lines, with the marked text",
     "  Location: node Hull_Aft · x 1.24 y 0.31 z -0.4 m   3D model: glTF node and position in meters (Y up)",
-    "To look at it, download the file (kiste pull <project/asset> --version <n>) and open it at the pixel.",
+    "To look at it, download the file (kiste pull <project/asset> --version <n> -o <file>) and open it at the pixel.",
     "Your own comment can point to a spot too: kiste comment --help.",
     "",
     "With --json the output is {groups, nextSince}; the groups are as the API returns them (a thread's anchor and",

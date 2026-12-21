@@ -102,6 +102,54 @@ test("escapeJsonText replaces only the hiding characters, also outside the basic
   expect(JSON.parse(text)).toEqual(value);
 });
 
+// Invisible, filler and look-alike-space characters (#26): none may reach the reader raw, neither in a table, nor as
+// text for humans, nor in JSON.
+const INVISIBLE: [number, number][] = [
+  [0x00ad, 0x00ad],
+  [0x034f, 0x034f],
+  [0x061c, 0x061c],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x200b, 0x200f],
+  [0x2028, 0x202e],
+  [0x2060, 0x206f],
+  [0x2800, 0x2800],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff9, 0xfffb],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe007f],
+  [0xe0100, 0xe01ef],
+];
+const invisible = INVISIBLE.flatMap(([from, to]) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i),
+);
+
+test.each(invisible.map((code) => [code.toString(16).padStart(4, "0"), code]))(
+  "U+%s is visible in every kind of output",
+  (_, code) => {
+    const char = String.fromCodePoint(code);
+    const hex = code.toString(16);
+    const escaped =
+      code <= 0xff ? `\\x${hex}` : code <= 0xffff ? `\\u${hex.padStart(4, "0")}` : `\\u{${hex}}`;
+    expect(escapeControl(`a${char}b`, true)).toBe(`a${escaped}b`);
+    expect(plain(`a${char}b`)).toBe("a b");
+    const json = escapeJsonText(JSON.stringify({ name: `a${char}b` }));
+    expect(json).not.toContain(char);
+    expect(JSON.parse(json)).toEqual({ name: `a${char}b` });
+  },
+);
+
+test("visible text, accents, CJK, Hangul syllables and emoji stay as they are", () => {
+  const text = "Ünïcode ✓ 日本語 한국어 😀 ⠁";
+  expect(escapeControl(text, true)).toBe(text);
+  expect(plain(text)).toBe(text);
+});
+
 describe("formatAnchor and describeAnchor: where a comment points", () => {
   const point: Anchor = { kind: "point", x: 0.61, y: 0.56 };
 

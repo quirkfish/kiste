@@ -2,12 +2,14 @@
 import type { Anchor, AnchorPx } from "@kiste/core/anchors";
 
 // Characters that control a terminal or hide and reorder text: C0 including ESC (colours, cursor, window title), DEL,
-// C1 (including the 8-bit command introducer U+009B), zero-width and direction characters (U+200B to U+200F, U+202A to
-// U+202E, U+2066 to U+2069), line and paragraph separators (U+2028, U+2029), invisible format characters (U+2060 to
-// U+206F, U+061C, U+FEFF) and the tag characters (U+E0000 to U+E007F), in which text can be hidden. Names, notes,
-// comments and error messages come from other users, agents and the server and must not control the reader's terminal.
-const HIDDEN =
-  "\\u007f-\\u009f\\u061c\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\u{e0000}-\\u{e007f}";
+// C1 (including the 8-bit command introducer U+009B), line and paragraph separators (U+2028, U+2029), every format
+// character (`\p{Cf}`: zero-width and direction characters, U+00AD, U+FEFF, the interlinear annotation characters
+// U+FFF9 to U+FFFB, the musical and shorthand format controls, the tag characters U+E0000 to U+E007F in which text can
+// be hidden) and every character Unicode lets a renderer draw as nothing (`\p{Default_Ignorable_Code_Point}`: the
+// variation selectors, the combining grapheme joiner U+034F, the Hangul and Khmer fillers), plus the blank Braille
+// pattern U+2800, which looks like a space but is a letter. Names, notes, comments and error messages come from other
+// users, agents and the server: they must not control the reader's terminal or carry text the reader cannot see.
+const HIDDEN = "\\u007f-\\u009f\\u2028\\u2029\\u2800\\p{Cf}\\p{Default_Ignorable_Code_Point}";
 const CONTROL_CHARACTERS = new RegExp(`[\\u0000-\\u001f${HIDDEN}]`, "gu");
 const HIDDEN_CHARACTERS = new RegExp(`[${HIDDEN}]`, "gu");
 

@@ -78,7 +78,7 @@ export const setFavorite: Subcommand = {
         lines.push(
           `It is now ${plain(target.ref)} version ${target.version ?? "-"}, the current version (draft).`,
           `Web UI: ${plain(target.url)}`,
-          `Keep working with: kiste pull ${plain(target.ref)}`,
+          `Keep working with: kiste pull ${plain(target.ref)} -o <path>`,
         );
       }
       ctx.out.result(result, lines.join("\n"));

@@ -206,9 +206,9 @@ Global options go before or after the command, a command's own options after its
 | `push <file> --new <project> [--name n] [--description text\|@file] [--tag t]…` | new asset with its first version, plus description and tags (section 8) | `write` |
 | `push <file> --asset <project/asset>` | new version, becomes the current one | `read`, `write` |
 | `update <project/asset\|project/set> [--name n] [--description text\|@file] [--tag t]… [--untag t]…` | change the name, description and tags of an asset or candidate set (section 8) | `read`, `write` |
-| `pull <project/asset> [--version n] [-o path] [--force]` | download the main file and verify its SHA-256; if a `kiste.json` lies above it, record the file there (section 2.2) | `read` |
-| `init [--name n]` | create `kiste.json` in the current directory, usually the root of the game repo, and name the consumer; with `--name` in a repo that has a `kiste.json`, rename it (section 2.2) | create: –; rename: `write` |
-| `sync [--dry-run]` | check the files from `kiste.json` and tell Kiste which versions the game uses (section 2.2) | `write` |
+| `pull <project/asset> [--version n] [-o path] [--force]` | download the main file and verify its SHA-256; if a `kiste.json` lies above it, record the file there (section 2.2). Always give `-o <path>`: without it (or with `-o <directory>`) the file keeps the uploader's name, which `pull` accepts only for an image, audio, video or model file whose extension fits its type and never for a name that starts with `.` or `-`, contains `:` or invisible characters, ends with `.` or a space, is a Windows device name (`CON`, `NUL.txt`, `COM1`) or `kiste.json` (otherwise exit 1, `invalid_name`) | `read` |
+| `init [--name n] [--yes]` | create `kiste.json` in the current directory, usually the root of the game repo, and name the consumer; with `--name` in a repo that has a `kiste.json`, rename it, which signs the old name off and needs `--yes` (section 2.2) | create: –; rename: `write` |
+| `sync [--dry-run] [--yes]` | check the files from `kiste.json` and tell Kiste which versions the game uses; an empty list to a project needs `--yes` (section 2.2) | `write` |
 | `search [term…] [--any] [--sort s] [--kind k] [--project s] [--type t] [--status s] [--tag t] [--in-game state] [--limit n]` | full text and filters; `--any`: one word is enough, `--sort approved`: approved first, `--kind any`: sets too (without `--kind`, sets are not listed; section 8) | `read` |
 | `show <project/asset>` | asset, versions (for a set: the candidates, `Derived from:`, `Raw:` for a raw set, `Target:`, `Favorite:`, `Pick:` and `Decision:`), all open comments, each with its spot (pages through by itself; thread IDs only with `--json`) | `read` |
 | `status <project/asset> <status> [--version n] [--reason t]` | status of a version (`draft`, `review`, `approved`, `rejected`; an agent may set only the first two, section 5) | `read`, `write` |
@@ -250,10 +250,10 @@ Before you start, download the CLI from the server again if the server was updat
 
 1. Once per repo, in its root: `kiste init --name <repo>`, with the repository's name (lowercase, `[a-z0-9-]`, 1 to 64 characters). A repository has the same name in every checkout and worktree; two names for the same repo give two lists, and one of them goes stale. Without `--name`, `init` takes the last part of the `origin` address (without `.git`), otherwise the directory of the main worktree, otherwise the current directory, and prints the chosen name. Commit the file; if the main branch already has a `kiste.json`, its name counts. If there is already one here or above, `init` creates no second one.
    A `kiste.json` without a name reports as `default`, the list that all files without a name share: two repos reporting `default` for the same project overwrite each other. `sync` and `pull` warn about this on stderr.
-   Renaming: `kiste init --name <new>` in a repo with a `kiste.json` first reports the checked list (as `kiste sync` does) under the new name for each project, then signs off the old name; in between no asset counts as "left the game". If this fails for a project, the old name's list stays there (message, exit 1).
-2. Fetch assets into the repo only with `kiste pull <project/asset> -o <path>`. If `kiste.json` lies in the target directory or above (up to the root of the git repo), `pull` records path, reference, version and SHA-256; an entry for the same path is replaced. Candidate sets are never recorded.
+   Renaming: `kiste init --name <new>` in a repo with a `kiste.json` first reports the checked list (as `kiste sync` does) under the new name for each project, then signs off the old name; in between no asset counts as "left the game". If this fails for a project, the old name's list stays there (message, exit 1). Because it signs a consumer off, a rename of a file that has reported to a project needs `--yes`: without it, `init` names the projects and both names, reports nothing and exits with 1 (code `confirm`). Check that the `kiste.json` is your repo's own before you confirm.
+2. Fetch assets into the repo only with `kiste pull <project/asset> -o <path>`. If `kiste.json` lies in the target directory or above (up to the root of the git repo, and never in or above a directory that belongs to another user), `pull` records path, reference, version and SHA-256; an entry for the same path is replaced. Candidate sets are never recorded.
    **Files from Kiste that were in the repo before `kiste init`** are not in `kiste.json`. Until they are, they count as never in the game, and after the first sync the cast view shows them that way (so they could be deleted). Before the first `kiste sync`, fetch each such file again with the version the game uses: `kiste pull <project/asset> --version <n> -o <path> --force` overwrites it with that version and records it.
-3. Run `kiste sync` after every change to the assets in the repo, including removals. It checks each file: a missing file drops out of `kiste.json` and no longer counts as in the game; a file whose SHA-256 differs stays in the game and counts as modified locally. Then it sends the complete list with the consumer name to each Kiste project (`PUT /api/v1/projects/{project}/usage` with `consumer`, editor or above), including an empty list to a project whose last asset is gone. Kiste replaces that consumer's list in that project; sending the same list twice changes nothing. If the token cannot reach a project, `sync` skips it with a message, reports the others and exits with 1.
+3. Run `kiste sync` after every change to the assets in the repo, including removals. It checks each file: a missing file drops out of `kiste.json` and no longer counts as in the game; a file whose SHA-256 differs stays in the game and counts as modified locally. Then it sends the complete list with the consumer name to each Kiste project (`PUT /api/v1/projects/{project}/usage` with `consumer`, editor or above), including an empty list to a project whose last asset is gone. An empty list takes every asset of that project out of the game for this consumer, so `sync` sends one only with `--yes`: without it, it names the projects, reports nothing anywhere and exits with 1 (code `confirm`); `--dry-run` shows them too. A `kiste.json` comes with the repo, and one in a stranger's repo can name any consumer and project: confirm only when you know the file and the empty list is what you meant (e.g. you removed the last asset of a project). A normal sync, with a file from every project, needs no `--yes`. Kiste replaces that consumer's list in that project; sending the same list twice changes nothing. If the token cannot reach a project, `sync` skips it with a message, reports the others and exits with 1.
 
 After that every asset has a usage state: `in_game` (as long as it is on any consumer's list, with the versions), `left_game` or `never`. `kiste search --in-game <state>` and `search_assets` (`inGame`) filter by it, `get_asset` lists the paths in the game with their consumer and the last sync. The web UI shows "In the game", or "Game uses v2" as soon as a consumer uses a version other than the current one, and names the consumer before the path if it is not `default` or the asset has several consumers. Kiste does not see a file copied past the CLI.
 
@@ -676,7 +676,7 @@ add_comment {"asset": "moonbase/ship", "version": 2, "body": "Stern too narrow."
 
 The result names `anchor` (for images also `anchorPx`). The input validation already rejects a wrong shape (`x` over 1, unknown `kind`: `Invalid arguments for tool add_comment: … at anchor.x`); the server rejects a kind that does not fit the file type (`Error anchor_invalid (HTTP 422): …`).
 
-**Agents with vision.** An agent that can look at images downloads the main file (`kiste pull <project/asset> --version <n>`; for a candidate `<n>` is its number) and looks at pixel `anchorPx` to see what the comment points to. The pixels refer to this file, not to a thumbnail. Kiste does not deliver an image of the spot; the agent has the coordinates.
+**Agents with vision.** An agent that can look at images downloads the main file (`kiste pull <project/asset> --version <n> -o <path>`; for a candidate `<n>` is its number) and looks at pixel `anchorPx` to see what the comment points to. The pixels refer to this file, not to a thumbnail. Kiste does not deliver an image of the spot; the agent has the coordinates.
 
 **3D and Blender.** `node` names the object the point lies on. This relies on the convention that `preview-glb` keeps the object names from Blender:
 
@@ -730,7 +730,7 @@ kiste set favorite moonbase/anchor-run-1 2
 # Favorite of moonbase/anchor-run-1: candidate #2.
 # It is now moonbase/anchor version 4, the current version (draft).
 # Web UI: https://kiste.example.org/p/moonbase/a/anchor?v=4
-# Keep working with: kiste pull moonbase/anchor
+# Keep working with: kiste pull moonbase/anchor -o <path>
 ```
 
 MCP: `set_favorite {"set": "moonbase/anchor-run-1", "number": 2}` → `{"set": …, "favorite": 2, "pick": 2, "target": {"ref": "moonbase/anchor", "version": 4, "url": "…?v=4"}, "url": …}`. REST: `PUT /candidate-sets/{id}/favorite` with `{"number": 2}`, scope `write`, with `Idempotency-Key`.
@@ -962,9 +962,10 @@ The administration codes come only with a web UI session or the admin token, so 
 | `server`, `network`, `timeout`, `cancelled` | other HTTP errors, no connection, timeout (30 s per request, uploads without a limit), Ctrl+C |
 | `config` | configuration file not readable, not writable or broken |
 | `manifest` | `kiste.json` is not valid (`init`, `pull`, `sync`) |
+| `confirm` | `sync` would report an empty list or `init --name` would sign a consumer off: nothing was sent; `error.details` names `consumer`, the projects (`empty`) and, for a rename, `signOff`. Repeat with `--yes` once you know the `kiste.json` is your repo's own |
 | `candidate_set`, `not_a_candidate_set`, `no_version` | `push` to a set; `set add`, `set favorite`, `set built` and `set promote` on an asset; no current version (give `--version`) |
 | `no_image_size` | `comment --at` in pixels, but the version's image size is not in the metadata yet (the job runs after the upload); try again later |
-| `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: target file exists (`--force`), file not writable, SHA-256 differs, unusable file name |
+| `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: target file exists (`--force`), file not writable, SHA-256 differs, the uploader's file name is not safe as a local name (give `-o <file>`) |
 | `internal` | unexpected error |
 
 With MCP, the server's code is always in the error text.
@@ -1025,8 +1026,8 @@ kiste set favorite moonbase/anchor-run-1 2
 # Favorite of moonbase/anchor-run-1: candidate #2.
 # It is now moonbase/anchor version 4, the current version (draft).
 # Web UI: https://kiste.example.org/p/moonbase/a/anchor?v=4
-# Keep working with: kiste pull moonbase/anchor
-kiste pull moonbase/anchor                    # continue with the favorite, e.g. as the base for the texture
+# Keep working with: kiste pull moonbase/anchor -o <path>
+kiste pull moonbase/anchor -o anchor.glb      # continue with the favorite, e.g. as the base for the texture
 ```
 
 With MCP: `set_favorite {"set": "moonbase/anchor-run-1", "number": 2}` and then `get_download_url {"asset": "moonbase/anchor"}`. The agent does not wait for a human.
@@ -1312,7 +1313,7 @@ kiste set favorite moonbase/laser-takes 1
 # Favorite of moonbase/laser-takes: candidate #1.
 # It is now moonbase/laser version 2, the current version (draft).
 # Web UI: https://kiste.example.org/p/moonbase/a/laser?v=2
-# Keep working with: kiste pull moonbase/laser
+# Keep working with: kiste pull moonbase/laser -o <path>
 ```
 
 ```text
