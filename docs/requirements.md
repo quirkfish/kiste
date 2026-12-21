@@ -120,10 +120,11 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - F-60 (done) REST API with an OpenAPI specification as the only interface; the web UI, CLI and MCP use it as well.
 - F-61 (done) Upload and download of large files through presigned URLs and streaming, not through JSON or Base64.
 - F-62 (done) CLI `kiste`: `login`, `whoami`, `project create`, `push`, `pull`, `init`, `sync`, `search`, `show`, `update`, `status`, `suggest-delete`, `needed`, `comment`, `feedback`, `set create|add|built|favorite|promote`; `set create --target`, `set promote` only as a new asset ([ADR 0020](decisions/0020-choice-with-agent-favorite.md)); `set create --raw` and `set built` for raw sets ([ADR 0021](decisions/0021-inbox-only-for-questions.md)). Output is human-readable or `--json`.
-- F-63 (done) MCP server (Streamable HTTP, token auth) with 20 tools: `search_assets`, `get_asset`, `list_versions`, `create_project`, `create_asset`, `update_asset`, `upload_version` (returns an upload URL, takes `renditions`), `get_download_url`, `create_candidate_set` (with `target`, `derivedFrom` and `raw`), `set_favorite`, `set_built`, `upload_rendition`, `add_candidates`, `list_open_feedback`, `list_comments`, `add_comment`, `resolve_comment`, `suggest_deletion`, `set_needed`, `set_status`. Every tool description names the scopes and the minimum role it needs.
+- F-63 (done) MCP server (Streamable HTTP, token auth) with 21 tools: `search_assets`, `get_asset`, `list_versions`, `create_project`, `create_asset`, `update_asset`, `upload_version` (returns an upload URL, takes `renditions`), `get_download_url`, `create_candidate_set` (with `target`, `derivedFrom` and `raw`), `set_favorite`, `set_built`, `upload_rendition`, `add_rendition`, `add_candidates`, `list_open_feedback`, `list_comments`, `add_comment`, `resolve_comment`, `suggest_deletion`, `set_needed`, `set_status`. Every tool description names the scopes and the minimum role it needs.
 - F-64 (done) `list_open_feedback` is the central entry point for agents: all open comments and rejections on versions and candidates the agent uploaded, open comments that @mention it, and the decision on its sets (`decision`, [ADR 0020](decisions/0020-choice-with-agent-favorite.md)). A rejection stays open until the asset has a newer version.
 - F-65 (open) Webhooks (for example "comment created") so that agent runs can be triggered.
 - F-66 (open) CLI option `push --render` that creates Blender previews locally.
+- F-67 (open) Asset requests: agents and humans record which assets a project still needs; an agent claims a request for a limited time and delivers an asset or a candidate set, and the human's decision on it completes the request ([#96](https://github.com/quirkfish/kiste/issues/96)).
 
 ### 4.8 Users and permissions
 - F-70 (done) Local user accounts with a password; the first user becomes admin (setup page, needs the admin token).
@@ -158,6 +159,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - F-104 (done) Health endpoint (`GET /api/v1/health`, also used by the image's `HEALTHCHECK`) and structured logs (JSON via pino).
 - F-105 (open) Backup command (`kiste backup`). A manual procedure is documented in [features.md](features.md#backups).
 - F-106 (open) Helm chart; single binary without Docker.
+- F-107 (open) Docker image for `linux/arm64` next to `linux/amd64` ([#97](https://github.com/quirkfish/kiste/issues/97)).
 
 ### 4.12 Web UI in general
 - F-110 (done) Responsive: viewing, commenting and approving work on a phone, including the account, admin and project settings pages ([ADR 0015](decisions/0015-phone-layout.md)).
@@ -201,16 +203,17 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - No editing of assets in the browser (no image or 3D editor).
 - No real-time collaboration (live cursors and the like).
 - No DCC plugins (Blender add-on, Godot plugin) for now; candidates for later.
-- No task management; issue trackers stay responsible for that. "Questions for you" and "With agents" on the Start page (F-115) are derived views on status, decisions on candidate sets and comments: they assign nothing and know no due dates.
+- No task management; issue trackers stay responsible for that. "Questions for you" and "With agents" on the Start page (F-115) are derived views on status, decisions on candidate sets and comments: they assign nothing and know no due dates. Asset requests (F-67) stay within this line: one missing asset each, without assignees among humans, due dates or priorities.
 
 ## 8. Roadmap
 
 Still open, roughly in this order:
 
+- **Docker image for arm64** (F-107, [#97](https://github.com/quirkfish/kiste/issues/97)).
 - **Media and storage**: S3-compatible storage (F-91); audio and video completed: time anchors in the web UI (F-53), posters and transcoding via ffmpeg (F-83); the optional Blender worker for `.blend` previews (F-84, F-66).
 - **Accessibility review** of the web UI.
 
-Later ideas: collections/boards, saved searches (F-44), similarity search (F-45), notifications and webhooks (F-54, F-55, F-65), OIDC (F-77), Postgres (F-101), project export and a backup command (F-93, F-105), PDF viewer (F-37), FBX (F-36).
+Later ideas: asset requests (F-67, [#96](https://github.com/quirkfish/kiste/issues/96); only if users ask for them), collections/boards, saved searches (F-44), similarity search (F-45), notifications and webhooks (F-54, F-55, F-65), OIDC (F-77), Postgres (F-101), project export and a backup command (F-93, F-105), PDF viewer (F-37), FBX (F-36).
 
 ## 9. Open questions
 
