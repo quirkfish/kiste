@@ -8,10 +8,11 @@ ignoredOptionalDependencies:
   - "@redis/client"
   - ioredis
 # Transitive packages with known advisories (`pnpm audit --prod`, CI step "Audit"): raised to the fixed version
-# until the packages that pull them in (shadcn, @modelcontextprotocol/sdk, @tanstack/router-core) do it themselves.
+# until the packages that pull them in (shadcn, drizzle-kit, @modelcontextprotocol/sdk, @tanstack/router-core) do it themselves.
 overrides:
   body-parser@<2.4.0: ^2.4.0
   cross-spawn@<7.1.1: ^7.1.1
+  esbuild@<0.25.0: ^0.25.0
   fast-uri@<3.1.9: ^3.1.9
   semver@>=6 <6.3.2: ^6.3.2
   semver@>=7 <7.8.6: ^7.8.6
