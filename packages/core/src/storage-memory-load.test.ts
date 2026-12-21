@@ -38,5 +38,7 @@ test("128 MB with constant memory use", { timeout: 60_000 }, async () => {
   clearInterval(timer);
 
   expect(result).toEqual({ sha256: expected.digest("hex"), size: chunks * chunk.length });
-  expect(peak - before).toBeLessThan(64 * 1024 * 1024);
+  // Buffering the stream would peak at 128 MB or more. The peak includes chunks the garbage collector has not freed yet,
+  // which reached 65 MB on Linux, so the budget leaves room for that and still catches buffering.
+  expect(peak - before).toBeLessThan(96 * 1024 * 1024);
 });
