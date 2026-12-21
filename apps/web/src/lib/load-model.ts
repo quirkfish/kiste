@@ -3,6 +3,7 @@
 import { isHiddenByEngine } from "@kiste/core";
 import { MODEL_UNIT_METERS, type ModelOrientation } from "@kiste/core/model-orientation";
 import {
+  type AnimationClip,
   Box3,
   type BufferGeometry,
   DoubleSide,
@@ -56,6 +57,8 @@ export type LoadedModel = {
     meshes: { mesh: Mesh; material: Material | Material[] }[];
     material: MeshBasicMaterial;
   };
+  /** Animation clips of a glTF (empty for OBJ and STL); the viewer plays them on request, never by itself. */
+  animations: AnimationClip[];
   /**
    * OBJ and STL only: the group that rotates the model according to `metadata.model` (Z up → Y up) and scales it to
    * metres (`orientModel`). glTF has fixed units and axes.
@@ -109,7 +112,7 @@ export function firstMaterialLibrary(text: string): string | undefined {
 async function loadGltf(source: ModelSource, manager: LoadingManager, progress: Progress) {
   const gltf = await new GLTFLoader(manager).loadAsync(source.url, progress);
   // A glTF without a scene is valid but shows nothing.
-  return gltf.scene ?? new Group();
+  return { scene: gltf.scene ?? new Group(), animations: gltf.animations ?? [] };
 }
 
 /**
@@ -201,9 +204,12 @@ export async function loadModel(
     let content: Object3D;
     if (source.format === "obj") content = await loadObj(source, manager, progress);
     else if (source.format === "stl") content = await loadStl(source, manager, progress);
-    else content = await loadGltf(source, manager, progress);
+    else {
+      const gltf = await loadGltf(source, manager, progress);
+      signal?.throwIfAborted();
+      return prepare(gltf.scene, gltf.animations);
+    }
     signal?.throwIfAborted();
-    if (!source.format) return prepare(content);
     const orientation = new Group();
     orientation.add(content);
     const scene = new Group();
@@ -215,7 +221,7 @@ export async function loadModel(
 }
 
 /** Hidden nodes, meshes and bounding box of the loaded scene. */
-function prepare(scene: Object3D): LoadedModel {
+function prepare(scene: Object3D, animations: AnimationClip[] = []): LoadedModel {
   const hidden: LoadedModel["hidden"] = {
     roots: [],
     meshes: [],
@@ -258,6 +264,7 @@ function prepare(scene: Object3D): LoadedModel {
   return {
     scene,
     bounds: measure(scene, hidden.roots),
+    animations,
     meshes,
     wireframe: new MeshBasicMaterial({
       color: WIREFRAME_COLOR,

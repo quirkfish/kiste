@@ -100,9 +100,10 @@ export function embeddedBoxGltf(texture: Uint8Array) {
  * A box of 2 m × 1 m × 0.5 m made of 12 triangles as glTF binary with the node `Hull_Aft`. Unlike `box.glb`, whose
  * triangles face inwards (you see the inside of the back walls there), its faces point outwards: the front hides the
  * back, as with any closed model. `variant` only goes into the file's `generator` field: it does not change the
- * picture, but the file (and its hash) is a different one, like the candidates of a run.
+ * picture, but the file (and its hash) is a different one, like the candidates of a run. `animated` adds two clips
+ * that move the box along X: "Slide" (0 → 3 m → 0 in 2 s) and an unnamed one (shown as "Clip 2").
  */
-export function outwardBoxGlb(variant = 0) {
+export function outwardBoxGlb(variant = 0, animated = false) {
   const positions = [
     [-1, -0.5, -0.25],
     [1, -0.5, -0.25],
@@ -122,10 +123,30 @@ export function outwardBoxGlb(variant = 0) {
     [3, 7, 6, 3, 6, 2],
     [0, 1, 5, 0, 5, 4],
   ].flat();
-  const bin = Buffer.alloc(positions.length * 4 + indices.length * 2);
+  // Animation data behind the indices: key times, then one translation per key.
+  const times = [0, 1, 2];
+  const moves = [
+    [0, 0, 0],
+    [3, 0, 0],
+    [0, 0, 0],
+  ].flat();
+  const geometryBytes = positions.length * 4 + indices.length * 2;
+  const animationStart = geometryBytes + ((4 - (geometryBytes % 4)) % 4);
+  const bin = Buffer.alloc(
+    animated ? animationStart + (times.length + moves.length) * 4 : geometryBytes,
+  );
   for (const [i, value] of positions.entries()) bin.writeFloatLE(value, i * 4);
   for (const [i, value] of indices.entries())
     bin.writeUInt16LE(value, positions.length * 4 + i * 2);
+  if (animated) {
+    for (const [i, value] of [...times, ...moves].entries())
+      bin.writeFloatLE(value, animationStart + i * 4);
+  }
+  const animation = (name?: string) => ({
+    ...(name && { name }),
+    channels: [{ sampler: 0, target: { node: 0, path: "translation" } }],
+    samplers: [{ input: 2, output: 3, interpolation: "LINEAR" }],
+  });
   const json = JSON.stringify({
     asset: { version: "2.0", generator: `kiste-e2e ${variant}` },
     scene: 0,
@@ -147,6 +168,12 @@ export function outwardBoxGlb(variant = 0) {
         max: [1, 0.5, 0.25],
       },
       { bufferView: 1, componentType: 5123, count: indices.length, type: "SCALAR" },
+      ...(animated
+        ? [
+            { bufferView: 2, componentType: 5126, count: 3, type: "SCALAR", min: [0], max: [2] },
+            { bufferView: 3, componentType: 5126, count: 3, type: "VEC3" },
+          ]
+        : []),
     ],
     bufferViews: [
       { buffer: 0, byteOffset: 0, byteLength: positions.length * 4, target: 34962 },
@@ -156,7 +183,18 @@ export function outwardBoxGlb(variant = 0) {
         byteLength: indices.length * 2,
         target: 34963,
       },
+      ...(animated
+        ? [
+            { buffer: 0, byteOffset: animationStart, byteLength: times.length * 4 },
+            {
+              buffer: 0,
+              byteOffset: animationStart + times.length * 4,
+              byteLength: moves.length * 4,
+            },
+          ]
+        : []),
     ],
+    ...(animated && { animations: [animation("Slide"), animation()] }),
     buffers: [{ byteLength: bin.length }],
   });
   const chunk = (type: string, body: Buffer, pad: number) => {
@@ -363,6 +401,12 @@ export function seed(baseUrl: string, token = ADMIN_TOKEN) {
       createAsset(project, name, {
         path: `${name.toLowerCase()}.glb`,
         data: new Blob([outwardBoxGlb()], { type: "model/gltf-binary" }),
+      }),
+    /** `outwardBoxGlb` with the clips "Slide" and an unnamed one. */
+    createSlidingHull: (project: string, name: string) =>
+      createAsset(project, name, {
+        path: `${name.toLowerCase()}.glb`,
+        data: new Blob([outwardBoxGlb(0, true)], { type: "model/gltf-binary" }),
       }),
     /** Like `createBox`, but as a `.gltf` with embedded buffer and embedded texture (`embeddedBoxGltf`). */
     createEmbeddedBox: (project: string, name: string) =>

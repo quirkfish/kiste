@@ -4,10 +4,13 @@ import {
   BoxIcon,
   CrosshairIcon,
   Grid3x3Icon,
+  PauseIcon,
+  PlayIcon,
+  RepeatIcon,
   Rotate3dIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useForeignSource } from "@/components/asset-detail/asset-source-context";
 import { OrientationForm, useOrientationEdit } from "@/components/asset-detail/model-orientation";
@@ -29,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Stage } from "@/components/ui/stage";
 import { formatBytes } from "@/lib/format";
 import { type LoadProgress, orientModel } from "@/lib/load-model";
+import { type AnimationState, clipLabels } from "@/lib/model-animation";
 import type { ModelSource } from "@/lib/model-source";
 import {
   applyViewKey,
@@ -38,6 +42,7 @@ import {
   type ModelStage,
   VIEW_KEYS,
 } from "@/lib/model-view";
+import { prefersReducedMotion } from "@/lib/sprite-sheet";
 import { cn } from "@/lib/utils";
 import { formatSize, mainFile, modelStats } from "@/lib/version-info";
 
@@ -150,6 +155,18 @@ function ModelView({
   const [hiddenShown, setHiddenShown] = useState(false);
   const hasHidden = !!model && model.hidden.roots.length > 0;
   const [lighting, setLighting] = useState<LightPreset>("studio");
+  // Animation clips of a glTF: none plays until the person picks one (the static pose is what points and measurements
+  // refer to); with reduced motion a picked clip waits for "Play".
+  const clips = model?.animations ?? [];
+  const [picked, setPicked] = useState<AnimationState & { of: unknown }>();
+  // A pick belongs to its model: another version starts in the static pose again.
+  const animation =
+    picked && picked.of === model && picked.clip < clips.length ? picked : undefined;
+  const pause = useCallback(() => setPicked((a) => a && { ...a, playing: false }), []);
+  // Placing a point pauses the clip: the point sits on the pose that is shown.
+  useEffect(() => {
+    if (point.active) pause();
+  }, [point.active, pause]);
   // The browser revoked the WebGL context; a new counter restarts the scene (and its context).
   const [contextLost, setContextLost] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -238,6 +255,57 @@ function ModelView({
             </ToolButton>
           )}
         </div>
+        {clips.length > 0 && (
+          <fieldset className="flex items-center gap-1">
+            <legend className="sr-only">{t("viewer.model.animation.label")}</legend>
+            <select
+              aria-label={t("viewer.model.animation.clip")}
+              value={animation?.clip ?? -1}
+              onChange={(event) => {
+                const clip = Number(event.target.value);
+                setPicked(
+                  clip < 0
+                    ? undefined
+                    : {
+                        clip,
+                        playing: !prefersReducedMotion(),
+                        loop: animation?.loop ?? true,
+                        of: model,
+                      },
+                );
+              }}
+              className="h-8 max-w-48 min-w-0 cursor-pointer rounded-field border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring max-lg:min-h-11"
+            >
+              <option value={-1}>{t("viewer.model.animation.static")}</option>
+              {clipLabels(
+                clips.map((c) => c.name),
+                (n) => t("viewer.model.animation.unnamed", { n }),
+              ).map((label, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: clips have no ID; the index is their identity here.
+                <option key={i} value={i}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <ToolButton
+              label={t(
+                animation?.playing ? "viewer.model.animation.pause" : "viewer.model.animation.play",
+              )}
+              atLimit={!animation}
+              onClick={() => setPicked((a) => a && { ...a, playing: !a.playing })}
+            >
+              {animation?.playing ? <PauseIcon /> : <PlayIcon />}
+            </ToolButton>
+            <ToolButton
+              label={t("viewer.model.animation.loop")}
+              pressed={animation?.loop ?? true}
+              atLimit={!animation}
+              onClick={() => setPicked((a) => a && { ...a, loop: !a.loop })}
+            >
+              <RepeatIcon />
+            </ToolButton>
+          </fieldset>
+        )}
         <fieldset className="flex items-center gap-1">
           <legend className="sr-only">{t("viewer.model.lighting")}</legend>
           {LIGHT_PRESETS.map((preset) => (
@@ -317,6 +385,8 @@ function ModelView({
             wireframe={wireframe}
             hiddenShown={hasHidden && hiddenShown}
             turntable={turntable && !point.still}
+            animation={animation}
+            onAnimationEnd={pause}
             lighting={lighting}
             controls={controls}
             stage={stage}

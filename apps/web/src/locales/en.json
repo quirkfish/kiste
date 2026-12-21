@@ -1171,6 +1171,15 @@
       "reset": "Reset camera",
       "turntable": "Turntable (rotate automatically)",
       "wireframe": "Wireframe",
+      "animation": {
+        "label": "Animation",
+        "clip": "Animation clip",
+        "static": "Static pose",
+        "unnamed": "Clip {{n}}",
+        "play": "Play animation",
+        "pause": "Pause animation",
+        "loop": "Loop"
+      },
       "useAsThumbnail": "Use this view as thumbnail",
       "thumbnailSaved": "Thumbnail updated from this view.",
       "thumbnailFailed": "The thumbnail could not be saved.",

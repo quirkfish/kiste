@@ -33,6 +33,8 @@ instead of listing its commits.
   opens it, and "Use this view as thumbnail" replaces it with the current view; a thumbnail an agent supplies later
   replaces the viewer's. A model upload without `thumb-256` answers with the hint `model_without_thumbnail` (REST, MCP,
   CLI), and the MCP tool `add_rendition` attaches a forgotten rendition (#79, ADR 0034).
+- **Model animations:** the 3D viewer plays the animation clips of a glTF/GLB on request (clip, play/pause, loop);
+  nothing plays by itself, placing a point pauses it, and thumbnails always show the static pose.
 
 ### Fixes
 
