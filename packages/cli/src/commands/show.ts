@@ -12,6 +12,7 @@ import {
   formatTime,
   plain,
   renderTable,
+  writerNote,
 } from "../format.ts";
 import type { Command } from "./command.ts";
 
@@ -124,7 +125,7 @@ function describeComments(comments: Comment[]): string {
   if (roots.length === 0) return "No open comments.";
   // The location comes before the text, after author and time: so nobody takes it for part of the comment.
   const line = (c: Comment) =>
-    `${handle(c.author)}, ${formatTime(c.createdAt)}${c.anchor ? ` @ ${formatAnchor(c.anchor)}` : ""}: ${excerpt(c.body, 200)}`;
+    `${handle(c.author)}${writerNote(c, c.system)}, ${formatTime(c.createdAt)}${c.anchor ? ` @ ${formatAnchor(c.anchor)}` : ""}: ${excerpt(c.body, 200)}`;
   return roots
     .flatMap((root) => [
       `  v${root.version}  ${line(root)}`,

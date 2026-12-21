@@ -29,13 +29,16 @@ import {
   COMMENTS_MAX_PAGE_SIZE,
   COMMENTS_PAGE_SIZE,
   type CommentState,
+  type CommentSystemKind,
   DomainError,
   newId,
+  type ProjectRole,
 } from "../index.ts";
 import { mentionedHandles } from "../mentions.ts";
 import { assetTarget, recordAudit } from "./audit.ts";
 import { getAsset, getVersionById, listRenditions, touchAsset } from "./catalog.ts";
 import type { Conn } from "./index.ts";
+import { actingRoleLookup } from "./members.ts";
 import { assets, commentMentions, comments, users, versions } from "./schema.ts";
 import { indexAsset } from "./search.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
@@ -57,6 +60,10 @@ export type Comment = {
   parentId: string | null;
   /** `null` if the admin token commented. */
   author: UserRef | null;
+  /** The role the author acts with in the asset's project now (`actingRoleLookup`); `null` without one. */
+  authorRole: ProjectRole | null;
+  /** Written by the server (S-15), e.g. `pick`; `null` for what a user wrote. */
+  system: CommentSystemKind | null;
   body: string;
   /** Place on the version (F-53, ADR 0013); only root comments have one, otherwise `null`. */
   anchor: Anchor | null;
@@ -109,11 +116,13 @@ const commentSelect = (db: Conn) =>
   db
     .select({
       ...getTableColumns(comments),
+      projectId: assets.projectId,
       version: commentVersion.number,
       resolvedInVersion: fixVersion.number,
       anchorSize: anchorSizeOf(comments.anchor, commentVersion.metadata),
     })
     .from(comments)
+    .innerJoin(assets, eq(assets.id, comments.assetId))
     .innerJoin(commentVersion, eq(commentVersion.id, comments.versionId))
     .leftJoin(fixVersion, eq(fixVersion.id, comments.resolvedInVersionId))
     .leftJoin(parent, eq(parent.id, comments.parentId));
@@ -125,6 +134,10 @@ function toComments(db: Conn, rows: CommentRow[]): Comment[] {
   const userOf = userRefLookup(
     db,
     rows.flatMap((r) => [r.authorId, r.resolvedBy, r.editedBy]),
+  );
+  const roleOf = actingRoleLookup(
+    db,
+    rows.map((r) => r.authorId),
   );
   const mentions = new Map<string, string[]>();
   if (rows.length > 0) {
@@ -150,6 +163,8 @@ function toComments(db: Conn, rows: CommentRow[]): Comment[] {
     version: r.version,
     parentId: r.parentId,
     author: userOf(r.authorId),
+    authorRole: roleOf(r.projectId, r.authorId),
+    system: r.system,
     body: r.body,
     anchor: r.anchor,
     anchorPx: r.anchor && anchorPixels(r.anchor, imageSizeOf(r.anchorSize)),
@@ -323,8 +338,16 @@ function anchorVersionOf(db: Conn, versionId: string): AnchorVersion {
   return { main, renditions: listRenditions(db, versionId) };
 }
 
-/** Creates a comment or reply; root comments start open. Counts as activity. */
-export function createComment(db: Conn, actor: CommentActor, input: CommentInput): Comment {
+/**
+ * Creates a comment or reply; root comments start open. Counts as activity. `system` marks a thread the server writes
+ * itself (S-15); only domain code passes it, never a request.
+ */
+export function createComment(
+  db: Conn,
+  actor: CommentActor,
+  input: CommentInput,
+  system: CommentSystemKind | null = null,
+): Comment {
   checkBody(input.body);
   if (input.anchor !== undefined && input.parentId !== undefined) {
     throw new DomainError(
@@ -371,6 +394,7 @@ export function createComment(db: Conn, actor: CommentActor, input: CommentInput
         body: input.body,
         anchor,
         state: input.parentId === undefined ? "open" : null,
+        system,
       })
       .run();
     saveMentions(tx, id, input.body, asset.projectId);

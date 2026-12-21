@@ -316,7 +316,8 @@ describe("@mentions", () => {
 
   test("EXPLAIN QUERY PLAN: `saveMentions` checks membership via the primary key of `project_members`", () => {
     const { anchor, anna } = seed();
-    const plans = queryPlans(db, /project_members/, () => {
+    // Only the mention check (alias `m`); the author's role (`actingRoleLookup`) reads `project_members` too.
+    const plans = queryPlans(db, /FROM project_members m\b/, () => {
       const c = createComment(db, anna.actor, { assetId: anchor.id, body: "@anna @alex" });
       updateComment(db, anna.actor, c.id, "@anna and @comfy-bot");
     });

@@ -31,12 +31,14 @@ import { asc, eq, inArray, or, type SQL, sql } from "drizzle-orm";
 import { type Anchor, type AnchorPx, anchorPixels } from "../anchors.ts";
 import {
   type AssetKind,
+  type CommentSystemKind,
   DomainError,
   FEEDBACK_MAX_PAGE_SIZE,
   FEEDBACK_PAGE_SIZE,
   FEEDBACK_PICKED_WINDOW_MS,
   FEEDBACK_REASONS,
   type FeedbackReason,
+  type ProjectRole,
   type SetDecisionKind,
   type VersionStatus,
 } from "../index.ts";
@@ -44,6 +46,7 @@ import { type SetDecision, setChoicesOf, setsWithFollowUp, toSetDecision } from 
 import { getProject } from "./catalog.ts";
 import { anchorSizeOf, imageSizeOf } from "./comments.ts";
 import type { Conn } from "./index.ts";
+import { actingRoleLookup } from "./members.ts";
 import { assets, comments, projects, versions } from "./schema.ts";
 import { type OpenRejection, openRejections } from "./status.ts";
 import { type UserRef, userRefLookup } from "./users.ts";
@@ -52,6 +55,8 @@ export type FeedbackComment = {
   id: string;
   /** `null` if the admin token commented. */
   author: UserRef | null;
+  /** The role the author acts with in the project now (`actingRoleLookup`); `null` without one. */
+  authorRole: ProjectRole | null;
   /** Markdown, as stored. */
   body: string;
   createdAt: Date;
@@ -74,6 +79,11 @@ export type FeedbackThread = {
   createdAt: Date;
   /** Last change by others (comment, reply, edit) or last reopening; `since` checks it. */
   changedAt: Date;
+  /**
+   * Written by the server (S-15): `pick` for the "Picked: …" thread of a decision; `null` for a user's thread, whatever
+   * its words.
+   */
+  system: CommentSystemKind | null;
   /** Root comment first, then the replies, oldest first. */
   comments: FeedbackComment[];
 };
@@ -364,6 +374,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
         kind: assets.kind,
         slug: assets.slug,
         name: assets.name,
+        projectId: assets.projectId,
         projectSlug: projects.slug,
         currentVersion: versions.number,
         status: versions.status,
@@ -402,6 +413,7 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
             anchorSize: anchorSizeOf(comments.anchor, versions.metadata),
             authorId: comments.authorId,
             body: comments.body,
+            system: comments.system,
             createdAt: comments.createdAt,
             editedAt: comments.editedAt,
           })
@@ -417,6 +429,10 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
     ...commentRows.map((c) => c.authorId),
     ...decided.map((id) => info.get(id)?.setOutcomeBy ?? null),
   ]);
+  const roleOf = actingRoleLookup(
+    db,
+    commentRows.map((c) => c.authorId),
+  );
   const threadComments = new Map<string, typeof commentRows>();
   for (const row of commentRows) {
     const rootId = row.parentId ?? row.id;
@@ -441,10 +457,12 @@ function withContent(db: Conn, page: Group[]): FeedbackGroup[] {
           reasons: FEEDBACK_REASONS.filter((r) => point.reasons.split(",").includes(r)),
           createdAt: new Date(point.createdAt),
           changedAt: new Date(point.changedAt),
+          system: root.system,
           // Root first, even if a reply has the same time.
           comments: [root, ...rows.filter((r) => r !== root)].map((r) => ({
             id: r.id,
             author: userOf(r.authorId),
+            authorRole: roleOf(asset.projectId, r.authorId),
             body: r.body,
             createdAt: r.createdAt,
             editedAt: r.editedAt,

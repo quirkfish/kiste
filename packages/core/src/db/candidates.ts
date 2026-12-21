@@ -1911,6 +1911,11 @@ function syncPickThread(tx: Conn, userId: string | null, setId: string) {
     }
   }
   if (text === null || !pick) return;
-  const comment = createComment(tx, actor, { assetId: setId, version: pick.number, body: text });
+  const comment = createComment(
+    tx,
+    actor,
+    { assetId: setId, version: pick.number, body: text },
+    "pick",
+  );
   tx.update(assets).set({ setPickThreadId: comment.id }).where(eq(assets.id, setId)).run();
 }

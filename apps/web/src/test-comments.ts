@@ -23,6 +23,8 @@ export function comment(assetId: string, id: string, fields: Partial<Comment> = 
     version: 1,
     parentId: null,
     author: null,
+    authorRole: null,
+    system: null,
     body: "Some comment",
     anchor: null,
     anchorPx: null,

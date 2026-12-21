@@ -27,6 +27,8 @@ const comment = (overrides: Partial<Comment>): Comment => ({
   version: 2,
   parentId: null,
   author: alex,
+  authorRole: "project_admin",
+  system: null,
   body: "Please make it bigger",
   anchor: null,
   anchorPx: null,
@@ -48,6 +50,7 @@ const comments = [
     parentId: "c1",
     state: null,
     author: bot,
+    authorRole: "editor",
     body: "Will do.\n\u001b[2Jtomorrow",
     createdAt: "2026-10-19T12:05:00.000Z",
   }),
@@ -121,9 +124,9 @@ describe("show", () => {
         "v2*      draft     anchor.glb  5 B   @alex  2026-10-19 11:30  bigger and bluer",
         "",
         "Open comments (2):",
-        "  v2  @alex, 2026-10-19 12:00: Please make it bigger",
-        "        @bot, 2026-10-19 12:05: Will do. [2Jtomorrow",
-        "  v1  @alex, 2026-10-19 12:00: One more point",
+        "  v2  @alex (human, project_admin), 2026-10-19 12:00: Please make it bigger",
+        "        @bot (agent, editor), 2026-10-19 12:05: Will do. [2Jtomorrow",
+        "  v1  @alex (human, project_admin), 2026-10-19 12:00: One more point",
         "",
       ].join("\n"),
     );
@@ -170,6 +173,7 @@ describe("show", () => {
           parentId: "c1",
           state: null,
           author: bot,
+          authorRole: "editor",
           body: "Will do.",
           createdAt: "2026-10-19T12:05:00.000Z",
         }),
@@ -187,11 +191,11 @@ describe("show", () => {
     expect(result.stdout).toContain(
       [
         "Open comments (4):",
-        "  v2  @alex, 2026-10-19 12:00 @ x 0.61 · y 0.56: Please make it bigger",
-        "        @bot, 2026-10-19 12:05: Will do.",
-        "  v1  @alex, 2026-10-19 12:00: One more point",
-        "  v2  @alex, 2026-10-19 12:00 @ lines 12-14: Check the line",
-        "  v2  @alex, 2026-10-19 12:00 @ 0:42-0:48: Transition",
+        "  v2  @alex (human, project_admin), 2026-10-19 12:00 @ x 0.61 · y 0.56: Please make it bigger",
+        "        @bot (agent, editor), 2026-10-19 12:05: Will do.",
+        "  v1  @alex (human, project_admin), 2026-10-19 12:00: One more point",
+        "  v2  @alex (human, project_admin), 2026-10-19 12:00 @ lines 12-14: Check the line",
+        "  v2  @alex (human, project_admin), 2026-10-19 12:00 @ 0:42-0:48: Transition",
         "",
       ].join("\n"),
     );
@@ -227,9 +231,9 @@ describe("show", () => {
     expect(result.stdout).toContain(
       [
         "Open comments (2):",
-        "  v2  @alex, 2026-10-19 12:00: Please make it bigger",
-        "        @bot, 2026-10-19 12:05: Will do. [2Jtomorrow",
-        "  v1  @alex, 2026-10-19 12:00: One more point",
+        "  v2  @alex (human, project_admin), 2026-10-19 12:00: Please make it bigger",
+        "        @bot (agent, editor), 2026-10-19 12:05: Will do. [2Jtomorrow",
+        "  v1  @alex (human, project_admin), 2026-10-19 12:00: One more point",
       ].join("\n"),
     );
     const cursors = requests

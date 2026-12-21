@@ -272,6 +272,13 @@ export const STATUS_REASON_MAX_LENGTH = 2_000;
 /** State of a root comment (F-51); replies have none of their own. */
 export const COMMENT_STATES = ["open", "resolved"] as const;
 export type CommentState = (typeof COMMENT_STATES)[number];
+
+/**
+ * Threads the server writes itself (S-15): `pick` is the "Picked: …" thread of a decision on a candidate set (ADR 0021).
+ * A user can write the same words, but never this marker: agents act on a pick thread only if it carries it.
+ */
+export const COMMENT_SYSTEM_KINDS = ["pick"] as const;
+export type CommentSystemKind = (typeof COMMENT_SYSTEM_KINDS)[number];
 /** Maximum length of a comment (Markdown) in characters. */
 export const COMMENT_MAX_LENGTH = 20_000;
 /** Comments per page of an asset's list: default and maximum. */
