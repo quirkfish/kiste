@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database, { type RunResult } from "better-sqlite3";
@@ -38,8 +38,13 @@ const migrationsFolder = fileURLToPath(new URL("../../drizzle", import.meta.url)
 
 /** Opens or creates `<dataDir>/kiste.db` and applies pending migrations. */
 export function openDb(dataDir: string) {
-  mkdirSync(dataDir, { recursive: true });
-  const sqlite = new Database(join(dataDir, "kiste.db"));
+  // Only the server's user may read the data (S-07): sessions, token hashes and files. `mode` applies to directories
+  // and files created here, so to new installs; an existing install keeps its permissions (docs/features.md).
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const file = join(dataDir, "kiste.db");
+  // SQLite creates `-wal` and `-shm` with the permissions of the database file.
+  closeSync(openSync(file, "a", 0o600));
+  const sqlite = new Database(file);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");

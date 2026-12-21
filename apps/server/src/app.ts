@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { DomainError, PRODUCT_NAME } from "@kiste/core";
@@ -20,7 +21,7 @@ import { DEFAULT_MAX_UPLOAD_BYTES } from "./config.ts";
 import { ApiError, errorBody } from "./errors.ts";
 import { MCP_PATH, mcpRoute } from "./mcp.ts";
 import { createRouter, JSON_BODY_LIMIT } from "./openapi.ts";
-import { createPresigner, presignSecret } from "./presign.ts";
+import { createPresigner } from "./presign.ts";
 import { requestLog } from "./request-log.ts";
 import { accountLinkRoutes } from "./routes/account-links.ts";
 import { accountRoutes } from "./routes/accounts.ts";
@@ -96,6 +97,8 @@ export type AppOptions = {
   uploadDir: string;
   /** SHA-256 of the admin token (see auth.ts). */
   adminTokenHash: Buffer;
+  /** Key of presigned URLs (`presignSecret` in presign.ts); a random one if not given (URLs then die with the app). */
+  presignSecret?: Buffer;
   /** KISTE_PUBLIC_URL: allowed origin (CSRF), `Secure` cookie with HTTPS, base of absolute links and URLs. */
   publicUrl: string;
   /** KISTE_MAX_UPLOAD_BYTES: maximum size of a file uploaded through a presigned upload URL (default 4 GiB). */
@@ -200,7 +203,7 @@ export function createApp(options: AppOptions) {
       publicUrl,
       maxUploadBytes,
       access,
-      presigner: createPresigner(presignSecret(db)),
+      presigner: createPresigner(options.presignSecret ?? randomBytes(32), adminTokenHash),
     }),
   );
 

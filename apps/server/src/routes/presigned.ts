@@ -202,7 +202,7 @@ export function presignedRoutes({
   /** Response to creating an intent, with the signed URL. */
   const intentResponse = (intent: UploadIntent) => ({
     id: intent.id,
-    url: `${base}/upload-intents/${intent.id}?sig=${presigner.sign("upload", intent.id)}`,
+    url: `${base}/upload-intents/${intent.id}?sig=${presigner.sign("upload", intent.id, intent.issuerKind)}`,
     method: "PUT" as const,
     expiresAt: intent.expiresAt.toISOString(),
   });
@@ -360,9 +360,10 @@ export function presignedRoutes({
       const { id } = c.req.valid("param");
       const body = c.req.raw.body;
       // Everything that can be decided without the body comes before reading: a 4 GiB upload should not run in vain.
-      if (!presigner.verify("upload", id, c.req.valid("query").sig)) throw invalidSignature();
       const intent = getUploadIntent(db, id);
-      if (!intent) throw invalidSignature();
+      // The issuer kind decides how it was signed (admin: bound to the admin token, presign.ts).
+      if (!intent || !presigner.verify("upload", id, intent.issuerKind, c.req.valid("query").sig))
+        throw invalidSignature();
       if (intent.usedAt) throw urlUsed(id);
       // Early, so no expired upload runs; `fulfilUploadIntent` checks it again in the transaction.
       if (intent.expiresAt <= startedAt) throw expired();
@@ -472,7 +473,7 @@ export function presignedRoutes({
         t: issuer.tokenId,
         e: expiresAt,
       });
-      const sig = presigner.sign("download", id);
+      const sig = presigner.sign("download", id, issuer.kind);
       // Only after the checks: a 404 writes nothing. Condensed, because a token with `read` can issue any number of
       // URLs; `count` counts the issuances.
       access.record(auditContext(c), () => ({
@@ -520,10 +521,13 @@ export function presignedRoutes({
     }),
     async (c) => {
       const { id } = c.req.valid("param");
-      if (!presigner.verify("download", id, c.req.valid("query").sig)) throw invalidSignature();
+      // Decoding first only parses; nothing in the grant counts before the signature (over the kind) is checked.
       const grant = decodeGrant(id);
-      if (!grant) throw invalidSignature();
+      if (!grant || !presigner.verify("download", id, grant.k, c.req.valid("query").sig))
+        throw invalidSignature();
       if (grant.e <= Date.now()) throw expired();
+      // The server never issues a longer one: a grant that claims it was signed by someone else (a leaked key).
+      if (grant.e > Date.now() + DOWNLOAD_URL_TTL_MS) throw invalidSignature();
       const version = getVersionById(db, grant.v);
       const issuer: Issuer = { kind: grant.k, userId: grant.u, tokenId: grant.t };
       authorizeIssuer(issuer, "read", owningProjectId(db, "asset", version.assetId));

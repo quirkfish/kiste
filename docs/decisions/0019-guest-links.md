@@ -147,7 +147,7 @@ The token is in the path: `/s/<token>` and `/api/v1/shared/<token>/…`. The req
 
 ## Rejected
 
-- **A link derived from a secret and the ID (HMAC) instead of a row:** revocation per link, expiry up to 90 days and `last_accessed_at` need a row. A derived link could be shown again any time, but rotating `presign_hmac_secret` ([ADR 0009](0009-presigned-urls.md)) would invalidate all links, and the link could be derived from database and secret. Price of the row: the link exists in plain text only once; whoever loses it creates a new one.
+- **A link derived from a secret and the ID (HMAC) instead of a row:** revocation per link, expiry up to 90 days and `last_accessed_at` need a row. A derived link could be shown again any time, but rotating the presign key ([ADR 0009](0009-presigned-urls.md)) would invalidate all links, and the link could be derived from database and secret. Price of the row: the link exists in plain text only once; whoever loses it creates a new one.
 - **Bundle link** (one link to several asset/version pairs, from the library's multi-select): two to three times the work, and once boards exist it would duplicate them. Boards as a target are a feature of their own.
 - **Live link** ("always current", empty `version_id`): it would show every future version, including unreviewed and rejected ones; an agent could publish something unintentionally, and anchored comments ([ADR 0013](0013-anchored-comments.md)) would drift. A later opt-in needs a migration and a status rule.
 - **Token in the query** (`?t=`): three.js loses it with relative addresses (see Context), and proxies usually log the query.
