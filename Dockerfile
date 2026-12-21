@@ -1,5 +1,5 @@
 # One image for Kiste: the server serves the API and the built web app.
-FROM node:24-slim AS base
+FROM node:25-slim AS base
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
