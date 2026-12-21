@@ -473,7 +473,7 @@ A rendition is a derived file of a version: a thumbnail, a 3D preview. The kind 
 | `thumb-1024` | thumbnail for the detail view, before the original loads (longest edge 1024 px) |
 | `preview-glb` | 3D preview of the version as `.glb`, e.g. for a `.blend` |
 
-**Thumbnails.** For images (PNG, JPEG, WebP, GIF, AVIF, TIFF, SVG) the server generates `thumb-256` and `thumb-1024` itself if they are missing. Supplied ones take precedence and are never overwritten. For everything else (`.blend`, audio, video, …) it generates none: the agent supplies both (PNG, JPEG or WebP).
+**Thumbnails.** For images (PNG, JPEG, WebP, GIF, AVIF, TIFF, SVG) the server generates `thumb-256` and `thumb-1024` itself if they are missing. The generated ones cannot be replaced: supplying `thumb-256` or `thumb-1024` for an image is refused with 409 `rendition_generated`. For everything else (`.blend`, audio, video, …) it generates none: the agent supplies both (PNG, JPEG or WebP).
 
 **`preview-glb`.** The 3D viewer shows it when the main file itself is not glTF (and says so). The server then reads triangles, meshes, materials and the bounding box from it: `metadata.auto.model` with `source: "preview-glb"`; the web UI calls this "from the preview" or "Measured on". Three things to keep in mind:
 
