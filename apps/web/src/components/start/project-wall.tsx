@@ -1,4 +1,4 @@
-import type { Project } from "@kiste/api";
+import type { Project } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,4 @@
-import type { Asset, StatusChange } from "@kiste/api";
+import type { Asset, StatusChange } from "@quirkfish/kiste-api";
 import { useTranslation } from "react-i18next";
 import { StatusBadge } from "@/components/asset-badges";
 import { CommentAuthor } from "@/components/comments/comment-author";

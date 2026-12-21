@@ -1,6 +1,6 @@
 // The asset page per role (F-72, ADR 0016): what the role may never do is missing, shortcut included; viewers and
 // commenters see the role notice. The expectation per role is a hand-written table here, not computed from `can`.
-import type { ProjectRole } from "@kiste/api";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { roleLoaded } from "./test-roles";

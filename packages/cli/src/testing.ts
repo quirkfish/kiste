@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import type { Asset, Me, Version } from "@kiste/api";
+import type { Asset, Me, Version } from "@quirkfish/kiste-api";
 import { onTestFinished, vi } from "vitest";
 import type { Runtime } from "./context.ts";
 import { run } from "./run.ts";

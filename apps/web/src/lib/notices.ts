@@ -1,7 +1,7 @@
 // Server notices and errors as a code with parameters (ADR 0011): metadata warnings and background job errors. The text
 // comes from `notices.<code>` in the UI language. Older data has German sentences; the known ones are recognized and
 // translated, any other sentence stays as it is.
-import type { Notice } from "@kiste/api";
+import type { Notice } from "@quirkfish/kiste-api";
 import type { TFunction } from "i18next";
 
 const detail = (code: string) => (m: RegExpMatchArray) => ({

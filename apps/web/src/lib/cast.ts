@@ -1,6 +1,6 @@
 // A project's cast (ADR 0025, section 1): view state in the URL, the toggles, the groups of the loaded entries and the
 // sentence about a row's state. The rendering lives in `components/cast/`.
-import type { components } from "@kiste/api";
+
 import {
   ASSET_TYPES,
   type AssetType,
@@ -8,6 +8,7 @@ import {
   type CastState,
   USAGE_DEFAULT_CONSUMER,
 } from "@kiste/core";
+import type { components } from "@quirkfish/kiste-api";
 
 export type Cast = components["schemas"]["Cast"];
 export type CastEntry = components["schemas"]["CastEntry"];

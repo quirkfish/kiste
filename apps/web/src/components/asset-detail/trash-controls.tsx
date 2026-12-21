@@ -1,4 +1,4 @@
-import { type Asset, unwrap } from "@kiste/api";
+import { type Asset, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArchiveRestoreIcon, Trash2Icon } from "lucide-react";

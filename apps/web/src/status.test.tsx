@@ -1,4 +1,4 @@
-import type { StatusChange } from "@kiste/api";
+import type { StatusChange } from "@quirkfish/kiste-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";

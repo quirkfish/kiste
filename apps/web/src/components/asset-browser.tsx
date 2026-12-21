@@ -1,4 +1,4 @@
-import type { SearchHit } from "@kiste/api";
+import type { SearchHit } from "@quirkfish/kiste-api";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useRef, useState } from "react";

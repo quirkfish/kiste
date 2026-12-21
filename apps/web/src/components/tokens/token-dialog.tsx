@@ -1,4 +1,4 @@
-import type { Agent } from "@kiste/api";
+import type { Agent } from "@quirkfish/kiste-api";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {

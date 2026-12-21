@@ -4,8 +4,8 @@
 // longer waits for the user unless another reason still holds it; the same goes for a set that has been decided since
 // (ADR 0020).
 
-import type { Comment, SearchHit } from "@kiste/api";
 import type { InboxSide } from "@kiste/core";
+import type { Comment, SearchHit } from "@quirkfish/kiste-api";
 import type { InboxEntry } from "@/lib/inbox";
 
 export type InboxState = { me?: InboxEntry[]; agents?: InboxEntry[] };

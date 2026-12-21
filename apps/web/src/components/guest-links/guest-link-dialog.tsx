@@ -1,5 +1,5 @@
-import { type Asset, unwrap } from "@kiste/api";
 import { SHARE_LINK_LABEL_MAX_LENGTH } from "@kiste/core";
+import { type Asset, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";

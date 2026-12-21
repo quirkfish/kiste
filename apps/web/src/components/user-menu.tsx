@@ -1,4 +1,4 @@
-import { unwrap } from "@kiste/api";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { KeyRoundIcon, LogOutIcon, SettingsIcon, UserRoundIcon } from "lucide-react";

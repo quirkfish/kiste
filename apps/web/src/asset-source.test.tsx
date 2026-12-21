@@ -1,4 +1,4 @@
-import type { Asset, Candidate, SearchHit, Version } from "@kiste/api";
+import type { Asset, Candidate, SearchHit, Version } from "@quirkfish/kiste-api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";

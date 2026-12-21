@@ -1,5 +1,5 @@
-import type { ApiToken, Project, TokenScope } from "@kiste/api";
 import { AGENT_TOKEN_SCOPES, TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
+import type { ApiToken, Project, TokenScope } from "@quirkfish/kiste-api";
 import { can } from "@/lib/can";
 
 /** Choice of lifetime when creating a token: days or `never`. */

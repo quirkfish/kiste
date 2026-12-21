@@ -1,4 +1,4 @@
-import type { SearchHit, Version } from "@kiste/api";
+import type { SearchHit, Version } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { DownloadIcon, XIcon } from "lucide-react";

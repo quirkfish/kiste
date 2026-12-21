@@ -1,5 +1,5 @@
-import type { Asset } from "@kiste/api";
 import { DESCRIPTION_MAX_LENGTH } from "@kiste/core";
+import type { Asset } from "@quirkfish/kiste-api";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TextAreaField } from "@/components/form";

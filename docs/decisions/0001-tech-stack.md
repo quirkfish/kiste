@@ -23,7 +23,7 @@ Kiste is written in TypeScript throughout, runs as a single container, has to ge
 | UI | Tailwind CSS + shadcn/ui (Radix) |
 | 3D viewer | three.js via `@react-three/fiber` and `@react-three/drei` |
 | i18n | i18next / react-i18next (de, en) |
-| CLI | own package `@kiste/cli`, command `kiste` |
+| CLI | own package `@quirkfish/kiste`, command `kiste` |
 | MCP | `@modelcontextprotocol/sdk`, Streamable HTTP inside the server process |
 | Lint/format | Biome |
 | Tests | Vitest (unit/integration), Playwright (E2E) |

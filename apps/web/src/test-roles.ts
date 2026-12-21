@@ -1,7 +1,8 @@
 // Helpers for UI tests with project roles (F-72, ADR 0016): a person without admin rights who has a role in the
 // project, and waiting until the UI knows that role.
-import type { ProjectRole } from "@kiste/api";
+
 import { PROJECT_ROLES } from "@kiste/core";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { screen, within } from "@testing-library/react";
 import { type FakeState, project } from "./test-utils";
 

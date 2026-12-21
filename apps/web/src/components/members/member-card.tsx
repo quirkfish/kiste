@@ -1,5 +1,5 @@
-import { type Member, type Project, type ProjectRole, unwrap } from "@kiste/api";
 import { PROJECT_ROLES } from "@kiste/core";
+import { type Member, type Project, type ProjectRole, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";

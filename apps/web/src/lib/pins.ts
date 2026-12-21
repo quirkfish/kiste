@@ -1,7 +1,7 @@
 // Anchored comments as markers (F-53, ADR 0013): which threads have a location, how they are numbered, and which points
 // of earlier versions appear as ghosts on the one shown. No DOM; the display lives in `components/pins/`. Only types come
 // from core (`import type`): Zod does not belong in the page bundle.
-import type { Comment } from "@kiste/api";
+import type { Comment } from "@quirkfish/kiste-api";
 import type { TFunction } from "i18next";
 import type { Thread } from "@/lib/comments";
 

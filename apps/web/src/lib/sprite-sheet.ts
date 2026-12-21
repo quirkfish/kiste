@@ -1,7 +1,7 @@
 // Sprite sheets on the web: which version is one, which frame is current, and the input when adding one later. No React;
 // player, tiles and form live in `components/sprite/`. The shape of the grid is defined by `@kiste/core/spritesheet`
 // (`metadata.spritesheet`).
-import type { VersionFile } from "@kiste/api";
+
 import {
   isSpriteSheet,
   type ResolvedSpriteSheet,
@@ -11,6 +11,7 @@ import {
   type SpriteSheet,
   spriteSheetOf,
 } from "@kiste/core/spritesheet";
+import type { VersionFile } from "@quirkfish/kiste-api";
 import { isSvg, viewableImage } from "@/lib/version-info";
 
 export {

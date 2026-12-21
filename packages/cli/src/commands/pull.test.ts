@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { Asset, Version } from "@kiste/api";
+import type { Asset, Version } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import { mimeOfPath } from "../mime.ts";
 import {

@@ -1,4 +1,4 @@
-import type { Asset } from "@kiste/api";
+import type { Asset } from "@quirkfish/kiste-api";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { AssetDetail } from "@/components/asset-detail/asset-detail";

@@ -1,4 +1,4 @@
-import { type Account, unwrap } from "@kiste/api";
+import { type Account, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouteContext } from "@tanstack/react-router";
 import { type MouseEvent, useRef, useState } from "react";

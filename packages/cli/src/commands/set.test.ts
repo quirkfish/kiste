@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Asset } from "@kiste/api";
-import { DIRECT_UPLOAD_LIMIT } from "@kiste/api";
+import type { Asset } from "@quirkfish/kiste-api";
+import { DIRECT_UPLOAD_LIMIT } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import {
   ASSET,

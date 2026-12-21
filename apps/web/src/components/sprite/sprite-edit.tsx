@@ -1,8 +1,8 @@
 // Adding a grid (`metadata.spritesheet`) after the fact from the viewer. A context like `PinsProvider`: the detail page
 // and a candidate's single view provide it, the lazily loaded image viewer reads it. Without a provider (guest page,
 // comparison, preview) there is no editing.
-import type { Asset, Candidate, Version } from "@kiste/api";
-import { unwrap } from "@kiste/api";
+import type { Asset, Candidate, Version } from "@quirkfish/kiste-api";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, use } from "react";
 import { client } from "@/api";

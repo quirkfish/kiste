@@ -1,7 +1,7 @@
 // Uploading per role (F-72, ADR 0016): the file picker button exists from editor up. The drop zone stays mounted for
 // everyone (otherwise the browser would open a dropped file and discard the app); without the right it only cancels the
 // drop and shows a notice. Plus the role notice on both project views.
-import type { ProjectRole } from "@kiste/api";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { roleLoaded } from "./test-roles";

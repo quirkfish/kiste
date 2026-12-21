@@ -1,7 +1,8 @@
 // Version status in the UI: which actions exist, neighbouring versions, the timeline of threads and status changes, and
 // the existing rejection after a 409 `already_rejected`.
-import { KisteApiError, type StatusChange, type UserRef, type Version } from "@kiste/api";
+
 import type { VersionStatus } from "@kiste/core";
+import { KisteApiError, type StatusChange, type UserRef, type Version } from "@quirkfish/kiste-api";
 import type { Thread } from "@/lib/comments";
 
 /**

@@ -1,5 +1,5 @@
-import { type KisteClient, newIdempotencyKey } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST } from "@kiste/core";
+import { type KisteClient, newIdempotencyKey } from "@quirkfish/kiste-api";
 import { explainNotFound, parseRef, resolveCandidateSet } from "../assets.ts";
 import { call, createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";

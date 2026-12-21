@@ -1,6 +1,6 @@
 // Provenance chain across runs (ADR 0014): "Run 1 → #17 → Run 2". The server only names each set's direct predecessors
 // (`derivedFrom`); further back is followed by reading the same for that set. No React.
-import type { CandidateSet } from "@kiste/api";
+import type { CandidateSet } from "@quirkfish/kiste-api";
 
 /** A candidate a set came from, with its current name and the reference of its set. */
 export type Origin = CandidateSet["derivedFrom"][number];

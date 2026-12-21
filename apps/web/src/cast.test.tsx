@@ -1,4 +1,4 @@
-import type { AssetRun } from "@kiste/api";
+import type { AssetRun } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { CastEntry } from "@/lib/cast";

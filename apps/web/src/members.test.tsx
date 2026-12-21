@@ -1,7 +1,7 @@
 // Project settings with member management: list, add, change role, remove, last project admin and who sees the
 // members (since ADR 0026 everyone in the project sees the page itself, because of the consumers). The fake server
 // (`test-members.ts`) enforces the real server's rules.
-import type { Member, ProjectRole, UserRef } from "@kiste/api";
+import type { Member, ProjectRole, UserRef } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { asRole, ROLES, roleLoaded } from "./test-roles";

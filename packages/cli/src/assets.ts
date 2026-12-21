@@ -1,6 +1,6 @@
 // Shared helpers for the commands that work with an asset or a candidate set (`push`, `pull`, `show`, `status`,
 // `comment`, `set`): resolve the reference `project/asset` and turn a 404 into an understandable message.
-import type { Asset, KisteClient } from "@kiste/api";
+import type { Asset, KisteClient } from "@quirkfish/kiste-api";
 import { call } from "./connection.ts";
 import { CliError, usageError } from "./errors.ts";
 

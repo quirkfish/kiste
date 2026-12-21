@@ -1,5 +1,5 @@
-import type { UserRef } from "@kiste/api";
 import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
+import type { UserRef } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";

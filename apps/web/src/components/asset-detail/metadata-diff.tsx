@@ -1,4 +1,4 @@
-import type { Version } from "@kiste/api";
+import type { Version } from "@quirkfish/kiste-api";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Panel } from "@/components/asset-detail/panel";

@@ -1,11 +1,11 @@
 // Test data through the API, the way an agent or the CLI would create it (bearer token of the test server).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createKisteClient, type ShareLinkCreated, unwrap } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST, PREVIEW_GLB_KIND, slugify } from "@kiste/core";
 import type { Anchor } from "@kiste/core/anchors";
 import { openDb } from "@kiste/core/db";
 import { type BrowserContext, expect, type Page } from "@playwright/test";
+import { createKisteClient, type ShareLinkCreated, unwrap } from "@quirkfish/kiste-api";
 import { ADMIN_TOKEN, originOf } from "./fixtures.ts";
 import { png } from "./png.ts";
 

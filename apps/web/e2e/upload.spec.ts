@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { unwrap } from "@kiste/api";
 import type { FileChooser, Page, Request } from "@playwright/test";
+import { unwrap } from "@quirkfish/kiste-api";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { assetTab, dropFiles } from "./helpers.ts";

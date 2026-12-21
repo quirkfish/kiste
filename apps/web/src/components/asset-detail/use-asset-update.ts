@@ -1,4 +1,4 @@
-import type { Asset } from "@kiste/api";
+import type { Asset } from "@quirkfish/kiste-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { ASSETS_KEY, assetQuery } from "@/api";
 

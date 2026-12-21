@@ -1,5 +1,5 @@
 // Pure rules of member management (`lib/members.ts`) and the texts for the error codes of the members API.
-import { KisteApiError } from "@kiste/api";
+import { KisteApiError } from "@quirkfish/kiste-api";
 import i18n from "i18next";
 import { expect, test } from "vitest";
 import { errorText } from "@/lib/errors";

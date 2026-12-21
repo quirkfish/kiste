@@ -1,5 +1,5 @@
-import { type ApiToken, type Project, unwrap } from "@kiste/api";
 import { TOKEN_PREFIX } from "@kiste/core";
+import { type ApiToken, type Project, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

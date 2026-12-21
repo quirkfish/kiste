@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { CandidateSet } from "@kiste/api";
+import type { CandidateSet } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import { json, kiste, type Recorded, recordingFetch, SERVER, TOKEN, tempDir } from "../testing.ts";
 

@@ -1,7 +1,7 @@
 // "Consumers" section of the project settings (ADR 0026, no. 6): list with name, files in the game and since when,
 // "Sign off" with confirmation for project admins, the hint without consumers. The fake server (`test-usage.ts`) keeps
 // the rules of the real server.
-import type { ProjectRole } from "@kiste/api";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { asRole, roleLoaded } from "./test-roles";

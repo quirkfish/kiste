@@ -1,5 +1,5 @@
 {
-  "name": "@kiste/cli",
+  "name": "@quirkfish/kiste",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "private": true,
@@ -10,8 +10,8 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@kiste/api": "workspace:*",
-    "@kiste/core": "workspace:*"
+    "@kiste/core": "workspace:*",
+    "@quirkfish/kiste-api": "workspace:*"
   },
   "devDependencies": {
     "vite": "^8.4.3"

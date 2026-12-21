@@ -18,7 +18,7 @@ import type {
   StatusChange,
   UserRef,
   Version,
-} from "@kiste/api";
+} from "@quirkfish/kiste-api";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";

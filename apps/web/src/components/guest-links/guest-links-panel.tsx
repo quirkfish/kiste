@@ -1,4 +1,4 @@
-import { type Asset, type ShareLink, unwrap } from "@kiste/api";
+import { type Asset, type ShareLink, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

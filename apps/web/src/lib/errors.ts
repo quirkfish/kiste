@@ -1,4 +1,9 @@
-import { isTransient, KisteApiError, KisteNetworkError, KisteProtocolError } from "@kiste/api";
+import {
+  isTransient,
+  KisteApiError,
+  KisteNetworkError,
+  KisteProtocolError,
+} from "@quirkfish/kiste-api";
 import type { TFunction } from "i18next";
 
 /**

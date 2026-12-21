@@ -1,4 +1,4 @@
-import type { Asset, Candidate } from "@kiste/api";
+import type { Asset, Candidate } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";

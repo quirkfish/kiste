@@ -1,12 +1,12 @@
 // Which server and which token the CLI talks to, and how it addresses them: the only way to HTTP is the generated
-// client `@kiste/api`.
+// client `@quirkfish/kiste-api`.
 import {
   createKisteClient,
   KisteApiError,
   type KisteClient,
   KisteNetworkError,
   KisteProtocolError,
-} from "@kiste/api";
+} from "@quirkfish/kiste-api";
 import { serverKey } from "./config.ts";
 import type { Context } from "./context.ts";
 import { CliError, EXIT_ERROR, usageError } from "./errors.ts";

@@ -1,4 +1,4 @@
-import type { Candidate, VersionFile } from "@kiste/api";
+import type { Candidate, VersionFile } from "@quirkfish/kiste-api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";

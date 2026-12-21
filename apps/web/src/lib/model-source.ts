@@ -1,7 +1,8 @@
 // Where the 3D viewer loads a model from (F-31, F-82) and which URLs the model may load in addition.
 // No three.js: the viewer selection needs this in the main bundle already.
-import type { Asset, VersionFile } from "@kiste/api";
+
 import { deriveAssetType, isGltf, meshFormat, PREVIEW_GLB_KIND } from "@kiste/core";
+import type { Asset, VersionFile } from "@quirkfish/kiste-api";
 import type { AssetSource, SourceRenditionList } from "@/lib/asset-source";
 import { mainFile } from "@/lib/version-info";
 

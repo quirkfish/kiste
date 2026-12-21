@@ -1,5 +1,5 @@
-import type { SharedAsset } from "@kiste/api";
 import { PRODUCT_NAME } from "@kiste/core";
+import type { SharedAsset } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { DownloadIcon } from "lucide-react";
 import { type ReactNode, useEffect, useMemo } from "react";

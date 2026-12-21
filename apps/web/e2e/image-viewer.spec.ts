@@ -1,5 +1,5 @@
-import { unwrap } from "@kiste/api";
 import type { Locator, Page } from "@playwright/test";
+import { unwrap } from "@quirkfish/kiste-api";
 import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { box, colorsIn, type Finger, touch } from "./helpers.ts";

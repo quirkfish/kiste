@@ -1,5 +1,5 @@
-import type { Comment } from "@kiste/api";
 import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
+import type { Comment } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import { ASSET, json, kiste, recordingFetch, SERVER, TOKEN, VERSION } from "../testing.ts";
 

@@ -1,5 +1,5 @@
-import { type Account, unwrap } from "@kiste/api";
 import { RESET_DEFAULT_HOURS } from "@kiste/core";
+import { type Account, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

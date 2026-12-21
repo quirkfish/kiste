@@ -1,7 +1,8 @@
 // Status changes of a version. The mutation belongs to the place that triggers it (actions in the page header) so an
 // error shows up there; afterwards history, versions, asset, list and search reload.
-import { unwrap } from "@kiste/api";
+
 import type { VersionStatus } from "@kiste/core";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { client, refreshAfterStatus } from "@/api";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";

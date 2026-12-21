@@ -3,7 +3,7 @@
 // 50 MB (creating it costs nothing, reading it yields zeros).
 import { existsSync, readFileSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DIRECT_UPLOAD_LIMIT } from "@kiste/api";
+import { DIRECT_UPLOAD_LIMIT } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import {
   ASSET,

@@ -1,4 +1,4 @@
-import type { Asset } from "@kiste/api";
+import type { Asset } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";

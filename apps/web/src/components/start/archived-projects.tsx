@@ -1,4 +1,4 @@
-import { type Project, unwrap } from "@kiste/api";
+import { type Project, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArchiveRestoreIcon, ChevronRightIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";

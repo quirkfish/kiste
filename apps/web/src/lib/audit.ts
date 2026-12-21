@@ -1,7 +1,8 @@
 // Audit log filters (F-75, ADR 0018) in the URL, the groups of the action filter from the catalog, and the links from an
 // entry to the pages of project, asset and version.
-import type { AuditEvent } from "@kiste/api";
+
 import { AUDIT_ACTIONS, AUDIT_TARGET_TYPES, actionsWithPrefix } from "@kiste/core";
+import type { AuditEvent } from "@quirkfish/kiste-api";
 
 /** Selectable time ranges; without one, everything the log still has applies. */
 export const AUDIT_RANGES = ["1h", "24h", "7d", "30d"] as const;

@@ -1,4 +1,4 @@
-import type { UserRef } from "@kiste/api";
+import type { UserRef } from "@quirkfish/kiste-api";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BotIcon, UserIcon } from "lucide-react";
 import {

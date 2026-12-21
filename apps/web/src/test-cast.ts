@@ -3,8 +3,9 @@
 // of the state, then most recent change first); the fake counts `counts` itself, by `type`, not by `state`.
 // Without a cast of its own for a project, the fake derives it from the test's assets (`derivedCast`), without a sync, so
 // uploaded assets also appear on the project page.
-import type { SearchHit } from "@kiste/api";
+
 import { CAST_STATES } from "@kiste/core";
+import type { SearchHit } from "@quirkfish/kiste-api";
 import type { CastEntry } from "@/lib/cast";
 
 /** A project's cast in the fake: entries and the last sync (`null`: never). */

@@ -2,9 +2,10 @@
 // them. A context, like `SpriteEditProvider`: the detail page and a candidate's single view provide it, the lazily
 // loaded 3D viewer reads it. Without a provider (guest page, comparison, preview) they cannot be set; a stored value
 // still applies.
-import type { Asset, Version } from "@kiste/api";
-import { unwrap } from "@kiste/api";
+
 import { MODEL_UNITS, MODEL_UP_AXES, type ModelOrientation } from "@kiste/core/model-orientation";
+import type { Asset, Version } from "@quirkfish/kiste-api";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, use } from "react";
 import { useTranslation } from "react-i18next";

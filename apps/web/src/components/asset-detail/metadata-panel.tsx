@@ -1,4 +1,4 @@
-import type { Version } from "@kiste/api";
+import type { Version } from "@quirkfish/kiste-api";
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

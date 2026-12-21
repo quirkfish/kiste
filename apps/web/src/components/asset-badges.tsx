@@ -1,5 +1,5 @@
-import type { SearchHit, UserRef } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
+import type { SearchHit, UserRef } from "@quirkfish/kiste-api";
 import type { TFunction } from "i18next";
 import {
   AudioLinesIcon,

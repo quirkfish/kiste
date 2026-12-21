@@ -1,9 +1,10 @@
 // Comment and user endpoints of the fake server (see `test-utils.tsx`), modelled on the real server: permissions
 // (own comments, admins also those of others), 409 when deleting a root comment with replies by others, and the
 // asset's `openComments` counter.
-import type { Comment, SearchHit, UserRef, Version } from "@kiste/api";
+
 import { type Anchor, anchorPixels } from "@kiste/core/anchors";
 import { mentionedHandles } from "@kiste/core/mentions";
+import type { Comment, SearchHit, UserRef, Version } from "@quirkfish/kiste-api";
 
 export type FakeUser = { id: string; handle: string; name: string; kind: string; isAdmin: boolean };
 

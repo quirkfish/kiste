@@ -1,4 +1,4 @@
-import type { VersionFile } from "@kiste/api";
+import type { VersionFile } from "@quirkfish/kiste-api";
 import { expect, test } from "vitest";
 import { isText, languageOf } from "@/lib/text-source";
 import { hit, version } from "./test-utils";

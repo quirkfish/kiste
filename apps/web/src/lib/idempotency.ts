@@ -1,7 +1,7 @@
 // One `Idempotency-Key` per operation (ADR 0011): retrying the same operation (an error, a lost response) sends the same
 // key, so nothing is created twice. If the content changes (another name, another target), it is a different operation:
 // the server would reject the same key with different content with 422.
-import { newIdempotencyKey } from "@kiste/api";
+import { newIdempotencyKey } from "@quirkfish/kiste-api";
 
 /** Holds the key of the operation currently running or that failed last. */
 export function createKeyring(make: () => string = newIdempotencyKey) {

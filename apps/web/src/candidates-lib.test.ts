@@ -1,4 +1,4 @@
-import type { CandidateSetDetail } from "@kiste/api";
+import type { CandidateSetDetail } from "@quirkfish/kiste-api";
 import i18n from "i18next";
 import { expect, test } from "vitest";
 import {

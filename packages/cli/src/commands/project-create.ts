@@ -1,5 +1,5 @@
-import { KisteApiError, newIdempotencyKey } from "@kiste/api";
 import { PROJECT_COLORS, slugify } from "@kiste/core";
+import { KisteApiError, newIdempotencyKey } from "@quirkfish/kiste-api";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, EXIT_ERROR, usageError } from "../errors.ts";
 import { DESCRIPTION_EXCERPT, excerpt, plain } from "../format.ts";

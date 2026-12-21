@@ -1,6 +1,6 @@
-import type { Asset, CandidateSet, Comment, UserRef, Version } from "@kiste/api";
 import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import { checksOf, checksSummary } from "@kiste/core/checks";
+import type { Asset, CandidateSet, Comment, UserRef, Version } from "@quirkfish/kiste-api";
 import { parseRef, resolveAsset } from "../assets.ts";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import { usageError } from "../errors.ts";

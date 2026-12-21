@@ -1,4 +1,4 @@
-import type { Asset, AssetRun } from "@kiste/api";
+import type { Asset, AssetRun } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,4 @@
-import type { ProjectRole } from "@kiste/api";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { expect, test } from "vitest";
 import { can, type ProjectAction } from "@/lib/can";
 

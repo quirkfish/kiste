@@ -1,5 +1,5 @@
-import { type Agent, unwrap } from "@kiste/api";
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, NAME_MAX_LENGTH } from "@kiste/core";
+import { type Agent, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,5 +1,5 @@
-import { unwrap } from "@kiste/api";
 import type { Page } from "@playwright/test";
+import { unwrap } from "@quirkfish/kiste-api";
 import { COMFY_PNG, seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { assetTab } from "./helpers.ts";

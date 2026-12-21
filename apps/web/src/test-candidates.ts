@@ -7,8 +7,16 @@
 // unbuilt candidate (without `targetVersion`) the pick: no target, no copy, no `not_in_target`.
 // Keep and decision honour the `Idempotency-Key` (ADR 0011). A set is an asset of kind `candidate_set` in `assets`;
 // its candidates are the versions in `versions` (`candidate()`), as on the server.
-import type { Candidate, CandidateSet, Project, SearchHit, UserRef, Version } from "@kiste/api";
+
 import { OUTCOME_NOTE_MAX_LENGTH, OUTCOME_REASONS, suggestName } from "@kiste/core";
+import type {
+  Candidate,
+  CandidateSet,
+  Project,
+  SearchHit,
+  UserRef,
+  Version,
+} from "@quirkfish/kiste-api";
 import type { Origin } from "@/lib/origin";
 
 const NOW = "2026-01-01T00:00:00.000Z";

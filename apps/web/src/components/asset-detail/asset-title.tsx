@@ -1,5 +1,5 @@
-import { type Asset, unwrap } from "@kiste/api";
 import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@kiste/core";
+import { type Asset, unwrap } from "@quirkfish/kiste-api";
 import { useTranslation } from "react-i18next";
 import { client } from "@/api";
 import { EditableText } from "@/components/asset-detail/editable-text";

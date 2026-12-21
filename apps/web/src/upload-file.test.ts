@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { KisteNetworkError, KisteProtocolError } from "@kiste/api";
+import { KisteNetworkError, KisteProtocolError } from "@quirkfish/kiste-api";
 import { afterEach, expect, test, vi } from "vitest";
 import { client } from "./api";
 import { createResumeStore } from "./lib/resume-store";

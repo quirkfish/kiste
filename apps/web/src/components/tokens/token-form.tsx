@@ -1,6 +1,6 @@
-import type { Agent, ApiToken, TokenScope } from "@kiste/api";
-import { unwrap } from "@kiste/api";
 import { AGENT_TOKEN_SCOPES, minRole, TOKEN_NAME_MAX_LENGTH, TOKEN_SCOPES } from "@kiste/core";
+import type { Agent, ApiToken, TokenScope } from "@quirkfish/kiste-api";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";

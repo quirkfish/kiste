@@ -1,7 +1,8 @@
 // Video in the browser (F-34): when the video player shows a version. No React: the viewer selection needs this in the
 // main bundle already.
-import type { Asset, VersionFile } from "@kiste/api";
+
 import { deriveAssetType } from "@kiste/core";
+import type { Asset, VersionFile } from "@quirkfish/kiste-api";
 import { mainFile } from "@/lib/version-info";
 
 /**

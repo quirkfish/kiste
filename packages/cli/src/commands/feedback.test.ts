@@ -1,4 +1,4 @@
-import type { FeedbackGroup, FeedbackThread } from "@kiste/api";
+import type { FeedbackGroup, FeedbackThread } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import { json, kiste, type Recorded, recordingFetch, SERVER, TOKEN } from "../testing.ts";
 

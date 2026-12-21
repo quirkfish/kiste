@@ -1,4 +1,4 @@
-import { unwrap } from "@kiste/api";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookmarkIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";

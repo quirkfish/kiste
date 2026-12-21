@@ -1,4 +1,4 @@
-import { type Agent, unwrap } from "@kiste/api";
+import { type Agent, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";

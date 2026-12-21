@@ -1,5 +1,5 @@
-import type { SearchHit } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
+import type { SearchHit } from "@quirkfish/kiste-api";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { memo, useState } from "react";

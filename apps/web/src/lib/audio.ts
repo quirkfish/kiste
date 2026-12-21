@@ -1,7 +1,8 @@
 // Audio in the browser (F-35): when the audio player shows a version, whether the browser supports the format, and that
 // only one playback runs at a time. No React: the viewer selection needs this in the main bundle already.
-import type { Asset, VersionFile } from "@kiste/api";
+
 import { audioMimeOf, deriveAssetType, normalizeMime } from "@kiste/core";
+import type { Asset, VersionFile } from "@quirkfish/kiste-api";
 import { mainFile } from "@/lib/version-info";
 
 type AudioFile = Pick<VersionFile, "path" | "mime">;

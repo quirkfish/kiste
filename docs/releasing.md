@@ -43,6 +43,13 @@ that was already pushed is overwritten by the next run.
 Tag releases in version order: the workflow moves `latest` to whatever it builds, so a patch for an older minor version
 (`v0.1.5` after `v0.2.0`) would move `latest` back. Do not tag those until the workflow handles them.
 
+## Package names
+
+The publishable packages are `@quirkfish/kiste` (`packages/cli`, the command `kiste`) and `@quirkfish/kiste-api`
+(`packages/api`, MIT). `@kiste/core`, `@kiste/server` and `@kiste/web` are internal and never published; the npm scope
+`@kiste` belongs to someone else ([ADR 0032](decisions/0032-npm-package-names.md)). No release publishes to npm yet: both
+packages are still `private`, and the CLI is delivered by the server (`/cli/kiste.mjs`, ADR 0010) and in the image.
+
 ## Once, before the first release
 
 - After the first push, the package `ghcr.io/quirkfish/kiste` appears under the organization's packages. Make it public

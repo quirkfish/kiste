@@ -1,4 +1,4 @@
-import { newIdempotencyKey } from "@kiste/api";
+import { newIdempotencyKey } from "@quirkfish/kiste-api";
 import { explainNotFound, parseRef, resolveCandidateSet } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { usageError } from "../errors.ts";

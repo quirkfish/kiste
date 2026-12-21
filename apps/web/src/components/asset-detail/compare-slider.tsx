@@ -1,4 +1,4 @@
-import type { Asset, Version } from "@kiste/api";
+import type { Asset, Version } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronsLeftRightIcon } from "lucide-react";
 import { useRef, useState } from "react";

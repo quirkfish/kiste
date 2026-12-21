@@ -1,6 +1,6 @@
 // Comment mutations. Every place that changes something has its own mutation so the error shows up where the person
 // expects it; afterwards comments, asset, list and search reload.
-import { unwrap } from "@kiste/api";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { client, refreshAfterComment } from "@/api";
 import type { Anchor } from "@/lib/pins";

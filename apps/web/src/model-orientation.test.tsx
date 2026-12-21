@@ -1,6 +1,6 @@
 // OBJ and STL in the 3D viewer: loaded directly, rotated and scaled by `metadata.model`, dimensions in a fitting unit,
 // a notice without that information, setting axis and unit afterwards (live, saving only as an editor), progress and cancel.
-import type { VersionFile } from "@kiste/api";
+import type { VersionFile } from "@quirkfish/kiste-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";

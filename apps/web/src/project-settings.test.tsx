@@ -1,8 +1,9 @@
 // The "Project" section of the project settings (ADR 0029): change name, description and color (the address is for
 // information only, ADR 0016), archive with confirmation and restore, errors while doing so; who sees it; the
 // description in the project header as Markdown.
-import type { Project } from "@kiste/api";
+
 import { PROJECT_COLORS } from "@kiste/core";
+import type { Project } from "@quirkfish/kiste-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { ROLES } from "./test-roles";

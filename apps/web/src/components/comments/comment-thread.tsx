@@ -1,4 +1,4 @@
-import type { Asset, Comment, User, Version } from "@kiste/api";
+import type { Asset, Comment, User, Version } from "@quirkfish/kiste-api";
 import { CircleCheckIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,5 +1,5 @@
-import { createKisteClient, unwrap } from "@kiste/api";
 import type { Locator, Page } from "@playwright/test";
+import { createKisteClient, unwrap } from "@quirkfish/kiste-api";
 import { ADMIN, seed, setupAdmin } from "./data.ts";
 import { inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";

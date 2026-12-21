@@ -1,7 +1,7 @@
 // Guest links on the asset page (F-76, ADR 0019): button and panel per role, the dialog that shows the link once, with
 // warnings and honest texts, the list with states, and revoking. The expectation per role is written out by hand here,
 // not computed from `can`.
-import { KisteApiError, type ShareLink } from "@kiste/api";
+import { KisteApiError, type ShareLink } from "@quirkfish/kiste-api";
 import { onlineManager } from "@tanstack/react-query";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";

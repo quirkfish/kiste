@@ -1,4 +1,3 @@
-import { type Project, unwrap } from "@kiste/api";
 import {
   DESCRIPTION_MAX_LENGTH,
   NAME_MAX_LENGTH,
@@ -6,6 +5,7 @@ import {
   type ProjectColor,
   slugify,
 } from "@kiste/core";
+import { type Project, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,6 +1,6 @@
 // The sidebar (ADR 0029, section 1): start, library and the projects. The rendering lives in `components/sidebar.tsx`;
 // what can be tested without React lives here.
-import type { Project } from "@kiste/api";
+import type { Project } from "@quirkfish/kiste-api";
 import { parseAssetSearch } from "@/lib/asset-search";
 import { inventoryTotal, type StateCounts } from "@/lib/inventory";
 

@@ -18,7 +18,7 @@
     "seed": "node apps/server/src/seed.ts",
     "format": "biome check --write .",
     "changelog": "node scripts/changelog.ts",
-    "api:generate": "node apps/server/src/dump-openapi.ts packages/api/openapi.json && pnpm --filter @kiste/api exec openapi-typescript openapi.json -o src/schema.ts"
+    "api:generate": "node apps/server/src/dump-openapi.ts packages/api/openapi.json && pnpm --filter @quirkfish/kiste-api exec openapi-typescript openapi.json -o src/schema.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

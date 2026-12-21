@@ -1,4 +1,4 @@
-import type { Asset, Comment } from "@kiste/api";
+import type { Asset, Comment } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

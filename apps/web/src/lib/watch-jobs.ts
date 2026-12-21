@@ -1,4 +1,4 @@
-import { KisteApiError } from "@kiste/api";
+import { KisteApiError } from "@quirkfish/kiste-api";
 import type { QueryClient } from "@tanstack/react-query";
 import { refreshAfterJobs, renditionsQuery } from "@/api";
 

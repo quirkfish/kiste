@@ -1,6 +1,6 @@
 // Role errors: their own texts instead of the CSRF text, and a 403 `insufficient_role` or `admin_required` refreshes the
 // project list and `me` (`router.ts`); a 403 `forbidden` (CSRF) does not.
-import { KisteApiError } from "@kiste/api";
+import { KisteApiError } from "@quirkfish/kiste-api";
 import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";

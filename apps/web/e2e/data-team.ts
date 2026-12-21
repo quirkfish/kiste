@@ -5,9 +5,10 @@
 //
 // Cost: every acceptance computes an Argon2 hash, every sign-in (`openAs`) another one. At most one human with a role
 // and two contexts per test.
-import { createKisteClient, unwrap } from "@kiste/api";
+
 import type { ProjectRole } from "@kiste/core";
 import type { APIResponse, BrowserContext } from "@playwright/test";
+import { createKisteClient, unwrap } from "@quirkfish/kiste-api";
 import { ADMIN_TOKEN, originOf } from "./fixtures.ts";
 
 /** Credentials of an invited human. */

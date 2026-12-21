@@ -1,7 +1,8 @@
 // biome-ignore-all lint/a11y/useSemanticElements: the grid is made of elements with ARIA roles so it can become a list on phones (like `hit-table.tsx`).
 // biome-ignore-all lint/a11y/useFocusableInteractive: rows and cells are structure, not controls (no `grid`); what is inside them is operated.
-import type { AuditEvent } from "@kiste/api";
+
 import { AUDIT_ACTIONS } from "@kiste/core";
+import type { AuditEvent } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
 import { memo } from "react";
