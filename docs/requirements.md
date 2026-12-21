@@ -210,11 +210,10 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 Still open, roughly in this order:
 
 - **Docker image for arm64** (F-107, [#97](https://github.com/quirkfish/kiste/issues/97)).
-- **Asset requests** (F-67, [#96](https://github.com/quirkfish/kiste/issues/96)).
 - **Media and storage**: S3-compatible storage (F-91); audio and video completed: time anchors in the web UI (F-53), posters and transcoding via ffmpeg (F-83); the optional Blender worker for `.blend` previews (F-84, F-66).
 - **Accessibility review** of the web UI.
 
-Later ideas: collections/boards, saved searches (F-44), similarity search (F-45), notifications and webhooks (F-54, F-55, F-65), OIDC (F-77), Postgres (F-101), project export and a backup command (F-93, F-105), PDF viewer (F-37), FBX (F-36).
+Later ideas: asset requests (F-67, [#96](https://github.com/quirkfish/kiste/issues/96); only if users ask for them), collections/boards, saved searches (F-44), similarity search (F-45), notifications and webhooks (F-54, F-55, F-65), OIDC (F-77), Postgres (F-101), project export and a backup command (F-93, F-105), PDF viewer (F-37), FBX (F-36).
 
 ## 9. Open questions
 
