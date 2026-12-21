@@ -206,7 +206,7 @@ Global options go before or after the command, a command's own options after its
 | `push <file> --new <project> [--name n] [--description text\|@file] [--tag t]…` | new asset with its first version, plus description and tags (section 8) | `write` |
 | `push <file> --asset <project/asset>` | new version, becomes the current one | `read`, `write` |
 | `update <project/asset\|project/set> [--name n] [--description text\|@file] [--tag t]… [--untag t]…` | change the name, description and tags of an asset or candidate set (section 8) | `read`, `write` |
-| `pull <project/asset> [--version n] [-o path] [--force]` | download the main file and verify its SHA-256; if a `kiste.json` lies above it, record the file there (section 2.2) | `read` |
+| `pull <project/asset> [--version n] [-o path] [--force]` | download the main file and verify its SHA-256; if a `kiste.json` lies above it, record the file there (section 2.2). Always give `-o <path>`: without it (or with `-o <directory>`) the file keeps the uploader's name, which `pull` accepts only for an image, audio, video or model file whose extension fits its type and never for a name that starts with `.` or `-`, contains `:` or invisible characters, ends with `.` or a space, is a Windows device name (`CON`, `NUL.txt`, `COM1`) or `kiste.json` (otherwise exit 1, `invalid_name`) | `read` |
 | `init [--name n]` | create `kiste.json` in the current directory, usually the root of the game repo, and name the consumer; with `--name` in a repo that has a `kiste.json`, rename it (section 2.2) | create: –; rename: `write` |
 | `sync [--dry-run]` | check the files from `kiste.json` and tell Kiste which versions the game uses (section 2.2) | `write` |
 | `search [term…] [--any] [--sort s] [--kind k] [--project s] [--type t] [--status s] [--tag t] [--in-game state] [--limit n]` | full text and filters; `--any`: one word is enough, `--sort approved`: approved first, `--kind any`: sets too (without `--kind`, sets are not listed; section 8) | `read` |
@@ -676,7 +676,7 @@ add_comment {"asset": "moonbase/ship", "version": 2, "body": "Stern too narrow."
 
 The result names `anchor` (for images also `anchorPx`). The input validation already rejects a wrong shape (`x` over 1, unknown `kind`: `Invalid arguments for tool add_comment: … at anchor.x`); the server rejects a kind that does not fit the file type (`Error anchor_invalid (HTTP 422): …`).
 
-**Agents with vision.** An agent that can look at images downloads the main file (`kiste pull <project/asset> --version <n>`; for a candidate `<n>` is its number) and looks at pixel `anchorPx` to see what the comment points to. The pixels refer to this file, not to a thumbnail. Kiste does not deliver an image of the spot; the agent has the coordinates.
+**Agents with vision.** An agent that can look at images downloads the main file (`kiste pull <project/asset> --version <n> -o <path>`; for a candidate `<n>` is its number) and looks at pixel `anchorPx` to see what the comment points to. The pixels refer to this file, not to a thumbnail. Kiste does not deliver an image of the spot; the agent has the coordinates.
 
 **3D and Blender.** `node` names the object the point lies on. This relies on the convention that `preview-glb` keeps the object names from Blender:
 
@@ -730,7 +730,7 @@ kiste set favorite moonbase/anchor-run-1 2
 # Favorite of moonbase/anchor-run-1: candidate #2.
 # It is now moonbase/anchor version 4, the current version (draft).
 # Web UI: https://kiste.example.org/p/moonbase/a/anchor?v=4
-# Keep working with: kiste pull moonbase/anchor
+# Keep working with: kiste pull moonbase/anchor -o <path>
 ```
 
 MCP: `set_favorite {"set": "moonbase/anchor-run-1", "number": 2}` → `{"set": …, "favorite": 2, "pick": 2, "target": {"ref": "moonbase/anchor", "version": 4, "url": "…?v=4"}, "url": …}`. REST: `PUT /candidate-sets/{id}/favorite` with `{"number": 2}`, scope `write`, with `Idempotency-Key`.
@@ -964,7 +964,7 @@ The administration codes come only with a web UI session or the admin token, so 
 | `manifest` | `kiste.json` is not valid (`init`, `pull`, `sync`) |
 | `candidate_set`, `not_a_candidate_set`, `no_version` | `push` to a set; `set add`, `set favorite`, `set built` and `set promote` on an asset; no current version (give `--version`) |
 | `no_image_size` | `comment --at` in pixels, but the version's image size is not in the metadata yet (the job runs after the upload); try again later |
-| `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: target file exists (`--force`), file not writable, SHA-256 differs, unusable file name |
+| `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: target file exists (`--force`), file not writable, SHA-256 differs, the uploader's file name is not safe as a local name (give `-o <file>`) |
 | `internal` | unexpected error |
 
 With MCP, the server's code is always in the error text.
@@ -1025,8 +1025,8 @@ kiste set favorite moonbase/anchor-run-1 2
 # Favorite of moonbase/anchor-run-1: candidate #2.
 # It is now moonbase/anchor version 4, the current version (draft).
 # Web UI: https://kiste.example.org/p/moonbase/a/anchor?v=4
-# Keep working with: kiste pull moonbase/anchor
-kiste pull moonbase/anchor                    # continue with the favorite, e.g. as the base for the texture
+# Keep working with: kiste pull moonbase/anchor -o <path>
+kiste pull moonbase/anchor -o anchor.glb      # continue with the favorite, e.g. as the base for the texture
 ```
 
 With MCP: `set_favorite {"set": "moonbase/anchor-run-1", "number": 2}` and then `get_download_url {"asset": "moonbase/anchor"}`. The agent does not wait for a human.
@@ -1312,7 +1312,7 @@ kiste set favorite moonbase/laser-takes 1
 # Favorite of moonbase/laser-takes: candidate #1.
 # It is now moonbase/laser version 2, the current version (draft).
 # Web UI: https://kiste.example.org/p/moonbase/a/laser?v=2
-# Keep working with: kiste pull moonbase/laser
+# Keep working with: kiste pull moonbase/laser -o <path>
 ```
 
 ```text

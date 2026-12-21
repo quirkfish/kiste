@@ -51,7 +51,7 @@ describe("set favorite", () => {
         "Favorite of space/anchor-run-1: candidate #2.",
         "It is now space/anchor version 4, the current version (draft).",
         `Web UI: ${SERVER}/p/space/a/anchor?v=4`,
-        "Keep working with: kiste pull space/anchor",
+        "Keep working with: kiste pull space/anchor -o <path>",
         "",
       ].join("\n"),
     );

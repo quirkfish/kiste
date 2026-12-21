@@ -341,9 +341,14 @@ describe("kiste.mjs: asset commands", { timeout: 120_000 }, () => {
     expect(comments).toEqual([]);
     expect((await run(["show", "flow/anchor"])).stdout).toContain("v1*      draft");
 
-    // Fetch into another, empty directory: the file name comes from the version.
+    // Fetch into another, empty directory. A .bin file does not keep the uploader's name (#16): -o names it.
     const other = await download();
-    const pulled = await kiste(other.dir, ["pull", "flow/anchor", "--json"], { env: adminEnv() });
+    const unnamed = await kiste(other.dir, ["pull", "flow/anchor"], { env: adminEnv() });
+    expect(unnamed.code).toBe(1);
+    expect(unnamed.stderr).toContain("Choose one with -o <file>");
+    const pulled = await kiste(other.dir, ["pull", "flow/anchor", "-o", "anchor.bin", "--json"], {
+      env: adminEnv(),
+    });
     expect(pulled.code).toBe(0);
     const out = join(other.dir, "anchor.bin");
     expect(JSON.parse(pulled.stdout)).toMatchObject({
@@ -362,13 +367,17 @@ describe("kiste.mjs: asset commands", { timeout: 120_000 }, () => {
     const second = await run(["push", "anchor.bin", "--asset", "flow/anchor", "--json"]);
     expect(second.code).toBe(0);
     expect(JSON.parse(second.stdout)).toMatchObject({ number: 2, status: "draft" });
-    const again = await kiste(other.dir, ["pull", "flow/anchor"], { env: adminEnv() });
+    const again = await kiste(other.dir, ["pull", "flow/anchor", "-o", "anchor.bin"], {
+      env: adminEnv(),
+    });
     expect(again.code).toBe(1);
     expect(again.stderr).toContain("already exists");
     expect(sha256Of(readFileSync(out))).toBe(sha256);
-    const first = await kiste(other.dir, ["pull", "flow/anchor", "--version", "1", "--force"], {
-      env: adminEnv(),
-    });
+    const first = await kiste(
+      other.dir,
+      ["pull", "flow/anchor", "--version", "1", "-o", "anchor.bin", "--force"],
+      { env: adminEnv() },
+    );
     expect(first.code).toBe(0);
     expect(sha256Of(readFileSync(out))).toBe(sha256);
     for (const output of [pushed, found, table, shown, pulled, second, again, first]) {
@@ -872,7 +881,7 @@ describe("kiste.mjs: asset commands", { timeout: 120_000 }, () => {
     const out = join(cli.dir, "trap-out");
     mkdirSync(out);
 
-    const pulled = await run(["pull", "terminal/trap", "-o", out]);
+    const pulled = await run(["pull", "terminal/trap", "-o", join(out, "ok.bin")]);
     const shown = await run(["show", "terminal/trap"]);
     for (const result of [pulled, shown]) {
       expect(result.code).toBe(0);
@@ -906,7 +915,9 @@ describe("kiste.mjs: asset commands", { timeout: 120_000 }, () => {
     expect(stored.body.files).toMatchObject([{ sha256, size: big.length }]);
 
     const target = await download();
-    const pulled = await kiste(target.dir, ["pull", "gross/gross", "--json"], { env: adminEnv() });
+    const pulled = await kiste(target.dir, ["pull", "gross/gross", "-o", "gross.bin", "--json"], {
+      env: adminEnv(),
+    });
     expect(pulled.code).toBe(0);
     expect(JSON.parse(pulled.stdout)).toMatchObject({ size: big.length, sha256 });
     expect(sha256Of(readFileSync(join(target.dir, "gross.bin")))).toBe(sha256);
@@ -1444,7 +1455,7 @@ describe("kiste.mjs: review and candidate commands", { timeout: 120_000 }, () =>
     expect(favorite.stdout).toContain(
       "It is now review/buoy version 2, the current version (draft).\n",
     );
-    expect(favorite.stdout).toContain("Keep working with: kiste pull review/buoy\n");
+    expect(favorite.stdout).toContain("Keep working with: kiste pull review/buoy -o <path>\n");
     const buoy = (await t.api("GET", `/assets/${anchor.id}`)).body;
     expect(buoy).toMatchObject({ currentVersion: 2, status: "draft" });
 

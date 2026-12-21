@@ -95,7 +95,7 @@ export const init: Command = {
         [
           `Created ${file} for the consumer ${plain(consumer)}${derived ? ` (from ${FROM[derived.source]})` : ""}.`,
           "Every checkout and worktree of this repo should report under the same name; to choose another: kiste init --name <name>.",
-          "Fetch assets with kiste pull, then run kiste sync after every change.",
+          "Fetch assets with kiste pull <project/asset> -o <path>, then run kiste sync after every change.",
         ].join("\n"),
       );
       if (consumer === USAGE_DEFAULT_CONSUMER && given === undefined) {

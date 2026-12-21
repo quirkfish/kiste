@@ -4,25 +4,60 @@ import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
+import { deriveAssetType } from "@kiste/core";
 import { explainNotFound, parseRef, resolveAsset, versionNumber } from "../assets.ts";
 import { call, createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";
 import { formatSize, plain, shortHash } from "../format.ts";
 import { optionsHelp } from "../help.ts";
 import { MANIFEST_NAME, recordPull, UNNAMED_NOTE } from "../manifest.ts";
+import { mimeOfPath } from "../mime.ts";
 import { integerOption, stringOption } from "../options.ts";
 import type { Command } from "./command.ts";
 
+/** The kinds of file whose name `pull` takes from the server: media, which no tool reads as code or configuration. */
+const MEDIA = new Set(["image", "audio", "video", "model"]);
+
 /**
- * The file name from a version's path (`textures/hull.png` becomes `hull.png`). The path comes from the server: a name
- * that would lead out of the directory or control the reader's terminal is not used.
+ * Windows device names, with any extension and with spaces before it (`CON`, `nul.txt`, `COM1 .png`): opening one
+ * opens the device, not a file. The superscript digits count too.
  */
-function fileNameOf(path: string): string {
-  const name = path.split(/[/\\]/).at(-1) ?? "";
-  if (name === "" || name === "." || name === ".." || plain(name) !== name) {
+const DEVICE_NAME = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])\s*(\..*)?$/i;
+
+/**
+ * Why a name from the server must not become a local file name, or `undefined`. The uploader chooses the name and a new
+ * version is current at once, so `kiste pull` without `-o` must not write what a tool in the directory would read
+ * (`.npmrc`, `.envrc`, `CLAUDE.md`, `conftest.py`, `Makefile`), what a shell reads as an option (`-rf`), what Windows
+ * reads as a device or a stream (`CON`, `a.txt:stream`) or shortens (`trailing.`), our own `kiste.json`, or a name with
+ * characters the reader cannot see. Beyond that only a media file whose extension fits its type keeps its name.
+ */
+export function unsafeName(name: string, mime: string): string | undefined {
+  if (name === "" || name === "." || name === "..") return "it is empty or a directory";
+  if (plain(name) !== name) return "it contains control or invisible characters";
+  if (name.startsWith(".")) return "it starts with a dot";
+  if (name.startsWith("-")) return "it starts with -";
+  if (name.includes(":")) return "it contains a colon";
+  if (/[. ]$/.test(name)) return "it ends with a dot or a space";
+  if (DEVICE_NAME.test(name)) return "it is a Windows device name";
+  if (name.toLowerCase() === MANIFEST_NAME) return `it is ${MANIFEST_NAME}`;
+  const byExtension = deriveAssetType(mimeOfPath(name), name);
+  if (!MEDIA.has(byExtension) || deriveAssetType(mime, name) !== byExtension) {
+    return "only image, audio, video and model files whose extension fits their type keep their name";
+  }
+  return undefined;
+}
+
+/**
+ * The file name from a version's main file (`textures/hull.png` becomes `hull.png`). The name comes from the server: it
+ * is used only if `unsafeName` finds nothing wrong with it, otherwise `-o <file>` has to name the file.
+ */
+function fileNameOf(file: { path: string; mime: string }): string {
+  const name = file.path.split(/[/\\]/).at(-1) ?? "";
+  const why = unsafeName(name, file.mime);
+  if (why !== undefined) {
     throw new CliError(
       "invalid_name",
-      "The file name in this version is not usable as a local name. Choose one with -o <path>.",
+      `The file name in this version is not usable as a local name (${why}). Choose one with -o <file>.`,
     );
   }
   return name;
@@ -74,7 +109,7 @@ export const pull: Command = {
       ["--version <n>", "Version to download (default: the current one)"],
       [
         "-o, --output <path>",
-        "File or directory to save to (default: the file's name in the current directory)",
+        "File or directory to save to (default: the file's name in the current directory, only for image, audio, video and model files)",
       ],
       ["--force", "Overwrite an existing file"],
     ]),
@@ -82,10 +117,14 @@ export const pull: Command = {
     "The file is written to a temporary file next to the target and renamed only when its SHA-256 matches",
     "the one the server has on record; otherwise nothing is left behind and the command fails. A version",
     "with more than one file saves only its main file.",
+    "Without -o <file> the file keeps the name the uploader gave it, but only an image, audio, video or model file",
+    "whose extension fits its type, and never a name that starts with a dot or -, contains a colon or invisible",
+    `characters, ends with a dot or a space, is a Windows device name or ${MANIFEST_NAME}; anything else needs -o <file>`,
+    "(error invalid_name). Fetch files into a repo with -o <path> anyway: the path is then yours, not the uploader's.",
     `If a ${MANIFEST_NAME} lies in the target's directory or above (kiste init), the file is recorded there with`,
     "its path, ref, version and SHA-256, replacing an entry for the same path; kiste sync reports the list as what",
     "the repo uses, under its consumer name. In every repo that uses assets from Kiste, run kiste init once, fetch",
-    "assets with kiste pull, and run kiste sync after every change; a repo reports for each project it has files",
+    "assets with kiste pull -o <path>, and run kiste sync after every change; a repo reports for each project it has files",
     `from. Candidate sets are never recorded. A ${MANIFEST_NAME} without a consumer name gets a note on stderr.`,
     "With --json the output is {ref, version, file, path, size, sha256, recorded}; recorded is the path in",
     `${MANIFEST_NAME} or null.`,
@@ -123,7 +162,7 @@ export const pull: Command = {
     const main = version.files.find((f) => f.role === "main");
     if (!main) throw new CliError("server", `Version ${number} of ${asset.ref} has no main file.`);
 
-    const target = destination.file ?? join(destination.dir, fileNameOf(main.path));
+    const target = destination.file ?? join(destination.dir, fileNameOf(main));
     const taken = await entryAt(target);
     if (taken?.isDirectory()) throw new CliError("exists", `${target} is a directory.`);
     if (taken && !force) {
