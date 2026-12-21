@@ -255,6 +255,7 @@ export function hit(projectSlug: string, name: string, fields: Partial<SearchHit
     updatedAt: NOW,
     url: `http://localhost:3000/p/${projectSlug}/a/${slug}`,
     thumbnailSha256: null,
+    currentVersionCreatedAt: fields.currentVersion === null ? null : NOW,
     creator: null,
     counts: null,
     pick: null,
@@ -474,7 +475,7 @@ const STATUS_RANK: Record<string, number> = { approved: 0, review: 1, draft: 2, 
 
 /**
  * `GET /search` and `GET /tags`: filters like the server; the search term matches name, description and tags (every
- * word; with `match=any` one is enough, and hits with more words come first); sorting by name, latest activity and
+ * word; with `match=any` one is enough, and hits with more words come first); sorting by name, latest activity, newest version and
  * "approved first", otherwise in the order of `assets`.
  */
 function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
@@ -517,6 +518,10 @@ function searchApi(assets: SearchHit[], route: string, query: URLSearchParams) {
     STATUS_RANK[a.kind === "asset" ? (a.status ?? "draft") : "draft"] ?? 2;
   if (param("sort") === "name") matching.sort((a, b) => a.name.localeCompare(b.name));
   if (param("sort") === "updated") matching.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const versionTime = (a: SearchHit) => a.currentVersionCreatedAt ?? a.createdAt;
+  if (param("sort") === "version") {
+    matching.sort((a, b) => versionTime(b).localeCompare(versionTime(a)));
+  }
   // More matched words first; with "approved first" by status rank (stable: otherwise the list's order).
   if (param("sort") === "relevance") matching.sort((a, b) => wordsOf(b) - wordsOf(a));
   if (param("sort") === "approved") {

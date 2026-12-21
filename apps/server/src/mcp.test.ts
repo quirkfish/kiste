@@ -1189,6 +1189,7 @@ describe("tools", () => {
       [
         "archived",
         "currentVersion",
+        "currentVersionCreatedAt",
         "description",
         "id",
         "kind",

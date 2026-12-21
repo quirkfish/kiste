@@ -102,7 +102,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - F-40 (done) Tags (also hierarchical, for example `style/lowpoly`) with suggestions while typing.
 - F-41 (done) Filters: project, type, status, tag, creator (person or agent), time range, "has open comments", in game, deletion suggested.
 - F-42 (done) Full-text search over name, description, tags, prompts (from metadata and provenance) and comments. Other free metadata is not indexed.
-- F-43 (done) Sort by relevance, creation date, last change, name, and "approved first".
+- F-43 (done) Sort by relevance, creation date, upload of the current version, last change, name, and "approved first".
 - F-44 (open) Saved searches.
 - F-45 (open) Similarity search with image embeddings ("similar assets"), also for agents.
 - F-46 (done) Search by need: words may match partially (OR) with ranking and the sort "approved first"; the API default stays AND. The same in CLI and MCP, plus tags and description set by agents on creation ([ADR 0012](decisions/0012-web-ui-workshop-and-library.md)).

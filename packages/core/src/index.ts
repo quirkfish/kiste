@@ -329,9 +329,18 @@ export const INBOX_MAX_PAGE_SIZE = 200;
 
 /**
  * Search sort orders; `relevance` needs a search term. `approved` ("Approved first"): approved, in review, draft,
- * rejected, within the groups by relevance, without a search term by creation date (newest first).
+ * rejected, within the groups by relevance, without a search term by creation date (newest first). `version` ("Newest
+ * version first"): by the upload time of the current version, for a candidate set of its newest candidate; without a
+ * version the creation date counts.
  */
-export const SEARCH_SORTS = ["relevance", "created", "updated", "name", "approved"] as const;
+export const SEARCH_SORTS = [
+  "relevance",
+  "created",
+  "version",
+  "updated",
+  "name",
+  "approved",
+] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];
 
 /** Kind of hits: assets, candidate sets or both in one list (`any`). */

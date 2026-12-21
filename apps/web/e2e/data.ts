@@ -678,3 +678,33 @@ export function expireGuestLink(dataDir: string, id: string) {
     db.$client.close();
   }
 }
+
+/**
+ * Moves an asset or set to given times (creation, last activity, upload of its current version), directly in the test
+ * server's database like `expireGuestLink`: the API only knows "now".
+ */
+export function setTimes(
+  dataDir: string,
+  items: { id: string; created: Date; updated?: Date; version?: Date }[],
+) {
+  const db = openDb(dataDir);
+  try {
+    const setAsset = db.$client.prepare(
+      "UPDATE assets SET created_at = ?, updated_at = ? WHERE id = ?",
+    );
+    const setVersion = db.$client.prepare(
+      "UPDATE versions SET created_at = ? WHERE id = (SELECT current_version_id FROM assets WHERE id = ?)",
+    );
+    // One write transaction from the start: the server's jobs (metadata, thumbnails) may be writing next to it.
+    db.$client
+      .transaction(() => {
+        for (const { id, created, updated = created, version = created } of items) {
+          expect(setAsset.run(created.getTime(), updated.getTime(), id).changes, id).toBe(1);
+          setVersion.run(version.getTime(), id);
+        }
+      })
+      .immediate();
+  } finally {
+    db.$client.close();
+  }
+}

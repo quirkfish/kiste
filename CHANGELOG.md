@@ -42,6 +42,10 @@ instead of listing its commits.
   revoked, the slug is free again (#83, ADR 0035).
 - **Storage usage:** Administration → Storage shows the data directory's total and every project's files in use and
   in the trash, sortable; the project settings show a project's numbers to its project admins (#85, ADR 0036).
+- **Upload times in the library:** tiles, list and cast show the time by the calendar ("yesterday 09:15") instead of
+  "yesterday" or nothing, always the one the list is sorted by; sorted by a time, the library groups hits by part of the
+  day and calendar day. New sort `version`, "Newest version first", in REST, CLI and MCP, and `currentVersionCreatedAt`
+  on search hits (#89).
 
 ### Fixes
 

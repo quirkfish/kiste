@@ -28,7 +28,7 @@ export const search: Command = {
       ["--any", "One of the words is enough (default: all of them must occur)"],
       [
         "--sort <sort>",
-        `One of ${SEARCH_SORTS.join(", ")} (default: relevance with a term, else created)\napproved: approved first, then review, draft, rejected; within each group by relevance`,
+        `One of ${SEARCH_SORTS.join(", ")} (default: relevance with a term, else created)\napproved: approved first, then review, draft, rejected; within each group by relevance\nversion: newest upload of the current version first (sets: of the newest candidate)`,
       ],
       [
         "--kind <kind>",

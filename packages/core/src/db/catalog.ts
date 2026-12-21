@@ -456,6 +456,18 @@ export function currentCreatorsOf(db: Conn, assetIds: string[]): Map<string, Use
   return new Map(rows.map((r) => [r.assetId, userOf(r.createdBy)]));
 }
 
+/** Upload time of the current version per asset, for candidate sets of the newest candidate; missing without a version. */
+export function currentVersionTimesOf(db: Conn, assetIds: string[]): Map<string, Date> {
+  if (assetIds.length === 0) return new Map();
+  const rows = db
+    .select({ assetId: assets.id, createdAt: versions.createdAt })
+    .from(assets)
+    .innerJoin(versions, eq(versions.id, assets.currentVersionId))
+    .where(inArray(assets.id, assetIds))
+    .all();
+  return new Map(rows.map((r) => [r.assetId, r.createdAt]));
+}
+
 /** Asset by reference `project-slug/asset-slug`; with `allowed` one from another project counts as not found. */
 export function getAssetByRef(db: Conn, ref: string, allowed?: readonly string[]): Asset {
   const [projectSlug, assetSlug, ...rest] = ref.split("/");

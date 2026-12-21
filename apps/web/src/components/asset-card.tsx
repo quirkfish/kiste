@@ -16,11 +16,14 @@ import { AudioPlayButton } from "@/components/audio-play-button";
 import { AudioWaveformOverlay, waveTarget } from "@/components/audio-waveform";
 import { Crate } from "@/components/crate";
 import { Highlight, plainText } from "@/components/highlight";
+import { BELOW_HEADING } from "@/components/library/group-heading";
 import { SpriteThumb } from "@/components/sprite/sprite-thumb";
+import { HitTime } from "@/components/time-stamp";
 import { Badge } from "@/components/ui/badge";
 import { sessionSource } from "@/lib/asset-source";
 import { useWide } from "@/lib/hooks";
 import { hitSheet } from "@/lib/sprite-sheet";
+import type { TimeKind } from "@/lib/time-groups";
 import { cn } from "@/lib/utils";
 import { mainFile } from "@/lib/version-info";
 
@@ -128,6 +131,9 @@ export type HitPick = {
   onCurrent?: (id: string) => void;
 };
 
+/** What a tile takes from its list: which time it shows, and whether it lies under a group heading (`h2`). */
+export type HitPlace = { timeKind?: TimeKind; grouped?: boolean };
+
 /** The checkbox of a tile (top left, above the link that covers the card). */
 export function CardCheckbox({
   hit,
@@ -187,6 +193,7 @@ export function ProjectLabel({
 export const cardClass = ({ selected, current }: HitPick) =>
   cn(
     "relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-card-foreground",
+    BELOW_HEADING,
     selected && "border-signal bg-signal/5",
     current && "ring-2 ring-signal ring-offset-2 ring-offset-card",
   );
@@ -274,7 +281,7 @@ function HitSprite({ hit }: { hit: SearchHit }) {
 }
 
 /**
- * Card of an asset in the list: preview, name, creator, type, status of the current version, number of open comments,
+ * Card of an asset in the list: preview, name, time (`timeKind`), creator, type, status of the current version, number of open comments,
  * tags and, during a search, the matches. `projectName` shows the project when the list spans several projects.
  * Uses `memo`: in long lists (infinite scrolling), loading more renders only the new cards.
  */
@@ -282,14 +289,18 @@ export const AssetCard = memo(function AssetCard({
   hit,
   projectName,
   projectColor,
+  timeKind = "created",
+  grouped,
   ...pick
 }: {
   hit: SearchHit;
   projectName?: string;
   projectColor?: string | null;
-} & HitPick) {
+} & HitPlace &
+  HitPick) {
   const { t } = useTranslation();
   const { highlights } = hit;
+  const Name = grouped ? "h3" : "h2";
 
   return (
     <li data-hit-id={hit.id} className={cardClass(pick)} aria-current={pick.current || undefined}>
@@ -304,7 +315,7 @@ export const AssetCard = memo(function AssetCard({
       <HitSprite hit={hit} />
       {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
-        <h2 className="line-clamp-2 break-words font-medium text-sm">
+        <Name className="line-clamp-2 break-words font-medium text-sm">
           {/* The link covers the whole card via ::after; project link and tags sit above it. */}
           <Link
             to="/p/$project/a/$asset"
@@ -315,7 +326,8 @@ export const AssetCard = memo(function AssetCard({
           >
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
           </Link>
-        </h2>
+        </Name>
+        <HitTime hit={hit} kind={timeKind} />
         {projectName && <ProjectLabel hit={hit} name={projectName} color={projectColor} />}
         <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">

@@ -1424,7 +1424,7 @@ export const SearchQuery = z.object({
   to: DateParam.optional().openapi({ description: "Created up to and including" }),
   sort: z.enum(SEARCH_SORTS).optional().openapi({
     description:
-      'Default: `relevance` with `q`, otherwise `created` (newest first). `approved` ("Approved first"): approved, in review, draft, rejected (rejected ones come last but stay in the list), within the groups by relevance, without `q` newest first; paging with `cursor` works as with the other sort orders',
+      'Default: `relevance` with `q`, otherwise `created` (newest first). `approved` ("Approved first"): approved, in review, draft, rejected (rejected ones come last but stay in the list), within the groups by relevance, without `q` newest first. `version` ("Newest version first"): by the upload time of the current version (`currentVersionCreatedAt`), for candidate sets of the newest candidate, without a version by `createdAt`. `updated`: last activity first; paging with `cursor` works as with the other sort orders',
   }),
   archive: AssetArchive,
   cursor: z.string().optional(),

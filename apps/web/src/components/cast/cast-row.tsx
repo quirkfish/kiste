@@ -1,16 +1,16 @@
 import type { InboxReason } from "@kiste/core";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, MessageSquareIcon, XIcon } from "lucide-react";
+import { ActivityIcon, CheckIcon, MessageSquareIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SetBadge } from "@/components/asset-badges";
 import { CastDetails } from "@/components/cast/cast-details";
 import { CastPreview } from "@/components/cast/cast-preview";
 import { NeededBadge } from "@/components/needed/needed-badge";
+import { TimeStamp } from "@/components/time-stamp";
 import { Badge } from "@/components/ui/badge";
 import { HangTag, type HangTagTone } from "@/components/ui/hang-tag";
 import { type CastEntry, castUsageLabel, standOf } from "@/lib/cast";
-import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** The tag's tone per state (ADR 0029, `state-*`); `never` without a game sync shows as `stock` (`StateTag`). */
@@ -69,16 +69,20 @@ function VerdictBadge({ status }: { status: CastEntry["status"] }) {
   return null;
 }
 
-/** The status sentence: "replaces v2 · 3 hours ago · 3 runs" (ADR 0025, section 1). */
+/** When the entry last changed, on its own line: next to the status sentence it was the first thing to be cut off. */
+export function CastTime({ entry }: { entry: CastEntry }) {
+  const { t } = useTranslation();
+  return <TimeStamp iso={entry.changedAt} label={t("cast.changed")} icon={ActivityIcon} />;
+}
+
+/** The status sentence: "replaces v2 · 3 runs" (ADR 0025, section 1); nothing if there is nothing to say. */
 export function CastStand({
   entry,
   synced,
-  now,
   className,
 }: {
   entry: CastEntry;
   synced: boolean;
-  now?: number;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -94,8 +98,8 @@ export function CastStand({
   } else if (stand) {
     parts.push(t(`cast.stand.${stand.key}`, "values" in stand ? stand.values : {}));
   }
-  parts.push(formatRelative(entry.changedAt, i18n.language, now));
   if (entry.runs > 0) parts.push(t("cast.runs", { count: entry.runs }));
+  if (parts.length === 0) return null;
   return (
     <p className={cn("min-w-0 text-muted-foreground text-xs", className)}>{parts.join(" · ")}</p>
   );
@@ -147,7 +151,7 @@ export function StateTag({ state, synced }: { state: CastEntry["state"]; synced:
 /**
  * A cast row (ADR 0025; look ADR 0029, section 6): preview, name as a link to the page (asset or set), the in-game path
  * (preceded by the consumer, `castUsageLabel`; "+n" for more) or "not in game", the state tag, "approved"/"rejected",
- * "needed for", for "Waiting for you" the reasons, the status sentence and on the right the one action (`actions`,
+ * "needed for", for "Waiting for you" the reasons, the status sentence, the time of the last change and on the right the one action (`actions`,
  * `RowActions`: on hover or focus, always on phones). When expanded, `CastDetails` follows across the full width, with
  * `detailActions` (the verdicts, unless they are on the row) and "Take" on the candidates (`onTake`).
  */
@@ -211,6 +215,7 @@ export function CastRow({
           ))}
         </div>
         <CastStand entry={entry} synced={synced} />
+        <CastTime entry={entry} />
       </div>
       <div className="col-span-full flex min-w-0 lg:col-span-1 lg:col-start-4 lg:justify-end">
         {actions}

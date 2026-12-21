@@ -2,7 +2,7 @@
 // biome-ignore-all lint/a11y/useFocusableInteractive: rows and cells are structure here, not controls (no `grid`); what is inside them is operated.
 import type { SearchHit } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
-import { memo } from "react";
+import { memo, useId } from "react";
 import { useTranslation } from "react-i18next";
 import {
   CreatorMark,
@@ -14,20 +14,23 @@ import {
 import { HitDetails, MatchedIn, Thumbnail, VersionWaveform } from "@/components/asset-card";
 import { Crate } from "@/components/crate";
 import { Highlight } from "@/components/highlight";
+import { BELOW_HEADING, GroupHeading } from "@/components/library/group-heading";
 import { SetPick } from "@/components/sets/set-pick";
+import { HitTime } from "@/components/time-stamp";
 import { Badge } from "@/components/ui/badge";
-import { formatDateTime, formatRelative } from "@/lib/format";
 import { useWide } from "@/lib/hooks";
+import type { TimeGroup, TimeKind } from "@/lib/time-groups";
 import { cn } from "@/lib/utils";
 
 /**
- * The table's columns: checkbox, preview, name with description, creator, status and activity. When the list is narrow
+ * The table's columns: checkbox, preview, name with description, creator, status and time. When the list is narrow
  * (on phones, or when the preview sits next to it), one column remains beside checkbox and preview: creator, status and
- * activity move below the name (see `NEXT_TO_NAME`). The list's width counts (`@container` on the table), not the
+ * time move below the name (see `NEXT_TO_NAME`). The list's width counts (`@container` on the table), not the
  * page's: the six columns need about 56 rem before the name has enough room (`@4xl`).
  */
 const COLUMNS =
-  "grid grid-cols-[auto_5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 @4xl:grid-cols-[2.25rem_8rem_minmax(0,1fr)_10rem_11rem_6rem] @4xl:gap-x-4";
+  "grid grid-cols-[auto_5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 @4xl:grid-cols-[2.25rem_8rem_minmax(0,1fr)_9rem_10rem_10rem] @4xl:gap-x-4";
+const COLUMN_COUNT = 6;
 const NEXT_TO_NAME = "col-start-3 @4xl:col-start-auto";
 
 /** Row status: for assets badge and version, for sets the "Candidate set" badge with a progress bar. */
@@ -70,6 +73,8 @@ type RowProps = {
   projectName?: string;
   /** Project colour for the crate before the name. */
   projectColor?: string | null;
+  /** Which time the row shows. */
+  timeKind: TimeKind;
   /** The cursor (see `HitPick`). */
   current: boolean;
   selected: boolean;
@@ -87,17 +92,18 @@ const HitRow = memo(function HitRow({
   hit,
   projectName,
   projectColor,
+  timeKind,
   current,
   selected,
   onCurrent,
   onToggle,
   onPreview,
 }: RowProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const wide = useWide();
   const isSet = hit.kind === "candidate_set";
   const name = hit.highlights?.name ? <Highlight html={hit.highlights.name} /> : hit.name;
-  // In the narrow list name, creator (if any), status and activity are stacked; checkbox and preview span all these
+  // In the narrow list name, creator (if any), status and time are stacked; checkbox and preview span all these
   // lines.
   const span = hit.creator ? "row-span-4 @4xl:row-span-1" : "row-span-3 @4xl:row-span-1";
   return (
@@ -109,6 +115,7 @@ const HitRow = memo(function HitRow({
       onFocus={() => onCurrent(hit.id)}
       className={cn(
         COLUMNS,
+        BELOW_HEADING,
         "border-b px-3 py-3 last:border-b-0 hover:bg-accent",
         current && "bg-accent",
         selected && "bg-signal/5 shadow-[inset_3px_0_0_var(--signal)]",
@@ -192,10 +199,8 @@ const HitRow = memo(function HitRow({
       <div role="cell" className={NEXT_TO_NAME}>
         <StatusCell hit={hit} />
       </div>
-      <div role="cell" className={cn(NEXT_TO_NAME, "text-muted-foreground text-xs @4xl:text-sm")}>
-        <time dateTime={hit.updatedAt} title={formatDateTime(hit.updatedAt, i18n.resolvedLanguage)}>
-          {formatRelative(hit.updatedAt, i18n.resolvedLanguage)}
-        </time>
+      <div role="cell" className={NEXT_TO_NAME}>
+        <HitTime hit={hit} kind={timeKind} />
       </div>
     </div>
   );
@@ -203,11 +208,14 @@ const HitRow = memo(function HitRow({
 
 /**
  * The hit list as a table (`role="table"`): checkbox, preview, name with project, description with snippets and tags,
- * creator, status with version (progress for sets), activity. When narrow it is a list: the header row is dropped,
- * creator, status and activity sit below the name.
+ * creator, status with version (progress for sets), the time the list is sorted by. When narrow it is a list: the header
+ * row is dropped, creator, status and time sit below the name. With `groups` (sorted by time) every group is a row group
+ * under its heading; they hold the same hits in the same order.
  */
 export function HitTable({
   hits,
+  groups,
+  timeKind,
   projectName,
   projectColor,
   cursor,
@@ -217,6 +225,8 @@ export function HitTable({
   onPreview,
 }: {
   hits: readonly SearchHit[];
+  groups?: readonly TimeGroup[];
+  timeKind: TimeKind;
   projectName?: (hit: SearchHit) => string | undefined;
   projectColor?: (hit: SearchHit) => string | null | undefined;
   cursor: string | undefined;
@@ -226,12 +236,27 @@ export function HitTable({
   onPreview: (id: string, opener: HTMLElement) => void;
 }) {
   const { t } = useTranslation();
+  const headings = useId();
+  const row = (hit: SearchHit) => (
+    <HitRow
+      key={hit.id}
+      hit={hit}
+      projectName={projectName?.(hit)}
+      projectColor={projectColor?.(hit)}
+      timeKind={timeKind}
+      current={hit.id === cursor}
+      selected={selected.has(hit.id)}
+      onCurrent={onCurrent}
+      onToggle={onToggle}
+      onPreview={onPreview}
+    />
+  );
   const heading = "font-semibold text-muted-foreground text-xs uppercase tracking-wide";
   return (
     <div
       role="table"
       aria-label={t("library.table.label")}
-      className="@container overflow-hidden rounded-xl border"
+      className="@container overflow-clip rounded-xl border"
     >
       <div role="row" className={cn(COLUMNS, "border-b bg-secondary/40 px-3 py-2 @max-4xl:hidden")}>
         <span role="columnheader">
@@ -250,24 +275,32 @@ export function HitTable({
           {t("library.table.status")}
         </span>
         <span role="columnheader" className={heading}>
-          {t("library.table.activity")}
+          {t(`library.time.${timeKind}`)}
         </span>
       </div>
-      <div role="rowgroup">
-        {hits.map((hit) => (
-          <HitRow
-            key={hit.id}
-            hit={hit}
-            projectName={projectName?.(hit)}
-            projectColor={projectColor?.(hit)}
-            current={hit.id === cursor}
-            selected={selected.has(hit.id)}
-            onCurrent={onCurrent}
-            onToggle={onToggle}
-            onPreview={onPreview}
-          />
-        ))}
-      </div>
+      {groups ? (
+        groups.map((group) => {
+          const id = `${headings}-${group.key}`;
+          return (
+            <div
+              key={group.key}
+              role="rowgroup"
+              aria-labelledby={id}
+              className="border-b last:border-b-0"
+            >
+              <GroupHeading
+                group={group}
+                id={id}
+                columns={COLUMN_COUNT}
+                className="border-b bg-secondary px-3 py-2"
+              />
+              {group.hits.map(row)}
+            </div>
+          );
+        })
+      ) : (
+        <div role="rowgroup">{hits.map(row)}</div>
+      )}
     </div>
   );
 }

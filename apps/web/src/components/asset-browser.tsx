@@ -1,12 +1,13 @@
 import type { SearchHit } from "@quirkfish/kiste-api";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { assetSearchQuery, projectsQuery } from "@/api";
 import { AssetCard, CARD_GRID, type HitPick } from "@/components/asset-card";
 import { AssetFilters } from "@/components/asset-filters";
 import { AgentView } from "@/components/library/agent-view";
+import { GROUPS, GroupHeading } from "@/components/library/group-heading";
 import { HitTable } from "@/components/library/hit-table";
 import { NeedBrief } from "@/components/library/need-brief";
 import { QuickLook } from "@/components/library/quick-look";
@@ -25,18 +26,21 @@ import {
   NO_FILTERS,
   type SearchPatch,
   searchIssue,
+  sortOf,
 } from "@/lib/asset-search";
 import { hardError } from "@/lib/errors";
-import { useLoadMore } from "@/lib/hooks";
+import { useLoadMore, useToday } from "@/lib/hooks";
 import { useNoProjects } from "@/lib/projects";
 import { hitSheet } from "@/lib/sprite-sheet";
+import { groupByTime, isTimeSort, timeKindOf } from "@/lib/time-groups";
 import { cn } from "@/lib/utils";
 
 /**
  * The library (ADR 0012): search field and facets, hits as a table or grid with infinite scrolling, preview (Quick
  * Look), selection bar, agent view and the "Nothing suitable?" brief. It shows all assets and candidate sets in one list
  * (with `project` in the URL only those of one project). The `search` state belongs to the URL; `onSearchChange` gets
- * the new one. Selection, cursor and preview are transient and belong to the view.
+ * the new one. Sorted by a time, the hits stand in groups by part of the day and calendar day (`groupByTime`); a group is
+ * only a heading in between, cursor and selection run over all hits as one list. Selection, cursor and preview are transient and belong to the view.
  *
  * Keyboard (via `useShortcuts`): `j`/`k` move between hits, space opens the preview, `x` selects, Enter opens, Esc
  * closes the preview; in the search field ↓ moves to the hits. The cursor is the highlighted hit; focusing an element in
@@ -73,11 +77,26 @@ export function AssetBrowser({
     hasNextPage && !isFetchingNextPage && !isFetchNextPageError,
   );
 
-  const hits = results.data?.pages.flatMap((page) => page.items) ?? [];
+  const pages = results.data?.pages;
+  const hits = useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]);
   // Discarded assets come last with "Approved first" but stay in the list; the library hides them unless asked for
   // (the "Discarded" status filter asks for them too).
   const hideRejected = !search.withRejected && search.status !== "rejected";
-  const visible = hideRejected ? hits.filter((hit) => hit.status !== "rejected") : hits;
+  const visible = useMemo(
+    () => (hideRejected ? hits.filter((hit) => hit.status !== "rejected") : hits),
+    [hits, hideRejected],
+  );
+  // The order of the hits on screen: after a change of the sort order the previous hits stay until the new ones arrive,
+  // and grouped by another time they would fall to pieces.
+  const sort = pages?.[0]?.sort ?? sortOf(search);
+  const timeKind = timeKindOf(sort);
+  const today = useToday();
+  const headings = useId();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `today` stands for the clock `groupByTime` reads.
+  const groups = useMemo(
+    () => (isTimeSort(sort) ? groupByTime(visible, sort, { more: hasNextPage }) : undefined),
+    [visible, sort, hasNextPage, today],
+  );
   const hidden = hits.length - visible.length;
   const approved = visible.filter((hit) => hit.status === "approved").length;
   const narrowed = Boolean(search.q) || activeFilters(search) > 0;
@@ -132,10 +151,10 @@ export function AssetBrowser({
     setMoved(t("library.moved", { name: hit.name, position, total: visible.length }));
     const row = list.current?.querySelector<HTMLElement>(`[data-hit-id="${CSS.escape(hit.id)}"]`);
     if (list.current?.contains(document.activeElement)) {
-      row?.querySelector<HTMLElement>("a[data-hit-name]")?.focus();
-    } else {
-      row?.scrollIntoView?.({ block: "nearest" });
+      // Focus alone would leave the row half under the group heading: scrolling is left to the row.
+      row?.querySelector<HTMLElement>("a[data-hit-name]")?.focus({ preventScroll: true });
     }
+    row?.scrollIntoView?.({ block: "nearest" });
   }
   function step(direction: 1 | -1) {
     if (!cursor) return;
@@ -191,6 +210,20 @@ export function AssetBrowser({
     onToggle: toggle,
     onCurrent: setCursor,
   });
+  const card = (hit: SearchHit) => {
+    const Card = hit.kind === "candidate_set" ? SetHitCard : AssetCard;
+    return (
+      <Card
+        key={hit.id}
+        hit={hit}
+        projectName={projectNameOf(hit)}
+        projectColor={projectColorOf(hit)}
+        timeKind={timeKind}
+        grouped={groups !== undefined}
+        {...pick(hit)}
+      />
+    );
+  };
   const selectedIds = new Set(selected.keys());
   const selectionText = selection.length
     ? t("library.selection.announce", {
@@ -225,7 +258,7 @@ export function AssetBrowser({
         <p aria-live="polite" aria-atomic="true" className="sr-only">
           {moved}
         </p>
-        <div ref={list} aria-busy={results.isPlaceholderData || undefined}>
+        <div ref={list} aria-busy={results.isPlaceholderData || undefined} className={GROUPS}>
           {issue ? (
             <EmptyState title={t("assets.invalid.title")} hint={t(`assets.invalid.${issue}`)} />
           ) : results.isPending ? (
@@ -287,31 +320,34 @@ export function AssetBrowser({
                       <PlayAllToggle epoch={playAll} onChange={setPlayAll} />
                     </div>
                   )}
-                  <ul className={CARD_GRID}>
-                    {visible.map((hit) =>
-                      hit.kind === "candidate_set" ? (
-                        <SetHitCard
-                          key={hit.id}
-                          hit={hit}
-                          projectName={projectNameOf(hit)}
-                          projectColor={projectColorOf(hit)}
-                          {...pick(hit)}
-                        />
-                      ) : (
-                        <AssetCard
-                          key={hit.id}
-                          hit={hit}
-                          projectName={projectNameOf(hit)}
-                          projectColor={projectColorOf(hit)}
-                          {...pick(hit)}
-                        />
-                      ),
-                    )}
-                  </ul>
+                  {groups ? (
+                    <div className="grid gap-4">
+                      {groups.map((group) => {
+                        const id = `${headings}-${group.key}`;
+                        return (
+                          <section key={group.key}>
+                            {/* Wider than the tiles by the ring of the cursor, so it covers that too; `mb-1` leaves the ring of the first row free. */}
+                            <GroupHeading
+                              group={group}
+                              id={id}
+                              className="-mx-1 mb-1 bg-muted px-1 pt-2 pb-1"
+                            />
+                            <ul aria-labelledby={id} className={CARD_GRID}>
+                              {group.hits.map(card)}
+                            </ul>
+                          </section>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <ul className={CARD_GRID}>{visible.map(card)}</ul>
+                  )}
                 </PlayAllProvider>
               ) : (
                 <HitTable
                   hits={visible}
+                  groups={groups}
+                  timeKind={timeKind}
                   projectName={projectNameOf}
                   projectColor={projectColorOf}
                   cursor={cursor?.id}
