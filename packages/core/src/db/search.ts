@@ -343,7 +343,13 @@ const encodeCursor = (value: unknown, id: string) =>
 function decodeCursor(cursor: string): [number | string, string] {
   try {
     const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (Array.isArray(parsed) && parsed.length === 2 && typeof parsed[1] === "string") {
+    // The value is bound as an SQL parameter: an object or `null` there would throw instead of being a bad cursor.
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 2 &&
+      (typeof parsed[0] === "number" || typeof parsed[0] === "string") &&
+      typeof parsed[1] === "string"
+    ) {
       return parsed as [number | string, string];
     }
   } catch {}
