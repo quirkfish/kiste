@@ -41,6 +41,8 @@ With project roles ([ADR 0016](0016-project-roles-and-membership.md)), whoever c
 | `asset_id` | text, NOT NULL, FK `assets` | only `kind = asset` |
 | `version_id` | text, NOT NULL, FK `versions` | the frozen version; must belong to `asset_id` (checked again on every resolution) |
 | `label` | text, NOT NULL, default `''` | private note of the creator, at most 100 characters; **never** shown to guests |
+| `asset_name`, `asset_type` | text, NOT NULL | name and type of the asset when the link was created; the guest view shows these, not the live ones (#22) |
+| `renditions` | JSON, NOT NULL | the supplied renditions of the allowed kinds when the link was created, `{"<kind>": {"sha256", "mime"}}`; a rendition supplied later never reaches guests (#22) |
 | `created_by` | text, NOT NULL, FK `users` | always a human with a session |
 | `expires_at` | integer (ms), NOT NULL | required |
 | `revoked_at`, `revoked_by` | integer (ms), text FK `users`, NULL | once set, the link is invalid immediately and for good; `revoked_by` is empty only when the admin token disabled the creator and thereby revoked the link |
@@ -109,7 +111,7 @@ All three are `public` in `ROUTE_ACCESS`; `HEAD` follows `GET`. They **never** g
 
 **Never** included: IDs (link, asset, version, project), `ref`, `url`, slug, project name, description, tags, status, current version, comment counts, archive state and timestamps of the asset, note, creator and timestamps of the version, `metadata` other than the values above (in particular `auto.raw`), provenance, SHA-256 of files and renditions, rendition `source`, label, the link creator, names of other files, other versions, comments, status history. A new internal field reaches guests only if someone writes it into this DTO.
 
-The core function `getSharedView` reads only the DTO's columns. From `metadata` it extracts exactly the needed leaves with `json_extract` and checks each value for type and finiteness, because `metadata.auto` can be overwritten freely. The version and its files are frozen; dimensions and generated renditions are read on every request and can change.
+The core function `getSharedView` reads only the DTO's columns. From `metadata` it extracts exactly the needed leaves with `json_extract` and checks each value for type and finiteness, because `metadata.auto` can be overwritten freely. The version and its files are frozen, and so is the rest of what a guest sees (#22): when the link is created, the row stores the asset's name and type (`asset_name`, `asset_type`) and the **supplied** renditions of the allowed kinds by kind with SHA-256 and type (`renditions`). A later rename, retype or a rendition attached afterwards (`POST …/renditions`, e.g. by an agent) does not reach guests: publishing to the outside is a human decision, and the human decided on what existed then. Links that existed before migration 0039 took the state at migration time. Generated renditions (thumbnails the server makes from the frozen main file) and the dimensions are read on every request and can change; thumbnails may still be in the making when the link is created.
 
 **The whitelist also applies to what is delivered.** The uploader names renditions and files freely; a `workflow.json` extra file or a rendition `prompt-txt` would otherwise be retrievable by every link holder, although prompts, provenance and workflow never go to guests. Therefore:
 

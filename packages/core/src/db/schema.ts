@@ -722,6 +722,18 @@ export const shareLinks = sqliteTable(
       .references(() => versions.id),
     /** The creator's private note, at most `SHARE_LINK_LABEL_MAX_LENGTH` characters; never sent to guests. */
     label: text("label").notNull().default(""),
+    /**
+     * What guests see, frozen when the human creates the link (#22): the asset's name and type then, and the supplied
+     * renditions of the allowed kinds (`SHARED_RENDITION_KINDS`) by kind. A later rename or a rendition attached
+     * afterwards does not reach guests; generated renditions (made by the server from the frozen main file) are read
+     * live. The defaults only serve migration 0039, which fills existing links with the state at migration time.
+     */
+    assetName: text("asset_name").notNull().default(""),
+    assetType: text("asset_type", { enum: ASSET_TYPES }).notNull().default("other"),
+    renditions: text("renditions", { mode: "json" })
+      .$type<Record<string, { sha256: string; mime: string }>>()
+      .notNull()
+      .default({}),
     /** Always a human with a session. */
     createdBy: text("created_by")
       .notNull()

@@ -477,6 +477,40 @@ describe("whitelist of serving", () => {
   });
 });
 
+describe("frozen guest view (#22)", () => {
+  test("an agent attaching renditions and renaming the asset after the link changes nothing for the guest", async () => {
+    const s = await seed();
+    const { asset: a } = await s.asset([
+      { path: "ship.blend", content: "BLENDER-v400", mime: "application/x-blender" },
+    ]);
+    const { token } = await s.share(a.id);
+    const before = await snapshot(await s.guest(token));
+    expect(before.status).toBe(200);
+
+    const bot = s.token(s.agent("comfy-bot").id);
+    const glb = await s.upload("glTF", "model/gltf-binary");
+    const lure = await s.upload("<xsl:stylesheet/>", "text/xsl");
+    for (const [kind, sha256] of [
+      ["preview-glb", glb],
+      ["thumb-1024", lure],
+    ] as const) {
+      const res = await bot.request("POST", `/assets/${a.id}/versions/1/renditions`, {
+        kind,
+        sha256,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    }
+    expect((await bot.request("PATCH", `/assets/${a.id}`, { name: "Sign in here" })).status).toBe(
+      200,
+    );
+
+    expect(await snapshot(await s.guest(token))).toEqual(before);
+    for (const kind of ["preview-glb", "thumb-1024"]) {
+      expect((await s.guest(token, `/renditions/${kind}`)).status, kind).toBe(404);
+    }
+  });
+});
+
 describe("one 404 for every invalid link", () => {
   type Case = { name: string; prepare: (s: Seed) => Promise<string> };
   /** An own project with editor `editor` and an image asset with a link. */

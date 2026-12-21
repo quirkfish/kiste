@@ -7,10 +7,12 @@ import { asc } from "drizzle-orm";
 import { beforeEach, describe, expect, test } from "vitest";
 import { addHuman, addMember } from "../../test/humans.ts";
 import { queryPlans } from "../../test/query-plan.ts";
-import { type AuditContext, DomainError } from "../index.ts";
+import { type AuditContext, DomainError, PREVIEW_GLB_KIND } from "../index.ts";
 import { hashSecret } from "../secrets.ts";
 import { createVersions } from "../versions.ts";
 import {
+  addGeneratedRendition,
+  addUploadedRendition,
   createAsset,
   createCandidateSet,
   createProject,
@@ -107,6 +109,9 @@ describe("Table", () => {
         "asset_id",
         "version_id",
         "label",
+        "asset_name",
+        "asset_type",
+        "renditions",
         "created_by",
         "expires_at",
         "revoked_at",
@@ -767,6 +772,45 @@ describe("Guest view: what guests see and fetch", () => {
       number: 1,
       file: { path: "a.png" },
     });
+  });
+
+  test("frozen (#22): a rendition attached and a rename after creation do not reach the guest", () => {
+    const { link, asset, renditions } = shared(
+      { path: "ship.blend", mime: "application/x-blender" },
+      [],
+      ["thumb-1024"],
+    );
+    const before = getSharedView(db, link);
+    expect(before).toMatchObject({ name: asset.name, type: "model" });
+    // An agent attaches a 3D preview and a different large thumbnail later, retypes and renames the asset.
+    const preview = blobOf("model/gltf-binary");
+    addUploadedRendition(db, link.versionId, PREVIEW_GLB_KIND, preview);
+    sql()
+      .prepare(
+        "UPDATE renditions SET blob_sha256 = ?, mime = 'text/xsl' WHERE version_id = ? AND kind = 'thumb-1024'",
+      )
+      .run(blobOf("text/xsl"), link.versionId);
+    sql()
+      .prepare("UPDATE assets SET name = 'Totally different', type = 'audio' WHERE id = ?")
+      .run(asset.id);
+
+    expect(getSharedView(db, link)).toEqual(before);
+    expect(sharedRendition(db, link, PREVIEW_GLB_KIND)).toBeUndefined();
+    expect(sharedRendition(db, link, "thumb-1024")).toMatchObject({
+      sha256: renditions[0]?.sha256,
+      mime: "image/png",
+    });
+  });
+
+  test("frozen (#22): generated renditions made after creation still show up", () => {
+    const { link } = shared({ path: "image.png", mime: "image/png" });
+    expect(getSharedView(db, link)?.version.renditions).toEqual([]);
+    const thumb = blobOf("image/webp");
+    addGeneratedRendition(db, link.versionId, "thumb-1024", thumb, "image/webp");
+    expect(getSharedView(db, link)?.version.renditions).toEqual([
+      { kind: "thumb-1024", size: expect.any(Number), mime: "image/webp" },
+    ]);
+    expect(sharedRendition(db, link, "thumb-1024")?.sha256).toBe(thumb);
   });
 
   test("without renditions the list is empty", () => {
