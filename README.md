@@ -122,7 +122,7 @@ Repository layout:
 - `packages/api` – OpenAPI specification and generated TypeScript client
 - `packages/cli` – the `kiste` CLI
 
-Database migrations (`packages/core/drizzle/`) are generated from the schema, never written by hand: `pnpm --filter @kiste/core db:generate --name <name>`. How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md); project rules are in [CLAUDE.md](CLAUDE.md).
+Database migrations (`packages/core/drizzle/`) are generated from the schema, never written by hand: `pnpm --filter @kiste/core db:generate --name <name>`. How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md); project rules are in [AGENTS.md](AGENTS.md).
 
 ## Contributing
 

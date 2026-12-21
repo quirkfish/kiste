@@ -60,7 +60,7 @@ Behaviour that users or agents see is documented in [`docs/features.md`](docs/fe
 - New dependencies need a reason and an OSI-approved license compatible with AGPL-3.0.
 - Tests come with the change: unit tests next to the code, an end-to-end test for user-facing flows.
 
-The full list of project rules is in [CLAUDE.md](CLAUDE.md) (it is written for AI coding agents, but applies to everyone).
+The full list of project rules is in [AGENTS.md](AGENTS.md) (written for AI coding agents, but it applies to everyone; `CLAUDE.md` points there).
 
 ## Commits and pull requests
 
