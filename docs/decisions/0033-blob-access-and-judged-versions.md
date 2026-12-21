@@ -1,4 +1,4 @@
-# ADR 0032: Blobs only with access; agents keep judged versions as they are
+# ADR 0033: Blobs only with access; agents keep judged versions as they are
 
 - Status: accepted
 - Date: 2026-12-21
