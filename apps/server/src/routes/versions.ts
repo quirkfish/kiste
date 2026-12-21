@@ -4,7 +4,7 @@ import {
   addUploadedRendition,
   type Db,
   getVersion,
-  listVersions,
+  listVersionPage,
   makeVersionCurrent,
   updateVersion,
   versionTarget,
@@ -98,14 +98,46 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       path: "/assets/{id}/versions",
       tags,
       description:
-        "The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`.",
-      request: { params: AssetParam },
+        "One page of versions, oldest first; if `nextCursor` is present, request the next page with `cursor` = `nextCursor`. The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`.",
+      request: {
+        params: AssetParam,
+        query: z.object({
+          cursor: z
+            .string()
+            .regex(/^\d{1,15}$/)
+            .optional()
+            .openapi({ description: "`nextCursor` of the previous page" }),
+          limit: z.coerce.number().int().min(1).max(200).default(50),
+        }),
+      },
       responses: {
-        200: json(z.object({ items: z.array(VersionSchema) }), "Versions, oldest first"),
+        200: json(
+          z.object({
+            items: z.array(VersionSchema),
+            nextCursor: z
+              .string()
+              .optional()
+              .openapi({ description: "Next page (as `cursor`); missing on the last one" }),
+          }),
+          "Versions, oldest first",
+        ),
         ...errorResponses(404),
       },
     }),
-    (c) => c.json({ items: listVersions(db, c.req.valid("param").id).map(toVersionDto) }, 200),
+    (c) => {
+      const { cursor, limit } = c.req.valid("query");
+      const page = listVersionPage(db, c.req.valid("param").id, {
+        cursor: cursor === undefined ? undefined : Number(cursor),
+        limit,
+      });
+      return c.json(
+        {
+          items: page.items.map(toVersionDto),
+          nextCursor: page.nextCursor === undefined ? undefined : String(page.nextCursor),
+        },
+        200,
+      );
+    },
   );
 
   router.openapi(

@@ -1,3 +1,4 @@
+import { insertVersion } from "@kiste/core/db";
 import { describe, expect, test } from "vitest";
 import { testApp } from "../testing.ts";
 
@@ -172,5 +173,76 @@ describe("shortcut: asset with a first version", () => {
     });
     expect([unknown.status, unknown.body.error.code]).toEqual([400, "validation_failed"]);
     expect((await api("GET", "/assets/by-ref?ref=p/getippt")).status).toBe(404);
+  });
+});
+
+describe("paging and size limits (S-05)", () => {
+  test("500 versions come in pages of at most 200, all of them, oldest first", async () => {
+    const { api, upload, asset, db } = await setup();
+    const sha = await upload("x", "image/png");
+    // Directly in the database: 500 requests would take long and test nothing more.
+    db.transaction((tx) => {
+      for (let i = 0; i < 500; i++) {
+        insertVersion(tx, {
+          assetId: asset.id,
+          files: [{ path: "a.png", sha256: sha, role: "main" }],
+        });
+      }
+    });
+    const first = await api("GET", `/assets/${asset.id}/versions`);
+    expect(first.body.items).toHaveLength(50);
+    expect(first.body.nextCursor).toBe("50");
+    const numbers: number[] = [];
+    let cursor: string | undefined;
+    do {
+      const query = cursor ? `?limit=200&cursor=${cursor}` : "?limit=200";
+      const page = await api("GET", `/assets/${asset.id}/versions${query}`);
+      expect(page.status).toBe(200);
+      expect(page.body.items.length).toBeLessThanOrEqual(200);
+      numbers.push(...page.body.items.map((v: { number: number }) => v.number));
+      cursor = page.body.nextCursor;
+    } while (cursor);
+    expect(numbers).toEqual(Array.from({ length: 500 }, (_, i) => i + 1));
+    expect((await api("GET", `/assets/${asset.id}/versions?limit=201`)).status).toBe(400);
+    expect((await api("GET", `/assets/${asset.id}/versions?cursor=abc`)).status).toBe(400);
+  });
+
+  test("metadata or provenance over 256 KiB → 422 too_large, on every way in", async () => {
+    const { api, upload, asset } = await setup();
+    const sha = await upload("x", "image/png");
+    const big = { workflow: "x".repeat(300 * 1024) };
+    const fits = { workflow: "x".repeat(200 * 1024) };
+    const files = [{ path: "a.png", sha256: sha, role: "main" }];
+    const tooLarge = (res: { status: number; body: { error: { code: string } } }) =>
+      expect([res.status, res.body.error?.code]).toEqual([422, "too_large"]);
+
+    tooLarge(await api("POST", `/assets/${asset.id}/versions`, { files, provenance: big }));
+    tooLarge(await api("POST", `/assets/${asset.id}/versions`, { files, metadata: big }));
+    tooLarge(
+      await api("POST", "/upload-intents", {
+        target: { kind: "version", assetId: asset.id },
+        path: "a.png",
+        provenance: big,
+      }),
+    );
+    tooLarge(
+      await api("POST", "/projects/moonbase/candidate-sets", { name: "Run", provenance: big }),
+    );
+    const created = await api("POST", `/assets/${asset.id}/versions`, { files, provenance: fits });
+    expect(created.status).toBe(201);
+    tooLarge(await api("PATCH", `/assets/${asset.id}/versions/1`, { metadata: big }));
+
+    // A candidate's own provenance and the set's shared one fit each, but not together.
+    const set = await api("POST", "/projects/moonbase/candidate-sets", {
+      name: "Run 2",
+      provenance: fits,
+    });
+    expect(set.status).toBe(201);
+    tooLarge(
+      await api("POST", `/assets/${set.body.id}/versions`, {
+        files,
+        provenance: { other: "y".repeat(200 * 1024) },
+      }),
+    );
   });
 });

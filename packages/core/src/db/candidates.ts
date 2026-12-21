@@ -23,6 +23,7 @@ import {
   type Asset,
   type AssetInput,
   assetsByIds,
+  checkFreeJsonSize,
   createAsset,
   getAsset,
   getProject,
@@ -576,6 +577,7 @@ export function createCandidateSet(
   audit?: AuditContext,
 ): CandidateSet {
   const { provenance, target, raw: rawInput, ...asset } = input;
+  checkFreeJsonSize("provenance", provenance);
   return db.transaction((tx) => {
     const project = getProject(tx, asset.project);
     const shared =

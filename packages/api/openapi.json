@@ -8258,7 +8258,7 @@
         "tags": [
           "Versions"
         ],
-        "description": "The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`.",
+        "description": "One page of versions, oldest first; if `nextCursor` is present, request the next page with `cursor` = `nextCursor`. The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`.",
         "parameters": [
           {
             "schema": {
@@ -8267,6 +8267,28 @@
             "required": true,
             "name": "id",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}$",
+              "description": "`nextCursor` of the previous page"
+            },
+            "required": false,
+            "description": "`nextCursor` of the previous page",
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
           }
         ],
         "responses": {
@@ -8282,6 +8304,10 @@
                       "items": {
                         "$ref": "#/components/schemas/Version"
                       }
+                    },
+                    "nextCursor": {
+                      "type": "string",
+                      "description": "Next page (as `cursor`); missing on the last one"
                     }
                   },
                   "required": [

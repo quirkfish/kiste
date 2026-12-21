@@ -406,7 +406,18 @@ function assetsApi(
     asset.tags = [...new Set(tags.map((tag) => tag.trim().toLowerCase()))].sort();
     return Response.json(asset);
   }
-  if (call === "GET versions") return Response.json({ items: versions });
+  if (call === "GET versions") {
+    // Pages like the server (oldest first, `nextCursor` = number of the last version on the page).
+    const limit = Number(query.get("limit") ?? 50);
+    const after = Number(query.get("cursor") ?? 0);
+    const rest = versions.filter((v) => v.number > after);
+    const items = rest.slice(0, limit);
+    const last = items.at(-1);
+    return Response.json({
+      items,
+      ...(rest.length > limit && last ? { nextCursor: String(last.number) } : {}),
+    });
+  }
   if (call === "GET runs") return Response.json({ items: state.runs?.[asset.id] ?? [] });
 
   const number = rest.match(/^versions\/(\d+)(?:\/(make-current|renditions))?$/);

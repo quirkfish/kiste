@@ -2409,10 +2409,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`. */
+        /** @description One page of versions, oldest first; if `nextCursor` is present, request the next page with `cursor` = `nextCursor`. The versions' `metadata` has no `auto.raw` (the raw PNG text chunks, for ComfyUI the whole workflow); it is only in `GET /assets/{id}/versions/{n}`. */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description `nextCursor` of the previous page */
+                    cursor?: string;
+                    limit?: number;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -2429,6 +2433,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["Version"][];
+                            /** @description Next page (as `cursor`); missing on the last one */
+                            nextCursor?: string;
                         };
                     };
                 };

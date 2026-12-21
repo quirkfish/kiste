@@ -193,6 +193,10 @@ export const HINTS: Record<string, string> = {
   // Raw sets (ADR 0021): `set_favorite` and `set_built`.
   not_built:
     'In a raw-material set only a built candidate can be your favorite. Upload the version you built from it to the target (provenance sources: ["<project>/<set>#<n>"]), report it with set_built, then call set_favorite again.',
+  too_large:
+    "metadata or provenance is larger than 256 KiB as JSON (error.details name the field and the size). Nothing was created; keep large data such as a whole workflow out of it (store it as a file of the version) and call again.",
+  result_too_large:
+    "The result is too long for one tool call. Call again with a smaller limit, or open the web link of the asset; nothing changed.",
   set_not_raw:
     "Only raw-material sets (created with raw: true) take set_built. In this set Kiste copies your favorite into the target itself: use set_favorite. raw cannot change later; for a run you build from, create a new set with raw: true.",
   target_mismatch:
@@ -223,10 +227,23 @@ function failure(err: ApiCallError | ToolError, partial?: unknown): CallToolResu
   return { content, isError: true };
 }
 
+/**
+ * Maximum length of one tool result (serialized). The lists limit their pages themselves; this is the backstop for
+ * anything that still grows with stored data (S-05), because MCP clients cut or reject long results.
+ */
+const TOOL_RESULT_CHARS = 200_000;
+
 /** Result of a tool as compact JSON; errors of the API and the tool as `failure`. */
 async function respond(run: () => Promise<unknown>): Promise<CallToolResult> {
   try {
-    return text(JSON.stringify(await run()));
+    const result = JSON.stringify(await run());
+    if (result !== undefined && result.length > TOOL_RESULT_CHARS) {
+      throw new ToolError(
+        "result_too_large",
+        `The result has ${result.length} characters, at most ${TOOL_RESULT_CHARS} are returned`,
+      );
+    }
+    return text(result);
   } catch (err) {
     if (err instanceof ApiCallError || err instanceof ToolError) return failure(err);
     if (err instanceof PartialFailure) return failure(err.error, err.partial);
@@ -306,6 +323,10 @@ function compactChecks(metadata: Record<string, unknown>) {
 
 /** Candidates per page of `list_versions` for a set: default and maximum. */
 const CANDIDATE_PAGE = { default: 50, max: 100 } as const;
+/** Versions per page of `list_versions` for an asset: default and maximum (the route allows 200). */
+const VERSION_PAGE = { default: 20, max: 100 } as const;
+/** Like `LIST_COMMENTS_PAGE_CHARS` for a page of `list_versions` (metadata and provenance may hold 256 KiB each). */
+const LIST_VERSIONS_PAGE_CHARS = 60_000;
 /** Comments per page of `list_comments`: default and maximum (the route allows 200). */
 const COMMENT_PAGE = { default: 50, max: 100 } as const;
 /**
@@ -793,7 +814,7 @@ export function createMcpServer(api: Api, options: { publicUrl: string; version:
     "list_versions",
     {
       title: "List versions",
-      description: `List the versions of an asset, oldest first: number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), self-checks (metadata.checks) as checks: passed, total and the failed ones, provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them.
+      description: `List the versions of an asset, oldest first, one page at a time (default ${VERSION_PAGE.default}, at most ${VERSION_PAGE.max} versions; a page ends earlier when it would get longer than about ${LIST_VERSIONS_PAGE_CHARS} characters): number, status, note, creator, files (path, size, MIME type), metadata (auto: read from the file, e.g. image size, prompt, seed; without raw PNG chunks), self-checks (metadata.checks) as checks: passed, total and the failed ones, provenance and web link. Values over 2000 characters (e.g. a whole workflow) are replaced by a note; the web UI shows them. If nextCursor is present, call again with cursor = nextCursor.
 
 For a candidate set: one page of its candidates by number (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max}), compact: number, seed, thumbnail (true if there is one: get_download_url with version = number and rendition "thumb-256"), promoted (the version of its own asset, if a human kept it), targetVersion (its version in the set's target, once it was favorite or pick, or reported with set_built) and web link, plus counts for the whole set (total, kept), raw: true for a raw-material set, your favorite, the pick (the candidate that counts; in a raw-material set {number, built: false} while it is not built yet), the target (ref and the version of the pick there) and a human's decision (kind, by, at), each absent without one. A prompt all candidates of the page share comes once as prompt; otherwise each candidate has its own, cut to ${CANDIDATE_PROMPT_LENGTH} characters. If nextCursor is present, call again with cursor = nextCursor. ${needs("read")}`,
       inputSchema: z.object({
@@ -802,43 +823,52 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
           .number()
           .int()
           .min(1)
-          .max(CANDIDATE_PAGE.max)
+          .max(Math.max(CANDIDATE_PAGE.max, VERSION_PAGE.max))
           .optional()
           .describe(
-            `Candidate sets only: candidates per page (default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max})`,
+            `Versions or candidates per page (versions: default ${VERSION_PAGE.default}, at most ${VERSION_PAGE.max}; candidates: default ${CANDIDATE_PAGE.default}, at most ${CANDIDATE_PAGE.max})`,
           ),
-        cursor: z
-          .string()
-          .max(20)
-          .optional()
-          .describe("Candidate sets only: nextCursor of the previous page"),
+        cursor: z.string().max(20).optional().describe("nextCursor of the previous page"),
       }),
       annotations: READ_ONLY,
     },
     ({ asset, limit, cursor }) =>
       respond(async () => {
         const a = await resolveAsset(asset);
-        if (a.kind === "candidate_set") return candidatePage(a, limit, cursor);
-        const { items } = await api<{ items: VersionDto[] }>({
+        if (a.kind === "candidate_set") {
+          return candidatePage(a, limit && Math.min(limit, CANDIDATE_PAGE.max), cursor);
+        }
+        const page = await api<{ items: VersionDto[]; nextCursor?: string }>({
           method: "GET",
           path: `/assets/${segment(a.id)}/versions`,
+          query: { limit: Math.min(limit ?? VERSION_PAGE.default, VERSION_PAGE.max), cursor },
         });
+        const listed = page.items.map((v) => ({
+          number: v.number,
+          status: v.status,
+          note: v.note,
+          creator: handle(v.creator),
+          createdAt: v.createdAt,
+          files: v.files.map((f) => ({ path: f.path, role: f.role, size: f.size, mime: f.mime })),
+          metadata: compactMetadata(v.metadata),
+          checks: compactChecks(v.metadata),
+          provenance: shorten(v.provenance),
+          url: assetWebUrl(publicUrl, a, v.number),
+        }));
+        // In order, as long as it fits on the page; the first version always comes.
+        let chars = 0;
+        const items = listed.filter((v, i) => {
+          chars += JSON.stringify(v).length;
+          return i === 0 || chars <= LIST_VERSIONS_PAGE_CHARS;
+        });
+        // Shortened: the cursor is behind the last version output; otherwise it is the route's.
+        const last = items.length < listed.length ? items.at(-1) : undefined;
         return {
           asset: a.ref,
           kind: a.kind,
           currentVersion: a.currentVersion,
-          items: items.map((v) => ({
-            number: v.number,
-            status: v.status,
-            note: v.note,
-            creator: handle(v.creator),
-            createdAt: v.createdAt,
-            files: v.files.map((f) => ({ path: f.path, role: f.role, size: f.size, mime: f.mime })),
-            metadata: compactMetadata(v.metadata),
-            checks: compactChecks(v.metadata),
-            provenance: shorten(v.provenance),
-            url: assetWebUrl(publicUrl, a, v.number),
-          })),
+          items,
+          nextCursor: last ? String(last.number) : page.nextCursor,
         };
       }),
   );

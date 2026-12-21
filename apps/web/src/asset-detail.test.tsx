@@ -1184,3 +1184,13 @@ test("in game (ADR 0026): the rows per consumer, the name before the path once t
   expect(none.page.queryByRole("region", { name: "In the game" })).toBeNull();
   expect(routes(never)).not.toContain(`GET /assets/${HULL.id}/usage`);
 });
+
+test("an asset with more versions than one page: the list follows nextCursor and shows all (S-05)", async () => {
+  const many = Array.from({ length: 250 }, (_, i) => version(HULL.id, i + 1));
+  const calls = server(many);
+  const { page } = await detail();
+  const versions = panel(page, "Versions");
+  await waitFor(() => expect(versions.getAllByRole("listitem")).toHaveLength(250));
+  const pages = calls.filter((c) => c.route === `GET /assets/${HULL.id}/versions`);
+  expect(pages.map((c) => c.query.get("cursor"))).toEqual([null, "200"]);
+}, 30_000);
