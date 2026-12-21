@@ -139,7 +139,7 @@ test("init in a subdirectory of a repository with kiste.json creates no second o
   const plain = await init(sub);
   expect(plain.code).not.toBe(0);
   expect(plain.stderr).toContain(join(repo, "kiste.json"));
-  const renamed = await init(sub, "--name", "new");
+  const renamed = await init(sub, "--name", "new", "--yes");
   expect(renamed.code, renamed.stderr).toBe(0);
   expect(consumerIn(repo)).toBe("new");
   expect(() => readFileSync(join(sub, "kiste.json"))).toThrow();
@@ -179,7 +179,7 @@ test("init --name reports per project the checked list under the new name first 
     [`PUT ${API}/projects/space/usage`]: () => json(SYNCED),
     [`PUT ${API}/projects/other/usage`]: () => json(SYNCED),
   });
-  const result = await kiste(["init", "--name", "new", "--json"], { env, fetch });
+  const result = await kiste(["init", "--name", "new", "--yes", "--json"], { env, fetch });
   expect(result.code, result.stderr).toBe(0);
   expect(bodies(requests)).toEqual([
     [
@@ -226,7 +226,7 @@ test("init --name: if reporting fails in one project, the old name stays there; 
     [`PUT ${API}/projects/other/usage`]: () =>
       json({ error: { code: "insufficient_scope", message: "Scope" } }, 403),
   });
-  const result = await kiste(["init", "--name", "new"], { env, fetch });
+  const result = await kiste(["init", "--name", "new", "--yes"], { env, fetch });
   expect(result.code).toBe(1);
   // In `other` only the attempt under the new name, no unregistering.
   expect(bodies(requests).filter(([path]) => path === `${API}/projects/other/usage`)).toEqual([
@@ -254,7 +254,7 @@ test("init --name: if no project moves, the file stays unchanged", async () => {
     [`PUT ${API}/projects/other/usage`]: () =>
       json({ error: { code: "internal", message: "broken" } }, 500),
   });
-  const result = await kiste(["init", "--name", "new"], { env, fetch });
+  const result = await kiste(["init", "--name", "new", "--yes"], { env, fetch });
   expect(result.code).toBe(1);
   expect(requests.every((r) => JSON.parse(r.body.toString()).consumer === "new")).toBe(true);
   expect(readFileSync(join(repo, "kiste.json"), "utf8")).toBe(original);

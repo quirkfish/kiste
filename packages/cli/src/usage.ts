@@ -4,7 +4,9 @@
 import { resolve } from "node:path";
 import type { KisteClient } from "@kiste/api";
 import { type Connection, call, describeFailure } from "./connection.ts";
-import { type Manifest, type ManifestEntry, sha256Of } from "./manifest.ts";
+import { CliError } from "./errors.ts";
+import { plain } from "./format.ts";
+import { MANIFEST_NAME, type Manifest, type ManifestEntry, sha256Of } from "./manifest.ts";
 
 export type UsageEntry = { asset: string; version: number; path: string; modified: boolean };
 export type UsageResult = {
@@ -98,3 +100,24 @@ export async function reportUsage(
   }
   return { ok: true, result: await call(connection.server, Promise.resolve(result)) };
 }
+
+/**
+ * The error when `sync` or `init --name` would empty a list or sign a consumer off without `--yes` (#25). `kiste.json`
+ * comes with the repository, so a cloned one names the consumer and the projects: without the check, a stranger's file
+ * could take every asset of a consumer out of the game, with the user's token. Nothing has been sent or written then.
+ */
+export function confirmationNeeded(
+  what: string,
+  details: { consumer: string; empty: string[]; signOff?: string },
+): CliError {
+  return new CliError(
+    "confirm",
+    `${what} Check that ${MANIFEST_NAME} is this repo's own and names it correctly (consumer ${plain(details.consumer)}), then run the command again with --yes. Nothing was reported.`,
+    1,
+    undefined,
+    details,
+  );
+}
+
+/** `moonbase, secret-project`, the projects for a message. */
+export const projectList = (projects: string[]) => projects.map(plain).join(", ");

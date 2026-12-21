@@ -830,7 +830,12 @@ describe("kiste.mjs: asset commands", { timeout: 120_000 }, () => {
     );
 
     // The second repo is renamed: the new name reports right away, only then does the old one disappear.
-    const renamed = await kiste(second, ["init", "--name", "spiel-c"], { env: adminEnv() });
+    const unconfirmed = await kiste(second, ["init", "--name", "spiel-c"], { env: adminEnv() });
+    expect(unconfirmed.code).toBe(1);
+    expect(unconfirmed.stderr).toContain("--yes");
+    const renamed = await kiste(second, ["init", "--name", "spiel-c", "--yes"], {
+      env: adminEnv(),
+    });
     expect(renamed.code, renamed.stderr).toBe(0);
     expect(await consumers()).toEqual(
       [
@@ -852,7 +857,7 @@ describe("kiste.mjs: asset commands", { timeout: 120_000 }, () => {
       join(second, "kiste.json"),
       JSON.stringify({ ...manifest, projects: [...manifest.projects, "does-not-exist"] }),
     );
-    const partial = await kiste(second, ["sync", "--json"], { env: adminEnv() });
+    const partial = await kiste(second, ["sync", "--yes", "--json"], { env: adminEnv() });
     expect(partial.code).toBe(1);
     expect(JSON.parse(partial.stdout)).toMatchObject({
       consumer: "spiel-c",

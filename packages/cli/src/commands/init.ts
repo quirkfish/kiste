@@ -16,7 +16,9 @@ import { stringOption } from "../options.ts";
 import { type RepoNameSource, repoName } from "../repo-name.ts";
 import {
   checkManifest,
+  confirmationNeeded,
   describeSkip,
+  projectList,
   reportUsage,
   SKIP_REMEDY,
   type UsageEntry,
@@ -55,6 +57,7 @@ export const init: Command = {
         "--name <name>",
         "The name this repo reports under: a-z, 0-9 and -, 1 to 64 characters (default: the repository's name)",
       ],
+      ["--yes", "Rename even though the old name is signed off (see below)"],
     ]),
     "",
     `Creates an empty ${MANIFEST_NAME} in the current directory, usually the root of a repo that uses assets from`,
@@ -69,11 +72,14 @@ export const init: Command = {
     "the file has reported to, the checked list (as kiste sync checks it) is reported under the new name first, and",
     "only then the old name reports an empty list there. The file gets the new name when at least one project moved.",
     "A project that could not be moved (HTTP 404 or 403, or another error) keeps the old name's list; a message on",
-    "stderr names it, and the command exits with 1. The same name changes nothing. A",
+    "stderr names it, and the command exits with 1. The same name changes nothing. Because the old name is signed",
+    `off, a rename of a ${MANIFEST_NAME} that has reported to a project reports nothing and fails with code confirm`,
+    `unless --yes is given: ${MANIFEST_NAME} comes with the repo, and one from a stranger's repo must not sign off`,
+    "a consumer with your token. A",
     `${MANIFEST_NAME} without a name (from before ADR 0026) reports as "${USAGE_DEFAULT_CONSUMER}".`,
     "With --json the output is {path, consumer}, on a rename also {previous, missing, modified, moved, skipped}.",
   ].join("\n"),
-  options: { name: { type: "string" } },
+  options: { name: { type: "string" }, yes: { type: "boolean" } },
   async run(ctx, { values, positionals }) {
     if (positionals.length > 0) throw usageError("init takes no arguments.");
     const given = stringOption(values, "name");
@@ -150,6 +156,13 @@ export const init: Command = {
     // Per project, first report under the new name, then unregister the old one: so no asset is "no longer in game" in
     // between. A project that does not move keeps the old name's list.
     const { kept, missing, modified, byProject } = await checkManifest(file, manifest);
+    if (values.yes !== true) {
+      const empty = manifest.projects.filter((p) => (byProject.get(p)?.length ?? 0) === 0);
+      throw confirmationNeeded(
+        `init --name would sign off ${plain(previous)} in ${projectList(manifest.projects)} and report this repo's list there as ${plain(given)}${empty.length > 0 ? ` (an empty list to ${projectList(empty)})` : ""}.`,
+        { consumer: previous, empty, signOff: previous },
+      );
+    }
     const connection = await resolveConnection(ctx);
     const client = createApiClient(ctx, connection);
     type Attempt = UsageReport | { ok: false; error: unknown };

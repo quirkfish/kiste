@@ -54,11 +54,24 @@ const exists = (path: string) =>
 
 /**
  * The nearest `kiste.json` from `dir` upwards, or `undefined`. The search ends at the root of the Git repository (the
- * directory with `.git`): a `kiste.json` from a parent directory does not belong to this repository.
+ * directory with `.git`): a `kiste.json` from a parent directory does not belong to this repository. It also ends at the
+ * first directory that does not belong to `uid` (the user running the CLI; on Windows, where Node knows no owner, there
+ * is no such check): outside a repository it would otherwise go up to `/` and could take a `kiste.json` another user put
+ * into `/tmp` or a shared directory, whose consumer and projects `sync` would then report to with this user's token.
  */
-export async function findManifest(dir: string): Promise<string | undefined> {
+export async function findManifest(
+  dir: string,
+  uid: number | undefined = process.getuid?.(),
+): Promise<string | undefined> {
   let current = resolve(dir);
   for (;;) {
+    if (uid !== undefined) {
+      const owner = await stat(current).then(
+        (info) => info.uid,
+        () => undefined,
+      );
+      if (owner !== uid) return undefined;
+    }
     const candidate = join(current, MANIFEST_NAME);
     if (await exists(candidate)) return candidate;
     if (await exists(join(current, ".git"))) return undefined;
