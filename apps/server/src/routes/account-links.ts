@@ -111,7 +111,7 @@ export function accountLinkRoutes(db: Db, publicUrl: string, guard: PasswordGuar
       responses: {
         200: json(UserSchema, "Password set anew (reset); session cookie set"),
         201: json(UserSchema, "Account created (invitation); session cookie set"),
-        ...errorResponses(403, 404, 409, 422),
+        ...errorResponses(403, 404, 409, 422, 429),
       },
     }),
     async (c) => {

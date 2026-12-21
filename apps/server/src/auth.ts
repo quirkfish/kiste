@@ -10,6 +10,8 @@ import {
   getSetting,
   getUsableApiToken,
   issuerConsistent,
+  PasswordBusyError,
+  passwordWorkAvailable,
   projectRolesOf,
   SESSION_TTL_MS,
   setSetting,
@@ -320,6 +322,11 @@ export function reauthenticate(options: { db: Db; adminTokenHash: Buffer }) {
 
 const MAX_FAILURES = 10;
 const LOCK_MS = 15 * 60 * 1000;
+/**
+ * Handles the lock remembers at most. A flood with a new handle per request would otherwise grow the map without
+ * bound; beyond this the oldest entry goes, without scanning the map per attempt (issue #13).
+ */
+export const MAX_LOCK_ENTRIES = 10_000;
 
 export type PasswordGuard = ReturnType<typeof createPasswordGuard>;
 
@@ -335,7 +342,7 @@ export type PasswordLock = { handle: string; lockedUntil: Date; requestId: strin
  * `onLock(listener)` reports a lock kicking in: exactly the attempt that brings the counter to 10 and fails, not the
  * ones rejected after it (`createApp` writes `login.locked` from it). The listener must not throw.
  */
-export function createPasswordGuard(db: Db) {
+export function createPasswordGuard(db: Db, maxEntries = MAX_LOCK_ENTRIES) {
   // ponytail: in memory, so per process and empty after a restart; enough for one server (N-2).
   const failures = new Map<string, { count: number; until: number }>();
   let listener: ((lock: PasswordLock) => void) | undefined;
@@ -349,11 +356,16 @@ export function createPasswordGuard(db: Db) {
     const entry = failures.get(handle);
     const active = entry && entry.until > now ? entry : undefined;
     if (active && active.count >= MAX_FAILURES) return "locked";
+    // Refused before it counts and before any Argon2 work: a flood must not lock out the handles it names either.
+    if (!passwordWorkAvailable()) throw new PasswordBusyError();
     // Count in advance so parallel attempts do not overtake the limit; success resets.
     const counted = { count: (active?.count ?? 0) + 1, until: now + LOCK_MS };
+    // Delete first so the map's insertion order is the order of the last attempt: the first key is the oldest.
+    failures.delete(handle);
     failures.set(handle, counted);
-    if (failures.size > 10_000) {
-      for (const [key, value] of failures) if (value.until <= now) failures.delete(key);
+    if (failures.size > maxEntries) {
+      const oldest = failures.keys().next().value;
+      if (oldest !== undefined) failures.delete(oldest);
     }
     const user = await verifyPassword(db, handle, password);
     if (user) failures.delete(handle);
@@ -365,8 +377,10 @@ export function createPasswordGuard(db: Db) {
   const reset = (handle: string) => {
     failures.delete(handle);
   };
+  /** Number of remembered handles (tests). */
+  const size = () => failures.size;
   const onLock = (next: (lock: PasswordLock) => void) => {
     listener = next;
   };
-  return { check, reset, onLock };
+  return { check, reset, onLock, size };
 }

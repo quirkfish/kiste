@@ -1,7 +1,7 @@
 // Local user accounts, agents and web sessions (F-70, F-73, N-4, ADR 0004, ADR 0008).
 import { createHash, randomBytes } from "node:crypto";
 // Argon2id with the defaults of @node-rs/argon2 (19 MiB, 2 iterations; OWASP recommendation).
-import { hash, verify } from "@node-rs/argon2";
+import { hash } from "@node-rs/argon2";
 import {
   and,
   asc,
@@ -30,6 +30,7 @@ import {
 } from "../index.ts";
 import { recordAudit, userTarget } from "./audit.ts";
 import type { Conn } from "./index.ts";
+import { hashPassword, verifyPasswordHash } from "./password-hash.ts";
 import { accountLinks, apiTokens, sessions, users } from "./schema.ts";
 import { revokeShareLinksOf } from "./share-links.ts";
 
@@ -254,7 +255,7 @@ export async function createFirstAdmin(
 ): Promise<User> {
   checkHandle(input.handle);
   checkNewPassword(input.password);
-  const passwordHash = await hash(input.password);
+  const passwordHash = await hashPassword(input.password);
   return db.transaction((tx) => {
     // "Already set up" first, then the handle: after the setup nobody should learn which handles exist.
     if (!setupRequired(tx)) throw new DomainError("conflict", "Kiste is already set up");
@@ -291,7 +292,7 @@ export async function verifyPassword(
   const before = db.select().from(users).where(eq(users.handle, handle)).get();
   dummyHash ??= hash(randomBytes(16).toString("hex"));
   const checked = before?.passwordHash;
-  const ok = await verify(checked ?? (await dummyHash), password);
+  const ok = await verifyPasswordHash(checked ?? dummyHash, password);
   if (!ok || !before || !checked) return undefined;
   const now = db.select().from(users).where(eq(users.id, before.id)).get();
   return now && now.passwordHash === checked && !now.disabledAt ? toUser(now) : undefined;
@@ -309,7 +310,7 @@ export async function setPassword(
   audit?: AuditContext,
 ) {
   checkNewPassword(password);
-  const passwordHash = await hash(password);
+  const passwordHash = await hashPassword(password);
   db.transaction((tx) => {
     tx.update(users).set({ passwordHash }).where(eq(users.id, userId)).run();
     const keep = keepSessionToken ? ne(sessions.tokenSha256, sha256(keepSessionToken)) : undefined;

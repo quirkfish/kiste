@@ -37,7 +37,7 @@ const ERROR_DESCRIPTIONS = {
   410: "No longer valid",
   413: "Body too large",
   422: "Semantically invalid",
-  429: "Too many failed attempts",
+  429: "Too many failed attempts (`locked`), or too many password checks at once (`busy`; retry after `Retry-After` seconds)",
 } as const;
 
 /** Error responses for the OpenAPI description of a route. */

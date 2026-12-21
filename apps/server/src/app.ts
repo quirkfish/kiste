@@ -2,7 +2,12 @@ import { randomBytes } from "node:crypto";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { DomainError, PRODUCT_NAME } from "@kiste/core";
-import { configureAuditRetention, type Db } from "@kiste/core/db";
+import {
+  configureAuditRetention,
+  type Db,
+  PASSWORD_BUSY_RETRY_SECONDS,
+  PasswordBusyError,
+} from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 import type { Context } from "hono";
 import { every } from "hono/combine";
@@ -298,6 +303,10 @@ export function createApp(options: AppOptions) {
         errorBody(err.reason ?? err.code, err.message, err.details),
         DOMAIN_STATUS[err.code],
       );
+    }
+    if (err instanceof PasswordBusyError) {
+      c.header("Retry-After", String(PASSWORD_BUSY_RETRY_SECONDS));
+      return c.json(errorBody("busy", err.message), 429);
     }
     if (err instanceof ApiError) {
       if (err.status === 429) c.header("Retry-After", "900");

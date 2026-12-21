@@ -134,7 +134,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       ),
       responses: {
         201: json(UserSchema, "Created; session cookie set"),
-        ...errorResponses(403, 409, 422),
+        ...errorResponses(403, 409, 422, 429),
       },
     }),
     async (c) => {
