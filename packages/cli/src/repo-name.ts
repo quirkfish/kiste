@@ -2,10 +2,37 @@
 // so that every checkout and every worktree of the same repository reports under the same name. Asks `git`, which is
 // present in a repository anyway; without Git (or outside a repository) it falls back to the directory name.
 import { execFile } from "node:child_process";
-import { basename, dirname, resolve } from "node:path";
+import { statSync } from "node:fs";
+import { basename, dirname, resolve, win32 } from "node:path";
 
 /** Where the name comes from: the `origin` URL, the directory of the main worktree or the current directory. */
 export type RepoNameSource = "origin" | "repository" | "directory";
+
+const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
+/**
+ * The program to start as Git. On POSIX the bare name: `execFile` searches only `PATH`. On Windows a bare name is looked
+ * up in the child's working directory before `PATH` (unless `NoDefaultCurrentDirectoryInExePath` is set), so a `git.exe`
+ * shipped in a cloned repository would run with the user's rights: there it is the absolute path of the first `git.exe`
+ * in an absolute `PATH` entry (`.` and relative entries would again point into the repository), or `undefined`.
+ */
+export function gitProgram(
+  platform: NodeJS.Platform,
+  env: Record<string, string | undefined>,
+  exists: (path: string) => boolean = isFile,
+): string | undefined {
+  if (platform !== "win32") return "git";
+  // Windows names the variable `Path`; a copy of `process.env` is no longer case-insensitive.
+  const path = Object.entries(env).find(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "";
+  for (const entry of path.split(";")) {
+    const dir = entry.trim().replace(/^"(.*)"$/, "$1");
+    // Only a drive path counts (`C:\…`), not `\dir`, which is relative to the current drive.
+    if (!win32.isAbsolute(dir) || !/^([A-Za-z]:|\\\\)/.test(dir)) continue;
+    const program = win32.join(dir, "git.exe");
+    if (exists(program)) return program;
+  }
+  return undefined;
+}
 
 /** One line of `git` output in `dir`, or `undefined` (no repository, no value, no Git). */
 function git(dir: string, args: string[]): Promise<string | undefined> {
@@ -17,8 +44,11 @@ function git(dir: string, args: string[]): Promise<string | undefined> {
     GIT_INDEX_FILE: _i,
     ...env
   } = process.env;
+  const program = gitProgram(process.platform, env);
+  if (program === undefined) return Promise.resolve(undefined);
   return new Promise((done) => {
-    execFile("git", args, { cwd: dir, env, timeout: 10_000 }, (err, stdout) => {
+    // `-C` instead of `cwd`: the program is never looked up in the repository, whatever the platform does.
+    execFile(program, ["-C", dir, ...args], { env, timeout: 10_000 }, (err, stdout) => {
       const value = err ? "" : String(stdout).trim();
       done(value === "" ? undefined : value);
     });
