@@ -481,18 +481,25 @@ const SCENARIOS: Scenario[] = [
   },
   {
     route: "PATCH /api/v1/accounts/:id",
-    name: "revoke admin rights",
+    name: "revoke admin rights: one row per open invitation they issued",
     auth: ADMINS,
     setup: async (f) => {
       const otto = f.user("otto", { isAdmin: true });
       f.db.$client
         .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
         .run(PASSWORD_HASH, otto.id);
-      return otto;
+      const { invitation } = createInvitation(f.db, { createdBy: otto.id });
+      return { otto, invitation };
     },
-    run: (_f, send, otto) => send("PATCH", `/accounts/${otto.id}`, { isAdmin: false }),
-    expect: (_f, otto) => [
-      { action: "user.admin_revoked", target_ref: "@otto", target_id: otto.id },
+    run: (_f, send, { otto }) => send("PATCH", `/accounts/${otto.id}`, { isAdmin: false }),
+    expect: (_f, { otto, invitation }) => [
+      { action: "invitation.revoked", target_ref: invitation.id, target_id: invitation.id },
+      {
+        action: "user.admin_revoked",
+        target_ref: "@otto",
+        target_id: otto.id,
+        details: { revokedInvitations: 1 },
+      },
     ],
   },
   {

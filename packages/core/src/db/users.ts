@@ -579,8 +579,8 @@ export function revokeResetLinks(tx: Conn, userId: string, now = new Date()): nu
 }
 
 /**
- * Revokes the open invitations a human issued (issue #42), when they are disabled: an invitation acts with the rights
- * of its issuer, and a disabled admin's must not create accounts. Final like guest links: enabling does not revive
+ * Revokes the open invitations a human issued (issue #42), when they are disabled or lose their admin rights: an
+ * invitation acts with the rights of its issuer, and a disabled or demoted admin's must not create accounts. Final like guest links: enabling does not revive
  * them. One `invitation.revoked` row each. Returns the number.
  */
 function revokeInvitationsOf(tx: Conn, userId: string, now: Date, audit?: AuditContext): number {
@@ -718,8 +718,9 @@ export function setUserDisabled(
 
 /**
  * Grants or revokes a human's admin rights; agents give `not_found`, so there is never an agent as admin. Demoting first
- * checks the self-change lock (`actingUserId`, `null` for the admin token), then the last-admin count. Takes a
- * connection or transaction (`PATCH /accounts/{id}`, `updateAccount`).
+ * checks the self-change lock (`actingUserId`, `null` for the admin token), then the last-admin count, and revokes the
+ * open invitations the human issued (`revokeInvitationsOf`). Takes a connection or transaction (`PATCH /accounts/{id}`,
+ * `updateAccount`).
  */
 export function setUserAdmin(
   db: Conn,
@@ -733,12 +734,23 @@ export function setUserAdmin(
     if (!isAdmin) assertNotSelf(id, actingUserId, "You cannot revoke your own admin rights");
     if (target.isAdmin === isAdmin) return;
     tx.update(users).set({ isAdmin }).where(eq(users.id, id)).run();
-    if (!isAdmin) assertAdminLeft(tx);
+    if (isAdmin) {
+      recordAudit(tx, audit, () => ({
+        action: "user.admin_granted",
+        projectId: null,
+        target: userTarget(tx, id),
+        details: {},
+      }));
+      return;
+    }
+    assertAdminLeft(tx);
+    // Only admins invite: a demoted admin's open invitations go, as on disabling (final, `invitation.revoked` each).
+    const revokedInvitations = revokeInvitationsOf(tx, id, new Date(), audit);
     recordAudit(tx, audit, () => ({
-      action: isAdmin ? "user.admin_granted" : "user.admin_revoked",
+      action: "user.admin_revoked",
       projectId: null,
       target: userTarget(tx, id),
-      details: {},
+      details: { revokedInvitations },
     }));
   });
 }

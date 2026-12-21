@@ -391,12 +391,33 @@ function pendingLink(
   }
   if (accountLinkStatus(row, now) !== "pending") throw linkInvalid();
   if (row.kind === "invite") {
-    if (setupRequired(db)) throw linkInvalid();
+    if (setupRequired(db) || !issuerMayInvite(db, row.createdBy)) throw linkInvalid();
     return { link: row, account: null };
   }
   const account = activeHuman(db, row.userId);
   if (!account) throw linkInvalid();
   return { link: row, account };
+}
+
+/**
+ * Whether an invitation's issuer still may invite: the admin token (`null`) always, a human only while they are an
+ * active admin. Revoking on demotion and disabling covers this too; the check also holds for invitations that slipped
+ * past it (e.g. issued before that revocation existed).
+ */
+function issuerMayInvite(db: Conn, createdBy: string | null) {
+  if (createdBy === null) return true;
+  return !!db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.id, createdBy),
+        eq(users.kind, "human"),
+        eq(users.isAdmin, true),
+        isNull(users.disabledAt),
+      ),
+    )
+    .get();
 }
 
 /** Handle and name of an active human, or `undefined` (unknown, agent, disabled). */
@@ -526,8 +547,9 @@ async function redeemInvitation(
   const passwordHash = await hashPassword(input.password);
 
   return db.transaction((tx) => {
-    // Second safeguard next to the 409 on issuing: the first human is created only via the setup.
-    if (setupRequired(tx)) throw linkInvalid();
+    // Second safeguard next to the 409 on issuing: the first human is created only via the setup. The issuer must still
+    // be an active admin at the claim (review of #66/#71).
+    if (setupRequired(tx) || !issuerMayInvite(tx, link.createdBy)) throw linkInvalid();
     const claimed = claim(tx, link.id, now);
     assertHandleFree(tx, handle);
     const user = tx

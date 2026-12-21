@@ -186,4 +186,59 @@ describe("#34: blobs by SHA-256 only with access", () => {
     ).toBe(201);
     for (const sha of [viaTus, viaIntent]) expect(await reads(s.vera, sha)).toBe(200);
   });
+
+  test("an upload answers with the caller's own MIME type for a blob it could not read before (review of #66/#71)", async () => {
+    const s = await setup();
+    const put = (mime: string) =>
+      s.app.request("/api/v1/blobs", {
+        method: "PUT",
+        headers: { Cookie: s.ed.cookie, Origin: TEST_PUBLIC_URL, "Content-Type": mime },
+        body: "secret",
+      });
+    // `secret` exists as text/plain; the answer must look like that of a new file.
+    const first = await put("Image/PNG; x=y");
+    expect([first.status, ((await first.json()) as { mime: string }).mime]).toEqual([
+      201,
+      "image/png",
+    ]);
+
+    // The same for a presigned upload with target `blob`, by someone who never had the file.
+    const fred = s.user("fred", { projects: { [s.a.id]: "editor" } });
+    const freds = await fred.request("POST", "/upload-intents", {
+      target: { kind: "blob" },
+      path: "s.bin",
+      mime: "audio/wav",
+    });
+    const redeemed = await s.app.request(freds.body.url.replace(TEST_PUBLIC_URL, ""), {
+      method: "PUT",
+      body: "secret",
+    });
+    expect(redeemed.status).toBe(201);
+    expect(((await redeemed.json()) as { mime: string }).mime).toBe("audio/wav");
+  });
+
+  test("a token restricted to projects reads only what it uploaded itself, not its human's other uploads (review of #66/#71)", async () => {
+    const s = await setup();
+    const anna = s.user("anna", { projects: { [s.a.id]: "editor", [s.b.id]: "editor" } });
+    const viaSession = await s.upload("anna's session upload", "text/plain", anna);
+    const onlyA = s.token(anna.id, { projects: [s.a.id] });
+    const otherOnlyA = s.token(anna.id, { projects: [s.a.id] });
+    const unrestricted = s.token(anna.id);
+    expect((await onlyA.raw(`/blobs/${viaSession}`)).status).toBe(404);
+    unknown(
+      await onlyA.request("POST", `/assets/${s.own.id}/versions`, { files: s.files(viaSession) }),
+      viaSession,
+    );
+    expect((await unrestricted.raw(`/blobs/${viaSession}`)).status).toBe(200);
+
+    const viaToken = await s.upload("uploaded with the A token", "text/plain", onlyA);
+    expect((await onlyA.raw(`/blobs/${viaToken}`)).status).toBe(200);
+    expect((await otherOnlyA.raw(`/blobs/${viaToken}`)).status).toBe(404);
+    // The human and their unrestricted token still count every upload of theirs.
+    expect((await unrestricted.raw(`/blobs/${viaToken}`)).status).toBe(200);
+    expect(
+      (await onlyA.request("POST", `/assets/${s.own.id}/versions`, { files: s.files(viaToken) }))
+        .status,
+    ).toBe(201);
+  });
 });

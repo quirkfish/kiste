@@ -28,6 +28,7 @@ import {
   revokeApiToken,
   revokeInvitation,
   setProjectArchived,
+  setUserAdmin,
   setUserDisabled,
   verifyApiToken,
   verifyPassword,
@@ -575,4 +576,31 @@ test("the CHECK constraint: reset without user_id and invite with user_id fail i
   expect(() => insert("invite", admin.id)).toThrow(/CHECK constraint failed/);
   expect(() => insert("reset", admin.id)).not.toThrow();
   expect(() => insert("invite", null)).not.toThrow();
+});
+
+describe("an invitation acts with its issuer's admin rights (review of #66/#71)", () => {
+  test("demoting the issuer revokes their open invitations for good; the admin token's stay valid", async () => {
+    const otto = addHuman(db, "otto", { isAdmin: true });
+    // Admins with a password count as active (`assertAdminLeft`).
+    db.$client.prepare("UPDATE users SET password_hash = 'x'").run();
+    const ottos = invite({ createdBy: otto.id });
+    const tokens = invite({ createdBy: null });
+    setUserAdmin(db, otto.id, false, admin.id);
+    expect(row(ottos.invitation.id).revoked_at).not.toBeNull();
+    setUserAdmin(db, otto.id, true, admin.id);
+    expect(await failure(() => lookupAccountLink(db, ottos.token))).toBe("link_invalid");
+    expect(await failure(redeem(ottos.token))).toBe("link_invalid");
+    expect(await failure(redeem(tokens.token))).toBe("ok");
+  });
+
+  test("an invitation whose issuer is no longer an active admin is refused even if it was not revoked", async () => {
+    const otto = addHuman(db, "otto", { isAdmin: true });
+    const { token } = invite({ createdBy: otto.id });
+    db.$client.prepare("UPDATE users SET is_admin = 0 WHERE id = ?").run(otto.id);
+    expect(await failure(() => lookupAccountLink(db, token))).toBe("link_invalid");
+    expect(await failure(redeem(token))).toBe("link_invalid");
+    expect(userCount()).toBe(2);
+    db.$client.prepare("UPDATE users SET is_admin = 1 WHERE id = ?").run(otto.id);
+    expect(await failure(redeem(token))).toBe("ok");
+  });
 });

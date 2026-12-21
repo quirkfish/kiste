@@ -6,6 +6,12 @@ export const COMMENT_PREVIEW_CHARS = 1500;
 export const COMMENT_PREVIEW_LINES = 20;
 
 /**
+ * An expanded comment longer than this shows as plain text, not Markdown: parsing alone can take seconds for a crafted
+ * 20,000 characters of nested emphasis, and the depth limit only applies after parsing.
+ */
+export const COMMENT_MARKDOWN_MAX_CHARS = 10_000;
+
+/**
  * The start of a long comment for the collapsed view, ending in "…": at most `COMMENT_PREVIEW_LINES` lines and
  * `COMMENT_PREVIEW_CHARS` characters, cut at the last line break before that if there is one in the second half.
  * `undefined` if the comment fits as it is.

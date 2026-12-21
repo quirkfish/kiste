@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
-- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (project roles, project checks for sessions, minimum role per route, floor rule for blob routes), [ADR 0017](0017-accounts-invitation-and-reset.md) (accounts, disabled users), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0020](0020-choice-with-agent-favorite.md) (agents create projects), [ADR 0033](0033-blob-access-and-judged-versions.md) (blobs only with access: referenced in a reachable project or uploaded by the actor's user); amended 2026-12-21 by the scope `verdict` (last section)
+- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (project roles, project checks for sessions, minimum role per route, floor rule for blob routes), [ADR 0017](0017-accounts-invitation-and-reset.md) (accounts, disabled users), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0020](0020-choice-with-agent-favorite.md) (agents create projects), [ADR 0033](0033-blob-access-and-judged-versions.md) (blobs only with access: referenced in a reachable project or uploaded by the actor's user); amended 2026-12-21 by the scope `verdict` (last section); [ADR 0033](0033-blob-access-and-judged-versions.md), amendment: without `verdict` a token also does not change a judged version, and a token with a project list reads only the blobs it uploaded itself
 
 ## Context
 

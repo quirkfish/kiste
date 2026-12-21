@@ -282,6 +282,24 @@ export const blobUploaders = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.sha256] })],
 );
 
+/**
+ * The API token a blob was uploaded with (review of #66/#71): a token restricted to projects reads, of its user's
+ * uploads, only those made with itself. Sessions and the admin token have no row here; `blob_uploaders` holds the user.
+ */
+export const blobTokenUploaders = sqliteTable(
+  "blob_token_uploaders",
+  {
+    sha256: text("sha256")
+      .notNull()
+      .references(() => blobs.sha256),
+    tokenId: text("token_id")
+      .notNull()
+      .references(() => apiTokens.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.tokenId, t.sha256] })],
+);
+
 export const versionFiles = sqliteTable(
   "version_files",
   {

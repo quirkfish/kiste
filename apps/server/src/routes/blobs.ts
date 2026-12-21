@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { DomainError } from "@kiste/core";
-import { type Db, getBlob, readableBlobs, registerBlob } from "@kiste/core/db";
+import { type Db, getBlob, readableBlobs, registerBlob, uploadedBlobView } from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 import { FileStore } from "@tus/file-store";
 import { Server as TusServer } from "@tus/server";
@@ -39,6 +39,12 @@ const UPLOAD_ID = /^[0-9a-f]{32}$/;
 const ownerOf = (actor: Actor) => {
   const { kind, userId, tokenId } = issuerOf(actor);
   return `${kind}:${userId ?? ""}:${tokenId ?? ""}`;
+};
+
+/** Who uploads, for `registerBlob`: the user and the API token used (`null` for session and admin token). */
+const uploaderOf = (actor: Actor) => {
+  const { userId, tokenId } = issuerOf(actor);
+  return { userId, tokenId };
 };
 
 /** `"abc…"` or `abc…` → `abc…` */
@@ -111,10 +117,11 @@ export function blobRoutes({
       if (!body) throw new DomainError("invalid", "Leerer Body");
       const { sha256, size } = await blobs.put(body);
       const before = readable(sha256);
-      registerBlob(db, { sha256, size, mime: c.req.header("content-type") }, actor.user?.id);
-      const blob = getBlob(db, sha256);
+      const mime = c.req.header("content-type");
+      const blob = registerBlob(db, { sha256, size, mime }, uploaderOf(actor));
       if (!blob) throw new Error("Blob not found after storing");
-      return c.json(blob, before ? 200 : 201);
+      // The caller's own type for a blob it could not read before: the stored one would reveal an earlier upload.
+      return c.json(uploadedBlobView(blob, mime, before), before ? 200 : 201);
     },
   );
 
@@ -183,9 +190,13 @@ export function blobRoutes({
     async onUploadFinish(_req, upload) {
       // ponytail: copies the finished file into the BlobStore; renaming would be faster for very large files.
       const { sha256, size } = await blobs.put(datastore.read(upload.id));
-      // The creator's user (`ownerOf`: kind, user, token) uploaded it (#34).
-      const uploadedBy = upload.metadata?.[OWNER_KEY]?.split(":")[1] || null;
-      registerBlob(db, { sha256, size, mime: upload.metadata?.filetype }, uploadedBy);
+      // The creator's user and token (`ownerOf`: kind, user, token) uploaded it (#34).
+      const [, userId, tokenId] = upload.metadata?.[OWNER_KEY]?.split(":") ?? [];
+      registerBlob(
+        db,
+        { sha256, size, mime: upload.metadata?.filetype },
+        { userId: userId || null, tokenId: tokenId || null },
+      );
       await datastore.remove(upload.id);
       return { headers: { "Kiste-Blob-Sha256": sha256 } };
     },

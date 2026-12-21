@@ -35,15 +35,21 @@ export function plainText(node: MdNode): string {
 
 /** `child` of `parent` as its plain text, in the form `parent` allows: text inline, a list item in a list, else a paragraph. */
 function flat(parent: MdNode, child: MdNode): MdNode {
-  // A table's rows and cells add at most two levels before inline content: they stay.
-  if (!child.children || parent.type === "table" || parent.type === "tableRow") return child;
+  if (!child.children) return child;
   const text = { type: "text", value: plainText(child) };
   if (PHRASING_PARENTS.has(parent.type)) return text;
   const paragraph = { type: "paragraph", children: [text] };
   return parent.type === "list" ? { type: "listItem", children: [paragraph] } : paragraph;
 }
 
-/** Replaces every node at `maxDepth` that has children by its plain text (`flat`). */
+/** Table nodes whose children are kept at the cut-off: a table of plain text needs its rows and cells. */
+const TABLE_PARENTS = new Set(["table", "tableRow"]);
+
+/**
+ * Replaces every node at `maxDepth` that has children by its plain text (`flat`). A table or row at the cut-off keeps
+ * its rows and cells (two levels more), but the walk goes on into them, so the cells' content becomes plain text too;
+ * otherwise a table at the cut-off would carry unlimited nesting in its cells.
+ */
 export function flattenDeep(tree: MdNode, maxDepth = MAX_MARKDOWN_DEPTH) {
   const stack: { node: MdNode; depth: number }[] = [{ node: tree, depth: 0 }];
   while (stack.length > 0) {
@@ -51,6 +57,8 @@ export function flattenDeep(tree: MdNode, maxDepth = MAX_MARKDOWN_DEPTH) {
     if (!node.children) continue;
     if (depth + 1 < maxDepth) {
       for (const child of node.children) stack.push({ node: child, depth: depth + 1 });
+    } else if (TABLE_PARENTS.has(node.type)) {
+      for (const child of node.children) stack.push({ node: child, depth });
     } else {
       node.children = node.children.map((child) => flat(node, child));
     }
