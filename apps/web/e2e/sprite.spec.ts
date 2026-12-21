@@ -294,7 +294,7 @@ test.describe("phone", () => {
     await expectPhoneFit(page, "wide sprite contact sheet");
 
     await page.goto("/p/moon-base/sets/wide-run?c=1");
-    const stage = page.getByRole("application", { name: "Flipbook: Wide Run" });
+    const stage = page.getByRole("application", { name: "Flipbook: Candidate 1 of Wide Run" });
     await expect(stage).toBeVisible();
     await page.getByRole("button", { name: "Pause" }).tap();
     const outer = await expectFrameFits(page, stage.locator("canvas"), stage);

@@ -260,18 +260,12 @@ function AssetTabs({
             <Tabs.Trigger
               key={one}
               value={one}
-              // The number is separated from the word in the name ("Comments, 3"), not glued to it.
-              aria-label={
-                counts[one] === undefined
-                  ? undefined
-                  : t("assetPage.tabs.count", {
-                      label: t(`assetPage.tabs.${one}`),
-                      count: counts[one],
-                    })
-              }
               className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-button px-2 font-semibold text-muted-foreground text-sm outline-none hover:bg-card/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-edge max-lg:h-11"
             >
               {t(`assetPage.tabs.${one}`)}
+              {/* The name is the visible label ("Comments 3", the space keeps word and number apart), so speech input
+                  finds the tab by what it shows (WCAG 2.5.3). */}
+              {counts[one] !== undefined && " "}
               {counts[one] !== undefined && (
                 <span className="rounded-full bg-secondary px-1.5 font-mono text-muted-foreground text-xs">
                   {counts[one]}

@@ -814,7 +814,9 @@ describe("candidate single view", () => {
     });
     renderApp(`/p/moonbase/sets/ship-run?c=${n}`);
     await screen.findByRole("heading", { name: `Candidate ${n} of 2`, level: 2 });
-    const stageElement = await screen.findByRole("application", { name: "3D view: Ship Run" });
+    const stageElement = await screen.findByRole("application", {
+      name: `3D view: Candidate ${n} of Ship Run`,
+    });
     await screen.findByTestId("scene");
     return { calls, stageElement, stage: within(stageElement) };
   }

@@ -855,8 +855,7 @@
       "label": "Bereiche des Assets",
       "details": "Details",
       "versions": "Versionen",
-      "comments": "Kommentare",
-      "count": "{{label}}, {{count}}"
+      "comments": "Kommentare"
     }
   },
   "guestLinks": {
