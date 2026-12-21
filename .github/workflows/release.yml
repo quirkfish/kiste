@@ -1,0 +1,106 @@
+name: Release
+
+# Runs only for a pushed version tag `v<major>.<minor>.<patch>` (docs/releasing.md): never on a branch push or a pull
+# request. Publishes the Docker image to GHCR and a GitHub Release with the tag's section of CHANGELOG.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Tag, package.json and CHANGELOG.md agree before anything is published.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: node:24
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: version
+        # `sh` (dash) in the container: POSIX syntax only.
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          expected="$(node -p 'require("./package.json").version')"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $expected in package.json"
+            exit 1
+          fi
+          case "$version" in *-*) prerelease=true ;; *) prerelease=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      # Fails if CHANGELOG.md has no dated section for the version.
+      - run: node scripts/changelog.ts notes "${{ steps.version.outputs.version }}"
+
+  # The only job that may write packages.
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.check.outputs.version }}
+      PRERELEASE: ${{ needs.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --label "org.opencontainers.image.title=Kiste" \
+            -t "$IMAGE:$VERSION" .
+          # A pre-release (`v0.2.0-rc.1`) gets only its own tag; a release also moves `<major>.<minor>` and `latest`.
+          if [ "$PRERELEASE" = "false" ]; then
+            docker tag "$IMAGE:$VERSION" "$IMAGE:${VERSION%.*}"
+            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+          fi
+      - name: Smoke test
+        run: docker run --rm "$IMAGE:$VERSION" /app/packages/cli/dist/kiste.mjs --version | grep -q "^kiste $VERSION$"
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push --all-tags "$IMAGE"
+          docker logout ghcr.io
+
+  release:
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        # The runner's Node may be older than the one the scripts need (`.nvmrc`); the notes come from the node:24 image.
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w node:24 node scripts/changelog.ts notes "$VERSION" > release-notes.md
+          flags=""
+          if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" --repo "${{ github.repository }}" --verify-tag \
+            --title "Kiste $VERSION" --notes-file release-notes.md $flags

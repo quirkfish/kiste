@@ -56,7 +56,8 @@ The full list of project rules is in [CLAUDE.md](CLAUDE.md) (it is written for A
 - Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/), e.g.
   `feat(server): add health endpoint` or `fix(web): keep the filter after reload`.
 - Keep a pull request to one topic. Describe what changes and why; link the issue (`Closes #123`).
-- Pull requests are squash-merged; the title becomes the commit message.
+- Pull requests are squash-merged; the title becomes the commit message. The changelog is drafted from these titles
+  when a version is released ([releasing](docs/releasing.md)), so write them for users.
 
 ## Developer Certificate of Origin
 
@@ -67,6 +68,18 @@ it under the project's license.
 ```bash
 git commit -s -m "fix(cli): …"   # adds "Signed-off-by: Your Name <you@example.com>"
 ```
+
+The check `DCO` ([`.github/workflows/dco.yml`](.github/workflows/dco.yml)) fails a pull request when one of its commits
+has no `Signed-off-by:` line with the name and e-mail of the commit's author (merge commits are skipped). Forgot it?
+
+```bash
+git commit --amend --signoff --no-edit   # the last commit
+git rebase --signoff main                # every commit of your branch
+git push --force-with-lease
+```
+
+The maintainers' own pull requests and Dependabot's are exempt, and so are the squash commits on `main`: the check only
+runs on pull requests.
 
 Your contribution is licensed under the license of the package it touches: AGPL-3.0-only for everything, except
 `packages/api`, which is MIT ([ADR 0030](docs/decisions/0030-license.md)).
