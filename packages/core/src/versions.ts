@@ -223,8 +223,7 @@ export function decide(
 
 /** What redeeming an upload intent produced: what `createVersions` created or, for target `blob`, only the blob. */
 export type FulfilledUpload =
-  | CreatedVersions
-  | { kind: "blob"; blob: { sha256: string; size: number; mime: string } };
+  CreatedVersions | { kind: "blob"; blob: { sha256: string; size: number; mime: string } };
 
 /** The target of an upload intent (except `blob`) with the uploaded file as main file. */
 function uploadTarget(

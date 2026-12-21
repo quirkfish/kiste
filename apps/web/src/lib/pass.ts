@@ -46,7 +46,7 @@ export const passOrder = (entries: readonly CastEntry[], label: (type: string) =
 /** The position for `?at=`: the asset with this slug, otherwise (unknown or no longer new) the first. */
 export function startIndex(entries: readonly CastEntry[], at: string | undefined): number {
   const index = entries.findIndex((entry) => entry.slug === at);
-  return index < 0 ? 0 : index;
+  return Math.max(index, 0);
 }
 
 /**

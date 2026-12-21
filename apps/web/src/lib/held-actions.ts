@@ -90,8 +90,7 @@ function targetKey(target: HeldTarget): string {
  * so instead of linking.
  */
 export type HeldResult =
-  | { projectSlug: string; slug: string; version?: number }
-  | { unbuilt: true };
+  { projectSlug: string; slug: string; version?: number } | { unbuilt: true };
 
 export type HeldAction = {
   id: number;
