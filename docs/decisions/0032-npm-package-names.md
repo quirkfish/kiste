@@ -22,5 +22,5 @@ The workspace packages were all named `@kiste/*`. On npm the name `kiste` and th
 
 ## Consequences
 
-- The trademark register check (DPMA/EUIPO, classes 9 and 42) is still open and is Rainer's, before going public.
+- The trademark register check (DPMA/EUIPO, classes 9 and 42) was done on 2026-12-21: no live mark "Kiste" on its own ([#55](https://github.com/quirkfish/kiste/issues/55)).
 - Code that imports the API client writes `@quirkfish/kiste-api`; a later npm release of it needs no further rename.
