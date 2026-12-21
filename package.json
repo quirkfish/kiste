@@ -21,10 +21,10 @@
     "api:generate": "node apps/server/src/dump-openapi.ts packages/api/openapi.json && pnpm --filter @kiste/api exec openapi-typescript openapi.json -o src/schema.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
+    "@biomejs/biome": "^2.6.11",
     "@types/node": "^24.19.2",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4",
-    "vitest": "^5.0.5"
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2"
   }
 }

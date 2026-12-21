@@ -5,9 +5,7 @@
 export const BODY_TIMEOUT_MS = 60_000;
 
 export type BodyResult =
-  | { state: "ok"; bytes: Uint8Array<ArrayBuffer> }
-  | { state: "too_large" }
-  | { state: "timeout" };
+  { state: "ok"; bytes: Uint8Array<ArrayBuffer> } | { state: "too_large" } | { state: "timeout" };
 
 /**
  * Reads the whole body of `request`, whatever its `Content-Type`: a `Content-Length` above `maxBytes` is refused before

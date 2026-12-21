@@ -78,7 +78,7 @@ test("sign off fails: the message is in the dialog, the consumer stays", async (
   const { state, section } = await open();
   await section.findByRole("list", { name: "Consumers" });
   // Meanwhile someone else has signed it off.
-  state.consumers["moonbase"] = [];
+  state.consumers.moonbase = [];
   fireEvent.click(section.getByRole("button", { name: "Sign off moonbase" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Sign off moonbase?" }));
   fireEvent.click(dialog.getByRole("button", { name: "Sign off" }));
