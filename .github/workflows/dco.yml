@@ -19,15 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     container:
-      image: node:24
-    # Exempt: the maintainers (owner and organization members), who hold the copyright and squash-merge every pull
-    # request onto main themselves, and Dependabot, whose commits only change versions of third-party packages.
-    if: >-
-      !contains(fromJSON('["OWNER", "MEMBER"]'), github.event.pull_request.author_association) &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
+      image: node:24@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
+    # Exempt: Dependabot, whose commits only change versions of third-party packages, and the maintainers (everyone
+    # with write access), who hold the copyright and squash-merge every pull request onto main themselves. The script
+    # decides the latter through the API: `author_association` says CONTRIBUTOR for an organization member with
+    # private membership, so it cannot tell a maintainer from an outside contributor.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
       # The base branch (default for `pull_request_target`), not the pull request.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: scripts/dco.ts
@@ -37,3 +37,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}

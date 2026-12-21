@@ -19,12 +19,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     container:
-      image: node:24
+      image: node:24@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: version
@@ -55,7 +55,7 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
       PRERELEASE: ${{ needs.check.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build
@@ -89,7 +89,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: GitHub Release
@@ -99,7 +99,7 @@ jobs:
           PRERELEASE: ${{ needs.check.outputs.prerelease }}
         # The runner's Node may be older than the one the scripts need (`.nvmrc`); the notes come from the node:24 image.
         run: |
-          docker run --rm -v "$PWD:/w" -w /w node:24 node scripts/changelog.ts notes "$VERSION" > release-notes.md
+          docker run --rm -v "$PWD:/w" -w /w node:24@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f node scripts/changelog.ts notes "$VERSION" > release-notes.md
           flags=""
           if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; fi
           gh release create "$GITHUB_REF_NAME" --repo "${{ github.repository }}" --verify-tag \

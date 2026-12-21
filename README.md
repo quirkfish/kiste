@@ -56,7 +56,7 @@ Kiste now runs at http://localhost:3000. Its data lives in the Docker volume `ki
 
 If you open Kiste under any other address than `http://localhost:3000` (another host, another port, a reverse proxy), set `KISTE_PUBLIC_URL` to that address (in `docker-compose.yml` or in a `.env` file next to it), otherwise the browser's sign-in and changes are rejected. Every setting is listed with its default in [`docker-compose.yml`](docker-compose.yml) and explained in [docs/features.md](docs/features.md#configuration-and-operations).
 
-Outside `localhost`, run Kiste behind `https`, and note that `docker-compose.yml` publishes port 3000 on all network interfaces; a host firewall such as ufw does not filter ports Docker publishes. Backups, restores, upgrades and key rotation: [docs/operations.md](docs/operations.md).
+`docker-compose.yml` publishes port 3000 only on `127.0.0.1`, so Kiste is reachable from this machine alone. To open it to other machines, put a reverse proxy with `https` in front of it ([Behind a reverse proxy](docs/features.md#behind-a-reverse-proxy)); publishing the port on all interfaces (`"3000:3000"`) is only for a trusted network, and a host firewall such as ufw does not filter ports Docker publishes. Backups, restores, upgrades and key rotation: [docs/operations.md](docs/operations.md).
 
 ## Connecting an agent
 

@@ -219,6 +219,8 @@ Retention values are whole numbers up to 36500.
 
 Put Kiste behind `https` whenever it is reachable from other machines: the CLI is a program downloaded from the server, tokens travel in headers, and guest links need `https`. Set `KISTE_PUBLIC_URL` to the public address, and treat the proxy's access log as described under [Guest links](#guest-links).
 
+The `docker-compose.yml` of this repository publishes port 3000 only on `127.0.0.1`: a proxy on the same host reaches Kiste at `http://127.0.0.1:3000`, other machines do not reach it at all. A proxy on another host needs the port on an interface it can reach (`"<address>:3000:3000"` under `ports`); Docker publishes ports past host firewalls such as ufw, so restrict that interface or network instead.
+
 ### Data directory
 
 The data directory (`/data` in the container, volume `kiste-data` in `docker-compose.yml`) holds:

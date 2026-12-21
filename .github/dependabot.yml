@@ -1,5 +1,11 @@
 # Weekly dependency updates. Minor and patch updates come as one pull request per ecosystem, major updates one by one
-# (they need a look at the changelog). Actions stay on major tags, not commit SHAs (decision D-10, #43).
+# (they need a look at the changelog).
+#
+# Pins (decision D-10, #43): actions are pinned to full commit SHAs with the release tag as a trailing comment, the base
+# images of the Dockerfile to `tag@sha256:digest`. Dependabot moves both, SHA and comment or tag and digest, so a pin
+# never goes stale silently. Not covered: the `container:` images in .github/workflows (node:24 and the Playwright
+# image), which Dependabot does not update; bump their digests by hand together with the Dockerfile
+# (`podman manifest inspect` does not show the digest of a tag; the registry's `Docker-Content-Digest` header does).
 version: 2
 updates:
   # The pnpm workspace: Dependabot reads pnpm-lock.yaml and updates every package.json in apps/* and packages/*.
@@ -21,6 +27,13 @@ updates:
       # Pinned exactly: the version must equal the tag of the Playwright image in .github/workflows/ci.yml (job `e2e`),
       # which Dependabot does not update. Bump both by hand together.
       - dependency-name: "@playwright/test"
+      # Node 24 is the runtime (.nvmrc, the images); its types follow it. A newer major comes with a move to that Node.
+      - dependency-name: "@types/node"
+        versions: [">=25"]
+      # packages/api keeps TypeScript 5: openapi-typescript (`pnpm api:generate`) declares `typescript: ^5.x` as its peer.
+      # The root is on TypeScript 7. Majors are a deliberate step in both places.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
@@ -46,3 +59,8 @@ updates:
     groups:
       docker-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Node 24 is the LTS line Kiste runs on (the distroless runtime image is nodejs24 as well); odd majors are no LTS.
+      # Moving to the next LTS is a deliberate step for all images, .nvmrc and @types/node together.
+      - dependency-name: "node"
+        versions: [">=25"]

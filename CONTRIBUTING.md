@@ -78,8 +78,8 @@ git rebase --signoff main                # every commit of your branch
 git push --force-with-lease
 ```
 
-The maintainers' own pull requests and Dependabot's are exempt, and so are the squash commits on `main`: the check only
-runs on pull requests.
+The maintainers' own pull requests (authors with write access to the repository) and Dependabot's are exempt, and so
+are the squash commits on `main`: the check only runs on pull requests.
 
 Your contribution is licensed under the license of the package it touches: AGPL-3.0-only for everything, except
 `packages/api`, which is MIT ([ADR 0030](docs/decisions/0030-license.md)).

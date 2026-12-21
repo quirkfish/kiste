@@ -13,7 +13,11 @@ services:
     # Local fallback: `docker compose up -d --build` builds the image from this repository and tags it as above.
     build: .
     ports:
-      - "3000:3000"
+      # Only on this machine (127.0.0.1): Docker publishes ports past host firewalls such as ufw, so the default does not
+      # expose Kiste to the network. To reach it from other machines, put a reverse proxy with https on this host in
+      # front of 127.0.0.1:3000 (docs/features.md#behind-a-reverse-proxy) and set KISTE_PUBLIC_URL to its address. Only
+      # on a trusted network without a proxy, publish it on all interfaces instead: "3000:3000".
+      - "127.0.0.1:3000:3000"
     environment:
       # The address users open, scheme included, no trailing slash. Required whenever Kiste is not opened as
       # http://localhost:3000 (another host, another port, a reverse proxy): the web UI accepts changes only from
