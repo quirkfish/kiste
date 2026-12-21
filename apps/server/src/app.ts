@@ -7,6 +7,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { type RequestIdVariables, requestId } from "hono/request-id";
+import { TrieRouter } from "hono/router/trie-router";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
@@ -219,7 +220,9 @@ export function createApp(options: AppOptions) {
     name: SESSION_COOKIE,
   });
 
-  const app = new OpenAPIHono<{ Variables: RequestIdVariables }>();
+  // TrieRouter on purpose (S-27): the access checks are wildcard middleware, and hono's default RegExpRouter can skip
+  // those for some route sets (GHSA-h7mg-cq63-vhpq). Routes mounted with `route()` are matched by this router.
+  const app = new OpenAPIHono<{ Variables: RequestIdVariables }>({ router: new TrieRouter() });
 
   app.use(requestId());
   app.use(requestLog(logger));

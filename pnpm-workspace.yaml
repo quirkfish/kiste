@@ -7,3 +7,13 @@ ignoredOptionalDependencies:
   # Optionale Redis-Clients von @tus/server; Kiste nutzt keinen Redis-KV-Store.
   - "@redis/client"
   - ioredis
+# Transitive packages with known advisories (`pnpm audit --prod`, CI step "Audit"): raised to the fixed version
+# until the packages that pull them in (shadcn, @modelcontextprotocol/sdk, @tanstack/router-core) do it themselves.
+overrides:
+  body-parser@<2.4.0: ^2.4.0
+  cross-spawn@<7.1.1: ^7.1.1
+  fast-uri@<3.1.9: ^3.1.9
+  semver@>=6 <6.3.2: ^6.3.2
+  semver@>=7 <7.8.6: ^7.8.6
+  seroval@<1.6.11: ^1.6.11
+  systeminformation@<5.33.16: ^5.33.16
