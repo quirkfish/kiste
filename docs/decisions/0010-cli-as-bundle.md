@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
+- Amended by: [ADR 0031](0031-cli-tokens-per-server.md) (one token per server; `KISTE_TOKEN` only with `KISTE_SERVER`)
 
 ## Context
 
@@ -28,10 +29,10 @@ ADR 0002 skips a build for Node packages: workspace packages export their source
 
 ### Login and configuration
 
-- `kiste login [url]` reads the token without echo (raw mode on a terminal, otherwise the first line of stdin, for scripts), checks it with `GET /auth/me` and only then stores server and token. The token is never an argument: it would show up in the process list and in the shell history.
+- `kiste login [url]` reads the token without echo (raw mode on a terminal, otherwise the first line of stdin, for scripts), checks it with `GET /auth/me` and only then stores server and token. *(Amended by ADR 0031: one token per server, the last login is the default server.)* The token is never an argument: it would show up in the process list and in the shell history.
 - The file is `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json`, on Windows `%APPDATA%\kiste\config.json`. It is written atomically (a new temp file in the same directory, opened with `wx` and mode 0600 from the start, then renamed); the directory gets 0700. An older file with wider permissions is replaced, not reused.
-- **Precedence** for the server: `--server`, then `KISTE_SERVER`, then the file. For the token: `KISTE_TOKEN`, then the file.
-- **The stored token is only sent to the server it was stored for.** Another server, such as a mistyped or planted `--server`, never sees it: the CLI reports "not logged in" without sending a request. `KISTE_TOKEN` is an explicit choice and goes to the chosen server.
+- **Precedence** for the server: `--server`, then `KISTE_SERVER`, then the file. For the token: `KISTE_TOKEN`, then the file. *(Amended by ADR 0031: `KISTE_TOKEN` only together with `KISTE_SERVER`, never with a `--server` that names another server.)*
+- **The stored token is only sent to the server it was stored for.** Another server, such as a mistyped or planted `--server`, never sees it: the CLI reports "not logged in" without sending a request. ~~`KISTE_TOKEN` is an explicit choice and goes to the chosen server.~~ *(Replaced by ADR 0031: it goes only to `KISTE_SERVER`.)*
 - Addresses must use `http://` or `https://` and must not contain credentials, a query or a fragment (they would appear in output and error messages).
 
 ### Output, errors, exit codes

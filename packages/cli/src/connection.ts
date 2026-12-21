@@ -7,79 +7,84 @@ import {
   KisteNetworkError,
   KisteProtocolError,
 } from "@kiste/api";
+import { serverKey } from "./config.ts";
 import type { Context } from "./context.ts";
 import { CliError, EXIT_ERROR, usageError } from "./errors.ts";
 
 /**
  * A server URL normalised (without a trailing `/`), or `undefined` if it is not one: only `http` and `https`, without
- * credentials, query or fragment (credentials in the URL would show up in output).
+ * credentials, query or fragment (credentials in the URL would show up in output). The saved logins are keyed by it.
  */
-export function normalizeServerUrl(input: string): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(input.trim());
-  } catch {
-    return undefined;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
-  if (url.username || url.password || url.search || url.hash) return undefined;
-  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-}
+export const normalizeServerUrl = serverKey;
 
-/** The server from `--server`, `KISTE_SERVER` or the saved login (in this order), if one is known. */
-export async function resolveServer(ctx: Context): Promise<string | undefined> {
-  const given = (value: string | undefined, where: string) => {
-    const server = normalizeServerUrl(value ?? "");
-    if (!server) {
-      throw usageError(
-        `${where} is not a valid server URL (expected http:// or https://, e.g. http://localhost:3000)`,
-      );
-    }
-    return server;
-  };
-  if (ctx.flags.server !== undefined) return given(ctx.flags.server, "--server");
-  if (ctx.rt.env.KISTE_SERVER) return given(ctx.rt.env.KISTE_SERVER, "KISTE_SERVER");
-  const saved = (await ctx.loadConfig())?.server;
-  if (!saved) return undefined;
-  const server = normalizeServerUrl(saved);
+/** A server URL given by the user; an invalid one is a usage error. */
+function given(value: string, where: string) {
+  const server = normalizeServerUrl(value);
   if (!server) {
-    throw new CliError(
-      "config",
-      `The saved server URL in ${ctx.configPath} is not valid. Run "kiste login <url>" again.`,
+    throw usageError(
+      `${where} is not a valid server URL (expected http:// or https://, e.g. http://localhost:3000)`,
     );
   }
   return server;
 }
 
+/**
+ * The server from `--server`, `KISTE_SERVER` or the last `kiste login` (in this order), if one is known. Never from a
+ * file in the repository (`kiste.json`): a cloned repository must not choose where the CLI sends a token (ADR 0031).
+ */
+export async function resolveServer(ctx: Context): Promise<string | undefined> {
+  if (ctx.flags.server !== undefined) return given(ctx.flags.server, "--server");
+  if (ctx.rt.env.KISTE_SERVER) return given(ctx.rt.env.KISTE_SERVER, "KISTE_SERVER");
+  return (await ctx.loadConfig())?.current;
+}
+
 export type Connection = { server: string; token: string };
 
 /**
- * Server and token for commands that require a login. `KISTE_TOKEN` takes precedence over the saved login. The saved
- * token applies only to the server it was saved for: another server (e.g. a mistyped `--server`) never gets to see it.
+ * Server and token for commands that require a login (ADR 0031). A token goes only to the server it belongs to:
+ * - `KISTE_TOKEN` only to `KISTE_SERVER` from the environment. Set without `KISTE_SERVER`, or with a `--server` that names
+ *   another server, the CLI refuses instead of guessing which of the two was meant.
+ * - A saved token only to the server it was saved for: another server (a mistyped `--server`) never gets to see it.
  */
 export async function resolveConnection(ctx: Context): Promise<Connection> {
   const server = await resolveServer(ctx);
+  // Trimmed: a trailing line break (`KISTE_TOKEN=$(cat file)`) would otherwise be an invalid header value.
+  const fromEnv = ctx.rt.env.KISTE_TOKEN?.trim();
+  if (fromEnv) {
+    ctx.out.addSecret(fromEnv);
+    if (!ctx.rt.env.KISTE_SERVER) {
+      throw new CliError(
+        "token_without_server",
+        "KISTE_TOKEN is set, but KISTE_SERVER is not. KISTE_TOKEN is only sent to the server in KISTE_SERVER: set both, or unset KISTE_TOKEN to use the saved login.",
+      );
+    }
+    const envServer = given(ctx.rt.env.KISTE_SERVER, "KISTE_SERVER");
+    if (server !== envServer) {
+      throw new CliError(
+        "token_without_server",
+        `KISTE_TOKEN is only sent to KISTE_SERVER (${envServer}), but --server names ${server}. Set KISTE_SERVER to that server, or unset KISTE_TOKEN to use the saved login for it.`,
+      );
+    }
+  }
   if (!server) {
     throw new CliError(
       "not_logged_in",
       'No server configured. Run "kiste login <url>", or set KISTE_SERVER and KISTE_TOKEN.',
     );
   }
-  // Trimmed: a trailing line break (`KISTE_TOKEN=$(cat file)`) would otherwise be an invalid header value.
-  const fromEnv = ctx.rt.env.KISTE_TOKEN?.trim();
-  if (fromEnv) {
-    ctx.out.addSecret(fromEnv);
-    return { server, token: fromEnv };
-  }
+  if (fromEnv) return { server, token: fromEnv };
   const saved = await ctx.loadConfig();
-  if (saved?.token && saved.server && normalizeServerUrl(saved.server) === server) {
-    return { server, token: saved.token };
+  const token = saved?.servers[server]?.token;
+  if (token) return { server, token };
+  if (saved?.orphanedToken) {
+    throw new CliError(
+      "not_logged_in",
+      `The saved login in ${ctx.configPath} does not say which server it is for, so its token is not used. Run "kiste login ${server}" again.`,
+    );
   }
   throw new CliError(
     "not_logged_in",
-    saved?.token
-      ? `Not logged in to ${server} (the saved login is for another server). Run "kiste login ${server}".`
-      : `Not logged in to ${server}. Run "kiste login ${server}", or set KISTE_TOKEN.`,
+    `Not logged in to ${server}. Run "kiste login ${server}", or set KISTE_SERVER and KISTE_TOKEN.`,
   );
 }
 

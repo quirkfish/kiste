@@ -89,8 +89,8 @@ kiste whoami
 Use a file on the `PATH`, not a shell alias: aliases do not work in non-interactive shells, where agents run. The file is a program from the server, so outside `localhost` Kiste belongs behind `https`.
 
 - **Token**: an API token (`kiste_…`, [ADR 0008](decisions/0008-api-tokens-scopes-and-project-restriction.md)) or the admin token. Humans create personal tokens under "My tokens" in the user menu; agents get theirs from a global admin (Administration → Agents). Scripts pass it on stdin (`printf %s "$TOKEN" | kiste login <url>`); the CLI never takes it as an argument.
-- **Stored** in `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), with mode 0600. The stored token is only sent to the server it was stored for.
-- **Environment**: `KISTE_SERVER` and `KISTE_TOKEN` override the file, `--server <url>` overrides `KISTE_SERVER`. An agent needs no `login`.
+- **Stored** in `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), with mode 0600, one token per server ([ADR 0031](decisions/0031-cli-tokens-per-server.md)). A stored token is only sent to the server it was stored for; the server of the last login is the default.
+- **Environment**: `KISTE_SERVER` and `KISTE_TOKEN` override the file, `--server <url>` overrides `KISTE_SERVER`. `KISTE_TOKEN` is only used together with `KISTE_SERVER`: without it, or with a `--server` that names another server, the CLI refuses (`token_without_server`). The server never comes from a file in the repository. An agent needs no `login`.
 - **Global options**: `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. With `--json`, stdout is exactly one JSON document, also on errors (`{"error": {"code", "message", "serverCode"}}`). `kiste --version` warns if the server's version differs.
 - **Exit codes**: 0 ok, 1 error (network, server, auth), 2 wrong usage.
 

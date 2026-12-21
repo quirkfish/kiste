@@ -27,7 +27,7 @@ export type Context = {
   readonly configPath: string | undefined;
   /** Path of the file with the state of started uploads (see `stateFilePath`). */
   readonly statePath: string | undefined;
-  /** The saved login, read at most once; its token is registered as a secret. */
+  /** The saved logins, read at most once; their tokens are registered as secrets. */
   loadConfig(): Promise<StoredConfig | undefined>;
 };
 
@@ -42,7 +42,7 @@ export function createContext(rt: Runtime, out: Output, flags: Context["flags"])
     statePath: stateFilePath(rt.env, rt.platform, rt.homedir),
     loadConfig() {
       config ??= loadConfig(configPath).then((loaded) => {
-        if (loaded?.token) out.addSecret(loaded.token);
+        for (const { token } of Object.values(loaded?.servers ?? {})) out.addSecret(token);
         return loaded;
       });
       return config;

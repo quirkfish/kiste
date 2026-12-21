@@ -75,7 +75,7 @@ chmod +x kiste.mjs && mv kiste.mjs ~/.local/bin/kiste     # the file starts with
 
 An `alias kiste='node …'` does not work for this: aliases do not apply in non-interactive shells, and that is where agents run. If you prefer to leave the file where it is, write a wrapper script on the `PATH` (`#!/bin/sh`, then `exec node /path/to/kiste.mjs "$@"`). Outside `localhost`, download and sign in only over `https`: `kiste.mjs` is program code from the server, and over `http` someone on the way could replace it and read the token at login.
 
-**The agent's way** needs no `login` and writes nothing to disk: server and token come from the environment and take precedence over a saved login.
+**The agent's way** needs no `login` and writes nothing to disk: server and token come from the environment and take precedence over a saved login. Set both: `KISTE_TOKEN` is only sent to the server in `KISTE_SERVER`. Without `KISTE_SERVER`, or with a `--server` that names another server, the CLI refuses (`token_without_server`) instead of sending the token anywhere ([ADR 0031](decisions/0031-cli-tokens-per-server.md)).
 
 ```bash
 export KISTE_SERVER=https://kiste.example.org
@@ -190,7 +190,7 @@ The agent is now connected. The rest of this page is reference.
 
 Global options go before or after the command, a command's own options after its name (`kiste push x.png --new foo`, not `kiste --new foo push x.png`): `--server <url>`, `--json`, `--quiet`, `--help`, `--version`. `kiste --help` lists all commands, `kiste <command> --help` explains one (`kiste set --help` and `kiste project --help` explain the subcommands).
 
-- **Login:** `kiste login [url]` saves server and token in `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), with mode 0600. For scripts the token goes through stdin (`printf %s "$TOKEN" | kiste login <url>`); the CLI never takes it as an argument. The saved token applies only to the server it was saved for. Precedence: `--server`, then `KISTE_SERVER`, then the file; for the token `KISTE_TOKEN`, then the file.
+- **Login:** `kiste login [url]` saves the token for that server in `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), with mode 0600. Every server has its own token, and logins for other servers stay; the server of the last login is the default. For scripts the token goes through stdin (`printf %s "$TOKEN" | kiste login <url>`); the CLI never takes it as an argument. A saved token is only sent to the server it was saved for. Precedence for the server: `--server`, then `KISTE_SERVER`, then the last login; never a file in the repository. For the token: `KISTE_TOKEN`, but only together with `KISTE_SERVER` and never with a `--server` that names another server, then the saved token for the server ([ADR 0031](decisions/0031-cli-tokens-per-server.md)).
 - **Output:** tables and lines for humans. With `--json`, stdout is exactly one JSON document, errors included (`{"error": {"code": "…", "message": "…"}}`, for a server error also `serverCode`, and for `slug_taken` also `details`, section 13); stderr stays empty. `--quiet` prints only errors. The token is in no output.
 - **Exit codes:** 0 ok, 1 runtime error (network, server, login), 2 wrong usage.
 - **Version:** `kiste --version` shows the CLI and server versions and warns if they differ. After a server update, download `kiste.mjs` again.
@@ -963,7 +963,8 @@ The administration codes come only with a web UI session or the admin token, so 
 | Code | When |
 |---|---|
 | `usage` | wrong command, option or argument (exit 2, before any request; likewise a 422 `invalid` from the server for `set create --derived-from` or `--target`, and a 422 `invalid` or `target_mismatch` for `set built`, section 11) |
-| `not_logged_in` | no server or no token: `kiste login`, or set `KISTE_SERVER` and `KISTE_TOKEN` (often the first error) |
+| `not_logged_in` | no server or no token for it: `kiste login <url>`, or set `KISTE_SERVER` and `KISTE_TOKEN` (often the first error) |
+| `token_without_server` | `KISTE_TOKEN` is set, but `KISTE_SERVER` is not, or `--server` names another server: set `KISTE_SERVER` to the server the token belongs to, or unset `KISTE_TOKEN` to use the saved login |
 | `unauthorized` | the server rejects the token (401) |
 | `forbidden` | any other 403; the server's sentence is in `message`, `serverCode` gives its code (e.g. `insufficient_scope`) |
 | `not_found` | 404 |
