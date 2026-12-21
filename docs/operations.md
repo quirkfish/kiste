@@ -1,0 +1,100 @@
+# Operating Kiste
+
+Backups, restores, upgrades and key rotation for a Kiste started with the [`docker-compose.yml`](../docker-compose.yml) of this repository. The configuration (environment variables), the reverse proxy, the layout of the data directory and account recovery are described in [features.md](features.md#configuration-and-operations); this page does not repeat them.
+
+The commands assume the Compose project name `kiste`, i.e. the volume `kiste_kiste-data`. Compose names the volume `<project>_kiste-data`, where `<project>` is by default the name of the directory that holds `docker-compose.yml`; `docker volume ls` shows the real name. Replace it in the commands below if yours differs.
+
+## What a backup contains
+
+Everything lives in the data directory (`/data` in the container, the volume `kiste-data`), see [Data directory](features.md#data-directory):
+
+| Path | In the backup | Why |
+|---|---|---|
+| `kiste.db` (with `-wal`, `-shm` while running) | **yes** | Projects, assets, versions, comments, accounts, token hashes, audit log |
+| `blobs/` | **yes** | All files, addressed by their SHA-256; the database refers to them |
+| `presign.key` | optional | Signs presigned URLs. Without it Kiste creates a new key on start; only presigned URLs open at that moment (at most one hour old) become invalid. Together with the database it lets anyone sign download URLs, so leave it out of backups you hand to others. |
+| `uploads/` | no | Unfinished resumable uploads; clients start them again |
+
+Treat every backup as confidential: the database holds password hashes, token hashes and all comments.
+
+## Backup
+
+### With a short stop (recommended)
+
+Stopping Kiste for the copy gives a consistent backup of the database and the files in one archive:
+
+```bash
+docker compose stop kiste
+docker run --rm -v kiste_kiste-data:/data:ro -v "$PWD":/backup busybox \
+  tar czf /backup/kiste-backup-$(date +%F).tgz -C /data .
+docker compose start kiste
+```
+
+The stop takes as long as the copy. Agents that upload during that time get connection errors; the CLI and the API client retry.
+
+### Without a stop
+
+SQLite's online backup copies the database consistently while Kiste keeps running. The runtime image has no shell and no `sqlite3`, but Node's built-in `node:sqlite` module can do it:
+
+```bash
+docker compose exec kiste /nodejs/bin/node --disable-warning=ExperimentalWarning -e \
+  "const s = require('node:sqlite'); s.backup(new s.DatabaseSync('/data/kiste.db'), '/data/kiste-snapshot.db')"
+docker compose cp kiste:/data/kiste-snapshot.db ./kiste-snapshot.db
+docker compose cp kiste:/data/blobs ./blobs
+docker compose exec kiste /nodejs/bin/node -e "require('node:fs').rmSync('/data/kiste-snapshot.db')"
+```
+
+Copy `blobs/` **after** the database snapshot: files created later are harmless extras, but a file the snapshot refers to must be there. A file the trash deletes permanently between the two steps can still be missing in the copy; if that matters, use the backup with a stop. Outside the container (`pnpm dev`, a server without Docker) the same works with `sqlite3 kiste.db ".backup kiste-snapshot.db"`. Never copy `kiste.db` alone while Kiste runs: without its `-wal` file the copy can miss recent changes or be corrupt.
+
+## Restore
+
+A backup can be restored into the same or a newer version of Kiste; migrations bring it up to date on start. It cannot be restored into an older version (there are no down migrations).
+
+From an archive made with a stop:
+
+```bash
+docker compose down        # keeps the volume
+docker run --rm -v kiste_kiste-data:/data -v "$PWD":/backup busybox \
+  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/kiste-backup-2026-01-31.tgz -C /data'
+docker compose up -d
+```
+
+The archive keeps owner (UID 1000, the user of the image) and permissions. From a snapshot made without a stop, put `kiste-snapshot.db` as `kiste.db` and the `blobs/` directory into the emptied volume instead, then make both readable for UID 1000 (`chown -R 1000:1000`) before starting.
+
+After a restore, open presigned URLs and sessions created after the backup are gone; tokens created after it no longer work.
+
+## Upgrade
+
+Migrations run automatically on start and change the database in place, so **back up before every upgrade**. Read the [changelog](../CHANGELOG.md) for breaking changes first; until 1.0, minor versions may contain them.
+
+With the published image (pin a version with `KISTE_VERSION`, for example in a `.env` file next to `docker-compose.yml`):
+
+```bash
+KISTE_VERSION=0.2.0 docker compose pull
+KISTE_VERSION=0.2.0 docker compose up -d
+```
+
+Built from source:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Watch the start with `docker compose logs -f kiste`: the line `"msg":"started"` means the migrations went through. If the start fails, the old version cannot read the migrated database: restore the backup and start the old version again.
+
+## Key and token rotation
+
+| What | How | Effect |
+|---|---|---|
+| Presign key (`presign.key`) | `docker compose stop kiste`, delete `presign.key` from the volume, `docker compose start kiste` | A new key is created; all open presigned URLs (at most one hour old) become invalid. |
+| Admin token | Set a new `KISTE_ADMIN_TOKEN` (at least 32 random characters, `openssl rand -hex 32`) and `docker compose up -d` | The old token stops working at once; a token generated on first start is deleted. Presigned URLs issued with the admin token become invalid. |
+| Agent tokens | Administration → Agents: create a new token, switch the agent over, revoke the old one | Revoked tokens stop working at the next request. |
+| Personal tokens of a person | The person revokes them under their account; an admin can revoke all of them with the switch on a reset link | See [Accounts and roles](features.md#accounts-and-roles). |
+| Passwords | Reset link from Administration → Users, or with the admin token | See [Recovery without an admin account](features.md#recovery-without-an-admin-account). |
+
+To delete the presign key while the container is stopped, use a helper container:
+
+```bash
+docker run --rm -v kiste_kiste-data:/data busybox rm /data/presign.key
+```

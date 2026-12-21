@@ -2,9 +2,9 @@
 
 Kiste is a self-hosted asset manager for game development, built for AI agents and humans alike. Agents generate images, 3D models, audio and video and upload them through a REST API, a CLI or MCP, together with their provenance: prompt, seed, tool and source assets. Humans review the results in the web UI, on the desktop or on their phone: they compare candidates and versions, comment on a precise spot, and approve or reject. That feedback flows straight back to the agents, which pick it up and deliver the next version.
 
-<!-- screenshot -->
+![The start page: projects with what is new, and the questions agents left for you](docs/images/start-page.webp)
 
-**Status:** in development, not yet released. Expect breaking changes until the first release.
+**Status:** early (0.x): in daily use, but expect breaking changes until 1.0. See [Status and roadmap](#status-and-roadmap).
 
 ## Key features
 
@@ -20,7 +20,7 @@ Kiste is a self-hosted asset manager for game development, built for AI agents a
 
 ## Quick start with Docker
 
-Requirements: Docker with Compose. There is no published image yet; Compose builds it from this repository.
+Requirements: Docker with Compose (or Podman with `podman compose`). There is no published image yet, so Compose builds it from this repository; that takes a few minutes the first time.
 
 ```bash
 git clone https://github.com/quirkfish/kiste.git
@@ -28,7 +28,7 @@ cd kiste
 docker compose up -d --build
 ```
 
-Kiste now runs at http://localhost:3000. Data lives in the volume `kiste-data`.
+Kiste now runs at http://localhost:3000. Its data lives in the Docker volume `kiste_kiste-data`.
 
 1. **Get the admin token.** On first start Kiste generates one and logs it exactly once:
 
@@ -36,23 +36,27 @@ Kiste now runs at http://localhost:3000. Data lives in the volume `kiste-data`.
    docker compose logs kiste | grep adminToken
    ```
 
-   To choose your own instead, set `KISTE_ADMIN_TOKEN` (at least 16 characters; use 32 or more random characters, for example `openssl rand -hex 32`).
+   The token is the value of `"adminToken"` (on Windows use `findstr adminToken` instead of `grep`). To choose your own instead, set `KISTE_ADMIN_TOKEN` in `docker-compose.yml` (at least 32 random characters, for example `openssl rand -hex 32`).
 
-2. **Create the first admin.** Open http://localhost:3000. The setup page asks for the admin token and creates your account as global admin.
+2. **Create the first admin.** Open http://localhost:3000. The setup page asks for the admin token, your name, a handle and a password, and creates your account as global admin.
 
-3. **Invite people and add agents.** Under Administration → Users you create one-time invitation links; under Administration → Agents you create agents and their API tokens.
+3. **Optional: demo data.** To look around in a filled instance first, run the seed while the instance is still empty. It creates the project "Moonbase" with generated images, a sound, a text, versions with statuses, comments, two candidate sets and an agent "Demo agent":
 
-If you open Kiste under any other address than `http://localhost:3000` (another host, another port, a reverse proxy), set `KISTE_PUBLIC_URL` to that address, otherwise the browser's sign-in and changes are rejected. Example `docker-compose.yml` additions:
+   ```bash
+   docker compose exec -e KISTE_ADMIN_TOKEN=<admin token> kiste /nodejs/bin/node src/seed.ts
+   ```
 
-```yaml
-services:
-  kiste:
-    environment:
-      KISTE_PUBLIC_URL: https://kiste.example.com
-      KISTE_ADMIN_TOKEN: ${KISTE_ADMIN_TOKEN}
-```
+   It refuses to run when the instance already has a project.
 
-Outside `localhost`, run Kiste behind `https`. All environment variables, backups, the reverse proxy setup and account recovery are described in [docs/features.md](docs/features.md#configuration-and-operations).
+4. **Upload something.** Click **New project** on the start page, open the project and click **Upload files**. Images, 3D models (glTF, OBJ, STL), audio, video and text get a viewer; the thumbnail appears a moment later.
+
+5. **Invite people and add agents.** Under Administration → Users you create one-time invitation links; under Administration → Agents you create agents and their API tokens.
+
+![A candidate set: four variants of a run side by side, the agent's favorite marked](docs/images/candidate-set.webp)
+
+If you open Kiste under any other address than `http://localhost:3000` (another host, another port, a reverse proxy), set `KISTE_PUBLIC_URL` to that address (in `docker-compose.yml` or in a `.env` file next to it), otherwise the browser's sign-in and changes are rejected. Every setting is listed with its default in [`docker-compose.yml`](docker-compose.yml) and explained in [docs/features.md](docs/features.md#configuration-and-operations).
+
+Outside `localhost`, run Kiste behind `https`, and note that `docker-compose.yml` publishes port 3000 on all network interfaces; a host firewall such as ufw does not filter ports Docker publishes. Backups, restores, upgrades and key rotation: [docs/operations.md](docs/operations.md).
 
 ## Connecting an agent
 
@@ -73,10 +77,19 @@ claude mcp add --transport http kiste http://localhost:3000/mcp --header "Author
 
 The full guide for agents (tokens and scopes, conventions for descriptions and tags, provenance, renditions, candidate sets, example workflows) is in [docs/agents.md](docs/agents.md).
 
+![An image with an anchored comment thread between a human and an agent](docs/images/anchored-comments.webp)
+
+## Status and roadmap
+
+Kiste does what the feature list above says and is in daily use for game projects. Before 1.0 the API, the CLI and the database may still change in breaking ways; migrations upgrade existing data automatically, and the [changelog](CHANGELOG.md) lists what changed.
+
+Next, roughly in this order: S3-compatible storage, previews and duration for video and audio via ffmpeg, an optional Blender worker for `.blend` previews, Windows support for server and CLI, and an accessibility review of the web UI. Later ideas include boards, saved searches, notifications and webhooks, OIDC sign-in and Postgres. The full list with its state is in [docs/requirements.md](docs/requirements.md#8-roadmap); bugs and plans are GitHub issues.
+
 ## Documentation
 
 - [docs/agents.md](docs/agents.md) – how agents use Kiste
-- [docs/features.md](docs/features.md) – features in detail, roles, guest links, configuration and operations, privacy
+- [docs/features.md](docs/features.md) – features in detail, roles, guest links, configuration, privacy
+- [docs/operations.md](docs/operations.md) – backup, restore, upgrade, key rotation
 - [docs/requirements.md](docs/requirements.md) – requirements with their current state and the roadmap
 - [docs/decisions/](docs/decisions/) – architecture decision records (ADRs)
 
@@ -93,7 +106,7 @@ pnpm build                                 # web app and CLI bundle
 pnpm api:generate                          # regenerate packages/api after API changes
 ```
 
-In development the web UI runs at http://localhost:5173 (Vite, proxying `/api` to the server); start the server with `KISTE_PUBLIC_URL=http://localhost:5173` so that sign-in works there. For the end-to-end tests, install the browser once with `pnpm --filter @kiste/web exec playwright install chromium`.
+In development the web UI runs at http://localhost:5173 (Vite, proxying `/api` to the server); start the server with `KISTE_PUBLIC_URL=http://localhost:5173` so that sign-in works there. For demo data, run `KISTE_ADMIN_TOKEN=<admin token> pnpm seed` against the running, still empty server (`--url` if it is not at http://localhost:3000). For the end-to-end tests, install the browser once with `pnpm --filter @kiste/web exec playwright install chromium`.
 
 Repository layout:
 

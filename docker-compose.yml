@@ -1,10 +1,54 @@
+# Kiste with Docker Compose. Quick start and upgrades: README.md and docs/operations.md.
+#
+#   docker compose up -d --build   # build the image from this repository (no published image yet)
+#   docker compose pull && docker compose up -d   # once released: use the image from GHCR
+#
+# All settings are environment variables. Uncomment and change what you need; every value shown is the default
+# (KISTE_ADMIN_TOKEN must not be set to an empty value, so it stays commented out until you set one).
+# The server refuses to start on an invalid value. Details: docs/features.md#environment-variables.
 services:
   kiste:
+    # The published image; KISTE_VERSION pins a release (for example 0.1.0), `latest` is the newest one.
+    image: ghcr.io/quirkfish/kiste:${KISTE_VERSION:-latest}
+    # Local fallback: `docker compose up -d --build` builds the image from this repository and tags it as above.
     build: .
-    image: kiste
     ports:
       - "3000:3000"
+    environment:
+      # The address users open, scheme included, no trailing slash. Required whenever Kiste is not opened as
+      # http://localhost:3000 (another host, another port, a reverse proxy): the web UI accepts changes only from
+      # this origin, and links, invitations, guest links and presigned URLs point here. With https the session cookie
+      # is Secure. Outside localhost, run Kiste behind https. Set it here or in a `.env` file next to this one.
+      KISTE_PUBLIC_URL: ${KISTE_PUBLIC_URL:-http://localhost:3000}
+
+      # Admin token for the API and the first setup, at least 16 characters; use 32 or more random characters
+      # (`openssl rand -hex 32`). If unset, Kiste generates one on first start and logs it once:
+      # `docker compose logs kiste | grep adminToken`. Setting it later invalidates the generated one.
+      # KISTE_ADMIN_TOKEN: ${KISTE_ADMIN_TOKEN}
+
+      # Log level: fatal, error, warn, info, debug, trace or silent. The log is JSON on stdout.
+      # KISTE_LOG_LEVEL: info
+
+      # Concurrent background jobs (thumbnails, metadata), 1-16.
+      # KISTE_JOB_CONCURRENCY: 1
+
+      # Maximum size in bytes of one file uploaded through a presigned URL or as a resumable (tus) upload (4 GiB).
+      # KISTE_MAX_UPLOAD_BYTES: 4294967296
+
+      # Days in the trash before permanent deletion; 0 means never.
+      # KISTE_TRASH_DAYS: 30
+
+      # Days to keep security and content events in the audit log; 0 means unlimited. Applies to new entries only.
+      # KISTE_AUDIT_RETENTION_DAYS: 0
+
+      # Days to keep downloads, issued download URLs and account locks in the audit log; 0 means unlimited.
+      # KISTE_AUDIT_ACCESS_RETENTION_DAYS: 90
+
+      # Set by the image; only change them together with `ports` and `volumes` below.
+      # KISTE_PORT: 3000
+      # KISTE_DATA_DIR: /data
     volumes:
+      # Database, presign key and all files. Back it up: docs/operations.md.
       - kiste-data:/data
     restart: unless-stopped
 
