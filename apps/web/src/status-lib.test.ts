@@ -1,4 +1,4 @@
-import { type Comment, KisteApiError, type StatusChange } from "@kiste/api";
+import { type Comment, KisteApiError, type StatusChange } from "@quirkfish/kiste-api";
 import { expect, test } from "vitest";
 import type { Thread } from "./lib/comments";
 import {

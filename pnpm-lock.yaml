@@ -221,7 +221,7 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@kiste/api':
+      '@quirkfish/kiste-api':
         specifier: workspace:*
         version: link:../../packages/api
       sharp:
@@ -239,12 +239,12 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.3.1
         version: 5.3.1
-      '@kiste/api':
-        specifier: workspace:*
-        version: link:../../packages/api
       '@kiste/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@quirkfish/kiste-api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@react-three/drei':
         specifier: ^10.7.9
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0))(@types/react@19.3.3)(@types/three@0.187.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
@@ -355,12 +355,12 @@ importers:
 
   packages/cli:
     dependencies:
-      '@kiste/api':
-        specifier: workspace:*
-        version: link:../api
       '@kiste/core':
         specifier: workspace:*
         version: link:../core
+      '@quirkfish/kiste-api':
+        specifier: workspace:*
+        version: link:../api
     devDependencies:
       vite:
         specifier: ^8.4.3

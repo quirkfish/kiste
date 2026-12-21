@@ -1,4 +1,4 @@
-import type { SharedAsset } from "@kiste/api";
+import type { SharedAsset } from "@quirkfish/kiste-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { useEffect } from "react";

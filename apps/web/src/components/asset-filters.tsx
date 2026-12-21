@@ -1,5 +1,5 @@
-import type { Project } from "@kiste/api";
 import { ASSET_TYPES, SEARCH_SORTS, USAGE_STATES, VERSION_STATUSES } from "@kiste/core";
+import type { Project } from "@quirkfish/kiste-api";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ChevronDownIcon,

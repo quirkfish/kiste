@@ -1,4 +1,4 @@
-// Entry point of the bundle (`dist/kiste.mjs`) and of `pnpm --filter @kiste/cli start`; the logic is in `run.ts`.
+// Entry point of the bundle (`dist/kiste.mjs`) and of `pnpm --filter @quirkfish/kiste start`; the logic is in `run.ts`.
 import { homedir } from "node:os";
 import { run } from "./run.ts";
 

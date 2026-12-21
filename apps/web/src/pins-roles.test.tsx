@@ -1,6 +1,6 @@
 // Anchored comments per role (F-72, ADR 0016): markers, ghost points and selecting a thread are reading and stay
 // available to everyone; only placing (the “Place a point” tool, `P`, selecting lines) needs the commenter role.
-import type { ProjectRole } from "@kiste/api";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { roleLoaded } from "./test-roles";

@@ -1,5 +1,5 @@
 import { basename, extname } from "node:path";
-import { type Asset, newIdempotencyKey } from "@kiste/api";
+import { type Asset, newIdempotencyKey } from "@quirkfish/kiste-api";
 import { explainNotFound, parseRef, resolveAsset } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";

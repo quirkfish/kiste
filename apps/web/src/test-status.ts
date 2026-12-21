@@ -1,8 +1,9 @@
 // Status endpoints of the fake server (see `test-utils.tsx`), modelled on the real server: any change to another status is
 // allowed, the same status changes nothing, the history records actor, time and reason. Rejecting an already rejected
 // version again with a different, non-blank reason gives 409 `already_rejected`.
-import type { Comment, SearchHit, StatusChange, UserRef, Version } from "@kiste/api";
+
 import { STATUS_REASON_MAX_LENGTH, VERSION_STATUSES } from "@kiste/core";
+import type { Comment, SearchHit, StatusChange, UserRef, Version } from "@quirkfish/kiste-api";
 
 const NOW = Date.parse("2026-01-01T00:00:00.000Z");
 

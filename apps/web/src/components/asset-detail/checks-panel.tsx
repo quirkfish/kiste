@@ -1,4 +1,4 @@
-import type { Asset, Version } from "@kiste/api";
+import type { Asset, Version } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, ListChecksIcon, MinusIcon, XIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";

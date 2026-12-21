@@ -4,7 +4,7 @@ import type {
   CandidateSet,
   CandidatesPromote,
   SetDecisionInput,
-} from "@kiste/api";
+} from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { LayoutGridIcon, PlusIcon } from "lucide-react";

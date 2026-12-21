@@ -1,6 +1,6 @@
-import type { Asset, Comment, Version } from "@kiste/api";
 import { ASSET_TYPES, COMMENT_MAX_LENGTH } from "@kiste/core";
 import { ANCHOR_KINDS_BY_TYPE } from "@kiste/core/anchors";
+import type { Asset, Comment, Version } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import {
   ASSET,

@@ -1,6 +1,6 @@
 // The start page (ADR 0029, section 2): project wall, "Questions for you" and "With agents". What can be tested without
 // React lives here; the rendering lives in `components/start/`.
-import type { Project } from "@kiste/api";
+import type { Project } from "@quirkfish/kiste-api";
 import type { InboxEntry } from "@/lib/inbox";
 import { inventoryTotal, type StateCounts } from "@/lib/inventory";
 

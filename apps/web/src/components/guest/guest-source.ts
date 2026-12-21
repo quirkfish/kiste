@@ -1,7 +1,8 @@
 // The guest page's source (F-76, ADR 0019): the viewers read files and renditions via the guest routes
 // `/api/v1/shared/<token>/…` instead of the session API, and the version comes from the whitelist DTO `SharedAsset`.
-import type { SharedAsset } from "@kiste/api";
+
 import { PREVIEW_GLB_KIND } from "@kiste/core";
+import type { SharedAsset } from "@quirkfish/kiste-api";
 import type { ViewerAsset, ViewerVersion } from "@/components/asset-detail/viewer";
 import type { AssetSource, SourceRenditionList } from "@/lib/asset-source";
 

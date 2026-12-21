@@ -1,4 +1,4 @@
-import type { Candidate } from "@kiste/api";
+import type { Candidate } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, BookmarkIcon, CheckIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";

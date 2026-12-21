@@ -1,6 +1,6 @@
 // Candidate sets (F-20–F-23, ADR 0020, ADR 0021): the view state in the URL (single view, tile size) and the rules
 // behind it (neighbours, favorite, pick, keep, raw set, what "Take" and "+ Keep" may do), without React.
-import type { Candidate, CandidateSet } from "@kiste/api";
+import type { Candidate, CandidateSet } from "@quirkfish/kiste-api";
 import type { TFunction } from "i18next";
 import { mainFile, viewableImage } from "@/lib/version-info";
 

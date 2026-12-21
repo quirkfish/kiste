@@ -1,6 +1,6 @@
-import type { Asset, KisteClient, Version } from "@kiste/api";
 import { type AssetType, COMMENT_MAX_LENGTH, deriveAssetType } from "@kiste/core";
 import type { Anchor } from "@kiste/core/anchors";
+import type { Asset, KisteClient, Version } from "@quirkfish/kiste-api";
 import { explainNotFound, parseRef, resolveAsset, versionNumber } from "../assets.ts";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";

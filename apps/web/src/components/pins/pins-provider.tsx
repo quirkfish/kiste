@@ -2,7 +2,7 @@
 // displayed version, the ghost points of earlier versions, the provisional location of a comment being written, and
 // which thread is selected or hovered. Image, text and the 3D model show the markers and set locations (`place`); the
 // panel shows the threads and submits the comment with its location.
-import type { Asset, Version } from "@kiste/api";
+import type { Asset, Version } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { commentsQuery } from "@/api";

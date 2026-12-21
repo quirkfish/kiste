@@ -1,4 +1,4 @@
-import type { RenditionList } from "@kiste/api";
+import type { RenditionList } from "@quirkfish/kiste-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Call, castNames, fakeServer, hit, project, renderApp, version } from "./test-utils";

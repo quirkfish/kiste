@@ -1,6 +1,6 @@
 // The guest page `/s/$token` (F-76, ADR 0019): the query for a guest link. The token comes from the path and lives only
 // in memory (query key of the query client), never in browser storage or cookies.
-import { type SharedAsset, unwrap } from "@kiste/api";
+import { type SharedAsset, unwrap } from "@quirkfish/kiste-api";
 import { queryOptions } from "@tanstack/react-query";
 import { client } from "@/api";
 

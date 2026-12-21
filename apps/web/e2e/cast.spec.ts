@@ -1,6 +1,6 @@
-import { unwrap } from "@kiste/api";
 import type { ProjectRole } from "@kiste/core";
 import type { Page } from "@playwright/test";
+import { unwrap } from "@quirkfish/kiste-api";
 import { seed, seedAsAgent, setupAdmin } from "./data.ts";
 import { apiAs, inviteMember, ROLE_USERS } from "./data-team.ts";
 import { expect, test } from "./fixtures.ts";

@@ -1,4 +1,4 @@
-import type { Asset, Version } from "@kiste/api";
+import type { Asset, Version } from "@quirkfish/kiste-api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Tabs } from "radix-ui";

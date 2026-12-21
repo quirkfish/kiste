@@ -1,4 +1,4 @@
-import { KisteApiError } from "@kiste/api";
+import { KisteApiError } from "@quirkfish/kiste-api";
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter, type RouterHistory } from "@tanstack/react-router";
 import { meQuery, PROJECTS_KEY } from "./api";

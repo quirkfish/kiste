@@ -1,4 +1,4 @@
-import type { Account } from "@kiste/api";
+import type { Account } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId } from "react";

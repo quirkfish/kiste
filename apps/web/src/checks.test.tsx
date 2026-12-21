@@ -1,4 +1,4 @@
-import type { RenditionList, Version } from "@kiste/api";
+import type { RenditionList, Version } from "@quirkfish/kiste-api";
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, test } from "vitest";
 import { previousVersion, supersededBy } from "./lib/version-checks";

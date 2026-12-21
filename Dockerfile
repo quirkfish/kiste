@@ -14,7 +14,7 @@ COPY packages/cli/package.json packages/cli/
 FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm --filter @kiste/web --filter @kiste/cli build
+RUN pnpm --filter @kiste/web --filter @quirkfish/kiste build
 
 # Only the server's runtime dependencies. Workspace packages stay symlinks outside node_modules, otherwise Node does not
 # run their .ts files (ADR 0002).

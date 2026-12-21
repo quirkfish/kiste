@@ -1,4 +1,4 @@
-import { type Asset, unwrap, type Version } from "@kiste/api";
+import { type Asset, unwrap, type Version } from "@quirkfish/kiste-api";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";

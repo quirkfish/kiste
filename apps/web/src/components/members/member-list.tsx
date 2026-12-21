@@ -1,4 +1,4 @@
-import type { Member, Project } from "@kiste/api";
+import type { Member, Project } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";

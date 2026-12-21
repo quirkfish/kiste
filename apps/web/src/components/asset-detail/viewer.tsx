@@ -1,4 +1,4 @@
-import type { Asset, Version } from "@kiste/api";
+import type { Asset, Version } from "@quirkfish/kiste-api";
 import {
   Component,
   type ComponentType,

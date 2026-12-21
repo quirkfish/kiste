@@ -1,4 +1,4 @@
-import type { Me } from "@kiste/api";
+import type { Me } from "@quirkfish/kiste-api";
 
 /** How the login is described to a human (also used by `login`). */
 export function describeMe(me: Me): {

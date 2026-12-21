@@ -1,5 +1,5 @@
-import type { FeedbackGroup, FeedbackThread, UserRef } from "@kiste/api";
 import { FEEDBACK_MAX_PAGE_SIZE } from "@kiste/core";
+import type { FeedbackGroup, FeedbackThread, UserRef } from "@quirkfish/kiste-api";
 import { call, createApiClient, resolveConnection } from "../connection.ts";
 import type { Context } from "../context.ts";
 import { CliError, usageError } from "../errors.ts";

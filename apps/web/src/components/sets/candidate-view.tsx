@@ -1,4 +1,4 @@
-import type { Asset, Candidate, Version } from "@kiste/api";
+import type { Asset, Candidate, Version } from "@quirkfish/kiste-api";
 import { LayoutGridIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,4 +1,3 @@
-import { type Project, type ProjectRole, unwrap } from "@kiste/api";
 import {
   INVITATION_DAYS,
   INVITATION_DEFAULT_DAYS,
@@ -6,6 +5,7 @@ import {
   NAME_MAX_LENGTH,
   PROJECT_ROLES,
 } from "@kiste/core";
+import { type Project, type ProjectRole, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";

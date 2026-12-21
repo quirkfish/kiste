@@ -1,7 +1,7 @@
 // The single view of a candidate set (ADR 0020, ADR 0021) on the set's page: grid with marks, Take, + Keep, Looks good
 // and None fits, every action held for 5 s, plus the single view, keyboard and focus. What Start does with waiting sets
 // is tested in `start.test.tsx`.
-import type { Candidate } from "@kiste/api";
+import type { Candidate } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";

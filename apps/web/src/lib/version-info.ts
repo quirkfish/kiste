@@ -1,13 +1,14 @@
 // Values from a version's metadata for the detail page. `metadata` and `provenance` are free-form (agents set them via
 // the API), and the user may overwrite `metadata.auto` too: everything is therefore read defensively instead of trusting
 // a type.
-import type { Notice, Version, VersionFile } from "@kiste/api";
+
 import { normalizeMime, PREVIEW_GLB_KIND } from "@kiste/core";
 import {
   type ModelOrientation,
   modelOrientationOf,
   sizeInMeters,
 } from "@kiste/core/model-orientation";
+import type { Notice, Version, VersionFile } from "@quirkfish/kiste-api";
 import { formatBytes } from "@/lib/format";
 import { noticeOf } from "@/lib/notices";
 

@@ -1,4 +1,4 @@
-import type { Version } from "@kiste/api";
+import type { Version } from "@quirkfish/kiste-api";
 import { BotIcon, UserIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "@/lib/format";

@@ -23,4 +23,4 @@ Server, core, API package and CLI run on Node.js 24. Since 22.18/23.6, Node stri
 ## Consequences
 
 - No build order and no `dist` for Node packages; stack traces show the source lines.
-- Node does not run `.ts` files below `node_modules`. Publishing `@kiste/cli` on npm would need its own build.
+- Node does not run `.ts` files below `node_modules`. Publishing `@quirkfish/kiste` on npm would need its own build.

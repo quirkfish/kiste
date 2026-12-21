@@ -1,4 +1,4 @@
-import type { UserRef } from "@kiste/api";
+import type { UserRef } from "@quirkfish/kiste-api";
 import { BotIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";

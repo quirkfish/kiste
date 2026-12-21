@@ -1,4 +1,4 @@
-import type { SearchHit } from "@kiste/api";
+import type { SearchHit } from "@quirkfish/kiste-api";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 

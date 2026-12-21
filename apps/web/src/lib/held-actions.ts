@@ -6,7 +6,7 @@
 // created twice. A second decision on the same set while the first is still waiting replaces it (double click, change
 // of mind). The store belongs to one person (`claim`): if someone else signs in in the same tab, it forgets everything.
 // No React; the view reads the state via `subscribe` and `getSnapshot` (`useSyncExternalStore`).
-import { newIdempotencyKey } from "@kiste/api";
+import { newIdempotencyKey } from "@quirkfish/kiste-api";
 import type { TFunction } from "i18next";
 
 /** How long the store holds an action. */

@@ -1,4 +1,4 @@
-import type { Agent } from "@kiste/api";
+import type { Agent } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";

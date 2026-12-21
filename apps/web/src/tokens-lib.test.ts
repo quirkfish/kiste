@@ -1,5 +1,5 @@
-import type { ProjectRole } from "@kiste/api";
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, TOKEN_NAME_MAX_LENGTH } from "@kiste/core";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { expect, test } from "vitest";
 import { suggestHandle } from "./lib/agents";
 import {

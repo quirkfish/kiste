@@ -1,6 +1,6 @@
 // The asset page after ADR 0029: tabs in the address, version strip, “…” menu, shortcuts from every tab and the jump
 // to a thread. What the panels show is tested by `asset-detail.test.tsx`.
-import type { Version } from "@kiste/api";
+import type { Version } from "@quirkfish/kiste-api";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import {

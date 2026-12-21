@@ -1,7 +1,7 @@
 // The candidate set view per role (F-72, ADR 0016, ADR 0020): take, + keep, looks good and none fits are decisions
 // (`write`); without it they are missing along with their shortcuts, while the marks and the decision band stay. The
 // expectation per role is a hand-written table here, not computed from `can`.
-import type { ProjectRole } from "@kiste/api";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { heldActions } from "./components/sets/held";

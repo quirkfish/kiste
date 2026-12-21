@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { serve } from "@hono/node-server";
-import { createKisteClient, unwrap } from "@kiste/api";
+import { createKisteClient, unwrap } from "@quirkfish/kiste-api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { TEST_TOKEN, testApp } from "./testing.ts";
 

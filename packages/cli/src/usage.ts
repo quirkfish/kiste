@@ -2,7 +2,7 @@
 // with `PUT /projects/{project}/usage`, for `kiste sync` and `kiste init --name`.
 
 import { resolve } from "node:path";
-import type { KisteClient } from "@kiste/api";
+import type { KisteClient } from "@quirkfish/kiste-api";
 import { type Connection, call, describeFailure } from "./connection.ts";
 import { CliError } from "./errors.ts";
 import { plain } from "./format.ts";

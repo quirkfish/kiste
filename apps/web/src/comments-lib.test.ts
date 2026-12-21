@@ -1,4 +1,4 @@
-import { KisteApiError, type ProjectRole, type User } from "@kiste/api";
+import { KisteApiError, type ProjectRole, type User } from "@quirkfish/kiste-api";
 import i18n from "i18next";
 import { expect, test } from "vitest";
 import { buildThreads, fixingVersions, mayChange } from "./lib/comments";

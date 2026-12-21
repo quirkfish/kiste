@@ -1,5 +1,5 @@
 // Loads the beginning of a text file for the text viewer: at most `TEXT_LIMIT` bytes, even for very large files.
-import { KisteApiError } from "@kiste/api";
+import { KisteApiError } from "@quirkfish/kiste-api";
 import { queryOptions } from "@tanstack/react-query";
 import type { AssetSource, SourceFile } from "@/lib/asset-source";
 import { TEXT_LIMIT } from "@/lib/text-source";

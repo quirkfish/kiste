@@ -1,4 +1,4 @@
-import type { StatusChange } from "@kiste/api";
+import type { StatusChange } from "@quirkfish/kiste-api";
 import { ArrowRightIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { StatusBadge } from "@/components/asset-badges";

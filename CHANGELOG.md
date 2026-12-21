@@ -59,3 +59,8 @@ Findings of the security review before publishing (#8):
   replaces, and disabling a person revokes the open invitations they issued (#42).
 - **server:** the audit log names the assets that left the game when a usage list is shortened, emptied or signed off
   (#36). The login lock stays per handle; the admin token is the documented way back in (#40).
+
+### Changes
+
+- The publishable packages are named `@quirkfish/kiste` (the CLI, command `kiste`) and `@quirkfish/kiste-api` (the API
+  client): the npm name `kiste` and the scope `@kiste` belong to others. The internal packages keep `@kiste/*` (#55).

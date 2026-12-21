@@ -1,5 +1,5 @@
-import { type components, unwrap } from "@kiste/api";
 import { USAGE_DEFAULT_CONSUMER } from "@kiste/core";
+import { type components, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gamepad2Icon } from "lucide-react";
 import { useRef, useState } from "react";

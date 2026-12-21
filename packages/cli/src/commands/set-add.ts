@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
-import { type Candidate, newIdempotencyKey, type UploadFile } from "@kiste/api";
 import { CANDIDATES_PER_REQUEST } from "@kiste/core";
+import { type Candidate, newIdempotencyKey, type UploadFile } from "@quirkfish/kiste-api";
 import { parseRef, resolveCandidateSet } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";

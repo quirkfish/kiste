@@ -1,4 +1,4 @@
-import type { CandidateSet } from "@kiste/api";
+import type { CandidateSet } from "@quirkfish/kiste-api";
 import { useTranslation } from "react-i18next";
 import { awaitsBuild } from "@/lib/candidates";
 import { formatDateTime } from "@/lib/format";

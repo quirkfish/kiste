@@ -1,4 +1,4 @@
-import type { Asset, Version } from "@kiste/api";
+import type { Asset, Version } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useRef } from "react";

@@ -2,7 +2,12 @@
 // the view that acted is often gone by the time of sending (the page was left). Sending uses the app's client, always
 // with `keepalive`: the request completes even while the page is going away, whether `flush` sent it on leaving or the
 // timer fired just before.
-import { type CandidatesPromote, type components, type SetDecisionInput, unwrap } from "@kiste/api";
+import {
+  type CandidatesPromote,
+  type components,
+  type SetDecisionInput,
+  unwrap,
+} from "@quirkfish/kiste-api";
 import { useSyncExternalStore } from "react";
 import { client } from "@/api";
 import { awaitsBuild } from "@/lib/candidates";

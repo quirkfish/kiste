@@ -1,6 +1,6 @@
 // When mutations pause offline (`lib/mutation-mode.ts`): decisions fail at once with a message and are not replayed
 // once the connection is back; the same holds for the held actions on sets (ADR 0020).
-import type { Candidate } from "@kiste/api";
+import type { Candidate } from "@quirkfish/kiste-api";
 import { onlineManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";

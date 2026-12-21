@@ -1,4 +1,4 @@
-import { KisteApiError } from "@kiste/api";
+import { KisteApiError } from "@quirkfish/kiste-api";
 import i18n from "i18next";
 import { expect, test } from "vitest";
 import { errorText, hardError, isChunkError, isNetworkError } from "@/lib/errors";

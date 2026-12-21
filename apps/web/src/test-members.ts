@@ -1,7 +1,7 @@
 // Member endpoints of the fake server (see `test-utils.tsx`), modelled on the real server: project admin and up only
 // (global admins everywhere, otherwise 403 `insufficient_role`), unknown or invisible human 404, agent 422 `invalid`,
 // already a member 409 `already_member`, the last active project admin 409 `last_project_admin`.
-import type { Member, Project, ProjectRole, UserRef } from "@kiste/api";
+import type { Member, Project, ProjectRole, UserRef } from "@quirkfish/kiste-api";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 

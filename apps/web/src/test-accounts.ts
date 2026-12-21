@@ -5,7 +5,7 @@
 // (409 `last_admin`); plus `PATCH /auth/me`. Invitations and reset links in the administration: `POST` and
 // `GET /invitations`, `POST /invitations/{id}/revoke` and `POST /accounts/{id}/password-reset`, admins only; token and
 // link appear only in the response that issues them, and the issued link can be redeemed via `/account-links…`.
-import type { Account, Invitation, Project, ProjectRole, User } from "@kiste/api";
+
 import {
   HANDLE_MAX_LENGTH,
   HANDLE_PATTERN,
@@ -21,6 +21,7 @@ import {
   RESET_HOURS_MAX,
   RESET_HOURS_MIN,
 } from "@kiste/core";
+import type { Account, Invitation, Project, ProjectRole, User } from "@quirkfish/kiste-api";
 
 const EXPIRES = "2099-01-01T00:00:00.000Z";
 const NOW = "2026-01-01T00:00:00.000Z";

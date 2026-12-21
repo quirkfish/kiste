@@ -1,5 +1,5 @@
-import { unwrap } from "@kiste/api";
 import { PRODUCT_NAME } from "@kiste/core";
+import { unwrap } from "@quirkfish/kiste-api";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";

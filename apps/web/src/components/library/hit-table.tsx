@@ -1,6 +1,6 @@
 // biome-ignore-all lint/a11y/useSemanticElements: the table is built from grid elements with ARIA roles so it can become a list on phones (`display` on a `<table>` strips its semantics in some browsers).
 // biome-ignore-all lint/a11y/useFocusableInteractive: rows and cells are structure here, not controls (no `grid`); what is inside them is operated.
-import type { SearchHit } from "@kiste/api";
+import type { SearchHit } from "@quirkfish/kiste-api";
 import { Link } from "@tanstack/react-router";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";

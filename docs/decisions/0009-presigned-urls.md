@@ -38,7 +38,7 @@ curl -fsS -o image.png "$URL"
 - **`PUT /api/v1/upload-intents/{id}?sig=…`** without sign-in: the body is the file. Redeeming creates what the intent describes, with jobs (metadata, thumbnails) like the REST routes; the response is the new version, for target `candidate` the candidate.
 - **`POST /api/v1/download-urls`** (scope `read`) with `{ assetId, version, path | rendition }` answers `{ url, method: "GET", expiresAt }`.
 - **`GET /api/v1/downloads/{id}?sig=…`** without sign-in serves the file via `serveBlob`: `Range`, `ETag`, CSP `sandbox`, `nosniff`, active types (HTML, SVG, …) as attachment. Headers as for the existing downloads: a file with its name like `GET …/files/{path}`, a rendition like `GET /blobs/{sha256}`.
-- The client (`@kiste/api`) offers `createUploadIntent` and `createDownloadUrl`.
+- The client (`@quirkfish/kiste-api`) offers `createUploadIntent` and `createDownloadUrl`.
 
 ### Format
 

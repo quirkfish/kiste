@@ -1,7 +1,7 @@
 // Comments per role (F-72, ADR 0016): writing, replying, resolving and reopening from commenter up; changing own
 // comments from commenter up, other people's only by the project admin of this project (and global admins). The
 // expectation per role is written here by hand as a table.
-import type { ProjectRole } from "@kiste/api";
+import type { ProjectRole } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { roleLoaded } from "./test-roles";

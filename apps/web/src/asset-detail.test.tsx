@@ -1,4 +1,4 @@
-import type { Asset, AssetRun, RenditionList, Version } from "@kiste/api";
+import type { Asset, AssetRun, RenditionList, Version } from "@quirkfish/kiste-api";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import {
   act,

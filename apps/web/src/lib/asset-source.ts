@@ -1,7 +1,7 @@
 // Where the viewers get the files and renditions of a version (F-76, ADR 0019). Signed-in people read through the
 // session API (`sessionSource`); the guest page plugs in its own source without the viewers changing. No React: the
 // context for it lives in `components/asset-detail/asset-source-context.ts`.
-import type { RenditionList, VersionFile } from "@kiste/api";
+import type { RenditionList, VersionFile } from "@quirkfish/kiste-api";
 import type { QueryKey, UseQueryOptions } from "@tanstack/react-query";
 import { blobUrl, fileUrl, renditionsQuery } from "@/api";
 

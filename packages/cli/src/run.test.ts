@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
-import type { Me } from "@kiste/api";
+import type { Me } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import { type StoredConfig, saveConfig, withLogin } from "./config.ts";
 import type { Input } from "./prompt.ts";

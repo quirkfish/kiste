@@ -1,6 +1,6 @@
 // Upload queue: limits concurrent uploads, keeps track of state and progress, and knows neither the network nor React.
 // What a single upload does is defined by the `run` the caller passes in.
-import { newIdempotencyKey } from "@kiste/api";
+import { newIdempotencyKey } from "@quirkfish/kiste-api";
 
 /** Where a file should go: as a new asset into a project or as a new version of an asset. */
 export type UploadTarget =

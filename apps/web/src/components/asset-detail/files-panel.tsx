@@ -1,4 +1,4 @@
-import type { Asset, Rendition, Version } from "@kiste/api";
+import type { Asset, Rendition, Version } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";

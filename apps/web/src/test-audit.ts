@@ -1,8 +1,9 @@
 // `GET /audit` for the fake server (see `test-utils.tsx`), modelled on the real server: admins only (otherwise 403
 // `admin_required`), filters by project (ID or slug, unknown is 404), actor (ID or handle), action or prefix `object.`,
 // target `type:id` and time range, cursor pages; invalid values give 400 `validation_failed`.
-import type { AuditEvent, Project } from "@kiste/api";
+
 import { AUDIT_ACTIONS, AUDIT_TARGET_TYPES, actionsWithPrefix } from "@kiste/core";
+import type { AuditEvent, Project } from "@quirkfish/kiste-api";
 
 const error = (status: number, code: string) =>
   Response.json({ error: { code, message: code } }, { status });

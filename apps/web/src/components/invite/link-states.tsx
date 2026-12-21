@@ -1,4 +1,4 @@
-import type { User } from "@kiste/api";
+import type { User } from "@quirkfish/kiste-api";
 import { useTranslation } from "react-i18next";
 import { AuthPage } from "@/components/form";
 

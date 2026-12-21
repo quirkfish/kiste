@@ -1,8 +1,9 @@
 // Agent and API token endpoints for the fake server (see `test-utils.tsx`), modelled on the real server: own tokens,
 // agents (admins only, otherwise 403 `admin_required`) and their tokens. The plaintext token appears only in the response
 // to its creation; 409 for a token of a disabled agent and for a taken handle.
-import type { Agent, ApiToken, Project } from "@kiste/api";
+
 import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, RESERVED_HANDLES, TOKEN_SCOPES } from "@kiste/core";
+import type { Agent, ApiToken, Project } from "@quirkfish/kiste-api";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 

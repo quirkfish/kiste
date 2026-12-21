@@ -10,7 +10,7 @@
 // written (likewise for "None fits" when the agent has moved the pick); the notice says so
 // (`sets.held.errors.version_changed`), offers no "Try again" (`isVersionChanged` in `lib/errors.ts`), and the
 // reloaded list shows the version that is now at stake.
-import type { SetDecisionInput } from "@kiste/api";
+import type { SetDecisionInput } from "@quirkfish/kiste-api";
 import { useRouter } from "@tanstack/react-router";
 import { holdAction } from "@/components/sets/held";
 import type { NoneInput } from "@/components/sets/none-dialog";

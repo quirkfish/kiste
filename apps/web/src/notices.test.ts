@@ -1,10 +1,10 @@
+import { JOB_ERROR_CODES, METADATA_WARNING_CODES } from "@kiste/core";
 import {
   KisteApiError,
   KisteNetworkError,
   KisteProtocolError,
   type RenditionList,
-} from "@kiste/api";
-import { JOB_ERROR_CODES, METADATA_WARNING_CODES } from "@kiste/core";
+} from "@quirkfish/kiste-api";
 import i18n from "i18next";
 import { expect, test } from "vitest";
 import { pollForRenditions, RENDITION_POLL, renditionPollInterval } from "@/api";

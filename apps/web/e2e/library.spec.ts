@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { unwrap } from "@kiste/api";
 import type { Locator } from "@playwright/test";
+import { unwrap } from "@quirkfish/kiste-api";
 import { seed, seedAsAgent, seedAsHuman, setupAdmin } from "./data.ts";
 import { ADMIN_TOKEN, expect, test } from "./fixtures.ts";
 import { box, hitRow, libraryFilters } from "./helpers.ts";

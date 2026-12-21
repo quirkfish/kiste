@@ -1,4 +1,4 @@
-import type { Project } from "@kiste/api";
+import type { Project } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { meQuery } from "@/api";

@@ -1,6 +1,6 @@
 // Differences in the metadata of two versions for the compare page: prompt and the automatically extracted values from
 // `version-info`, only what differs.
-import type { Version } from "@kiste/api";
+import type { Version } from "@quirkfish/kiste-api";
 import { autoFacts, FACT_KEYS, type FactKey, mainFile, promptOf, seedOf } from "@/lib/version-info";
 
 export type DiffKey = "prompt" | "negativePrompt" | FactKey;

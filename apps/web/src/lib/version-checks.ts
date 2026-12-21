@@ -1,7 +1,7 @@
 // Self-checks (`metadata.checks`) and "superseded" intermediate states on the web, without React. The shape of the checks
 // and the comparison are defined by `@kiste/core/checks` (browser-safe, without Zod); panel and badges live in
 // `components/asset-detail/checks-panel.tsx`.
-import type { Version } from "@kiste/api";
+import type { Version } from "@quirkfish/kiste-api";
 
 export {
   type Check,

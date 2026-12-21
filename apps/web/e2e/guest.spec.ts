@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { unwrap } from "@kiste/api";
 import type { Page, Response } from "@playwright/test";
+import { unwrap } from "@quirkfish/kiste-api";
 import {
   COMFY_PNG,
   createGuestLink,

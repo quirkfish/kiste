@@ -8,14 +8,14 @@
 
 F-62 asks for the CLI `kiste`. Agents and humans should be able to use it on any machine with Node 24, without the repo, without `pnpm install` and without npm.
 
-ADR 0002 skips a build for Node packages: workspace packages export their source, and Node strips the types itself. That only works inside the repo. Node does not run `.ts` files under `node_modules`, and `@kiste/api` with `openapi-fetch` would have to be installed on the user's machine. The runtime image contains only the server, core and the built web app (ADR 0003, distroless). The server answers every unknown path with the web app (200, HTML).
+ADR 0002 skips a build for Node packages: workspace packages export their source, and Node strips the types itself. That only works inside the repo. Node does not run `.ts` files under `node_modules`, and `@quirkfish/kiste-api` with `openapi-fetch` would have to be installed on the user's machine. The runtime image contains only the server, core and the built web app (ADR 0003, distroless). The server answers every unknown path with the web app (200, HTML).
 
 ## Decision
 
 ### Bundle and delivery
 
-- **Exception to ADR 0002:** `@kiste/cli` is built. Vite (a dev dependency of the package, same version as in `@kiste/web`) produces an SSR build `packages/cli/dist/kiste.mjs`: one ESM file for Node 24 with all dependencies (`@kiste/api`, `openapi-fetch`, and the browser-safe entry of `@kiste/core` for shared constants such as statuses and types). Only Node built-ins stay external. The file has the shebang `#!/usr/bin/env node` and no chunks. `pnpm build` builds it.
-- The source still runs without a build (`pnpm --filter @kiste/cli start whoami`); the rules of ADR 0002 (relative imports with `.ts`, no `enum`) still apply. The version is fixed into the bundle at build time (`define` from `package.json`).
+- **Exception to ADR 0002:** `@quirkfish/kiste` is built. Vite (a dev dependency of the package, same version as in `@kiste/web`) produces an SSR build `packages/cli/dist/kiste.mjs`: one ESM file for Node 24 with all dependencies (`@quirkfish/kiste-api`, `openapi-fetch`, and the browser-safe entry of `@kiste/core` for shared constants such as statuses and types). Only Node built-ins stay external. The file has the shebang `#!/usr/bin/env node` and no chunks. `pnpm build` builds it.
+- The source still runs without a build (`pnpm --filter @quirkfish/kiste start whoami`); the rules of ADR 0002 (relative imports with `.ts`, no `enum`) still apply. The version is fixed into the bundle at build time (`define` from `package.json`).
 - **`GET /cli/kiste.mjs`** serves the file without authentication, with `Content-Type: text/javascript`, `X-Content-Type-Options: nosniff` and `Cache-Control: no-cache`. The route comes before the SPA fallback. **If the file is missing, it answers 404 with JSON**, never with the web app: someone running `curl -o kiste.mjs` must not get an HTML page as a program. The route is outside `/api/v1` and therefore not in the scope table (ADR 0008). The server reads the file on every request, so a rebuild takes effect without a restart.
 - **Image:** the build stage of the Dockerfile builds the web app and the CLI; the runtime stage copies `kiste.mjs` to `/app/packages/cli/dist/`, where `apps/server/src/index.ts` looks for it relative to itself. In development it is in the same place after `pnpm build`.
 - **Installation:** `curl -fsSo kiste.mjs <server>/cli/kiste.mjs`, then `node kiste.mjs …`. A later npm package would use the same build.
@@ -24,7 +24,7 @@ ADR 0002 skips a build for Node packages: workspace packages export their source
 
 - `parseArgs` from `node:util` reads the arguments. Global options are `--server`, `--json`, `--quiet`, `--version` and `--help`; they go before or after the command.
 - **A command's own options go after its name** (`kiste push --new moonbase file.png`). Before the name, a command option is unknown, and `kiste --project foo push` would take `foo` for the command; the CLI then says "unknown command" with a hint about the order. `kiste --help` says the same.
-- A command is one file in `src/commands/` plus one entry in `commands/index.ts` (name, summary, own options, `run`). There is no plugin system and no framework. HTTP goes only through the generated client `@kiste/api`.
+- A command is one file in `src/commands/` plus one entry in `commands/index.ts` (name, summary, own options, `run`). There is no plugin system and no framework. HTTP goes only through the generated client `@quirkfish/kiste-api`.
 - Where a command has its own `--version <n>` (`pull`, `status`, `comment`, `set built`), it hides the global `--version` for that command.
 
 ### Login and configuration

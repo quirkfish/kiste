@@ -1,4 +1,4 @@
-import { type Invitation, unwrap } from "@kiste/api";
+import { type Invitation, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

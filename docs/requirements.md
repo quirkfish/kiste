@@ -28,7 +28,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 | Blender previews | Hybrid: a preview supplied by the uploader wins; an optional Blender worker fills gaps (not built yet) |
 | Language | **TypeScript** throughout (server, web, CLI, MCP) |
 | Web framework | **React** (Vite SPA), see [ADR 0001](decisions/0001-tech-stack.md) |
-| Name | **Kiste**; packages live under the `@kiste/` scope (the npm name `kiste` is taken) |
+| Name | **Kiste**; the publishable packages are `@quirkfish/kiste` (CLI, command `kiste`) and `@quirkfish/kiste-api` (API client), internal workspace packages stay under `@kiste/` (the npm name `kiste` and the scope `@kiste` are taken; [ADR 0032](decisions/0032-npm-package-names.md)) |
 | Login | Local accounts; more accounts only by invitation link, password reset by link, project roles ([ADR 0016](decisions/0016-project-roles-and-membership.md), [ADR 0017](decisions/0017-accounts-invitation-and-reset.md)) |
 | Feedback for agents | An agent sees open feedback on what it uploaded and comments that @mention it; no separate assignment concept |
 | CLI distribution | One bundled file that the Kiste server offers for download ([ADR 0010](decisions/0010-cli-as-bundle.md)) |

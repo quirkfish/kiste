@@ -1,10 +1,10 @@
-import { type AccountLinkLookup, unwrap } from "@kiste/api";
 import {
   HANDLE_MAX_LENGTH,
   HANDLE_PATTERN,
   NAME_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "@kiste/core";
+import { type AccountLinkLookup, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";

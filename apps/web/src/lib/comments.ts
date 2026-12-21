@@ -1,6 +1,7 @@
 // Comments as threads: grouping, filtering and the rules for who may do what.
-import type { Comment, ProjectRole, User, Version } from "@kiste/api";
+
 import { roleAllows } from "@kiste/core";
+import type { Comment, ProjectRole, User, Version } from "@quirkfish/kiste-api";
 
 /** A root comment with its replies, oldest first. */
 export type Thread = { root: Comment; replies: Comment[] };

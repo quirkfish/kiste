@@ -2,7 +2,7 @@
 // the test's rows, `GET /projects/{project}/consumers` and `DELETE /projects/{project}/consumers/{consumer}` like the server
 // (unregistering only for project admins and global admins, otherwise 403 `insufficient_role`; a consumer without an open
 // row is 404). Unregistering closes that consumer's open rows in `usage` and removes it from the list.
-import type { components, Project, ProjectRole } from "@kiste/api";
+import type { components, Project, ProjectRole } from "@quirkfish/kiste-api";
 
 export type UsageRow = components["schemas"]["UsageList"]["items"][number];
 export type Consumer = components["schemas"]["UsageConsumerList"]["items"][number];

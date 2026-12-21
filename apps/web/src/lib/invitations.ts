@@ -1,5 +1,5 @@
-import type { Project, ProjectRole } from "@kiste/api";
 import { type INVITATION_DAYS, RESET_DEFAULT_HOURS, RESET_HOURS_MAX } from "@kiste/core";
+import type { Project, ProjectRole } from "@quirkfish/kiste-api";
 
 /** Choice of an invitation's validity in days (as on the server, `INVITATION_DAYS`). */
 export type InvitationDays = (typeof INVITATION_DAYS)[number];

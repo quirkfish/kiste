@@ -35,7 +35,7 @@ There were gaps elsewhere too: the upload client retried a fixed three times (ab
 
 ### Clients
 
-- **`@kiste/api`**: `uploadVersion` and `createUploadIntent` send a key automatically, a new one per call (`newIdempotencyKey`: 128 random bits as hex from `crypto.getRandomValues`, because browsers offer `randomUUID` only in secure contexts and Kiste also runs over `http://` on a LAN). A caller that repeats an operation across calls (a new run of `kiste push` after a failure) passes `idempotencyKey`.
+- **`@quirkfish/kiste-api`**: `uploadVersion` and `createUploadIntent` send a key automatically, a new one per call (`newIdempotencyKey`: 128 random bits as hex from `crypto.getRandomValues`, because browsers offer `randomUUID` only in secure contexts and Kiste also runs over `http://` on a LAN). A caller that repeats an operation across calls (a new run of `kiste push` after a failure) passes `idempotencyKey`.
 - **Web UI**: each upload in the upload bar has one key that stays the same across retries ("Retry" and resuming after `online`); a new upload of the same file gets a new one.
 
 ### Error kinds and retries in the upload client

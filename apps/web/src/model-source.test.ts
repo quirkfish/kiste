@@ -1,4 +1,4 @@
-import type { RenditionList, VersionFile } from "@kiste/api";
+import type { RenditionList, VersionFile } from "@quirkfish/kiste-api";
 import { describe, expect, test } from "vitest";
 import { sessionSource } from "@/lib/asset-source";
 import { allowedUrl, isModel, type ModelSource, modelSource } from "@/lib/model-source";

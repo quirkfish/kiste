@@ -8,7 +8,7 @@ import {
   type FileUploadOptions,
   isTransient,
   KisteApiError,
-} from "@kiste/api";
+} from "@quirkfish/kiste-api";
 import { CliError, usageError } from "./errors.ts";
 import { mimeOfPath } from "./mime.ts";
 import type { UploadKey, UploadStore } from "./state.ts";

@@ -1,5 +1,5 @@
-import type { RenditionList } from "@kiste/api";
 import { AnchorSchema } from "@kiste/core/anchors";
+import type { RenditionList } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { useEffect } from "react";

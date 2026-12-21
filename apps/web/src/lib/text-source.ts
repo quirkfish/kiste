@@ -1,7 +1,8 @@
 // When the text viewer shows a version (F-32) and which language it assigns to the file.
 // No Shiki and no react-markdown: the viewer selection needs this in the main bundle already.
-import type { Asset, VersionFile } from "@kiste/api";
+
 import { deriveAssetType, normalizeMime } from "@kiste/core";
+import type { Asset, VersionFile } from "@quirkfish/kiste-api";
 import { mainFile } from "@/lib/version-info";
 
 /** The text viewer loads at most this much of a file; the rest is available as a download. */

@@ -1,5 +1,5 @@
-import type { SearchHit } from "@kiste/api";
-import { KisteApiError, unwrap } from "@kiste/api";
+import type { SearchHit } from "@quirkfish/kiste-api";
+import { KisteApiError, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon, Trash2Icon } from "lucide-react";
 import { useTranslation } from "react-i18next";

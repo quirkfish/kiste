@@ -1,5 +1,5 @@
-import { unwrap } from "@kiste/api";
 import type { AssetType } from "@kiste/core";
+import { unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";

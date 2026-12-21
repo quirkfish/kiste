@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
-import { createKisteClient, unwrap } from "@kiste/api";
+import { createKisteClient, unwrap } from "@quirkfish/kiste-api";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { TEST_TOKEN, testApp } from "./testing.ts";
 

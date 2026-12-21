@@ -1,4 +1,4 @@
-import { KisteApiError } from "@kiste/api";
+import { KisteApiError } from "@quirkfish/kiste-api";
 import { afterEach, expect, test, vi } from "vitest";
 import { type AssetSource, sessionSource } from "@/lib/asset-source";
 import { decodeText, fetchFileText, fileTextQuery, looksBinary } from "@/lib/file-text";

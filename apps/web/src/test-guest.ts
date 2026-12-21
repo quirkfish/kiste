@@ -1,7 +1,7 @@
 // The public guest routes for the fake server (see `test-utils.tsx`), modelled on the real server:
 // `GET /shared/{token}` returns the allow-listed DTO, `…/files/{path}` the main file (with `Range`), `…/renditions/{kind}`
 // a rendition from the DTO. Every invalid link is the same 404 `not_found`, without login.
-import type { SharedAsset } from "@kiste/api";
+import type { SharedAsset } from "@quirkfish/kiste-api";
 
 const error = (status: number, code: string, message = code) =>
   Response.json({ error: { code, message } }, { status });

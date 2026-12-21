@@ -1,13 +1,14 @@
 // What a single upload does: get the file to the server (directly or resumable), then create an asset with a first
 // version or a new version.
+
+import { audioMimeOf, normalizeMime } from "@kiste/core";
 import {
   type BlobInfo,
   type KisteClient,
   KisteProtocolError,
   type UploadOptions,
   unwrap,
-} from "@kiste/api";
-import { audioMimeOf, normalizeMime } from "@kiste/core";
+} from "@quirkfish/kiste-api";
 import { fingerprint, type ResumeStore } from "@/lib/resume-store";
 import type { Upload, UploadHooks, UploadResult, UploadRunner } from "@/lib/upload-queue";
 

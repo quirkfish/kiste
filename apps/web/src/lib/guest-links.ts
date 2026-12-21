@@ -1,7 +1,8 @@
 // Pure rules for guest links in the UI (F-76, ADR 0019): choice of expiry, warnings about the URL, state as a badge, and
 // who may revoke. No React, so `guest-links-lib.test.ts` tests them directly.
-import type { ShareLink, Version } from "@kiste/api";
+
 import { gltfFormat, SHARE_LINK_DEFAULT_DAYS, type ShareLinkState } from "@kiste/core";
+import type { ShareLink, Version } from "@quirkfish/kiste-api";
 
 /** Expiry choices in days: never "never" (the server requires 1 to `SHARE_LINK_MAX_DAYS`). */
 export const GUEST_LINK_DAYS = [1, SHARE_LINK_DEFAULT_DAYS, 30, 90] as const;
