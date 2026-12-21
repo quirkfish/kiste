@@ -1649,7 +1649,7 @@
       "read": "View projects, assets, files, comments and history",
       "write": "Create and change assets, upload files, set the status to draft or review, keep candidates",
       "comment": "Write, edit and resolve comments",
-      "verdict": "Approve and reject versions and decide on candidate sets in your name, together with Write. Only for a token that should judge for you; agents should not judge."
+      "verdict": "Approve and reject versions and decide on candidate sets as you, together with Write. Only for a token that should judge for you; agents should not judge."
     },
     "expiry": {
       "30": "In 30 days",

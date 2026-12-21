@@ -1649,7 +1649,7 @@
       "read": "Projekte, Assets, Dateien, Kommentare und Verlauf ansehen",
       "write": "Assets anlegen und ändern, Dateien hochladen, Status Entwurf oder Review setzen, Kandidaten behalten",
       "comment": "Kommentare schreiben, ändern und erledigen",
-      "verdict": "Versionen freigeben und ablehnen und über Kandidaten entscheiden, in deinem Namen, zusammen mit Schreiben. Nur für ein Token, das für dich urteilen soll; Agents sollen nicht urteilen."
+      "verdict": "Versionen freigeben und ablehnen und über Kandidaten entscheiden, mit deinen Rechten und zusammen mit Schreiben. Nur für ein Token, das für dich urteilen soll; Agents sollen nicht urteilen."
     },
     "expiry": {
       "30": "In 30 Tagen",
