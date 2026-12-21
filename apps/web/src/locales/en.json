@@ -315,6 +315,8 @@
     "archiveLabel": "Archive {{name}}",
     "restore": "Restore",
     "restoreLabel": "Restore {{name}}",
+    "delete": "Delete",
+    "deleteLabel": "Delete {{name}}",
     "archived": "Archived",
     "errors": {
       "conflict": "This slug is already taken, including by archived projects.",
@@ -335,7 +337,7 @@
       "title": "Delete project",
       "hint": "Deletes the archived project for good, at once and without a trash: all assets and candidate sets with their versions, files, comments, guest links and members. This cannot be undone.",
       "open": "Delete project…",
-      "confirmTitle": "Delete “{{name}}” for good?",
+      "confirmTitle": "Delete project “{{name}}”?",
       "confirmDescription": "This cannot be undone. Files another project uses stay; everything else of the project is gone, and its address becomes free.",
       "count": {
         "assets_one": "{{n}} asset",
@@ -359,11 +361,9 @@
       "needed_other": "{{count}} assets are marked as needed:",
       "more_one": "and {{count}} more",
       "more_other": "and {{count}} more",
-      "typeSlug": "Type the project's address {{slug}} to confirm",
-      "submit": "Delete for good",
+      "submit": "Delete",
       "errors": {
         "project_not_archived": "Only an archived project can be deleted. Archive it first.",
-        "confirm_mismatch": "The typed address does not match the project.",
         "not_found": "This project no longer exists."
       }
     }

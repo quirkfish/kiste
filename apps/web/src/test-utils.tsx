@@ -292,7 +292,7 @@ const roleIn = (p: Project, me: { isAdmin: boolean }): ProjectRole =>
 
 /**
  * Project endpoints like the real server: sorted by name, unique slug, 404/409 in the API format, `role` from the
- * signed-in person's point of view.
+ * signed-in person's point of view; an archived project can be deleted (ADR 0035, an empty deletion preview).
  */
 function projectsApi(
   projects: Project[],
@@ -301,7 +301,7 @@ function projectsApi(
   body?: Record<string, string>,
 ) {
   const [method, path = ""] = route.split(" ");
-  const match = path.match(/^\/projects(?:\/([^/]+)(?:\/(archive|unarchive))?)?$/);
+  const match = path.match(/^\/projects(?:\/([^/]+)(?:\/(archive|unarchive|deletion-preview))?)?$/);
   if (!match) return undefined;
   const [, ref, action] = match;
   const dto = (p: Project, init?: ResponseInit) =>
@@ -334,6 +334,25 @@ function projectsApi(
   if (method === "POST" && action) {
     found.archivedAt = action === "archive" ? NOW : null;
     return dto(found);
+  }
+  const preview = {
+    assets: 0,
+    candidateSets: 0,
+    versions: 0,
+    comments: 0,
+    guestLinks: 0,
+    members: 1,
+    inGame: { count: 0, assets: [] },
+    needed: { count: 0, assets: [] },
+    files: 0,
+    bytes: 0,
+  };
+  if (method === "GET" && action === "deletion-preview") return Response.json(preview);
+  if (method === "DELETE" && !action) {
+    if (found.archivedAt === null) return error(409, "project_not_archived");
+    if (body?.confirm !== found.slug) return error(422, "confirm_mismatch");
+    projects.splice(projects.indexOf(found), 1);
+    return Response.json({ ...preview, blobs: 0, tokensRevoked: 0 });
   }
   return undefined;
 }

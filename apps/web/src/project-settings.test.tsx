@@ -209,3 +209,16 @@ test("if restoring fails, the error shows below the button and the project stays
   expect(section().getByRole("button", { name: "Restore Moonbase" })).toBeTruthy();
   expect(section().getByText(/This project is archived/)).toBeTruthy();
 });
+
+test("deleting the archived project: one plain confirmation without typing, then the start page", async () => {
+  const { calls, router } = await open({ archivedAt: "2026-01-02T00:00:00.000Z" });
+  fireEvent.click(await screen.findByRole("button", { name: "Delete project…" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delete project “Moonbase”?" }));
+  await dialog.findByText(/0 assets/);
+  expect(dialog.queryByRole("textbox")).toBeNull();
+  fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  const deleted = calls.find((c) => c.route === "DELETE /projects/id-moonbase");
+  expect(deleted?.body).toEqual({ confirm: "moonbase" });
+});

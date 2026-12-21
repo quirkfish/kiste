@@ -35,9 +35,10 @@ instead of listing its commits.
   CLI), and the MCP tool `add_rendition` attaches a forgotten rendition (#79, ADR 0034).
 - **Model animations:** the 3D viewer plays the animation clips of a glTF/GLB on request (clip, play/pause, loop);
   nothing plays by itself, placing a point pauses it, and thumbnails always show the static pose.
-- **Deleting projects:** project admins and global admins delete an archived project for good in its settings, after a
-  dialog with what goes along (assets, versions, comments, files) and warnings for assets in game or needed; files
-  other projects use stay, a token restricted to only that project is revoked, the slug is free again (#83, ADR 0035).
+- **Deleting projects:** project admins and global admins delete an archived project for good from the archived list on
+  the start page or in its settings, after a plain confirmation with what goes along (assets, versions, comments, files)
+  and warnings for assets in game or needed; files other projects use stay, a token restricted to only that project is
+  revoked, the slug is free again (#83, ADR 0035).
 - **Storage usage:** Administration → Storage shows the data directory's total and every project's files in use and
   in the trash, sortable; the project settings show a project's numbers to its project admins (#85, ADR 0036).
 

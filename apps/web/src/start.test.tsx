@@ -608,8 +608,33 @@ test("the table covers every project role", () => {
   expect(BY_ROLE.filter((r) => !r.isAdmin).map((r) => r.role)).toEqual([...ROLES].reverse());
 });
 
+test("an archived project is deleted from the list after one plain confirmation; the list stays", async () => {
+  const OTHER = project("older", { name: "Older", archivedAt: "2026-01-01T00:00:00.000Z" });
+  const calls = fakeServer({ loggedIn: true, projects: [SPACE, OLD, OTHER] });
+  const router = renderApp("/");
+  const main = await page();
+
+  fireEvent.click(await main.findByText("Archived (2)"));
+  fireEvent.click(main.getByRole("button", { name: "Delete Old Stuff" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Delete project “Old Stuff”?" }));
+  // The summary from the preview, no text input.
+  expect((await dialog.findByText(/0 assets/)).textContent).toBe(
+    "0 assets · 1 member loses access",
+  );
+  expect(dialog.queryByRole("textbox")).toBeNull();
+  fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await main.findByText("Archived (1)");
+  expect(main.queryByText("Old Stuff")).toBeNull();
+  expect(main.getByText("Older")).toBeTruthy();
+  const deleted = calls.find((c) => c.route === "DELETE /projects/id-old-stuff");
+  expect(deleted?.body).toEqual({ confirm: "old-stuff" });
+  expect(router.state.location.pathname).toBe("/");
+});
+
 test.each(BY_ROLE)(
-  "$who: “New project” $create, restore $manage",
+  "$who: “New project” $create, restore and delete $manage",
   async ({ isAdmin, role, create, manage }) => {
     fakeServer({
       loggedIn: true,
@@ -627,6 +652,7 @@ test.each(BY_ROLE)(
 
     expect(main.queryByRole("button", { name: "New project" }) !== null).toBe(create);
     expect(main.queryByRole("button", { name: "Restore Old" }) !== null).toBe(manage);
+    expect(main.queryByRole("button", { name: "Delete Old" }) !== null).toBe(manage);
   },
 );
 
@@ -651,6 +677,8 @@ test("project admin of A and editor in B: “Restore” only on A", async () => 
 
   expect(main.getByRole("button", { name: "Restore Alpha" })).toBeTruthy();
   expect(main.queryByRole("button", { name: "Restore Beta" })).toBeNull();
+  expect(main.getByRole("button", { name: "Delete Alpha" })).toBeTruthy();
+  expect(main.queryByRole("button", { name: "Delete Beta" })).toBeNull();
   expect(main.getByText("Beta")).toBeTruthy();
   expect(main.queryByRole("button", { name: "New project" })).toBeNull();
 });

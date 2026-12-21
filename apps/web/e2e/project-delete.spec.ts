@@ -2,12 +2,13 @@ import { seed, setupAdmin } from "./data.ts";
 import { expect, test } from "./fixtures.ts";
 import { png } from "./png.ts";
 
-// Deleting an archived project for good (ADR 0035): the danger action in the settings of an archived project, the
-// dialog with counts and warnings, the typed slug, keyboard only; afterwards the start page without the project.
+// Deleting an archived project for good (ADR 0035): from the settings of an archived project (counts, in-game warning,
+// one plain confirmation, keyboard only; afterwards the start page) and from the archived list on the start page (the
+// list stays, the project disappears).
 
 const image = () => new Blob([png(8, 8, () => [200, 30, 30, 255])], { type: "image/png" });
 
-test("an admin deletes an archived project: counts, in-game warning, typed slug, then the start page", async ({
+test("an admin deletes an archived project in its settings: counts, in-game warning, one confirmation, then the start page", async ({
   page,
   baseURL,
 }) => {
@@ -37,25 +38,52 @@ test("an admin deletes an archived project: counts, in-game warning, typed slug,
   await open.focus();
   await page.keyboard.press("Enter");
 
-  const dialog = page.getByRole("dialog", { name: "Delete “Moon Base” for good?" });
-  await expect(dialog.getByText("1 asset", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("1 version", { exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Delete project “Moon Base”?" });
+  await expect(dialog.getByText(/^1 asset · 1 version/)).toBeVisible();
   await expect(dialog.getByRole("alert")).toContainText("1 asset is still in the game");
   await expect(dialog.getByRole("alert")).toContainText("Anchor");
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
 
-  const submit = dialog.getByRole("button", { name: "Delete for good" });
-  await expect(submit).toBeDisabled();
-  const input = dialog.getByLabel("Type the project's address moon-base to confirm");
-  await input.focus();
-  await page.keyboard.type("moon-bas");
-  await expect(submit).toBeDisabled();
-  await page.keyboard.type("e");
+  const submit = dialog.getByRole("button", { name: "Delete", exact: true });
   await expect(submit).toBeEnabled();
+  await submit.focus();
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByText("Moon Base")).toHaveCount(0);
   const gone = await page.request.get("/api/v1/projects/moon-base");
+  expect(gone.status()).toBe(404);
+});
+
+test("an admin deletes an archived project from the archived list on the start page; the list stays", async ({
+  page,
+  baseURL,
+}) => {
+  await setupAdmin(page);
+  const data = seed(baseURL);
+  const origin = { Origin: new URL(baseURL).origin };
+  for (const name of ["Old Stuff", "Older Stuff"]) {
+    const project = await data.createProject(name);
+    const archived = await page.request.post(`/api/v1/projects/${project.id}/archive`, {
+      headers: origin,
+    });
+    expect(archived.status()).toBe(200);
+  }
+
+  await page.goto("/");
+  const main = page.getByRole("main");
+  await main.getByText("Archived (2)").click();
+  await main.getByRole("button", { name: "Delete Old Stuff" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete project “Old Stuff”?" });
+  await expect(dialog.getByText(/^0 assets/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(main.getByText("Archived (1)")).toBeVisible();
+  await expect(main.getByText("Old Stuff", { exact: true })).toHaveCount(0);
+  await expect(main.getByText("Older Stuff", { exact: true })).toBeVisible();
+  const gone = await page.request.get("/api/v1/projects/old-stuff");
   expect(gone.status()).toBe(404);
 });
