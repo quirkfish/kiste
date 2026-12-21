@@ -4,7 +4,7 @@ All notable changes to Kiste. Versions follow [Semantic Versioning](https://semv
 contain breaking changes, which are listed first. Entries are drafted from the [Conventional Commits](https://www.conventionalcommits.org/)
 on `main` with `pnpm changelog draft <version>` and then edited by hand ([releasing](docs/releasing.md)).
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-21
 
 The first public release. Kiste was developed in a private repository before; this section summarises that history
 instead of listing its commits.
