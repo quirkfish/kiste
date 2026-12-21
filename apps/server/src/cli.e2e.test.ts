@@ -154,7 +154,18 @@ describe("kiste.mjs, loaded from the server", { timeout: 60_000 }, () => {
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("cache-control")).toBe("no-cache");
     expect(res.headers.get("content-length")).toBe(String(statSync(join(dir, "kiste.mjs")).size));
-    expect(readFileSync(join(dir, "kiste.mjs"), "utf8").split("\n")[0]).toBe("#!/usr/bin/env node");
+    // The bundle starts with the shebang and the license header (packages/cli/vite.config.ts, ADR 0030).
+    const code = readFileSync(join(dir, "kiste.mjs"), "utf8");
+    const header = code.slice(0, code.indexOf("*/") + 2).split("\n");
+    expect(header[0]).toBe("#!/usr/bin/env node");
+    expect(header[1]).toBe("/*!");
+    expect(header.join("\n")).toContain(
+      `Kiste CLI ${cliPkg.version} - https://github.com/quirkfish/kiste`,
+    );
+    expect(header.join("\n")).toContain("Copyright (c) 2026 Rainer Wiegand / Quirkfish");
+    expect(header.join("\n")).toContain("SPDX-License-Identifier: AGPL-3.0-only");
+    expect(header.join("\n")).toContain("GNU Affero General");
+    expect(code.trimEnd()).toMatch(/\nThird-party licenses\n[\s\S]*\*\/$/);
     expect(readdirSync(dir).sort()).toEqual([".config", "kiste.mjs"]);
 
     const human = await kiste(dir, ["whoami"], { env: adminEnv() });

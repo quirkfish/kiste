@@ -1,5 +1,6 @@
 {
   "name": "kiste",
+  "version": "0.1.0",
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
@@ -10,11 +11,12 @@
   "scripts": {
     "dev": "pnpm -r --parallel --if-present run dev",
     "build": "pnpm -r --if-present run build",
-    "typecheck": "pnpm -r --if-present run typecheck",
+    "typecheck": "pnpm -r --if-present run typecheck && tsc -p scripts",
     "test": "vitest run",
     "e2e": "pnpm --filter @kiste/web run e2e",
     "lint": "biome check .",
     "format": "biome check --write .",
+    "changelog": "node scripts/changelog.ts",
     "api:generate": "node apps/server/src/dump-openapi.ts packages/api/openapi.json && pnpm --filter @kiste/api exec openapi-typescript openapi.json -o src/schema.ts"
   },
   "devDependencies": {

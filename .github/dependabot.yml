@@ -1,0 +1,48 @@
+# Weekly dependency updates. Minor and patch updates come as one pull request per ecosystem, major updates one by one
+# (they need a look at the changelog). Actions stay on major tags, not commit SHAs (decision D-10, #43).
+version: 2
+updates:
+  # The pnpm workspace: Dependabot reads pnpm-lock.yaml and updates every package.json in apps/* and packages/*.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # A release only becomes a pull request after a week: most malicious package versions are found and pulled by then.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Pinned exactly: the version must equal the tag of the Playwright image in .github/workflows/ci.yml (job `e2e`),
+      # which Dependabot does not update. Bump both by hand together.
+      - dependency-name: "@playwright/test"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The base images of the Dockerfile (node, distroless).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
