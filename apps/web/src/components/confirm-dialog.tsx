@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { FormError } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,8 @@ import {
 /**
  * Confirmation before an action that is hard or impossible to undo (revoke a token, deactivate an agent).
  * The caller controls `open`; `onConfirm` triggers the action and closes the dialog once it succeeded. An error
- * (`error`) stays in the dialog so the person can retry or cancel.
+ * (`error`) stays in the dialog so the person can retry or cancel. `children` go between the description and the error, for
+ * a short summary of what the action affects.
  */
 export function ConfirmDialog({
   open,
@@ -29,6 +30,7 @@ export function ConfirmDialog({
   errorScope,
   onConfirm,
   onCloseAutoFocus,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,6 +45,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   /** Where focus goes after closing (the dialog has no trigger Radix knows about). */
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -52,6 +55,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <FormError error={error} scope={errorScope} />
         <DialogFooter>
           <DialogClose asChild>

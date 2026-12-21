@@ -1,33 +1,23 @@
-import { type Project, unwrap } from "@quirkfish/kiste-api";
+import { type components, type Project, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Trash2Icon, TriangleAlertIcon } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ASSETS_KEY, client, PROJECTS_KEY } from "@/api";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form";
 import { LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { formatBytes } from "@/lib/format";
 
 /**
  * "Delete project" in the settings of an archived project (ADR 0035): a danger action for project admins and global
- * admins. The dialog shows what goes with the project (preview from the server), warns about assets in game or needed,
- * and deletes only after the slug was typed; afterwards the start page.
+ * admins. Opens the same confirmation as the archived list; afterwards the start page.
  */
 export function ProjectDeletePanel({ project }: { project: Project }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -43,26 +33,41 @@ export function ProjectDeletePanel({ project }: { project: Project }) {
           {t("projectSettings.delete.open")}
         </Button>
       </div>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            button.current?.focus();
-          }}
-        >
-          {open && <DeleteDialogBody project={project} />}
-        </DialogContent>
-      </Dialog>
+      <ProjectDeleteDialog
+        project={project}
+        open={open}
+        onOpenChange={setOpen}
+        onDeleted={() => navigate({ to: "/" })}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          button.current?.focus();
+        }}
+      />
     </div>
   );
 }
 
-function DeleteDialogBody({ project }: { project: Project }) {
-  const { t, i18n } = useTranslation();
+/**
+ * The confirmation before deleting an archived project for good (ADR 0035, amendment): a plain "Are you sure?" with a
+ * short summary of what goes along (preview from the server, loaded when the dialog opens) and warnings for assets in
+ * game or needed. Archiving first is the safety step, so nothing has to be typed; the request still names the slug.
+ * `onDeleted` runs before the project lists are refetched (the settings page leaves for the start page).
+ */
+export function ProjectDeleteDialog({
+  project,
+  open,
+  onOpenChange,
+  onDeleted,
+  onCloseAutoFocus,
+}: {
+  project: Project;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDeleted?: () => unknown;
+  onCloseAutoFocus?: ComponentProps<typeof ConfirmDialog>["onCloseAutoFocus"];
+}) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const inputId = useId();
-  const [typed, setTyped] = useState("");
   const preview = useQuery({
     queryKey: [...PROJECTS_KEY, "deletion-preview", project.id],
     queryFn: async () =>
@@ -71,6 +76,7 @@ function DeleteDialogBody({ project }: { project: Project }) {
           params: { path: { project: project.id } },
         }),
       ),
+    enabled: open,
     staleTime: 0,
   });
   const remove = useMutation({
@@ -78,11 +84,12 @@ function DeleteDialogBody({ project }: { project: Project }) {
       unwrap(
         await client.api.DELETE("/projects/{project}", {
           params: { path: { project: project.id } },
-          body: { confirm: typed.trim() },
+          body: { confirm: project.slug },
         }),
       ),
     onSuccess: async () => {
-      await navigate({ to: "/" });
+      onOpenChange(false);
+      await onDeleted?.();
       queryClient.removeQueries({ queryKey: [...PROJECTS_KEY, "detail", project.slug] });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
@@ -90,89 +97,71 @@ function DeleteDialogBody({ project }: { project: Project }) {
       ]);
     },
   });
-  const matches = typed.trim() === project.slug;
-  const p = preview.data;
-  const number = (n: number) => new Intl.NumberFormat(i18n.language).format(n);
-  const items = p && [
-    t("projectSettings.delete.count.assets", { count: p.assets, n: number(p.assets) }),
-    t("projectSettings.delete.count.candidateSets", {
-      count: p.candidateSets,
-      n: number(p.candidateSets),
-    }),
-    t("projectSettings.delete.count.versions", { count: p.versions, n: number(p.versions) }),
-    t("projectSettings.delete.count.comments", { count: p.comments, n: number(p.comments) }),
-    t("projectSettings.delete.count.guestLinks", { count: p.guestLinks, n: number(p.guestLinks) }),
-    t("projectSettings.delete.count.members", { count: p.members, n: number(p.members) }),
-    t("projectSettings.delete.count.files", {
-      count: p.files,
-      n: number(p.files),
-      size: formatBytes(p.bytes, i18n.language),
-    }),
-  ];
-
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (matches && !remove.isPending) remove.mutate();
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) remove.reset();
+        onOpenChange(next);
       }}
+      title={t("projectSettings.delete.confirmTitle", { name: project.name })}
+      description={t("projectSettings.delete.confirmDescription")}
+      confirmLabel={t("projectSettings.delete.submit")}
+      pending={remove.isPending || (open && preview.isPending)}
+      error={remove.error}
+      errorScope="projectSettings.delete"
+      onConfirm={() => remove.mutate()}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
-      <DialogHeader>
-        <DialogTitle>
-          {t("projectSettings.delete.confirmTitle", { name: project.name })}
-        </DialogTitle>
-        <DialogDescription>{t("projectSettings.delete.confirmDescription")}</DialogDescription>
-      </DialogHeader>
-      {preview.isPending && <LoadingState rows={2} />}
+      {preview.isPending && <LoadingState rows={1} />}
       <FormError error={preview.error} />
-      {p && items && (
-        <>
-          <ul className="grid list-disc gap-0.5 pl-5 text-sm" data-slot="deletion-counts">
-            {items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          {p.inGame.count > 0 && (
-            <Warning
-              text={t("projectSettings.delete.inGame", { count: p.inGame.count })}
-              names={p.inGame.assets.map((a) => a.name)}
-              more={p.inGame.count - p.inGame.assets.length}
-            />
-          )}
-          {p.needed.count > 0 && (
-            <Warning
-              text={t("projectSettings.delete.needed", { count: p.needed.count })}
-              names={p.needed.assets.map((a) => `${a.name} (${a.purpose})`)}
-              more={p.needed.count - p.needed.assets.length}
-            />
-          )}
-        </>
-      )}
-      <div className="grid gap-1.5">
-        <Label htmlFor={inputId}>
-          {t("projectSettings.delete.typeSlug", { slug: project.slug })}
-        </Label>
-        <Input
-          id={inputId}
-          value={typed}
-          autoComplete="off"
-          spellCheck={false}
-          onChange={(event) => setTyped(event.target.value)}
+      {preview.data && <Summary preview={preview.data} />}
+    </ConfirmDialog>
+  );
+}
+
+type Preview = components["schemas"]["ProjectDeletionPreview"];
+
+/** One line of counts (zeros left out, assets always) and the in-game and needed warnings. */
+function Summary({ preview: p }: { preview: Preview }) {
+  const { t, i18n } = useTranslation();
+  const n = (count: number) => new Intl.NumberFormat(i18n.language).format(count);
+  const key = "projectSettings.delete.count";
+  const items = [
+    t(`${key}.assets`, { count: p.assets, n: n(p.assets) }),
+    p.candidateSets > 0 &&
+      t(`${key}.candidateSets`, { count: p.candidateSets, n: n(p.candidateSets) }),
+    p.versions > 0 && t(`${key}.versions`, { count: p.versions, n: n(p.versions) }),
+    p.comments > 0 && t(`${key}.comments`, { count: p.comments, n: n(p.comments) }),
+    p.guestLinks > 0 && t(`${key}.guestLinks`, { count: p.guestLinks, n: n(p.guestLinks) }),
+    p.members > 0 && t(`${key}.members`, { count: p.members, n: n(p.members) }),
+    p.files > 0 &&
+      t(`${key}.files`, {
+        count: p.files,
+        n: n(p.files),
+        size: formatBytes(p.bytes, i18n.language),
+      }),
+  ].filter((item): item is string => typeof item === "string");
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm" data-slot="deletion-counts">
+        {items.join(" · ")}
+      </p>
+      {p.inGame.count > 0 && (
+        <Warning
+          text={t("projectSettings.delete.inGame", { count: p.inGame.count })}
+          names={p.inGame.assets.map((a) => a.name)}
+          more={p.inGame.count - p.inGame.assets.length}
         />
-      </div>
-      <FormError error={remove.error} scope="projectSettings.delete" />
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button" variant="outline">
-            {t("common.cancel")}
-          </Button>
-        </DialogClose>
-        <Button type="submit" variant="destructive" disabled={!matches || remove.isPending}>
-          {t("projectSettings.delete.submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+      )}
+      {p.needed.count > 0 && (
+        <Warning
+          text={t("projectSettings.delete.needed", { count: p.needed.count })}
+          names={p.needed.assets.map((a) => `${a.name} (${a.purpose})`)}
+          more={p.needed.count - p.needed.assets.length}
+        />
+      )}
+    </div>
   );
 }
 

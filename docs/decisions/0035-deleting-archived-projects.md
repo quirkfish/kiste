@@ -4,6 +4,7 @@
 - Date: 2026-12-21
 - Amends [ADR 0016](0016-project-roles-and-membership.md) (a new project-admin action, never with a token) and [ADR 0024](0024-trash-and-deletion-suggestions.md) (something besides a trashed asset is deleted for good, without a trash period)
 - Issue: #83
+- Amended 2026-12-21: the web UI confirms with a plain "Are you sure?" and offers the action in the archived list too (last section)
 
 ## Context
 
@@ -57,7 +58,8 @@ to be deletable.
     exists with `slug: null`.
 11. **Web UI.** In the settings of an archived project, project admins and global admins get a "Delete project" danger
     action. The dialog loads the preview, lists the counts, warns about assets in game and needed with their names, and
-    enables "Delete for good" only once the slug is typed; afterwards the start page.
+    enables "Delete for good" only once the slug is typed; afterwards the start page. (Changed by the amendment below:
+    a plain confirmation, also from the archived list.)
 
 ## Rejected
 
@@ -78,3 +80,25 @@ to be deletable.
 - A game's `kiste.json` may still point to a deleted project; its files stay in the repository, but `kiste sync` and
   `kiste pull` answer 404.
 - Revoked tokens keep the deleted project's ID in their list; the token list shows the ID instead of a name.
+
+## Amendment 2026-12-21: a plain confirmation, also from the archived list
+
+Decided by the owner on 2026-12-21 after using the first version.
+
+**Context.** Typing the slug made deleting clunky: when it cannot be copied it is tedious, and when it can be copied it
+protects nothing. Whoever archived a project and then deletes it has already decided twice.
+
+**Decision.**
+
+1. **Plain confirmation.** The dialog is the app's normal confirmation (`ConfirmDialog`): title "Delete project
+   <name>?", a short summary from the deletion preview (loaded when the dialog opens: one line of counts, zeros left
+   out, and the warnings for assets in game or needed with their names), Cancel and Delete. Nothing is typed. Archiving
+   is the first step and the real safety; the confirmation catches a misclick.
+2. **From the archived list.** Each row of "Archived (n)" on the start page has "Delete" next to "Restore", for the same
+   people (project admins of that project and global admins). After deleting, the list stays and the project
+   disappears from it; from the settings, the start page follows as before.
+3. **API unchanged.** `DELETE /projects/{project}` still requires `{"confirm": "<slug>"}`: it guards scripts and
+   accidental calls with the wrong ID. The web UI sends the project's slug itself.
+
+**Rejected.** Keeping the typed slug for projects with assets in game: the warning names them, and the archive already
+took them out of view on purpose.

@@ -315,6 +315,8 @@
     "archiveLabel": "{{name}} archivieren",
     "restore": "Wiederherstellen",
     "restoreLabel": "{{name}} wiederherstellen",
+    "delete": "Löschen",
+    "deleteLabel": "{{name}} löschen",
     "archived": "Archiviert",
     "errors": {
       "conflict": "Dieser Slug ist bereits vergeben, auch von archivierten Projekten.",
@@ -335,7 +337,7 @@
       "title": "Projekt löschen",
       "hint": "Löscht das archivierte Projekt endgültig, sofort und ohne Papierkorb: alle Assets und Kandidaten-Sets mit ihren Versionen, Dateien, Kommentaren, Gast-Links und Mitgliedern. Das lässt sich nicht rückgängig machen.",
       "open": "Projekt löschen …",
-      "confirmTitle": "„{{name}}“ endgültig löschen?",
+      "confirmTitle": "Projekt „{{name}}“ löschen?",
       "confirmDescription": "Das lässt sich nicht rückgängig machen. Dateien, die ein anderes Projekt nutzt, bleiben; alles andere des Projekts ist weg, und seine Adresse wird frei.",
       "count": {
         "assets_one": "{{n}} Asset",
@@ -359,11 +361,9 @@
       "needed_other": "{{count}} Assets sind als gebraucht markiert:",
       "more_one": "und {{count}} weiteres",
       "more_other": "und {{count}} weitere",
-      "typeSlug": "Zum Bestätigen die Adresse des Projekts {{slug}} eintippen",
-      "submit": "Endgültig löschen",
+      "submit": "Löschen",
       "errors": {
         "project_not_archived": "Nur ein archiviertes Projekt lässt sich löschen. Archiviere es zuerst.",
-        "confirm_mismatch": "Die eingetippte Adresse passt nicht zum Projekt.",
         "not_found": "Dieses Projekt gibt es nicht mehr."
       }
     }
