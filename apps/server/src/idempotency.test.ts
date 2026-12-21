@@ -1,6 +1,11 @@
 // Idempotency-Key for creating routes (ADR 0011).
 import { readFileSync } from "node:fs";
-import { IDEMPOTENCY_PENDING_MS, schema } from "@kiste/core/db";
+import {
+  claimIdempotencyKey,
+  IDEMPOTENCY_PENDING_MS,
+  releaseIdempotencyKey,
+  schema,
+} from "@kiste/core/db";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { TEST_TOKEN, testApp } from "./testing.ts";
 
@@ -47,61 +52,6 @@ async function setup() {
   const main = (path = "anchor.png") => ({ files: [{ path, sha256: sha, role: "main" }] });
   return { ...t, project, sha, send, assetNames, versionCount, main };
 }
-
-/**
- * A request with `Idempotency-Key` whose body only arrives after `release()`: it has reserved the key but is not
- * finished.
- */
-function slowRequest(
-  app: ReturnType<typeof testApp>["app"],
-  path: string,
-  json: unknown,
-  key: string,
-) {
-  const body = JSON.stringify(json);
-  let release = () => {};
-  const open = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let sent = false;
-  const slow = new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        if (sent) return controller.close();
-        sent = true;
-        await open;
-        controller.enqueue(new TextEncoder().encode(body));
-      },
-    },
-    { highWaterMark: 0 },
-  );
-  const response = app.request(`/api/v1${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${TEST_TOKEN}`,
-      "Content-Type": "application/json",
-      "Idempotency-Key": key,
-      // Like every browser and `fetch`: with a length the JSON limit does not read the body in advance.
-      "Content-Length": String(new TextEncoder().encode(body).length),
-    },
-    body: slow,
-    duplex: "half",
-  } as RequestInit);
-  return { response, release };
-}
-
-/**
- * Waits until the request has reserved the key (still without a response). Generous: on a slow CI runner the way to
- * the middleware can take longer than the default second.
- */
-const claimed = (db: Awaited<ReturnType<typeof setup>>["db"], key: string) =>
-  vi.waitFor(
-    () =>
-      expect(db.select().from(schema.idempotencyKeys).all()).toMatchObject([
-        { key, responseStatus: null },
-      ]),
-    { timeout: 10_000 },
-  );
 
 describe("repetition after a lost response", () => {
   test("without a key a second asset is created, with the same key the first response", async () => {
@@ -245,42 +195,34 @@ describe("rules", () => {
     ).toBe(201);
   });
 
-  // Own test timeout: otherwise the default timeout (5 s) cuts off the `waitFor` below (10 s).
-  test("concurrently with the same key: the second → 409, only one asset is created", {
-    timeout: 20_000,
-  }, async () => {
-    const { app, db, send, project, main, assetNames } = await setup();
+  // The body is read (JSON limit) before the key is claimed, and the route then runs in one synchronous transaction:
+  // a request "still running" is a claim without a response, as a crashed or slow first request leaves it.
+  test("while a request with the same key runs: the second → 409, after it the key creates once", async () => {
+    const { db, send, project, main, assetNames } = await setup();
     const body = { project: project.id, name: "Anchor", version: main() };
-    const { response, release } = slowRequest(app, "/assets", body, "concurrent");
-    await claimed(db, "concurrent");
+    const scope = { actor: "admin", route: "POST /api/v1/assets", key: "concurrent" };
+    const claim = claimIdempotencyKey(db, scope);
+    if (claim.state !== "claimed") throw new Error("Test: the key should be free");
 
     const second = await send("POST", "/assets", body, "concurrent");
     expect([second.status, second.body.error.code]).toEqual([409, "idempotency_in_progress"]);
     expect(assetNames()).toEqual([]);
 
-    release();
-    expect((await response).status).toBe(201);
+    releaseIdempotencyKey(db, scope, claim.claim);
+    expect((await send("POST", "/assets", body, "concurrent")).status).toBe(201);
     const third = await send("POST", "/assets", body, "concurrent");
     expect([third.status, third.res.headers.get("idempotent-replayed")]).toEqual([201, "true"]);
     expect(assetNames()).toEqual(["anchor"]);
   });
 
-  test("creating a set concurrently with the same key: the second → 409, only one set is created", {
-    timeout: 20_000,
-  }, async () => {
-    const { app, db, send, project, assetNames } = await setup();
+  test("two parallel requests with the same key create one set", async () => {
+    const { send, project, assetNames } = await setup();
     const path = `/projects/${project.id}/candidate-sets`;
-    const { response, release } = slowRequest(app, path, { name: "Run" }, "set-concurrent");
-    await claimed(db, "set-concurrent");
-
-    const second = await send("POST", path, { name: "Run" }, "set-concurrent");
-    expect([second.status, second.body.error.code]).toEqual([409, "idempotency_in_progress"]);
-    expect(assetNames()).toEqual([]);
-
-    release();
-    expect((await response).status).toBe(201);
-    const third = await send("POST", path, { name: "Run" }, "set-concurrent");
-    expect([third.status, third.res.headers.get("idempotent-replayed")]).toEqual([201, "true"]);
+    const results = await Promise.all([
+      send("POST", path, { name: "Run" }, "set-concurrent"),
+      send("POST", path, { name: "Run" }, "set-concurrent"),
+    ]);
+    for (const { status } of results) expect([201, 409]).toContain(status);
     expect(assetNames()).toEqual(["run"]);
   });
 

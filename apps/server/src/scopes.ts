@@ -254,13 +254,15 @@ export const ROUTE_ACCESS: ReadonlyMap<string, RouteAccess> = new Map(
 );
 
 /**
- * Routes whose body is a file and has its own limit: the JSON limit (2 MB) does not apply to them, even if the file
- * has `Content-Type: application/json`. Keys as in `ROUTE_ACCESS`; `access.test.ts` checks that the routes exist.
- * tus (`/uploads`) needs no entry, its bodies never have this content type.
+ * Routes whose body is a file and has its own limit: they stream it. Every other API request is a JSON body (or none)
+ * and is read with the JSON limit (2 MB), whatever its `Content-Type` says. Keys as in `ROUTE_ACCESS`;
+ * `access.test.ts` checks that the routes exist.
  */
 export const RAW_BODY_ROUTES: ReadonlySet<string> = new Set([
   "PUT /api/v1/blobs",
   "PUT /api/v1/upload-intents/:id",
+  "ALL /api/v1/uploads",
+  "ALL /api/v1/uploads/*",
 ]);
 
 /**
