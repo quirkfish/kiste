@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
-- Amended by [ADR 0016](0016-project-roles-and-membership.md) (role check on a replay) and [ADR 0018](0018-audit-log.md) (audit log on replays).
+- Amended by [ADR 0016](0016-project-roles-and-membership.md) (role check on a replay), [ADR 0018](0018-audit-log.md) (audit log on replays) and [ADR 0037](0037-media-duration-from-container-headers.md) (audio and video read in ranges in the server process, above 100 MB too).
 
 ## Context
 

@@ -9,7 +9,7 @@ import {
   sizeInMeters,
 } from "@kiste/core/model-orientation";
 import type { Notice, Version, VersionFile } from "@quirkfish/kiste-api";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, formatDuration } from "@/lib/format";
 import { noticeOf } from "@/lib/notices";
 
 type Json = Record<string, unknown>;
@@ -111,6 +111,7 @@ export const FACT_KEYS = [
   "size",
   "format",
   "dimensions",
+  "duration",
   "triangles",
   "meshes",
   "materials",
@@ -132,7 +133,7 @@ export type Fact = { key: FactKey; value: string };
 const TOOLS: Record<string, string> = { comfyui: "ComfyUI", a1111: "Automatic1111" };
 
 /**
- * Automatically extracted values (F-5) prepared for reading: size and format of the main file, image size, key figures
+ * Automatically extracted values (F-5) prepared for reading: size and format of the main file, image size, playing time of audio and video, key figures
  * of a 3D model (with `modelSource` if they come from the preview) and the AI generation settings. Whatever is missing
  * does not appear.
  */
@@ -156,6 +157,12 @@ export function autoFacts(version: Version, locale?: string): Fact[] {
     dimensions
       ? `${number.format(dimensions.width)} × ${number.format(dimensions.height)} px`
       : undefined,
+  );
+
+  const duration = num(record(auto.media).durationSeconds);
+  add(
+    "duration",
+    duration !== undefined && duration > 0 ? formatDuration(duration, locale) : undefined,
   );
 
   const stats = modelStats(version);

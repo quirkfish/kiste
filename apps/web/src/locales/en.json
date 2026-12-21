@@ -810,6 +810,7 @@
         "size": "Size",
         "format": "Format",
         "dimensions": "Dimensions",
+        "duration": "Duration",
         "triangles": "Triangles",
         "meshes": "Meshes",
         "materials": "Materials",

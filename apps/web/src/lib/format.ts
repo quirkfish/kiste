@@ -12,6 +12,24 @@ export function formatBytes(bytes: number, locale?: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${UNITS[unit]}`;
 }
 
+/**
+ * Playing time as a clock: `m:ss`, from an hour on `h:mm:ss`. Under 10 seconds with tenths (`0:01.5`), so a short sound
+ * effect does not read as `0:01` or `0:00`.
+ */
+export function formatDuration(seconds: number, locale?: string): string {
+  const short = seconds < 10;
+  const total = short ? Math.round(seconds * 10) / 10 : Math.round(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = new Intl.NumberFormat(locale, {
+    minimumIntegerDigits: 2,
+    minimumFractionDigits: short ? 1 : 0,
+    maximumFractionDigits: short ? 1 : 0,
+    useGrouping: false,
+  }).format(total % 60);
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+}
+
 /** A point in time from an ISO string in the person's time zone and language. */
 export function formatDateTime(iso: string, locale?: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(

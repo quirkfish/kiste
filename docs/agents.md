@@ -423,7 +423,7 @@ With MCP: `metadata` in `upload_version` or in each entry of `add_candidates`, e
 
 ## 6. Provenance
 
-The provenance is a free JSON object per version (`--provenance`, MCP `provenance`). It answers "where does this come from?". Separate from it are the free metadata (`--meta`, `metadata`: properties of the file) and `metadata.auto` (read by the server from the file: image size, ComfyUI prompt and seed from PNG metadata, polycount and bounding box for glTF).
+The provenance is a free JSON object per version (`--provenance`, MCP `provenance`). It answers "where does this come from?". Separate from it are the free metadata (`--meta`, `metadata`: properties of the file) and `metadata.auto` (read by the server from the file: image size, ComfyUI prompt and seed from PNG metadata, polycount and bounding box for glTF, `media.durationSeconds` for audio and video).
 
 The web UI shows the provenance as JSON in the version's metadata panel. These fields have a fixed meaning:
 

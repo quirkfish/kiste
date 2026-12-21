@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, formatDuration } from "@/lib/format";
 import {
   autoFacts,
   FACT_KEYS,
@@ -146,6 +146,26 @@ test("without extracted values, size and format remain; seeds above 2^53 stay te
     metadata: { auto: { generator: { seed: "18446744073709551615" } } },
   });
   expect(fact(autoFacts(big, "en"), "seed")).toBe("18446744073709551615");
+});
+
+test("audio and video: the playing time as a clock after the format", () => {
+  const media = (durationSeconds: unknown) =>
+    version(A, 1, { metadata: { auto: { media: { durationSeconds } } } });
+  expect(autoFacts(media(83.5), "en").map((f) => f.key)).toEqual(["size", "format", "duration"]);
+  expect(fact(autoFacts(media(83.5), "en"), "duration")).toBe("1:24");
+  expect(fact(autoFacts(media(1.25), "de"), "duration")).toBe("0:01,3");
+  for (const broken of [0, -3, "long", null, Number.NaN]) {
+    expect(fact(autoFacts(media(broken), "en"), "duration")).toBeUndefined();
+  }
+});
+
+test("formatDuration: m:ss, h:mm:ss from an hour, tenths below 10 s", () => {
+  expect(formatDuration(0.4, "en")).toBe("0:00.4");
+  expect(formatDuration(9.96, "en")).toBe("0:10.0");
+  expect(formatDuration(42, "en")).toBe("0:42");
+  expect(formatDuration(599.6, "en")).toBe("10:00");
+  expect(formatDuration(3600, "en")).toBe("1:00:00");
+  expect(formatDuration(7384.2, "de")).toBe("2:03:04");
 });
 
 test("unusable values are ignored instead of breaking the page", () => {

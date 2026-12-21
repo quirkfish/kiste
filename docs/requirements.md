@@ -63,7 +63,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - F-2 (done) Upload via the web UI (drag and drop, several files), the API and the CLI.
 - F-3 (done) Large files (several GB) with resumable upload (tus; the CLI resumes files over 50 MB, the web UI resumes too).
 - F-4 (done) Deduplication by SHA-256.
-- F-5 (partial) Read metadata automatically: image size and format, ComfyUI and A1111 prompts from PNG metadata, polycount and bounding box for glTF and OBJ. Missing: duration of audio and video (needs F-83).
+- F-5 (done) Read metadata automatically: image size and format, ComfyUI and A1111 prompts from PNG metadata, polycount and bounding box for glTF and OBJ, duration of audio and video from container headers ([ADR 0037](decisions/0037-media-duration-from-container-headers.md)).
 - F-6 (done) Free metadata as JSON per version.
 - F-7 (partial) Several files per version with relative paths (for example a model plus textures): the REST API accepts them and the glTF viewer loads them. The web UI, CLI `push` and MCP `upload_version` upload only the main file.
 - F-8 (open) Folder import (for example an existing ComfyUI output folder). Dropping a folder on the web UI is rejected with a notice.
@@ -207,7 +207,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 
 Still open, roughly in this order:
 
-- **Media and storage**: S3-compatible storage (F-91); audio and video completed: time anchors in the web UI (F-53), posters, transcoding and duration via ffmpeg (F-83, F-5); the optional Blender worker for `.blend` previews (F-84, F-66).
+- **Media and storage**: S3-compatible storage (F-91); audio and video completed: time anchors in the web UI (F-53), posters and transcoding via ffmpeg (F-83); the optional Blender worker for `.blend` previews (F-84, F-66).
 - **Accessibility review** of the web UI.
 
 Later ideas: collections/boards, saved searches (F-44), similarity search (F-45), notifications and webhooks (F-54, F-55, F-65), OIDC (F-77), Postgres (F-101), project export and a backup command (F-93, F-105), PDF viewer (F-37), FBX (F-36).
