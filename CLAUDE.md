@@ -19,6 +19,8 @@
 3. Pull request with `Closes #<number>` and a short description of what and why.
 4. CI (`.github/workflows/ci.yml`: lint, typecheck, tests, migrations, E2E, Docker build) must be green; then squash merge, the title is the pull request title (Conventional Commit).
 
+**Until the repository goes public, GitHub Actions is switched off** (the free minutes of a private repository do not cover CI). Step 4 is then the local gate: `pnpm lint && pnpm typecheck && pnpm test`, `node packages/core/test/check-journal-base.ts` when a migration changed, `pnpm api:generate && git diff --exit-code -- packages/api` when the API changed, `pnpm e2e` when the web app changed, and `docker build .` when the Dockerfile or dependencies changed. On Windows the failures listed in #53 are known. Switch Actions back on before going public (#1).
+
 ## Code
 - TypeScript `strict`; no `any` without a comment giving the reason.
 - Zod schemas are the single source of API types; OpenAPI is generated from them, the client from OpenAPI.
