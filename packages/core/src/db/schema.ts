@@ -263,6 +263,25 @@ export const blobs = sqliteTable("blobs", {
   createdAt: createdAt(),
 });
 
+/**
+ * Who uploaded a blob (#34, ADR 0008 amendment): an uploader may read and attach it by its SHA-256 before any version
+ * of a project they can read references it. One row per user and blob; the admin token has no user and reads every
+ * blob anyway. Rows stay when a version references the blob: the reference grants the same.
+ */
+export const blobUploaders = sqliteTable(
+  "blob_uploaders",
+  {
+    sha256: text("sha256")
+      .notNull()
+      .references(() => blobs.sha256),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.sha256] })],
+);
+
 export const versionFiles = sqliteTable(
   "version_files",
   {

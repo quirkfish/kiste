@@ -540,7 +540,9 @@ describe("reach of a session from the memberships", () => {
       }),
     );
     // Anna creates an asset in one of her projects, an admin comments on it and mentions her there: open feedback
-    // and inbox. The asset in Moonbase (without membership) mentions her too, but stays invisible.
+    // and inbox. The asset in Moonbase (without membership) mentions her too, but stays invisible. She uploads the
+    // file herself: the copy in Moonbase is not hers to attach (#34).
+    await s.upload("hello", "text/plain", anna);
     const own = await anna.request("POST", "/assets", {
       project: ids[599],
       name: "Buoy",

@@ -22,6 +22,7 @@ import { type FulfilledUpload, fulfilUploadIntent } from "@kiste/core/versions";
 import { allowedProjects, assertProjectRole, can, canAnywhere } from "../access.ts";
 import { type AccessRecorder, auditContext, issuerContext } from "../audit.ts";
 import { type Issuer, issuerActor, issuerOf } from "../auth.ts";
+import { blobReachOf } from "../blob-reach.ts";
 import { deliversContent, serveBlob } from "../download.ts";
 import { ApiError } from "../errors.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
@@ -218,12 +219,17 @@ export function presignedRoutes({
 
   // Like the route `POST /upload-intents` (scope table): uploading is writing. A blob has no project, the floor rule
   // applies to it; any other target whose project cannot be determined stays fail closed.
-  const authorizeUpload = (intent: UploadIntent) =>
+  const authorizeUpload = (intent: UploadIntent) => {
+    const issuer = intentIssuer(intent);
     authorizeIssuer(
-      intentIssuer(intent),
+      issuer,
       "write",
       intent.target.kind === "blob" ? ANYWHERE : uploadTargetProject(db, intent.target),
     );
+    // The blobs the issuer may attach as of now (#34); `authorizeIssuer` has just found the actor.
+    const actor = issuerActor(db, issuer);
+    return actor && blobReachOf(actor);
+  };
 
   /**
    * 403 `url_used` for an intent already redeemed. `details` names what redeeming created: this way an agent whose
@@ -311,6 +317,7 @@ export function presignedRoutes({
           issuedBy: issuer.userId,
           tokenId: issuer.tokenId,
           sessionRef: issuer.sessionRef,
+          blobReach: blobReachOf(actor),
         },
         allowedProjects(actor),
       );

@@ -904,6 +904,8 @@
     }
   },
   "comments": {
+    "more": "Show more",
+    "less": "Show less",
     "title": "Comments",
     "write": "Write a comment",
     "shortcut": "Write a comment",

@@ -6,6 +6,7 @@ import {
   addCandidates,
   assetCreatedEvent,
   assetTarget,
+  type BlobReach,
   type Candidate,
   type CandidateActor,
   type Conn,
@@ -230,8 +231,10 @@ function uploadTarget(
   intent: UploadIntent,
   target: Exclude<UploadIntent["target"], { kind: "blob" }>,
   blob: { sha256: string; mime: string | null | undefined },
+  blobReach: BlobReach | undefined,
 ): VersionTarget {
   const version: VersionInput = {
+    blobReach,
     // The type this upload declared, not that of an earlier upload of the same bytes (#31).
     files: [{ path: intent.path, sha256: blob.sha256, role: "main", mime: blob.mime }],
     renditions: intent.renditions,
@@ -255,7 +258,8 @@ function uploadTarget(
  * Redeems an upload intent (ADR 0009), all in one transaction: atomically mark the intent as used, check that it was
  * still valid at `startedAt` (start of the upload), let `authorize` check the issuer's rights (throws if they are no
  * longer allowed), register the blob, create what the intent describes, with jobs, and finally let `upload.commit` put
- * the file into storage (`StagedBlob`). If something fails before that, the intent stays unused and the file never
+ * the file into storage (`StagedBlob`). `authorize` returns the issuer's `BlobReach` as of now: the intent's renditions
+ * must still be blobs the issuer may read (#34). If something fails before that, the intent stays unused and the file never
  * reaches storage; if `commit` fails, there is no version. Of two redemptions exactly one wins; the other and every
  * later one gives `forbidden` (`url_used`), an expired one `url_expired`. The intent remembers the created version
  * (`uploadIntentResult`) so a later `url_used` can name it. `audit`: context of the issuer (`via = presigned`); the
@@ -268,7 +272,7 @@ export function fulfilUploadIntent(
   db: Conn,
   id: string,
   upload: { sha256: string; size: number; mime: string | null | undefined; commit: () => void },
-  authorize: (intent: UploadIntent) => void,
+  authorize: (intent: UploadIntent) => BlobReach | undefined,
   startedAt: Date,
   now = new Date(),
   audit?: AuditContext,
@@ -281,8 +285,9 @@ export function fulfilUploadIntent(
     if (intent.expiresAt <= startedAt) {
       throw new DomainError("forbidden", "The URL has expired", "url_expired");
     }
-    authorize(intent);
-    const registered = registerBlob(tx, blob);
+    const blobReach = authorize(intent);
+    // The issuer uploaded the file (#34): they may attach and read it by its SHA-256, also with target `blob`.
+    const registered = registerBlob(tx, blob, intent.issuedBy);
     if (!registered) throw new Error(`Blob ${blob.sha256} not found after registering`);
     const { target } = intent;
     if (target.kind === "blob") {
@@ -292,7 +297,7 @@ export function fulfilUploadIntent(
     }
     const created = createVersionsIn(
       tx,
-      uploadTarget(intent, target, blob),
+      uploadTarget(intent, target, blob, blobReach),
       intent.issuedBy ?? undefined,
       audit,
       id,

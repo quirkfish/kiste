@@ -299,7 +299,9 @@ describe("PATCH /auth/me", () => {
     await t.api("POST", "/projects", { name: "A" });
     const anna = human(t, "anna", { projects: { a: "editor" } });
     const asset = await t.api("POST", "/assets", { project: "a", name: "Anchor" });
-    const files = [{ path: "a.txt", sha256: await t.upload("hello"), role: "main" }];
+    const files = [
+      { path: "a.txt", sha256: await t.upload("hello", undefined, anna), role: "main" },
+    ];
     expect(
       (await anna.request("POST", `/assets/${asset.body.id}/versions`, { files })).status,
     ).toBe(201);

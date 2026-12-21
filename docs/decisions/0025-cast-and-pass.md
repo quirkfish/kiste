@@ -4,6 +4,7 @@
 - Date: 2026-11-28
 - Amends [ADR 0022](0022-review.md) (the "submitted" list goes away), [ADR 0021](0021-inbox-only-for-questions.md) and [ADR 0020](0020-choice-with-agent-favorite.md) ("Looks good" and "Take" approve), and [ADR 0012](0012-web-ui-workshop-and-library.md) (the project page is its own view again; the "Candidate sets" tab goes away).
 - Amended by [ADR 0029](0029-ui-kasten-with-stage.md): the inbox is no longer a page (Start shows "Questions for you" and "With agents"); cast and pass stay, their look changes. [ADR 0026](0026-consumers-per-project.md) replaces the rule "exactly one repo reports per project".
+- Amended by [ADR 0032](0032-blob-access-and-judged-versions.md): an agent also no longer changes note, metadata or renditions of a judged version (`agent_verdict_locked`) and does not make a rejected version current (`agent_rejected_version`).
 
 ## Context
 

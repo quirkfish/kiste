@@ -1423,14 +1423,16 @@ function pickUnbuilt(tx: Conn, set: Asset, candidate: Candidate): Picked {
  * (`suggestName`; `audit`: `asset.created`), and becomes the set's target. In a raw set an unbuilt candidate only
  * becomes the pick (`pickUnbuilt`, ADR 0021). Without its own transaction, without jobs.
  */
-function makePick(tx: Conn, set: Asset, candidate: Candidate, audit?: AuditContext): Picked {
+function makePick(tx: Conn, set: Asset, candidate: Candidate, actor: CandidateActor): Picked {
+  const { audit } = actor;
   if (!candidate.targetVersion && set.setRaw) return pickUnbuilt(tx, set, candidate);
   let targetIsNew = false;
   let place: { targetId: string; versionId: string; versionNumber: number; created: boolean };
   if (candidate.targetVersion) {
     const { assetId, versionId, version } = candidate.targetVersion;
     checkPickTarget(tx, set, assetId);
-    makeVersionCurrent(tx, assetId, version);
+    // An agent's favorite does not bring back a version a human rejected (D-4, #37).
+    makeVersionCurrent(tx, assetId, version, undefined, actor);
     place = { targetId: assetId, versionId, versionNumber: version, created: false };
   } else {
     let targetId = set.setTargetId;
@@ -1522,7 +1524,7 @@ export function setFavorite(
       );
     }
     const previous = numberOf(tx, set.setFavoriteId);
-    const { place } = makePick(tx, set, candidate, actor.audit);
+    const { place } = makePick(tx, set, candidate, actor);
     // Outside raw sets `makePick` creates the version; inside them the candidate is built (checked above).
     if (!place)
       throw new Error(`Favorite ${number} of set ${setId} without a version in the target`);
@@ -1788,7 +1790,7 @@ export function decideSet(
     if (input.kind === "picked") {
       const candidate = candidateByNumber(tx, setId, input.number);
       picked = input.makeCurrent
-        ? makePick(tx, set, candidate, actor.audit)
+        ? makePick(tx, set, candidate, actor)
         : confirmPick(tx, set, candidate);
       number = input.number;
       const { place } = picked;

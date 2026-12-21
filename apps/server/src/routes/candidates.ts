@@ -16,6 +16,7 @@ import { createVersions, decide, favorite, promote } from "@kiste/core/versions"
 import { allowedProjects, mayAccessProject, requireScope } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
+import { blobReachOf } from "../blob-reach.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import {
   AssetArchive,
@@ -335,14 +336,16 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       },
     }),
     (c) => {
+      const actor = c.get("actor");
+      const blobReach = blobReachOf(actor);
       const { candidates } = createVersions(
         db,
         {
           kind: "candidates",
           setId: c.req.valid("param").id,
-          candidates: c.req.valid("json").candidates,
+          candidates: c.req.valid("json").candidates.map((input) => ({ ...input, blobReach })),
         },
-        actingUser(c.get("actor")).userId ?? undefined,
+        actingUser(actor).userId ?? undefined,
         auditContext(c),
       );
       const allowed = allowedProjects(c.get("actor"));

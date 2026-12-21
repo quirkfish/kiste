@@ -428,9 +428,11 @@ describe.each(["token", "session"] as const)(
     function actors(t: ReturnType<typeof testApp>, own: { id: string }, foreign: { id: string }) {
       if (via === "token") {
         const bot = t.agent("comfy-bot");
+        const everywhere = t.token(bot.id);
         return {
           handle: "comfy-bot",
-          everywhere: t.token(bot.id) as Client,
+          uploader: everywhere as { token: string },
+          everywhere: everywhere as Client,
           client: t.token(bot.id, { projects: [own.id] }) as Client,
           inForeign: <T>(run: () => Promise<T>) => run(),
         };
@@ -448,16 +450,17 @@ describe.each(["token", "session"] as const)(
       const everywhere: Client = {
         request: (method, path, body) => inForeign(() => ben.request(method, path, body)),
       };
-      return { handle: "ben", everywhere, client: ben as Client, inForeign };
+      return { handle: "ben", uploader: ben, everywhere, client: ben as Client, inForeign };
     }
 
     async function seed() {
       const t = testApp();
       const own = (await t.api("POST", "/projects", { name: "Moonbase" })).body;
       const foreign = (await t.api("POST", "/projects", { name: "Secret" })).body;
-      const sha = await t.upload("hello", "text/plain");
+      const { handle, uploader, everywhere, client, inForeign } = actors(t, own, foreign);
+      // Uploaded by the actor itself, so it may attach the blob in both projects (#34).
+      const sha = await t.upload("hello", "text/plain", uploader);
       const version = { files: [{ path: "a.txt", sha256: sha, role: "main" }] };
-      const { handle, everywhere, client, inForeign } = actors(t, own, foreign);
       const create = async (project: string, name: string) =>
         (await everywhere.request("POST", "/assets", { project, name, version })).body;
       const anchor = await create(own.slug, "Anchor");

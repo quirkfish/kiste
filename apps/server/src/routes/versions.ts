@@ -21,6 +21,7 @@ import type { BlobStore } from "@kiste/core/storage";
 import { createVersions } from "@kiste/core/versions";
 import { type AccessRecorder, auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
+import { blobReachOf } from "../blob-reach.ts";
 import { deliversContent, serveBlob } from "../download.ts";
 import { errorBody } from "../errors.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
@@ -155,10 +156,15 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       },
     }),
     (c) => {
+      const actor = c.get("actor");
       const { version } = createVersions(
         db,
-        { kind: "version", assetId: c.req.valid("param").id, version: c.req.valid("json") },
-        actingUser(c.get("actor")).userId ?? undefined,
+        {
+          kind: "version",
+          assetId: c.req.valid("param").id,
+          version: { ...c.req.valid("json"), blobReach: blobReachOf(actor) },
+        },
+        actingUser(actor).userId ?? undefined,
         auditContext(c),
       );
       return c.json(toVersionDto(version), 201);
@@ -216,7 +222,16 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     (c) => {
       const { id, n } = c.req.valid("param");
       return c.json(
-        toVersionDto(updateVersion(db, id, n, c.req.valid("json"), auditContext(c))),
+        toVersionDto(
+          updateVersion(
+            db,
+            id,
+            n,
+            c.req.valid("json"),
+            auditContext(c),
+            actingUser(c.get("actor")),
+          ),
+        ),
         200,
       );
     },
@@ -236,7 +251,8 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
-      return c.json(toAssetDto(makeVersionCurrent(db, id, n, auditContext(c)), publicUrl), 200);
+      const asset = makeVersionCurrent(db, id, n, auditContext(c), actingUser(c.get("actor")));
+      return c.json(toAssetDto(asset, publicUrl), 200);
     },
   );
 
@@ -292,7 +308,11 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     (c) => {
       const { id, n } = c.req.valid("param");
       const { id: versionId } = getVersion(db, id, n);
-      const added = addSuppliedRendition(db, versionId, c.req.valid("json"), auditContext(c));
+      const actor = c.get("actor");
+      const added = addSuppliedRendition(db, versionId, c.req.valid("json"), auditContext(c), {
+        ...actingUser(actor),
+        blobReach: blobReachOf(actor),
+      });
       return c.json(renditionStatus(db, versionId), added ? 201 : 200);
     },
   );
@@ -311,7 +331,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     (c) => {
       const { id, n } = c.req.valid("param");
       const { id: versionId } = getVersion(db, id, n);
-      regenerateRenditions(db, versionId, auditContext(c));
+      regenerateRenditions(db, versionId, auditContext(c), actingUser(c.get("actor")));
       return c.json(renditionStatus(db, versionId), 202);
     },
   );

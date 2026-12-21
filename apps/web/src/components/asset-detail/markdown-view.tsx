@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import Markdown, { type Components, type ExtraProps, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { findAnchor, rehypeHeadingIds } from "@/lib/markdown-anchors";
+import { remarkFlattenDeep } from "@/lib/markdown-depth";
 import { remarkMentions } from "@/lib/markdown-mentions";
 import { pageAnchor, safeUrl } from "@/lib/safe-url";
 
@@ -126,8 +127,8 @@ const COMPACT_COMPONENTS: Components = {
  * footnotes), as agents write it; headings are link targets like `[Setup](#setup)`. Own chunk, loaded only by Markdown
  * files.
  *
- * With `compact` the plain variant for comments: no card, headings as bold text, and `@handle` highlighted (as text,
- * not a link). `mentions` lists the handles the server recognised as mentions; only those are highlighted, without it
+ * With `compact` the plain variant for comments: no card, headings as bold text, nesting deeper than
+ * `MAX_MARKDOWN_DEPTH` shown flat (#28), and `@handle` highlighted (as text, not a link). `mentions` lists the handles the server recognised as mentions; only those are highlighted, without it
  * any spelling is (preview before saving).
  */
 function MarkdownView({
@@ -141,7 +142,7 @@ function MarkdownView({
 }) {
   const { t } = useTranslation();
   const plugins = useMemo<RemarkPlugins>(
-    () => (compact ? [remarkGfm, [remarkMentions, mentions]] : REMARK_PLUGINS),
+    () => (compact ? [remarkGfm, remarkFlattenDeep, [remarkMentions, mentions]] : REMARK_PLUGINS),
     [compact, mentions],
   );
   // Localised footnote labels (remark-gfm's defaults are English only): section heading and back reference.

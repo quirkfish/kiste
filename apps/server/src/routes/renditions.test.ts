@@ -75,8 +75,8 @@ describe("Renditions", () => {
     expect(body.items[1].sha256).toBe(own);
   });
 
-  test("#23: an agent cannot swap the thumbnails of an approved version; every rendition change is audited", async () => {
-    const { api, upload, drain, agent, token } = testApp();
+  test("#23: nobody can swap the thumbnails of an approved version; every rendition change is audited", async () => {
+    const { api, upload, drain, user } = testApp();
     await api("POST", "/projects", { name: "P" });
     const sha = await upload(await png(400, 300), "image/png");
     const { body: asset } = await api("POST", "/assets", {
@@ -99,9 +99,10 @@ describe("Renditions", () => {
     const beforeSearch = await searchThumb();
     expect(beforeSearch).toBeTruthy();
 
-    // The proof: regenerate, then supply both thumbnails before the job runs, then let the job run.
-    const bot = token(agent("comfy-bot").id);
-    const lure = await upload(await png(16, 16), "image/png");
+    // The proof: regenerate, then supply both thumbnails before the job runs, then let the job run. A human editor,
+    // since an agent may not touch the renditions of a judged version at all (see the next test).
+    const bot = user("ed", { projects: { p: "editor" } });
+    const lure = await upload(await png(16, 16), "image/png", bot);
     expect(
       (await bot.request("POST", `/assets/${asset.id}/versions/1/renditions/regenerate`)).status,
     ).toBe(202);
@@ -122,7 +123,7 @@ describe("Renditions", () => {
     expect(audit).toContain("version.renditions_regenerated");
 
     // Other kinds can still be attached, and that is in the audit log as well.
-    const preview = await upload("glTF", "model/gltf-binary");
+    const preview = await upload("glTF", "model/gltf-binary", bot);
     expect(
       (
         await bot.request("POST", `/assets/${asset.id}/versions/1/renditions`, {
@@ -135,6 +136,47 @@ describe("Renditions", () => {
       (i: { action: string }) => i.action,
     );
     expect(after).toContain("version.rendition_added");
+  });
+
+  test("#23 follow-up: an agent changes no renditions, note or metadata of a judged version; humans may", async () => {
+    const { api, upload, agent, token, user } = testApp();
+    await api("POST", "/projects", { name: "P" });
+    const bot = token(agent("comfy-bot").id);
+    const ed = user("ed", { projects: { p: "editor" } });
+    const wav = await upload("RIFF", "audio/wav", bot);
+    const thumb = await upload(await png(16, 16), "image/png", bot);
+    const { body: asset } = await bot.request("POST", "/assets", {
+      project: "p",
+      name: "Tone",
+      version: { files: [{ path: "tone.wav", sha256: wav, role: "main" }] },
+    });
+    const version = `/assets/${asset.id}/versions/1`;
+    const attempts = () => [
+      bot.request("POST", `${version}/renditions`, { kind: "thumb-256", sha256: thumb }),
+      bot.request("POST", `${version}/renditions/regenerate`),
+      bot.request("PATCH", version, { note: "better" }),
+      bot.request("PATCH", version, { metadata: { bpm: 120 } }),
+    ];
+    for (const status of ["approved", "rejected"]) {
+      await api("POST", `${version}/status`, { status });
+      for (const res of await Promise.all(attempts())) {
+        expect([status, res.status, res.body.error?.code]).toEqual([
+          status,
+          403,
+          "agent_verdict_locked",
+        ]);
+      }
+    }
+    // Humans still may (ed uploads the same bytes himself: the agent's fresh blob is not his to attach, #34); and
+    // before a verdict the agent may too.
+    expect(await upload(await png(16, 16), "image/png", ed)).toBe(thumb);
+    expect((await ed.request("PATCH", version, { note: "by ed" })).status).toBe(200);
+    expect(
+      (await ed.request("POST", `${version}/renditions`, { kind: "thumb-256", sha256: thumb }))
+        .status,
+    ).toBe(201);
+    await api("POST", `${version}/status`, { status: "review" });
+    expect((await bot.request("PATCH", version, { note: "again" })).status).toBe(200);
   });
 
   test("a supplied thumbnail for audio stays possible (the server makes none)", async () => {

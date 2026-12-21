@@ -1,12 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { DomainError } from "@kiste/core";
-import { type Db, getBlob, registerBlob } from "@kiste/core/db";
+import { type Db, getBlob, readableBlobs, registerBlob } from "@kiste/core/db";
 import type { BlobStore } from "@kiste/core/storage";
 import { FileStore } from "@tus/file-store";
 import { Server as TusServer } from "@tus/server";
 import { bodyLimit } from "hono/body-limit";
 import type { Logger } from "pino";
 import { type Actor, issuerOf } from "../auth.ts";
+import { blobReachOf } from "../blob-reach.ts";
 import { serveBlob } from "../download.ts";
 import { errorBody } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
@@ -78,7 +79,8 @@ export function blobRoutes({
       request: {
         headers: z.object({
           "if-none-match": z.string().optional().openapi({
-            description: "SHA-256 of the file; if the blob already exists, the body is not read",
+            description:
+              "SHA-256 of the file; if the blob already exists and the caller may read it (referenced in a project the caller can see, or uploaded by the caller's user), the body is not read",
           }),
         }),
         body: {
@@ -95,8 +97,12 @@ export function blobRoutes({
       },
     }),
     async (c) => {
+      const actor = c.get("actor");
+      // Only a blob the actor may read counts as existing (#34): a foreign one is read and stored like a new one, and
+      // its uploader may use it from then on.
+      const readable = (sha: string) => readableBlobs(db, [sha], blobReachOf(actor)).has(sha);
       const known = unquote(c.req.valid("header")["if-none-match"]);
-      const existing = known ? getBlob(db, known) : undefined;
+      const existing = known && readable(known) ? getBlob(db, known) : undefined;
       if (existing) {
         await c.req.raw.body?.cancel();
         return c.json(existing, 200);
@@ -104,8 +110,8 @@ export function blobRoutes({
       const body = c.req.raw.body;
       if (!body) throw new DomainError("invalid", "Leerer Body");
       const { sha256, size } = await blobs.put(body);
-      const before = getBlob(db, sha256);
-      registerBlob(db, { sha256, size, mime: c.req.header("content-type") });
+      const before = readable(sha256);
+      registerBlob(db, { sha256, size, mime: c.req.header("content-type") }, actor.user?.id);
       const blob = getBlob(db, sha256);
       if (!blob) throw new Error("Blob not found after storing");
       return c.json(blob, before ? 200 : 201);
@@ -119,7 +125,7 @@ export function blobRoutes({
       tags: ["Files"],
       summary: "Download a file by SHA-256 (range, ETag, immutably cacheable)",
       description:
-        "The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403.",
+        "The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403. Only a blob that a version in a project the caller can see references, or that the caller's user uploaded, can be read; any other answers 404 like an unknown one.",
       request: {
         params: z.object({
           sha256: z
@@ -143,7 +149,11 @@ export function blobRoutes({
       },
     }),
     async (c) => {
-      const blob = getBlob(db, c.req.valid("param").sha256);
+      const { sha256 } = c.req.valid("param");
+      // A blob the actor may not read looks like an unknown one (#34).
+      const blob = readableBlobs(db, [sha256], blobReachOf(c.get("actor"))).has(sha256)
+        ? getBlob(db, sha256)
+        : undefined;
       if (!blob) throw new DomainError("not_found", "Blob not found");
       return serveBlob(c, blobs, blob);
     },
@@ -173,7 +183,9 @@ export function blobRoutes({
     async onUploadFinish(_req, upload) {
       // ponytail: copies the finished file into the BlobStore; renaming would be faster for very large files.
       const { sha256, size } = await blobs.put(datastore.read(upload.id));
-      registerBlob(db, { sha256, size, mime: upload.metadata?.filetype });
+      // The creator's user (`ownerOf`: kind, user, token) uploaded it (#34).
+      const uploadedBy = upload.metadata?.[OWNER_KEY]?.split(":")[1] || null;
+      registerBlob(db, { sha256, size, mime: upload.metadata?.filetype }, uploadedBy);
       await datastore.remove(upload.id);
       return { headers: { "Kiste-Blob-Sha256": sha256 } };
     },

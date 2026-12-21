@@ -337,6 +337,18 @@ describe("Favorite", () => {
     expect(listVersions(db, anchor.id).map((v) => v.number)).toEqual([1, 2, 3]);
   });
 
+  test("D-4 (#37): a favorite does not bring back a target version a human rejected", () => {
+    const { anchor, agent, alex, set } = seed();
+    setFavorite(db, agent, set.id, 2);
+    setVersionStatus(db, human(alex), anchor.id, 2, { status: "rejected" });
+    setFavorite(db, agent, set.id, 3);
+    expect(() => setFavorite(db, agent, set.id, 2)).toThrow(
+      expect.objectContaining({ code: "forbidden", reason: "agent_rejected_version" }),
+    );
+    expect(getAsset(db, anchor.id).currentVersion).toBe(3);
+    expect(getCandidateSet(db, set.id).favorite).toBe(3);
+  });
+
   test("agents only: a human and the admin token get agent_only", () => {
     const { alex, set } = seed();
     for (const actor of [human(alex), { userId: null }]) {

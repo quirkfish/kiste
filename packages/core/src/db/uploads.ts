@@ -4,6 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { DomainError, type IssuerKind, newId } from "../index.ts";
 import {
   type AssetInput,
+  type BlobReach,
   checkVersionInput,
   getProject,
   missingBlobs,
@@ -57,6 +58,8 @@ export type UploadIntentInput = {
   tokenId: string | null;
   /** Session they create it with (`getSession(…).ref`); missing or `null` for token and admin token. */
   sessionRef?: string | null;
+  /** The issuer's reach for `renditions` (#34): only blobs they may read; without it any known blob. Not stored. */
+  blobReach?: BlobReach;
 };
 
 /**
@@ -190,7 +193,7 @@ export function createUploadIntent(
     metadata: input.metadata,
     provenance: input.provenance,
   });
-  const missing = missingBlobs(db, [{ files: [], renditions }]);
+  const missing = missingBlobs(db, [{ files: [], renditions, blobReach: input.blobReach }]);
   if (missing.length > 0) {
     throw new DomainError("invalid", `Unknown blobs: ${missing.join(", ")}`);
   }
