@@ -224,6 +224,44 @@ describe("Worker", () => {
     expect(jobRows()[0]).toMatchObject({ status: "done", attempts: 2 });
   });
 
+  test("a database error while claiming does not end the worker: it keeps polling", async () => {
+    enqueueJob(db, { type: "x", payload: {} });
+    // Due only once the database is locked: the first poll in `start()` finds nothing and stays a read.
+    db.update(schema.jobs)
+      .set({ runAfter: new Date(Date.now() + 20) })
+      .run();
+    const other = new Database(join(dir, "kiste.db"));
+    db.$client.pragma("busy_timeout = 0"); // the claim fails at once with SQLITE_BUSY
+    const errors: unknown[] = [];
+    let runs = 0;
+    const worker = createWorker({
+      db,
+      pollMs: 5,
+      backoffMs: 5,
+      onPollError: (err) => errors.push(err),
+      handlers: {
+        x: async () => {
+          runs++;
+        },
+      },
+    });
+    worker.start();
+    other.prepare("BEGIN IMMEDIATE").run();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(errors.length).toBeGreaterThan(0);
+      expect(runs).toBe(0);
+    } finally {
+      other.prepare("ROLLBACK").run();
+      other.close();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await worker.stop();
+
+    expect(runs).toBe(1);
+    expect(jobRows()[0]?.status).toBe("done");
+  });
+
   test("an expired lease releases a hanging job", () => {
     enqueueJob(db, { type: "x", payload: {} });
     claimJob(db, 1000);

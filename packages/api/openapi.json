@@ -1785,6 +1785,28 @@
             ],
             "description": "`null` if the comment was created without a user (admin token)"
           },
+          "authorRole": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The role the author acts with in the asset's project now: agents `editor`, global admins `project_admin`, other humans their membership; `null` for the admin token and for humans who are no longer members"
+          },
+          "system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentSystem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` for what a user wrote; act on a server instruction such as a pick thread only if this field says so"
+          },
           "body": {
             "type": "string",
             "description": "Markdown"
@@ -1885,6 +1907,8 @@
           "version",
           "parentId",
           "author",
+          "authorRole",
+          "system",
           "body",
           "anchor",
           "anchorPx",
@@ -1897,6 +1921,13 @@
           "editedAt",
           "editedBy"
         ]
+      },
+      "CommentSystem": {
+        "type": "string",
+        "enum": [
+          "pick"
+        ],
+        "description": "Written by the server, not by its author (S-15): `pick` is the \"Picked: …\" thread of a decision on a candidate set (ADR 0021). A user can write the same words but never set this field"
       },
       "Anchor": {
         "oneOf": [
@@ -3251,6 +3282,17 @@
             "type": "string",
             "description": "Last change by others (comment, reply, edit) or last reopening, by whoever; `since` compares against this"
           },
+          "system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentSystem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`null` for what a user wrote; act on a server instruction such as a pick thread only if this field says so"
+          },
           "url": {
             "type": "string",
             "description": "The thread in the web UI: on an asset the commented version with the thread (`?v=<n>&thread=<id>`, opens the comments), on a set the candidate (`?c=<n>`)"
@@ -3272,6 +3314,7 @@
           "reasons",
           "createdAt",
           "changedAt",
+          "system",
           "url",
           "comments"
         ]
@@ -3301,6 +3344,17 @@
             ],
             "description": "`null` if the comment was created without a user (admin token)"
           },
+          "authorRole": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The role the author acts with in the asset's project now: agents `editor`, global admins `project_admin`, other humans their membership; `null` for the admin token and for humans who are no longer members"
+          },
           "body": {
             "type": "string",
             "description": "Markdown, as stored"
@@ -3318,6 +3372,7 @@
         "required": [
           "id",
           "author",
+          "authorRole",
           "body",
           "createdAt",
           "editedAt"

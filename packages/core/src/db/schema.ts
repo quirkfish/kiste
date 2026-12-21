@@ -17,6 +17,7 @@ import {
   AUDIT_AUTH,
   AUDIT_VIA,
   COMMENT_STATES,
+  COMMENT_SYSTEM_KINDS,
   ISSUER_KINDS,
   type OutcomeReason,
   PROJECT_COLORS,
@@ -392,6 +393,8 @@ export const comments = sqliteTable(
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
     /** Who last changed the text; empty for the admin token and for older rows (unknown). */
     editedBy: text("edited_by").references(() => users.id),
+    /** Written by the server, not typed by its author (S-15), per `COMMENT_SYSTEM_KINDS`; empty for user comments. */
+    system: text("system", { enum: COMMENT_SYSTEM_KINDS }),
   },
   (t) => [
     index("comments_asset").on(t.assetId, t.createdAt),

@@ -95,7 +95,12 @@ test("an update creates the three columns empty (no backfill) and leaves all old
     }
     // All new columns NULL (unknown), everything else unchanged.
     expect(sql.prepare("SELECT * FROM comments ORDER BY id").all()).toEqual(
-      commentsBefore.map((c) => ({ ...(c as object), edited_by: null, reopened_by: null })),
+      commentsBefore.map((c) => ({
+        ...(c as object),
+        edited_by: null,
+        reopened_by: null,
+        system: null,
+      })),
     );
     // `target_version_id` came with a later migration (0026, ADR 0020), also empty; the marks were dropped with
     // migration 0028.

@@ -62,7 +62,15 @@ export type WorkerOptions = {
   timeLimitMs?: number;
   timeLimits?: Partial<Record<string, number>>;
   onError?: (job: Job, err: unknown) => void;
+  /**
+   * The queue itself failed (database locked, disk full). The worker waits with a growing back-off (from `backoffMs`,
+   * at most `MAX_POLL_ERROR_WAIT_MS`) and keeps polling instead of ending the process.
+   */
+  onPollError?: (err: unknown) => void;
 };
+
+/** Upper bound of the wait after a failed poll; short so `stop()` does not hang long on a broken database. */
+export const MAX_POLL_ERROR_WAIT_MS = 10_000;
 
 export function createWorker({
   db,
@@ -74,6 +82,7 @@ export function createWorker({
   timeLimitMs = 5 * 60 * 1000,
   timeLimits = {},
   onError,
+  onPollError,
 }: WorkerOptions) {
   for (const [type, limit] of Object.entries({ default: timeLimitMs, ...timeLimits })) {
     if (limit !== undefined && limit >= leaseMs) {
@@ -130,9 +139,21 @@ export function createWorker({
     return true;
   }
 
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
   async function loop() {
+    let failures = 0;
     while (running) {
-      if (!(await runOne())) await new Promise((resolve) => setTimeout(resolve, pollMs));
+      // An unhandled rejection here would end the server process (S-21): a database error only degrades the worker.
+      try {
+        const worked = await runOne();
+        failures = 0;
+        if (!worked) await sleep(pollMs);
+      } catch (err) {
+        onPollError?.(err);
+        await sleep(Math.min(backoffMs * 2 ** failures, MAX_POLL_ERROR_WAIT_MS));
+        failures++;
+      }
     }
   }
 

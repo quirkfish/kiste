@@ -1,6 +1,6 @@
 // Project membership (F-72, ADR 0016). All synchronous and with `Conn`, so the functions run in a transaction (the
 // invitation adds memberships atomically with the account, ADR 0017). The policy for it is in `roles.ts`.
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { type AuditContext, DomainError, PROJECT_ROLES, type ProjectRole } from "../index.ts";
 import { recordAudit, userTarget } from "./audit.ts";
 import type { Conn } from "./index.ts";
@@ -17,6 +17,44 @@ export function projectRolesOf(db: Conn, userId: string): Map<string, ProjectRol
     .where(eq(projectMembers.userId, userId))
     .all();
   return new Map(rows.map((r) => [r.projectId, r.role]));
+}
+
+/**
+ * The role users act with in projects now, for showing who wrote something (S-15): agents as `editor` (the most an agent
+ * token acts as, ADR 0016), global admins as `project_admin`, other humans with their membership; `null` for the admin
+ * token, unknown users and humans who are not (or no longer) members. One query per table for all `userIds`.
+ */
+export function actingRoleLookup(db: Conn, userIds: (string | null)[]) {
+  const unique = [...new Set(userIds.filter((id) => id !== null))];
+  const people =
+    unique.length === 0
+      ? []
+      : db
+          .select({ id: users.id, kind: users.kind, isAdmin: users.isAdmin })
+          .from(users)
+          .where(inArray(users.id, unique))
+          .all();
+  const byId = new Map(people.map((u) => [u.id, u]));
+  const memberships =
+    unique.length === 0
+      ? []
+      : db
+          .select({
+            projectId: projectMembers.projectId,
+            userId: projectMembers.userId,
+            role: projectMembers.role,
+          })
+          .from(projectMembers)
+          .where(inArray(projectMembers.userId, unique))
+          .all();
+  const roles = new Map(memberships.map((m) => [`${m.projectId} ${m.userId}`, m.role]));
+  return (projectId: string, userId: string | null): ProjectRole | null => {
+    const user = userId === null ? undefined : byId.get(userId);
+    if (!user) return null;
+    if (user.kind === "agent") return "editor";
+    if (user.isAdmin) return "project_admin";
+    return roles.get(`${projectId} ${user.id}`) ?? null;
+  };
 }
 
 /** The members of a project by handle, disabled humans too. */

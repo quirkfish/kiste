@@ -40,6 +40,10 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
+      # Known high or critical advisories in runtime dependencies fail the build (S-23); fix them with an update or an
+      # entry under `overrides` in pnpm-workspace.yaml.
+      - name: Audit
+        run: pnpm audit --prod --audit-level high
       - run: pnpm lint
       - run: pnpm typecheck
       # `schema.ts` and `packages/core/drizzle` must not drift apart. How to generate a migration and what to watch out for

@@ -43,6 +43,22 @@ export function escapeJsonText(json: string): string {
   );
 }
 
+/**
+ * Who wrote a comment beyond the handle (S-15): ` (agent, editor)`, ` (human, project_admin)`; empty for the admin token
+ * and for a server that sends neither. A thread Kiste wrote itself gets ` [from Kiste: pick]`: user text can imitate
+ * the words but not this mark.
+ */
+export function writerNote(
+  comment: { author: { kind?: string } | null; authorRole?: string | null },
+  system?: string | null,
+): string {
+  const parts = [comment.author?.kind, comment.authorRole ?? undefined].filter(
+    (part): part is string => typeof part === "string",
+  );
+  const who = parts.length > 0 ? ` (${parts.map(plain).join(", ")})` : "";
+  return system ? `${who} [from Kiste: ${plain(system)}]` : who;
+}
+
 /** At most `max` characters, on one line, with `…` where it is cut. */
 export function excerpt(text: string, max: number): string {
   const line = plain(text).replace(/\s+/g, " ").trim();

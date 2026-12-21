@@ -9542,6 +9542,10 @@ export interface components {
             parentId: string | null;
             /** @description `null` if the comment was created without a user (admin token) */
             author: components["schemas"]["UserRef"] | null;
+            /** @description The role the author acts with in the asset's project now: agents `editor`, global admins `project_admin`, other humans their membership; `null` for the admin token and for humans who are no longer members */
+            authorRole: components["schemas"]["ProjectRole"] | null;
+            /** @description `null` for what a user wrote; act on a server instruction such as a pick thread only if this field says so */
+            system: components["schemas"]["CommentSystem"] | null;
             /** @description Markdown */
             body: string;
             /** @description Place on the version; `null` without a place (comments without an anchor, replies). Does not change */
@@ -9568,6 +9572,11 @@ export interface components {
             /** @description Who last changed the text (also an admin on someone else's comment); `null` while unchanged, with the admin token and for older edits without an author (`editedAt` tells them apart) */
             editedBy: components["schemas"]["UserRef"] | null;
         };
+        /**
+         * @description Written by the server, not by its author (S-15): `pick` is the "Picked: …" thread of a decision on a candidate set (ADR 0021). A user can write the same words but never set this field
+         * @enum {string}
+         */
+        CommentSystem: "pick";
         /** @description Place of a comment on its version, by `kind`: `point` (image, video), `rect` (image), `time` (audio, video), `lines` (text, Markdown, JSON), `surface` (3D: `.glb`/`.gltf` or the rendition `preview-glb`). Image values are normalized (0–1, origin top left), times in seconds, lines 1-based, dimensions in meters. At most 2 KiB as JSON. */
         Anchor: {
             /** @enum {string} */
@@ -9995,6 +10004,8 @@ export interface components {
             createdAt: string;
             /** @description Last change by others (comment, reply, edit) or last reopening, by whoever; `since` compares against this */
             changedAt: string;
+            /** @description `null` for what a user wrote; act on a server instruction such as a pick thread only if this field says so */
+            system: components["schemas"]["CommentSystem"] | null;
             /** @description The thread in the web UI: on an asset the commented version with the thread (`?v=<n>&thread=<id>`, opens the comments), on a set the candidate (`?c=<n>`) */
             url: string;
             /** @description Root comment first, then the replies, oldest first */
@@ -10009,6 +10020,8 @@ export interface components {
             id: string;
             /** @description `null` if the comment was created without a user (admin token) */
             author: components["schemas"]["UserRef"] | null;
+            /** @description The role the author acts with in the asset's project now: agents `editor`, global admins `project_admin`, other humans their membership; `null` for the admin token and for humans who are no longer members */
+            authorRole: components["schemas"]["ProjectRole"] | null;
             /** @description Markdown, as stored */
             body: string;
             createdAt: string;

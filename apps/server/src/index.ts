@@ -40,6 +40,7 @@ const worker = createWorker({
   concurrency: config.jobConcurrency,
   onError: (job, err) =>
     logger.warn({ err, job: { id: job.id, type: job.type, attempts: job.attempts } }, "job failed"),
+  onPollError: (err) => logger.error({ err }, "job queue unavailable, retrying"),
 });
 worker.start();
 
