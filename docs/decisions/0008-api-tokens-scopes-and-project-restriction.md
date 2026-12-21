@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
-- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (project roles, project checks for sessions, minimum role per route, floor rule for blob routes), [ADR 0017](0017-accounts-invitation-and-reset.md) (accounts, disabled users), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0020](0020-choice-with-agent-favorite.md) (agents create projects), [ADR 0032](0032-blob-access-and-judged-versions.md) (blobs only with access: referenced in a reachable project or uploaded by the actor's user); amended 2026-12-21 by the scope `verdict` (last section)
+- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (project roles, project checks for sessions, minimum role per route, floor rule for blob routes), [ADR 0017](0017-accounts-invitation-and-reset.md) (accounts, disabled users), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0020](0020-choice-with-agent-favorite.md) (agents create projects), [ADR 0033](0033-blob-access-and-judged-versions.md) (blobs only with access: referenced in a reachable project or uploaded by the actor's user); amended 2026-12-21 by the scope `verdict` (last section)
 
 ## Context
 
@@ -57,7 +57,7 @@ Permission checks must not be scattered across route files, and nothing may let 
   - `path`: the path names the object (`/projects/{project}`, `/assets/{id}`, `/candidate-sets/{id}`, `/comments/{id}`). `authorize` looks up its project; foreign or unknown gives 404 "project/asset/candidate set/comment not found" before the handler runs.
   - `handler`: the project comes from query or body, or the route returns a list. `GET /projects`, `GET /assets`, `GET /search` and `GET /tags` filter; `?project=`, `POST /assets` and the target of `POST /assets/{id}/move` (the path checks the source) give 404 like an unknown project. **Creating projects** is open only to agent tokens without project restriction ([ADR 0020](0020-choice-with-agent-favorite.md)); every other token gets 403 `token_not_allowed`.
   - `none`: the route has no project (`/users`, `/blobs`, `/uploads`).
-- **Blob routes without a project:** `GET /blobs/{sha256}` needs `read`, `PUT /blobs` and tus need `write`, but there is no project check (ADR 0016 adds a floor rule: the role in at least one reachable project). Blobs are content-addressed and deduplicated, so they often belong to versions in several projects; a freshly uploaded blob belongs to no version yet, because the upload comes before the version is created. Only someone who has the file, or saw its SHA-256 in a response they were allowed to see, knows it. Checking all versions and renditions on every download would cost a query with joins and gain little. *(Amended by ADR 0032: a blob is readable and attachable only if a version in a reachable project references it or the actor's user uploaded it; otherwise 404 or "Unknown blobs".)*
+- **Blob routes without a project:** `GET /blobs/{sha256}` needs `read`, `PUT /blobs` and tus need `write`, but there is no project check (ADR 0016 adds a floor rule: the role in at least one reachable project). Blobs are content-addressed and deduplicated, so they often belong to versions in several projects; a freshly uploaded blob belongs to no version yet, because the upload comes before the version is created. Only someone who has the file, or saw its SHA-256 in a response they were allowed to see, knows it. Checking all versions and renditions on every download would cost a query with joins and gain little. *(Amended by ADR 0033: a blob is readable and attachable only if a version in a reachable project references it or the actor's user uploaded it; otherwise 404 or "Unknown blobs".)*
 
 ### Status rule
 
@@ -109,7 +109,7 @@ Reasons:
 - **Every new route needs an entry in `ROUTE_ACCESS`**, otherwise `access.test.ts` fails and tokens get 403. If a route takes its project from query or body, it is marked `handler` and must check or filter itself (`accessibleProject`, `allowedProjects`, `mayAccessProject`).
 - The OpenAPI document does not state a route's scope in machine-readable form; the table is the source.
 - A token without `read` can only do what it has a scope for, plus `GET /auth/me`; reading comments needs `read`.
-- Anyone who has a file can check with any token with `read` or `write` whether it exists in Kiste (`GET /blobs/{sha256}`, `If-None-Match`); that is the price of deduplication across projects. *(Closed by ADR 0032: a foreign blob answers like an unknown one.)*
+- Anyone who has a file can check with any token with `read` or `write` whether it exists in Kiste (`GET /blobs/{sha256}`, `If-None-Match`); that is the price of deduplication across projects. *(Closed by ADR 0033: a foreign blob answers like an unknown one.)*
 - Reading requests write `last_used_at` at most once per minute and token.
 - Revoked and expired tokens stay in the table; cleanup only matters with many tokens.
 - Presigned URLs check the issuer's token again when they are used: revoked, expired, user disabled, scope, project ([ADR 0009](0009-presigned-urls.md)).
