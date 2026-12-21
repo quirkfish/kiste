@@ -251,8 +251,9 @@ describe("rules", () => {
   });
 
   test("session: the web UI sends the key, the user gets the first response", async () => {
-    const { app, user, project, main, assetNames } = await setup();
+    const { app, user, upload, project, main, assetNames } = await setup();
     const anna = user("anna", { projects: { moonbase: "editor" } });
+    await upload(png, "image/png", anna); // the same bytes; anna may attach what she uploaded (#34)
     const post = () =>
       app.request("/api/v1/assets", {
         method: "POST",

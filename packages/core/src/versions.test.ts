@@ -226,7 +226,7 @@ describe("fulfilUploadIntent", () => {
       commits++;
     },
   };
-  const allow = () => {};
+  const allow = () => undefined;
   beforeEach(() => {
     commits = 0;
   });

@@ -21,6 +21,7 @@ import { createVersions } from "@kiste/core/versions";
 import { accessibleProject, allowedProjects, assertProjectRole } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
+import { blobReachOf } from "../blob-reach.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { AssetArchive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
 import {
@@ -123,7 +124,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       if (!version) return c.json(toAssetDto(createAsset(db, input, audit), publicUrl), 201);
       const created = createVersions(
         db,
-        { kind: "asset", asset: input, version },
+        { kind: "asset", asset: input, version: { ...version, blobReach: blobReachOf(actor) } },
         actingUser(actor).userId ?? undefined,
         audit,
       );

@@ -223,6 +223,12 @@ describe("roles for files and uploads: floor rule (ADR 0016)", () => {
     const a = (await t.api("POST", "/projects", { name: "A" })).body;
     const b = (await t.api("POST", "/projects", { name: "B" })).body;
     const sha = await t.upload("present", "text/plain");
+    // Referenced in A, so everyone with a role in A may read it (#34).
+    await t.api("POST", "/assets", {
+      project: a.id,
+      name: "Note",
+      version: { files: [{ path: "note.txt", sha256: sha, role: "main" }] },
+    });
     const session = (u: { cookie: string }): Who => ({
       headers: { Cookie: u.cookie, Origin: TEST_PUBLIC_URL },
     });

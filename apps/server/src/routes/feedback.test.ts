@@ -28,6 +28,8 @@ async function setup(options: { publicUrl?: string } = {}) {
   const ben = t.user("ben", { projects: { moonbase: "editor" } });
   const sha256 = await t.upload("png", "image/png");
   const files = [{ path: "anchor.png", sha256, role: "main" }];
+  // Referenced in Moonbase, so every client there may attach it (#34).
+  await t.api("POST", "/assets", { project: "moonbase", name: "Seed", version: { files } });
   /** Asset with one version, created by `client`. */
   async function asset(client: typeof bot | typeof anna, name: string, project = "moonbase") {
     const { status, body } = await client.request("POST", "/assets", {

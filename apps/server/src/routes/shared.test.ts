@@ -47,16 +47,17 @@ async function seed(options: Parameters<typeof testApp>[0] = {}) {
   ) {
     const sha: Record<string, string> = {};
     const entries = [];
+    const client = options.client ?? ed;
     for (const f of files) {
-      sha[f.path] = await t.upload(f.content, f.mime);
+      sha[f.path] = await t.upload(f.content, f.mime, client);
       entries.push({ path: f.path, sha256: sha[f.path], role: f.role ?? "main" });
     }
     const renditions = [];
     for (const r of options.renditions ?? []) {
-      sha[`rendition:${r.kind}`] = await t.upload(r.content, r.mime);
+      sha[`rendition:${r.kind}`] = await t.upload(r.content, r.mime, client);
       renditions.push({ kind: r.kind, sha256: sha[`rendition:${r.kind}`] });
     }
-    const res = await (options.client ?? ed).request("POST", "/assets", {
+    const res = await client.request("POST", "/assets", {
       project: options.project ?? project.id,
       name: options.name ?? "Anchor",
       ...options.extra,

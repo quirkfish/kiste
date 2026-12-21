@@ -76,6 +76,30 @@ describe("versions", () => {
     });
   });
 
+  test("D-4 (#37): an agent makes an older version current only if it is not rejected; humans may", async () => {
+    const { api, upload, asset, agent, token, user } = await setup();
+    const bot = token(agent("comfy-bot").id);
+    const ed = user("ed", { projects: { moonbase: "editor" } });
+    for (const content of ["v1", "v2", "v3"]) {
+      const sha = await upload(content, "image/png", bot);
+      const files = [{ path: "a.png", sha256: sha, role: "main" }];
+      expect((await bot.request("POST", `/assets/${asset.id}/versions`, { files })).status).toBe(
+        201,
+      );
+    }
+    await api("POST", `/assets/${asset.id}/versions/1/status`, { status: "rejected" });
+    const current = (who: typeof bot | typeof ed, n: number) =>
+      who.request("POST", `/assets/${asset.id}/versions/${n}/make-current`);
+    const refused = await current(bot, 1);
+    expect([refused.status, refused.body.error.code]).toEqual([403, "agent_rejected_version"]);
+    expect((await api("GET", `/assets/${asset.id}`)).body.currentVersion).toBe(3);
+    // Its own drafts it may roll back to; a human may bring back the rejected one.
+    expect((await current(bot, 2)).body.currentVersion).toBe(2);
+    expect((await current(ed, 1)).body.currentVersion).toBe(1);
+    // Already current: nothing changes, so nothing to refuse.
+    expect((await current(bot, 1)).status).toBe(200);
+  });
+
   test("PATCH is strict: `status` and other unknown fields give 400, nothing changes", async () => {
     const { api, upload, asset } = await setup();
     const sha = await upload("x", "image/png");

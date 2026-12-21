@@ -8383,7 +8383,7 @@ export interface paths {
             parameters: {
                 query?: never;
                 header?: {
-                    /** @description SHA-256 of the file; if the blob already exists, the body is not read */
+                    /** @description SHA-256 of the file; if the blob already exists and the caller may read it (referenced in a project the caller can see, or uploaded by the caller's user), the body is not read */
                     "if-none-match"?: string;
                 };
                 path?: never;
@@ -8476,7 +8476,7 @@ export interface paths {
         };
         /**
          * Download a file by SHA-256 (range, ETag, immutably cacheable)
-         * @description The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403.
+         * @description The `Content-Type` is the blob's MIME type, the one of its first upload (without parameters; a version's file routes use the type declared for that file instead); text (`text/*`) comes with `; charset=utf-8`, script and style types as `text/plain`. Only images, audio, video, plain text and models come inline, everything else as a download; script, style and worker loads (`Sec-Fetch-Dest`) are refused with 403. Only a blob that a version in a project the caller can see references, or that the caller's user uploaded, can be read; any other answers 404 like an unknown one.
          */
         get: {
             parameters: {

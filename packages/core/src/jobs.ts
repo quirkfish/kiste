@@ -1,6 +1,8 @@
 // Worker for the job queue in the server process (F-80) and the jobs around versions.
 import {
   addUploadedRendition,
+  assertAgentMayEdit,
+  type BlobReach,
   type Conn,
   claimJob,
   enqueueJob,
@@ -15,6 +17,7 @@ import {
   listRenditions,
   recordAudit,
   releaseRunningJobs,
+  type VersionActor,
   versionTarget,
 } from "./db/index.ts";
 import { type AuditContext, DomainError, errorDetail, type Notice } from "./index.ts";
@@ -209,10 +212,17 @@ export function enqueueVersionJobs(db: Conn, versionId: string) {
  * the job replaces them in place (#23): between the request and the job there is no gap a supplied rendition could
  * fill. Besides the thumbnails it queues the metadata job: it catches up on what was missing at the first extraction
  * (e.g. triangles and dimensions from `preview-glb`). What is already in `metadata.auto` stays, as with every
- * extraction (`setAutoMetadata`). `audit`: `version.renditions_regenerated`.
+ * extraction (`setAutoMetadata`). `audit`: `version.renditions_regenerated`. `actor`: an agent does not touch the
+ * renditions of a judged version (`assertAgentMayEdit`, #23).
  */
-export function regenerateRenditions(db: Conn, versionId: string, audit?: AuditContext) {
+export function regenerateRenditions(
+  db: Conn,
+  versionId: string,
+  audit?: AuditContext,
+  actor?: VersionActor,
+) {
   db.transaction((tx) => {
+    assertAgentMayEdit(tx, actor, getVersionById(tx, versionId));
     enqueueJob(tx, {
       type: JOB_TYPES.thumbnail,
       ref: versionId,
@@ -236,16 +246,19 @@ export function regenerateRenditions(db: Conn, versionId: string, audit?: AuditC
  * of an image it can read) is refused with `conflict` (`rendition_generated`): a supplied file never takes the place of
  * a generated thumbnail, so what a human approved keeps looking as it did. For audio, video and other main files the
  * server makes no thumbnails, and a supplied `thumb-256` stays the way to give them one. Returns whether it was attached
- * (`false`: the kind already existed, nothing changed, no audit row).
+ * (`false`: the kind already existed, nothing changed, no audit row). `actor`: an agent does not add renditions to a
+ * judged version (`assertAgentMayEdit`, #23); `blobReach`: only a blob it may read (#34), otherwise "Unknown blobs".
  */
 export function addSuppliedRendition(
   db: Conn,
   versionId: string,
   rendition: { kind: string; sha256: string; mime?: string | null },
   audit?: AuditContext,
+  actor?: VersionActor & { blobReach?: BlobReach },
 ): boolean {
   return db.transaction((tx) => {
     const version = getVersionById(tx, versionId);
+    assertAgentMayEdit(tx, actor, version);
     const main = version.files.find((f) => f.role === "main");
     if (thumbnailKinds.includes(rendition.kind) && main && canThumbnail(main.mime)) {
       throw new DomainError(
@@ -260,6 +273,7 @@ export function addSuppliedRendition(
       rendition.kind,
       rendition.sha256,
       rendition.mime,
+      actor?.blobReach,
     );
     if (added) {
       recordAudit(tx, audit, () => {

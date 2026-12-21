@@ -41,10 +41,12 @@ import type { Conn } from "./index.ts";
 import {
   assets,
   blobs,
+  blobUploaders,
   candidates,
   comments,
   projects,
   renditions,
+  users,
   versionFiles,
   versions,
 } from "./schema.ts";
@@ -690,12 +692,66 @@ export function moveAsset(db: Conn, id: string, project: string, audit?: AuditCo
 export function registerBlob(
   db: Conn,
   blob: { sha256: string; size: number; mime: string | null | undefined },
+  /** The user who uploaded it (#34): they may attach and read it by its SHA-256 from then on. */
+  uploadedBy?: string | null,
 ) {
   db.insert(blobs)
     .values({ ...blob, mime: normalizeMime(blob.mime) })
     .onConflictDoNothing()
     .run();
+  if (uploadedBy) {
+    db.insert(blobUploaders)
+      .values({ sha256: blob.sha256, userId: uploadedBy })
+      .onConflictDoNothing()
+      .run();
+  }
   return db.select().from(blobs).where(eq(blobs.sha256, blob.sha256)).get();
+}
+
+/**
+ * Who reads or attaches blobs by their SHA-256 (#34, ADR 0008 amendment): the projects they can read (`"all"` for the
+ * admin token, global admins and agent tokens without project restriction) and the user who may have uploaded them.
+ */
+export type BlobReach = { projectIds: readonly string[] | "all"; userId: string | null };
+
+/**
+ * The blobs among `shas` that exist and that `reach` may read: referenced by a file or rendition of a version in a
+ * project it can read (any asset, trashed ones and sets included), or uploaded by its user. Everything else counts as
+ * unknown, like a foreign object (404, or "Unknown blobs"); storage deduplication stays global.
+ */
+export function readableBlobs(db: Conn, shas: readonly string[], reach: BlobReach): Set<string> {
+  const unique = [...new Set(shas)];
+  if (unique.length === 0) return new Set();
+  const known = db
+    .select({ sha256: blobs.sha256 })
+    .from(blobs)
+    .where(inArray(blobs.sha256, unique))
+    .all()
+    .map((b) => b.sha256);
+  if (reach.projectIds === "all" || known.length === 0) return new Set(known);
+  const readable = new Set<string>();
+  if (reach.userId) {
+    for (const row of db
+      .select({ sha256: blobUploaders.sha256 })
+      .from(blobUploaders)
+      .where(and(eq(blobUploaders.userId, reach.userId), inArray(blobUploaders.sha256, known)))
+      .all())
+      readable.add(row.sha256);
+  }
+  const rest = known.filter((sha) => !readable.has(sha));
+  if (rest.length === 0 || reach.projectIds.length === 0) return readable;
+  const projectIds = [...reach.projectIds];
+  for (const table of [versionFiles, renditions]) {
+    for (const row of db
+      .selectDistinct({ sha256: table.blobSha256 })
+      .from(table)
+      .innerJoin(versions, eq(versions.id, table.versionId))
+      .innerJoin(assets, eq(assets.id, versions.assetId))
+      .where(and(inArray(table.blobSha256, rest), inArray(assets.projectId, projectIds)))
+      .all())
+      readable.add(row.sha256);
+  }
+  return readable;
 }
 
 export function getBlob(db: Conn, sha256: string) {
@@ -749,6 +805,11 @@ export type VersionInput = {
   metadata?: Record<string, unknown>;
   provenance?: Record<string, unknown>;
   createdBy?: string;
+  /**
+   * Who attaches the blobs (#34): only blobs this reach may read, others give "Unknown blobs". Every route of an actor
+   * sets it; without it (internal paths such as copying a candidate) any known blob counts.
+   */
+  blobReach?: BlobReach;
 };
 
 /**
@@ -824,21 +885,18 @@ export function checkVersionInput(input: VersionInput) {
   return main[0];
 }
 
-/** Blobs that are not uploaded (yet), among the files and renditions of one or more versions. */
+/**
+ * Blobs that are not uploaded (yet), among the files and renditions of one or more versions. An input with `blobReach`
+ * also counts the blobs that reach may not read as missing (#34): a foreign blob looks like an unknown one.
+ */
 export function missingBlobs(db: Conn, inputs: VersionInput[]): string[] {
-  const shas = [
-    ...new Set(inputs.flatMap((v) => [...v.files, ...(v.renditions ?? [])].map((f) => f.sha256))),
-  ];
-  if (shas.length === 0) return [];
-  const known = new Set(
-    db
-      .select({ sha256: blobs.sha256 })
-      .from(blobs)
-      .where(inArray(blobs.sha256, shas))
-      .all()
-      .map((b) => b.sha256),
-  );
-  return shas.filter((sha) => !known.has(sha));
+  const missing = new Set<string>();
+  for (const input of inputs) {
+    const shas = [...input.files, ...(input.renditions ?? [])].map((f) => f.sha256);
+    const found = readableBlobs(db, shas, input.blobReach ?? { projectIds: "all", userId: null });
+    for (const sha of shas) if (!found.has(sha)) missing.add(sha);
+  }
+  return [...missing];
 }
 
 /** The text of a value if it is one; anything else (number, object, missing) does not count. */
@@ -1131,13 +1189,16 @@ export function addUploadedRendition(
   kind: string,
   sha256: string,
   mime?: string | null,
+  blobReach?: BlobReach,
 ): boolean {
   const known = db
     .select({ sha256: blobs.sha256, mime: blobs.mime })
     .from(blobs)
     .where(eq(blobs.sha256, sha256))
     .get();
-  if (!known) throw new DomainError("invalid", `Unknown blobs: ${sha256}`);
+  if (!known || (blobReach && !readableBlobs(db, [sha256], blobReach).has(sha256))) {
+    throw new DomainError("invalid", `Unknown blobs: ${sha256}`);
+  }
   return (
     db
       .insert(renditions)
@@ -1222,15 +1283,50 @@ export function listVersions(db: Conn, assetId: string): Version[] {
   return withVersionDetails(db, rows);
 }
 
+/** Who changes a version: the acting user, `null` for the admin token. Agents have narrower rights (ADR 0025). */
+export type VersionActor = { userId: string | null };
+
+/** Whether the user is an agent; the admin token (`null`) and the system are not. */
+export function isAgent(db: Conn, userId: string | null | undefined): boolean {
+  if (!userId) return false;
+  return (
+    db.select({ kind: users.kind }).from(users).where(eq(users.id, userId)).get()?.kind === "agent"
+  );
+}
+
+/** Statuses that are a human's verdict (ADR 0025). */
+const VERDICTS: readonly VersionStatus[] = ["approved", "rejected"];
+
+/**
+ * #23 (follow-up, ADR 0025 addendum): once a human has judged a version (approved or rejected), an agent no longer
+ * changes its note, metadata or renditions; `forbidden` with the reason `agent_verdict_locked`. Its way forward is a new
+ * version. Humans may.
+ */
+export function assertAgentMayEdit(
+  db: Conn,
+  actor: VersionActor | undefined,
+  version: { status: VersionStatus },
+) {
+  if (!VERDICTS.includes(version.status) || !isAgent(db, actor?.userId)) return;
+  throw new DomainError(
+    "forbidden",
+    `A human has ${version.status} this version; an agent no longer changes its note, metadata or renditions. Upload a new version instead`,
+    "agent_verdict_locked",
+  );
+}
+
 /**
  * Makes an older version current again (F-12); nothing is deleted. A candidate set has no current version in the domain
  * sense; there this is invalid. `audit`: `version.made_current`, only if the current version actually changes.
+ * `actor`: an agent may not make a rejected version current (D-4, #37: `forbidden`, `agent_rejected_version`); humans
+ * may. Without it (internal paths) nothing is checked.
  */
 export function makeVersionCurrent(
   db: Conn,
   assetId: string,
   number: number,
   audit?: AuditContext,
+  actor?: VersionActor,
 ): Asset {
   return db.transaction((tx) => {
     const asset = getAsset(tx, assetId);
@@ -1241,6 +1337,18 @@ export function makeVersionCurrent(
       );
     }
     const version = getVersion(tx, assetId, number);
+    // D-4 (#37): an agent rolls back to its own drafts, but a version a human rejected does not come back through it.
+    if (
+      version.status === "rejected" &&
+      asset.currentVersionId !== version.id &&
+      isAgent(tx, actor?.userId)
+    ) {
+      throw new DomainError(
+        "forbidden",
+        "A human rejected this version; an agent does not make it current again. Upload a new version instead",
+        "agent_rejected_version",
+      );
+    }
     const previousId = asset.currentVersionId;
     tx.update(assets).set({ currentVersionId: version.id }).where(eq(assets.id, assetId)).run();
     indexAsset(tx, assetId);
@@ -1312,6 +1420,7 @@ export function updateVersion(
     model?: ModelOrientation | null;
   },
   audit?: AuditContext,
+  actor?: VersionActor,
 ): Version {
   checkJsonDepth(patch.metadata, "metadata");
   checkFreeJsonSize("metadata", patch.metadata);
@@ -1322,6 +1431,7 @@ export function updateVersion(
   const model = patch.model && parseModelOrientation(patch.model);
   return db.transaction((tx) => {
     const version = getVersion(tx, assetId, number);
+    assertAgentMayEdit(tx, actor, version);
     let metadata: Record<string, unknown> | undefined = patch.metadata && {
       auto: version.metadata.auto,
       ...patch.metadata,

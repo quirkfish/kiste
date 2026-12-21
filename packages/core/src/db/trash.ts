@@ -8,6 +8,7 @@ import {
   assets,
   assetTags,
   blobs,
+  blobUploaders,
   candidates,
   commentMentions,
   comments,
@@ -276,23 +277,25 @@ export function purgeAsset(
 
     // The caller deletes the files after the commit, each only after `blobRegistered` (an upload of the same content
     // may have registered it again in the meantime).
-    const freed = [...shas].filter(
-      (sha) =>
+    const unreferenced = (sha: string) =>
+      and(
+        notExists(
+          tx.select({ x: sql`1` }).from(versionFiles).where(eq(versionFiles.blobSha256, sha)),
+        ),
+        notExists(tx.select({ x: sql`1` }).from(renditions).where(eq(renditions.blobSha256, sha))),
+      );
+    const freed = [...shas].filter((sha) => {
+      // Who uploaded a blob that goes away no longer needs a record of it (#34).
+      tx.delete(blobUploaders)
+        .where(and(eq(blobUploaders.sha256, sha), unreferenced(sha)))
+        .run();
+      return (
         tx
           .delete(blobs)
-          .where(
-            and(
-              eq(blobs.sha256, sha),
-              notExists(
-                tx.select({ x: sql`1` }).from(versionFiles).where(eq(versionFiles.blobSha256, sha)),
-              ),
-              notExists(
-                tx.select({ x: sql`1` }).from(renditions).where(eq(renditions.blobSha256, sha)),
-              ),
-            ),
-          )
-          .run().changes > 0,
-    );
+          .where(and(eq(blobs.sha256, sha), unreferenced(sha)))
+          .run().changes > 0
+      );
+    });
     return { blobs: freed };
   });
 }

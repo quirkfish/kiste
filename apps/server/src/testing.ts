@@ -102,11 +102,24 @@ export function testApp(
     return { status: res.status, body: (await bodyOf(res)) as T, res };
   }
 
-  /** Uploads bytes via PUT /blobs and returns the SHA-256. */
-  async function upload(data: string | Uint8Array, mime = "application/octet-stream") {
+  /**
+   * Uploads bytes via PUT /blobs and returns the SHA-256; by default with the admin token, with `as` as that user's
+   * session (`cookie`) or token. Whoever attaches a blob must be able to read it (#34): upload as the acting client.
+   */
+  async function upload(
+    data: string | Uint8Array,
+    mime = "application/octet-stream",
+    as?: { cookie: string } | { token: string },
+  ) {
+    const auth =
+      as === undefined
+        ? { Authorization: `Bearer ${TEST_TOKEN}` }
+        : "cookie" in as
+          ? { Cookie: as.cookie, Origin: TEST_PUBLIC_URL }
+          : { Authorization: `Bearer ${as.token}` };
     const res = await app.request("/api/v1/blobs", {
       method: "PUT",
-      headers: { Authorization: `Bearer ${TEST_TOKEN}`, "Content-Type": mime },
+      headers: { ...auth, "Content-Type": mime },
       body: data,
     });
     if (res.status >= 300) throw new Error(`Upload failed: ${res.status} ${await res.text()}`);
