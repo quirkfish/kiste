@@ -21,6 +21,6 @@ generated from it is `packages/api` (`@quirkfish/kiste-api`, MIT). The MCP serve
 ## Project files
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md): setup, checks, commits and the Developer Certificate of Origin
-- [CLAUDE.md](../CLAUDE.md): the project rules, written for AI coding agents but binding for everyone
+- [AGENTS.md](../AGENTS.md): the project rules, written for AI coding agents but binding for everyone (`CLAUDE.md` points there)
 - [SECURITY.md](../SECURITY.md): reporting a vulnerability
 - [CHANGELOG.md](../CHANGELOG.md): what changed in each release

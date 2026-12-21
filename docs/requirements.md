@@ -179,7 +179,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - N-5 (done) Data sovereignty: no telemetry; no external services needed. The web UI loads nothing from foreign hosts; its fonts are self-hosted (Bricolage Grotesque, Hanken Grotesk, JetBrains Mono, all OFL-1.1).
 - N-6 (done) API stability: versioned API (`/api/v1`); the OpenAPI specification is the source of the generated client.
 - N-7 (done) Testability: unit and integration tests (Vitest), end-to-end tests for the main flows (Playwright). CI runs both on GitHub-hosted runners for every pull request, including pull requests from forks.
-- N-8 (done) AI-friendly development: clear module boundaries, `CLAUDE.md` with rules, ADRs.
+- N-8 (done) AI-friendly development: clear module boundaries, `AGENTS.md` with rules (`CLAUDE.md` points there), ADRs.
 - N-9 (done) License hygiene: only dependencies with an OSI license that fits the project license (AGPL-3.0); dependencies, fonts and test fixtures were checked before publication. The web app and the CLI bundle carry the notices of everything they bundle ([ADR 0030](decisions/0030-license.md)).
 
 ## 6. Architecture (details in [ADR 0001](decisions/0001-tech-stack.md))
