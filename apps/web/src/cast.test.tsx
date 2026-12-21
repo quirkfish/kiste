@@ -999,7 +999,7 @@ test("comment opens the editor for the current version; after sending, the cast 
   await (await main()).findByRole("link", { name: "Fresh" });
   fireEvent.click(within(await rowMenu("Fresh")).getByRole("menuitem", { name: "Comment" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Comment on Fresh v2" }));
-  fireEvent.change(dialog.getByRole("combobox", { name: "New comment" }), {
+  fireEvent.change(dialog.getByRole("textbox", { name: "New comment" }), {
     target: { value: "A bit brighter, please" },
   });
   const before = castCalls(calls).length;

@@ -801,11 +801,7 @@
       "negativePrompt": "Negativ-Prompt",
       "free": "Freie Metadaten",
       "provenance": "Herkunft",
-      "copy": {
-        "idle": "Kopieren",
-        "copied": "Kopiert",
-        "failed": "Kopieren fehlgeschlagen"
-      },
+      "copyPrompt": "Prompt kopieren",
       "fact": {
         "size": "Größe",
         "format": "Format",
@@ -956,6 +952,9 @@
     "preview": "Vorschau",
     "previewLabel": "Vorschau des Kommentars",
     "previewEmpty": "Nichts zur Vorschau",
+    "counter": "{{length}} von {{max}} Zeichen",
+    "tooLong_one": "{{count}} Zeichen zu viel: Ein Kommentar hat höchstens {{max}} Zeichen.",
+    "tooLong_other": "{{count}} Zeichen zu viel: Ein Kommentar hat höchstens {{max}} Zeichen.",
     "edit": "Bearbeiten",
     "delete": "Löschen",
     "deleteConfirm": "Diesen Kommentar löschen?",
@@ -985,7 +984,9 @@
     "mentions": {
       "label": "Personen und Agenten",
       "count_one": "{{count}} Vorschlag",
-      "count_other": "{{count}} Vorschläge"
+      "count_other": "{{count}} Vorschläge",
+      "failed": "Vorschläge konnten nicht geladen werden.",
+      "selected": "{{name}} (@{{handle}}), {{position}} von {{count}}"
     },
     "errors": {
       "forbidden": "Das darfst du nicht ändern: Nur eigene Kommentare, Admins auch fremde.",
@@ -1683,8 +1684,10 @@
       "projects": "Projekte",
       "projectsNone": "Es gibt noch keine Projekte. Das Token kann auf alle Projekte zugreifen, auch auf künftige.",
       "projectsAll": "Nichts gewählt: Das Token kann auf alle Projekte zugreifen, auch auf später angelegte.",
+      "projectsOnlyArchived": "Alle Projekte sind archiviert, es gibt nichts auszuwählen. Das Token kann auf alle Projekte zugreifen, auch auf später angelegte.",
       "projectsNoneOwn": "Du bist noch in keinem Projekt; ein Token könnte nichts erreichen.",
       "projectsAllOwn": "Nichts gewählt: Das Token gilt für alle deine Projekte, auch für später hinzukommende.",
+      "projectsOnlyArchivedOwn": "Alle deine Projekte sind archiviert, es gibt nichts auszuwählen. Das Token gilt für alle deine Projekte, auch für später hinzukommende.",
       "projectsSome_one": "Nur das gewählte Projekt. Ein auf Projekte beschränktes Token kann keine neuen Projekte anlegen.",
       "projectsSome_other": "Nur die {{count}} gewählten Projekte. Ein auf Projekte beschränktes Token kann keine neuen Projekte anlegen.",
       "expires": "Läuft ab",
@@ -1751,7 +1754,8 @@
     },
     "errors": {
       "conflict": "Dieser Agent ist deaktiviert und bekommt keine neuen Tokens.",
-      "invalid": "Der Server hat das Token abgelehnt. Prüfe Namen, Scopes und Projekte; der Ablauf muss in der Zukunft liegen."
+      "invalid": "Der Server hat das Token abgelehnt. Prüfe Namen, Scopes und Projekte; der Ablauf muss in der Zukunft liegen.",
+      "timeout": "Der Server hat nicht rechtzeitig geantwortet. Erscheint das Token trotzdem in der Liste, widerrufe es und lege ein neues an."
     }
   },
   "account": {

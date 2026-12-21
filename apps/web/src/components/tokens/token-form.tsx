@@ -19,6 +19,7 @@ import {
   EXPIRY_CHOICES,
   type ExpiryChoice,
   expiryDate,
+  TOKEN_CREATE_TIMEOUT_MS,
 } from "@/lib/tokens";
 
 /** The new token with its plaintext, which lives only in the dialog's state (see `TokenDialog`). */
@@ -47,8 +48,9 @@ function Choices({
 }
 
 /**
- * A checkbox with label. On phones the label is the tap target (at least 44 px tall), the box stays small. When
- * disabled, `note` appears below as the reason.
+ * A checkbox with label. On phones the whole row is the tap target (at least 44 px tall), the box stays small. The name is
+ * only the label (`aria-labelledby`); the description and, when disabled, `note` (the reason) follow as its description
+ * (`aria-describedby`), so a screen reader does not read a long sentence as the name of every checkbox.
  */
 function Choice({
   label,
@@ -65,6 +67,10 @@ function Choice({
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const labelId = useId();
+  const descriptionId = useId();
+  const noteId = useId();
+  const describedBy = [description && descriptionId, note && noteId].filter(Boolean).join(" ");
   return (
     <label className="flex items-start gap-2 text-sm has-disabled:cursor-not-allowed max-lg:min-h-11 max-lg:items-center">
       <input
@@ -72,12 +78,24 @@ function Choice({
         className="mt-0.5 size-4 shrink-0 accent-primary disabled:opacity-50 max-lg:mt-0"
         checked={checked}
         disabled={disabled}
+        aria-labelledby={labelId}
+        aria-describedby={describedBy || undefined}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className={disabled ? "min-w-0 opacity-60" : "min-w-0"}>
-        <span className="block">{label}</span>
-        {description && <span className="block text-muted-foreground text-xs">{description}</span>}
-        {note && <span className="block text-muted-foreground text-xs italic">{note}</span>}
+        <span id={labelId} className="block">
+          {label}
+        </span>
+        {description && (
+          <span id={descriptionId} className="block text-muted-foreground text-xs">
+            {description}
+          </span>
+        )}
+        {note && (
+          <span id={noteId} className="block text-muted-foreground text-xs italic">
+            {note}
+          </span>
+        )}
       </span>
     </label>
   );
@@ -144,6 +162,8 @@ export function TokenForm({
     ...NEVER_PAUSE,
     mutationFn: async () => {
       onPendingChange(true);
+      // A request that never answers must not lock the dialog for good.
+      const signal = AbortSignal.timeout(TOKEN_CREATE_TIMEOUT_MS);
       try {
         const body = {
           name: name.trim(),
@@ -156,13 +176,18 @@ export function TokenForm({
             ? await client.api.POST("/agents/{id}/tokens", {
                 params: { path: { id: agent.id } },
                 body,
+                signal,
               })
-            : await client.api.POST("/tokens", { body }),
+            : await client.api.POST("/tokens", { body, signal }),
         );
         // The plaintext goes only to the dialog. The mutation response React Query stores does not carry it.
         const { token, ...apiToken } = created;
         onCreated({ token, apiToken });
         return apiToken;
+      } catch (err) {
+        // The abort error's text depends on the browser; our own code maps to `tokens.errors.timeout`.
+        if (signal.aborted) throw new Error("timeout");
+        throw err;
       } finally {
         // With the response (or the error) the token is in the dialog or the request is over; reloading the list
         // afterwards is no reason to hold the dialog open.
@@ -176,12 +201,15 @@ export function TokenForm({
   const choices = projects.data?.filter((project) => !project.archivedAt) ?? [];
   // A personal token of a human without admin rights only reaches into their own projects.
   const own = !agent && !isAdmin;
+  // Only archived projects: there are projects, just none to choose; "nothing selected" still means all of them.
   const projectHint =
-    choices.length === 0
+    list.length === 0
       ? t(own ? "tokens.form.projectsNoneOwn" : "tokens.form.projectsNone")
-      : picked.size === 0
-        ? t(own ? "tokens.form.projectsAllOwn" : "tokens.form.projectsAll")
-        : t("tokens.form.projectsSome", { count: picked.size });
+      : choices.length === 0
+        ? t(own ? "tokens.form.projectsOnlyArchivedOwn" : "tokens.form.projectsOnlyArchived")
+        : picked.size === 0
+          ? t(own ? "tokens.form.projectsAllOwn" : "tokens.form.projectsAll")
+          : t("tokens.form.projectsSome", { count: picked.size });
 
   return (
     <form
@@ -257,6 +285,10 @@ export function TokenForm({
         ))}
       </SelectField>
       <FormError error={create.error} scope="tokens" />
+      {/* The button's text changes too, but a screen reader does not announce a disabled button's new text. */}
+      <p aria-live="polite" className="sr-only">
+        {create.isPending ? t("tokens.form.submitting") : ""}
+      </p>
       <DialogFooter>
         <DialogClose asChild>
           <Button type="button" variant="outline" disabled={create.isPending}>

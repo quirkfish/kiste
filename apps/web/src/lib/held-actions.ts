@@ -322,18 +322,33 @@ export const keepingNumbers = (
       .flatMap((a) => (a.number === undefined ? [] : [a.number])),
   );
 
+/** At most this many failed notices show at once; older ones wait until a shown one is closed. */
+export const MAX_FAILED_NOTICES = 3;
+
 /**
- * The notices that are visible, in the order of the actions: every failed one (it stays until closed, with "Try again",
- * ADR 0020) plus exactly one more: the newest waiting one, otherwise the newest in flight or arrived. `more` counts the
- * other waiting ones; "Undo" on the notice takes back the newest. That way no notices pile up over the page after quick
- * verdicts (pass, cast); hidden ones keep running anyway.
+ * The notices that are visible, in the order of the actions: the newest `MAX_FAILED_NOTICES` failed ones (each stays
+ * until closed, with "Try again", ADR 0020; the oldest shown one counts the hidden older ones in `more`) plus exactly one
+ * more: the newest waiting one, otherwise the newest in flight or arrived. There `more` counts the other waiting ones;
+ * "Undo" on the notice takes back the newest. That way no notices pile up over the page after quick verdicts (pass,
+ * cast) or a lost connection; hidden ones keep running anyway.
  */
 export function noticesOf(actions: readonly HeldAction[]): { action: HeldAction; more: number }[] {
   const held = actions.filter((action) => action.state === "held");
   const lead = held.at(-1) ?? actions.findLast((a) => a.state === "sending" || a.state === "done");
+  const failed = actions.filter((action) => action.state === "failed");
+  const shownFailed = failed.slice(-MAX_FAILED_NOTICES);
+  const hiddenFailed = failed.length - shownFailed.length;
   return actions
-    .filter((action) => action.state === "failed" || action === lead)
-    .map((action) => ({ action, more: action === lead ? Math.max(0, held.length - 1) : 0 }));
+    .filter((action) => shownFailed.includes(action) || action === lead)
+    .map((action) => ({
+      action,
+      more:
+        action === lead
+          ? Math.max(0, held.length - 1)
+          : action === shownFailed[0]
+            ? hiddenFailed
+            : 0,
+    }));
 }
 
 /**

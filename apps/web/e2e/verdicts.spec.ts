@@ -215,7 +215,7 @@ test("comment on the row: the comment is on the current version, the row is no l
   await page.goto("/p/kestrel?state=new");
   await castRowMenu(page, "Sketch", "Comment");
   const dialog = page.getByRole("dialog", { name: "Comment on Sketch v1" });
-  await dialog.getByRole("combobox", { name: "New comment" }).fill("A bit lighter, please");
+  await dialog.getByRole("textbox", { name: "New comment" }).fill("A bit lighter, please");
   await dialog.getByRole("button", { name: "Comment" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row(page, "Sketch")).toHaveCount(0);

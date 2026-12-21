@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import { ImageDisplay } from "@/components/asset-detail/image-display";
 import { previewOf, versionImage } from "@/components/asset-detail/version-image";
@@ -8,6 +9,7 @@ import { STAGE_SIZE, StageSkeleton } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { usePins } from "@/components/pins/pins-provider";
 import { SpriteViewer } from "@/components/sprite/sprite-viewer";
+import { stageName } from "@/lib/candidates";
 import { isSheetImage } from "@/lib/sprite-sheet";
 import { viewableImage } from "@/lib/version-info";
 
@@ -16,7 +18,14 @@ function VersionImage({ asset, version, preview }: ViewerProps & { preview: stri
   // A thumbnail generated later would abort the running load of the original.
   const [previewSrc] = useState(preview);
   const pins = usePins();
-  const source = versionImage(useAssetSource(asset, version), asset, version, previewSrc);
+  const { t } = useTranslation();
+  const source = versionImage(
+    useAssetSource(asset, version),
+    asset,
+    version,
+    previewSrc,
+    stageName(t, asset, version),
+  );
   if (!source) return <FileInfoViewer asset={asset} version={version} />;
   return <ImageDisplay {...source} pins={pins} />;
 }

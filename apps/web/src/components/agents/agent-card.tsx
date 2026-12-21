@@ -97,7 +97,8 @@ export function AgentCard({ agent }: { agent: Agent }) {
           variant="ghost"
           size="sm"
           aria-expanded={tokensOpen}
-          aria-controls={panelId}
+          // The panel only exists while open; a reference to a missing element would be invalid.
+          aria-controls={tokensOpen ? panelId : undefined}
           aria-label={t("agents.tokensOf", { name: agent.name })}
           onClick={() => setTokensOpen(!tokensOpen)}
         >

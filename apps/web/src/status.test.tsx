@@ -307,6 +307,45 @@ test("if the change fails, the message shows by the button or in the dialog and 
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("a failed change belongs to its version: after j to version 1 the message is gone, back on version 2 it is there", async () => {
+  const { router, page } = await open("/p/moonbase/a/hull", { failing: [statusRoute(2)] });
+  fireEvent.click(group(page).getByRole("button", { name: "Approve" }));
+  expect((await page.findByRole("alert")).textContent).toBe("Internal server error");
+
+  press(document.body, { key: "j" });
+  await waitFor(() => expect(router.state.location.search).toEqual({ v: 1 }));
+  await page.findByRole("group", { name: "Status of version 1" });
+  expect(page.queryByRole("alert")).toBeNull();
+
+  press(document.body, { key: "k" });
+  await page.findByRole("group", { name: "Status of version 2" });
+  expect((await page.findByRole("alert")).textContent).toBe("Internal server error");
+});
+
+test("Ctrl+Enter or Cmd+Enter in the reason rejects; Enter alone is a new line", async () => {
+  const { page, calls: all } = await open();
+  fireEvent.click(group(page).getByRole("button", { name: "Reject" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Reject version 2" }));
+  const reason = dialog.getByLabelText("Reason (optional)") as HTMLTextAreaElement;
+  expect(reason.getAttribute("aria-keyshortcuts")).toBe("Control+Enter Meta+Enter");
+  fireEvent.change(reason, { target: { value: "Too dark" } });
+  expect(press(reason, { key: "Enter" })).toBe(true);
+  expect(calls(all, statusRoute(2))).toHaveLength(0);
+
+  expect(press(reason, { key: "Enter", metaKey: true })).toBe(false);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls(all, statusRoute(2)).map((c) => c.body)).toEqual([
+    { status: "rejected", reason: "Too dark" },
+  ]);
+});
+
+test("the group that takes focus after a change shows a focus ring", async () => {
+  const { page } = await open();
+  const status = page.getByRole("group", { name: "Status of version 2" });
+  expect(status.getAttribute("tabindex")).toBe("-1");
+  expect(status.className).toContain("focus-visible:ring-3");
+});
+
 // Two people have version 2 open in review; Anna rejects first, so the test's view is stale.
 const IN_REVIEW = { ...HULL, status: "review" as const };
 const V2_REVIEW = { ...V2, status: "review" as const };

@@ -20,6 +20,7 @@ afterEach(() => {
   cleanup();
   chunk.available = false;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const asset = hit("moonbase", "Hull");
@@ -51,6 +52,17 @@ test("if a viewer's chunk is missing, the file info offers “Try again”: a ne
   expect(await screen.findByText("image viewer")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
+});
+
+test("a missing chunk also offers “Reload page”: the browser may keep the failed import, then only a reload helps", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  render(<Viewer asset={asset} version={png} />);
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+  expect(reload).toHaveBeenCalledTimes(1);
 });
 
 test("switching to another asset with the same version number starts the viewer afresh", async () => {
@@ -71,4 +83,5 @@ test("without a failure the viewer shows neither a notice nor “Try again”", 
   render(<Viewer asset={asset} version={png} />);
   expect(await screen.findByText("image viewer")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Reload page" })).toBeNull();
 });

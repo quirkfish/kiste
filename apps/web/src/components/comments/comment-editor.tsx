@@ -7,11 +7,18 @@ import { useCommentDrafts } from "@/components/comments/drafts";
 import { MentionTextarea } from "@/components/comments/mention-textarea";
 import { Button } from "@/components/ui/button";
 import { useFocusReturn } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
+
+/** From how many characters before the limit the counter shows. */
+export const COMMENT_COUNTER_FROM = COMMENT_MAX_LENGTH - 2_000;
 
 /**
  * Form for a comment, a reply or an edit of a comment: Markdown with @ completion and preview. It takes focus on open
  * (`textareaRef` allows bringing it back later). Esc only closes it when nothing would be lost (empty or unchanged);
  * otherwise use "Cancel". An `onSubmit` error (`error`) shows in the form, the text stays.
+ *
+ * The field never cuts text (no `maxLength`: pasting would lose the end without notice). Close to `COMMENT_MAX_LENGTH`
+ * a counter appears; above it the field is invalid, says by how much, and sending is disabled.
  *
  * With `draftKey` the text lives in the panel's draft store (`drafts.tsx`): if React rebuilds the form (the thread moves
  * between open and resolved), the text is back, and it only takes focus if it had it before. Closing it (submit,
@@ -46,17 +53,19 @@ export function CommentEditor({
   onSubmit: (body: string) => void;
   onCancel: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const drafts = useCommentDrafts();
   // If the draft already exists on mount, the form is only being rebuilt (the thread moved), not opened anew.
   const [restored] = useState(() => (draftKey ? drafts.get(draftKey) : undefined));
   const [body, setBody] = useState(restored?.text ?? initial);
   const [preview, setPreview] = useState(false);
   const hintId = useId();
+  const counterId = useId();
   const ownRef = useRef<HTMLTextAreaElement>(null);
   const ref = textareaRef ?? ownRef;
   const text = body.trim();
-  const canSubmit = text.length > 0 && !pending;
+  const tooLong = text.length > COMMENT_MAX_LENGTH;
+  const canSubmit = text.length > 0 && !tooLong && !pending;
 
   const change = (value: string) => {
     setBody(value);
@@ -120,14 +129,38 @@ export function CommentEditor({
           textareaRef={ref}
           project={project}
           aria-label={label}
-          aria-describedby={hint ? hintId : undefined}
+          aria-describedby={
+            [hint && hintId, text.length >= COMMENT_COUNTER_FROM && counterId]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
+          aria-invalid={tooLong || undefined}
           value={body}
           onChange={change}
-          maxLength={COMMENT_MAX_LENGTH}
           readOnly={pending}
           onSubmit={submit}
           onEscape={() => (text === "" || body === initial) && onCancel()}
         />
+      )}
+      {!preview && text.length >= COMMENT_COUNTER_FROM && (
+        <p
+          id={counterId}
+          data-slot="comment-counter"
+          className={cn(
+            "text-xs tabular-nums",
+            tooLong ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {tooLong
+            ? t("comments.tooLong", {
+                count: text.length - COMMENT_MAX_LENGTH,
+                max: COMMENT_MAX_LENGTH.toLocaleString(i18n.resolvedLanguage),
+              })
+            : t("comments.counter", {
+                length: text.length.toLocaleString(i18n.resolvedLanguage),
+                max: COMMENT_MAX_LENGTH.toLocaleString(i18n.resolvedLanguage),
+              })}
+        </p>
       )}
       <CommentError error={error} />
       <div className="flex flex-wrap items-center gap-2">

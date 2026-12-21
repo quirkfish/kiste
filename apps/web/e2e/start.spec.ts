@@ -105,7 +105,7 @@ test("fix reported, then commented: the entry moves to “With agents” (open t
   await page.locator("h1").click();
   await page.keyboard.press("c");
   const comments = page.getByRole("region", { name: "Comments" });
-  const editor = comments.getByRole("combobox", { name: "New comment" });
+  const editor = comments.getByRole("textbox", { name: "New comment" });
   await expect(editor).toBeFocused();
   await editor.fill("The rust is too orange, please use more blue.");
   const posted = page.waitForResponse(
@@ -158,7 +158,7 @@ test("mentioned: Start → asset page → reply in the thread and resolve it; th
   const comments = page.getByRole("region", { name: "Comments" });
   const thread = comments.getByRole("listitem").filter({ hasText: "is the blue right?" });
   await thread.getByRole("button", { name: "Reply", exact: true }).click();
-  await comments.getByRole("combobox", { name: "Reply" }).fill("Yes, keep it.");
+  await comments.getByRole("textbox", { name: "Reply" }).fill("Yes, keep it.");
   await thread.getByRole("button", { name: "Reply", exact: true }).click();
   await expect(thread.getByRole("list", { name: "Replies" })).toContainText("Yes, keep it.");
   // The reply alone keeps the thread open; only "Resolve" ends the question.

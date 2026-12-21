@@ -214,7 +214,7 @@ function tap(element: HTMLElement, x: number, y: number) {
 }
 const toolButton = () => screen.getByRole("button", { name: "Place a point" });
 const editorField = () =>
-  screen.getByRole("combobox", { name: "New comment" }) as HTMLTextAreaElement;
+  screen.getByRole("textbox", { name: "New comment" }) as HTMLTextAreaElement;
 /** The comments the page created. */
 const posted = (calls: { route: string; body?: Record<string, unknown> }[]) =>
   calls.filter((call) => call.route === `POST /assets/${HULL.id}/comments`);
@@ -252,7 +252,7 @@ test("a point is placed with the tool: click into the image, editor with the pla
   // The provisional point becomes the new thread's marker, number 3.
   await stage.findByRole("button", { name: "Point 3: Ring a bit bigger?" });
   expect(stage.queryByRole("img", { name: /^New Point/ })).toBeNull();
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
 });
 
 test("Cancel removes the point; the editor closes, nothing is sent", async () => {
@@ -263,7 +263,7 @@ test("Cancel removes the point; the editor closes, nothing is sent", async () =>
 
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(stage.queryByRole("img", { name: /^New Point/ })).toBeNull();
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
   expect(posted(calls)).toHaveLength(0);
 });
 
@@ -300,7 +300,7 @@ test("a click beside the image places no point; the tool stays active and says s
   expect(stage.queryByRole("img", { name: /^New Point/ })).toBeNull();
   expect(toolButton().getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByText("The point is outside the image.")).toBeTruthy();
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
 });
 
 test("dragging pans even with the tool and places no point", async () => {
@@ -334,7 +334,7 @@ test("the same point lands at the same relative spot at 1×, 3× and 1:1 (tolera
     await waitFor(() => expect(document.activeElement).toBe(editorField()));
     fireEvent.change(editorField(), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
-    await waitFor(() => expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull());
   }
   const anchors = posted(calls).map((call) => call.body?.anchor as { x: number; y: number });
   expect(anchors).toHaveLength(3);
@@ -373,13 +373,13 @@ test("switching the version drops the placed point and its editor", async () => 
   expect(editorField()).toBeTruthy();
 
   fireEvent.click(screen.getByRole("link", { name: "Version 1" }));
-  await waitFor(() => expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull());
   expect(screen.queryByRole("img", { name: /^New Point/ })).toBeNull();
   // Back on version 2 the point is not there again.
   fireEvent.click(screen.getByRole("link", { name: "Version 2" }));
   await stage.findByRole("button", { name: /^Point 1:/ });
   expect(screen.queryByRole("img", { name: /^New Point/ })).toBeNull();
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
 });
 
 describe("placing a point by keyboard", () => {
@@ -884,7 +884,9 @@ describe("candidate single view", () => {
     });
     renderApp(`/p/moonbase/sets/anchor-run?c=${n}`);
     await screen.findByRole("heading", { name: `Candidate ${n} of 3`, level: 2 });
-    const stageElement = await screen.findByRole("application", { name: "Image view: Anchor Run" });
+    const stageElement = await screen.findByRole("application", {
+      name: `Image view: Candidate ${n} of Anchor Run`,
+    });
     return { calls, stageElement, stage: within(stageElement) };
   }
 

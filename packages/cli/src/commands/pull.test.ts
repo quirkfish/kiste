@@ -238,6 +238,36 @@ describe("pull", () => {
       expect(requests.some((r) => r.path.includes("/files/"))).toBe(false);
     });
 
+    test("a target that appears during the download is never overwritten without --force (#54)", async () => {
+      const dir = tempDir();
+      const target = join(dir, "late.glb");
+      // Another process creates the file while the download runs: placing the result (`link`, not check + `rename`)
+      // fails atomically, the other file stays, and no temporary file is left behind.
+      const { fetch } = pullServer({
+        served: () => {
+          writeFileSync(target, "someone else");
+          return CONTENT;
+        },
+      });
+      const result = await kiste(["pull", "space/anchor", "-o", target], { env, fetch });
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("already exists. Use --force to overwrite it.");
+      expect(readFileSync(target, "utf8")).toBe("someone else");
+      expect(listing(dir)).toEqual(["late.glb"]);
+    });
+
+    test("without --force a fresh target gets the file and no temporary file remains", async () => {
+      const dir = tempDir();
+      const target = join(dir, "fresh.glb");
+      const result = await kiste(["pull", "space/anchor", "-o", target], {
+        env,
+        fetch: pullServer().fetch,
+      });
+      expect(result.code).toBe(0);
+      expect(readFileSync(target, "utf8")).toBe(CONTENT);
+      expect(listing(dir)).toEqual(["fresh.glb"]);
+    });
+
     test("with --force: overwritten", async () => {
       const dir = tempDir();
       const target = join(dir, "da.glb");

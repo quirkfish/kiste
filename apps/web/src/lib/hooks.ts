@@ -33,6 +33,7 @@ export function useDraft<T extends Texts>(value: T, commit: (value: T) => void, 
   useEffect(() => {
     if (same(value, committed.current)) return;
     clearTimeout(timer.current);
+    timer.current = undefined;
     committed.current = value;
     setDraft(value);
   });
@@ -40,6 +41,8 @@ export function useDraft<T extends Texts>(value: T, commit: (value: T) => void, 
 
   function apply(next: T) {
     clearTimeout(timer.current);
+    // `undefined`: no apply pending (see `hold`).
+    timer.current = undefined;
     // The URL stores trimmed text; the draft keeps spaces so "foo " survives while typing.
     const clean = trimmed(next);
     if (same(clean, committed.current)) return;
@@ -55,9 +58,19 @@ export function useDraft<T extends Texts>(value: T, commit: (value: T) => void, 
       clearTimeout(timer.current);
       timer.current = setTimeout(() => apply(next), delay);
     },
-    /** Changes a draft without triggering the apply: for fields whose intermediate states mean nothing (dates). */
+    /**
+     * Changes a draft without triggering the apply: for fields whose intermediate states mean nothing (dates). An apply
+     * still pending from an earlier `edit` keeps its other fields but no longer carries a value of the held ones: it
+     * would apply the value this change has just replaced.
+     */
     hold(patch: Partial<T>) {
-      setDraft({ ...draft, ...patch });
+      const next = { ...draft, ...patch };
+      setDraft(next);
+      if (timer.current === undefined) return;
+      const rest = { ...next };
+      for (const key of Object.keys(patch) as (keyof T)[]) rest[key] = committed.current[key];
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => apply(rest), delay);
     },
     flush: () => apply(draft),
   };

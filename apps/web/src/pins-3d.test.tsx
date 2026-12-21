@@ -175,7 +175,7 @@ async function open(extra: Partial<FakeState> = {}, path = "/p/moonbase/a/ship")
 const threadOf = (text: string) => screen.getByText(text).closest("li") as HTMLElement;
 const toolButton = () => screen.getByRole("button", { name: "Place a point" });
 const editorField = () =>
-  screen.getByRole("combobox", { name: "New comment" }) as HTMLTextAreaElement;
+  screen.getByRole("textbox", { name: "New comment" }) as HTMLTextAreaElement;
 const posted = (calls: { route: string; body?: Record<string, unknown> }[]) =>
   calls.filter((call) => call.route === `POST /assets/${SHIP.id}/comments`);
 /** A marker's moving element: it carries the spot on the stage and `data-view`. */
@@ -466,11 +466,11 @@ describe("placing a point with the mouse", () => {
     expect(fake.stage.cast).toHaveBeenCalledWith({ x: 10, y: 10 });
     expect(toolButton().getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Nothing hit: aim at the model.")).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
     // The next click hits.
     fake.stage.cast.mockReturnValue(HIT);
     tap(stageElement, 300, 200);
-    expect(await screen.findByRole("combobox", { name: "New comment" })).toBeTruthy();
+    expect(await screen.findByRole("textbox", { name: "New comment" })).toBeTruthy();
   });
 
   test("a drag is not a click: rotating the model places no point", async () => {
@@ -564,7 +564,7 @@ describe("placing a point with the mouse", () => {
     fireEvent.click(marker);
     expect(fake.stage.cast).not.toHaveBeenCalled();
     expect(marker.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
   });
 });
 
@@ -608,7 +608,7 @@ describe("placing a point by keyboard", () => {
     key(stageElement, "Enter");
     expect(toolButton().getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("Nothing hit: aim at the model.")).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
   });
 
   test("a held Enter key places no point: whoever opens the tool with Enter on the button still holds it when the focus moves to the stage", async () => {
@@ -634,7 +634,7 @@ describe("placing a point by keyboard", () => {
     expect(fake.controls.setAzimuthalAngle).not.toHaveBeenCalled();
     expect(key(stageElement, "Escape")).toBe(false);
     expect(toolButton().getAttribute("aria-pressed")).toBe("false");
-    expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
 
     key(stageElement, "p");
     key(stageElement, "P", { shiftKey: true });
@@ -764,7 +764,7 @@ describe("the turntable rests while placing a point or while one is selected", (
     // Placed but not sent yet: the point stays where it is.
     fireEvent.click(toolButton());
     tap(stageElement, 300, 200);
-    await screen.findByRole("combobox", { name: "New comment" });
+    await screen.findByRole("textbox", { name: "New comment" });
     expect(spins()).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(spins()).toBe("true");

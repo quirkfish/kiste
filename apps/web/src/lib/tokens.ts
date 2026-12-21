@@ -11,6 +11,12 @@ export const DEFAULT_EXPIRY: ExpiryChoice = "90";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * How long creating a token may take before the form gives up (the dialog is locked while the request runs). If the
+ * server created it anyway, the token is in the list without its plaintext; the message says to revoke it.
+ */
+export const TOKEN_CREATE_TIMEOUT_MS = 30_000;
+
+/**
  * Default scopes: read, write and comment. A read-only token is the exception; whoever wants less deselects. `verdict`
  * is never a default (issue #35): a token that approves and rejects in its human's name is ticked on purpose.
  */

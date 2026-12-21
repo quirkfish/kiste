@@ -45,7 +45,7 @@ The UI needs nothing from third parties for this: no inline script (`public/them
   - serves only an allowlist inline (raster images, audio, video, `text/plain`, `model/*`); every other type, including all XML (`text/xsl` rendered as a styled page), SVG, HTML and PDF, is an attachment, so no stored file renders as a page on the instance's host. The viewers read files with `fetch` or media elements, which ignore `Content-Disposition`; the text viewer still shows `.js`, `.css` and `.xml`.
 
   An E2E spec (`file-serving.spec.ts`) embeds an uploaded script and stylesheet on the app shell and on the guest page and checks that neither takes effect.
-- **E2E guard:** the `test` fixture (`e2e/fixtures.ts`) has an auto fixture that collects `securitypolicyviolation` events on every page of the context in every test (an init script reports them to the test at once, so a navigation or a closed tab cannot swallow them) and also watches console errors mentioning "Content Security Policy", including from workers. A single violation fails the test without the specs knowing about it. Verified: an inline script deliberately added to `index.html` is blocked and fails the test.
+- **E2E guard:** the `test` fixture (`e2e/fixtures.ts`) has an auto fixture that collects `securitypolicyviolation` events on every page of the context in every test (an init script reports them to the test at once, so a navigation or a closed tab cannot swallow them) and also watches console errors mentioning "Content Security Policy", including from workers. Before its check it flushes: one round trip to every open page, so a report already sent but not yet received still counts; contexts of their own (`openAs`, `visitor`) are checked before they close. A single violation fails the test without the specs knowing about it. Verified: an inline script deliberately added to `index.html` is blocked and fails the test.
 
 Reasons:
 
@@ -66,6 +66,7 @@ Reasons:
 
 - **A new dependency or feature that needs inline script, `eval`, WebAssembly, a foreign host or a `style="…"` attribute in HTML breaks the E2E test that first shows it.** An ADR then decides whether to relax the policy or build the feature differently; a silent `unsafe-*` is not an option.
 - **`style-src-elem 'unsafe-inline'` remains a weakness:** injected HTML could restyle the UI (UI spoofing) but neither run script nor send data to third parties. It goes away once the dialogs get a nonce or the library no longer needs it.
+- **Browsers without `style-src-elem`** (Safari before 15.4, Firefox before 108) ignore the directive and fall back to `style-src 'self'`: they block the dialogs' `<style>`. Dialogs still open, focus and close; only the page behind them is not locked against scrolling. No other style relies on the relaxation. The suite does not cover these browsers.
 - **`img-src blob:`, `img-src data:` and `worker-src blob:` are not covered by the suite** (Chromium uses `connect-src`, the app starts no workers). Before removing them, test Safari and Firefox with a textured model.
 - **The dev server (`pnpm dev`) does not check the CSP:** violations only show in `pnpm e2e` against the built server, in CI and locally.
 - A reverse proxy in front of Kiste must not overwrite these headers; if it sets its own (for example HSTS), it only adds them.

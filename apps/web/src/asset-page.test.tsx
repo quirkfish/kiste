@@ -184,7 +184,7 @@ test("“…” menu: no menu without write access; no move without admin rights
 test("shortcuts from every tab: c opens “Comments” with the editor; r (in the header) the reject dialog", async () => {
   const { router } = await open("/p/moonbase/a/hull?tab=versions");
   press("c");
-  expect(await screen.findByRole("combobox", { name: "New comment" })).toBeTruthy();
+  expect(await screen.findByRole("textbox", { name: "New comment" })).toBeTruthy();
   expect(selectedTab()).toMatch(/^Comments/);
   await waitFor(() => expect(router.state.location.search).toEqual({ tab: "comments" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

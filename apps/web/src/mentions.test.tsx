@@ -73,7 +73,7 @@ const ALEX = { id: "u1", handle: "alex", name: "Alex", kind: "human" } as const;
  */
 async function suggest(calls: Call[], name: string | RegExp, prefix: string) {
   calls.length = 0;
-  const field = await screen.findByRole("combobox", { name });
+  const field = await screen.findByRole("textbox", { name });
   fireEvent.focus(field);
   fireEvent.change(field, { target: { value: `@${prefix}` } });
   // Only the suggestion requests; the sidebar's agents ask for the first 100 without a project.

@@ -1003,7 +1003,7 @@ The administration codes come only with a web UI session or the admin token, so 
 | `confirm` | `sync` would report an empty list or `init --name` would sign a consumer off: nothing was sent; `error.details` names `consumer`, the projects (`empty`) and, for a rename, `signOff`. Repeat with `--yes` once you know the `kiste.json` is your repo's own |
 | `candidate_set`, `not_a_candidate_set`, `no_version` | `push` to a set; `set add`, `set favorite`, `set built` and `set promote` on an asset; no current version (give `--version`) |
 | `no_image_size` | `comment --at` in pixels, but the version's image size is not in the metadata yet (the job runs after the upload); try again later |
-| `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: target file exists (`--force`), file not writable, SHA-256 differs, the uploader's file name is not safe as a local name (give `-o <file>`) |
+| `exists`, `file`, `hash_mismatch`, `invalid_name` | `pull`: target file exists (`--force`; without it `pull` never overwrites a file, not even one that appears during the download), file not writable, SHA-256 differs, the uploader's file name is not safe as a local name (give `-o <file>`) |
 | `internal` | unexpected error |
 
 With MCP, the server's code is always in the error text.

@@ -1,5 +1,5 @@
 import type { SearchHit } from "@quirkfish/kiste-api";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -56,7 +56,13 @@ export function AssetBrowser({
   const navigate = useNavigate();
   // What the server rejected with 422 (search term too long, invalid tag) is shown as a hint, without asking.
   const issue = searchIssue(search);
-  const results = useInfiniteQuery({ ...assetSearchQuery(search), enabled: !issue });
+  // While a changed search loads, the previous hits stay (marked busy) instead of a skeleton: rows, set rows included,
+  // do not flash away and back on every keystroke or filter.
+  const results = useInfiniteQuery({
+    ...assetSearchQuery(search),
+    enabled: !issue,
+    placeholderData: keepPreviousData,
+  });
   // For the project name on a hit; the sidebar has already loaded the projects.
   const projects = useQuery(projectsQuery);
   const change = (patch: SearchPatch) => onSearchChange(changeAssetSearch(search, patch));
@@ -219,7 +225,7 @@ export function AssetBrowser({
         <p aria-live="polite" aria-atomic="true" className="sr-only">
           {moved}
         </p>
-        <div ref={list}>
+        <div ref={list} aria-busy={results.isPlaceholderData || undefined}>
           {issue ? (
             <EmptyState title={t("assets.invalid.title")} hint={t(`assets.invalid.${issue}`)} />
           ) : results.isPending ? (

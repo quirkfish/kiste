@@ -801,11 +801,7 @@
       "negativePrompt": "Negative prompt",
       "free": "Free metadata",
       "provenance": "Provenance",
-      "copy": {
-        "idle": "Copy",
-        "copied": "Copied",
-        "failed": "Copy failed"
-      },
+      "copyPrompt": "Copy prompt",
       "fact": {
         "size": "Size",
         "format": "Format",
@@ -956,6 +952,9 @@
     "preview": "Preview",
     "previewLabel": "Comment preview",
     "previewEmpty": "Nothing to preview",
+    "counter": "{{length}} of {{max}} characters",
+    "tooLong_one": "{{count}} character too many: a comment has at most {{max}} characters.",
+    "tooLong_other": "{{count}} characters too many: a comment has at most {{max}} characters.",
     "edit": "Edit",
     "delete": "Delete",
     "deleteConfirm": "Delete this comment?",
@@ -985,7 +984,9 @@
     "mentions": {
       "label": "People and agents",
       "count_one": "{{count}} suggestion",
-      "count_other": "{{count}} suggestions"
+      "count_other": "{{count}} suggestions",
+      "failed": "Suggestions could not be loaded.",
+      "selected": "{{name}} (@{{handle}}), {{position}} of {{count}}"
     },
     "errors": {
       "forbidden": "You cannot change this: only your own comments, admins also those of others.",
@@ -1683,8 +1684,10 @@
       "projects": "Projects",
       "projectsNone": "There are no projects yet. The token can access all projects, including future ones.",
       "projectsAll": "Nothing selected: the token can access all projects, including ones created later.",
+      "projectsOnlyArchived": "All projects are archived, so there is nothing to choose. The token can access all projects, including ones created later.",
       "projectsNoneOwn": "You are not in any project yet; a token could not reach anything.",
       "projectsAllOwn": "Nothing selected: the token applies to all your projects, including ones you join later.",
+      "projectsOnlyArchivedOwn": "All your projects are archived, so there is nothing to choose. The token applies to all your projects, including ones you join later.",
       "projectsSome_one": "Only the selected project. A token restricted to projects cannot create new projects.",
       "projectsSome_other": "Only the {{count}} selected projects. A token restricted to projects cannot create new projects.",
       "expires": "Expires",
@@ -1751,7 +1754,8 @@
     },
     "errors": {
       "conflict": "This agent is disabled and cannot get new tokens.",
-      "invalid": "The server rejected the token. Check the name, the scopes and the projects; the expiry must lie in the future."
+      "invalid": "The server rejected the token. Check the name, the scopes and the projects; the expiry must lie in the future.",
+      "timeout": "The server did not answer in time. If the token appears in the list anyway, revoke it and create a new one."
     }
   },
   "account": {

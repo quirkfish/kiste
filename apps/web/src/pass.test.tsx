@@ -589,7 +589,7 @@ test("C comments on the current version; then the summary follows with the comme
   await asset("Bang");
   press("c");
   const dialog = within(await screen.findByRole("dialog", { name: "Comment on Bang v2" }));
-  fireEvent.change(dialog.getByRole("combobox", { name: "New comment" }), {
+  fireEvent.change(dialog.getByRole("textbox", { name: "New comment" }), {
     target: { value: "Etwas leiser" },
   });
   fireEvent.click(dialog.getByRole("button", { name: "Comment" }));

@@ -589,7 +589,9 @@ test("set page on the stage: contact sheet and large view on the stage; the film
   await expect(film.getByRole("button", { name: "Candidate 3", pressed: true })).toBeVisible();
   const favorite = film.getByRole("button", { name: "Candidate 2, Agent's favorite" });
   await expect(favorite.locator("[data-slot=filmstrip-favorite]")).toBeVisible();
-  await expect(page.getByRole("application", { name: "Image view: Wing" })).toBeVisible();
+  await expect(
+    page.getByRole("application", { name: "Image view: Candidate 3 of Wing" }),
+  ).toBeVisible();
 
   // The filmstrip selects the candidate without a new history entry; so does the digit key.
   await film.getByRole("button", { name: "Candidate 4" }).click();

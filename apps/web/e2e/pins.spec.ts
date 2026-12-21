@@ -37,7 +37,7 @@ const near = (actual: number, wanted: number) =>
 
 /** Writes the comment in the open editor and submits it. */
 async function submit(page: Page, text: string) {
-  const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
+  const editor = commentsOf(page).getByRole("textbox", { name: "New comment" });
   await expect(editor).toBeFocused();
   await editor.fill(text);
   await commentsOf(page).getByRole("button", { name: "Comment", exact: true }).click();
@@ -379,7 +379,7 @@ test.describe("on a phone", () => {
     await page.touchscreen.tap(at.x, at.y);
 
     // The editor is open, in the visible area and has the focus; nothing overflows the edge.
-    const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
+    const editor = commentsOf(page).getByRole("textbox", { name: "New comment" });
     await expect(editor).toBeFocused();
     await expect(editor).toBeInViewport();
     await editor.fill("Placed with a finger");

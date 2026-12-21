@@ -256,6 +256,98 @@ test("request in flight: Esc, an outside click and Cancel do not close the dialo
   expect(document.body.textContent).not.toContain(secretOf(1));
 });
 
+test("request in flight: announced; a request that never answers ends after the timeout and unlocks the dialog", async () => {
+  // The timeout itself, shortened: a signal that aborts after a moment instead of 30 s.
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), 50);
+    return controller.signal;
+  });
+  const calls = fakeServer({ loggedIn: true, tokensBlocked: new Promise<void>(() => {}) });
+  renderApp("/tokens");
+  fireEvent.click(await screen.findByRole("button", { name: "New token" }));
+  await screen.findByRole("dialog", { name: "New token" });
+  await waitFor(() => expect(submitButton().disabled).toBe(false));
+  fireEvent.click(submitButton());
+
+  // A screen reader does not announce the disabled button's new text; a live region does.
+  await dialog().findByRole("button", { name: "Creating …" });
+  expect(dialog().getByText("Creating …", { selector: "[aria-live=polite]" })).toBeTruthy();
+
+  expect((await dialog().findByRole("alert")).textContent).toBe(
+    "The server did not answer in time. If the token appears in the list anyway, revoke it and create a new one.",
+  );
+  expect(calls.filter((c) => c.route === "POST /tokens")).toHaveLength(1);
+  expect(submitButton().disabled).toBe(false);
+  expect(dialog().queryByText("Creating …")).toBeNull();
+  // The dialog is no longer locked.
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  await closed();
+  vi.restoreAllMocks();
+});
+
+test("after creating, focus is on the one-time display (its heading), not left on the gone button", async () => {
+  fakeServer({ loggedIn: true });
+  renderApp("/tokens");
+  fireEvent.click(await screen.findByRole("button", { name: "New token" }));
+  await screen.findByRole("dialog", { name: "New token" });
+  await waitFor(() => expect(submitButton().disabled).toBe(false));
+  fireEvent.click(submitButton());
+  const created = await screen.findByRole("dialog", { name: "Token created" });
+  const heading = within(created).getByRole("heading", { name: "Token created" });
+  await waitFor(() => expect(document.activeElement).toBe(heading.closest("[tabindex='-1']")));
+  expect(document.activeElement?.textContent).toContain("Token created");
+});
+
+test("scope checkboxes are named by the scope alone; the long description is their description", async () => {
+  fakeServer({ loggedIn: true, projects: [MOON] });
+  renderApp("/tokens");
+  fireEvent.click(await screen.findByRole("button", { name: "New token" }));
+  await dialog().findByRole("checkbox", { name: "Asteroid Belt" });
+  const write = dialog().getByRole("checkbox", { name: "Write" });
+  const described = (write.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent);
+  expect(described).toEqual([
+    "Create and change assets, upload files, set the status to draft or review, keep candidates",
+  ]);
+  // A project has no description.
+  expect(
+    dialog().getByRole("checkbox", { name: "Asteroid Belt" }).hasAttribute("aria-describedby"),
+  ).toBe(false);
+});
+
+test("only archived projects: the hint says so instead of “no projects yet”", async () => {
+  fakeServer({ loggedIn: true, projects: [OLD] });
+  renderApp("/tokens");
+  fireEvent.click(await screen.findByRole("button", { name: "New token" }));
+  expect(
+    await dialog().findByText(
+      "All projects are archived, so there is nothing to choose. The token can access all projects, including ones created later.",
+    ),
+  ).toBeTruthy();
+  expect(dialog().queryByText(/There are no projects yet/)).toBeNull();
+});
+
+test("list: while the projects load, a token's projects show as loading, never as raw IDs", async () => {
+  let release = () => {};
+  const projectsBlocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  fakeServer({
+    loggedIn: true,
+    projects: [MOON],
+    projectsBlocked,
+    tokens: [apiToken("t1", { name: "Laptop", projectIds: [MOON.id] })],
+  });
+  renderApp("/tokens");
+  const laptop = within((await items()).getByRole("listitem"));
+  expect(laptop.queryByText(MOON.id)).toBeNull();
+  expect(laptop.getByText("Loading …")).toBeTruthy();
+  release();
+  expect(await laptop.findByText("Asteroid Belt")).toBeTruthy();
+});
+
 test("offline: create fails at once with a message instead of pausing; no request goes out later", async () => {
   const calls = fakeServer({ loggedIn: true, offline: ["POST /tokens"] });
   renderApp("/tokens");

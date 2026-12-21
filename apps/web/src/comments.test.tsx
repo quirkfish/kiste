@@ -1,8 +1,9 @@
-import { COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
+import { COMMENT_MAX_LENGTH, COMMENTS_MAX_PAGE_SIZE } from "@kiste/core";
 import type { UserRef } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test } from "vitest";
+import { COMMENT_COUNTER_FROM } from "@/components/comments/comment-editor";
 import { asRole } from "./test-roles";
 import {
   type Call,
@@ -107,7 +108,7 @@ function thread(text: string | RegExp | HTMLElement) {
 }
 const calls = (all: Call[], route: string) => all.filter((c) => c.route === route);
 const field = (name = "New comment") =>
-  screen.getByRole("combobox", { name }) as HTMLTextAreaElement;
+  screen.getByRole("textbox", { name }) as HTMLTextAreaElement;
 const write = (value: string, name?: string) =>
   fireEvent.change(field(name), { target: { value } });
 const press = (target: Element, init: KeyboardEventInit) =>
@@ -240,7 +241,7 @@ test("commenting: editor with focus, comment on the displayed version, closed af
   ]);
   expect(added.getByText("Robin")).toBeTruthy();
   // The editor is closed, focus returns to the button.
-  await waitFor(() => expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull());
   expect(document.activeElement).toBe(writeButton(comments));
   // Comments and asset (counter for the list) are reloaded.
   expect(calls(all, `GET ${asset}`).length).toBeGreaterThanOrEqual(2);
@@ -263,7 +264,7 @@ test("Cancel discards the draft and returns focus; an error keeps the text", asy
   );
 
   fireEvent.click(comments.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
   expect(document.activeElement).toBe(writeButton(comments));
   // A new editor starts empty and without the old message.
   fireEvent.click(writeButton(comments));
@@ -287,7 +288,7 @@ test("replying: reply to the root comment, without its own version", async () =>
     { body: "Danke!", parentId: "c3" },
   ]);
   expect(replies.getByText("Robin")).toBeTruthy();
-  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull());
   expect(document.activeElement).toBe(t.getByRole("button", { name: "Reply" }));
 });
 
@@ -301,7 +302,7 @@ test("editing own comments: change, “edited” mark, Cancel and Esc", async ()
   expect(field("Edit comment").selectionStart).toBe("Texture looks good.".length);
   // Unchanged, Esc closes; with a change it does not (the draft would otherwise be lost without asking).
   press(field("Edit comment"), { key: "Escape" });
-  expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Edit comment" })).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(t.getByRole("button", { name: "Edit" })));
 
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
@@ -330,7 +331,7 @@ test("saving without a change sends nothing to the server (also with a trailing 
 
   fireEvent.click(t.getByRole("button", { name: "Edit" }));
   fireEvent.click(t.getByRole("button", { name: "Save" }));
-  expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Edit comment" })).toBeNull();
   expect(calls(all, "PATCH /comments/c6")).toHaveLength(0);
   expect(t.queryByText("edited")).toBeNull();
 });
@@ -582,12 +583,13 @@ test("@ completion: arrows choose, Enter inserts, the cursor is placed after it"
   fireEvent.click(writeButton(comments));
   const input = field();
 
-  // ARIA combobox with listbox; closed as long as no mention has been started.
+  // A native textbox (`role="combobox"` is not allowed on a textarea) with list autocomplete; the list is referenced only
+  // while it is visible.
+  expect(input.tagName).toBe("TEXTAREA");
+  expect(input.getAttribute("role")).toBeNull();
   expect(input.getAttribute("aria-autocomplete")).toBe("list");
-  expect(input.getAttribute("aria-expanded")).toBe("false");
-  const listbox = document.getElementById(input.getAttribute("aria-controls") ?? "") as HTMLElement;
-  expect(listbox.getAttribute("role")).toBe("listbox");
-  expect(listbox.hidden).toBe(true);
+  expect(input.getAttribute("aria-controls")).toBeNull();
+  expect(screen.queryByRole("listbox")).toBeNull();
 
   write("Hello @");
   const options = await screen.findAllByRole("option");
@@ -596,7 +598,8 @@ test("@ completion: arrows choose, Enter inserts, the cursor is placed after it"
     "ComfyUI Bot@comfy-bot(Agent)",
     "Robin@robin(Person)",
   ]);
-  expect(input.getAttribute("aria-expanded")).toBe("true");
+  const listbox = document.getElementById(input.getAttribute("aria-controls") ?? "") as HTMLElement;
+  expect(listbox.getAttribute("role")).toBe("listbox");
   expect(listbox.hidden).toBe(false);
   expect(screen.getByText("3 suggestions").getAttribute("role")).toBe("status");
   // The first option is preselected; `aria-activedescendant` points to the selected one.
@@ -606,6 +609,8 @@ test("@ completion: arrows choose, Enter inserts, the cursor is placed after it"
   press(input, { key: "ArrowDown" });
   expect(options.map((o) => o.getAttribute("aria-selected"))).toEqual(["false", "true", "false"]);
   expect(input.getAttribute("aria-activedescendant")).toBe(options[1]?.id);
+  // Not every screen reader follows `aria-activedescendant` on a textbox: the live region names the selection too.
+  expect(screen.getByText("ComfyUI Bot (@comfy-bot), 2 of 3").getAttribute("role")).toBe("status");
   press(input, { key: "ArrowUp" });
   press(input, { key: "ArrowUp" }); // at the start it wraps to the end
   expect(input.getAttribute("aria-activedescendant")).toBe(options[2]?.id);
@@ -616,7 +621,7 @@ test("@ completion: arrows choose, Enter inserts, the cursor is placed after it"
   expect(press(input, { key: "Enter" })).toBe(false);
   expect(input.value).toBe("Hello @comfy-bot ");
   await waitFor(() => expect(input.selectionStart).toBe("Hello @comfy-bot ".length));
-  expect(input.getAttribute("aria-expanded")).toBe("false");
+  expect(input.getAttribute("aria-controls")).toBeNull();
   expect(screen.queryAllByRole("option")).toHaveLength(0);
   expect(document.activeElement).toBe(input);
   expect(calls(all, "GET /users").length).toBeGreaterThan(0);
@@ -629,7 +634,7 @@ test("@ completion: typing narrows (handle or name), Tab inserts, Enter without 
 
   write("See @ru");
   // Nothing matches: no list, and Enter stays with the text field.
-  await waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
+  await waitFor(() => expect(input.getAttribute("aria-controls")).toBeNull());
   expect(press(input, { key: "Enter" })).toBe(true);
 
   write("See @comfyui");
@@ -673,7 +678,7 @@ test("@ completion: Esc closes only the list; click inserts; an email address tr
   expect(document.activeElement).toBe(input);
 
   write("mail to a@b");
-  expect(input.getAttribute("aria-expanded")).toBe("false");
+  expect(input.getAttribute("aria-controls")).toBeNull();
 });
 
 test("@ completion: requests follow typing with a delay, not every keystroke", async () => {
@@ -702,7 +707,7 @@ test("preview: Markdown with a highlighted mention, HTML as text; back to the te
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
   const preview = within(await comments.findByRole("group", { name: "Comment preview" }));
   expect((await preview.findByText("@robin")).className).toContain("mention");
   expect(preview.getByText("bold").tagName).toBe("STRONG");
@@ -721,6 +726,66 @@ test("preview: Markdown with a highlighted mention, HTML as text; back to the te
   write("");
   fireEvent.click(toggle);
   expect(await comments.findByText("Nothing to preview")).toBeTruthy();
+});
+
+test("@ completion: Ctrl+Enter with the list open sends the text instead of inserting a suggestion", async () => {
+  const { comments, calls: all } = await open();
+  fireEvent.click(writeButton(comments));
+  write("Ask @an");
+  await screen.findByRole("option", { name: /Anna Smith/ });
+  expect(press(field(), { key: "Enter", ctrlKey: true })).toBe(false);
+  await comments.findByText("Ask @an", { selector: "p" });
+  expect(calls(all, `POST ${asset}`)).toHaveLength(1);
+});
+
+test("@ completion: if the suggestions cannot be loaded, the field says so instead of showing nothing", async () => {
+  const { comments } = await open("/p/moonbase/a/hull", { failing: ["GET /users"] });
+  fireEvent.click(writeButton(comments));
+  write("Hello @an");
+  // After the one retry of a server error.
+  await screen.findByText(
+    "Suggestions could not be loaded.",
+    { selector: "p[aria-hidden]" },
+    { timeout: 3000 },
+  );
+  expect(
+    screen.getByText("Suggestions could not be loaded.", { selector: "[role=status]" }),
+  ).toBeTruthy();
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  // Typing goes on; Enter stays a new line.
+  expect(press(field(), { key: "Enter" })).toBe(true);
+});
+
+test("the comment field never cuts text: near the limit a counter, above it a message and no sending", async () => {
+  const { comments, calls: all } = await open();
+  fireEvent.click(writeButton(comments));
+  write("x".repeat(COMMENT_COUNTER_FROM - 1));
+  expect(comments.queryByText(/characters/)).toBeNull();
+  expect(field().hasAttribute("maxlength")).toBe(false);
+
+  write("x".repeat(COMMENT_MAX_LENGTH));
+  const counter = comments.getByText("20,000 of 20,000 characters");
+  expect(field().getAttribute("aria-describedby")?.split(" ")).toContain(counter.id);
+  expect(field().getAttribute("aria-invalid")).toBeNull();
+
+  // Pasting more keeps everything and says by how much it is too long.
+  write("x".repeat(COMMENT_MAX_LENGTH + 3));
+  expect(field().value).toHaveLength(COMMENT_MAX_LENGTH + 3);
+  expect(
+    comments.getByText("3 characters too many: a comment has at most 20,000 characters."),
+  ).toBeTruthy();
+  expect(field().getAttribute("aria-invalid")).toBe("true");
+  const send = comments.getByRole("button", { name: "Comment" }) as HTMLButtonElement;
+  expect(send.disabled).toBe(true);
+  press(field(), { key: "Enter", ctrlKey: true });
+  expect(calls(all, `POST ${asset}`)).toHaveLength(0);
+});
+
+test("the shortcut key in the “Write a comment” button is not part of its name", async () => {
+  const { comments } = await open();
+  const button = writeButton(comments);
+  expect(button.getAttribute("aria-keyshortcuts")).toBe("c");
+  expect(button.querySelector("kbd")?.getAttribute("aria-hidden")).toBe("true");
 });
 
 test("Ctrl+Enter sends the comment", async () => {
@@ -796,10 +861,10 @@ test("shortcut c opens the editor without typing a c; a second c brings focus ba
   comments.getAllByRole("button", { name: "Reply" })[0]?.focus();
   press(document.body, { key: "c" });
   expect(document.activeElement).toBe(field());
-  expect(screen.getAllByRole("combobox", { name: "New comment" })).toHaveLength(1);
+  expect(screen.getAllByRole("textbox", { name: "New comment" })).toHaveLength(1);
   // Esc in the empty editor closes it and returns focus.
   press(field(), { key: "Escape" });
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(writeButton(comments)));
 });
 
@@ -810,7 +875,7 @@ test("in input fields, the tag field and the viewer stage, c opens nothing", asy
   press(page.getByLabelText("Add tag"), { key: "c" });
   // The image viewer's stage handles keys itself.
   press(await page.findByRole("application", { name: "Image view: Hull" }), { key: "c" });
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
 
   // Counter-check: from the page, c opens the editor; in its field nothing further happens.
   press(document.body, { key: "c" });
@@ -818,7 +883,7 @@ test("in input fields, the tag field and the viewer stage, c opens nothing", asy
   write("cc");
   press(draft, { key: "c" });
   expect(draft.value).toBe("cc");
-  expect(screen.getAllByRole("combobox", { name: "New comment" })).toHaveLength(1);
+  expect(screen.getAllByRole("textbox", { name: "New comment" })).toHaveLength(1);
 });
 
 test("? shows this page's shortcuts", async () => {
@@ -916,7 +981,7 @@ test("an edit draft survives resolving and reopening the thread", async () => {
   // Saving closes the editor and forgets the draft.
   fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Save" }));
   expect(await comments.findByText("Texture looks even better.", { selector: "p" })).toBeTruthy();
-  expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Edit comment" })).toBeNull();
 });
 
 test("if someone else resolves the thread, the started reply and its focus stay", async () => {
@@ -954,7 +1019,7 @@ test("after resolving with an open edit and saving, the toggle collapses the lis
 
   fireEvent.click(thread(field("Edit comment")).getByRole("button", { name: "Save" }));
   expect(await comments.findByText("Texture is fine.", { selector: "p" })).toBeTruthy();
-  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Edit comment" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Edit comment" })).toBeNull());
 
   fireEvent.click(resolvedToggle(comments, 2));
   expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
@@ -976,7 +1041,7 @@ test("if someone else resolves during a reply: after sending, the toggle collaps
 
   fireEvent.click(thread(field("Reply")).getByRole("button", { name: "Reply" }));
   expect(await comments.findByText("Erledigt, danke", { selector: "p" })).toBeTruthy();
-  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull());
   fireEvent.click(resolvedToggle(comments, 2));
   expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
   expect(comments.queryByText("Erledigt, danke")).toBeNull();
@@ -995,14 +1060,14 @@ test("the “resolved” list can be collapsed with an open editor too; the draf
 
   // Collapsed stays collapsed even if the list reloads; expanding shows the draft again.
   fireEvent.click(resolvedToggle(comments, 2));
-  expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull();
   await refetchOnce(router.options.context.queryClient);
   expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(resolvedToggle(comments, 2));
   expect(field("Reply").value).toBe("Not done yet");
   // Cancel closes the editor; the list stays as the person set it.
   fireEvent.click(thread(field("Reply")).getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByRole("combobox", { name: "Reply" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull();
   fireEvent.click(resolvedToggle(comments, 2));
   expect(resolvedToggle(comments, 2).getAttribute("aria-expanded")).toBe("false");
 });

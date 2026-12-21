@@ -113,6 +113,21 @@ test("if a secret contains another one, no remainder is left", () => {
   expect(stdout()).toBe("x [redacted] y\n");
 });
 
+test("a short secret is only redacted where it stands alone, so the rest of the output stays readable (#54)", () => {
+  const { out, stdout } = setup();
+  out.addSecret("ab");
+  out.result({}, "token ab, about the tab: Bearer ab\nab");
+  expect(stdout()).toBe("token [redacted], about the tab: Bearer [redacted]\n[redacted]\n");
+});
+
+test("a secret of normal length is redacted anywhere, also inside a longer word", () => {
+  const secret = "kst_0123456789abcdefXYZ";
+  const { out, stdout } = setup();
+  out.addSecret(secret);
+  out.result({}, `x${secret}y`);
+  expect(stdout()).toBe("x[redacted]y\n");
+});
+
 // Text from data and server messages must not control the terminal (ESC sequences, 8-bit CSI, direction and zero-width
 // characters, line separators); they appear visibly escaped. The characters are written as code points, so that no tool
 // turns them into invisible characters in the source.

@@ -805,7 +805,7 @@ export function fakeServer(state: FakeState) {
       if (route === "GET /projects") await state.projectsBlocked;
       await state.blocked?.[route];
       if (route === "POST /tokens" || /^POST \/agents\/[^/]+\/tokens$/.test(route)) {
-        await state.tokensBlocked;
+        await waitFor(state.tokensBlocked, request.signal);
       }
       if (state.failing?.includes(route)) return error(500, "internal_error");
       if (state.offline?.includes(route)) throw new TypeError("Failed to fetch");
