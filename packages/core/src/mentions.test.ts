@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { MENTION_CASES } from "../test/mention-cases.ts";
-import { mentionedHandles, mentionsInText, mentionTrigger } from "./mentions.ts";
+import { COMMENT_MAX_LENGTH } from "./index.ts";
+import {
+  blankMentionFree,
+  MENTION_MARKDOWN_MAX_LENGTH,
+  mentionedHandles,
+  mentionsInText,
+  mentionTrigger,
+} from "./mentions.ts";
 
 describe("@mentions", () => {
   test.each(MENTION_CASES)("%j → %j", (body, handles) => {
@@ -49,5 +56,45 @@ describe("Completion", () => {
     expect(mentionTrigger("[@al](https://example.com)", 4)).toBeNull();
     // A backtick without a counterpart is not code.
     expect(mentionTrigger("`@al", 4)).toEqual({ start: 1, prefix: "al" });
+  });
+});
+
+describe("bounded cost (S-19 of #8)", () => {
+  const timedHandles = (body: string) => {
+    const start = performance.now();
+    const handles = mentionedHandles(body);
+    return { handles, ms: performance.now() - start };
+  };
+
+  test("20,000 characters of nesting and emphasis: under 100 ms, no stack overflow, the mention counts", () => {
+    for (const unit of ["a*_", "]", "1. ", "- ", "> ", "[", "<", "` "]) {
+      const body = `${unit.repeat(Math.floor((COMMENT_MAX_LENGTH - 10) / unit.length))} @alex`;
+      const { handles, ms } = timedHandles(body);
+      expect(ms, unit).toBeLessThan(100);
+      expect(handles, unit).toEqual(["alex"]);
+    }
+  });
+
+  test("a long run of hyphens or many @ in plain text", () => {
+    for (const body of [`@alex${"-".repeat(19_990)}`, "@alex ".repeat(3300), "@".repeat(20_000)]) {
+      const start = performance.now();
+      mentionsInText(body);
+      expect(performance.now() - start).toBeLessThan(100);
+    }
+    expect(mentionsInText(`@alex${"-".repeat(500)}`).map((m) => m.handle)).toEqual(["alex"]);
+  });
+
+  test("without @ nothing is parsed", () => {
+    expect(timedHandles("1. ".repeat(6666)).ms).toBeLessThan(100);
+  });
+
+  test("long comments: code, links and addresses still do not count", () => {
+    const padding = `${"Lorem ipsum. ".repeat(100)}\n\n`;
+    expect(padding.length).toBeGreaterThan(MENTION_MARKDOWN_MAX_LENGTH);
+    for (const [body, handles] of MENTION_CASES) {
+      expect(mentionedHandles(padding + body), body).toEqual(handles);
+      const found = mentionsInText(blankMentionFree(body)).map((m) => m.handle);
+      expect([...new Set(found)], body).toEqual(handles);
+    }
   });
 });
