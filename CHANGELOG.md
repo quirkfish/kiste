@@ -78,3 +78,5 @@ Other fixes:
   from other machines (#41).
 - The publishable packages are named `@quirkfish/kiste` (the CLI, command `kiste`) and `@quirkfish/kiste-api` (the API
   client): the npm name `kiste` and the scope `@kiste` belong to others. The internal packages keep `@kiste/*` (#55).
+- The server runs on Hono 5 (`hono` 5.0.3). The MCP SDK still brings Hono 4 for its own transports, which Kiste does
+  not use (#70).

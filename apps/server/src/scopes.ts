@@ -3,7 +3,7 @@
 // entry and every entry a route; at runtime an API token gets 403 for a route without an entry (fail closed).
 //
 // The key is the method the route is registered with (`ALL` for `router.all`) and its path as Hono knows it
-// (`c.req.routePath`): with `/api/v1` in front and `:param` instead of `{param}`.
+// (`routePath(c)` from `hono/route`): with `/api/v1` in front and `:param` instead of `{param}`.
 import type { ProjectRole, TokenScope } from "@kiste/core";
 
 /** Where a token's project restriction takes the project of a route from. */
