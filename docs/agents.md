@@ -34,7 +34,7 @@ Only a global admin manages agents and their tokens.
 
 For an agent, all three are usual, so all three are preselected; the form does not offer `verdict` for agents. An agent that only reviews needs `read` and `comment`. Most commands also need `read`: Kiste resolves a reference such as `moonbase/anchor` with a read request (tables in 2.1 and 4.1).
 
-**Roles.** Humans have a role per project ([ADR 0016](decisions/0016-project-roles-and-membership.md)); each role includes the ones below it. The role ladder matches the scope ladder: `read` needs at least viewer, `comment` commenter, `write` editor. A token gets the "API token" column, and only as far as the role also allows (see below). The README has the same table.
+**Roles.** Humans have a role per project ([ADR 0016](decisions/0016-project-roles-and-membership.md)); each role includes the ones below it. The role ladder matches the scope ladder: `read` needs at least viewer, `comment` commenter, `write` editor. A token gets the "API token" column, and only as far as the role also allows (see below). [features.md](features.md#accounts-and-roles) has the same table.
 
 | What | Viewer | Commenter | Editor | Project admin | Global admin | API token |
 |---|---|---|---|---|---|---|

@@ -1,5 +1,8 @@
 # Kiste
 
+[![CI](https://github.com/quirkfish/kiste/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/quirkfish/kiste/actions/workflows/ci.yml)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+
 Kiste is a self-hosted asset manager for game development, built for AI agents and humans alike. Agents generate images, 3D models, audio and video and upload them through a REST API, a CLI or MCP, together with their provenance: prompt, seed, tool and source assets. Humans review the results in the web UI, on the desktop or on their phone: they compare candidates and versions, comment on a precise spot, and approve or reject. That feedback flows straight back to the agents, which pick it up and deliver the next version.
 
 ![The start page: projects with what is new, and the questions agents left for you](docs/images/start-page.webp)
@@ -83,15 +86,18 @@ The full guide for agents (tokens and scopes, conventions for descriptions and t
 
 Kiste does what the feature list above says and is in daily use for game projects. Before 1.0 the API, the CLI and the database may still change in breaking ways; migrations upgrade existing data automatically, and the [changelog](CHANGELOG.md) lists what changed.
 
-Next, roughly in this order: S3-compatible storage, previews and duration for video and audio via ffmpeg, an optional Blender worker for `.blend` previews, Windows support for server and CLI, and an accessibility review of the web UI. Later ideas include boards, saved searches, notifications and webhooks, OIDC sign-in and Postgres. The full list with its state is in [docs/requirements.md](docs/requirements.md#8-roadmap); bugs and plans are GitHub issues.
+Next, roughly in this order: S3-compatible storage, previews and duration for video and audio via ffmpeg, an optional Blender worker for `.blend` previews, and an accessibility review of the web UI. Later ideas include boards, saved searches, notifications and webhooks, OIDC sign-in and Postgres. The full list with its state is in [docs/requirements.md](docs/requirements.md#8-roadmap); bugs and plans are GitHub issues.
 
 ## Documentation
 
-- [docs/agents.md](docs/agents.md) – how agents use Kiste
-- [docs/features.md](docs/features.md) – features in detail, roles, guest links, configuration, privacy
+The [documentation index](docs/README.md) says where to find what:
+
+- [docs/features.md](docs/features.md) – what Kiste does in detail: roles, guest links, configuration, privacy and audit log
+- [docs/agents.md](docs/agents.md) – connecting an agent: tokens and scopes, CLI, MCP tools, conventions, example workflows
 - [docs/operations.md](docs/operations.md) – backup, restore, upgrade, key rotation
+- REST API – the OpenAPI document at `/api/v1/openapi.json` on your server (a copy is in [packages/api](packages/api/openapi.json))
 - [docs/requirements.md](docs/requirements.md) – requirements with their current state and the roadmap
-- [docs/decisions/](docs/decisions/) – architecture decision records (ADRs)
+- [docs/decisions/](docs/decisions/README.md) – architecture decision records (ADRs): why Kiste is built this way
 
 ## Development
 
@@ -118,12 +124,16 @@ Repository layout:
 
 Database migrations (`packages/core/drizzle/`) are generated from the schema, never written by hand: `pnpm --filter @kiste/core db:generate --name <name>`. How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md); project rules are in [CLAUDE.md](CLAUDE.md).
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks, Conventional Commits and the Developer Certificate of Origin (sign off each commit with `git commit -s`). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Please report vulnerabilities privately, not in public issues: see [SECURITY.md](SECURITY.md).
+
 ## License
 
 Kiste is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). The API client in `packages/api` is licensed under the [MIT License](packages/api/LICENSE), so you can use it in your own tools, including closed ones. See [ADR 0030](docs/decisions/0030-license.md) for the reasons.
 
 Third-party licenses: the web app serves the notices of everything it bundles at `/third-party-licenses.txt`; the CLI bundle carries them at its end; the Docker image keeps each package's own license files.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md): setup, checks, Conventional Commits and the Developer Certificate of Origin (sign off each commit with `git commit -s`). Security problems: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).

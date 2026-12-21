@@ -5,6 +5,7 @@
 - Supersedes [ADR 0014](0014-outcome-of-a-run.md) and the addendum on candidate tiles in [ADR 0012](0012-web-ui-workshop-and-library.md); amends [ADR 0006](0006-candidate-sets-as-special-assets.md) (marks, promotion) and [ADR 0016](0016-project-roles-and-membership.md) (creating projects).
 - Amended by [ADR 0021](0021-inbox-only-for-questions.md): a set with a favorite no longer waits for a human; raw sets; "Looks good" no longer changes the current version; the "Picked …" thread hangs on the candidate; "Picked" only after a human decision.
 - Amended by [ADR 0025](0025-cast-and-pass.md): every human `picked` decision approves the pick's version; the "Candidate sets" tab is gone, runs are shown on their asset.
+- Amended by [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md#amendment-2026-12-21-the-scope-verdict-d-2) (amendment 2026-12-21): a token decides a set only with the scope `verdict` besides `write`.
 
 ## Context
 

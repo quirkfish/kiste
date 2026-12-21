@@ -57,7 +57,7 @@ A candidate set holds the variants of one generation run side by side ([ADR 0020
 
 ## Review: comments, status, cast and pass
 
-- **Comments** are threads per version with Markdown and @mentions; they are open or resolved, and resolving can name the version that fixes the issue.
+- **Comments** are threads per version with Markdown and @mentions (at most 20,000 characters); they are open or resolved, and resolving can name the version that fixes the issue. A comment over 1,500 characters or 20 lines shows its start with "Show more"; expanded, a comment over 10,000 characters shows as plain text, and Markdown nested deeper than 16 levels (also in `.md` files) is shown flat from there on.
 - **Anchored comments** ([ADR 0013](decisions/0013-anchored-comments.md)): a comment can hang on a point in an image, on lines in a text, or on a spot on a 3D model (with node and camera). Agents read the location with pixels, lines and node names, and can anchor comments themselves. Time ranges in audio and video work through the API, CLI and MCP; the web UI does not show them yet.
 - **Status** per version: draft → in review → approved / rejected. Only humans approve and reject; agents set only `draft` and `review`.
 - **Cast** ([ADR 0025](decisions/0025-cast-and-pass.md)): the project page shows every asset once, ordered by what the game uses: Waiting for you, New, In game, Needed, Left the game, Never in game. "New" means changed since your last pass. In "New" a row offers "Looks good" and "None fits" directly, everything else is in the "…" menu. Images, 3D and video default to a grid.
