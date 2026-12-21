@@ -204,7 +204,7 @@ All configuration is through environment variables (`environment:` in `docker-co
 | `KISTE_PUBLIC_URL` | `http://localhost:<port>` | The address browsers use to open Kiste, for example behind a reverse proxy. The web UI accepts changes only from this origin (CSRF protection), and with `https` the session cookie is `Secure`. Links for agents, presigned URLs, invitation and reset links (`<KISTE_PUBLIC_URL>/invitation#t=…`) and guest links (`<KISTE_PUBLIC_URL>/s/…`) point here. **Set it whenever Kiste is not opened as `http://localhost:3000`**, otherwise sign-in and changes from the browser are rejected. |
 | `KISTE_ADMIN_TOKEN` | generated | Admin token for the API, at least 16 characters; use **at least 32 random characters** (for example `openssl rand -hex 32`), because failed attempts with the admin token lock nothing. Without it, Kiste generates one on first start and logs it **once**: `docker compose logs kiste \| grep adminToken`. |
 | `KISTE_JOB_CONCURRENCY` | `1` | Concurrent background jobs (thumbnails, metadata), 1–16 |
-| `KISTE_MAX_UPLOAD_BYTES` | `4294967296` (4 GiB) | Maximum size of one file uploaded through a presigned URL |
+| `KISTE_MAX_UPLOAD_BYTES` | `4294967296` (4 GiB) | Maximum size of one file uploaded through a presigned URL or as a resumable (tus) upload |
 | `KISTE_TRASH_DAYS` | `30` | Days in the trash before permanent deletion; `0` means never |
 | `KISTE_AUDIT_RETENTION_DAYS` | `0` | Days to keep security and content events in the audit log; `0` means unlimited. Applies to new entries only. |
 | `KISTE_AUDIT_ACCESS_RETENTION_DAYS` | `90` | Days to keep file downloads, issued download URLs and account locks in the audit log; `0` means unlimited. Applies to new entries only. |

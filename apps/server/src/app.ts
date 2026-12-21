@@ -194,7 +194,7 @@ export function createApp(options: AppOptions) {
   api.route("/", shareLinkRoutes(db, publicUrl));
   // Guest routes (ADR 0019): public, with their own check against the link row; never via `/blobs`.
   api.route("/", sharedRoutes(db, blobs));
-  api.route("/", blobRoutes({ db, blobs, uploadDir, logger }));
+  api.route("/", blobRoutes({ db, blobs, uploadDir, logger, maxUploadBytes }));
   api.route(
     "/",
     presignedRoutes({

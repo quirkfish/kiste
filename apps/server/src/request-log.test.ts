@@ -340,6 +340,28 @@ describe("suspicious, redaction and unreadable responses", () => {
     }
   });
 
+  test("tus upload IDs are redacted (S-08)", async () => {
+    const log = capture();
+    const t = testApp({ logger: log.logger });
+    const created = await t.app.request("/api/v1/uploads", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${TEST_TOKEN}`,
+        "Tus-Resumable": "1.0.0",
+        "Upload-Length": "1",
+      },
+    });
+    const id = (created.headers.get("location") ?? "").split("/").at(-1) ?? "";
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    log.mark();
+    await t.app.request(`/api/v1/uploads/${id}`, {
+      method: "HEAD",
+      headers: { Authorization: `Bearer ${TEST_TOKEN}`, "Tus-Resumable": "1.0.0" },
+    });
+    expect(log.last()).toMatchObject({ method: "HEAD", path: "/api/v1/uploads/[redacted]" });
+    expect(log.out.raw).not.toContain(id);
+  });
+
   test("details with a secret never in the log; unreadable or empty response without code", async () => {
     const log = capture();
     const app = miniApp(log);

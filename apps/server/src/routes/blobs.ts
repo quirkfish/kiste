@@ -6,6 +6,7 @@ import { FileStore } from "@tus/file-store";
 import { Server as TusServer } from "@tus/server";
 import { bodyLimit } from "hono/body-limit";
 import type { Logger } from "pino";
+import { type Actor, issuerOf } from "../auth.ts";
 import { serveBlob } from "../download.ts";
 import { errorBody } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
@@ -24,6 +25,21 @@ export const BlobSchema = z
   })
   .openapi("Blob");
 
+/**
+ * Metadata key of a tus upload that names who created it (S-08). Set by the server on creation, over whatever the
+ * client sent; only the same actor may resume, inspect or delete the upload.
+ */
+const OWNER_KEY = "kisteOwner";
+
+/** Form of a tus upload ID (16 random bytes, hex). */
+const UPLOAD_ID = /^[0-9a-f]{32}$/;
+
+/** Who an actor is for ownership of an upload: kind, user and token, as for the issuer of a presigned URL. */
+const ownerOf = (actor: Actor) => {
+  const { kind, userId, tokenId } = issuerOf(actor);
+  return `${kind}:${userId ?? ""}:${tokenId ?? ""}`;
+};
+
 /** `"abc…"` or `abc…` → `abc…` */
 const unquote = (etag: string | undefined) =>
   etag?.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
@@ -33,11 +49,14 @@ export function blobRoutes({
   blobs,
   uploadDir,
   logger,
+  maxUploadBytes,
 }: {
   db: Db;
   blobs: BlobStore;
   uploadDir: string;
   logger: Logger;
+  /** KISTE_MAX_UPLOAD_BYTES: the largest upload, announced in `Upload-Length` and counted while streaming. */
+  maxUploadBytes: number;
 }) {
   const router = createRouter();
 
@@ -136,10 +155,21 @@ export function blobRoutes({
     directory: uploadDir,
     expirationPeriodInMilliseconds: 7 * 24 * 60 * 60 * 1000,
   });
+  /** The owner of a creating request, for `onUploadCreate`; tus passes the same `Request` through. */
+  const creators = new WeakMap<Request, string>();
   const tus = new TusServer({
     path: "/api/v1/uploads",
     datastore,
     relativeLocation: true,
+    // Larger than allowed: 413 when creating (`Upload-Length`) and while streaming (also with `Upload-Defer-Length`).
+    maxSize: maxUploadBytes,
+    // No CORS headers: only the own origin uses /uploads (the web UI), and tus would answer `*`.
+    allowedOrigins: () => false,
+    async onUploadCreate(req, upload) {
+      const owner = creators.get(req);
+      if (!owner) throw new Error("tus upload created without an owner");
+      return { metadata: { ...upload.metadata, [OWNER_KEY]: owner } };
+    },
     async onUploadFinish(_req, upload) {
       // ponytail: copies the finished file into the BlobStore; renaming would be faster for very large files.
       const { sha256, size } = await blobs.put(datastore.read(upload.id));
@@ -156,15 +186,39 @@ export function blobRoutes({
     60 * 60 * 1000,
   ).unref();
 
-  router.all("/uploads", (c) => tus.handleWeb(c.req.raw));
-  router.all("/uploads/*", (c) => tus.handleWeb(c.req.raw));
+  /** 405 for `GET`: there is no reading path for uploads (ADR 0016); tus would serve a finished file. */
+  const noReading = () =>
+    new Response(JSON.stringify(errorBody("method_not_allowed", "Uploads cannot be read")), {
+      status: 405,
+      headers: { "content-type": "application/json", allow: "POST, HEAD, PATCH, DELETE, OPTIONS" },
+    });
+  router.all("/uploads", (c) => {
+    if (c.req.method === "GET") return noReading();
+    if (c.req.method === "POST") creators.set(c.req.raw, ownerOf(c.get("actor")));
+    return tus.handleWeb(c.req.raw);
+  });
+  router.all("/uploads/*", async (c) => {
+    if (c.req.method === "GET") return noReading();
+    if (c.req.method !== "OPTIONS") {
+      const id = c.req.path.split("/").at(-1) ?? "";
+      // Someone else's upload looks like an unknown one (ADR 0008). One without an owner (created before this check)
+      // belongs to nobody; it expires after seven days. tus IDs are 32 hex digits; anything else is no upload.
+      const upload = UPLOAD_ID.test(id)
+        ? await datastore.getUpload(id).catch(() => undefined)
+        : undefined;
+      if (!upload || upload.metadata?.[OWNER_KEY] !== ownerOf(c.get("actor"))) {
+        return c.json(errorBody("not_found", "Upload not found"), 404);
+      }
+    }
+    return tus.handleWeb(c.req.raw);
+  });
   router.openAPIRegistry.registerPath({
     method: "post",
     path: "/uploads",
     tags: ["Files"],
     summary: "Create a resumable upload (tus 1.0, extensions creation, termination, expiration)",
     description:
-      "Further requests (HEAD, PATCH, DELETE) go to the URL from the `Location` header. After the last PATCH, `Kiste-Blob-Sha256` contains the hash of the blob. The MIME type is the metadata item `filetype` from `Upload-Metadata`, stored normalized as with `PUT /blobs`.",
+      "Further requests (HEAD, PATCH, DELETE) go to the URL from the `Location` header; only the actor that created the upload (same kind of sign-in, user and token) may send them, anyone else gets 404. `GET` is 405: an upload cannot be read back. At most `KISTE_MAX_UPLOAD_BYTES` (default 4 GiB), otherwise 413 on creation or while sending. After the last PATCH, `Kiste-Blob-Sha256` contains the hash of the blob. The MIME type is the metadata item `filetype` from `Upload-Metadata`, stored normalized as with `PUT /blobs`.",
     responses: { 201: { description: "Upload created" }, ...errorResponses() },
   });
 
