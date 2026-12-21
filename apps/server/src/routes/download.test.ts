@@ -42,6 +42,9 @@ describe("GET /blobs/{sha256}", () => {
     const outside = await get(`/blobs/${sha}`, { Range: "bytes=20-" });
     expect(outside.status).toBe(416);
     expect(outside.headers.get("content-range")).toBe("bytes */10");
+    // The error body is JSON, not labelled with the blob's type.
+    expect(outside.headers.get("content-type")).toMatch(/^application\/json/);
+    expect(outside.headers.get("content-disposition")).toBeNull();
   });
 
   test("If-None-Match → 304, HEAD without body", async () => {
@@ -127,7 +130,7 @@ describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
     expect((await get(`/assets/${asset.id}/versions/2/files/hull.glb`)).status).toBe(404);
   });
 
-  test("text is served as UTF-8, active types and other files keep their type", async () => {
+  test("text is served as UTF-8, other files keep their type", async () => {
     const { api, upload, get } = await setup();
     await api("POST", "/projects", { name: "P" });
     const types = [
@@ -138,7 +141,7 @@ describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
       ["data.json", "application/json", "application/json"],
       ["image.png", "image/png", "image/png"],
       ["hull.glb", "model/gltf-binary", "model/gltf-binary"],
-      ["page.html", "text/html", "text/html"],
+      ["page.html", "text/html", "text/html; charset=utf-8"],
       ["logo.svg", "image/svg+xml", "image/svg+xml"],
     ] as const;
     const files = await Promise.all(
@@ -163,9 +166,95 @@ describe("GET /assets/{id}/versions/{n}/files/{path}", () => {
     expect((await get(`/blobs/${text?.sha256}`)).headers.get("content-type")).toBe(
       "text/plain; charset=utf-8",
     );
-    // HTML stays a download, without an addition to the type.
+    // HTML stays a download.
     const html = await get(`/assets/${asset.id}/versions/1/files/page.html`);
     expect(html.headers.get("content-disposition")).toMatch(/^attachment;/);
+  });
+
+  test("only allowlisted types come inline; script and style types are sent as plain text", async () => {
+    const { api, upload, get } = await setup();
+    await api("POST", "/projects", { name: "P" });
+    // [path, uploaded type, served type, disposition]
+    const types = [
+      ["image.png", "image/png", "image/png", "inline"],
+      ["photo.jpg", "image/jpeg", "image/jpeg", "inline"],
+      ["tone.wav", "audio/wav", "audio/wav", "inline"],
+      ["clip.webm", "video/webm", "video/webm", "inline"],
+      ["hull.glb", "model/gltf-binary", "model/gltf-binary", "inline"],
+      ["note.txt", "text/plain", "text/plain; charset=utf-8", "inline"],
+      ["app.js", "text/javascript", "text/plain; charset=utf-8", "attachment"],
+      ["app.mjs", "application/javascript", "text/plain; charset=utf-8", "attachment"],
+      ["old.js", "application/x-javascript", "text/plain; charset=utf-8", "attachment"],
+      ["es.js", "text/ecmascript", "text/plain; charset=utf-8", "attachment"],
+      ["v1.js", "text/javascript1.5", "text/plain; charset=utf-8", "attachment"],
+      ["style.css", "text/css", "text/plain; charset=utf-8", "attachment"],
+      ["page.xsl", "text/xsl", "text/xsl; charset=utf-8", "attachment"],
+      ["feed.xml", "application/rss+xml", "application/rss+xml", "attachment"],
+      ["doc.pdf", "application/pdf", "application/pdf", "attachment"],
+      ["README.md", "text/markdown", "text/markdown; charset=utf-8", "attachment"],
+      ["logo.svg", "image/svg+xml", "image/svg+xml", "attachment"],
+    ] as const;
+    const files = await Promise.all(
+      types.map(async ([path, mime]) => ({
+        path,
+        sha256: await upload(`content of ${path}`, mime),
+        role: path === "note.txt" ? ("main" as const) : ("extra" as const),
+      })),
+    );
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Files",
+      version: { files },
+    });
+    for (const [path, , served, disposition] of types) {
+      const res = await get(`/assets/${asset.id}/versions/1/files/${path}`);
+      expect([path, res.headers.get("content-type")]).toEqual([path, served]);
+      expect([path, res.headers.get("content-disposition")?.split(";")[0]]).toEqual([
+        path,
+        disposition,
+      ]);
+    }
+    // Without a file name (`/blobs/{sha}`) an allowlisted type has no disposition, any other one is an attachment.
+    const png = files.find((f) => f.path === "image.png");
+    expect((await get(`/blobs/${png?.sha256}`)).headers.get("content-disposition")).toBeNull();
+    const xsl = files.find((f) => f.path === "page.xsl");
+    expect((await get(`/blobs/${xsl?.sha256}`)).headers.get("content-disposition")).toMatch(
+      /^attachment;/,
+    );
+  });
+
+  test("script, style, worker and XSLT loads are refused, images and fetches are not", async () => {
+    const { api, upload, get } = await setup();
+    await api("POST", "/projects", { name: "P" });
+    const sha = await upload("window.x = 1", "text/javascript");
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Script",
+      version: { files: [{ path: "app.js", sha256: sha, role: "main" }] },
+    });
+    const refused = [
+      "script",
+      "style",
+      "worker",
+      "sharedworker",
+      "serviceworker",
+      "audioworklet",
+      "paintworklet",
+      "xslt",
+    ];
+    for (const path of [`/blobs/${sha}`, `/assets/${asset.id}/versions/1/files/app.js`]) {
+      for (const dest of refused) {
+        const res = await get(path, { "Sec-Fetch-Dest": dest });
+        expect([path, dest, res.status]).toEqual([path, dest, 403]);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          "destination_refused",
+        );
+      }
+      for (const dest of ["empty", "image", "audio", "video", "document"]) {
+        const res = await get(path, { "Sec-Fetch-Dest": dest });
+        expect([path, dest, res.status]).toEqual([path, dest, 200]);
+      }
+    }
   });
 
   test("an old row with its own `charset` keeps it", async () => {
