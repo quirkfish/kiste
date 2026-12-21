@@ -1,4 +1,5 @@
-// Crafted files from the security review (#8, S-02 and S-03): parsing stays linear and memory stays bounded.
+// Crafted files from the security review (#8, S-02 and S-03): parsing stays linear and memory stays bounded. Times are
+// taken from `parseFile` in this process, without starting the parser process of `extractMetadata`.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import {
   registerBlob,
   searchPromptOf,
 } from "./db/index.ts";
-import { extractMetadata, MAX_RAW_TOTAL_BYTES, parseA1111 } from "./metadata.ts";
+import { extractMetadata, MAX_RAW_TOTAL_BYTES, parseA1111, parseFile } from "./metadata.ts";
 import { createLocalBlobStore } from "./storage.ts";
 import { createThumbnails } from "./thumbnails.ts";
 
@@ -44,9 +45,7 @@ describe("linear time (S-02)", () => {
   test("A1111 settings line with a long run of spaces", async () => {
     for (const n of [3200, 200_000]) {
       const png = pngWith(tEXt("parameters", `a\nSteps: 1, ${" ".repeat(n)}`));
-      const { result, ms } = await timed(() =>
-        extractMetadata(png, { mime: "image/png", path: "a.png" }),
-      );
+      const { result, ms } = await timed(() => parseFile(png, { isPng: true }));
       expect(ms).toBeLessThan(200);
       expect(result.generator).toEqual({ tool: "a1111", prompt: "a", steps: 1 });
     }
@@ -92,9 +91,7 @@ describe("linear time (S-02)", () => {
         accessors: [{ componentType: 5126, count: 1_000_000, type: "VEC3" }],
       }),
     );
-    const { result, ms } = await timed(() =>
-      extractMetadata(gltf, { mime: "model/gltf+json", path: "a.gltf" }),
-    );
+    const { result, ms } = await timed(() => parseFile(gltf, { isPng: false, gltf: "gltf" }));
     expect(ms).toBeLessThan(200);
     // 300 × a million vertices is above the exact budget: the box comes from the mesh's own box, here the same.
     expect(result.model?.boundingBox).toEqual({
@@ -111,9 +108,7 @@ describe("linear time (S-02)", () => {
         accessors: [{ componentType: 5126, count: 1_000_000_000, type: "VEC3" }],
       }),
     );
-    const { result, ms } = await timed(() =>
-      extractMetadata(gltf, { mime: "model/gltf+json", path: "a.gltf" }),
-    );
+    const { result, ms } = await timed(() => parseFile(gltf, { isPng: false, gltf: "gltf" }));
     expect(ms).toBeLessThan(200);
     expect(result.warnings).toEqual([
       { code: "model_unreadable", params: { detail: expect.stringContaining("bufferView") } },
@@ -144,9 +139,7 @@ describe("linear time (S-02)", () => {
         ],
       }),
     );
-    const { result, ms } = await timed(() =>
-      extractMetadata(gltf, { mime: "model/gltf+json", path: "a.gltf" }),
-    );
+    const { result, ms } = await timed(() => parseFile(gltf, { isPng: false, gltf: "gltf" }));
     expect(ms).toBeLessThan(500);
     expect(result.model?.boundingBox).toEqual({
       min: [0, 0, 1],
@@ -175,7 +168,7 @@ describe("bounded memory (S-03)", () => {
       pngWith(...Array.from({ length: 23 }, (_, i) => (i % 2 ? zTXt : iTXt)(`k${i}`))),
     ]) {
       const rss = process.memoryUsage().rss;
-      const meta = await extractMetadata(png, { mime: "image/png", path: "a.png" });
+      const meta = await parseFile(png, { isPng: true });
       expect(process.memoryUsage().rss - rss).toBeLessThan(100 * 1024 * 1024);
       expect(meta.raw).toBeUndefined();
       expect(meta.warnings).toContainEqual({

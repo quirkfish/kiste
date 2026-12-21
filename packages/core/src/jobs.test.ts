@@ -13,6 +13,7 @@ import {
   createVersion,
   type Db,
   enqueueJob,
+  failJob,
   getVersionById,
   JobError,
   openDb,
@@ -282,6 +283,31 @@ describe("Worker", () => {
       lockedUntil: null,
       errorCode: "job_interrupted",
     });
+  });
+
+  test("a job that keeps getting lost ends after 2 attempts, even with 5 allowed; ordinary errors keep all 5", () => {
+    // Default `maxAttempts` (5): the process died twice in the middle of the job.
+    enqueueJob(db, { type: "crashes", payload: {} });
+    expect(claimJob(db, 60_000)?.attempts).toBe(1);
+    expect(releaseRunningJobs(db)).toBe(1);
+    expect(claimJob(db, 60_000)?.attempts).toBe(2);
+    expect(releaseRunningJobs(db)).toBe(0);
+    expect(jobRows()[0]).toMatchObject({ status: "failed", errorCode: "job_interrupted" });
+    // The same with an expired lease instead of a restart.
+    const later = (s: number) => new Date(Date.now() + s * 1000);
+    enqueueJob(db, { type: "hangs", payload: {} });
+    expect(claimJob(db, 1000)?.attempts).toBe(1);
+    expect(claimJob(db, 1000, later(2))?.attempts).toBe(2);
+    expect(claimJob(db, 1000, later(4))).toBeUndefined();
+    expect(jobRows()[1]).toMatchObject({ status: "failed", errorCode: "job_interrupted" });
+    // An error that is reported normally is retried up to `maxAttempts`.
+    const job = enqueueJob(db, { type: "fails", payload: {} });
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const claimed = claimJob(db, 60_000);
+      expect(claimed).toMatchObject({ id: job.id, attempts: attempt });
+      if (claimed) failJob(db, claimed, { code: "job_failed", message: "x" }, 0);
+    }
+    expect(jobRows()[2]).toMatchObject({ status: "failed", attempts: 5, errorCode: "job_failed" });
   });
 
   test("a run without work does not write: it works even while another connection is writing", () => {

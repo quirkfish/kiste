@@ -61,14 +61,22 @@ const INTERRUPTED = {
 } as const;
 
 /**
+ * A job that was lost in the middle of its work (the process died or hung, the lease expired) is tried at most this
+ * often, even with more `maxAttempts`: a file that crashes the server would otherwise crash it 5 times (#11). Ordinary
+ * errors still get all of `maxAttempts`.
+ */
+export const MAX_INTERRUPTED_ATTEMPTS = 2;
+const interruptedLimit = sql`min(${jobs.maxAttempts}, ${MAX_INTERRUPTED_ATTEMPTS})`;
+
+/**
  * Takes the oldest due job and locks it for `leaseMs`. A waiting job is due after `run_after`, a running one when its
- * lease has expired (worker hangs or is gone). If such a job has used up its attempts, it counts as failed instead of
- * running again: a job that crashes the worker should not keep crashing it forever.
+ * lease has expired (worker hangs or is gone). If such a job has used up its attempts (`MAX_INTERRUPTED_ATTEMPTS` at most),
+ * it counts as failed instead of running again: a job that crashes the worker should not keep crashing it.
  */
 export function claimJob(db: Conn, leaseMs: number, now = new Date()): Job | undefined {
   return db.transaction((tx) => {
     const lost = and(eq(jobs.status, "running"), lte(jobs.lockedUntil, now));
-    const exhausted = and(lost, gte(jobs.attempts, jobs.maxAttempts));
+    const exhausted = and(lost, gte(jobs.attempts, interruptedLimit));
     // Look first, then write: a run without work (every second while nothing is pending) stays a read.
     if (tx.select({ id: jobs.id }).from(jobs).where(exhausted).limit(1).get()) {
       tx.update(jobs).set(INTERRUPTED).where(exhausted).run();
@@ -79,7 +87,7 @@ export function claimJob(db: Conn, leaseMs: number, now = new Date()): Job | und
       .where(
         or(
           and(eq(jobs.status, "pending"), lte(jobs.runAfter, now)),
-          and(lost, lt(jobs.attempts, jobs.maxAttempts)),
+          and(lost, lt(jobs.attempts, interruptedLimit)),
         ),
       )
       .orderBy(asc(jobs.runAfter))
@@ -127,7 +135,7 @@ export function failJob(db: Conn, job: Job, failure: JobFailure, retryInMs: numb
 
 /**
  * On start: release jobs that were in the middle of their work during the last run right away; if they already had all
- * their attempts, they have failed (as with an expired lease in `claimJob`).
+ * their attempts (`MAX_INTERRUPTED_ATTEMPTS` at most), they have failed (as with an expired lease in `claimJob`).
  * ponytail: assumes exactly one server process works the queue.
  */
 export function releaseRunningJobs(db: Conn): number {
@@ -135,7 +143,7 @@ export function releaseRunningJobs(db: Conn): number {
     const running = eq(jobs.status, "running");
     tx.update(jobs)
       .set(INTERRUPTED)
-      .where(and(running, gte(jobs.attempts, jobs.maxAttempts)))
+      .where(and(running, gte(jobs.attempts, interruptedLimit)))
       .run();
     return tx
       .update(jobs)
