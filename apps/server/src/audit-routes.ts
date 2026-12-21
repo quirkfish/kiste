@@ -100,6 +100,7 @@ export const ROUTE_AUDIT: ReadonlyMap<string, RouteAudit> = new Map(
     "PATCH /api/v1/projects/:project": ["project.updated"],
     "POST /api/v1/projects/:project/archive": ["project.archived"],
     "POST /api/v1/projects/:project/unarchive": ["project.unarchived"],
+    "DELETE /api/v1/projects/:project": ["project.deleted"],
 
     // Assets; tags on creation write no row of their own.
     "POST /api/v1/assets": ["asset.created", "version.created"],

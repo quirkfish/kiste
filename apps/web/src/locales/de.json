@@ -330,7 +330,43 @@
     "archiveHint": "Ein archiviertes Projekt verschwindet aus der Seitenleiste und den Listen. Gelöscht wird nichts, und hier lässt es sich jederzeit wiederherstellen.",
     "archivedHint": "Dieses Projekt ist archiviert. Nach dem Wiederherstellen steht es wieder in der Seitenleiste und den Listen.",
     "archiveConfirmTitle": "„{{name}}“ archivieren?",
-    "archiveConfirmDescription": "Das Projekt verschwindet aus der Seitenleiste und den Listen, seine Gast-Links ruhen. Gelöscht wird nichts; wiederherstellen lässt es sich in seinen Einstellungen."
+    "archiveConfirmDescription": "Das Projekt verschwindet aus der Seitenleiste und den Listen, seine Gast-Links ruhen. Gelöscht wird nichts; wiederherstellen lässt es sich in seinen Einstellungen.",
+    "delete": {
+      "title": "Projekt löschen",
+      "hint": "Löscht das archivierte Projekt endgültig, sofort und ohne Papierkorb: alle Assets und Kandidaten-Sets mit ihren Versionen, Dateien, Kommentaren, Gast-Links und Mitgliedern. Das lässt sich nicht rückgängig machen.",
+      "open": "Projekt löschen …",
+      "confirmTitle": "„{{name}}“ endgültig löschen?",
+      "confirmDescription": "Das lässt sich nicht rückgängig machen. Dateien, die ein anderes Projekt nutzt, bleiben; alles andere des Projekts ist weg, und seine Adresse wird frei.",
+      "count": {
+        "assets_one": "{{n}} Asset",
+        "assets_other": "{{n}} Assets",
+        "candidateSets_one": "{{n}} Kandidaten-Set",
+        "candidateSets_other": "{{n}} Kandidaten-Sets",
+        "versions_one": "{{n}} Version",
+        "versions_other": "{{n}} Versionen",
+        "comments_one": "{{n}} Kommentar",
+        "comments_other": "{{n}} Kommentare",
+        "guestLinks_one": "{{n}} Gast-Link",
+        "guestLinks_other": "{{n}} Gast-Links",
+        "members_one": "{{n}} Mitglied verliert den Zugang",
+        "members_other": "{{n}} Mitglieder verlieren den Zugang",
+        "files_one": "{{n}} Datei, die nur dieses Projekt nutzt (etwa {{size}} werden frei)",
+        "files_other": "{{n}} Dateien, die nur dieses Projekt nutzt (etwa {{size}} werden frei)"
+      },
+      "inGame_one": "{{count}} Asset ist noch im Spiel (kiste.json). Das Spiel behält seine Kopie, aber kiste sync und kiste pull finden das Projekt nicht mehr.",
+      "inGame_other": "{{count}} Assets sind noch im Spiel (kiste.json). Das Spiel behält seine Kopien, aber kiste sync und kiste pull finden das Projekt nicht mehr.",
+      "needed_one": "{{count}} Asset ist als gebraucht markiert:",
+      "needed_other": "{{count}} Assets sind als gebraucht markiert:",
+      "more_one": "und {{count}} weiteres",
+      "more_other": "und {{count}} weitere",
+      "typeSlug": "Zum Bestätigen die Adresse des Projekts {{slug}} eintippen",
+      "submit": "Endgültig löschen",
+      "errors": {
+        "project_not_archived": "Nur ein archiviertes Projekt lässt sich löschen. Archiviere es zuerst.",
+        "confirm_mismatch": "Die eingetippte Adresse passt nicht zum Projekt.",
+        "not_found": "Dieses Projekt gibt es nicht mehr."
+      }
+    }
   },
   "projectColors": {
     "amber": "Bernstein",
@@ -1396,7 +1432,8 @@
         "created": "hat das Projekt angelegt",
         "updated": "hat das Projekt geändert",
         "archived": "hat das Projekt archiviert",
-        "unarchived": "hat das Projekt wiederhergestellt"
+        "unarchived": "hat das Projekt wiederhergestellt",
+        "deleted": "hat das Projekt endgültig gelöscht"
       },
       "asset": {
         "created": "hat das Asset angelegt",

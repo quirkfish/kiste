@@ -128,6 +128,7 @@ describe("Table", () => {
     expect(indexes.map((i) => i.name)).toEqual([
       "share_links_asset",
       "share_links_token_sha256_unique",
+      "share_links_version",
     ]);
     expect(indexes[1]?.sql).toMatch(/^CREATE UNIQUE INDEX .*\(`token_sha256`\)$/);
     expect(indexes[0]?.sql).toMatch(/\(`asset_id`,`created_at`\)$/);

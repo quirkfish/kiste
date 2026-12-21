@@ -4,6 +4,7 @@
 - Date: 2026-10-20
 - Amended by [ADR 0020](0020-choice-with-agent-favorite.md): agent tokens without a project restriction may create projects (see "Creating projects, moving, moderation").
 - Amended by [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md#amendment-2026-12-21-the-scope-verdict-d-2) (amendment 2026-12-21): with a token, approving, rejecting and deciding a set also need the scope `verdict`, which only a human's personal token can have.
+- Amended by [ADR 0035](0035-deleting-archived-projects.md): project admins delete an archived project for good (session or admin token, never with a token).
 - Amended by [ADR 0033](0033-blob-access-and-judged-versions.md): a blob is read or attached by SHA-256 only if a version in a reachable project references it or the actor's user uploaded it; agents keep judged versions as they are and do not make rejected ones current.
 - Amends [ADR 0004](0004-sessions-for-web-tokens-for-agents.md) (one actor per request, now with a role) and [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) (project checks for sessions, which ADR 0008 deferred).
 
@@ -51,7 +52,7 @@ Accounts, invitation and reset are in [ADR 0017](0017-accounts-invitation-and-re
 | Revoke a guest link (ADR 0019) | – | – | only own | yes | yes (session only) | no |
 | Own account: password, name, own tokens (ADR 0017) | yes | yes | yes | yes | yes (session only) | no |
 
-Later ADRs add further project-admin actions in the same table (`ROUTE_ACCESS`): deleting an asset for good ([ADR 0024](0024-trash-and-deletion-suggestions.md)) and removing a consumer ([ADR 0026](0026-consumers-per-project.md)).
+Later ADRs add further project-admin actions in the same table (`ROUTE_ACCESS`): deleting an asset for good ([ADR 0024](0024-trash-and-deletion-suggestions.md)), removing a consumer ([ADR 0026](0026-consumers-per-project.md)) and deleting an archived project for good ([ADR 0035](0035-deleting-archived-projects.md)).
 
 The admin token may do everything that needs no user. Inbox, open feedback, own tokens, password and name return 403 `forbidden` for it; `POST /setup` works only with it. The guest-link management routes require a session (ADR 0019); the admin token gets 403 `forbidden` there and reaches guest links only by disabling their creator. The "API token" column applies to personal tokens of humans, admins included, and to agent tokens.
 

@@ -681,7 +681,91 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete an archived project for good
+         * @description From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`; agents never delete projects). Only an archived project (otherwise 409 `project_not_archived`), and only if `confirm` is its slug (otherwise 422 `confirm_mismatch`). Deletes at once, without a trash period, everything of the project: assets and candidate sets (the trash included) with versions, comments, guest links, history and "in game" lists, the members, the project in pending invitations and in token project lists (a token restricted to only this project is revoked). Assets in game or needed do not block. Files nothing references anymore disappear from the store; files another project references stay. The slug is free again afterwards. Returns the preview's numbers as they were, `blobs`: freed files, `tokensRevoked`: revoked tokens.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID or slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProjectDeletion"];
+                };
+            };
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectDeleted"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not signed in or token invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found, or in a project the actor may not see (same response) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflict, e.g. slug taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Semantically invalid */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** @description From project admin, only when signed in or with the admin token (an API token acts at most as editor: 403 `insufficient_role`). Any project admin changes name, description and color (`color`). Only global admins change the slug: a different `slug` otherwise yields 403 `admin_required` without a change; the current slug is allowed. 409: slug taken or equal to the ID of a project. */
@@ -912,6 +996,84 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/deletion-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What deleting the project would take with it
+         * @description From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`). Any project, archived or not; the numbers the web UI's confirmation dialog shows (ADR 0035).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID or slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Preview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectDeletionPreview"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not signed in or token invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found, or in a project the actor may not see (same response) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9185,6 +9347,41 @@ export interface components {
             description?: string;
             color?: components["schemas"]["ProjectColor"];
         };
+        /** @description What deleting the project takes with it (ADR 0035). `assets` counts normal assets (trash included), `comments` replies too. `inGame` and `needed` name at most 20 assets; the counts name all. `files` and `bytes`: files only this project references (no version of another project), which go with it; approximate. */
+        ProjectDeletionPreview: {
+            assets: number;
+            candidateSets: number;
+            versions: number;
+            comments: number;
+            guestLinks: number;
+            members: number;
+            inGame: {
+                count: number;
+                assets: {
+                    slug: string;
+                    name: string;
+                }[];
+            };
+            needed: {
+                count: number;
+                assets: {
+                    slug: string;
+                    name: string;
+                    purpose: string;
+                }[];
+            };
+            files: number;
+            bytes: number;
+        };
+        /** @description What deleting the project takes with it (ADR 0035). `assets` counts normal assets (trash included), `comments` replies too. `inGame` and `needed` name at most 20 assets; the counts name all. `files` and `bytes`: files only this project references (no version of another project), which go with it; approximate. */
+        ProjectDeleted: components["schemas"]["ProjectDeletionPreview"] & {
+            blobs: number;
+            tokensRevoked: number;
+        };
+        /** @description `confirm`: the project's slug, as typed by the human */
+        ProjectDeletion: {
+            confirm: string;
+        };
         MemberList: {
             items: components["schemas"]["Member"][];
         };
@@ -10425,7 +10622,7 @@ export interface components {
             /** @description Time (from the ID) */
             at: string;
             /** @enum {string} */
-            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "asset.needed_set" | "asset.needed_cleared" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "version.rendition_added" | "version.renditions_regenerated" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
+            action: "project.created" | "project.updated" | "project.archived" | "project.unarchived" | "project.deleted" | "asset.created" | "asset.updated" | "asset.archived" | "asset.unarchived" | "asset.trashed" | "asset.restored" | "asset.purged" | "asset.deletion_suggested" | "asset.deletion_suggestion_cleared" | "asset.moved" | "asset.tags_changed" | "asset.needed_set" | "asset.needed_cleared" | "version.created" | "candidates.added" | "candidate_set.created" | "version.updated" | "version.made_current" | "version.status_changed" | "version.rendition_added" | "version.renditions_regenerated" | "candidates.promoted" | "set.outcome_set" | "set.outcome_cleared" | "set.favorite_set" | "set.decided" | "set.built" | "usage.synced" | "usage.consumer_removed" | "comment.deleted" | "comment.edited_by_other" | "comment.reopened" | "setup.completed" | "password.changed" | "token.created" | "token.revoked" | "agent.created" | "agent.renamed" | "user.created" | "invitation.created" | "invitation.revoked" | "invitation.redeemed" | "reset.issued" | "reset.redeemed" | "user.renamed" | "user.disabled" | "user.enabled" | "user.admin_granted" | "user.admin_revoked" | "member.added" | "member.role_changed" | "member.removed" | "share_link.created" | "share_link.revoked" | "audit.pruned" | "login.locked" | "file.downloaded" | "download_url.issued";
             actor: {
                 /**
                  * @description Admin token, session, API token or Kiste itself

@@ -299,6 +299,41 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    route: "DELETE /api/v1/projects/:project",
+    name: "delete archived project for good",
+    auth: NO_TOKEN,
+    setup: async (f) => {
+      await assetWithVersions(f, 2);
+      ok(await f.api("POST", `/projects/${f.project.id}/archive`));
+    },
+    run: (f, send) => send("DELETE", `/projects/${f.project.id}`, { confirm: "moonbase" }),
+    expect: (f) => [
+      {
+        action: "project.deleted",
+        project_id: f.project.id,
+        target_ref: "moonbase",
+        target_id: f.project.id,
+        details: {
+          name: "Moonbase",
+          slug: "moonbase",
+          assets: 1,
+          candidateSets: 0,
+          versions: 2,
+          comments: 0,
+          guestLinks: 0,
+          members: 0,
+          inGame: 0,
+          needed: 0,
+          files: 1,
+          bytes: 5,
+          tokensRevoked: 0,
+          tokensNarrowed: 0,
+          invitations: 0,
+        },
+      },
+    ],
+  },
+  {
     route: "POST /api/v1/assets",
     name: "asset without a version, with tags",
     auth: ALL,

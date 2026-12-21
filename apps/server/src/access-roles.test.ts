@@ -43,6 +43,9 @@ const EXCEPTIONS: Record<string, ProjectRole> = {
   "DELETE /api/v1/assets/:id": "project_admin",
   // Unregistering a consumer (ADR 0026).
   "DELETE /api/v1/projects/:project/consumers/:consumer": "project_admin",
+  // Deleting an archived project for good and its preview (ADR 0035).
+  "DELETE /api/v1/projects/:project": "project_admin",
+  "GET /api/v1/projects/:project/deletion-preview": "project_admin",
   // Your own from commenter; whether someone else's works is decided by moderation in core.
   "PATCH /api/v1/comments/:id": "commenter",
   "DELETE /api/v1/comments/:id": "commenter",
@@ -72,6 +75,8 @@ const PLAUSIBLE_EXCEPTIONS: string[] = [
   "GET /api/v1/assets/:id/share-links",
   // The "seen until" mark only writes one's own display state: any role from viewer (ADR 0025).
   "PUT /api/v1/projects/:project/seen",
+  // What deleting a project would take along: only for whoever may delete it (ADR 0035).
+  "GET /api/v1/projects/:project/deletion-preview",
 ];
 
 /** Routes with a project rule that never work with a token (`noToken`), maintained independently of the table. */
@@ -94,6 +99,9 @@ const NO_TOKEN_PATH = [
   "DELETE /api/v1/projects/:project/consumers/:consumer",
   // "Seen until" mark (ADR 0025): personal display state, only when signed in.
   "PUT /api/v1/projects/:project/seen",
+  // Deleting an archived project for good (ADR 0035): a human's decision.
+  "GET /api/v1/projects/:project/deletion-preview",
+  "DELETE /api/v1/projects/:project",
 ];
 /** Token actors of the matrix that are not the admin token; none is an agent token without project restriction. */
 const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];

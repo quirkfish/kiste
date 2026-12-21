@@ -63,6 +63,8 @@ The archive keeps owner (UID 1000, the user of the image) and permissions. From 
 
 After a restore, open presigned URLs and sessions created after the backup are gone; tokens created after it no longer work.
 
+A project deleted for good ([ADR 0035](decisions/0035-deleting-archived-projects.md)) comes back only this way: restore the backup to a separate data directory, export what you need from there (`kiste pull`, or the API with the admin token), and upload it again; restoring over the live data directory would also undo everything since the backup.
+
 ## Upgrade
 
 Migrations run automatically on start and change the database in place, so **back up before every upgrade**. Read the [changelog](../CHANGELOG.md) for breaking changes first; until 1.0, minor versions may contain them.

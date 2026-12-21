@@ -5,6 +5,7 @@
 - Implements F-94; changes the rule from [ADR 0018](0018-audit-log.md) and [ADR 0019](0019-guest-links.md) that nothing except comments can be deleted.
 - Extended by [ADR 0027](0027-cleanup-per-state.md): cleanup per state, runs go into the trash with their target.
 - Extended by [ADR 0028](0028-needed-for.md): an asset that is needed for something is protected like one in game (409 `needed`).
+- Amended by [ADR 0035](0035-deleting-archived-projects.md): an archived project is deleted for good at once, with all its assets, including those in game or needed.
 
 ## Context
 
