@@ -66,7 +66,7 @@ test("the CSP guard records a violation in a second and in an anonymous context"
       await expect
         .poll(() => guard.violations, { message: signedIn ? "angemeldet" : "anonym" })
         .toContainEqual(expect.stringContaining("script-src"));
-      expect(() => guard.assertNone()).toThrow();
+      await expect(guard.assertNone()).rejects.toThrow();
     } finally {
       await context.close();
     }

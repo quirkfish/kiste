@@ -63,13 +63,13 @@ test("tabs: details first, the switch is kept in the address (without a new hist
   await waitFor(() =>
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Details",
-      "Versions2",
-      "Comments0",
+      "Versions 2",
+      "Comments 0",
     ]),
   );
-  // The count is separated from the word in the name.
-  expect(screen.getByRole("tab", { name: "Versions, 2" })).toBeTruthy();
-  expect(screen.getByRole("tab", { name: "Comments, 0" })).toBeTruthy();
+  // The name is the visible label, the count separated from the word.
+  expect(screen.getByRole("tab", { name: "Versions 2" })).toBeTruthy();
+  expect(screen.getByRole("tab", { name: "Comments 0" })).toBeTruthy();
   // All contents are in the tree (their shortcuts work from every tab), one is visible.
   expect(screen.getAllByRole("tabpanel")).toHaveLength(3);
   expect(activePanel().getByRole("region", { name: "Files" })).toBeTruthy();
@@ -77,14 +77,14 @@ test("tabs: details first, the switch is kept in the address (without a new hist
   const before = router.history.length;
   pickTab(/Versions/);
   await waitFor(() => expect(router.state.location.search).toEqual({ tab: "versions" }));
-  expect(selectedTab()).toBe("Versions2");
+  expect(selectedTab()).toBe("Versions 2");
   expect(activePanel().getByRole("region", { name: "Versions" })).toBeTruthy();
   expect(router.history.length).toBe(before);
 
   // A link in the list switches the version and stays in the tab.
   fireEvent.click(activePanel().getByRole("link", { name: "Version 1" }));
   await waitFor(() => expect(router.state.location.search).toEqual({ v: 1, tab: "versions" }));
-  expect(selectedTab()).toBe("Versions2");
+  expect(selectedTab()).toBe("Versions 2");
 
   // Back to details: the default is not in the address.
   pickTab("Details");
@@ -184,14 +184,14 @@ test("“…” menu: no menu without write access; no move without admin rights
 test("shortcuts from every tab: c opens “Comments” with the editor; r (in the header) the reject dialog", async () => {
   const { router } = await open("/p/moonbase/a/hull?tab=versions");
   press("c");
-  expect(await screen.findByRole("combobox", { name: "New comment" })).toBeTruthy();
+  expect(await screen.findByRole("textbox", { name: "New comment" })).toBeTruthy();
   expect(selectedTab()).toMatch(/^Comments/);
   await waitFor(() => expect(router.state.location.search).toEqual({ tab: "comments" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
   // Approve and reject are in the header, not in a tab: their shortcuts work everywhere.
   pickTab(/Versions/);
-  await waitFor(() => expect(selectedTab()).toBe("Versions2"));
+  await waitFor(() => expect(selectedTab()).toBe("Versions 2"));
   press("r");
   expect(await screen.findByRole("dialog", { name: /Reject version 2/ })).toBeTruthy();
 });

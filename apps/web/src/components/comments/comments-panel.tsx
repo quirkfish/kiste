@@ -196,7 +196,11 @@ function Comments({
           >
             <MessageSquarePlusIcon />
             {t("comments.write")}
-            <kbd className="ml-1 hidden rounded border bg-secondary px-1 font-mono text-muted-foreground text-xs lg:inline">
+            {/* `aria-keyshortcuts` announces the key; in the name it would only get in the way. */}
+            <kbd
+              aria-hidden
+              className="ml-1 hidden rounded border bg-secondary px-1 font-mono text-muted-foreground text-xs lg:inline"
+            >
               {COMPOSE_KEY}
             </kbd>
           </Button>

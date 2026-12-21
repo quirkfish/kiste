@@ -156,7 +156,7 @@ test("shortcut c: as a viewer it opens no editor and is not in the help", async 
   await open("viewer");
   expect(press(document.body, { key: "c" })).toBe(true);
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  expect(screen.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "New comment" })).toBeNull();
 
   press(document.body, { key: "?", shiftKey: true });
   const help = within(await screen.findByRole("dialog", { name: "Keyboard shortcuts" }));
@@ -172,5 +172,5 @@ test("shortcut c, counter-check as commenter: opens the editor and is in the hel
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
   expect(press(document.body, { key: "c" })).toBe(false);
-  expect(await screen.findByRole("combobox", { name: "New comment" })).toBeTruthy();
+  expect(await screen.findByRole("textbox", { name: "New comment" })).toBeTruthy();
 });

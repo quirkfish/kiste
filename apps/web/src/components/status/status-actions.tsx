@@ -27,7 +27,8 @@ const focusLost = () => !document.activeElement || document.activeElement === do
  * Actions on the shown version's status: "In review", "Approve" and "Reject", except the one that would set the
  * current status. Reject asks for a reason in a dialog (it may stay empty); the others take effect immediately.
  * Shortcuts: `a` approves, `r` opens the dialog. If the status changes and the button that had focus disappears, focus
- * moves to the group, and a screen reader notice announces the new status.
+ * moves to the group (with a visible focus ring), and a screen reader notice announces the new status. An error belongs
+ * to the version it was made on: after switching versions (`j`/`k`) it is not shown on the other one.
  * Without write access in the project (editor and up) there are neither buttons nor shortcuts.
  */
 export function StatusActions({ asset, version }: { asset: Asset; version: Version }) {
@@ -38,6 +39,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
   const rejectButton = useRef<HTMLButtonElement>(null);
   const setStatus = useSetStatus(asset.id);
   const targets = statusTargets(version.status, useCan(asset.projectSlug, "write"));
+  const error = setStatus.variables?.number === version.number ? setStatus.error : null;
 
   function change(status: StatusTarget, reason?: string) {
     if (setStatus.isPending) return;
@@ -115,7 +117,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
         <fieldset
           ref={group}
           tabIndex={-1}
-          className="flex min-w-0 flex-wrap items-center gap-2 outline-none"
+          className="-m-1 flex min-w-0 flex-wrap items-center gap-2 rounded-lg p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <legend className="sr-only">{t("status.group", { number: version.number })}</legend>
           {targets.map((target) =>
@@ -128,7 +130,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
             ),
           )}
         </fieldset>
-        <StatusError error={rejecting ? null : setStatus.error} />
+        <StatusError error={rejecting ? null : error} />
         {/* No `role="status"`: that is the role of loading indicators, and a finished page should have none. */}
         <p aria-live="polite" aria-atomic="true" className="sr-only">
           {announcement}
@@ -137,7 +139,7 @@ export function StatusActions({ asset, version }: { asset: Asset; version: Versi
       <RejectDialogContent
         version={version.number}
         pending={setStatus.isPending}
-        error={rejecting ? setStatus.error : null}
+        error={rejecting ? error : null}
         onSubmit={(reason) => change("rejected", reason)}
         onCloseAutoFocus={(event) => {
           // The reject button is gone after the change; then the group takes focus.

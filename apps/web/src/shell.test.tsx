@@ -322,7 +322,7 @@ test("language: the sidebar follows the switch", async () => {
 
   // The German names match de.json.
   try {
-    fireEvent.click(await screen.findByRole("button", { name: "Auf Deutsch umschalten" }));
+    fireEvent.click(await screen.findByRole("button", { name: "DE: Auf Deutsch umschalten" }));
     const main = await nav("Hauptnavigation");
     expect(main.getByRole("link", { name: "Start" })).toBeTruthy();
     expect(main.getByRole("link", { name: "Bibliothek" })).toBeTruthy();

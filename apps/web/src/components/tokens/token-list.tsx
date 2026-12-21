@@ -106,7 +106,12 @@ function TokenItem({
           </span>
         </Detail>
         <Detail label={t("tokens.list.projects")}>
-          {names.length === 0 ? t("tokens.list.allProjects") : names.join(", ")}
+          {token.projectIds.length === 0
+            ? t("tokens.list.allProjects")
+            : projects === undefined
+              ? // Without the project list only IDs would show; they would flash and mean nothing.
+                t("common.loading")
+              : names.join(", ")}
         </Detail>
         <Detail label={t("tokens.list.expires")}>
           {token.expiresAt ? (

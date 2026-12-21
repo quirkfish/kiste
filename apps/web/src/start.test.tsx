@@ -578,7 +578,7 @@ test("the UI can be switched to German", async () => {
   renderApp("/");
 
   try {
-    fireEvent.click(await screen.findByRole("button", { name: "Auf Deutsch umschalten" }));
+    fireEvent.click(await screen.findByRole("button", { name: "DE: Auf Deutsch umschalten" }));
     await screen.findByRole("heading", { name: "Start", level: 1 });
     const main = await page();
     expect(await main.findByText(/2 neu in 1 Projekt$/)).toBeTruthy();

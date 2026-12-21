@@ -9,6 +9,7 @@ import {
   type HeldInput,
   HOLD_MS,
   keepingNumbers,
+  MAX_FAILED_NOTICES,
   noticesOf,
   seenProjectSlugs,
   targetName,
@@ -395,5 +396,13 @@ test("notices: of several held ones only the newest shows, with the count of the
   expect(view([action(1, "done"), action(2, "sending"), action(3, "failed")])).toEqual([
     [2, 0],
     [3, 0],
+  ]);
+  // At most MAX_FAILED_NOTICES failed ones: the newest; the oldest shown counts the hidden older ones.
+  const failed = Array.from({ length: MAX_FAILED_NOTICES + 2 }, (_, i) => action(i + 1, "failed"));
+  expect(view([...failed, action(9, "held")])).toEqual([
+    [3, 2],
+    [4, 0],
+    [5, 0],
+    [9, 0],
   ]);
 });

@@ -161,7 +161,7 @@ test("language: the switch translates the sidebar and the page and survives a re
   await expect(library(page)).toBeVisible();
 
   // The German labels below come from de.json: the test switches the UI language.
-  await page.getByRole("button", { name: "Auf Deutsch umschalten" }).click();
+  await page.getByRole("button", { name: "DE: Auf Deutsch umschalten" }).click();
   await expect(page.getByRole("heading", { name: "Bibliothek", level: 1 })).toBeVisible();
   const german = page.getByRole("navigation", { name: "Hauptnavigation" });
   await expect(german.getByRole("link", { name: "Bibliothek" })).toBeVisible();
@@ -172,7 +172,7 @@ test("language: the switch translates the sidebar and the page and survives a re
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Bibliothek", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Switch to English" }).click();
+  await page.getByRole("button", { name: "EN: Switch to English" }).click();
   await expect(library(page)).toBeVisible();
 });
 

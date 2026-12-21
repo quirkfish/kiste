@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { lstat, open, rename, rm, stat } from "node:fs/promises";
+import { link, lstat, open, rename, rm, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -76,6 +76,34 @@ const onDisk = <T>(target: string, operation: () => Promise<T>): Promise<T> =>
     const code = (err as NodeJS.ErrnoException | undefined)?.code;
     throw new CliError("file", `Cannot write ${target} (${code ?? "unknown error"}).`);
   });
+
+/** File systems without hard links (FAT, some network shares) answer `link` with one of these. */
+const NO_LINKS = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EINVAL"]);
+
+/**
+ * Moves the finished `temporary` to `target` without ever overwriting an entry there (no `--force`). The target may have
+ * appeared since the check at the start; a check followed by `rename` would still leave a gap in which another process
+ * creates it and `rename` replaces it. `link` fails atomically with `EEXIST` instead, after which the temporary file goes.
+ * Only where the file system has no hard links does it fall back to the check right before `rename`.
+ */
+async function placeNew(temporary: string, target: string): Promise<void> {
+  const exists = () =>
+    new CliError("exists", `${target} already exists. Use --force to overwrite it.`);
+  try {
+    await link(temporary, target);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "EEXIST") throw exists();
+    if (!code || !NO_LINKS.has(code)) {
+      throw new CliError("file", `Cannot write ${target} (${code ?? "unknown error"}).`);
+    }
+    if (await entryAt(target)) throw exists();
+    await onDisk(target, () => rename(temporary, target));
+    return;
+  }
+  // The target is in place; the second name of the same file goes. If that fails, only a hidden `.part` file remains.
+  await rm(temporary, { force: true }).catch(() => {});
+}
 
 /** Where the file goes: a file (`-o file`) or a directory in which it keeps its name. */
 type Destination = { dir: string; file?: string };
@@ -206,11 +234,8 @@ export const pull: Command = {
           `The downloaded file does not match the SHA-256 the server has on record for ${asset.ref} version ${number} (expected ${shortHash(main.sha256)}…, got ${shortHash(sha256)}…). Nothing was saved.`,
         );
       }
-      // The target may have appeared between the check at the start and now.
-      if (!force && (await entryAt(target))) {
-        throw new CliError("exists", `${target} already exists. Use --force to overwrite it.`);
-      }
-      await onDisk(target, () => rename(temporary, target));
+      if (force) await onDisk(target, () => rename(temporary, target));
+      else await placeNew(temporary, target);
       const others = version.files.length - 1;
       if (others > 0) {
         ctx.out.note(

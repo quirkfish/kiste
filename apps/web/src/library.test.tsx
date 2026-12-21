@@ -5,6 +5,7 @@ import {
   type Call,
   candidate,
   chooseFilter,
+  type FakeState,
   fakeServer,
   hit,
   hitNames,
@@ -149,6 +150,35 @@ test("hit list as a table: name with project, description with hits, tags, statu
   expect(hitRow("Space Drone").getByText("Matches in name and tags")).toBeTruthy();
   expect(hitRow("Space Drone").getByText("In review")).toBeTruthy();
 }, 30_000);
+
+test("a changed search keeps the rows (set rows too) until the new hits arrive, marked busy instead of a skeleton", async () => {
+  const state: FakeState = {
+    loggedIn: true,
+    projects: [SPACE, MOON],
+    assets: ALL,
+    versions: { set1: [1, 2, 3, 4, 5].map((n) => candidate("set1", n)) },
+  };
+  fakeServer(state);
+  const router = renderApp("/library?view=list");
+  await waitFor(() => expect(hitNames()).toContain("Anchor Run"));
+  const busy = () => document.querySelector("[aria-busy=true]");
+  expect(busy()).toBeNull();
+
+  let release = () => {};
+  state.blocked = {
+    "GET /search": new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  };
+  await router.navigate({ to: "/library", search: { view: "list", q: "anchor" } });
+  // While the new search loads, the old rows stay (no flicker to a skeleton and back) and the list is marked busy.
+  await waitFor(() => expect(busy()).toBeTruthy());
+  expect(hitNames()).toContain("Anchor Run");
+  expect(hitNames()).toContain("Space Drone");
+
+  release();
+  await waitFor(() => expect(busy()).toBeNull());
+});
 
 test('candidate set in the list: "Candidate set" mark, number of candidates, no status, link to the contact sheet', async () => {
   server();

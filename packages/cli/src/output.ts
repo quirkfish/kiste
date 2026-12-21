@@ -27,6 +27,24 @@ export type Output = {
 
 export const REDACTED = "[redacted]";
 
+/**
+ * Below this length a secret is only replaced where it stands alone (not inside a longer word of token characters). A
+ * real token is far longer; a short one (a typo in `KISTE_TOKEN`, a test value) would otherwise turn every occurrence of
+ * a few common letters in the output into `[redacted]`.
+ */
+export const SHORT_SECRET = 16;
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Replaces `secret` in `text`; a short one only as a whole word of token characters `[A-Za-z0-9_-]`. */
+function replaceSecret(text: string, secret: string): string {
+  if (secret.length >= SHORT_SECRET) return text.replaceAll(secret, REDACTED);
+  return text.replace(
+    new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(secret)}(?![A-Za-z0-9_-])`, "g"),
+    REDACTED,
+  );
+}
+
 export function createOutput(options: {
   stdout: Writer;
   stderr: Writer;
@@ -40,9 +58,9 @@ export function createOutput(options: {
     let result = text;
     // Longer ones first: if one secret is part of another, a remainder would otherwise be left.
     for (const secret of [...secrets].sort((a, b) => b.length - a.length)) {
-      result = result.replaceAll(secret, REDACTED);
+      result = replaceSecret(result, secret);
       // In JSON text it may appear escaped (quotes, backslash, Unicode).
-      result = result.replaceAll(JSON.stringify(secret).slice(1, -1), REDACTED);
+      result = replaceSecret(result, JSON.stringify(secret).slice(1, -1));
     }
     return result;
   }

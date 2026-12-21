@@ -289,8 +289,11 @@ test("an agent's tokens: expand, create (shown once), revoke", async () => {
   expect(calls.some((c) => c.route.includes("/tokens"))).toBe(false);
   const toggle = comfy.getByRole("button", { name: "Tokens of Comfy Bot" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  // `aria-controls` only while the panel exists: a reference to a missing element would be invalid.
+  expect(toggle.hasAttribute("aria-controls")).toBe(false);
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).toBeTruthy();
   expect(await comfy.findByText("Earlier")).toBeTruthy();
   expect(calls.filter((c) => c.route === "GET /agents/agent-comfy-bot/tokens").length).toBe(1);
   expect(calls.some((c) => c.route.includes("agent-old-bot"))).toBe(false);

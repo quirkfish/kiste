@@ -81,7 +81,7 @@ test("contact sheet: a tile plays on hover, “Play all” plays all sprite tile
 
   // Viewer: pause, go to the start, frames forward and back; the canvas shows the named frame.
   await tile(page, 1).getByRole("link").click();
-  const stage = page.getByRole("application", { name: "Flipbook: Boom Run" });
+  const stage = page.getByRole("application", { name: "Flipbook: Candidate 1 of Boom Run" });
   await expect(stage).toBeVisible();
   const viewerCanvas = stage.locator("canvas");
   await expect.poll(() => shownFrame(viewerCanvas)).not.toBeNull();
@@ -118,7 +118,9 @@ test("a candidate without a grid gets one in the viewer, saved for all candidate
   await expect(page.locator("[data-slot=sprite-counter]")).toHaveText(/ \/ 4$/);
   await form.getByRole("button", { name: "Apply to all 3 candidates" }).click();
   await expect(page.getByText("Grid saved for 3 candidates.")).toBeVisible();
-  await expect(page.getByRole("application", { name: "Flipbook: Boom Run" })).toBeVisible();
+  await expect(
+    page.getByRole("application", { name: "Flipbook: Candidate 3 of Boom Run" }),
+  ).toBeVisible();
   const detail = await data.candidateSet(set.id);
   expect(detail.candidates.map((c) => c.metadata.spritesheet)).toEqual([
     { columns: 2, rows: 2, fps: 24 },
@@ -242,7 +244,7 @@ test.describe("non-square cells, wide stage", () => {
     expect(thumbBox.width / thumbBox.height).toBeLessThan(CELL.width / CELL.height);
 
     await page.goto("/p/moon-base/sets/wide-run?c=1");
-    const stage = page.getByRole("application", { name: "Flipbook: Wide Run" });
+    const stage = page.getByRole("application", { name: "Flipbook: Candidate 1 of Wide Run" });
     await expect(stage).toBeVisible();
     await page.getByRole("button", { name: "Pause" }).click();
     const outer = await expectFrameFits(page, stage.locator("canvas"), stage);
@@ -270,7 +272,9 @@ test.describe("phone", () => {
     await expect(thumb(page, 1)).toHaveAttribute("data-playing", "true");
 
     await page.goto("/p/moon-base/sets/boom-run?c=1");
-    await expect(page.getByRole("application", { name: "Flipbook: Boom Run" })).toBeVisible();
+    await expect(
+      page.getByRole("application", { name: "Flipbook: Candidate 1 of Boom Run" }),
+    ).toBeVisible();
     await expectPhoneFit(page, "sprite single view");
   });
 
@@ -290,7 +294,7 @@ test.describe("phone", () => {
     await expectPhoneFit(page, "wide sprite contact sheet");
 
     await page.goto("/p/moon-base/sets/wide-run?c=1");
-    const stage = page.getByRole("application", { name: "Flipbook: Wide Run" });
+    const stage = page.getByRole("application", { name: "Flipbook: Candidate 1 of Wide Run" });
     await expect(stage).toBeVisible();
     await page.getByRole("button", { name: "Pause" }).tap();
     const outer = await expectFrameFits(page, stage.locator("canvas"), stage);

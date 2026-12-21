@@ -803,8 +803,14 @@ test("a late error (409 `set_decided`) stays, with “To the set” and “Try a
   const [first, second] = calls.filter((c) => c.route === "PUT /candidate-sets/set1/decision");
   expect(second?.headers.get("idempotency-key")).toBe(first?.headers.get("idempotency-key"));
   expect(second?.body).toEqual({ kind: "picked", number: 5, makeCurrent: true });
-  fireEvent.click(notice().getByRole("button", { name: "Close" }));
+  // Closing the notice that has focus gives focus back to where it came from instead of dropping it on the page.
+  const from = within(tile(3)).getAllByRole("link")[0] as HTMLElement;
+  from.focus();
+  const close = notice().getByRole("button", { name: "Close" });
+  close.focus();
+  fireEvent.click(close);
   expect(notices()).toEqual([]);
+  expect(document.activeElement).toBe(from);
 });
 
 test("a decided set shows the slim band without revoking; all actions remain", async () => {
@@ -892,8 +898,11 @@ test("keyboard: n takes, b keeps the highlighted candidate, both do nothing on t
 
 test("single view: image, seed, prompt, file name, comments, marks, Take (n) and Keep (b); no status", async () => {
   const { calls } = await openSingle(2, FAVORITE);
-  // The image via the detail page's viewer (ImageDisplay): the stage does not take focus by itself.
-  const stage = await screen.findByRole("application", { name: "Image view: Anchor Run" });
+  // The image via the detail page's viewer (ImageDisplay): the stage does not take focus by itself. It names the
+  // candidate, not only the set: every candidate shows on the same stage.
+  const stage = await screen.findByRole("application", {
+    name: "Image view: Candidate 2 of Anchor Run",
+  });
   expect(document.activeElement).not.toBe(stage);
   expect(screen.getByText("1002")).toBeTruthy(); // Seed
   expect(screen.getByText("anchor variant 2")).toBeTruthy(); // Prompt
@@ -975,7 +984,7 @@ test("keys trigger nothing in input fields and dialogs", async () => {
   const comments = within(await screen.findByRole("region", { name: "Comments" }));
   // `c` opens the editor (the comment shortcuts apply here too); typing in it takes and keeps nothing.
   key("c");
-  const editor = await comments.findByRole("combobox", { name: "New comment" });
+  const editor = await comments.findByRole("textbox", { name: "New comment" });
   for (const name of ["n", "b", "p", "x", " ", "ArrowRight", "ArrowLeft", "Enter"]) {
     expect(press(editor, { key: name }), name).toBe(true);
   }
@@ -996,7 +1005,9 @@ test("keys trigger nothing in input fields and dialogs", async () => {
 
 test("on the image stage arrows and characters belong to the viewer, the stage does not get focus by itself", async () => {
   const { router } = await openSingle(5);
-  const stage = await screen.findByRole("application", { name: "Image view: Anchor Run" });
+  const stage = await screen.findByRole("application", {
+    name: "Image view: Candidate 5 of Anchor Run",
+  });
   expect(document.activeElement).not.toBe(stage);
   // When focused, it handles arrows itself: no paging, no Take.
   stage.focus();
@@ -1364,7 +1375,7 @@ test("comments on candidates: a new comment belongs to the candidate's number", 
   expect(comments.getByText("No comments on version 7 yet.")).toBeTruthy();
 
   fireEvent.click(comments.getByRole("button", { name: /Write a comment/ }));
-  fireEvent.change(comments.getByRole("combobox", { name: "New comment" }), {
+  fireEvent.change(comments.getByRole("textbox", { name: "New comment" }), {
     target: { value: "The anchor chain is too thin" },
   });
   fireEvent.click(comments.getByRole("button", { name: "Comment" }));

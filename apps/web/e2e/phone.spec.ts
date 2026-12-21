@@ -238,7 +238,7 @@ test.describe("phone, 390 × 844", () => {
     const at = await box(stage);
     await page.touchscreen.tap(at.x + at.width * 0.4, at.y + at.height * 0.85);
     await expect(sheet).toBeVisible();
-    const editor = sheet.getByRole("combobox", { name: "New comment" });
+    const editor = sheet.getByRole("textbox", { name: "New comment" });
     await expect(editor).toBeFocused();
     const sheetBox = await box(sheet);
     expect(Math.round(sheetBox.y + sheetBox.height)).toBe(844);

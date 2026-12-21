@@ -258,18 +258,18 @@ test("switching to another asset starts fresh: a started comment does not move a
   await page.findByRole("heading", { name: "Hull", level: 1 });
 
   fireEvent.click(page.getByRole("button", { name: /Write a comment/ }));
-  fireEvent.change(page.getByRole("combobox", { name: "New comment" }), {
+  fireEvent.change(page.getByRole("textbox", { name: "New comment" }), {
     target: { value: "Draft for Hull" },
   });
   await go("anchor");
   await page.findByRole("heading", { name: "Anchor", level: 1 });
-  expect(page.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(page.queryByRole("textbox", { name: "New comment" })).toBeNull();
   expect(page.getByRole("button", { name: /Write a comment/ })).toBeTruthy();
 
   // Back to Hull: the draft is gone there too.
   await go("hull");
   await page.findByRole("heading", { name: "Hull", level: 1 });
-  expect(page.queryByRole("combobox", { name: "New comment" })).toBeNull();
+  expect(page.queryByRole("textbox", { name: "New comment" })).toBeNull();
 });
 
 test("?v in the address: a known version is shown, unknown and invalid ones are not mixed up", async () => {
@@ -668,8 +668,12 @@ test("metadata: prompt highlighted and copyable, extracted values, free metadata
 
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-  fireEvent.click(metadata.getByRole("button", { name: "Copy" }));
-  await metadata.findByRole("button", { name: "Copied" });
+  // The shared `CopyButton`: the name says what is copied, the result is announced.
+  const copy = metadata.getByRole("button", { name: "Copy prompt" });
+  expect(copy.textContent).toBe("Copy");
+  fireEvent.click(copy);
+  expect((await metadata.findByRole("status")).textContent).toBe("Copied");
+  expect(copy.textContent).toBe("Copied");
   expect(writeText).toHaveBeenCalledWith(PROMPT);
 });
 

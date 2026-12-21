@@ -9,6 +9,7 @@ import { useSpriteEdit } from "@/components/sprite/sprite-edit";
 import { SpritePlayer } from "@/components/sprite/sprite-player";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { stageName } from "@/lib/candidates";
 import {
   FIELD_LIMITS,
   type SheetFields,
@@ -235,7 +236,7 @@ export function SpriteViewer({
       <SpritePlayer
         src={src}
         sheet={sheet}
-        alt={asset.name}
+        alt={stageName(t, asset, version)}
         toolbar={
           <>
             <ToolButton
@@ -253,7 +254,11 @@ export function SpriteViewer({
   } else if (mode === "edit") {
     body = (
       <div className="grid gap-3">
-        {preview ? <SpritePlayer src={src} sheet={preview} alt={asset.name} /> : image}
+        {preview ? (
+          <SpritePlayer src={src} sheet={preview} alt={stageName(t, asset, version)} />
+        ) : (
+          image
+        )}
         <SheetForm
           fields={fields}
           saved={!!sheet}

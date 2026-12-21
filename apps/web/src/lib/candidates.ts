@@ -182,3 +182,16 @@ export const candidateLabel = (t: TFunction, candidate: Candidate, state: Candid
   ]
     .filter(Boolean)
     .join(", ");
+
+/**
+ * The name a viewer's stage carries (image, 3D, flipbook): the asset's name; in a candidate set also the candidate
+ * ("Candidate 3 of Hull run"), because every candidate shows on the same stage under the set's name.
+ */
+export const stageName = (
+  t: TFunction,
+  asset: { name: string; kind?: string },
+  version: { number: number },
+) =>
+  asset.kind === "candidate_set"
+    ? t("sets.origin.candidate", { number: version.number, name: asset.name })
+    : asset.name;

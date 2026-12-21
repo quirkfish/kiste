@@ -138,7 +138,8 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
         <UserMenu />
         <Button
           variant="ghost"
-          aria-label={t("language.toggle")}
+          // The name starts with the visible "DE"/"EN" so speech input finds the button by what it shows (WCAG 2.5.3).
+          aria-label={`${t("language.other")}: ${t("language.toggle")}`}
           className="font-bold text-xs lg:size-8"
           onClick={() => i18n.changeLanguage(i18n.resolvedLanguage === "de" ? "en" : "de")}
         >

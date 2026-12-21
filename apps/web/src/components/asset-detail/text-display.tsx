@@ -15,7 +15,6 @@ import {
   Suspense,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,12 +22,12 @@ import { useAssetSource } from "@/components/asset-detail/asset-source-context";
 import { LineSelectionBar } from "@/components/asset-detail/line-selection-bar";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
 import { STAGE_MAX_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
+import { CopyStatus, useCopy } from "@/components/copy-button";
 import { type PinsApi, usePins } from "@/components/pins/pins-provider";
 import { ThreadMarker } from "@/components/pins/thread-marker";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SourceFile } from "@/lib/asset-source";
-import { copyText } from "@/lib/clipboard";
 import { formatBytes } from "@/lib/format";
 import { highlightLines, type TokenLine } from "@/lib/highlight";
 import { lineSpan, type Pin } from "@/lib/pins";
@@ -267,29 +266,16 @@ function CodeView({
   );
 }
 
-type CopyState = "idle" | "copied" | "failed";
-
-/** Copies the text to the clipboard and also reports the result to screen readers. */
-function CopyButton({ text }: { text: string }) {
+/** Copies the text to the clipboard (icon button of the toolbar) and also reports the result to screen readers. */
+function CopyTextButton({ text }: { text: string }) {
   const { t } = useTranslation();
-  const [state, setState] = useState<CopyState>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  async function copy() {
-    setState((await copyText(text)) ? "copied" : "failed");
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState("idle"), 2000);
-  }
-
+  const { state, copy } = useCopy(text);
   return (
     <>
       <ToolButton label={t(`viewer.text.copy.${state}`)} onClick={copy}>
         {state === "copied" ? <CheckIcon /> : <CopyIcon />}
       </ToolButton>
-      <span role="status" className="sr-only">
-        {state === "idle" ? "" : t(`viewer.text.copy.${state}`)}
-      </span>
+      <CopyStatus state={state} />
     </>
   );
 }
@@ -382,7 +368,7 @@ export default function TextDisplay({ asset, version, file, text, truncated }: T
           >
             <WrapTextIcon />
           </ToolButton>
-          <CopyButton text={prepared.text} />
+          <CopyTextButton text={prepared.text} />
           {commentable && (
             <ToolButton
               label={t("viewer.text.pins.comment")}

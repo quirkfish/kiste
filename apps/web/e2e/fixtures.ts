@@ -129,8 +129,12 @@ async function startServer() {
 /** Name of the function through which every page reports a CSP violation to the test. */
 const CSP_REPORT = "__kisteReportCspViolation";
 
-/** The CSP guard of a context: collected violations and the check that there were none. */
-export type CspGuard = { violations: string[]; assertNone: () => void };
+/**
+ * The CSP guard of a context: collected violations and the check that there were none. `assertNone` first flushes: a
+ * report the page has sent but the test has not received yet (the binding call is in flight) still counts. Call it
+ * before closing the context.
+ */
+export type CspGuard = { violations: string[]; assertNone: () => Promise<void> };
 
 /**
  * Attaches the CSP guard to `context` (ADR 0007, N-4): every violation on one of its pages (`securitypolicyviolation`
@@ -158,7 +162,14 @@ export async function guardCsp(context: BrowserContext): Promise<CspGuard> {
   });
   return {
     violations,
-    assertNone: () => expect(violations, "Content Security Policy violations").toEqual([]),
+    assertNone: async () => {
+      // One round trip per open page: the page reports in the order the events happen, and the answer to this call
+      // only arrives after the reports sent before it. A closed or crashed page has nothing left to report.
+      for (const page of context.pages()) {
+        await page.evaluate(() => new Promise((done) => setTimeout(done, 0))).catch(() => {});
+      }
+      expect(violations, "Content Security Policy violations").toEqual([]);
+    },
   };
 }
 
@@ -191,7 +202,7 @@ export type Credentials = { handle: string; password: string };
  * Additional contexts (a second human, an anonymous visitor) run against the same server: `openAs(user)`
  * opens a fresh context and signs `user` in through the API, `visitor` is the page of an
  * anonymous context. Both get `baseURL` and `locale` explicitly (the specs' English texts
- * depend on `locale`) and are closed on teardown before their guard checks.
+ * depend on `locale`); on teardown their guards check (after a flush) and then they are closed.
  */
 export const test = base.extend<{
   server: { url: string; dataDir: string };
@@ -216,7 +227,7 @@ export const test = base.extend<{
       origins.set(context, new URL(baseURL).origin);
       const guard = await guardCsp(context);
       await use(undefined);
-      guard.assertNone();
+      await guard.assertNone();
     },
     { auto: true },
   ],
@@ -233,8 +244,10 @@ export const test = base.extend<{
       expect(res.status(), `sign-in of ${user.handle}`).toBe(200);
       return context.newPage();
     });
+    // Every guard is checked, and every context closed, even if one of them found a violation.
+    const checks = await Promise.allSettled(opened.map(({ guard }) => guard.assertNone()));
     for (const { context } of opened) await context.close();
-    for (const { guard } of opened) guard.assertNone();
+    for (const check of checks) if (check.status === "rejected") throw check.reason;
   },
 
   visitor: async ({ browser, baseURL, locale }, use) => {
@@ -242,7 +255,10 @@ export const test = base.extend<{
     origins.set(context, new URL(baseURL).origin);
     const guard = await guardCsp(context);
     await use(await context.newPage());
-    await context.close();
-    guard.assertNone();
+    try {
+      await guard.assertNone();
+    } finally {
+      await context.close();
+    }
   },
 });

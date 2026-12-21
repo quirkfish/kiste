@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouteContext, useRouter } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { COMMENTS_KEY, refreshAfterJobs, STATUS_KEY } from "@/api";
 import { heldActions, useHeldActions } from "@/components/sets/held";
@@ -65,12 +65,42 @@ function errorScope(target: HeldTarget): string | undefined {
   }
 }
 
-function Notice({ action, more }: { action: HeldAction; more: number }) {
+/**
+ * Before a notice that has focus disappears (closed, undone), focus moves on: to the next notice, otherwise back to
+ * where it was before it entered the notices (`returnTo`). Without that it would fall to the page's start.
+ */
+function moveFocusFrom(notice: HTMLElement | null, returnTo: RefObject<HTMLElement | null>) {
+  if (!notice?.contains(document.activeElement)) return;
+  const region = notice.parentElement;
+  const next = [...(region?.querySelectorAll<HTMLElement>('[data-slot="held-notice"]') ?? [])]
+    .filter((other) => other !== notice)
+    .at(-1)
+    ?.querySelector<HTMLElement>("button, a");
+  const back = returnTo.current?.isConnected ? returnTo.current : null;
+  (next ?? back)?.focus();
+}
+
+function Notice({
+  action,
+  more,
+  returnTo,
+}: {
+  action: HeldAction;
+  more: number;
+  returnTo: RefObject<HTMLElement | null>;
+}) {
   const { t } = useTranslation();
   const router = useRouter();
+  const element = useRef<HTMLDivElement>(null);
   const { target, state, result } = action;
 
+  function dismiss() {
+    moveFocusFrom(element.current, returnTo);
+    heldActions.dismiss(action.id);
+  }
+
   function undo() {
+    moveFocusFrom(element.current, returnTo);
     const undone = heldActions.undo(action.id);
     // Back to the set that was acted on: you usually want to decide it differently right away.
     if (undone && router.state.location.href !== undone.from) router.history.push(undone.from);
@@ -78,6 +108,7 @@ function Notice({ action, more }: { action: HeldAction; more: number }) {
 
   return (
     <div
+      ref={element}
       data-slot="held-notice"
       data-state={state}
       className="pointer-events-auto flex max-w-full items-center gap-2 rounded-xl border bg-card py-1.5 pr-1.5 pl-4 text-sm shadow-lg"
@@ -146,7 +177,7 @@ function Notice({ action, more }: { action: HeldAction; more: number }) {
           variant="ghost"
           size="icon-xs"
           aria-label={t("common.close")}
-          onClick={() => heldActions.dismiss(action.id)}
+          onClick={dismiss}
         >
           <XIcon />
         </Button>
@@ -160,7 +191,9 @@ function Notice({ action, more }: { action: HeldAction; more: number }) {
  * on failure with "To the project"). For actions on candidate sets: "Taken: #3 · set · Undo" while the action is
  * pending; afterwards briefly "Open asset", or, for an unbuilt pick of a raw set, that the asset stays until the agent
  * has built a new version (ADR 0021); on failure the notice stays with "To the set" and "Try again" until dismissed. If
- * several are pending, only the newest is shown, with "+n more" (`noticesOf`).
+ * several are pending, only the newest is shown, with "+n more"; of failed ones at most three (`noticesOf`). The region
+ * is `aria-live`, so new notices and their changes (sent, failed) are announced. Closing a notice that has focus moves
+ * focus to the next notice or back to where it came from.
  * Mounted once over the whole app; the actions belong to the signed-in person (`claim`).
  *
  * When someone leaves the page, pending actions are sent immediately: on `pagehide` (reload, closing the tab) and
@@ -172,6 +205,18 @@ export function HeldNotices() {
   const actions = useHeldActions();
   const queryClient = useQueryClient();
   const { me } = useRouteContext({ from: "/_app" });
+  // Where focus was before it entered the notices (Tab, a click on a button).
+  const returnTo = useRef<HTMLElement | null>(null);
+  const region = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = region.current;
+    const entered = (event: FocusEvent) => {
+      const from = event.relatedTarget;
+      if (from instanceof HTMLElement && !element?.contains(from)) returnTo.current = from;
+    };
+    element?.addEventListener("focusin", entered);
+    return () => element?.removeEventListener("focusin", entered);
+  }, []);
 
   useEffect(() => heldActions.claim(me.id), [me.id]);
 
@@ -205,10 +250,11 @@ export function HeldNotices() {
     <div
       aria-live="polite"
       data-slot="held-notices"
+      ref={region}
       className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-50 flex flex-col items-center gap-2 px-2"
     >
       {noticesOf(actions).map(({ action, more }) => (
-        <Notice key={action.id} action={action} more={more} />
+        <Notice key={action.id} action={action} more={more} returnTo={returnTo} />
       ))}
     </div>
   );

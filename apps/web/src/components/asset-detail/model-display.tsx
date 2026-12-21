@@ -30,6 +30,7 @@ import { usePins } from "@/components/pins/pins-provider";
 import { useShortcuts } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Stage } from "@/components/ui/stage";
+import { stageName } from "@/lib/candidates";
 import { formatBytes } from "@/lib/format";
 import { type LoadProgress, orientModel } from "@/lib/load-model";
 import { type AnimationState, clipLabels } from "@/lib/model-animation";
@@ -358,7 +359,7 @@ function ModelView({
         ref={stageElement}
         role="application"
         tabIndex={0}
-        aria-label={t("viewer.model.stage", { name: asset.name })}
+        aria-label={t("viewer.model.stage", { name: stageName(t, asset, version) })}
         aria-keyshortcuts={placeable ? `${VIEW_KEYS} P` : VIEW_KEYS}
         aria-busy={!drawn}
         className={cn(

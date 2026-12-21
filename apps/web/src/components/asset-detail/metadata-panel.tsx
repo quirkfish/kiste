@@ -1,10 +1,7 @@
 import type { Version } from "@quirkfish/kiste-api";
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Panel } from "@/components/asset-detail/panel";
-import { Button } from "@/components/ui/button";
-import { copyText } from "@/lib/clipboard";
+import { CopyButton } from "@/components/copy-button";
 import { noticeText } from "@/lib/notices";
 import {
   autoFacts,
@@ -14,36 +11,18 @@ import {
   promptOf,
 } from "@/lib/version-info";
 
-type CopyState = "idle" | "copied" | "failed";
-
 /** Prompt highlighted, with a copy button. */
 function Prompt({ text }: { text: string }) {
   const { t } = useTranslation();
-  const [state, setState] = useState<CopyState>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  async function copy() {
-    setState((await copyText(text)) ? "copied" : "failed");
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState("idle"), 2000);
-  }
-
   return (
     <div className="grid gap-1.5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-medium text-sm">{t("assets.prompt")}</h3>
-        <Button variant="outline" size="xs" onClick={copy}>
-          {state === "copied" ? <CheckIcon /> : <CopyIcon />}
-          {t(`assetDetail.metadata.copy.${state}`)}
-        </Button>
+        <CopyButton text={text} label={t("assetDetail.metadata.copyPrompt")} />
       </div>
       <p className="whitespace-pre-wrap break-words rounded-md border-primary border-l-4 bg-secondary px-3 py-2 text-sm">
         {text}
       </p>
-      <span role="status" className="sr-only">
-        {state === "idle" ? "" : t(`assetDetail.metadata.copy.${state}`)}
-      </span>
     </div>
   );
 }

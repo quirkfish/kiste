@@ -66,7 +66,7 @@ async function drag(page: Page, stage: Locator, dx: number) {
 
 /** Writes the comment in the open editor and submits it. */
 async function submit(page: Page, text: string) {
-  const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
+  const editor = commentsOf(page).getByRole("textbox", { name: "New comment" });
   await expect(editor).toBeFocused();
   await editor.fill(text);
   await commentsOf(page).getByRole("button", { name: "Comment", exact: true }).click();
@@ -320,7 +320,7 @@ test.describe("on a phone with touch", () => {
     await expect(tool(page)).toHaveAttribute("aria-pressed", "false");
 
     // The editor is open, in the visible area and has the focus.
-    const editor = commentsOf(page).getByRole("combobox", { name: "New comment" });
+    const editor = commentsOf(page).getByRole("textbox", { name: "New comment" });
     await expect(editor).toBeFocused();
     await expect(editor).toBeInViewport();
     await editor.fill("Placed with a finger");

@@ -27,7 +27,12 @@ import { isVideo } from "@/lib/video";
  * the guest page knows no IDs. `projectSlug` decides whether the 3D viewer may attach thumbnails (ADR 0034). `Asset`
  * and `SearchHit` fit.
  */
-export type ViewerAsset = Pick<Asset, "name" | "type"> & { id?: string; projectSlug?: string };
+export type ViewerAsset = Pick<Asset, "name" | "type"> & {
+  id?: string;
+  projectSlug?: string;
+  /** A candidate set names the candidate on the stage (`stageName`). */
+  kind?: Asset["kind"];
+};
 
 /**
  * The version, as far as the viewers read it: number, metadata (image size, metrics) and files, these without a
@@ -117,7 +122,11 @@ function retryViewer(props: ViewerProps) {
   if (entry) lazyViewers.delete(entry);
 }
 
-/** Notice above the file info when the viewer failed; if only its chunk could not be loaded, with "Try again". */
+/**
+ * Notice above the file info when the viewer failed. If only its chunk could not be loaded, with "Try again" and "Reload
+ * page": browsers may keep a failed module import in their module map, so a new `import()` in the same page can fail
+ * again without asking the server; only a reload starts with an empty map (and the current deployment's chunks).
+ */
 function ViewerFailed({ onRetry, ...props }: ViewerProps & { onRetry?: () => void }) {
   const { t } = useTranslation();
   return (
@@ -126,9 +135,14 @@ function ViewerFailed({ onRetry, ...props }: ViewerProps & { onRetry?: () => voi
         {t("viewer.failed")}
       </p>
       {onRetry && (
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          {t("common.retry")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            {t("common.retry")}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+            {t("routerError.reload")}
+          </Button>
+        </div>
       )}
       <FileInfoViewer {...props} failed />
     </div>

@@ -25,10 +25,16 @@ const matches = (prefix: string) => (user: UserRef) =>
   user.handle.toLowerCase().startsWith(prefix) || user.name.toLowerCase().startsWith(prefix);
 
 /**
- * Multi-line field with @ completion (ARIA combobox with listbox): after `@` and a few letters, humans and agents whose
- * handle or name starts that way appear. Arrow up/down selects, Enter or Tab inserts `@handle`, Esc closes the list
- * (the text stays); click or tap also select. Requests follow typing only after a short pause. Ctrl/Cmd+Enter calls
- * `onSubmit`. Esc without an open list calls `onEscape`.
+ * Multi-line field with @ completion: after `@` and a few letters, humans and agents whose handle or name starts that
+ * way appear. Arrow up/down selects, Enter or Tab inserts `@handle`, Esc closes the list (the text stays); click or tap
+ * also select. Requests follow typing only after a short pause; if they fail, a notice says so instead of an empty
+ * list. Ctrl/Cmd+Enter always calls `onSubmit`, also with the list open. Esc without an open list calls `onEscape`.
+ *
+ * Semantics: the keyboard model of the WAI-ARIA APG combobox (list autocomplete, `aria-activedescendant`), but the
+ * field keeps its native role `textbox`. `role="combobox"` is not allowed on a `<textarea>` (ARIA in HTML), and screen
+ * readers treat a combobox as a single-line field. `aria-autocomplete`, `aria-controls` and `aria-activedescendant` are
+ * supported on `textbox`; because not every screen reader follows `aria-activedescendant` there, a live region also
+ * announces the number of suggestions and the one selected with the arrows.
  */
 export function MentionTextarea({
   textareaRef,
@@ -54,6 +60,8 @@ export function MentionTextarea({
   // Position of the `@` whose list someone closed with Esc; it stays closed until another mention starts.
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [active, setActive] = useState(0);
+  // Whether the arrows moved the selection since the list opened: then the live region names the selected option.
+  const [moved, setMoved] = useState(false);
   const nextCaret = useRef<number | null>(null);
 
   const trigger = mentionTrigger(value, caret);
@@ -69,6 +77,21 @@ export function MentionTextarea({
   const options = open ? (users.data ?? []).filter(matches(prefix)).slice(0, MAX_OPTIONS) : [];
   const expanded = options.length > 0;
   const current = Math.min(active, options.length - 1);
+  // Only an error with nothing to show: a failed refetch keeps the previous list.
+  const failed = open && users.isError && options.length === 0;
+  const selected = expanded ? options[current] : undefined;
+  const announcement = failed
+    ? t("comments.mentions.failed")
+    : selected && moved
+      ? t("comments.mentions.selected", {
+          name: selected.name,
+          handle: selected.handle,
+          position: current + 1,
+          count: options.length,
+        })
+      : expanded
+        ? t("comments.mentions.count", { count: options.length })
+        : "";
 
   // After inserting, the cursor sits after the mention; only now does the field know the new text.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs after every text change (`value`) without reading it
@@ -91,11 +114,18 @@ export function MentionTextarea({
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // During IME composition, Enter and arrows belong to the input method.
     if (event.nativeEvent.isComposing) return;
+    // Sending wins over the list: Ctrl/Cmd+Enter never inserts a suggestion.
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      onSubmit?.();
+      return;
+    }
     if (expanded) {
       const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
       if (step !== 0) {
         event.preventDefault();
         setActive((current + step + options.length) % options.length);
+        setMoved(true);
         return;
       }
       const chosen = options[current];
@@ -113,9 +143,6 @@ export function MentionTextarea({
       } else {
         onEscape?.();
       }
-    } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      onSubmit?.();
     }
   }
 
@@ -124,17 +151,15 @@ export function MentionTextarea({
       <Textarea
         {...props}
         ref={textareaRef}
-        // A multi-line field with a suggestion list only exists as an ARIA combobox.
-        role="combobox"
+        // Native `textbox`, not `combobox` (see above); the list is referenced only while it is visible.
         value={value}
         aria-autocomplete="list"
-        aria-haspopup="listbox"
-        aria-expanded={expanded}
-        aria-controls={listId}
+        aria-controls={expanded ? listId : undefined}
         aria-activedescendant={expanded ? `${listId}-${current}` : undefined}
         onChange={(event) => {
           setCaret(event.target.selectionStart);
           setActive(0);
+          setMoved(false);
           onChange(event.target.value);
         }}
         // Arrow keys and clicks move the cursor without changing the text.
@@ -160,7 +185,7 @@ export function MentionTextarea({
         {options.map((user, index) => {
           const Icon = user.kind === "agent" ? BotIcon : UserIcon;
           return (
-            // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard via the combobox (arrows, Enter); the list itself takes no focus
+            // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard via the text field (arrows, Enter); the list itself takes no focus
             <div
               key={user.id}
               id={`${listId}-${index}`}
@@ -183,8 +208,17 @@ export function MentionTextarea({
           );
         })}
       </div>
+      {/* Visible for sighted users; screen readers hear it from the live region below. */}
+      {failed && (
+        <p
+          aria-hidden
+          className="absolute top-full right-0 left-0 z-20 mt-1 rounded-lg border bg-popover p-2 text-destructive text-sm shadow-md"
+        >
+          {t("comments.mentions.failed")}
+        </p>
+      )}
       <p role="status" className="sr-only">
-        {expanded && t("comments.mentions.count", { count: options.length })}
+        {announcement}
       </p>
     </div>
   );

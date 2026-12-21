@@ -47,7 +47,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
 
   // Comment: @ and a few letters bring up the list, arrows and Enter pick, the text stays behind it.
   await press(comments.getByRole("button", { name: /Write a comment/ }), phone);
-  const editor = comments.getByRole("combobox", { name: "New comment" });
+  const editor = comments.getByRole("textbox", { name: "New comment" });
   await expect(editor).toBeFocused();
   await editor.fill("Please ");
   await editor.pressSequentially("@comf");
@@ -73,7 +73,7 @@ async function commentReplyResolve(page: Page, baseURL: string, phone: boolean) 
 
   // Reply.
   await press(thread.getByRole("button", { name: "Reply", exact: true }), phone);
-  await comments.getByRole("combobox", { name: "Reply" }).fill("Done, next version follows");
+  await comments.getByRole("textbox", { name: "Reply" }).fill("Done, next version follows");
   await press(thread.getByRole("button", { name: "Reply", exact: true }), phone);
   await expect(
     thread.getByRole("list", { name: "Replies" }).getByText("Done, next version follows"),
@@ -193,7 +193,7 @@ test("comments: shortcut c opens the editor without typing, never inside inputs 
   await data.createProject("Moon Base");
   await data.createImage("moon-base", "Hull");
   const comments = panel(page, "Comments");
-  const editor = comments.getByRole("combobox", { name: "New comment" });
+  const editor = comments.getByRole("textbox", { name: "New comment" });
 
   // The page starts on the "Details" tab: the shortcut still works and opens "Comments" (ADR 0029).
   await page.goto("/p/moon-base/a/hull");

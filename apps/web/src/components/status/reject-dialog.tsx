@@ -13,7 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** The form: it only lives while the dialog is open, so the reason starts empty on every open. */
+/**
+ * The form: it only lives while the dialog is open, so the reason starts empty on every open. Ctrl/Cmd+Enter in the
+ * reason sends it, as in the comment field.
+ */
 function RejectForm({
   pending,
   error,
@@ -39,6 +42,18 @@ function RejectForm({
         maxLength={STATUS_REASON_MAX_LENGTH}
         value={reason}
         onChange={(event) => setReason(event.target.value)}
+        aria-keyshortcuts="Control+Enter Meta+Enter"
+        onKeyDown={(event) => {
+          // Like the comment field: Ctrl/Cmd+Enter sends; plain Enter is a new line.
+          if (
+            event.key === "Enter" &&
+            (event.ctrlKey || event.metaKey) &&
+            !event.nativeEvent.isComposing
+          ) {
+            event.preventDefault();
+            if (!pending) event.currentTarget.form?.requestSubmit();
+          }
+        }}
       />
       <StatusError error={error} />
       <DialogFooter>

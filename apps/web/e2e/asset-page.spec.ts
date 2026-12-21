@@ -130,7 +130,7 @@ test("asset page: the menu holds the rare actions; tabs and keys work from every
   ).toBeVisible();
   // From "Versions": c opens "Comments" with the editor.
   await page.keyboard.press("c");
-  await expect(page.getByRole("combobox", { name: "New comment" })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "New comment" })).toBeFocused();
   await expect(page.getByRole("tab", { name: /^Comments/ })).toHaveAttribute(
     "aria-selected",
     "true",
