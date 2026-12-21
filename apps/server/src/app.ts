@@ -186,7 +186,7 @@ export function createApp(options: AppOptions) {
   // One recorder for all routes that serve files or issue download URLs (fail-open, ADR 0018).
   const access = createAccessRecorder({ db, logger });
   api.route("/", authRoutes(db, publicUrl, guard));
-  api.route("/", projectRoutes(db));
+  api.route("/", projectRoutes(db, blobs));
   api.route("/", memberRoutes(db));
   api.route("/", assetRoutes(db, publicUrl, blobs));
   api.route("/", versionRoutes(db, blobs, publicUrl, access));

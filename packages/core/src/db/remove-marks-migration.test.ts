@@ -118,10 +118,11 @@ test("marks and basis go away, `refine` becomes `none`; everything else stays as
     ]);
     expect(columnsOf(sql, "assets")).not.toContain("set_outcome_basis");
     // The indices of the review (marks, promotions) are gone; besides the primary key only the one-version-per-candidate
-    // index remains, which migration 0029 (ADR 0021) creates only later.
+    // index remains, which migration 0029 (ADR 0021) creates only later, and the lookup index of kept candidates that
+    // migration 0043 (ADR 0035) adds for deleting versions.
     expect(
       indexesOf(sql, "candidates").filter((name) => !name.startsWith("sqlite_autoindex_")),
-    ).toEqual(["candidates_target_version"]);
+    ).toEqual(["candidates_promoted_version", "candidates_target_version"]);
     // The rebuilt table holds the same rows and foreign keys.
     expect(
       sql

@@ -223,6 +223,13 @@ export const assets = sqliteTable(
     index("assets_set_target")
       .on(t.setTargetId, t.createdAt)
       .where(sql`${t.setTargetId} IS NOT NULL`),
+    // Foreign-key lookups when versions and comments are deleted (ADR 0035): without them deleting a project with
+    // thousands of versions scans the table once per deleted row.
+    index("assets_set_favorite").on(t.setFavoriteId).where(sql`${t.setFavoriteId} IS NOT NULL`),
+    index("assets_set_pick").on(t.setPickId).where(sql`${t.setPickId} IS NOT NULL`),
+    index("assets_set_pick_thread")
+      .on(t.setPickThreadId)
+      .where(sql`${t.setPickThreadId} IS NOT NULL`),
   ],
 );
 
@@ -449,6 +456,11 @@ export const comments = sqliteTable(
     index("comments_asset").on(t.assetId, t.createdAt),
     index("comments_open").on(t.state, t.assetId),
     index("comments_parent").on(t.parentId),
+    // Foreign-key lookups when versions are deleted (ADR 0035).
+    index("comments_version").on(t.versionId),
+    index("comments_resolved_in")
+      .on(t.resolvedInVersionId)
+      .where(sql`${t.resolvedInVersionId} IS NOT NULL`),
   ],
 );
 
@@ -513,6 +525,8 @@ export const usage = sqliteTable(
       .on(t.projectId, t.consumer, t.path)
       .where(sql`${t.until} IS NULL`),
     index("usage_asset").on(t.assetId, t.until),
+    // Foreign-key lookups when versions are deleted (ADR 0035).
+    index("usage_version").on(t.versionId),
   ],
 );
 
@@ -568,6 +582,10 @@ export const candidates = sqliteTable(
     uniqueIndex("candidates_target_version")
       .on(t.targetVersionId)
       .where(sql`${t.targetVersionId} IS NOT NULL`),
+    // Foreign-key lookups when versions are deleted (ADR 0035).
+    index("candidates_promoted_version")
+      .on(t.promotedVersionId)
+      .where(sql`${t.promotedVersionId} IS NOT NULL`),
   ],
 );
 
@@ -609,32 +627,37 @@ export const searchDocs = sqliteTable("search_docs", {
  * `used_at` when it creates the version, and `version_id` in the same transaction: so whoever lost the response to the
  * upload learns on a second `PUT` (`url_used`) which version was created.
  */
-export const uploadIntents = sqliteTable("upload_intents", {
-  id: text("id").primaryKey(),
-  target: text("target", { mode: "json" }).$type<UploadTarget>().notNull(),
-  path: text("path").notNull(),
-  /** Empty: the upload's Content-Type, otherwise `application/octet-stream`. */
-  mime: text("mime"),
-  note: text("note").notNull().default(""),
-  metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
-  provenance: text("provenance", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
-  renditions: text("renditions", { mode: "json" })
-    .$type<{ kind: string; sha256: string }[]>()
-    .notNull(),
-  issuerKind: text("issuer_kind", { enum: ISSUER_KINDS }).notNull(),
-  issuedBy: text("issued_by").references(() => users.id),
-  tokenId: text("token_id").references(() => apiTokens.id),
-  /**
-   * Issued via a session: the session it was issued with (derived from its hash, `getSession(…).ref`); empty otherwise,
-   * and for intents created before this column existed, which therefore no longer apply (ADR 0009).
-   */
-  sessionRef: text("session_ref"),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
-  usedAt: integer("used_at", { mode: "timestamp_ms" }),
-  /** The created version or candidate; empty while unused, and for intents used before this column existed. */
-  versionId: text("version_id").references(() => versions.id),
-  createdAt: createdAt(),
-});
+export const uploadIntents = sqliteTable(
+  "upload_intents",
+  {
+    id: text("id").primaryKey(),
+    target: text("target", { mode: "json" }).$type<UploadTarget>().notNull(),
+    path: text("path").notNull(),
+    /** Empty: the upload's Content-Type, otherwise `application/octet-stream`. */
+    mime: text("mime"),
+    note: text("note").notNull().default(""),
+    metadata: text("metadata", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    provenance: text("provenance", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    renditions: text("renditions", { mode: "json" })
+      .$type<{ kind: string; sha256: string }[]>()
+      .notNull(),
+    issuerKind: text("issuer_kind", { enum: ISSUER_KINDS }).notNull(),
+    issuedBy: text("issued_by").references(() => users.id),
+    tokenId: text("token_id").references(() => apiTokens.id),
+    /**
+     * Issued via a session: the session it was issued with (derived from its hash, `getSession(…).ref`); empty otherwise,
+     * and for intents created before this column existed, which therefore no longer apply (ADR 0009).
+     */
+    sessionRef: text("session_ref"),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    /** The created version or candidate; empty while unused, and for intents used before this column existed. */
+    versionId: text("version_id").references(() => versions.id),
+    createdAt: createdAt(),
+  },
+  // Foreign-key lookups when versions are deleted (ADR 0035).
+  (t) => [index("upload_intents_version").on(t.versionId).where(sql`${t.versionId} IS NOT NULL`)],
+);
 
 /**
  * Responses for `Idempotency-Key` (ADR 0011): at most one row per actor, route and key. While the first request runs,
@@ -793,5 +816,9 @@ export const shareLinks = sqliteTable(
     lastAccessedAt: integer("last_accessed_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
-  (t) => [index("share_links_asset").on(t.assetId, t.createdAt)],
+  (t) => [
+    index("share_links_asset").on(t.assetId, t.createdAt),
+    // Foreign-key lookups when versions are deleted (ADR 0035).
+    index("share_links_version").on(t.versionId),
+  ],
 );

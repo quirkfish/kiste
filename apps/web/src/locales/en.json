@@ -330,7 +330,43 @@
     "archiveHint": "An archived project disappears from the sidebar and the lists. Nothing is deleted, and you can restore it here at any time.",
     "archivedHint": "This project is archived. Once restored, it is back in the sidebar and the lists.",
     "archiveConfirmTitle": "Archive “{{name}}”?",
-    "archiveConfirmDescription": "The project disappears from the sidebar and the lists, and its guest links pause. Nothing is deleted; you can restore it in its settings."
+    "archiveConfirmDescription": "The project disappears from the sidebar and the lists, and its guest links pause. Nothing is deleted; you can restore it in its settings.",
+    "delete": {
+      "title": "Delete project",
+      "hint": "Deletes the archived project for good, at once and without a trash: all assets and candidate sets with their versions, files, comments, guest links and members. This cannot be undone.",
+      "open": "Delete project…",
+      "confirmTitle": "Delete “{{name}}” for good?",
+      "confirmDescription": "This cannot be undone. Files another project uses stay; everything else of the project is gone, and its address becomes free.",
+      "count": {
+        "assets_one": "{{n}} asset",
+        "assets_other": "{{n}} assets",
+        "candidateSets_one": "{{n}} candidate set",
+        "candidateSets_other": "{{n}} candidate sets",
+        "versions_one": "{{n}} version",
+        "versions_other": "{{n}} versions",
+        "comments_one": "{{n}} comment",
+        "comments_other": "{{n}} comments",
+        "guestLinks_one": "{{n}} guest link",
+        "guestLinks_other": "{{n}} guest links",
+        "members_one": "{{n}} member loses access",
+        "members_other": "{{n}} members lose access",
+        "files_one": "{{n}} file only this project uses (about {{size}} freed)",
+        "files_other": "{{n}} files only this project uses (about {{size}} freed)"
+      },
+      "inGame_one": "{{count}} asset is still in the game (kiste.json). The game keeps its copy, but kiste sync and kiste pull will no longer find the project.",
+      "inGame_other": "{{count}} assets are still in the game (kiste.json). The game keeps its copies, but kiste sync and kiste pull will no longer find the project.",
+      "needed_one": "{{count}} asset is marked as needed:",
+      "needed_other": "{{count}} assets are marked as needed:",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "typeSlug": "Type the project's address {{slug}} to confirm",
+      "submit": "Delete for good",
+      "errors": {
+        "project_not_archived": "Only an archived project can be deleted. Archive it first.",
+        "confirm_mismatch": "The typed address does not match the project.",
+        "not_found": "This project no longer exists."
+      }
+    }
   },
   "projectColors": {
     "amber": "Amber",
@@ -1396,7 +1432,8 @@
         "created": "created the project",
         "updated": "updated the project",
         "archived": "archived the project",
-        "unarchived": "unarchived the project"
+        "unarchived": "unarchived the project",
+        "deleted": "deleted the project for good"
       },
       "asset": {
         "created": "created the asset",

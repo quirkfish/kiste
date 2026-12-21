@@ -6,12 +6,13 @@ import { useTranslation } from "react-i18next";
 import { client, PROJECTS_KEY } from "@/api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormError } from "@/components/form";
+import { ProjectDeletePanel } from "@/components/project-delete-panel";
 import { ProjectForm } from "@/components/project-form";
 import { Button } from "@/components/ui/button";
 
 /**
  * "Project" section of the project settings (ADR 0029, section 2): change name, description (Markdown) and colour, plus
- * archiving with confirmation and restoring. The address (`/p/<slug>`) is shown for information only: the web UI never
+ * archiving with confirmation and restoring, and for an archived project deleting it for good (ADR 0035). The address (`/p/<slug>`) is shown for information only: the web UI never
  * changes the slug (ADR 0016). Rendered only for project admins and global admins; the server answers everyone else
  * with 403.
  */
@@ -48,6 +49,7 @@ export function ProjectSettingsSection({ project }: { project: Project }) {
         )}
       />
       <ArchivePanel project={project} />
+      {project.archivedAt !== null && <ProjectDeletePanel project={project} />}
     </section>
   );
 }

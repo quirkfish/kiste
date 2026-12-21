@@ -58,6 +58,7 @@ export const AUDIT_CATALOG = {
   "project.updated": content("project"),
   "project.archived": content("project"),
   "project.unarchived": content("project"),
+  "project.deleted": content("project"),
   "asset.created": content("asset"),
   "asset.updated": content("asset"),
   "asset.archived": content("asset"),
@@ -182,6 +183,24 @@ export type AuditDetailsMap = {
   };
   "project.archived": Empty;
   "project.unarchived": Empty;
+  /** ADR 0035: name and slug as they were, and what went with the project. */
+  "project.deleted": {
+    name: string;
+    slug: string;
+    assets: number;
+    candidateSets: number;
+    versions: number;
+    comments: number;
+    guestLinks: number;
+    members: number;
+    inGame: number;
+    needed: number;
+    files: number;
+    bytes: number;
+    tokensRevoked: number;
+    tokensNarrowed: number;
+    invitations: number;
+  };
   "asset.created": { name: string; type: AssetType };
   "asset.updated": {
     name?: FromTo<string>;

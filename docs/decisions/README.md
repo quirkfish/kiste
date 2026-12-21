@@ -40,7 +40,7 @@ and [agents.md](../agents.md).
 | [0021](0021-inbox-only-for-questions.md) | Inbox only for questions, the favorite counts, raw sets | accepted, amended |
 | [0022](0022-review.md) | Review as a third inbox list | superseded by [0025](0025-cast-and-pass.md) |
 | [0023](0023-in-game.md) | "In game" from a list in the consumer's repo | accepted, amended |
-| [0024](0024-trash-and-deletion-suggestions.md) | Trash with a deadline, deletion suggestions from agents | accepted, extended |
+| [0024](0024-trash-and-deletion-suggestions.md) | Trash with a deadline, deletion suggestions from agents | accepted, extended, amended |
 | [0025](0025-cast-and-pass.md) | Cast and pass | accepted, amended |
 | [0026](0026-consumers-per-project.md) | Named lists per consumer for "in game" | accepted, amended |
 | [0027](0027-cleanup-per-state.md) | Cleanup per state; runs go to the trash with their asset | accepted |
@@ -51,5 +51,6 @@ and [agents.md](../agents.md).
 | [0032](0032-npm-package-names.md) | Package names `@quirkfish/kiste` and `@quirkfish/kiste-api` | accepted |
 | [0033](0033-blob-access-and-judged-versions.md) | Blobs only with access; agents keep judged versions as they are | accepted, amended |
 | [0034](0034-model-thumbnails-from-the-viewer.md) | Model thumbnails from the 3D viewer | accepted |
+| [0035](0035-deleting-archived-projects.md) | Deleting archived projects for good | accepted |
 
 The header of each record names the records that amend it.

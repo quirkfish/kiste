@@ -141,7 +141,7 @@ function toInvitations(db: Conn, rows: LinkRow[], now: Date): Invitation[] {
     status: accountLinkStatus(row, now),
     note: row.note,
     suggestedName: row.suggestedName,
-    // A project that no longer exists is missing (impossible today: projects are only archived).
+    // A project that no longer exists is missing (deleting a project removes it from invitations, ADR 0035).
     memberships: row.memberships.flatMap(({ projectId, role }) => {
       const project = projectById.get(projectId);
       return project ? [{ project, role }] : [];

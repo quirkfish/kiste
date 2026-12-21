@@ -6,9 +6,11 @@ import {
   getProject,
   listProjects,
   type Project,
+  projectDeletionPreview,
   setProjectArchived,
   updateProject,
 } from "@kiste/core/db";
+import type { BlobStore } from "@kiste/core/storage";
 import { allowedProjects, projectCreatorOnly, roleOf } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import type { Actor } from "../auth.ts";
@@ -25,6 +27,7 @@ import {
   Slug,
 } from "../openapi.ts";
 import { ProjectColor, ProjectRole } from "../schemas.ts";
+import { deleteProjectWithBlobs } from "../trash.ts";
 
 export const ProjectSchema = z
   .object({
@@ -82,9 +85,39 @@ const ProjectParam = z.object({
     .openapi({ param: { name: "project", in: "path" }, description: "ID or slug" }),
 });
 
+const NamedAsset = z.object({ slug: z.string(), name: z.string() });
+
+export const ProjectDeletionPreviewSchema = z
+  .object({
+    assets: z.number().int(),
+    candidateSets: z.number().int(),
+    versions: z.number().int(),
+    comments: z.number().int(),
+    guestLinks: z.number().int(),
+    members: z.number().int(),
+    inGame: z.object({ count: z.number().int(), assets: z.array(NamedAsset) }),
+    needed: z.object({
+      count: z.number().int(),
+      assets: z.array(NamedAsset.extend({ purpose: z.string() })),
+    }),
+    files: z.number().int(),
+    bytes: z.number().int(),
+  })
+  .openapi("ProjectDeletionPreview", {
+    description:
+      "What deleting the project takes with it (ADR 0035). `assets` counts normal assets (trash included), `comments` replies too. `inGame` and `needed` name at most 20 assets; the counts name all. `files` and `bytes`: files only this project references (no version of another project), which go with it; approximate.",
+  });
+
+const ProjectDeletion = z
+  .object({ confirm: z.string().max(100) })
+  .strict()
+  .openapi("ProjectDeletion", {
+    description: "`confirm`: the project's slug, as typed by the human",
+  });
+
 const tags = ["Projects"];
 
-export function projectRoutes(db: Db) {
+export function projectRoutes(db: Db, blobs: BlobStore) {
   const router = createRouter();
 
   router.openapi(
@@ -198,6 +231,53 @@ export function projectRoutes(db: Db) {
       },
     );
   }
+
+  router.openapi(
+    createRoute({
+      method: "get",
+      path: "/projects/{project}/deletion-preview",
+      tags,
+      summary: "What deleting the project would take with it",
+      description:
+        "From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`). Any project, archived or not; the numbers the web UI's confirmation dialog shows (ADR 0035).",
+      request: { params: ProjectParam },
+      responses: { 200: json(ProjectDeletionPreviewSchema, "Preview"), ...errorResponses(404) },
+    }),
+    (c) => c.json(projectDeletionPreview(db, c.req.valid("param").project), 200),
+  );
+
+  router.openapi(
+    createRoute({
+      method: "delete",
+      path: "/projects/{project}",
+      tags,
+      summary: "Delete an archived project for good",
+      description:
+        'From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`; agents never delete projects). Only an archived project (otherwise 409 `project_not_archived`), and only if `confirm` is its slug (otherwise 422 `confirm_mismatch`). Deletes at once, without a trash period, everything of the project: assets and candidate sets (the trash included) with versions, comments, guest links, history and "in game" lists, the members, the project in pending invitations and in token project lists (a token restricted to only this project is revoked). Assets in game or needed do not block. Files nothing references anymore disappear from the store; files another project references stay. The slug is free again afterwards. Returns the preview\'s numbers as they were, `blobs`: freed files, `tokensRevoked`: revoked tokens.',
+      request: { params: ProjectParam, ...jsonBody(ProjectDeletion) },
+      responses: {
+        200: json(
+          ProjectDeletionPreviewSchema.extend({
+            blobs: z.number().int(),
+            tokensRevoked: z.number().int(),
+          }).openapi("ProjectDeleted"),
+          "Deleted",
+        ),
+        ...errorResponses(404, 409, 422),
+      },
+    }),
+    async (c) =>
+      c.json(
+        await deleteProjectWithBlobs(
+          db,
+          blobs,
+          c.req.valid("param").project,
+          c.req.valid("json").confirm,
+          auditContext(c),
+        ),
+        200,
+      ),
+  );
 
   return router;
 }

@@ -427,6 +427,149 @@
           }
         }
       },
+      "ProjectDeletionPreview": {
+        "type": "object",
+        "properties": {
+          "assets": {
+            "type": "integer"
+          },
+          "candidateSets": {
+            "type": "integer"
+          },
+          "versions": {
+            "type": "integer"
+          },
+          "comments": {
+            "type": "integer"
+          },
+          "guestLinks": {
+            "type": "integer"
+          },
+          "members": {
+            "type": "integer"
+          },
+          "inGame": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "count",
+              "assets"
+            ]
+          },
+          "needed": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "name",
+                    "purpose"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "count",
+              "assets"
+            ]
+          },
+          "files": {
+            "type": "integer"
+          },
+          "bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assets",
+          "candidateSets",
+          "versions",
+          "comments",
+          "guestLinks",
+          "members",
+          "inGame",
+          "needed",
+          "files",
+          "bytes"
+        ],
+        "description": "What deleting the project takes with it (ADR 0035). `assets` counts normal assets (trash included), `comments` replies too. `inGame` and `needed` name at most 20 assets; the counts name all. `files` and `bytes`: files only this project references (no version of another project), which go with it; approximate."
+      },
+      "ProjectDeleted": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProjectDeletionPreview"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "blobs": {
+                "type": "integer"
+              },
+              "tokensRevoked": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "blobs",
+              "tokensRevoked"
+            ]
+          }
+        ],
+        "description": "What deleting the project takes with it (ADR 0035). `assets` counts normal assets (trash included), `comments` replies too. `inGame` and `needed` name at most 20 assets; the counts name all. `files` and `bytes`: files only this project references (no version of another project), which go with it; approximate."
+      },
+      "ProjectDeletion": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "additionalProperties": false,
+        "description": "`confirm`: the project's slug, as typed by the human"
+      },
       "MemberList": {
         "type": "object",
         "properties": {
@@ -4503,6 +4646,7 @@
               "project.updated",
               "project.archived",
               "project.unarchived",
+              "project.deleted",
               "asset.created",
               "asset.updated",
               "asset.archived",
@@ -6584,6 +6728,107 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Delete an archived project for good",
+        "description": "From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`; agents never delete projects). Only an archived project (otherwise 409 `project_not_archived`), and only if `confirm` is its slug (otherwise 422 `confirm_mismatch`). Deletes at once, without a trash period, everything of the project: assets and candidate sets (the trash included) with versions, comments, guest links, history and \"in game\" lists, the members, the project in pending invitations and in token project lists (a token restricted to only this project is revoked). Assets in game or needed do not block. Files nothing references anymore disappear from the store; files another project references stay. The slug is free again afterwards. Returns the preview's numbers as they were, `blobs`: freed files, `tokensRevoked`: revoked tokens.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID or slug"
+            },
+            "required": true,
+            "description": "ID or slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDeletion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or token invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or in a project the actor may not see (same response)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, e.g. slug taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Semantically invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/projects/{project}/archive": {
@@ -6683,6 +6928,79 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or token invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or in a project the actor may not see (same response)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/deletion-preview": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "What deleting the project would take with it",
+        "description": "From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`). Any project, archived or not; the numbers the web UI's confirmation dialog shows (ADR 0035).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID or slug"
+            },
+            "required": true,
+            "description": "ID or slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDeletionPreview"
                 }
               }
             }

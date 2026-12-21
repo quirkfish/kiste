@@ -21,6 +21,7 @@ export * from "./inbox.ts";
 export * from "./jobs.ts";
 export * from "./members.ts";
 export * from "./password-hash.ts";
+export * from "./project-deletion.ts";
 export * from "./search.ts";
 export * from "./share-links.ts";
 export * from "./status.ts";
