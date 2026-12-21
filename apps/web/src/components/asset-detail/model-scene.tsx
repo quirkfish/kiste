@@ -6,9 +6,20 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
-import { Color, type Mesh, PerspectiveCamera, setConsoleFunction, Vector2 } from "three";
+import {
+  type AnimationAction,
+  AnimationMixer,
+  Color,
+  LoopOnce,
+  LoopRepeat,
+  type Mesh,
+  PerspectiveCamera,
+  setConsoleFunction,
+  Vector2,
+} from "three";
 import { Lighting } from "@/components/asset-detail/model-lighting";
 import { type LoadedModel, setHiddenShown, setWireframe } from "@/lib/load-model";
 import {
@@ -22,6 +33,7 @@ import {
   stopInertia,
   vec3,
 } from "@/lib/model-anchor";
+import { type AnimationState, MAX_ANIMATION_STEP } from "@/lib/model-animation";
 import {
   FLIGHT_MS,
   FOV,
@@ -50,6 +62,10 @@ export type ModelSceneProps = {
   /** Shows the nodes a game engine does not draw (collision etc.) semi-transparently (`setHiddenShown`). */
   hiddenShown: boolean;
   turntable: boolean;
+  /** The clip to show (`LoadedModel.animations`) and whether it runs; without, the model stands in its static pose. */
+  animation?: AnimationState;
+  /** A clip played once has reached its end (it stays on its last frame). */
+  onAnimationEnd?: () => void;
   lighting: LightPreset;
   /** Receives the camera controls, for keys and "Reset camera". */
   controls: RefObject<KeyControls | null>;
@@ -83,6 +99,8 @@ function View({
   wireframe,
   hiddenShown,
   turntable,
+  animation,
+  onAnimationEnd,
   controls,
   stage,
   onFrame,
@@ -122,6 +140,63 @@ function View({
     if (state === "flying") invalidate();
     else flight.current = null;
   }, -0.5);
+  // Animation clips: one mixer per model. Stopping every action gives the static pose back (three.js restores the
+  // original values of a property once no action uses it any more), which is what points on the model and the thumbnail
+  // use. A paused action keeps its frame.
+  const mixer = useMemo(() => new AnimationMixer(model.scene), [model]);
+  useEffect(
+    () => () => {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model.scene);
+    },
+    [mixer, model],
+  );
+  const clip = animation ? model.animations[animation.clip] : undefined;
+  const action = useMemo(() => clip && mixer.clipAction(clip), [mixer, clip]);
+  // For the thumbnail (`capture`), which always shows the static pose.
+  const animated = useRef<{ mixer: AnimationMixer; action?: AnimationAction }>({ mixer });
+  animated.current = { mixer, action };
+  useEffect(() => {
+    if (!action) return;
+    action.reset().play();
+    invalidate();
+    return () => {
+      action.stop();
+      invalidate();
+    };
+  }, [action, invalidate]);
+  const playing = !!action && !!animation?.playing;
+  const loop = animation?.loop ?? true;
+  useEffect(() => {
+    if (!action) return;
+    action.setLoop(loop ? LoopRepeat : LoopOnce, Number.POSITIVE_INFINITY);
+    // Played once, the clip stays on its last frame instead of jumping back to the static pose.
+    action.clampWhenFinished = !loop;
+    // A clip played to its end starts over when "Play" is pressed again.
+    if (playing && action.time >= action.getClip().duration) action.reset().play();
+    action.paused = !playing;
+    invalidate();
+  }, [action, playing, loop, invalidate]);
+  useEffect(() => {
+    if (!onAnimationEnd) return;
+    const ended = () => onAnimationEnd();
+    mixer.addEventListener("finished", ended);
+    return () => mixer.removeEventListener("finished", ended);
+  }, [mixer, onAnimationEnd]);
+  // The time since the previous frame: with frames on demand a pause would otherwise come as one big step.
+  const last = useRef<number | undefined>(undefined);
+  useFrame(() => {
+    if (!playing) {
+      last.current = undefined;
+      return;
+    }
+    const now = performance.now() / 1000;
+    const step = last.current === undefined ? 0 : Math.min(now - last.current, MAX_ANIMATION_STEP);
+    last.current = now;
+    mixer.update(step);
+    invalidate();
+  }, -1);
+
   // After controls and camera move, before drawing: the markers stand where the frame shows the camera.
   useFrame(() => onFrame());
 
@@ -169,8 +244,12 @@ function View({
         invalidate();
       },
       // The renderer draws once at the thumbnail's size into its own buffer and is copied right away, all in one task:
-      // the browser never shows that frame. Size, pixel ratio, background and grid are restored before it returns.
+      // the browser never shows that frame. Size, pixel ratio, background and grid are restored before it returns. A
+      // clip is stopped for it (the static pose, as for points), then put back on the same frame.
       capture: (shotView, size) => {
+        const { mixer: shotMixer, action: shown } = animated.current;
+        const pose = shown?.isScheduled() ? { time: shown.time, paused: shown.paused } : undefined;
+        if (pose) shown?.stop();
         const { gl, scene, camera } = get();
         const live = camera as PerspectiveCamera;
         const shot = new PerspectiveCamera(live.fov, 1, live.near, live.far);
@@ -203,6 +282,12 @@ function View({
           if (gridMesh.current) gridMesh.current.visible = gridShown;
           gl.setPixelRatio(before.ratio);
           gl.setSize(before.size.x, before.size.y, false);
+          if (shown && pose) {
+            shown.play();
+            shown.time = pose.time;
+            shown.paused = pose.paused;
+            shotMixer.update(0);
+          }
           invalidate();
         }
         return out;

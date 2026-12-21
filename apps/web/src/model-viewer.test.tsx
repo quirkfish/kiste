@@ -43,6 +43,7 @@ vi.mock("@/components/asset-detail/model-scene", () => ({
     wireframe,
     hiddenShown,
     turntable,
+    animation,
     lighting,
     controls,
     stage,
@@ -66,6 +67,11 @@ vi.mock("@/components/asset-detail/model-scene", () => ({
         data-wireframe={wireframe}
         data-hidden-shown={hiddenShown}
         data-turntable={turntable}
+        data-animation={
+          animation
+            ? `${animation.clip}:${animation.playing ? "play" : "pause"}:${animation.loop ? "loop" : "once"}`
+            : ""
+        }
         data-lighting={lighting}
       />
     );
@@ -574,5 +580,59 @@ describe("thumbnail from the viewer (ADR 0034)", () => {
     expect(await screen.findAllByTestId("scene")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Use this view as thumbnail" })).toBeNull();
     expect(fake.capture).not.toHaveBeenCalled();
+  });
+});
+
+describe("animation clips", () => {
+  test("a model with clips: static pose first, a picked clip plays, pause, loop and back to the static pose", async () => {
+    fake.loadModel.mockResolvedValue({
+      ...loaded("dwarf"),
+      animations: [{ name: "idle" }, { name: "animation_1" }, { name: "walk" }],
+    } as unknown as LoadedModel);
+    show(glb, undefined, ModelViewer, { me: { isAdmin: false } });
+    const clip = await screen.findByRole("combobox", { name: "Animation clip" });
+    expect(
+      within(clip)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Static pose", "idle", "Clip 2", "walk"]);
+    // Nothing plays by itself.
+    expect(scene().dataset.animation).toBe("");
+    expect(button("Play animation").getAttribute("aria-disabled")).toBe("true");
+
+    fireEvent.change(clip, { target: { value: "2" } });
+    expect(scene().dataset.animation).toBe("2:play:loop");
+    fireEvent.click(button("Pause animation"));
+    expect(scene().dataset.animation).toBe("2:pause:loop");
+    fireEvent.click(button("Loop"));
+    expect(scene().dataset.animation).toBe("2:pause:once");
+    fireEvent.click(button("Play animation"));
+    expect(scene().dataset.animation).toBe("2:play:once");
+
+    fireEvent.change(clip, { target: { value: "-1" } });
+    expect(scene().dataset.animation).toBe("");
+  });
+
+  test("with reduced motion a picked clip waits for Play; a model without clips has no controls", async () => {
+    const original = globalThis.matchMedia;
+    globalThis.matchMedia = ((query: string) => ({ matches: query.includes("reduce") })) as never;
+    try {
+      fake.loadModel.mockResolvedValue({
+        ...loaded("dwarf"),
+        animations: [{ name: "idle" }],
+      } as unknown as LoadedModel);
+      show(glb, undefined, ModelViewer, { me: { isAdmin: false } });
+      fireEvent.change(await screen.findByRole("combobox", { name: "Animation clip" }), {
+        target: { value: "0" },
+      });
+      expect(scene().dataset.animation).toBe("0:pause:loop");
+    } finally {
+      globalThis.matchMedia = original;
+    }
+    cleanup();
+    fake.loadModel.mockResolvedValue(loaded("box"));
+    show(glb, undefined, ModelViewer, { me: { isAdmin: false } });
+    expect(await screen.findByTestId("scene")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Animation clip" })).toBeNull();
   });
 });
