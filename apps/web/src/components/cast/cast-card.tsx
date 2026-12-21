@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import { CastPreview } from "@/components/cast/cast-preview";
-import { CastName, CastStand, ReasonChip, StateTag } from "@/components/cast/cast-row";
+import { CastName, CastStand, CastTime, ReasonChip, StateTag } from "@/components/cast/cast-row";
 import type { CastEntry } from "@/lib/cast";
 
 /**
  * A card in the cast grid (ADR 0029, section 6): preview with number (position in the list), name and state tag with
- * the status sentence; if it is waiting for you, the first reason below. A click on the card opens the asset or set
+ * the status sentence, and the time of the last change; if it is waiting for you, the first reason below. A click on the card opens the asset or set
  * page (the name is the link and covers the card); the action (`actions`, `RowActions`) and "Play" for sound sit on
  * top. From `lg` the action is at the top right of the preview (on hover or focus), on phones below the name.
  */
@@ -55,6 +55,7 @@ export function CastCard({
           <StateTag state={entry.state} synced={synced} />
           <CastStand entry={entry} synced={synced} className="truncate" />
         </div>
+        <CastTime entry={entry} />
         {entry.reasons[0] && (
           <div className="flex min-w-0">
             {/* On the narrow card the reason may wrap instead of overflowing. */}

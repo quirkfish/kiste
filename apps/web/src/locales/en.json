@@ -176,8 +176,29 @@
       "preview": "Preview",
       "name": "Name and description",
       "creator": "Creator",
-      "status": "Status",
-      "activity": "Activity"
+      "status": "Status"
+    },
+    "time": {
+      "created": "Created",
+      "version": "Current version",
+      "candidate": "Newest candidate",
+      "updated": "Last activity"
+    },
+    "group": {
+      "count_one": "{{count}} hit",
+      "count_other": "{{count}} hits",
+      "today": {
+        "night": "Early today, before 5",
+        "morning": "This morning",
+        "afternoon": "This afternoon",
+        "evening": "This evening"
+      },
+      "yesterday": {
+        "night": "Early yesterday, before 5",
+        "morning": "Yesterday morning",
+        "afternoon": "Yesterday afternoon",
+        "evening": "Yesterday evening"
+      }
     },
     "row": {
       "select": "Select {{name}}",
@@ -417,6 +438,7 @@
     "morePaths": "+{{count}}",
     "morePathsLabel_one": "and {{count}} more path",
     "morePathsLabel_other": "and {{count}} more paths",
+    "changed": "Last change",
     "stand": {
       "replaces": "replaces v{{version}}",
       "notYetInGame": "not in the game yet",
@@ -684,6 +706,7 @@
     "sort": {
       "relevance": "Relevance",
       "created": "Newest first",
+      "version": "Newest version first",
       "updated": "Latest activity",
       "name": "Name (A–Z)",
       "approved": "Approved first"

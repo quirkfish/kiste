@@ -176,8 +176,29 @@
       "preview": "Vorschau",
       "name": "Name und Beschreibung",
       "creator": "Ersteller",
-      "status": "Status",
-      "activity": "Aktivität"
+      "status": "Status"
+    },
+    "time": {
+      "created": "Angelegt",
+      "version": "Aktuelle Version",
+      "candidate": "Neuester Kandidat",
+      "updated": "Letzte Aktivität"
+    },
+    "group": {
+      "count_one": "{{count}} Treffer",
+      "count_other": "{{count}} Treffer",
+      "today": {
+        "night": "Heute früh vor 5 Uhr",
+        "morning": "Heute Vormittag",
+        "afternoon": "Heute Nachmittag",
+        "evening": "Heute Abend"
+      },
+      "yesterday": {
+        "night": "Gestern früh vor 5 Uhr",
+        "morning": "Gestern Vormittag",
+        "afternoon": "Gestern Nachmittag",
+        "evening": "Gestern Abend"
+      }
     },
     "row": {
       "select": "{{name}} auswählen",
@@ -417,6 +438,7 @@
     "morePaths": "+{{count}}",
     "morePathsLabel_one": "und {{count}} weiterer Pfad",
     "morePathsLabel_other": "und {{count}} weitere Pfade",
+    "changed": "Letzte Änderung",
     "stand": {
       "replaces": "ersetzt v{{version}}",
       "notYetInGame": "noch nicht im Spiel",
@@ -684,6 +706,7 @@
     "sort": {
       "relevance": "Relevanz",
       "created": "Neueste zuerst",
+      "version": "Neueste Version zuerst",
       "updated": "Letzte Aktivität",
       "name": "Name (A–Z)",
       "approved": "Freigegebene zuerst"

@@ -4222,8 +4222,8 @@ export interface paths {
                     from?: string;
                     /** @description Created up to and including */
                     to?: string;
-                    /** @description Default: `relevance` with `q`, otherwise `created` (newest first). `approved` ("Approved first"): approved, in review, draft, rejected (rejected ones come last but stay in the list), within the groups by relevance, without `q` newest first; paging with `cursor` works as with the other sort orders */
-                    sort?: "relevance" | "created" | "updated" | "name" | "approved";
+                    /** @description Default: `relevance` with `q`, otherwise `created` (newest first). `approved` ("Approved first"): approved, in review, draft, rejected (rejected ones come last but stay in the list), within the groups by relevance, without `q` newest first. `version` ("Newest version first"): by the upload time of the current version (`currentVersionCreatedAt`), for candidate sets of the newest candidate, without a version by `createdAt`. `updated`: last activity first; paging with `cursor` works as with the other sort orders */
+                    sort?: "relevance" | "created" | "version" | "updated" | "name" | "approved";
                     /** @description Only active (default), only archived, all, or the trash (`trash`); `archived` and `all` exclude the trash */
                     archive?: "active" | "archived" | "all" | "trash";
                     cursor?: string;
@@ -9968,6 +9968,11 @@ export interface components {
             };
             /** @description SHA-256 of the rendition `thumb-256` of the current version (download via /blobs/{sha256}); `null` as long as there is none */
             thumbnailSha256: string | null;
+            /**
+             * @description When the current version was uploaded (ISO time), for candidate sets the newest candidate; `null` without a version or candidates. `sort=version` sorts by it, and by `createdAt` where it is `null`
+             * @example 2026-10-19T08:00:00.000Z
+             */
+            currentVersionCreatedAt: string | null;
             spritesheet?: components["schemas"]["SpriteSheet"] & unknown;
             /** @description Who created the current version, for candidate sets the creator of the first candidate (like `CandidateSet.creator`, the search filter `creator` uses it too); `null` without a version or candidates or if it was created without a user (admin token) */
             creator: components["schemas"]["UserRef"] | null;

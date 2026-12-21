@@ -9,6 +9,7 @@ import {
   cardClass,
   HitDetails,
   type HitPick,
+  type HitPlace,
   MatchedIn,
   ProjectLabel,
   Thumbnail,
@@ -16,11 +17,12 @@ import {
 } from "@/components/asset-card";
 import { Highlight } from "@/components/highlight";
 import { SetPick } from "@/components/sets/set-pick";
+import { HitTime } from "@/components/time-stamp";
 import { Badge } from "@/components/ui/badge";
 
 /**
  * Card of a candidate set as a search hit: preview of the newest candidate, name (the link covers the whole card and
- * leads to the set's page), the creator (that of the first candidate), the "Candidate set" badge with the number of
+ * leads to the set's page), the time (`timeKind`), the creator (that of the first candidate), the "Candidate set" badge with the number of
  * candidates, the number of open comments, the pick (ADR 0020) and the matches (any candidate's prompt finds the set).
  * Sets have no status or type.
  */
@@ -28,14 +30,18 @@ export const SetHitCard = memo(function SetHitCard({
   hit,
   projectName,
   projectColor,
+  timeKind = "created",
+  grouped,
   ...pick
 }: {
   hit: SearchHit;
   projectName?: string;
   projectColor?: string | null;
-} & HitPick) {
+} & HitPlace &
+  HitPick) {
   const { t } = useTranslation();
   const { highlights } = hit;
+  const Name = grouped ? "h3" : "h2";
 
   return (
     <li data-hit-id={hit.id} className={cardClass(pick)} aria-current={pick.current || undefined}>
@@ -51,7 +57,7 @@ export const SetHitCard = memo(function SetHitCard({
       </div>
       {pick.onToggle && <CardCheckbox hit={hit} {...pick} onToggle={pick.onToggle} />}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
-        <h2 className="line-clamp-2 break-words font-medium text-sm">
+        <Name className="line-clamp-2 break-words font-medium text-sm">
           {/* The link covers the whole card via ::after; the project link sits above it. */}
           <Link
             to="/p/$project/sets/$set"
@@ -62,7 +68,8 @@ export const SetHitCard = memo(function SetHitCard({
           >
             {highlights?.name ? <Highlight html={highlights.name} /> : hit.name}
           </Link>
-        </h2>
+        </Name>
+        <HitTime hit={hit} kind={timeKind} />
         {projectName && <ProjectLabel hit={hit} name={projectName} color={projectColor} />}
         <CardCreator hit={hit} />
         <div className="flex flex-wrap gap-1">

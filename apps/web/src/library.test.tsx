@@ -128,7 +128,7 @@ test("hit list as a table: name with project, description with hits, tags, statu
     within(table)
       .getAllByRole("columnheader")
       .map((h) => h.textContent),
-  ).toEqual(["Select", "Preview", "Name and description", "Creator", "Status", "Activity"]);
+  ).toEqual(["Select", "Preview", "Name and description", "Creator", "Status", "Created"]);
 
   const hangar = hitRow("Hangar Ambience");
   const link = hangar.getByRole("link", { name: "Hangar Ambience" });
@@ -285,7 +285,8 @@ test('rejected hits are hidden, with a hint; the "Rejected" status and the toggl
   }) as HTMLInputElement;
   expect(hide.checked).toBe(true);
   expect(page.getByText("1 rejected hit hidden")).toBeTruthy();
-  expect(page.getByText("3 hits")).toBeTruthy();
+  // The number above the list; the group heading has its own.
+  expect(page.getByText("3 hits", { selector: "[aria-live] span" })).toBeTruthy();
   expect(page.getByText("1 approved")).toBeTruthy();
 
   // The UI does the hiding: the server gets nothing of it.
@@ -344,6 +345,7 @@ test("facets: project, type and sort are in the address and go to the server", a
   expect(sorts.map((o) => o.textContent)).toEqual([
     "Relevance",
     "Newest first",
+    "Newest version first",
     "Latest activity",
     "Name (A–Z)",
     "Approved first",
@@ -898,4 +900,109 @@ test("old addresses query the server as before: filters, search term and sort fr
     expect(lastSearch(calls), url).toEqual({ ...query, limit: "48" });
     cleanup();
   }
+});
+
+/** The local time `hour`:30, `days` calendar days ago. */
+const daysAgo = (days: number, hour: number) => {
+  const day = new Date();
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() - days, hour, 30).toISOString();
+};
+const groupNames = () =>
+  [...document.querySelectorAll("main [data-time-group] h2")].map((el) => el.textContent);
+
+test("times and groups: tiles show the time of the sort order, headings only for time sorts, j and k cross them", async () => {
+  const early = daysAgo(1, 9);
+  const late = daysAgo(1, 19);
+  const first = hit("starfield", "First", { createdAt: late, updatedAt: daysAgo(30, 12) });
+  const second = hit("starfield", "Second", {
+    createdAt: early,
+    updatedAt: daysAgo(40, 12),
+    currentVersionCreatedAt: daysAgo(20, 12),
+  });
+  const run = hit("starfield", "Run", {
+    id: "set9",
+    kind: "candidate_set",
+    status: null,
+    createdAt: early,
+    updatedAt: daysAgo(50, 12),
+    currentVersionCreatedAt: null,
+    currentVersion: null,
+  });
+  server([first, second, run]);
+  renderApp("/library");
+  await waitFor(() => expect(hitNames()).toEqual(["First", "Second", "Run"]));
+
+  expect(groupNames()).toEqual(["Yesterday evening", "Yesterday morning"]);
+  const page = await main();
+  expect(page.getByText("2 hits")).toBeTruthy();
+  // The names are one level below the group; the list is named after it.
+  expect(page.getByRole("heading", { name: "First", level: 3 })).toBeTruthy();
+  expect(page.getByRole("list", { name: "Yesterday morning" }).children).toHaveLength(2);
+  const timeOf = (name: string) => {
+    const time = hitRow(name).getByText(/\d/, { selector: "time span" }).closest("time");
+    return [time?.dateTime, time?.textContent?.replace(/\s/g, " ")];
+  };
+  expect(timeOf("First")).toEqual([late, "Created: yesterday 7:30 PM"]);
+  expect(timeOf("Run")).toEqual([early, "Created: yesterday 9:30 AM"]);
+
+  const current = () => document.querySelector("[aria-current][data-hit-id]");
+  key("j");
+  await waitFor(() => expect(current()).toBe(hitRow("Second").getByRole("heading").closest("li")));
+  key("k");
+  await waitFor(() => expect(current()).toBe(hitRow("First").getByRole("heading").closest("li")));
+
+  await sortBy("Newest version first");
+  await waitFor(() => expect(timeOf("Second")[0]).toBe(second.currentVersionCreatedAt));
+  expect(timeOf("Second")[1]).toMatch(/^Current version: /);
+  // A set without candidates has only its creation.
+  expect(timeOf("Run")[1]).toMatch(/^Created: /);
+
+  await sortBy("Name (A–Z)");
+  await waitFor(() => expect(hitNames()).toEqual(["First", "Run", "Second"]));
+  expect(groupNames()).toEqual([]);
+  expect(page.getByRole("heading", { name: "First", level: 2 })).toBeTruthy();
+  expect(timeOf("Second")[1]).toMatch(/^Created: /);
+});
+
+test("times and groups in the table: every group is a row group under its heading, the column names the time", async () => {
+  server([
+    hit("starfield", "First", { updatedAt: daysAgo(1, 19) }),
+    hit("starfield", "Second", { updatedAt: daysAgo(1, 9) }),
+  ]);
+  renderApp("/library?view=list&sort=updated");
+  await waitFor(() => expect(hitNames()).toEqual(["First", "Second"]));
+  const page = await main();
+  expect(page.getByRole("columnheader", { name: "Last activity" })).toBeTruthy();
+  const group = within(page.getByRole("rowgroup", { name: "Yesterday morning" }));
+  expect(group.getAllByRole("row")).toHaveLength(2);
+  expect(group.getByRole("link", { name: "Second" })).toBeTruthy();
+});
+
+test("a changed sort order: the previous hits keep their times and groups until the new order arrives", async () => {
+  const state: FakeState = {
+    loggedIn: true,
+    projects: [SPACE, MOON],
+    assets: [
+      hit("starfield", "First", { createdAt: daysAgo(1, 19), updatedAt: daysAgo(1, 9) }),
+      hit("starfield", "Second", { createdAt: daysAgo(1, 9), updatedAt: daysAgo(1, 19) }),
+    ],
+  };
+  fakeServer(state);
+  const router = renderApp("/library?view=list");
+  await waitFor(() => expect(hitNames()).toEqual(["First", "Second"]));
+  let release = () => {};
+  state.blocked = {
+    "GET /search": new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  };
+  await router.navigate({ to: "/library", search: { view: "list", sort: "updated" } });
+  await waitFor(() => expect(document.querySelector("[aria-busy=true]")).toBeTruthy());
+  expect(screen.getByRole("columnheader", { name: "Created" })).toBeTruthy();
+  expect(groupNames()).toEqual(["Yesterday evening", "Yesterday morning"]);
+
+  release();
+  await waitFor(() => expect(hitNames()).toEqual(["Second", "First"]));
+  expect(screen.getByRole("columnheader", { name: "Last activity" })).toBeTruthy();
+  expect(groupNames()).toEqual(["Yesterday evening", "Yesterday morning"]);
 });

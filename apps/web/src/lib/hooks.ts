@@ -151,3 +151,29 @@ export function useLoadMore(onVisible: () => void, enabled: boolean) {
   }, [enabled]);
   return ref;
 }
+
+const dayListeners = new Set<() => void>();
+let dayTimer: ReturnType<typeof setInterval> | undefined;
+const notifyDay = () => {
+  for (const listener of dayListeners) listener();
+};
+/** One timer for all subscribers: a list has hundreds of times. A tab in the background catches up when it is shown. */
+function subscribeDay(listener: () => void) {
+  if (dayListeners.size === 0) {
+    dayTimer = setInterval(notifyDay, 30_000);
+    document.addEventListener("visibilitychange", notifyDay);
+  }
+  dayListeners.add(listener);
+  return () => {
+    dayListeners.delete(listener);
+    if (dayListeners.size > 0) return;
+    clearInterval(dayTimer);
+    document.removeEventListener("visibilitychange", notifyDay);
+  };
+}
+
+/**
+ * The current calendar day, as a value that only changes at midnight: whoever shows "today" or "yesterday" uses it to
+ * re-render then, and not at every tick.
+ */
+export const useToday = () => useSyncExternalStore(subscribeDay, () => new Date().toDateString());

@@ -258,7 +258,7 @@ describe("searchAssets", () => {
         name: `Rocket ${i}`,
         description: i % 2 ? "rocket rocket" : "",
       });
-    for (const sort of ["relevance", "created", "name", "updated"] as const) {
+    for (const sort of ["relevance", "created", "version", "name", "updated"] as const) {
       const seen: string[] = [];
       let cursor: string | undefined;
       do {
@@ -272,6 +272,65 @@ describe("searchAssets", () => {
     expect(() => searchAssets(db, { cursor: "broken" })).toThrow(
       expect.objectContaining({ code: "invalid" }),
     );
+  });
+
+  test("sorting by `version`: upload time of the current version, for sets of the newest candidate, without one the creation date", () => {
+    const p = createProject(db, { name: "P" });
+    registerBlob(db, { sha256: "a".repeat(64), size: 1, mime: "image/png" });
+    const files = [{ path: "a.png", sha256: "a".repeat(64), role: "main" as const }];
+    const raw = db.$client;
+    const setAsset = raw.prepare("UPDATE assets SET created_at = ? WHERE id = ?");
+    const setVersion = raw.prepare(
+      "UPDATE versions SET created_at = ? WHERE asset_id = ? AND number = ?",
+    );
+    const make = (name: string, created: number, uploads: number[]) => {
+      const a = createAsset(db, { project: p.id, name });
+      for (const [i, at] of uploads.entries()) {
+        createVersion(db, { assetId: a.id, files });
+        setVersion.run(at, a.id, i + 1);
+      }
+      setAsset.run(created, a.id);
+      return a;
+    };
+    make("Old asset, new version", 100, [100, 900]);
+    make("New asset", 500, [500]);
+    make("Without version", 700, []);
+    const back = make("Back to v1", 200, [200, 950]);
+    makeVersionCurrent(db, back.id, 1);
+    // Three with the same time: the ID decides, also across a page boundary.
+    for (const n of [1, 2, 3]) make(`Same ${n}`, 300, [300]);
+    const set = createCandidateSet(db, { project: p.id, name: "Run" });
+    for (const [i, at] of [400, 800].entries()) {
+      addCandidates(db, set.id, [{ files }]);
+      setVersion.run(at, set.id, i + 1);
+    }
+    setAsset.run(400, set.id);
+
+    const all = searchAssets(db, { kind: "any", sort: "version" });
+    expect(all.items.map((a) => [a.name, a.currentVersionCreatedAt?.getTime() ?? null])).toEqual([
+      ["Old asset, new version", 900],
+      ["Run", 800],
+      ["Without version", null],
+      ["New asset", 500],
+      ...["Same 1", "Same 2", "Same 3"]
+        .map((name) => all.items.find((a) => a.name === name))
+        .sort((a, b) => ((a?.id ?? "") < (b?.id ?? "") ? 1 : -1))
+        .map((a) => [a?.name, 300]),
+      ["Back to v1", 200],
+    ]);
+
+    for (const limit of [1, 2, 3]) {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = searchAssets(db, { kind: "any", sort: "version", limit, cursor });
+        seen.push(...names(page));
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen, `limit ${limit}`).toEqual(names(all));
+    }
+    // The default stays "newest first" by creation.
+    expect(names(searchAssets(db, { kind: "any" }))[0]).toBe("Without version");
   });
 
   test("100,000 versions, 10,000 comments, 50 candidate sets: search and filter under 300 ms", {
@@ -398,6 +457,8 @@ describe("searchAssets", () => {
     // Search by need (F-46): OR with many hits, "Approved first" including a second page, assets and sets.
     const demand = { q: "spaceship rusty dragon", match: "any", sort: "approved" } as const;
     const demandPage1 = timed(demand);
+    // The library's lists: assets and sets by time, including a later page.
+    const versionPage1 = timed({ kind: "any", sort: "version" });
     const cases = {
       rareWord: timed({ q: "zeppelin" }),
       commonWord: timed({ q: "spaceship" }),
@@ -405,6 +466,13 @@ describe("searchAssets", () => {
       tagFilter: timed({ tag: "style/variant-7", status: "approved" }),
       tagHierarchy: timed({ tag: "style", sort: "name" }),
       noSearch: timed({ type: "model", sort: "updated" }),
+      newest: timed({ kind: "any", sort: "created" }),
+      newestVersion: versionPage1,
+      newestVersionPage2: timed({
+        kind: "any",
+        sort: "version",
+        cursor: versionPage1.result.nextCursor,
+      }),
       commentWord: timed({ q: "compassrose" }),
       openComments: timed({ openComments: true, sort: "updated" }),
       openCommentsWithSearch: timed({ q: "spaceship", openComments: true }),

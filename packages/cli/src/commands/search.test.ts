@@ -102,7 +102,7 @@ describe("search", () => {
       kind: "candidate_set",
     });
     // Every sort order of the API goes through.
-    for (const sort of ["relevance", "created", "updated", "name", "approved"]) {
+    for (const sort of ["relevance", "created", "version", "updated", "name", "approved"]) {
       await kiste(["search", "--sort", sort], { env, fetch });
       expect(requests.at(-1)?.query.get("sort")).toBe(sort);
     }
@@ -160,7 +160,7 @@ describe("search", () => {
       "not a sentence: filler words count as words, too",
       "--any",
       "--sort <sort>",
-      "relevance, created, updated, name, approved",
+      "relevance, created, version, updated, name, approved",
       "--kind <kind>",
       "asset, candidate_set, any",
       'kiste search "calm space" --type audio --any --sort approved',
@@ -214,7 +214,7 @@ describe("search", () => {
     [["search", "--limit", "many"], /--limit must be a whole number/],
     [
       ["search", "--sort", "popular"],
-      /--sort must be one of relevance, created, updated, name, approved, not "popular"/,
+      /--sort must be one of relevance, created, version, updated, name, approved, not "popular"/,
     ],
     [["search", "--kind", "sets"], /--kind must be one of asset, candidate_set, any, not "sets"/],
     [["search", "--any=yes"], /--any/],

@@ -658,7 +658,7 @@ export function createMcpServer(
           "Created on or before (ISO date or timestamp, inclusive)",
         ),
         sort: SearchQuery.shape.sort.describe(
-          'Default: relevance with q, otherwise created (newest first). "approved": approved first, then review, draft, rejected, within each group by relevance (newest first without q)',
+          'Default: relevance with q, otherwise created (newest first). "approved": approved first, then review, draft, rejected, within each group by relevance (newest first without q). "version": newest upload of the current version first (for sets the newest candidate; without a version the creation counts). "updated": last activity first',
         ),
         archive: SearchQuery.shape.archive.describe('"active" (default), "archived" or "all"'),
         cursor: SearchQuery.shape.cursor.describe("nextCursor of the previous page"),
@@ -668,7 +668,10 @@ export function createMcpServer(
     },
     (query) =>
       respond(async () => {
-        const result = await api<{ items: AssetDto[]; nextCursor?: string }>({
+        const result = await api<{
+          items: (AssetDto & { currentVersionCreatedAt: string | null })[];
+          nextCursor?: string;
+        }>({
           method: "GET",
           path: "/search",
           query,
@@ -677,6 +680,7 @@ export function createMcpServer(
           items: result.items.map((hit) => ({
             ...compactAsset(hit),
             description: excerpt(hit.description, DESCRIPTION_EXCERPT),
+            currentVersionCreatedAt: hit.currentVersionCreatedAt ?? undefined,
           })),
           nextCursor: result.nextCursor,
         };

@@ -47,6 +47,11 @@ const SearchHit = AssetSchema.extend({
     description:
       "SHA-256 of the rendition `thumb-256` of the current version (download via /blobs/{sha256}); `null` as long as there is none",
   }),
+  currentVersionCreatedAt: z.string().nullable().openapi({
+    description:
+      "When the current version was uploaded (ISO time), for candidate sets the newest candidate; `null` without a version or candidates. `sort=version` sorts by it, and by `createdAt` where it is `null`",
+    example: "2026-10-19T08:00:00.000Z",
+  }),
   spritesheet: SpriteSheetSchema.optional().openapi({
     description:
       "The grid of the current version (`metadata.spritesheet`), as stored; missing if it has none",
@@ -162,6 +167,7 @@ export function searchRoutes(db: Db, publicUrl: string) {
             highlights: hit.highlights,
             matchedTerms: hit.matchedTerms,
             thumbnailSha256: hit.thumbnailSha256,
+            currentVersionCreatedAt: hit.currentVersionCreatedAt?.toISOString() ?? null,
             spritesheet: hit.spritesheet,
             creator: hit.creator,
             counts: hit.counts,

@@ -79,13 +79,16 @@ export const assetSearchQuery = (search: AssetSearch) => {
   return infiniteQueryOptions({
     queryKey: [...ASSETS_KEY, "search", params],
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam, signal }) =>
-      unwrap(
+    // Every page says how it is sorted: as a placeholder for the next search it outlives the parameters it came from.
+    queryFn: async ({ pageParam, signal }) => ({
+      ...unwrap(
         await client.api.GET("/search", {
           params: { query: { ...params, limit: SEARCH_PAGE_SIZE, cursor: pageParam } },
           signal,
         }),
       ),
+      sort: params.sort,
+    }),
     getNextPageParam: (last) => last.nextCursor,
     // A refetch loads all pages so far one after another; with many pages, not on every focus.
     staleTime: 30_000,

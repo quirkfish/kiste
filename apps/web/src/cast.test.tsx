@@ -188,7 +188,7 @@ test('row: name links to the asset page, in-game path with +n, "confirmed" and "
   expect(row("Outline").queryByText("In review")).toBeNull();
   expect(row("Outline").queryByText("Draft")).toBeNull();
   // The status sentence.
-  expect(row("Boom").getByText(/replaces v2/).textContent).toMatch(/replaces v2 · .+ · 3 runs/);
+  expect(row("Boom").getByText(/replaces v2/).textContent).toBe("replaces v2 · 3 runs");
   expect(row("Old").getByText(/in game until/).textContent).toMatch(
     /in game until 11\/19 · deletion suggested/,
   );

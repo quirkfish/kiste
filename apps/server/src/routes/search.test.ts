@@ -240,6 +240,32 @@ describe("GET /search", () => {
     }
   });
 
+  test("sort=version: by the upload of the current version, which the hits carry; paging with a cursor", async () => {
+    const { api } = await setup();
+    const find = async (name: string) =>
+      (await api("GET", "/search?kind=any&limit=200")).body.items.find(
+        (hit: { name: string }) => hit.name === name,
+      );
+    const keel = await find("Keel");
+    const [version] = (await api("GET", `/assets/${keel.id}/versions`)).body.items;
+    expect(keel.currentVersionCreatedAt).toBe(version.createdAt);
+
+    const all = (await api("GET", "/search?kind=any&sort=version")).body.items;
+    const times = all.map(
+      (hit: { currentVersionCreatedAt: string | null; createdAt: string }) =>
+        hit.currentVersionCreatedAt ?? hit.createdAt,
+    );
+    expect(times).toEqual([...times].sort().reverse());
+    const seen: string[] = [];
+    let cursor = "";
+    do {
+      const { body } = await api("GET", `/search?kind=any&sort=version&limit=2${cursor}`);
+      seen.push(...names(body));
+      cursor = body.nextCursor ? `&cursor=${body.nextCursor}` : "";
+    } while (cursor);
+    expect(seen).toEqual(names({ items: all }));
+  });
+
   test("paging with a cursor, errors on invalid values", async () => {
     const { api } = await setup();
     const first = await api("GET", "/search?sort=name&limit=2");
