@@ -93,12 +93,13 @@ const parent = alias(comments, "parent");
 /**
  * Image size of the version for an anchor as a JSON list `[width, height, width, height]`: first the extracted one
  * (`metadata.auto.image`), then the supplied one (`metadata.width`/`height`); `imageSizeOf` reads it. Only for anchored
- * comments; otherwise the metadata stays unread (with ComfyUI images `auto.raw` holds the whole workflow).
+ * comments; otherwise the metadata stays unread (with ComfyUI images `auto.raw` holds the whole workflow). Metadata that
+ * is not valid JSON for SQLite (nested deeper than 1000, S-18 of #8) gives no size instead of an error.
  */
 export const anchorSizeOf = (anchor: AnyColumn, metadata: AnyColumn) =>
   sql<
     string | null
-  >`CASE WHEN ${anchor} IS NULL THEN NULL ELSE json_extract(${metadata}, '$.auto.image.width', '$.auto.image.height', '$.width', '$.height') END`;
+  >`CASE WHEN ${anchor} IS NULL OR NOT json_valid(${metadata}) THEN NULL ELSE json_extract(${metadata}, '$.auto.image.width', '$.auto.image.height', '$.width', '$.height') END`;
 
 const isSize = (value: unknown): value is number => typeof value === "number" && value > 0;
 

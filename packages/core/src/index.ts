@@ -377,6 +377,11 @@ export const METADATA_WARNING_CODES = [
   "metadata_unreadable",
   "image_unreadable",
   "generator_unreadable",
+  /**
+   * PNG text chunks too large to keep: chunks above 1 MiB (decompressed) skipped (`skippedChunks`), `auto.raw` cut to
+   * `maxKb`.
+   */
+  "metadata_truncated",
   "model_unreadable",
   /**
    * The same for the supplied preview `preview-glb`, which the metrics come from if the main file is not glTF: larger
@@ -396,6 +401,8 @@ export const JOB_ERROR_CODES = [
   "blob_missing",
   /** Image larger than `maxMb`. */
   "image_too_large",
+  /** Image with more than `maxMegapixels` pixels (width × height): decoding it would not fit in memory. */
+  "image_too_many_pixels",
   /** Ran longer than its time limit (`seconds`). */
   "job_timeout",
   /** The worker was gone in the middle of the job (restart, crash, stuck lease), the attempts are used up; no parameters. */

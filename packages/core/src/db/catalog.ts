@@ -411,14 +411,18 @@ export function spriteSheetsOf(db: Conn, assetIds: string[]): Map<string, Sprite
   const rows = db
     .select({
       assetId: assets.id,
-      sheet: sql<string | null>`json_extract(${versions.metadata}, '$.spritesheet')`,
+      // Guarded with `json_valid`: JSON nested deeper than SQLite's limit (1000) would make `json_extract` throw and the
+      // whole list fail (S-18 of #8); such a row simply has no grid.
+      sheet: sql<
+        string | null
+      >`CASE WHEN json_valid(${versions.metadata}) THEN json_extract(${versions.metadata}, '$.spritesheet') END`,
     })
     .from(assets)
     .innerJoin(versions, eq(versions.id, assets.currentVersionId))
     .where(
       and(
         inArray(assets.id, assetIds),
-        sql`json_type(${versions.metadata}, '$.spritesheet') = 'object'`,
+        sql`CASE WHEN json_valid(${versions.metadata}) THEN json_type(${versions.metadata}, '$.spritesheet') END = 'object'`,
       ),
     )
     .all();
@@ -768,9 +772,28 @@ export function checkFreeJsonSize(field: string, value: Record<string, unknown> 
 }
 
 /**
+ * How deep `metadata` and `provenance` may nest (the object itself is level 1). Real ones (a ComfyUI workflow included)
+ * stay below 10; SQLite's JSON functions fail above 1000 (S-18 of #8).
+ */
+export const MAX_JSON_DEPTH = 32;
+
+/** `invalid` if `value` nests deeper than `MAX_JSON_DEPTH`; `field` names it in the message. */
+export function checkJsonDepth(value: unknown, field: string) {
+  const tooDeep = (v: unknown, depth: number): boolean => {
+    if (typeof v !== "object" || v === null) return false;
+    if (depth > MAX_JSON_DEPTH) return true;
+    for (const child of Object.values(v)) if (tooDeep(child, depth + 1)) return true;
+    return false;
+  };
+  if (tooDeep(value, 1)) {
+    throw new DomainError("invalid", `${field} is nested deeper than ${MAX_JSON_DEPTH} levels`);
+  }
+}
+
+/**
  * Checks a version without a database: exactly one main file, valid and unique paths and rendition kinds, a valid
- * `metadata.spritesheet`, valid `metadata.checks` and a valid `metadata.model` (if given), and the size of `metadata`
- * and `provenance`.
+ * `metadata.spritesheet`, valid `metadata.checks` and a valid `metadata.model` (if given), and `metadata` and
+ * `provenance` neither nested deeper than `MAX_JSON_DEPTH` nor larger than `MAX_FREE_JSON_BYTES`.
  */
 export function checkVersionInput(input: VersionInput) {
   const { files } = input;
@@ -779,6 +802,8 @@ export function checkVersionInput(input: VersionInput) {
     throw new DomainError("invalid", "A version needs exactly one main file");
   }
   for (const f of files) checkPath(f.path);
+  checkJsonDepth(input.metadata, "metadata");
+  checkJsonDepth(input.provenance, "provenance");
   checkFreeJsonSize("metadata", input.metadata);
   checkFreeJsonSize("provenance", input.provenance);
   checkMetadata(input.metadata);
@@ -821,17 +846,32 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 const fieldOf = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined;
 
+/** Longer prompts are indexed only up to here; real ones are a few hundred characters. */
+export const MAX_SEARCH_PROMPT_LENGTH = 16 * 1024;
+
+/** Without spaces at both ends; a loop, because `/^ +| +$/g` is quadratic on long inner runs of spaces (S-02 of #8). */
+function trimSpaces(text: string) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text[start] === " ") start++;
+  while (end > start && text[end - 1] === " ") end--;
+  return text.slice(start, end);
+}
+
 /**
  * Prompt of a version for the full-text index (`versions.search_prompt`): `metadata.auto.generator.prompt` (read from the
  * file, e.g. ComfyUI) and `provenance.prompt`, with a space in between, trimmed. Like migration 0018, which fills older
- * rows with it.
+ * rows with it. At most `MAX_SEARCH_PROMPT_LENGTH` characters.
  */
 export function searchPromptOf(
   metadata: Record<string, unknown>,
   provenance: Record<string, unknown>,
 ): string {
   const generated = textOf(fieldOf(fieldOf(metadata.auto, "generator"), "prompt"));
-  return `${generated} ${textOf(provenance.prompt)}`.replace(/^ +| +$/g, "");
+  const prompt = trimSpaces(`${generated} ${textOf(provenance.prompt)}`);
+  return prompt.length > MAX_SEARCH_PROMPT_LENGTH
+    ? trimSpaces(prompt.slice(0, MAX_SEARCH_PROMPT_LENGTH))
+    : prompt;
 }
 
 /**
@@ -1273,6 +1313,7 @@ export function updateVersion(
   },
   audit?: AuditContext,
 ): Version {
+  checkJsonDepth(patch.metadata, "metadata");
   checkFreeJsonSize("metadata", patch.metadata);
   checkMetadata(patch.metadata);
   checkChecks(patch.metadata);
