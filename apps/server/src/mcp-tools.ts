@@ -144,6 +144,18 @@ function withRenditionHint(err: unknown): unknown {
   );
 }
 
+/** What an agent should do about an upload hint (`UPLOAD_WARNING_CODES`); the API sends only the code. */
+const WARNING_TEXTS: Record<string, string> = {
+  model_without_thumbnail:
+    "This 3D model has no thumb-256: Kiste renders no models, so it stays a cube icon in every list until a human opens it in the web UI. Render a square still (thumb-256 and thumb-1024, e.g. with Blender), upload both with upload_rendition and pass them in renditions; if the version already exists, attach them with add_rendition.",
+};
+
+/** Upload hints from the API as `{ code, message }`; `undefined` without any, so the output leaves them out. */
+function warningsOf(warnings: { code: string }[] | undefined) {
+  if (!warnings?.length) return undefined;
+  return warnings.map(({ code }) => ({ code, message: WARNING_TEXTS[code] ?? code }));
+}
+
 // ---------------------------------------------------------------- Outputs
 
 /** What an agent should know about an error code; the server's message is general. */
@@ -163,6 +175,8 @@ export const HINTS: Record<string, string> = {
     "A human rejected this version; agents do not make it current again (also not as a favorite). Upload a new version instead.",
   already_rejected:
     "The version is already rejected with a different reason; error.details name the existing reason, who rejected it and when. Nothing changed; read the existing reason before acting.",
+  rendition_generated:
+    "The server makes thumb-256 and thumb-1024 itself for this version (its main file is an image), so a supplied file cannot take their place. Nothing changed.",
   validation_failed: "The input was rejected; details name the fields.",
   invalid:
     "A value was rejected; the message says which one and why (for derivedFrom it lists the candidate numbers that exist).",
@@ -454,6 +468,7 @@ const SERVER_INSTRUCTIONS = `Kiste stores the assets of creative projects (image
 - Raw material: if you build the asset from a candidate yourself (cutting, tiling, converting), create the set with raw: true. Kiste then never copies a candidate into the target, not even when a human takes one. Upload what you built as a version of the target (upload_version with provenance sources: ["<project>/<set>#<n>"]), report it with set_built, then mark that candidate with set_favorite. A thread "Picked: … Build a new version from it." with system: pick on a candidate asks for the same steps for the candidate the human took: first check that the thread is still open (list_comments with version = candidate number and state open; if not, the human has chosen again), build, upload, report it with set_built (no set_favorite: the set is decided), then resolve the thread with resolve_comment.
 - A human's decision on a set shows up in list_open_feedback as decision: picked (with pick) or none (no candidate fits, with reasons and a note; the pick's version is rejected). A candidate the human took ("Take") becomes the current version of the target; "Looks good" confirms the pick and leaves the current version as it is (a version you uploaded after your favorite stays current). Either way a human's decision picked approves the version of the pick in the target (in a raw-material set only if the request names the version the human is looking at; a mismatch answers 409 version_changed). If the pick is not your favorite, an open thread "Picked: #n instead of your favorite #m." with system: pick sits on that candidate (in the set's group of list_open_feedback, version = candidate number) and asks you to follow up; resolve it with resolve_comment when you did. A new pick or none resolves it. In a raw-material set the pick can be unbuilt (pick has built: false and no version): the target stays as it is until you build it, the open thread on that candidate ends in "Build a new version from it." (without a favorite: "Picked: #n. Build a new version from it."), and a decision none rejects your favorite's version instead. A decision none stays open until you answer with create_candidate_set and derivedFrom naming candidates of that set. A decided set takes no more favorites or candidates (set_decided).
 - Files never go through MCP. upload_version and add_candidates return presigned URLs: upload with curl -sS --fail-with-body -T <file> "<url>" (no token; not -f, which hides the error JSON of a failed upload). get_download_url returns a URL for curl -fsSo <file> "<url>".
+- Thumbnails: Kiste makes thumbnails only from images. For a 3D model (and audio or video) render a square still yourself and send it as thumb-256 and thumb-1024 with every version and candidate; without them the asset is a cube or type icon in every list (warnings: model_without_thumbnail in the result). The web UI's 3D viewer only fills the gap when a human opens the model; your own thumbnail replaces that one. Forgot them? Attach them to the existing version with upload_rendition and add_rendition.
 - Renditions (e.g. preview-glb, the 3D preview of a .blend) go first: upload_rendition gives a URL per file, its upload answers with the sha256, and that goes into renditions of upload_version or add_candidates. A sha256 counts only if you uploaded it or a version in a project you can use has it; upload your own file rather than reusing a hash from elsewhere.
 - Status of a version: draft, review, approved, rejected. Agents set only draft or review; approving and rejecting is up to humans. review means "I consider it done": it waits for no one and rings no bell, a human looks at it when they review the project (as "new" since their last pass); draft is only for steps in between. A finished result goes to review, also each motif of a series that is not a candidate set. To ask a human something, @mention them in a comment. A version a human approved or rejected stays as they saw it: you no longer change its status, note, metadata or renditions, and you do not make a rejected version current again; upload a new version instead. The same holds for a human's personal token without the scope verdict.
 - In the game (ADR 0023, ADR 0026): Kiste knows which versions a game uses from kiste.json in the game's repo. In every repo that uses assets from Kiste, run kiste init once, as kiste init --name <repo> with the repository's name in the repo's root (a repository has the same name in every checkout and worktree; if the main branch already has a kiste.json, keep its name), fetch assets only with kiste pull <project/asset> -o <path> (it records each file; always give -o, the file name the uploader chose is not yours to trust), and run kiste sync after every change to those assets (it drops deleted files and reports the list). This is required, not optional: as long as a repo never ran kiste sync, the humans' project view cannot tell what it uses. A repo reports under its own name for every Kiste project it has files from, and each kiste sync replaces only that repo's list in those projects; the token needs write access there. kiste init prints the consumer name; if it does not, the CLI predates the server and reports as "default" (the list every kiste.json without a name shares): reload it from ${CLI_BUNDLE_PATH} on this server first, and do that after every server update before following these steps. Files from Kiste that were in the repo before kiste init are not in kiste.json and count as never in the game: fetch each again with kiste pull <project/asset> --version <n> -o <path> --force (the version the game uses) before the first kiste sync. kiste init --name <new> --yes in a repo with a kiste.json is a rename (--yes because it signs the old name off; kiste sync also needs --yes to send a project an empty list): it reports the list under the new name first and signs the old one off after. get_asset shows inGame (usedAs names the consumer of each path); search_assets filters with inGame (in_game, left_game, never). Copying a file into the game past the CLI keeps it invisible to Kiste.
@@ -932,7 +947,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
     "create_asset",
     {
       title: "Create an asset",
-      description: `Create an empty asset in a project; then add its first file with upload_version. Give it a description and tags right away: that is how it is found later (search_assets, the library). Tags are lowercase, "/" makes them hierarchical (e.g. style/rust); few, reusable ones are best. Returns the asset with its reference project/asset. ${needs("write")}`,
+      description: `Create an empty asset in a project; then add its first file with upload_version. Give it a description and tags right away: that is how it is found later (search_assets, the library). Tags are lowercase, "/" makes them hierarchical (e.g. style/rust); few, reusable ones are best. Returns the asset with its reference project/asset. For a 3D model (and audio or video), render thumbnails yourself and send thumb-256 and thumb-1024 with its upload_version: Kiste does not render models. ${needs("write")}`,
       inputSchema: z.object({
         project: AssetCreate.shape.project.describe("Project slug or ID"),
         name: AssetCreate.shape.name.describe("Display name"),
@@ -1076,7 +1091,7 @@ For a candidate set: one page of its candidates by number (default ${CANDIDATE_P
 
 curl -sS --fail-with-body -T <file> "<url>"
 
-Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. The response is the new version as JSON; metadata and thumbnails follow in the background. The URL is valid for one hour and works once. A failed upload (network error, 409, 413 too_large, 422 e.g. sha256_mismatch) does not use it up: just run curl again. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the version that was created ({ kind, versionId, assetId, ref, number }): the file arrived. 403 issuer_not_authorized: the token lost the right to upload there; get a new URL. ${needs("read", "write")}`,
+Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. The response is the new version as JSON; metadata and thumbnails of images follow in the background. Kiste does not render 3D models (nor audio or video): for those, upload a square thumb-256 and thumb-1024 with upload_rendition first and pass them in renditions, otherwise the asset is a type icon in every list (the result carries warnings: model_without_thumbnail). The URL is valid for one hour and works once. A failed upload (network error, 409, 413 too_large, 422 e.g. sha256_mismatch) does not use it up: just run curl again. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the version that was created ({ kind, versionId, assetId, ref, number }): the file arrived. 403 issuer_not_authorized: the token lost the right to upload there; get a new URL. ${needs("read", "write")}`,
       inputSchema: z.object({ asset: AssetRef, ...UploadFile, idempotencyKey: Key.optional() }),
       annotations: WRITES,
     },
@@ -1102,6 +1117,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           url: intent.url,
           method: intent.method,
           expiresAt: intent.expiresAt,
+          warnings: warningsOf(intent.warnings),
         };
       }),
   );
@@ -1325,7 +1341,12 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
     idempotencyKey: string | undefined,
     context: Record<string, unknown> = {},
   ) {
-    const uploads: { path: string; url: string; expiresAt: string }[] = [];
+    const uploads: {
+      path: string;
+      url: string;
+      expiresAt: string;
+      warnings?: ReturnType<typeof warningsOf>;
+    }[] = [];
     for (const [i, entry] of entries.entries()) {
       try {
         const intent = await api<UploadIntentDto>({
@@ -1334,7 +1355,12 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
           body: bodyOf(entry),
           idempotencyKey: toolKey(tool, idempotencyKey, i + 1),
         });
-        uploads.push({ path: entry.path, url: intent.url, expiresAt: intent.expiresAt });
+        uploads.push({
+          path: entry.path,
+          url: intent.url,
+          expiresAt: intent.expiresAt,
+          warnings: warningsOf(intent.warnings),
+        });
       } catch (raw) {
         const err = withRenditionHint(raw);
         if (!(err instanceof ApiCallError)) throw err;
@@ -1398,6 +1424,55 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
   );
 
   server.registerTool(
+    "add_rendition",
+    {
+      title: "Attach a rendition to an existing version",
+      description: `Attach an uploaded rendition to a version that already exists, e.g. the thumb-256 and thumb-1024 you forgot for a 3D model (one call per kind). Upload the file first with upload_rendition and pass the sha256 from its response. An existing kind stays as it is (attached: false), except a thumbnail the web UI's 3D viewer made: yours replaces it (attached: true). For an image the server makes thumb-256 and thumb-1024 itself (409 rendition_generated). A version a human approved or rejected keeps its renditions (agent_verdict_locked); upload a new version instead. Safe to call again. ${needs("read", "write")}`,
+      inputSchema: z.object({
+        asset: AssetRef.describe(
+          'Asset reference "project/asset" or ID; for a candidate, the set ("project/set") and version = candidate number',
+        ),
+        version: VersionNumber.optional().describe(
+          "Optional: version number (for a set: candidate number); default: the current version",
+        ),
+        kind: RenditionInput.shape.kind.describe(
+          'Kind of rendition, e.g. "thumb-256", "thumb-1024" or "preview-glb"',
+        ),
+        sha256: RenditionInput.shape.sha256.describe(
+          "SHA-256 (64 hex characters) of the rendition file, from the response of its upload via upload_rendition",
+        ),
+      }),
+      annotations: { ...WRITES, idempotentHint: true },
+    },
+    ({ asset, version, kind, sha256 }) =>
+      respond(async () => {
+        const a = await resolveAsset(asset);
+        const number = versionOf(a, version);
+        const list = await api<{ items: { kind: string; sha256: string; source: string }[] }>({
+          method: "POST",
+          path: `/assets/${segment(a.id)}/versions/${number}/renditions`,
+          body: { kind, sha256 },
+        }).catch((err: unknown) => {
+          throw withRenditionHint(err);
+        });
+        const stored = list.items.find((r) => r.kind === kind);
+        const attached = stored?.sha256 === sha256;
+        return {
+          asset: a.ref,
+          version: number,
+          kind,
+          attached,
+          ...(attached
+            ? {}
+            : {
+                note: `The version already has a ${kind} (${stored?.source ?? "unknown"}); it stays as it is. Upload a new version to change it.`,
+              }),
+          url: atVersion(a.url, number),
+        };
+      }),
+  );
+
+  server.registerTool(
     "add_candidates",
     {
       title: "Add candidates",
@@ -1405,7 +1480,7 @@ Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code
 
 curl -sS --fail-with-body -T <file> "<url>"
 
-Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. Each upload creates one candidate; the response is the candidate as JSON. The URLs are valid for one hour and work once; a failed upload does not use one up. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the candidate that was created. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). ${needs("read", "write")} With idempotencyKey, calling again with the same key and the same list returns the same URLs.`,
+Use --fail-with-body (curl 7.76+), not -f: -f drops the error JSON with its code and details. Each upload creates one candidate; the response is the candidate as JSON. For 3D models (and audio or video), pass thumb-256 and thumb-1024 in each entry's renditions (upload them with upload_rendition first): Kiste does not render models, and a candidate without one is a type icon in the set (warnings: model_without_thumbnail). The URLs are valid for one hour and work once; a failed upload does not use one up. If the response of a successful upload got lost, running curl again answers 403 url_used, and its error.details name the candidate that was created. If an entry is rejected, the error comes with the URLs issued for the entries before it (second content, JSON). ${needs("read", "write")} With idempotencyKey, calling again with the same key and the same list returns the same URLs.`,
       inputSchema: z.object({
         set: SetRef,
         candidates: z

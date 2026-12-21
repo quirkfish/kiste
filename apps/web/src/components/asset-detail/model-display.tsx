@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useForeignSource } from "@/components/asset-detail/asset-source-context";
 import { OrientationForm, useOrientationEdit } from "@/components/asset-detail/model-orientation";
 import {
   ModelPinLayer,
@@ -19,6 +20,7 @@ import {
 import { ModelScene } from "@/components/asset-detail/model-scene";
 import { useModel } from "@/components/asset-detail/use-model";
 import type { ViewerProps } from "@/components/asset-detail/viewer";
+import { ViewerThumbnail } from "@/components/asset-detail/viewer-thumbnail";
 import { MODEL_STAGE_SIZE, ToolButton } from "@/components/asset-detail/viewer-ui";
 import FileInfoViewer from "@/components/asset-detail/viewers/file-info-viewer";
 import { usePins } from "@/components/pins/pins-provider";
@@ -160,6 +162,12 @@ function ModelView({
   const { triangles, size, fromPreview } = modelStats(version, mesh ? { up, unit } : undefined);
   const locale = i18n.resolvedLanguage;
   const main = mainFile(version);
+  // Thumbnails from the viewer (ADR 0034): only on a full page of a signed-in person, never in Quick Look or for guests.
+  const foreign = useForeignSource();
+  const thumbnails =
+    !compact && !foreign && asset.id && asset.projectSlug
+      ? { assetId: asset.id, project: asset.projectSlug }
+      : undefined;
 
   return (
     <section aria-label={t("viewer.model.label")} className="grid gap-2">
@@ -206,6 +214,16 @@ function ModelView({
             >
               <Axis3dIcon />
             </ToolButton>
+          )}
+          {thumbnails && (
+            <ViewerThumbnail
+              assetId={thumbnails.assetId}
+              project={thumbnails.project}
+              version={version.number}
+              stage={stage}
+              drawn={drawn}
+              onNotice={setNotice}
+            />
           )}
           {placeable && (
             <ToolButton

@@ -31,6 +31,7 @@ import {
   STATUS_REASON_MAX_LENGTH,
   TOKEN_NAME_MAX_LENGTH,
   TOKEN_SCOPES,
+  UPLOAD_WARNING_CODES,
   USAGE_STATES,
   USER_KINDS,
   VERSION_STATUSES,
@@ -137,6 +138,23 @@ export function assetWebUrl(
   );
 }
 
+/**
+ * Hints in the response to an upload (`UPLOAD_WARNING_CODES`): nothing failed, but the uploader should act. Only in the
+ * response of the request that created the version (or the upload URL for it); missing when there is nothing to say.
+ */
+export const UploadWarnings = z
+  .array(
+    z.object({
+      code: z.enum(UPLOAD_WARNING_CODES),
+      params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+    }),
+  )
+  .optional()
+  .openapi({
+    description:
+      "Hints on what was uploaded; nothing failed. `model_without_thumbnail`: a 3D model without a supplied `thumb-256` (Kiste renders no models, ADR 0034); it stays a cube icon in every list until someone with write access opens it in the web UI. Attach `thumb-256` and `thumb-1024` (`POST /assets/{id}/versions/{n}/renditions`, MCP `add_rendition`) or send them along next time.",
+  });
+
 export const AssetSchema = z
   .object({
     id: z.string(),
@@ -198,6 +216,7 @@ export const AssetSchema = z
       }),
     createdAt: z.string(),
     updatedAt: z.string(),
+    warnings: UploadWarnings,
     url: z.string().openapi({
       description:
         "Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)",
@@ -303,8 +322,23 @@ export const RenditionInput = z
   })
   .openapi("RenditionInput");
 
+/** Body of `POST /assets/{id}/versions/{n}/renditions`: a rendition plus who made it (ADR 0034). */
+export const RenditionAttach = RenditionInput.extend({
+  origin: z.enum(["uploaded", "viewer"]).optional().openapi({
+    description:
+      "`uploaded` (default): supplied by the uploader. `viewer`: a still the web UI's 3D viewer rendered, only for `thumb-256` and `thumb-1024`; a later supplied one replaces it (ADR 0034).",
+  }),
+  replace: z.boolean().optional().openapi({
+    description:
+      'Only with `origin` `viewer`, only for humans (an agent gets 403 `human_only`): replace an existing supplied or viewer-made thumbnail ("Use this view as thumbnail" in the web UI).',
+  }),
+}).openapi("RenditionAttach");
+
 export const RenditionSchema = RenditionInput.extend({
-  source: z.enum(["generated", "uploaded"]),
+  source: z.enum(["generated", "uploaded", "viewer"]).openapi({
+    description:
+      "`generated`: made by the server from an image; `uploaded`: supplied by the uploader; `viewer`: a still the web UI's 3D viewer rendered for a model without a supplied thumbnail (ADR 0034)",
+  }),
   size: z.number().int(),
   mime: z.string(),
 }).openapi("Rendition");
@@ -368,6 +402,7 @@ export const VersionSchema = z
     files: z.array(
       VersionFileInput.extend({ size: z.number().int(), mime: z.string() }).openapi("VersionFile"),
     ),
+    warnings: UploadWarnings,
   })
   .openapi("Version");
 
@@ -1211,6 +1246,7 @@ export const PresignedUrl = z.object({
 export const UploadIntentSchema = PresignedUrl.extend({
   id: z.string(),
   method: z.literal("PUT"),
+  warnings: UploadWarnings,
 }).openapi("UploadIntent");
 
 export const DownloadUrlCreate = z

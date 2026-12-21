@@ -12,6 +12,7 @@ import {
   listCandidates,
   setBuilt,
 } from "@kiste/core/db";
+import { createdVersionWarnings } from "@kiste/core/jobs";
 import { createVersions, decide, favorite, promote } from "@kiste/core/versions";
 import { allowedProjects, mayAccessProject, requireScope } from "../access.ts";
 import { auditContext } from "../audit.ts";
@@ -350,7 +351,12 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       );
       const allowed = allowedProjects(c.get("actor"));
       return c.json(
-        { items: candidates.map((cand) => toCandidateDto(cand, allowed, publicUrl)) },
+        {
+          items: candidates.map((cand) => ({
+            ...toCandidateDto(cand, allowed, publicUrl),
+            warnings: createdVersionWarnings(db, cand),
+          })),
+        },
         201,
       );
     },

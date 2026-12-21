@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { type PerspectiveCamera, setConsoleFunction } from "three";
+import { Color, type Mesh, PerspectiveCamera, setConsoleFunction, Vector2 } from "three";
 import { Lighting } from "@/components/asset-detail/model-lighting";
 import { type LoadedModel, setHiddenShown, setWireframe } from "@/lib/load-model";
 import {
@@ -30,6 +30,7 @@ import {
   type KeyControls,
   type LightPreset,
   type ModelStage,
+  THUMBNAIL_BACKGROUND,
 } from "@/lib/model-view";
 
 // R3F 9 still creates a `THREE.Clock` internally, which three.js reports as deprecated for every canvas since r183.
@@ -92,6 +93,7 @@ function View({
   const invalidate = useThree((state) => state.invalidate);
   const canvas = useThree((state) => state.gl.domElement);
   const orbit = useRef<Orbit | null>(null);
+  const gridMesh = useRef<Mesh | null>(null);
   const drawn = useRef(false);
   // Runs before a frame is drawn; so it reports only on the next one, once this one is on screen.
   useFrame(() => {
@@ -166,6 +168,45 @@ function View({
         );
         invalidate();
       },
+      // The renderer draws once at the thumbnail's size into its own buffer and is copied right away, all in one task:
+      // the browser never shows that frame. Size, pixel ratio, background and grid are restored before it returns.
+      capture: (shotView, size) => {
+        const { gl, scene, camera } = get();
+        const live = camera as PerspectiveCamera;
+        const shot = new PerspectiveCamera(live.fov, 1, live.near, live.far);
+        if (shotView === "current") {
+          shot.position.copy(live.position);
+          shot.quaternion.copy(live.quaternion);
+        } else {
+          const frame = frameBounds(model.bounds, 1, live.fov);
+          shot.position.set(...frame.position);
+          shot.near = frame.near;
+          shot.far = frame.far;
+          shot.lookAt(...frame.target);
+        }
+        shot.updateProjectionMatrix();
+        const before = { size: gl.getSize(new Vector2()), ratio: gl.getPixelRatio() };
+        const background = scene.background;
+        const gridShown = gridMesh.current?.visible ?? false;
+        const out = document.createElement("canvas");
+        out.width = size;
+        out.height = size;
+        try {
+          scene.background = new Color(THUMBNAIL_BACKGROUND);
+          if (gridMesh.current) gridMesh.current.visible = false;
+          gl.setPixelRatio(1);
+          gl.setSize(size, size, false);
+          gl.render(scene, shot);
+          out.getContext("2d")?.drawImage(gl.domElement, 0, 0, size, size);
+        } finally {
+          scene.background = background;
+          if (gridMesh.current) gridMesh.current.visible = gridShown;
+          gl.setPixelRatio(before.ratio);
+          gl.setSize(before.size.x, before.size.y, false);
+          invalidate();
+        }
+        return out;
+      },
     };
     return () => {
       stage.current = null;
@@ -235,6 +276,7 @@ function View({
     <>
       <primitive object={model.scene} />
       <Grid
+        ref={gridMesh}
         // Just below the bottom edge so the grid and the model's base do not flicker.
         position={[0, floor - radius / 1000, 0]}
         infiniteGrid

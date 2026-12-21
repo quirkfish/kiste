@@ -8,7 +8,7 @@ import type { ModelSceneProps } from "@/components/asset-detail/model-scene";
 import { Viewer } from "@/components/asset-detail/viewer";
 import ModelViewer from "@/components/asset-detail/viewers/model-viewer";
 import type { LoadedModel } from "@/lib/load-model";
-import type { KeyControls } from "@/lib/model-view";
+import type { KeyControls, ModelStage } from "@/lib/model-view";
 import { type FakeState, fakeServer, hit, version } from "./test-utils";
 
 // Without WebGL: the scene is a stand-in that shows what the toolbar passes to it and gives the toolbar
@@ -27,6 +27,15 @@ const fake = vi.hoisted(() => ({
   disposeModel: vi.fn(),
   /** The scene's `onContext`: how the test reports that the browser takes away or restores the WebGL context. */
   onContext: undefined as ModelSceneProps["onContext"] | undefined,
+  /** The stage's still (ADR 0034); the canvas is a stand-in, `canvasBlob` and the upload are faked below. */
+  capture: vi.fn(() => ({}) as HTMLCanvasElement),
+  attach: vi.fn(async () => true),
+}));
+vi.mock("@/lib/viewer-thumbnail", async (original) => ({
+  ...(await original<typeof import("@/lib/viewer-thumbnail")>()),
+  scaled: () => ({}) as HTMLCanvasElement,
+  canvasBlob: async () => new Blob(["still"], { type: "image/webp" }),
+  attachViewerThumbnails: fake.attach,
 }));
 vi.mock("@/components/asset-detail/model-scene", () => ({
   ModelScene: ({
@@ -36,10 +45,18 @@ vi.mock("@/components/asset-detail/model-scene", () => ({
     turntable,
     lighting,
     controls,
+    stage,
     onDrawn,
     onContext,
   }: ModelSceneProps) => {
     (controls as { current: KeyControls | null }).current = fake.controls;
+    (stage as { current: ModelStage | null }).current = {
+      cast: () => undefined,
+      project: () => ({ x: 0, y: 0, inView: false }),
+      occluded: () => false,
+      restore: () => {},
+      capture: fake.capture,
+    };
     fake.onContext = onContext;
     useEffect(() => onDrawn(), [onDrawn]); // "the first frame is drawn"
     return (
@@ -168,7 +185,8 @@ const stage = () => screen.getByRole("application", { name: "3D view: Hull" });
 
 describe("which model the viewer loads", () => {
   test("a .glb as the main file directly, without waiting for the renditions", async () => {
-    const { calls } = show(glb);
+    // Someone who only looks: whoever may write also asks for the renditions (thumbnail, ADR 0034).
+    const { calls } = show(glb, undefined, ModelViewer, { me: { isAdmin: false } });
     expect(await screen.findByTestId("scene")).toBeTruthy();
     expect(fake.loadModel).toHaveBeenCalledExactlyOnceWith(
       {
@@ -455,5 +473,106 @@ describe("disposing", () => {
     const late = loaded("late");
     await act(async () => load.resolve(late));
     await waitFor(() => expect(fake.disposeModel).toHaveBeenCalledExactlyOnceWith(late));
+  });
+});
+
+describe("thumbnail from the viewer (ADR 0034)", () => {
+  beforeEach(() => {
+    fake.capture.mockClear();
+    fake.attach.mockClear();
+  });
+
+  test("an editor's view of a model without thumb-256 attaches a still of the initial view, once", async () => {
+    const asset = { ...ASSET, id: "thumbs-1" };
+    const shown = { ...glb, assetId: asset.id };
+    fakeServer({ loggedIn: true, assets: [asset], versions: { [asset.id]: [shown] } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <ModelViewer asset={asset} version={shown} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(fake.attach).toHaveBeenCalledTimes(1));
+    expect(fake.capture).toHaveBeenCalledExactlyOnceWith("initial", 1024);
+    expect(fake.attach).toHaveBeenCalledWith(
+      expect.anything(),
+      { assetId: asset.id, version: 1 },
+      [
+        { size: 1024, blob: expect.any(Blob) },
+        { size: 256, blob: expect.any(Blob) },
+      ],
+      false,
+    );
+    // Opening it again on the same page load tries no second time.
+    view.unmount();
+    render(
+      <QueryClientProvider client={client}>
+        <ModelViewer asset={asset} version={shown} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId("scene")).toBeTruthy();
+    expect(fake.attach).toHaveBeenCalledTimes(1);
+  });
+
+  test("with a thumb-256 nothing is attached; the button replaces it with the current view", async () => {
+    const asset = { ...ASSET, id: "thumbs-2" };
+    const shown = { ...glb, assetId: asset.id };
+    fakeServer({
+      loggedIn: true,
+      assets: [asset],
+      versions: { [asset.id]: [shown] },
+      renditions: {
+        [`${asset.id}/1`]: {
+          status: "done",
+          items: [
+            {
+              kind: "thumb-256",
+              sha256: "a".repeat(64),
+              source: "uploaded",
+              size: 9,
+              mime: "image/webp",
+            },
+          ],
+        },
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ModelViewer asset={asset} version={shown} />
+      </QueryClientProvider>,
+    );
+    const use = await screen.findByRole("button", { name: "Use this view as thumbnail" });
+    expect(fake.attach).not.toHaveBeenCalled();
+    fireEvent.click(use);
+    expect(await screen.findByText("Thumbnail updated from this view.")).toBeTruthy();
+    expect(fake.capture).toHaveBeenCalledExactlyOnceWith("current", 1024);
+    expect(fake.attach).toHaveBeenCalledWith(
+      expect.anything(),
+      { assetId: asset.id, version: 1 },
+      expect.any(Array),
+      true,
+    );
+  });
+
+  test("someone who may not write, and Quick Look, neither attach nor offer the button", async () => {
+    const asset = { ...ASSET, id: "thumbs-3" };
+    const shown = { ...glb, assetId: asset.id };
+    fakeServer({
+      loggedIn: true,
+      me: { isAdmin: false },
+      assets: [asset],
+      versions: { [asset.id]: [shown] },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ModelViewer asset={asset} version={shown} />
+        <ModelViewer asset={{ ...asset, id: "thumbs-4" }} version={shown} compact />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findAllByTestId("scene")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Use this view as thumbnail" })).toBeNull();
+    expect(fake.capture).not.toHaveBeenCalled();
   });
 });

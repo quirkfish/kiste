@@ -133,6 +133,31 @@ describe("push --asset", () => {
     }
   });
 
+  test("a model without thumb-256: the server's warning goes to stderr with what to do", async () => {
+    const { paths } = files({ "ship.glb": "glTF-Bytes" });
+    const { fetch } = pushServer({
+      onCreate: (r) =>
+        json(
+          {
+            ...VERSION,
+            number: 3,
+            ...JSON.parse(r.body.toString()),
+            warnings: [{ code: "model_without_thumbnail" }],
+          },
+          201,
+        ),
+    });
+    const result = await kiste(["push", paths["ship.glb"] ?? "", "--asset", "space/anchor"], {
+      env,
+      fetch,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain(
+      "warning: ship.glb is a 3D model without a thumb-256 rendition.",
+    );
+    expect(result.stderr).toContain("--rendition thumb-256=<file>");
+  });
+
   test("--json: the created version as the API returns it; stderr stays empty", async () => {
     const { paths } = files({ "anchor.glb": "GLB" });
     const { fetch } = pushServer();

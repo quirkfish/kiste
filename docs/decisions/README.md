@@ -50,5 +50,6 @@ and [agents.md](../agents.md).
 | [0031](0031-cli-tokens-per-server.md) | The CLI keeps one token per server | accepted |
 | [0032](0032-npm-package-names.md) | Package names `@quirkfish/kiste` and `@quirkfish/kiste-api` | accepted |
 | [0033](0033-blob-access-and-judged-versions.md) | Blobs only with access; agents keep judged versions as they are | accepted, amended |
+| [0034](0034-model-thumbnails-from-the-viewer.md) | Model thumbnails from the 3D viewer | accepted |
 
 The header of each record names the records that amend it.

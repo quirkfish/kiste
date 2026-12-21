@@ -310,4 +310,160 @@ describe("Renditions", () => {
       ).status,
     ).toBe(404);
   });
+
+  describe("thumbnails from the 3D viewer (ADR 0034)", () => {
+    async function model() {
+      const t = testApp();
+      await t.api("POST", "/projects", { name: "P" });
+      const glb = await t.upload("glTF-model", "model/gltf-binary");
+      const created = await t.api("POST", "/assets", {
+        project: "p",
+        name: "Ship",
+        version: { files: [{ path: "ship.glb", sha256: glb, role: "main" }] },
+      });
+      await t.drain();
+      const ed = t.user("ed", { projects: { p: "editor" } });
+      const path = `/assets/${created.body.id}/versions/1/renditions`;
+      const sources = async () =>
+        (await t.api("GET", path)).body.items.map(
+          (r: { kind: string; sha256: string; source: string }) => [r.kind, r.sha256, r.source],
+        );
+      return { ...t, created, ed, path, sources };
+    }
+
+    test("creating a model version without thumb-256 warns; with one it does not", async () => {
+      const { api, upload, created, drain } = await model();
+      expect(created.body.warnings).toEqual([{ code: "model_without_thumbnail" }]);
+      const thumb = await upload(await png(8, 8), "image/webp");
+      const glb = await upload("glTF-2", "model/gltf-binary");
+      const next = await api("POST", `/assets/${created.body.id}/versions`, {
+        files: [{ path: "ship.glb", sha256: glb, role: "main" }],
+        renditions: [{ kind: "thumb-256", sha256: thumb }],
+      });
+      expect(next.status).toBe(201);
+      expect(next.body.warnings).toBeUndefined();
+      const bare = await api("POST", `/assets/${created.body.id}/versions`, {
+        files: [{ path: "ship.glb", sha256: glb, role: "main" }],
+      });
+      expect(bare.body.warnings).toEqual([{ code: "model_without_thumbnail" }]);
+      // An image gets its thumbnails from the server: no warning.
+      const image = await upload(await png(20, 20), "image/png");
+      const pic = await api("POST", "/assets", {
+        project: "p",
+        name: "Pic",
+        version: { files: [{ path: "pic.png", sha256: image, role: "main" }] },
+      });
+      expect(pic.body.warnings).toBeUndefined();
+      await drain();
+      // Only the creating response carries it.
+      expect(
+        (await api("GET", `/assets/${created.body.id}/versions/1`)).body.warnings,
+      ).toBeUndefined();
+    });
+
+    test("an editor's viewer still is kept against a second one and replaced by a supplied thumbnail", async () => {
+      const { upload, ed, path, sources, api } = await model();
+      const still = await upload(await png(16, 16), "image/webp", ed);
+      const first = await ed.request("POST", path, {
+        kind: "thumb-256",
+        sha256: still,
+        origin: "viewer",
+      });
+      expect(first.status).toBe(201);
+      expect(await sources()).toEqual([["thumb-256", still, "viewer"]]);
+
+      // A second tab (or a second load) changes nothing.
+      const other = await upload(await png(17, 17), "image/webp", ed);
+      const second = await ed.request("POST", path, {
+        kind: "thumb-256",
+        sha256: other,
+        origin: "viewer",
+      });
+      expect(second.status).toBe(200);
+      expect(await sources()).toEqual([["thumb-256", still, "viewer"]]);
+
+      // A supplied one wins over the viewer's.
+      const own = await upload(await png(18, 18), "image/webp");
+      const supplied = await api("POST", path, { kind: "thumb-256", sha256: own });
+      expect(supplied.status).toBe(201);
+      expect(await sources()).toEqual([["thumb-256", own, "uploaded"]]);
+      const audit = (await api("GET", "/audit?project=p")).body.items.filter(
+        (i: { action: string }) => i.action === "version.rendition_added",
+      );
+      expect(audit.map((i: { details: unknown }) => i.details)).toEqual([
+        expect.objectContaining({ kind: "thumb-256", sha256: own, replaced: true }),
+        expect.objectContaining({ kind: "thumb-256", sha256: still, origin: "viewer" }),
+      ]);
+
+      // A viewer still never replaces a supplied one on its own; with `replace` (a human's click) it does.
+      expect(
+        (await ed.request("POST", path, { kind: "thumb-256", sha256: other, origin: "viewer" }))
+          .status,
+      ).toBe(200);
+      expect(await sources()).toEqual([["thumb-256", own, "uploaded"]]);
+      const replaced = await ed.request("POST", path, {
+        kind: "thumb-256",
+        sha256: other,
+        origin: "viewer",
+        replace: true,
+      });
+      expect(replaced.status).toBe(201);
+      expect(await sources()).toEqual([["thumb-256", other, "viewer"]]);
+
+      // Regenerating leaves viewer stills alone (the server makes no thumbnails of models).
+      expect((await api("POST", `${path}/regenerate`)).status).toBe(202);
+      expect(await sources()).toEqual([["thumb-256", other, "viewer"]]);
+    });
+
+    test("viewer origin only for thumbnails, replace only with it, never for agents or viewers", async () => {
+      const { upload, ed, path, user, agent, token, api, created } = await model();
+      const still = await upload(await png(16, 16), "image/webp", ed);
+      const preview = await ed.request("POST", path, {
+        kind: "preview-glb",
+        sha256: still,
+        origin: "viewer",
+      });
+      expect([preview.status, preview.body.error.code]).toEqual([422, "invalid"]);
+      const plain = await ed.request("POST", path, {
+        kind: "thumb-256",
+        sha256: still,
+        replace: true,
+      });
+      expect([plain.status, plain.body.error.code]).toEqual([422, "invalid"]);
+
+      const bot = agent("bot");
+      const botToken = token(bot.id);
+      const botStill = await upload(await png(15, 15), "image/webp", { token: botToken.token });
+      const byAgent = await botToken.request("POST", path, {
+        kind: "thumb-256",
+        sha256: botStill,
+        origin: "viewer",
+        replace: true,
+      });
+      expect([byAgent.status, byAgent.body.error.code]).toEqual([403, "human_only"]);
+
+      const viewer = user("vic", { projects: { p: "viewer" } });
+      const looked = await viewer.request("POST", path, {
+        kind: "thumb-256",
+        sha256: still,
+        origin: "viewer",
+      });
+      expect(looked.status).toBe(403);
+
+      // An image keeps its generated thumbnails, also against the viewer.
+      const image = await upload(await png(20, 20), "image/png");
+      const pic = await api("POST", "/assets", {
+        project: "p",
+        name: "Pic",
+        version: { files: [{ path: "pic.png", sha256: image, role: "main" }] },
+      });
+      const onImage = await ed.request("POST", `/assets/${pic.body.id}/versions/1/renditions`, {
+        kind: "thumb-256",
+        sha256: still,
+        origin: "viewer",
+      });
+      expect([onImage.status, onImage.body.error.code]).toEqual([409, "rendition_generated"]);
+      expect(created.body.id).toBeTruthy();
+    });
+  });
 });

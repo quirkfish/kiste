@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-10-20
 - Amended by [ADR 0024](0024-trash-and-deletion-suggestions.md): a trashed asset is archived, so its guest links are suspended; purging the asset deletes its guest links.
+- Amended by [ADR 0034](0034-model-thumbnails-from-the-viewer.md): thumbnails the 3D viewer made are frozen with the supplied renditions.
 
 ## Context
 

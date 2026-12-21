@@ -24,9 +24,10 @@ import { isVideo } from "@/lib/video";
 
 /**
  * The asset, as far as the viewers read it. `id` is only needed by the session source (without `AssetSourceProvider`);
- * the guest page knows no IDs. `Asset` and `SearchHit` fit.
+ * the guest page knows no IDs. `projectSlug` decides whether the 3D viewer may attach thumbnails (ADR 0034). `Asset`
+ * and `SearchHit` fit.
  */
-export type ViewerAsset = Pick<Asset, "name" | "type"> & { id?: string };
+export type ViewerAsset = Pick<Asset, "name" | "type"> & { id?: string; projectSlug?: string };
 
 /**
  * The version, as far as the viewers read it: number, metadata (image size, metrics) and files, these without a

@@ -16,6 +16,7 @@ import {
   trashAsset,
   updateAsset,
 } from "@kiste/core/db";
+import { createdVersionWarnings } from "@kiste/core/jobs";
 import type { BlobStore } from "@kiste/core/storage";
 import { createVersions } from "@kiste/core/versions";
 import { accessibleProject, allowedProjects, assertProjectRole } from "../access.ts";
@@ -128,7 +129,13 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
         actingUser(actor).userId ?? undefined,
         audit,
       );
-      return c.json(toAssetDto(created.asset, publicUrl), 201);
+      return c.json(
+        {
+          ...toAssetDto(created.asset, publicUrl),
+          warnings: createdVersionWarnings(db, created.version),
+        },
+        201,
+      );
     },
   );
 

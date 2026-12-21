@@ -402,6 +402,25 @@ export const METADATA_WARNING_CODES = [
 ] as const;
 export type MetadataWarningCode = (typeof METADATA_WARNING_CODES)[number];
 
+/**
+ * Hints in the response to an upload (`warnings` of the created version, asset or upload URL): nothing failed, but the
+ * uploader should act. Kiste renders no 3D models (ADR 0034), so a model without a supplied `thumb-256` stays a cube
+ * icon in every list until someone opens it in the web UI's viewer: `model_without_thumbnail`.
+ */
+export const UPLOAD_WARNING_CODES = ["model_without_thumbnail"] as const;
+export type UploadWarningCode = (typeof UPLOAD_WARNING_CODES)[number];
+
+/** The hints for a version with this main file and these rendition kinds (`UPLOAD_WARNING_CODES`); empty if none. */
+export function uploadWarnings(
+  main: { mime: string; path: string },
+  renditionKinds: Iterable<string>,
+): Notice<UploadWarningCode>[] {
+  const kinds = new Set(renditionKinds);
+  return deriveAssetType(main.mime, main.path) === "model" && !kinds.has("thumb-256")
+    ? [{ code: "model_without_thumbnail" }]
+    : [];
+}
+
 /** Error of a background job (`RenditionList.error`); new codes as with `METADATA_WARNING_CODES`. */
 export const JOB_ERROR_CODES = [
   /** The file is missing from storage. */

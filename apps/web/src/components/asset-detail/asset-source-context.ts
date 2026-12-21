@@ -8,6 +8,9 @@ const Source = createContext<AssetSource | null>(null);
 /** Sets the source for all viewers below (the guest page); `asset.id` and `version.id` are then not read. */
 export const AssetSourceProvider = Source.Provider;
 
+/** Whether a provider set another source (the guest page): then nothing is written, e.g. no viewer thumbnails. */
+export const useForeignSource = (): boolean => use(Source) !== null;
+
 /**
  * The source of the shown version: the provider's, otherwise the session source from `asset.id` and `version.number`.
  * Without a provider and without `asset.id` the session source throws (a programming error).

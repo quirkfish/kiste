@@ -1,7 +1,7 @@
 // Presigned URLs (F-61, ADR 0009): agents transfer files with `curl`, without a token in the request and without
 // JSON or Base64. Issuing needs sign-in; redeeming does not, but needs the signature, expiry and the issuer's rights.
 import { createRoute, z } from "@hono/zod-openapi";
-import { DomainError, type TokenScope } from "@kiste/core";
+import { DomainError, type TokenScope, uploadWarnings } from "@kiste/core";
 import {
   createUploadIntent,
   type Db,
@@ -17,6 +17,7 @@ import {
   uploadTargetProject,
   versionTarget,
 } from "@kiste/core/db";
+import { createdVersionWarnings } from "@kiste/core/jobs";
 import type { BlobStore, StagedBlob } from "@kiste/core/storage";
 import { type FulfilledUpload, fulfilUploadIntent } from "@kiste/core/versions";
 import { allowedProjects, assertProjectRole, can, canAnywhere } from "../access.ts";
@@ -321,7 +322,18 @@ export function presignedRoutes({
         },
         allowedProjects(actor),
       );
-      return c.json(intentResponse(intent), 201);
+      // What the version will lack is known now: the agent reads it before it uploads (ADR 0034).
+      const warnings =
+        input.target.kind === "blob"
+          ? []
+          : uploadWarnings(
+              { mime: input.mime ?? "", path: input.path },
+              (input.renditions ?? []).map((r) => r.kind),
+            );
+      return c.json(
+        { ...intentResponse(intent), ...(warnings.length > 0 ? { warnings } : {}) },
+        201,
+      );
     },
   );
 
@@ -435,11 +447,25 @@ export function presignedRoutes({
           throw err;
         }
         if (created.kind === "blob") return c.json(created.blob, 201);
-        if (created.kind !== "candidates") return c.json(toVersionDto(created.version), 201);
+        if (created.kind !== "candidates") {
+          return c.json(
+            {
+              ...toVersionDto(created.version),
+              warnings: createdVersionWarnings(db, created.version),
+            },
+            201,
+          );
+        }
         const [candidate] = created.candidates;
         if (!candidate) throw new Error("Upload intent redeemed without a candidate");
         // A fresh candidate is never kept; without an actor no project is visible.
-        return c.json(toCandidateDto(candidate, [], publicUrl), 201);
+        return c.json(
+          {
+            ...toCandidateDto(candidate, [], publicUrl),
+            warnings: createdVersionWarnings(db, candidate),
+          },
+          201,
+        );
       } finally {
         uploading.delete(id);
         // After `commit` nothing is left; otherwise it is the never-stored file of a failed attempt.

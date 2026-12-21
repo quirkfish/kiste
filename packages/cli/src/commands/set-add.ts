@@ -5,7 +5,7 @@ import { type Candidate, newIdempotencyKey, type UploadFile } from "@quirkfish/k
 import { parseRef, resolveCandidateSet } from "../assets.ts";
 import { createApiClient, describeFailure, resolveConnection } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";
-import { formatSize, plain, renderTable } from "../format.ts";
+import { formatSize, plain, renderTable, uploadWarningLine } from "../format.ts";
 import { optionsHelp } from "../help.ts";
 import { parseJson, stringOption, unsafeIntegerMessage } from "../options.ts";
 import { createUploadStore } from "../state.ts";
@@ -337,5 +337,11 @@ export const setAdd: Subcommand = {
         renderTable(["CANDIDATE", "FILE", "SIZE"], rows),
       ].join("\n"),
     );
+    for (const candidate of added) {
+      const main = candidate.files.find((f) => f.role === "main");
+      for (const { code } of candidate.warnings ?? []) {
+        ctx.out.note(uploadWarningLine(code, `#${candidate.number} ${main?.path ?? ""}`.trim()));
+      }
+    }
   },
 };

@@ -29,6 +29,10 @@ instead of listing its commits.
   and German, light and dark.
 - **Accounts:** users with roles per project, agent tokens, guest links, audit log; one Docker image with SQLite and
   local file storage.
+- **Model thumbnails:** a 3D model without a thumbnail gets one from the viewer the first time someone who may write
+  opens it, and "Use this view as thumbnail" replaces it with the current view; a thumbnail an agent supplies later
+  replaces the viewer's. A model upload without `thumb-256` answers with the hint `model_without_thumbnail` (REST, MCP,
+  CLI), and the MCP tool `add_rendition` attaches a forgotten rendition (#79, ADR 0034).
 
 ### Fixes
 

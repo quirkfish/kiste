@@ -192,3 +192,14 @@ export function describeAnchor(anchor: Anchor, px: AnchorPx | null = null): stri
     anchor.kind === "lines" && anchor.quote !== undefined ? `: “${excerpt(anchor.quote, 80)}”` : "";
   return `${formatAnchor(anchor)}${pixels}${quote}`;
 }
+
+/**
+ * A hint from the server's upload response (`warnings`, codes of `UPLOAD_WARNING_CODES`) as a line for stderr; an
+ * unknown code (a newer server) still shows as its code.
+ */
+export function uploadWarningLine(code: string, file: string): string {
+  if (code === "model_without_thumbnail") {
+    return `warning: ${plain(file)} is a 3D model without a thumb-256 rendition. Kiste does not render models, so it stays a cube icon in every list. Render square stills and push with --rendition thumb-256=<file> --rendition thumb-1024=<file> next time (agents: attach them with the MCP tool add_rendition).`;
+  }
+  return `warning: ${plain(file)}: ${plain(code)}`;
+}

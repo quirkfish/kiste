@@ -2888,10 +2888,12 @@ export interface paths {
         };
         put?: never;
         /**
-         * Attach a supplied rendition to an existing version
+         * Attach a supplied rendition (or a still from the web UI's 3D viewer) to an existing version
          * @description For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.
          *
-         *     An existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.
+         *     An existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones. One exception (ADR 0034): a thumbnail the web UI's 3D viewer made (`source` `viewer`) is replaced by a supplied one of the same kind (`201`). So an agent that forgot the thumbnails of a model can always attach them afterwards.
+         *
+         *     `origin` `viewer` is what the web UI sends for a still of a model that had no `thumb-256` (only `thumb-256` and `thumb-1024`); with `replace: true` a human replaces an existing supplied or viewer-made one with the current view ("Use this view as thumbnail"; an agent gets 403 `human_only`).
          *
          *     A kind the server generates for this version (`thumb-256` and `thumb-1024` of an image it can read) is refused with 409 `rendition_generated`: a supplied file never takes the place of a generated thumbnail. Every attached rendition is in the audit log (`version.rendition_added`).
          */
@@ -2909,7 +2911,7 @@ export interface paths {
             /** @description Kind and blob of the rendition */
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["RenditionInput"];
+                    "application/json": components["schemas"]["RenditionAttach"];
                 };
             };
             responses: {
@@ -2922,7 +2924,7 @@ export interface paths {
                         "application/json": components["schemas"]["RenditionList"];
                     };
                 };
-                /** @description Attached */
+                /** @description Attached, or replaced a viewer-made one (or, with `replace`, the existing one) */
                 201: {
                     headers: {
                         [name: string]: unknown;
@@ -2969,6 +2971,15 @@ export interface paths {
                 };
                 /** @description Conflict, e.g. slug taken */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Semantically invalid */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9253,6 +9264,14 @@ export interface components {
             } | null;
             createdAt: string;
             updatedAt: string;
+            /** @description Hints on what was uploaded; nothing failed. `model_without_thumbnail`: a 3D model without a supplied `thumb-256` (Kiste renders no models, ADR 0034); it stays a cube icon in every list until someone with write access opens it in the web UI. Attach `thumb-256` and `thumb-1024` (`POST /assets/{id}/versions/{n}/renditions`, MCP `add_rendition`) or send them along next time. */
+            warnings?: {
+                /** @enum {string} */
+                code: "model_without_thumbnail";
+                params?: {
+                    [key: string]: string | number;
+                };
+            }[];
             /**
              * @description Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)
              * @example https://kiste.example.org/p/moonbase/a/anchor
@@ -9373,6 +9392,14 @@ export interface components {
             creator: components["schemas"]["UserRef"] | null;
             createdAt: string;
             files: components["schemas"]["VersionFile"][];
+            /** @description Hints on what was uploaded; nothing failed. `model_without_thumbnail`: a 3D model without a supplied `thumb-256` (Kiste renders no models, ADR 0034); it stays a cube icon in every list until someone with write access opens it in the web UI. Attach `thumb-256` and `thumb-1024` (`POST /assets/{id}/versions/{n}/renditions`, MCP `add_rendition`) or send them along next time. */
+            warnings?: {
+                /** @enum {string} */
+                code: "model_without_thumbnail";
+                params?: {
+                    [key: string]: string | number;
+                };
+            }[];
         };
         VersionFile: components["schemas"]["VersionFileInput"] & {
             mime: string;
@@ -9450,9 +9477,21 @@ export interface components {
         };
         Rendition: components["schemas"]["RenditionInput"] & {
             mime: string;
-            /** @enum {string} */
-            source: "generated" | "uploaded";
+            /**
+             * @description `generated`: made by the server from an image; `uploaded`: supplied by the uploader; `viewer`: a still the web UI's 3D viewer rendered for a model without a supplied thumbnail (ADR 0034)
+             * @enum {string}
+             */
+            source: "generated" | "uploaded" | "viewer";
             size: number;
+        };
+        RenditionAttach: components["schemas"]["RenditionInput"] & {
+            /**
+             * @description `uploaded` (default): supplied by the uploader. `viewer`: a still the web UI's 3D viewer rendered, only for `thumb-256` and `thumb-1024`; a later supplied one replaces it (ADR 0034).
+             * @enum {string}
+             */
+            origin?: "uploaded" | "viewer";
+            /** @description Only with `origin` `viewer`, only for humans (an agent gets 403 `human_only`): replace an existing supplied or viewer-made thumbnail ("Use this view as thumbnail" in the web UI). */
+            replace?: boolean;
         };
         StatusUpdate: {
             /** @enum {string} */
@@ -10673,6 +10712,14 @@ export interface components {
             id: string;
             /** @enum {string} */
             method: "PUT";
+            /** @description Hints on what was uploaded; nothing failed. `model_without_thumbnail`: a 3D model without a supplied `thumb-256` (Kiste renders no models, ADR 0034); it stays a cube icon in every list until someone with write access opens it in the web UI. Attach `thumb-256` and `thumb-1024` (`POST /assets/{id}/versions/{n}/renditions`, MCP `add_rendition`) or send them along next time. */
+            warnings?: {
+                /** @enum {string} */
+                code: "model_without_thumbnail";
+                params?: {
+                    [key: string]: string | number;
+                };
+            }[];
         };
         UploadIntentCreate: {
             /** @description Supplied renditions (e.g. `thumb-256`, `thumb-1024`, `preview-glb`); these kinds are not generated */

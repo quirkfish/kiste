@@ -1171,6 +1171,9 @@
       "reset": "Kamera zurücksetzen",
       "turntable": "Turntable (automatisch drehen)",
       "wireframe": "Drahtgitter",
+      "useAsThumbnail": "Diese Ansicht als Vorschaubild verwenden",
+      "thumbnailSaved": "Vorschaubild aus dieser Ansicht übernommen.",
+      "thumbnailFailed": "Das Vorschaubild konnte nicht gespeichert werden.",
       "showHidden": "Kollision und Hilfsformen zeigen",
       "lighting": "Licht",
       "light": {

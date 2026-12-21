@@ -8,7 +8,12 @@ import {
   updateVersion,
   versionTarget,
 } from "@kiste/core/db";
-import { addSuppliedRendition, regenerateRenditions, renditionStatus } from "@kiste/core/jobs";
+import {
+  addSuppliedRendition,
+  createdVersionWarnings,
+  regenerateRenditions,
+  renditionStatus,
+} from "@kiste/core/jobs";
 import {
   ModelOrientationSchema as ModelOrientationShape,
   modelOrientationMessage,
@@ -40,7 +45,7 @@ import {
   ModelOrientationSchema,
   NoticeSchema,
   orNull,
-  RenditionInput,
+  RenditionAttach,
   RenditionSchema,
   SpriteSheetSchema,
   toAssetDto,
@@ -167,7 +172,10 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
         actingUser(actor).userId ?? undefined,
         auditContext(c),
       );
-      return c.json(toVersionDto(version), 201);
+      return c.json(
+        { ...toVersionDto(version), warnings: createdVersionWarnings(db, version) },
+        201,
+      );
     },
   );
 
@@ -289,31 +297,35 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
       method: "post",
       path: "/assets/{id}/versions/{n}/renditions",
       tags,
-      summary: "Attach a supplied rendition to an existing version",
+      summary:
+        "Attach a supplied rendition (or a still from the web UI's 3D viewer) to an existing version",
       description:
-        "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.\n\nA kind the server generates for this version (`thumb-256` and `thumb-1024` of an image it can read) is refused with 409 `rendition_generated`: a supplied file never takes the place of a generated thumbnail. Every attached rendition is in the audit log (`version.rendition_added`).",
+        'For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones. One exception (ADR 0034): a thumbnail the web UI\'s 3D viewer made (`source` `viewer`) is replaced by a supplied one of the same kind (`201`). So an agent that forgot the thumbnails of a model can always attach them afterwards.\n\n`origin` `viewer` is what the web UI sends for a still of a model that had no `thumb-256` (only `thumb-256` and `thumb-1024`); with `replace: true` a human replaces an existing supplied or viewer-made one with the current view ("Use this view as thumbnail"; an agent gets 403 `human_only`).\n\nA kind the server generates for this version (`thumb-256` and `thumb-1024` of an image it can read) is refused with 409 `rendition_generated`: a supplied file never takes the place of a generated thumbnail. Every attached rendition is in the audit log (`version.rendition_added`).',
       request: {
         params: VersionParams,
         body: {
-          content: { "application/json": { schema: RenditionInput } },
+          content: { "application/json": { schema: RenditionAttach } },
           description: "Kind and blob of the rendition",
         },
       },
       responses: {
         200: json(RenditionList, "The kind already existed; unchanged"),
-        201: json(RenditionList, "Attached"),
-        ...errorResponses(404, 409),
+        201: json(
+          RenditionList,
+          "Attached, or replaced a viewer-made one (or, with `replace`, the existing one)",
+        ),
+        ...errorResponses(404, 409, 422),
       },
     }),
     (c) => {
       const { id, n } = c.req.valid("param");
       const { id: versionId } = getVersion(db, id, n);
       const actor = c.get("actor");
-      const added = addSuppliedRendition(db, versionId, c.req.valid("json"), auditContext(c), {
+      const result = addSuppliedRendition(db, versionId, c.req.valid("json"), auditContext(c), {
         ...actingUser(actor),
         blobReach: blobReachOf(actor),
       });
-      return c.json(renditionStatus(db, versionId), added ? 201 : 200);
+      return c.json(renditionStatus(db, versionId), result === "kept" ? 200 : 201);
     },
   );
 
