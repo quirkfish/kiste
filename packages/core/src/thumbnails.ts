@@ -26,6 +26,12 @@ export const thumbnailKinds = THUMBNAIL_SIZES.map((size) => `thumb-${size}`);
 export const THUMBNAIL_TIME_LIMIT_MS = 2 * 60 * 1000;
 
 /**
+ * Largest image (width × height) that gets thumbnails. sharp decodes the whole image: 4 bytes per pixel, 8 at 16 bits,
+ * more for interlaced PNG; the target hardware (N-2) has 512 MB RAM. sharp's own default is 268 MP (S-03 of #8).
+ */
+export const MAX_THUMBNAIL_PIXELS = 50_000_000;
+
+/**
  * Formats sharp can read. SVG is rasterized by librsvg, without scripts or network access. Parameters and the case of
  * the MIME type do not matter (`Image/PNG; charset=binary`).
  */
@@ -70,8 +76,16 @@ export async function createThumbnails(
     throw err;
   }
   const source = await buffer(stream);
+  // The header names the size without decoding; too large stays too large on the next attempt.
+  const { width = 0, height = 0 } = await sharp(source).metadata();
+  if (width * height > MAX_THUMBNAIL_PIXELS) {
+    throw new JobError("image_too_many_pixels", `Image has ${width}×${height} pixels`, {
+      params: { maxMegapixels: MAX_THUMBNAIL_PIXELS / 1_000_000 },
+      final: true,
+    });
+  }
   for (const size of missing) {
-    const webp = await sharp(source)
+    const webp = await sharp(source, { limitInputPixels: MAX_THUMBNAIL_PIXELS })
       .timeout({ seconds: THUMBNAIL_TIME_LIMIT_MS / 1000 })
       .rotate()
       .resize(size, size, { fit: "inside", withoutEnlargement: true })

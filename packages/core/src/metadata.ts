@@ -79,34 +79,104 @@ export const METADATA_TIMEOUT_MS = 10_000;
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-/** Reads tEXt, zTXt and iTXt chunks of a PNG file; broken chunks are skipped. */
-export function readPngText(data: Buffer): Record<string, string> {
+/**
+ * A text chunk larger than this (decompressed) is skipped (S-03 of #8): zlib packs 65 KB into 67 MB. Real ComfyUI
+ * workflows are well below it.
+ */
+export const MAX_PNG_TEXT_CHUNK_BYTES = 1024 * 1024;
+/** All text chunks of a file together; the ones after it are skipped. */
+export const MAX_PNG_TEXT_TOTAL_BYTES = 4 * 1024 * 1024;
+/**
+ * `metadata.auto.raw` is stored in the database and returned with every single version: each value is cut to this
+ * many bytes (UTF-8) ...
+ */
+export const MAX_RAW_VALUE_BYTES = 512 * 1024;
+/** ... and values that would make the whole of `raw` larger than this are left out. */
+export const MAX_RAW_TOTAL_BYTES = 768 * 1024;
+
+/**
+ * Reads tEXt, zTXt and iTXt chunks of a PNG file; broken chunks are skipped, as are chunks above
+ * `MAX_PNG_TEXT_CHUNK_BYTES` and everything after `MAX_PNG_TEXT_TOTAL_BYTES` (counted in `skipped`).
+ */
+export function readPngTextChunks(data: Buffer): { text: Record<string, string>; skipped: number } {
   const out: Record<string, string> = {};
-  if (!data.subarray(0, 8).equals(PNG_SIGNATURE)) return out;
+  let skipped = 0;
+  let total = 0;
+  if (!data.subarray(0, 8).equals(PNG_SIGNATURE)) return { text: out, skipped };
+  // Decompressing stops at the limit instead of allocating whatever the chunk asks for.
+  const inflate = (buf: Buffer) => inflateSync(buf, { maxOutputLength: MAX_PNG_TEXT_CHUNK_BYTES });
   for (let pos = 8; pos + 12 <= data.length; ) {
     const length = data.readUInt32BE(pos);
     const type = data.toString("latin1", pos + 4, pos + 8);
     const chunk = data.subarray(pos + 8, pos + 8 + length);
     pos += 12 + length;
     if (type === "IEND") break;
+    if (!["tEXt", "zTXt", "iTXt"].includes(type)) continue;
     const nul = chunk.indexOf(0);
-    if (nul < 1 || !["tEXt", "zTXt", "iTXt"].includes(type)) continue;
+    if (nul < 1) continue;
     const keyword = chunk.toString("latin1", 0, nul);
     try {
-      if (type === "tEXt") out[keyword] = chunk.toString("latin1", nul + 1);
-      if (type === "zTXt") out[keyword] = inflateSync(chunk.subarray(nul + 2)).toString("latin1");
-      if (type === "iTXt") {
+      let text: Buffer;
+      let encoding: BufferEncoding = "latin1";
+      if (type === "tEXt") text = chunk.subarray(nul + 1);
+      else if (type === "zTXt") text = inflate(chunk.subarray(nul + 2));
+      else {
         const compressed = chunk[nul + 1] === 1;
         const lang = chunk.indexOf(0, nul + 3);
         const translated = chunk.indexOf(0, lang + 1);
-        const text = chunk.subarray(translated + 1);
-        out[keyword] = (compressed ? inflateSync(text) : text).toString("utf8");
+        const raw = chunk.subarray(translated + 1);
+        text = compressed ? inflate(raw) : raw;
+        encoding = "utf8";
       }
-    } catch {
-      // ponytail: a broken chunk should not prevent the rest
+      if (
+        text.length > MAX_PNG_TEXT_CHUNK_BYTES ||
+        total + text.length > MAX_PNG_TEXT_TOTAL_BYTES
+      ) {
+        skipped++;
+        continue;
+      }
+      total += text.length;
+      out[keyword] = text.toString(encoding);
+    } catch (err) {
+      // Above the limit zlib stops with a RangeError (`ERR_BUFFER_TOO_LARGE`); anything else is a broken chunk, which
+      // should not prevent the rest. ponytail
+      if ((err as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") skipped++;
     }
   }
-  return out;
+  return { text: out, skipped };
+}
+
+/** The text chunks of a PNG file (`readPngTextChunks` without the count of skipped chunks). */
+export const readPngText = (data: Buffer) => readPngTextChunks(data).text;
+
+/**
+ * Cuts `raw` to `MAX_RAW_VALUE_BYTES` per value and `MAX_RAW_TOTAL_BYTES` in all (in the order of the file); `cut` says
+ * whether anything was cut or left out.
+ */
+function limitRaw(text: Record<string, string>): { raw: Record<string, string>; cut: boolean } {
+  const raw: Record<string, string> = {};
+  let total = 0;
+  let cut = false;
+  for (const [key, value] of Object.entries(text)) {
+    let bytes = Buffer.from(value, "utf8");
+    if (bytes.length > MAX_RAW_VALUE_BYTES) {
+      // A character cut in half at the end becomes U+FFFD; it is dropped.
+      bytes = Buffer.from(
+        bytes
+          .subarray(0, MAX_RAW_VALUE_BYTES)
+          .toString("utf8")
+          .replace(/\uFFFD$/, ""),
+      );
+      cut = true;
+    }
+    if (total + bytes.length > MAX_RAW_TOTAL_BYTES) {
+      cut = true;
+      continue;
+    }
+    total += bytes.length;
+    raw[key] = bytes.toString("utf8");
+  }
+  return { raw, cut };
 }
 
 const num = (v: unknown) =>
@@ -501,8 +571,15 @@ export async function extractMetadata(
   }
 
   if (isPng) {
-    const text = readPngText(data);
-    if (Object.keys(text).length > 0) result.raw = text;
+    const { text, skipped } = readPngTextChunks(data);
+    const { raw, cut } = limitRaw(text);
+    if (Object.keys(raw).length > 0) result.raw = raw;
+    if (skipped > 0 || cut) {
+      warnings.push({
+        code: "metadata_truncated",
+        params: { maxKb: MAX_RAW_TOTAL_BYTES / 1024, skippedChunks: skipped },
+      });
+    }
     try {
       if (text.prompt) result.generator = parseComfyUi(text.prompt);
       else if (text.parameters) result.generator = parseA1111(text.parameters);

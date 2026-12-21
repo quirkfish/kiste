@@ -1,7 +1,22 @@
 // Crafted files from the security review (#8, S-02 and S-03): parsing stays linear and memory stays bounded.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { crc32, deflateSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { searchPromptOf } from "./db/index.ts";
-import { extractMetadata, parseA1111 } from "./metadata.ts";
+import {
+  createAsset,
+  createProject,
+  createVersion,
+  JobError,
+  openDb,
+  registerBlob,
+  searchPromptOf,
+} from "./db/index.ts";
+import { extractMetadata, MAX_RAW_TOTAL_BYTES, parseA1111 } from "./metadata.ts";
+import { createLocalBlobStore } from "./storage.ts";
+import { createThumbnails } from "./thumbnails.ts";
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 /** A PNG of only text chunks (no CRC check when reading text); sharp cannot read it, which only adds a warning. */
@@ -11,7 +26,9 @@ const pngWith = (...chunks: [type: string, data: Buffer][]) =>
     ...chunks.flatMap(([type, data]) => {
       const length = Buffer.alloc(4);
       length.writeUInt32BE(data.length);
-      return [length, Buffer.from(type, "latin1"), data, Buffer.alloc(4)];
+      const crc = Buffer.alloc(4);
+      crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, "latin1"), data])));
+      return [length, Buffer.from(type, "latin1"), data, crc];
     }),
   ]);
 const tEXt = (keyword: string, text: string) =>
@@ -135,6 +152,97 @@ describe("linear time (S-02)", () => {
       min: [0, 0, 1],
       max: [1, 1, n],
       size: [1, 1, n - 1],
+    });
+  });
+});
+
+describe("bounded memory (S-03)", () => {
+  /** A zTXt chunk: 64 MiB of text packed into about 65 KB. */
+  const bomb = deflateSync(Buffer.alloc(64 * 1024 * 1024, "a"));
+  const zTXt = (keyword: string) =>
+    ["zTXt", Buffer.concat([Buffer.from(`${keyword}\0\0`, "latin1"), bomb])] as [string, Buffer];
+  const iTXt = (keyword: string) =>
+    ["iTXt", Buffer.concat([Buffer.from(`${keyword}\0\x01\0\0\0`, "latin1"), bomb])] as [
+      string,
+      Buffer,
+    ];
+  const rawBytes = (raw: Record<string, string> | undefined) =>
+    Buffer.byteLength(JSON.stringify(raw ?? {}), "utf8");
+
+  test("compressed text chunks are skipped above 1 MiB instead of being inflated whole", async () => {
+    for (const png of [
+      pngWith(zTXt("workflow")),
+      pngWith(...Array.from({ length: 23 }, (_, i) => (i % 2 ? zTXt : iTXt)(`k${i}`))),
+    ]) {
+      const rss = process.memoryUsage().rss;
+      const meta = await extractMetadata(png, { mime: "image/png", path: "a.png" });
+      expect(process.memoryUsage().rss - rss).toBeLessThan(100 * 1024 * 1024);
+      expect(meta.raw).toBeUndefined();
+      expect(meta.warnings).toContainEqual({
+        code: "metadata_truncated",
+        params: { maxKb: MAX_RAW_TOTAL_BYTES / 1024, skippedChunks: expect.any(Number) },
+      });
+    }
+  });
+
+  test("large uncompressed text is cut per value and in all, the generator is still read", async () => {
+    const prompt = JSON.stringify({
+      "3": { class_type: "KSampler", inputs: { seed: 5, positive: "a fox" } },
+    });
+    const png = pngWith(
+      tEXt("prompt", prompt),
+      tEXt("workflow", "w".repeat(900 * 1024)),
+      tEXt("extra", "e".repeat(400 * 1024)),
+      tEXt("huge", "h".repeat(2 * 1024 * 1024)),
+    );
+    const meta = await extractMetadata(png, { mime: "image/png", path: "a.png" });
+    expect(meta.generator).toMatchObject({ tool: "comfyui", prompt: "a fox", seed: 5 });
+    expect(rawBytes(meta.raw)).toBeLessThan(1024 * 1024);
+    expect(meta.raw?.prompt).toBe(prompt);
+    expect(meta.raw?.workflow?.length).toBe(512 * 1024);
+    expect(meta.raw?.extra).toBeUndefined();
+    expect(meta.raw?.huge).toBeUndefined();
+    expect(meta.warnings).toContainEqual({
+      code: "metadata_truncated",
+      params: { maxKb: MAX_RAW_TOTAL_BYTES / 1024, skippedChunks: 1 },
+    });
+  });
+
+  test("small text stays whole and gives no warning", async () => {
+    const meta = await extractMetadata(pngWith(tEXt("parameters", "a\nSteps: 2")), {
+      mime: "image/png",
+      path: "a.png",
+    });
+    expect(meta.raw).toEqual({ parameters: "a\nSteps: 2" });
+    expect(meta.warnings?.map((w) => w.code)).toEqual(["image_unreadable"]);
+  });
+
+  test("an interlaced 16-bit PNG of 16383×16383 gets no thumbnails, for good", async () => {
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(16383, 0);
+    ihdr.writeUInt32BE(16383, 4);
+    ihdr.set([16, 6, 0, 0, 1], 8); // 16 bit, RGBA, interlaced
+    const png = pngWith(
+      ["IHDR", ihdr],
+      ["IDAT", deflateSync(Buffer.alloc(1024))],
+      ["IEND", Buffer.alloc(0)],
+    );
+    const dir = mkdtempSync(join(tmpdir(), "kiste-pixels-"));
+    const db = openDb(dir);
+    const blobs = createLocalBlobStore(join(dir, "blobs"));
+    const stored = await blobs.put(Readable.from([png]));
+    registerBlob(db, { ...stored, mime: "image/png" });
+    const asset = createAsset(db, { project: createProject(db, { name: "P" }).id, name: "A" });
+    const version = createVersion(db, {
+      assetId: asset.id,
+      files: [{ path: "big.png", sha256: stored.sha256, role: "main" }],
+    });
+    const error = await createThumbnails(db, blobs, version.id).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(JobError);
+    expect(error).toMatchObject({
+      code: "image_too_many_pixels",
+      params: { maxMegapixels: 50 },
+      final: true,
     });
   });
 });
