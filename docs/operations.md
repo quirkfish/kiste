@@ -65,6 +65,17 @@ After a restore, open presigned URLs and sessions created after the backup are g
 
 A project deleted for good ([ADR 0035](decisions/0035-deleting-archived-projects.md)) comes back only this way: restore the backup to a separate data directory, export what you need from there (`kiste pull`, or the API with the admin token), and upload it again; restoring over the live data directory would also undo everything since the backup.
 
+## Storage usage
+
+Administration → Storage ([ADR 0036](decisions/0036-storage-usage.md)) shows what Kiste counts; `du` on the volume measures the disk. They differ in known ways:
+
+- **Data directory** is the sum of the stored files (each content once, from the database), unfinished uploads (`uploads/`, `blobs/.tmp`) and the database with `-wal` and `-shm`. `du -sb /data` (bytes, not blocks) should come close; plain `du -sh` reports whole blocks and is a little higher. `presign.key` is not counted (a few bytes).
+- **More on disk than shown:** files whose row is gone but whose delete failed (orphans; the server log names failed deletes) and anything else someone put into the volume.
+- **Less on disk than shown:** a file whose row exists but which is missing from `blobs/` (a restore without the files); its downloads fail.
+- **Projects** add up to more than the total when they share files: a file counts in every project that uses it. Deleting a project frees only its "Files only this project uses" (the delete dialog names the amount), and emptying its trash frees "In the trash" only for files no other project uses.
+- **Uploaded, in no version** are files that were uploaded but never attached, e.g. an upload whose version failed. They stay until removed by hand.
+- **Free on the volume** is what the file system reports for the data directory (`df`); it is missing where Node cannot read it.
+
 ## Upgrade
 
 Migrations run automatically on start and change the database in place, so **back up before every upgrade**. Read the [changelog](../CHANGELOG.md) for breaking changes first; until 1.0, minor versions may contain them.

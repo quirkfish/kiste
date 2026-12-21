@@ -7,11 +7,12 @@ import { MemberSection } from "@/components/members/member-list";
 import { ProjectHeading, ProjectLoader, ProjectTabs } from "@/components/project-frame";
 import { ProjectSettingsSection } from "@/components/project-settings-section";
 import { LoadingState, NotFound } from "@/components/states";
+import { ProjectStorageSection } from "@/components/storage/storage-usage";
 import { useCan, useRole } from "@/lib/can";
 
 /**
  * A project's settings (F-72, ADR 0016, ADR 0026, ADR 0029): the project itself (name, description, colour, archive; the
- * URL for information only), the members and signing off consumers only for project admins and global admins, the consumers for
+ * URL for information only), the members, its storage (ADR 0036) and signing off consumers only for project admins and global admins, the consumers for
  * everyone in the project. Whoever cannot see the project gets the 404 page. This secures nothing, the server does that
  * (403 `insufficient_role`); it only saves requests and dead buttons.
  */
@@ -41,6 +42,7 @@ function Settings({ project }: { project: Project }) {
       <div className="mt-6 grid max-w-3xl gap-10">
         {manage && <ProjectSettingsSection key={project.id} project={project} />}
         {manage && <MemberSection project={project} isAdmin={isAdmin} />}
+        {manage && <ProjectStorageSection project={project.id} />}
         <ConsumerSection project={project.slug} mayManage={manage} />
       </div>
     </>

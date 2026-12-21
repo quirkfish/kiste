@@ -38,6 +38,8 @@ instead of listing its commits.
 - **Deleting projects:** project admins and global admins delete an archived project for good in its settings, after a
   dialog with what goes along (assets, versions, comments, files) and warnings for assets in game or needed; files
   other projects use stay, a token restricted to only that project is revoked, the slug is free again (#83, ADR 0035).
+- **Storage usage:** Administration → Storage shows the data directory's total and every project's files in use and
+  in the trash, sortable; the project settings show a project's numbers to its project admins (#85, ADR 0036).
 
 ### Fixes
 

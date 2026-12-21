@@ -1080,6 +1080,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Storage per project and in total
+         * @description Global admins only (admin sign-in or admin token; any other sign-in 403 `admin_required`, an API token 403 `token_not_allowed`). All projects, archived ones included, sorted by name, and the total of the data directory.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Usage */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            total: components["schemas"]["StorageTotal"];
+                            projects: components["schemas"]["ProjectStorage"][];
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not signed in or token invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project}/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Storage of one project
+         * @description From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description ID or slug */
+                    project: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Usage */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectStorage"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not signed in or token invalid */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Not found, or in a project the actor may not see (same response) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project}/members": {
         parameters: {
             query?: never;
@@ -9381,6 +9528,35 @@ export interface components {
         /** @description `confirm`: the project's slug, as typed by the human */
         ProjectDeletion: {
             confirm: string;
+        };
+        /** @description What the data directory holds (ADR 0036): `blobs` every stored file once according to the database (`unreferenced*`: uploaded but attached to no version), `uploadsBytes` unfinished resumable uploads and interrupted writes, `databaseBytes` `kiste.db` with `-wal` and `-shm`; `bytes` their sum. `volume`: free and total space of the file system the data directory is on, `null` if the system does not tell. Files on disk whose row is gone (a failed delete) are not counted. */
+        StorageTotal: {
+            bytes: number;
+            blobs: {
+                files: number;
+                bytes: number;
+                referencedFiles: number;
+                referencedBytes: number;
+                unreferencedFiles: number;
+                unreferencedBytes: number;
+            };
+            uploadsBytes: number;
+            databaseBytes: number;
+            volume: {
+                freeBytes: number;
+                sizeBytes: number;
+            } | null;
+        };
+        /** @description What a project's files take (ADR 0036): every distinct blob its versions reference (main and extra files, renditions, candidates; archived assets included) counted once within the project. `inUseBytes`: blobs an asset outside the trash references; `inTrashBytes`: blobs only assets in the trash reference, which go after `KISTE_TRASH_DAYS` unless another project uses them too. A blob shared by two projects counts in both, so the projects do not add up to the total. `assets`: normal assets outside the trash; `files`: distinct blobs. */
+        ProjectStorage: {
+            id: string;
+            slug: string;
+            name: string;
+            archivedAt: string | null;
+            assets: number;
+            files: number;
+            inUseBytes: number;
+            inTrashBytes: number;
         };
         MemberList: {
             items: components["schemas"]["Member"][];

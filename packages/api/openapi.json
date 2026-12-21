@@ -570,6 +570,130 @@
         "additionalProperties": false,
         "description": "`confirm`: the project's slug, as typed by the human"
       },
+      "StorageTotal": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "blobs": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "referencedFiles": {
+                "type": "integer"
+              },
+              "referencedBytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unreferencedFiles": {
+                "type": "integer"
+              },
+              "unreferencedBytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "files",
+              "bytes",
+              "referencedFiles",
+              "referencedBytes",
+              "unreferencedFiles",
+              "unreferencedBytes"
+            ]
+          },
+          "uploadsBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "databaseBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "volume": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "freeBytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "freeBytes",
+              "sizeBytes"
+            ]
+          }
+        },
+        "required": [
+          "bytes",
+          "blobs",
+          "uploadsBytes",
+          "databaseBytes",
+          "volume"
+        ],
+        "description": "What the data directory holds (ADR 0036): `blobs` every stored file once according to the database (`unreferenced*`: uploaded but attached to no version), `uploadsBytes` unfinished resumable uploads and interrupted writes, `databaseBytes` `kiste.db` with `-wal` and `-shm`; `bytes` their sum. `volume`: free and total space of the file system the data directory is on, `null` if the system does not tell. Files on disk whose row is gone (a failed delete) are not counted."
+      },
+      "ProjectStorage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assets": {
+            "type": "integer"
+          },
+          "files": {
+            "type": "integer"
+          },
+          "inUseBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inTrashBytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "archivedAt",
+          "assets",
+          "files",
+          "inUseBytes",
+          "inTrashBytes"
+        ],
+        "description": "What a project's files take (ADR 0036): every distinct blob its versions reference (main and extra files, renditions, candidates; archived assets included) counted once within the project. `inUseBytes`: blobs an asset outside the trash references; `inTrashBytes`: blobs only assets in the trash reference, which go after `KISTE_TRASH_DAYS` unless another project uses them too. A blob shared by two projects counts in both, so the projects do not add up to the total. `assets`: normal assets outside the trash; `files`: distinct blobs."
+      },
       "MemberList": {
         "type": "object",
         "properties": {
@@ -7001,6 +7125,145 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectDeletionPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or token invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or in a project the actor may not see (same response)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/storage": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Storage per project and in total",
+        "description": "Global admins only (admin sign-in or admin token; any other sign-in 403 `admin_required`, an API token 403 `token_not_allowed`). All projects, archived ones included, sorted by name, and the total of the data directory.",
+        "responses": {
+          "200": {
+            "description": "Usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "$ref": "#/components/schemas/StorageTotal"
+                    },
+                    "projects": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProjectStorage"
+                      }
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "projects"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in or token invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden, e.g. the token lacks the scope (`insufficient_scope`), the role in the project is not enough (`insufficient_role`, `details.required` names the one needed; a token acts at most as editor), admins only (`admin_required`), not with an API token (`token_not_allowed`), someone else's comment or a foreign origin (CSRF)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project}/storage": {
+      "get": {
+        "tags": [
+          "Storage"
+        ],
+        "summary": "Storage of one project",
+        "description": "From project admin, only when signed in or with the admin token (an API token gets 403 `token_not_allowed`).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "ID or slug"
+            },
+            "required": true,
+            "description": "ID or slug",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectStorage"
                 }
               }
             }

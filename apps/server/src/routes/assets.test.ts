@@ -254,6 +254,8 @@ describe("OpenAPI", () => {
         "POST /projects/{project}/unarchive",
         "DELETE /projects/{project}",
         "GET /projects/{project}/deletion-preview",
+        "GET /projects/{project}/storage",
+        "GET /storage",
         "GET /projects/{project}/members",
         "POST /projects/{project}/members",
         "PATCH /projects/{project}/members/{userId}",

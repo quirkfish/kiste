@@ -1771,7 +1771,8 @@
     "tabs": {
       "users": "Benutzer",
       "agents": "Agenten",
-      "audit": "Audit-Log"
+      "audit": "Audit-Log",
+      "storage": "Speicher"
     }
   },
   "agents": {
@@ -2027,6 +2028,35 @@
     "clear": "Nicht mehr gebraucht",
     "errors": {
       "trashed": "Das Asset liegt im Papierkorb."
+    }
+  },
+  "storage": {
+    "title": "Speicher",
+    "intro": "Wie viel Platz das Datenverzeichnis belegt und was die Dateien jedes Projekts belegen.",
+    "total": {
+      "title": "Gesamt",
+      "all": "Datenverzeichnis",
+      "files": "Dateien in Versionen",
+      "filesHint_one": "{{n}} Datei",
+      "filesHint_other": "{{n}} Dateien",
+      "unreferenced": "Hochgeladen, in keiner Version",
+      "uploads": "Unfertige Uploads",
+      "database": "Datenbank",
+      "free": "Frei auf dem Laufwerk",
+      "freeHint": "von {{size}}"
+    },
+    "projects": {
+      "title": "Projekte",
+      "shared": "Jede Datei zählt einmal pro Projekt. Eine Datei, die mehrere Projekte nutzen, zählt in jedem davon; zusammen ergeben die Projekte daher mehr als die Gesamtsumme.",
+      "name": "Projekt",
+      "inUse": "In Benutzung",
+      "inTrash": "Im Papierkorb",
+      "assets": "Assets"
+    },
+    "project": {
+      "title": "Speicher",
+      "files": "Dateien",
+      "hint": "Jede Datei jeder Version zählt einmal, archivierte Assets und Kandidaten-Sets eingeschlossen. „Im Papierkorb“ verschwindet, wenn der Papierkorb geleert wird, außer ein anderes Projekt nutzt dieselbe Datei. Mit anderen Projekten geteilte Dateien zählen hier mit."
     }
   }
 }

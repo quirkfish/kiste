@@ -5,6 +5,8 @@ import type { components, paths } from "./schema.ts";
 export type { components, paths };
 export type Project = components["schemas"]["Project"];
 export type ProjectCreate = components["schemas"]["ProjectCreate"];
+export type ProjectStorage = components["schemas"]["ProjectStorage"];
+export type StorageTotal = components["schemas"]["StorageTotal"];
 export type Asset = components["schemas"]["Asset"];
 export type AssetCreate = components["schemas"]["AssetCreate"];
 export type AssetRun = components["schemas"]["AssetRun"];

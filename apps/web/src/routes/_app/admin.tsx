@@ -21,6 +21,7 @@ const ADMIN_TABS = [
   { to: "/admin/users", label: "admin.tabs.users" },
   { to: "/admin/agents", label: "admin.tabs.agents" },
   { to: "/admin/audit", label: "admin.tabs.audit" },
+  { to: "/admin/storage", label: "admin.tabs.storage" },
 ] as const;
 
 /** Tabs above the page; the pages keep their own heading. The active tab carries `aria-current="page"`. */

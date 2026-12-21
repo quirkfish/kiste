@@ -55,6 +55,7 @@ import { searchRoutes } from "./routes/search.ts";
 import { shareLinkRoutes } from "./routes/share-links.ts";
 import { sharedRoutes } from "./routes/shared.ts";
 import { statusRoutes } from "./routes/status.ts";
+import { storageRoutes } from "./routes/storage.ts";
 import { tokenRoutes } from "./routes/tokens.ts";
 import { usageRoutes } from "./routes/usage.ts";
 import { userRoutes } from "./routes/users.ts";
@@ -187,6 +188,7 @@ export function createApp(options: AppOptions) {
   const access = createAccessRecorder({ db, logger });
   api.route("/", authRoutes(db, publicUrl, guard));
   api.route("/", projectRoutes(db, blobs));
+  api.route("/", storageRoutes(db, uploadDir));
   api.route("/", memberRoutes(db));
   api.route("/", assetRoutes(db, publicUrl, blobs));
   api.route("/", versionRoutes(db, blobs, publicUrl, access));

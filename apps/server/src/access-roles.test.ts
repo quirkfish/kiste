@@ -46,6 +46,8 @@ const EXCEPTIONS: Record<string, ProjectRole> = {
   // Deleting an archived project for good and its preview (ADR 0035).
   "DELETE /api/v1/projects/:project": "project_admin",
   "GET /api/v1/projects/:project/deletion-preview": "project_admin",
+  // Storage usage of a project (ADR 0036).
+  "GET /api/v1/projects/:project/storage": "project_admin",
   // Your own from commenter; whether someone else's works is decided by moderation in core.
   "PATCH /api/v1/comments/:id": "commenter",
   "DELETE /api/v1/comments/:id": "commenter",
@@ -77,6 +79,8 @@ const PLAUSIBLE_EXCEPTIONS: string[] = [
   "PUT /api/v1/projects/:project/seen",
   // What deleting a project would take along: only for whoever may delete it (ADR 0035).
   "GET /api/v1/projects/:project/deletion-preview",
+  // A project's storage usage: administration (ADR 0036).
+  "GET /api/v1/projects/:project/storage",
 ];
 
 /** Routes with a project rule that never work with a token (`noToken`), maintained independently of the table. */
@@ -102,6 +106,8 @@ const NO_TOKEN_PATH = [
   // Deleting an archived project for good (ADR 0035): a human's decision.
   "GET /api/v1/projects/:project/deletion-preview",
   "DELETE /api/v1/projects/:project",
+  // Storage usage of a project (ADR 0036).
+  "GET /api/v1/projects/:project/storage",
 ];
 /** Token actors of the matrix that are not the admin token; none is an agent token without project restriction. */
 const TOKENS: readonly string[] = ["editorToken", "projectAdminToken", "agentToken"];
@@ -146,6 +152,7 @@ const NO_TOKEN_WHO: Record<string, { who: "admin" | "session" | "admin-token"; b
   "POST /api/v1/agents/:id/tokens": { who: "admin" },
   "POST /api/v1/agents/:id/tokens/:tokenId/revoke": { who: "admin" },
   "GET /api/v1/audit": { who: "admin" },
+  "GET /api/v1/storage": { who: "admin" },
   "GET /api/v1/accounts": { who: "admin" },
   "PATCH /api/v1/accounts/:id": { who: "admin" },
   "POST /api/v1/accounts/:id/disable": { who: "admin" },

@@ -1771,7 +1771,8 @@
     "tabs": {
       "users": "Users",
       "agents": "Agents",
-      "audit": "Audit log"
+      "audit": "Audit log",
+      "storage": "Storage"
     }
   },
   "agents": {
@@ -2027,6 +2028,35 @@
     "clear": "No longer needed",
     "errors": {
       "trashed": "The asset is in the trash."
+    }
+  },
+  "storage": {
+    "title": "Storage",
+    "intro": "How much space the data directory takes, and what each project's files take.",
+    "total": {
+      "title": "Total",
+      "all": "Data directory",
+      "files": "Files in versions",
+      "filesHint_one": "{{n}} file",
+      "filesHint_other": "{{n}} files",
+      "unreferenced": "Uploaded, in no version",
+      "uploads": "Unfinished uploads",
+      "database": "Database",
+      "free": "Free on the volume",
+      "freeHint": "of {{size}}"
+    },
+    "projects": {
+      "title": "Projects",
+      "shared": "Every file counts once per project. A file shared by several projects counts in each of them, so the projects add up to more than the total.",
+      "name": "Project",
+      "inUse": "In use",
+      "inTrash": "In the trash",
+      "assets": "Assets"
+    },
+    "project": {
+      "title": "Storage",
+      "files": "Files",
+      "hint": "Every file of every version counts once, archived assets and candidate sets included. “In the trash” goes away when the trash is emptied, unless another project uses the same file. Files shared with other projects count here too."
     }
   }
 }
