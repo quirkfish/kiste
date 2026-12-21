@@ -231,18 +231,7 @@ A new install creates the data directory with mode 0700 and `kiste.db` and `pres
 
 ### Backups
 
-The database and the `blobs/` directory together are a complete backup of the content ([requirements](requirements.md), F-92). `presign.key` is not needed to restore: without it, Kiste creates a new key and only the presigned URLs open at that moment become invalid. Keep it out of backups you hand to others; together with the database it lets anyone sign download URLs. The database alone does not: it holds no signing key, only hashes of the admin token, API tokens and sessions, plus password hashes, so still treat it as confidential.
-
-**Rotating the presign key:** stop Kiste, delete `presign.key`, start Kiste. All open presigned URLs (at most one hour old) become invalid. URLs issued with the admin token also become invalid whenever `KISTE_ADMIN_TOKEN` changes. There is no backup command yet. The safe way is to stop Kiste and copy the whole data directory:
-
-```bash
-docker compose stop kiste
-docker run --rm -v <project>_kiste-data:/data:ro -v "$PWD":/backup busybox \
-  tar czf /backup/kiste-backup.tgz -C /data .
-docker compose start kiste
-```
-
-`<project>` is the Compose project name (by default the name of the directory with `docker-compose.yml`; `docker volume ls` shows it). Back up before every upgrade, because migrations change the database in place. To restore, stop Kiste, empty the volume, unpack the archive into it and start again.
+The database and the `blobs/` directory together are a complete backup of the content ([requirements](requirements.md), F-92); `presign.key` is optional. How to back up, restore, upgrade and rotate keys: [operations.md](operations.md).
 
 ### Recovery without an admin account
 
