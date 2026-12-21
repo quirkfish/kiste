@@ -2,12 +2,11 @@ name: DCO
 
 # Every commit of a pull request must be signed off by its author (Developer Certificate of Origin, CONTRIBUTING.md).
 #
-# `pull_request_target` runs this file and `scripts/dco.ts` as they are on the base branch, so a pull request cannot
-# change the check that judges it. That is only safe because nothing from the pull request is checked out or run: the
-# commits are read through the REST API, the token is read-only and there are no secrets. Never add a step that checks
-# out or runs the pull request's code here; that belongs in ci.yml (`pull_request`).
+# Runs on `pull_request`, because GitHub blocks `pull_request_target` on public repositories by default. The script comes
+# from the base commit, not from the pull request. A pull request could still change this file itself, so a change to it
+# needs a look in review; the token is read-only and there are no secrets.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -26,9 +25,10 @@ jobs:
     # private membership, so it cannot tell a maintainer from an outside contributor.
     if: github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
-      # The base branch (default for `pull_request_target`), not the pull request.
+      # The base commit, not the pull request.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
           sparse-checkout: scripts/dco.ts
           sparse-checkout-cone-mode: false
