@@ -89,7 +89,7 @@ The full guide for agents (tokens and scopes, conventions for descriptions and t
 
 Kiste does what the feature list above says and is in daily use for game projects. Before 1.0 the API, the CLI and the database may still change in breaking ways; migrations upgrade existing data automatically, and the [changelog](CHANGELOG.md) lists what changed.
 
-Next, roughly in this order: S3-compatible storage, previews and duration for video and audio via ffmpeg, an optional Blender worker for `.blend` previews, and an accessibility review of the web UI. Later ideas include boards, saved searches, notifications and webhooks, OIDC sign-in and Postgres. The full list with its state is in [docs/requirements.md](docs/requirements.md#8-roadmap); bugs and plans are GitHub issues.
+Next, roughly in this order: a Docker image for arm64 ([#97](https://github.com/quirkfish/kiste/issues/97)), asset requests, a list of missing assets that agents can work through ([#96](https://github.com/quirkfish/kiste/issues/96)), S3-compatible storage, time marks and poster images for audio and video, an optional Blender worker for `.blend` previews, and an accessibility review of the web UI. Later ideas include boards, saved searches, notifications and webhooks, OIDC sign-in and Postgres. The full list with its state is in [docs/requirements.md](docs/requirements.md#8-roadmap); bugs and plans are GitHub issues.
 
 ## Documentation
 
