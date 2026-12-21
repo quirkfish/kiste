@@ -759,6 +759,41 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    route: "POST /api/v1/assets/:id/versions/:n/renditions",
+    name: "attach a supplied rendition",
+    auth: ALL,
+    setup: (f) => assetWithVersions(f),
+    run: (f, send, asset) =>
+      send("POST", `/assets/${asset.id}/versions/1/renditions`, {
+        kind: "preview-glb",
+        sha256: f.extra,
+        mime: "model/gltf-binary",
+      }),
+    expect: (f) => [
+      {
+        action: "version.rendition_added",
+        project_id: f.project.id,
+        target_ref: "moonbase/anchor@1",
+        details: { number: 1, kind: "preview-glb", sha256: f.extra, mime: "model/gltf-binary" },
+      },
+    ],
+  },
+  {
+    route: "POST /api/v1/assets/:id/versions/:n/renditions/regenerate",
+    name: "regenerate renditions",
+    auth: ALL,
+    setup: (f) => assetWithVersions(f),
+    run: (_f, send, asset) => send("POST", `/assets/${asset.id}/versions/1/renditions/regenerate`),
+    expect: (f) => [
+      {
+        action: "version.renditions_regenerated",
+        project_id: f.project.id,
+        target_ref: "moonbase/anchor@1",
+        details: { number: 1 },
+      },
+    ],
+  },
+  {
     route: "POST /api/v1/assets/:id/versions/:n/status",
     name: "set status",
     auth: ALL,
@@ -1594,10 +1629,6 @@ describe("no-ops write nothing (versions, status, sets, comments)", () => {
         metadata: { color: "red" },
       }),
       await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {}),
-      // Only `auto` changed: that does not count as a change of the user metadata.
-      await f.clients.session("PATCH", `/assets/${asset.id}/versions/1`, {
-        metadata: { color: "red", auto: { width: 1 } },
-      }),
       await f.clients.session("POST", `/assets/${asset.id}/versions/1/make-current`),
       await f.clients.session("POST", `/assets/${asset.id}/versions/1/status`, {
         status: "draft",

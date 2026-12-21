@@ -77,6 +77,8 @@ export const AUDIT_CATALOG = {
   "version.updated": content("version"),
   "version.made_current": content("version"),
   "version.status_changed": content("version"),
+  "version.rendition_added": content("version"),
+  "version.renditions_regenerated": content("version"),
   "candidates.promoted": content("asset"),
   // Outcome of a run (ADR 0014): nobody writes it anymore; old rows stay readable and filterable.
   "set.outcome_set": content("asset"),
@@ -227,8 +229,12 @@ export type AuditDetailsMap = {
     /** The set's target (ADR 0020), given or inherited; only with a target. */
     target?: { assetId: string; ref: string };
   };
-  "version.updated": { number: number; fields: ("note" | "metadata")[] };
+  "version.updated": { number: number; fields: ("note" | "metadata" | "metadata.auto")[] };
   "version.made_current": { number: number; previousNumber: number | null };
+  /** A supplied rendition attached to an existing version (#23); `mime` as stored for it. */
+  "version.rendition_added": { number: number; kind: string; sha256: string; mime: string };
+  /** Generated renditions and metadata queued again (#23); the job replaces generated ones in place. */
+  "version.renditions_regenerated": { number: number };
   "version.status_changed": {
     number: number;
     from: VersionStatus;

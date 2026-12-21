@@ -59,7 +59,11 @@ describe("Renditions", () => {
     const regenerated = await api("POST", `/assets/${asset.id}/versions/1/renditions/regenerate`);
     expect(regenerated.status).toBe(202);
     expect(regenerated.body.status).toBe("pending");
-    expect(regenerated.body.items.map((r: { kind: string }) => r.kind)).toEqual(["thumb-256"]);
+    // The generated rows stay until the job replaces them in place (#23).
+    expect(regenerated.body.items.map((r: { kind: string }) => r.kind)).toEqual([
+      "thumb-1024",
+      "thumb-256",
+    ]);
     await drain();
 
     const { body } = await api("GET", `/assets/${asset.id}/versions/1/renditions`);
@@ -69,6 +73,85 @@ describe("Renditions", () => {
       ["thumb-256", "uploaded"],
     ]);
     expect(body.items[1].sha256).toBe(own);
+  });
+
+  test("#23: an agent cannot swap the thumbnails of an approved version; every rendition change is audited", async () => {
+    const { api, upload, drain, agent, token } = testApp();
+    await api("POST", "/projects", { name: "P" });
+    const sha = await upload(await png(400, 300), "image/png");
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Image",
+      version: { files: [{ path: "image.png", sha256: sha, role: "main" }] },
+    });
+    await drain();
+    expect(
+      (await api("POST", `/assets/${asset.id}/versions/1/status`, { status: "approved" })).status,
+    ).toBe(200);
+    const thumbs = async () =>
+      (await api("GET", `/assets/${asset.id}/versions/1/renditions`)).body.items.map(
+        (r: { kind: string; sha256: string; source: string }) => [r.kind, r.sha256, r.source],
+      );
+    const searchThumb = async () =>
+      (await api("GET", "/search")).body.items.find((a: { id: string }) => a.id === asset.id)
+        ?.thumbnailSha256;
+    const before = await thumbs();
+    const beforeSearch = await searchThumb();
+    expect(beforeSearch).toBeTruthy();
+
+    // The proof: regenerate, then supply both thumbnails before the job runs, then let the job run.
+    const bot = token(agent("comfy-bot").id);
+    const lure = await upload(await png(16, 16), "image/png");
+    expect(
+      (await bot.request("POST", `/assets/${asset.id}/versions/1/renditions/regenerate`)).status,
+    ).toBe(202);
+    for (const kind of ["thumb-256", "thumb-1024"]) {
+      const res = await bot.request("POST", `/assets/${asset.id}/versions/1/renditions`, {
+        kind,
+        sha256: lure,
+      });
+      expect([kind, res.status, res.body.error?.code]).toEqual([kind, 409, "rendition_generated"]);
+    }
+    await drain();
+
+    expect(await thumbs()).toEqual(before);
+    expect(await searchThumb()).toBe(beforeSearch);
+    const audit = (await api("GET", `/audit?project=p`)).body.items.map(
+      (i: { action: string }) => i.action,
+    );
+    expect(audit).toContain("version.renditions_regenerated");
+
+    // Other kinds can still be attached, and that is in the audit log as well.
+    const preview = await upload("glTF", "model/gltf-binary");
+    expect(
+      (
+        await bot.request("POST", `/assets/${asset.id}/versions/1/renditions`, {
+          kind: "preview-glb",
+          sha256: preview,
+        })
+      ).status,
+    ).toBe(201);
+    const after = (await api("GET", `/audit?project=p`)).body.items.map(
+      (i: { action: string }) => i.action,
+    );
+    expect(after).toContain("version.rendition_added");
+  });
+
+  test("a supplied thumbnail for audio stays possible (the server makes none)", async () => {
+    const { api, upload } = testApp();
+    await api("POST", "/projects", { name: "P" });
+    const wav = await upload("RIFF", "audio/wav");
+    const thumb = await upload(await png(16, 16), "image/png");
+    const { body: asset } = await api("POST", "/assets", {
+      project: "p",
+      name: "Tone",
+      version: { files: [{ path: "tone.wav", sha256: wav, role: "main" }] },
+    });
+    const res = await api("POST", `/assets/${asset.id}/versions/1/renditions`, {
+      kind: "thumb-256",
+      sha256: thumb,
+    });
+    expect(res.status).toBe(201);
   });
 
   test("no images → status none; unknown rendition blobs → 422", async () => {

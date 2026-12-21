@@ -1051,8 +1051,8 @@ export function listRenditions(db: Conn, versionId: string) {
 }
 
 /**
- * Stores a generated rendition of type `mime` (without it, the blob's); an existing one (e.g. supplied) stays
- * untouched.
+ * Stores a generated rendition of type `mime` (without it, the blob's). An existing generated one of the kind is
+ * replaced in place (regeneration, #23), a supplied one stays untouched.
  */
 export function addGeneratedRendition(
   db: Conn,
@@ -1069,7 +1069,11 @@ export function addGeneratedRendition(
       source: "generated",
       mime: referenceMime(mime, mime ? undefined : blobMimes(db, [sha256]).get(sha256)),
     })
-    .onConflictDoNothing()
+    .onConflictDoUpdate({
+      target: [renditions.versionId, renditions.kind],
+      set: { blobSha256: sha256, mime: sql`excluded.mime` },
+      setWhere: eq(renditions.source, "generated"),
+    })
     .run();
 }
 
@@ -1107,13 +1111,6 @@ export function addUploadedRendition(
       .onConflictDoNothing()
       .run().changes > 0
   );
-}
-
-/** Before regenerating: remove only generated renditions, keep supplied ones. */
-export function deleteGeneratedRenditions(db: Conn, versionId: string) {
-  db.delete(renditions)
-    .where(and(eq(renditions.versionId, versionId), eq(renditions.source, "generated")))
-    .run();
 }
 
 /**
@@ -1310,10 +1307,14 @@ export function updateVersion(
     }
     // Own values in `metadata.auto` can replace the prompt.
     indexAfterPromptChange(tx, version.id, version.searchPrompt, searchPrompt);
-    const fields: ("note" | "metadata")[] = [];
+    const fields: ("note" | "metadata" | "metadata.auto")[] = [];
     if (patch.note !== undefined && patch.note !== version.note) fields.push("note");
     if (metadata && !isDeepStrictEqual(userMetadata(version.metadata), userMetadata(metadata))) {
       fields.push("metadata");
+    }
+    // `metadata.auto` is what the server read from the file; overwriting it is a change of its own (#23).
+    if (metadata && !isDeepStrictEqual(version.metadata.auto, metadata.auto)) {
+      fields.push("metadata.auto");
     }
     if (fields.length > 0) {
       recordAudit(tx, audit, () => ({

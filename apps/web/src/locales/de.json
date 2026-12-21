@@ -1403,7 +1403,9 @@
         "created": "hat eine Version hochgeladen",
         "updated": "hat die Version geändert",
         "made_current": "hat die Version zur aktuellen gemacht",
-        "status_changed": "hat den Status der Version geändert"
+        "status_changed": "hat den Status der Version geändert",
+        "rendition_added": "hat der Version eine Rendition angehängt",
+        "renditions_regenerated": "hat die Renditions der Version neu erzeugen lassen"
       },
       "candidates": {
         "added": "hat Kandidaten hinzugefügt",

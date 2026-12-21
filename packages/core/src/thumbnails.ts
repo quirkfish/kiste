@@ -33,7 +33,8 @@ export const canThumbnail = (mime: string) =>
   /^image\/(png|jpeg|webp|gif|avif|tiff|svg\+xml)$/.test(normalizeMime(mime));
 
 /**
- * Creates missing thumbnails of the main file; existing ones (including supplied ones) stay. After `signal` (the
+ * Creates missing thumbnails of the main file; existing ones (including supplied ones) stay. With `regenerate` it also
+ * makes the generated ones again and replaces them in place; supplied ones stay even then. After `signal` (the
  * worker's time limit) it writes nothing more.
  */
 export async function createThumbnails(
@@ -41,11 +42,16 @@ export async function createThumbnails(
   blobs: BlobStore,
   versionId: string,
   signal?: AbortSignal,
+  options: { regenerate?: boolean } = {},
 ) {
   const main = getVersionById(db, versionId).files.find((f) => f.role === "main");
   if (!main || !canThumbnail(main.mime)) return;
-  const existing = new Set(listRenditions(db, versionId).map((r) => r.kind));
-  const missing = THUMBNAIL_SIZES.filter((size) => !existing.has(`thumb-${size}`));
+  const kept = new Set(
+    listRenditions(db, versionId)
+      .filter((r) => !options.regenerate || r.source === "uploaded")
+      .map((r) => r.kind),
+  );
+  const missing = THUMBNAIL_SIZES.filter((size) => !kept.has(`thumb-${size}`));
   if (missing.length === 0) return;
   if (main.size > MAX_METADATA_BYTES) {
     // Will not get smaller on the next attempt.

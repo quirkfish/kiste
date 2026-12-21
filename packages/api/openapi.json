@@ -4432,6 +4432,8 @@
               "version.updated",
               "version.made_current",
               "version.status_changed",
+              "version.rendition_added",
+              "version.renditions_regenerated",
               "candidates.promoted",
               "set.outcome_set",
               "set.outcome_cleared",
@@ -8850,7 +8852,7 @@
           "Versions"
         ],
         "summary": "Attach a supplied rendition to an existing version",
-        "description": "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.",
+        "description": "For renditions that did not exist when the version was created (ADR 0022): the blob is uploaded first as always (`POST /uploads` or MCP `upload_rendition`), this route connects it to the version. Above all for `thumb-256` on audio and video versions, because the server generates thumbnails only from images — without one, the tile stays a type icon in every list.\n\nAn existing kind stays untouched: then the route answers `200` instead of `201`, and nothing was overwritten. A repeated run is thus harmless, and `renditions/regenerate` still does not touch supplied ones.\n\nA kind the server generates for this version (`thumb-256` and `thumb-1024` of an image it can read) is refused with 409 `rendition_generated`: a supplied file never takes the place of a generated thumbnail. Every attached rendition is in the audit log (`version.rendition_added`).",
         "parameters": [
           {
             "schema": {
@@ -8935,6 +8937,16 @@
           },
           "404": {
             "description": "Not found, or in a project the actor may not see (same response)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, e.g. slug taken",
             "content": {
               "application/json": {
                 "schema": {

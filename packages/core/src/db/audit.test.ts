@@ -457,8 +457,15 @@ describe("details", () => {
         derivedFrom: 100,
         target: { assetId: id, ref: `${slug}/${slug}` },
       },
-      "version.updated": { number: big, fields: ["note", "metadata"] },
+      "version.updated": { number: big, fields: ["note", "metadata", "metadata.auto"] },
       "version.made_current": { number: big, previousNumber: big },
+      "version.rendition_added": {
+        number: big,
+        kind: "a".repeat(100),
+        sha256: "f".repeat(64),
+        mime: "application/octet-stream",
+      },
+      "version.renditions_regenerated": { number: big },
       "version.status_changed": { number: big, from: "review", to: "approved", statusChangeId: id },
       "candidates.promoted": {
         numbers: hundred,
