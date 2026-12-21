@@ -10,6 +10,7 @@ import {
   releaseIdempotencyKey,
 } from "@kiste/core/db";
 import { createMiddleware } from "hono/factory";
+import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { endpointKey } from "./access.ts";
 import type { Actor, AuthVariables } from "./auth.ts";
@@ -112,7 +113,7 @@ export function idempotent(db: Db, options: IdempotentOptions = {}) {
     }
     const scope: IdempotencyScope = {
       actor: idempotencyActor(actor),
-      route: endpointKey(c) ?? `${c.req.method} ${c.req.routePath}`,
+      route: endpointKey(c) ?? `${c.req.method} ${routePath(c)}`,
       key,
     };
 
