@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { dcoProblems, type PullCommit, signOffs } from "./dco.ts";
+import { dcoProblems, isMaintainer, type PullCommit, signOffs } from "./dco.ts";
 
 const commit = (
   message: string,
@@ -49,4 +49,11 @@ test("signOffs lists every sign-off line", () => {
     { name: "A", email: "a@x.org" },
     { name: "B C", email: "b@x.org" },
   ]);
+});
+
+test("only authors who can write to the repository count as maintainers", () => {
+  expect(isMaintainer("admin")).toBe(true);
+  expect(isMaintainer("write")).toBe(true);
+  for (const permission of ["read", "none", "", undefined])
+    expect(isMaintainer(permission)).toBe(false);
 });

@@ -1,8 +1,8 @@
 // Developer Certificate of Origin check for pull requests (workflow `dco.yml`, CONTRIBUTING.md): every commit of the pull
 // request carries a `Signed-off-by:` line with the name and e-mail of its author.
 //
-// Run by the workflow: `GH_TOKEN=… REPO=owner/name PR=123 node scripts/dco.ts`. It reads the pull request's commits
-// through the REST API and runs no code from the pull request.
+// Run by the workflow: `GH_TOKEN=… REPO=owner/name PR=123 AUTHOR=login node scripts/dco.ts`. It reads the pull
+// request's commits and its author's permission through the REST API and runs no code from the pull request.
 
 /** A commit as the REST API lists it for a pull request (only the fields used here). */
 export type PullCommit = {
@@ -48,17 +48,39 @@ export function dcoProblems(commits: PullCommit[]): string[] {
   return problems;
 }
 
+/**
+ * Maintainers are exempt: they hold the copyright and squash-merge every pull request onto main themselves. A maintainer
+ * is whoever can write to the repository (`permission` of the collaborator permission API: `admin` or `write`, which
+ * includes the maintain role). Not `author_association` of the event: for an organization member with private
+ * membership it says CONTRIBUTOR, so the exemption did not apply to the maintainers' own pull requests (#57).
+ */
+export function isMaintainer(permission: string | undefined): boolean {
+  return permission === "admin" || permission === "write";
+}
+
+const api = (url: string, token: string) =>
+  fetch(`https://api.github.com/${url}`, {
+    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
+    signal: AbortSignal.timeout(30_000),
+  });
+
+/** The author's permission on the repository; `none` for someone who is not a collaborator (404). */
+async function permissionOf(repo: string, login: string, token: string): Promise<string> {
+  const res = await api(
+    `repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`,
+    token,
+  );
+  if (res.status === 404) return "none";
+  if (!res.ok)
+    throw new Error(`Cannot read the permission of ${login}: ${res.status} ${await res.text()}`);
+  return ((await res.json()) as { permission?: string }).permission ?? "none";
+}
+
 /** All commits of a pull request; the API lists at most 250, more than that fails the check instead of passing it. */
 async function pullCommits(repo: string, pr: string, token: string): Promise<PullCommit[]> {
   const commits: PullCommit[] = [];
   for (let page = 1; ; page++) {
-    const res = await fetch(
-      `https://api.github.com/repos/${repo}/pulls/${pr}/commits?per_page=100&page=${page}`,
-      {
-        headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
-        signal: AbortSignal.timeout(30_000),
-      },
-    );
+    const res = await api(`repos/${repo}/pulls/${pr}/commits?per_page=100&page=${page}`, token);
     if (!res.ok)
       throw new Error(`Cannot list the commits of #${pr}: ${res.status} ${await res.text()}`);
     const batch = (await res.json()) as PullCommit[];
@@ -71,10 +93,16 @@ async function pullCommits(repo: string, pr: string, token: string): Promise<Pul
   }
 }
 
-if (import.meta.main) {
-  const { GH_TOKEN, REPO, PR } = process.env;
-  if (!GH_TOKEN || !REPO || !PR) throw new Error("GH_TOKEN, REPO and PR must be set");
-  const commits = await pullCommits(REPO, PR, GH_TOKEN);
+/** The check for one pull request: exit code 0 (passed or exempt) or 1. */
+async function check(token: string, repo: string, pr: string, author: string): Promise<number> {
+  const permission = await permissionOf(repo, author, token);
+  if (isMaintainer(permission)) {
+    console.log(
+      `DCO: ${author} is a maintainer (${permission} permission); the check does not apply.`,
+    );
+    return 0;
+  }
+  const commits = await pullCommits(repo, pr, token);
   const problems = dcoProblems(commits);
   if (problems.length > 0) {
     console.error(
@@ -85,7 +113,15 @@ if (import.meta.main) {
         "Add it with `git commit --amend --signoff` (last commit) or `git rebase --signoff <base>` (all), then force-push.",
       ].join("\n"),
     );
-    process.exit(1);
+    return 1;
   }
   console.log(`DCO: all ${commits.length} commits are signed off by their authors.`);
+  return 0;
+}
+
+if (import.meta.main) {
+  const { GH_TOKEN, REPO, PR, AUTHOR } = process.env;
+  if (!GH_TOKEN || !REPO || !PR || !AUTHOR)
+    throw new Error("GH_TOKEN, REPO, PR and AUTHOR must be set");
+  process.exitCode = await check(GH_TOKEN, REPO, PR, AUTHOR);
 }

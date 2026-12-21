@@ -1,5 +1,5 @@
 # One image for Kiste: the server serves the API and the built web app.
-FROM node:24-slim AS base
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -28,7 +28,7 @@ RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 \
   && find prebuilds -type f ! -name "$(node -p 'process.platform + "-" + process.arch').node" -delete
 
 # Distroless instead of node:24-slim (ADR 0003): no shell, npm or package manager, about 100 MB smaller.
-FROM gcr.io/distroless/nodejs24-debian13
+FROM gcr.io/distroless/nodejs24-debian13:latest@sha256:51e7a46572a894c9c7be64145d557fc3f9ae167d52b86aa9dcf8daea99d06e55
 ENV NODE_ENV=production KISTE_PORT=3000 KISTE_DATA_DIR=/data
 WORKDIR /app
 COPY --from=server-deps /app/node_modules node_modules
