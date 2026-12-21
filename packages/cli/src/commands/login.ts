@@ -1,4 +1,4 @@
-import { saveConfig } from "../config.ts";
+import { saveConfig, withLogin } from "../config.ts";
 import { call, createApiClient, normalizeServerUrl, resolveServer } from "../connection.ts";
 import { CliError, usageError } from "../errors.ts";
 import { describeMe } from "../identity.ts";
@@ -10,9 +10,10 @@ export const login: Command = {
   summary: "Sign in with an API token and save the login",
   usage: "login [url]",
   details: [
-    "Asks for the token without echo, checks it with the server and saves server and token in",
-    "the config file (mode 0600). Without a url the server comes from --server, KISTE_SERVER",
-    "or the saved login. For scripts the token can be piped to stdin:",
+    "Asks for the token without echo, checks it with the server and saves it for that server in",
+    "the config file (mode 0600). Every server has its own token, which is only ever sent to it;",
+    "the server of the last login is the default for later commands. Without a url the server",
+    "comes from --server, KISTE_SERVER or the last login. For scripts the token can be piped to stdin:",
     '  printf %s "$TOKEN" | kiste login http://localhost:3000',
   ].join("\n"),
   async run(ctx, { positionals }) {
@@ -50,7 +51,9 @@ export const login: Command = {
       }
       throw err;
     });
-    await saveConfig(ctx.configPath, { server, token });
+    // Other servers' logins stay. A broken file is replaced: its error message sends the user here.
+    const saved = await ctx.loadConfig().catch(() => undefined);
+    await saveConfig(ctx.configPath, withLogin(saved, server, token));
 
     if (ctx.rt.env.KISTE_SERVER || ctx.rt.env.KISTE_TOKEN) {
       ctx.out.note("Note: KISTE_SERVER and KISTE_TOKEN take precedence over the saved login.");

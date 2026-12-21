@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { configFilePath, loadConfig, saveConfig } from "./config.ts";
+import { configFilePath, loadConfig, saveConfig, withLogin } from "./config.ts";
 import { tempDir } from "./testing.ts";
 
 const posix = process.platform !== "win32";
@@ -36,12 +36,16 @@ describe("configFilePath", () => {
 });
 
 describe("saveConfig", () => {
-  const login = { server: "http://kiste.test", token: "kiste_secret-0123456789" };
+  const login = withLogin(undefined, "http://kiste.test", "kiste_secret-0123456789");
+  const other = (token: string) => withLogin(undefined, "http://kiste.test", token);
 
-  test("writes server and token; file 0600, directory 0700", async () => {
+  test("writes the token per server and the current server; file 0600, directory 0700", async () => {
     const path = join(tempDir(), "kiste", "config.json");
     await saveConfig(path, login);
-    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(login);
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({
+      current: "http://kiste.test",
+      servers: { "http://kiste.test": { token: "kiste_secret-0123456789" } },
+    });
     if (posix) {
       expect(statSync(path).mode & 0o777).toBe(0o600);
       expect(statSync(join(path, "..")).mode & 0o777).toBe(0o700);
@@ -66,7 +70,7 @@ describe("saveConfig", () => {
   test("leaves no temp file behind, not even the second time", async () => {
     const dir = join(tempDir(), "kiste");
     await saveConfig(join(dir, "config.json"), login);
-    await saveConfig(join(dir, "config.json"), { ...login, token: "kiste_other-0123456789" });
+    await saveConfig(join(dir, "config.json"), other("kiste_other-0123456789"));
     expect(readdirSync(dir)).toEqual(["config.json"]);
   });
 
@@ -77,13 +81,11 @@ describe("saveConfig", () => {
     // A folder in place of the file: `rename` fails.
     const blocked = join(dir, "sub", "config.json");
     mkdirSync(blocked, { recursive: true });
-    const err = await saveConfig(blocked, { ...login, token: "kiste_new-0123456789" }).catch(
-      (e) => e,
-    );
+    const err = await saveConfig(blocked, other("kiste_new-0123456789")).catch((e) => e);
     expect(err).toMatchObject({ code: "config" });
     expect(err.message).not.toContain("kiste_new-0123456789");
     expect(readdirSync(join(dir, "sub"))).toEqual(["config.json"]);
-    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(login);
+    expect(await loadConfig(path)).toEqual(login);
   });
 
   test("without a directory (no home) an understandable error", async () => {
@@ -97,10 +99,49 @@ describe("loadConfig", () => {
     expect(await loadConfig(undefined)).toBeUndefined();
   });
 
-  test("reads back what saveConfig wrote", async () => {
+  test("reads back what saveConfig wrote; a login for a second server keeps the first", async () => {
     const path = join(tempDir(), "kiste", "config.json");
-    await saveConfig(path, { server: "http://a", token: "b" });
-    expect(await loadConfig(path)).toEqual({ server: "http://a", token: "b" });
+    await saveConfig(path, withLogin(withLogin(undefined, "http://a", "t-a"), "http://b", "t-b"));
+    expect(await loadConfig(path)).toEqual({
+      current: "http://b",
+      servers: { "http://a": { token: "t-a" }, "http://b": { token: "t-b" } },
+    });
+  });
+
+  // Before ADR 0031 the file held one login: `{ server, token }`.
+  test("the old format becomes the login for its server", async () => {
+    const path = join(tempDir(), "config.json");
+    writeFileSync(path, JSON.stringify({ server: "http://A.test/", token: "t" }));
+    expect(await loadConfig(path)).toEqual({
+      current: "http://a.test",
+      servers: { "http://a.test": { token: "t" } },
+    });
+  });
+
+  test.each([
+    [{ token: "t" }],
+    [{ server: "not a url", token: "t" }],
+    [{ server: 42, token: "t" }],
+  ])("the old format without a valid server keeps its token out: %j", async (content) => {
+    const path = join(tempDir(), "config.json");
+    writeFileSync(path, JSON.stringify(content));
+    expect(await loadConfig(path)).toEqual({
+      current: undefined,
+      servers: {},
+      orphanedToken: true,
+    });
+  });
+
+  test.each([
+    { servers: [] },
+    { servers: { "http://a.test/": { token: "t" } } },
+    { servers: { "not a url": { token: "t" } } },
+    { servers: { "http://a.test": { token: 1 } } },
+    { servers: { "http://a.test": null } },
+  ])("a server list that is not well-formed: %j", async (content) => {
+    const path = join(tempDir(), "config.json");
+    writeFileSync(path, JSON.stringify(content));
+    await expect(loadConfig(path)).rejects.toMatchObject({ code: "config" });
   });
 
   test("broken JSON: message without the file's content (JSON.parse quotes it)", async () => {

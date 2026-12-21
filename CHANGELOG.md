@@ -48,3 +48,5 @@ Findings of the security review before publishing (#8):
 - Serve stored files safely (inline only for an allowlist, never as script or style), keep the MIME type per file
   reference, freeze guest links on what they showed when created, and protect and audit the renditions of judged
   versions (#49).
+- **cli:** keep one token per server and send `KISTE_TOKEN` only to `KISTE_SERVER`, never to a `--server` naming
+  another server; an old single login is read as the login for its server (#39).

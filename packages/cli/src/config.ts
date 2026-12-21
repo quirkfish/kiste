@@ -1,10 +1,48 @@
-// The saved login (`kiste login`): server and token in a JSON file in the user's config directory.
+// The saved logins (`kiste login`): one token per server in a JSON file in the user's config directory (ADR 0031).
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, posix, win32 } from "node:path";
 import { CliError } from "./errors.ts";
 
-export type StoredConfig = { server?: string; token?: string };
+/**
+ * The saved logins. `servers` maps a normalised server URL (`normalizeServerUrl`) to its token; a token is only ever sent
+ * to the server it is stored under. `current` is the server of the last `kiste login`, the default when neither
+ * `--server` nor `KISTE_SERVER` names one.
+ */
+export type StoredConfig = {
+  current?: string;
+  servers: Record<string, { token: string }>;
+  /**
+   * The file is in the old format (one `token` without a valid `server`): the token is not used, because nobody knows
+   * which server it belongs to. The user has to log in again.
+   */
+  orphanedToken?: boolean;
+};
+
+/**
+ * Normalises a server URL for use as a key; the same rules as `normalizeServerUrl` in `connection.ts` (which imports this
+ * module, so the function lives here).
+ */
+export function serverKey(input: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  if (url.username || url.password || url.search || url.hash) return undefined;
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+/** The config with `token` stored for `server` (a normalised URL), which becomes the current server. */
+export function withLogin(
+  config: StoredConfig | undefined,
+  server: string,
+  token: string,
+): StoredConfig {
+  return { current: server, servers: { ...config?.servers, [server]: { token } } };
+}
 
 /**
  * Path of the config file: `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json`, on Windows
@@ -29,7 +67,7 @@ export function configFilePath(
 const errnoCode = (err: unknown) => (err as NodeJS.ErrnoException).code ?? "unknown error";
 
 /**
- * Reads the saved login; `undefined` without a file. Error messages never quote the file's content: the message of
+ * Reads the saved logins; `undefined` without a file. Error messages never quote the file's content: the message of
  * `JSON.parse` contains a piece of it, and the token could be in there.
  */
 export async function loadConfig(path: string | undefined): Promise<StoredConfig | undefined> {
@@ -47,19 +85,46 @@ export async function loadConfig(path: string | undefined): Promise<StoredConfig
   } catch {
     throw new CliError(
       "config",
-      `${path} is not valid JSON. Delete it and run "kiste login" again.`,
+      `${path} is not valid JSON. Delete it and run "kiste login <url>" again.`,
     );
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) {
-    throw new CliError(
-      "config",
-      `${path} has an unexpected format. Delete it and run "kiste login" again.`,
-    );
+  if (typeof data !== "object" || data === null || Array.isArray(data)) throw unexpected(path);
+  return parseConfig(data as Record<string, unknown>, path);
+}
+
+const unexpected = (path: string) =>
+  new CliError(
+    "config",
+    `${path} has an unexpected format. Delete it and run "kiste login <url>" again.`,
+  );
+
+/**
+ * The file's content as `StoredConfig`. The old format of a single login (`{ server, token }`, before ADR 0031) is read
+ * as the login for that server; a token without a valid server is kept out (`orphanedToken`). The next `kiste login`
+ * writes the new format.
+ */
+function parseConfig(data: Record<string, unknown>, path: string): StoredConfig {
+  if (!("servers" in data)) {
+    const server = typeof data.server === "string" ? serverKey(data.server) : undefined;
+    const token = typeof data.token === "string" && data.token !== "" ? data.token : undefined;
+    if (token && server) return { current: server, servers: { [server]: { token } } };
+    return { current: server, servers: {}, orphanedToken: token !== undefined };
   }
-  const { server, token } = data as Record<string, unknown>;
+  const { current, servers } = data;
+  if (typeof servers !== "object" || servers === null || Array.isArray(servers)) {
+    throw unexpected(path);
+  }
+  const result: StoredConfig["servers"] = {};
+  for (const [key, entry] of Object.entries(servers)) {
+    const token = (entry as { token?: unknown } | null)?.token;
+    // Only keys that are already normalised: a key that only normalises to a server could be one written by hand for a
+    // different server than the reader thinks.
+    if (serverKey(key) !== key || typeof token !== "string" || token === "") throw unexpected(path);
+    result[key] = { token };
+  }
   return {
-    server: typeof server === "string" ? server : undefined,
-    token: typeof token === "string" ? token : undefined,
+    current: typeof current === "string" ? serverKey(current) : undefined,
+    servers: result,
   };
 }
 
@@ -89,8 +154,8 @@ export async function writePrivateFile(path: string, text: string) {
   }
 }
 
-/** Writes the login (see `writePrivateFile`); without a path and on errors a `CliError` that names only the code. */
-export async function saveConfig(path: string | undefined, config: Required<StoredConfig>) {
+/** Writes the logins (see `writePrivateFile`); without a path and on errors a `CliError` that names only the code. */
+export async function saveConfig(path: string | undefined, config: StoredConfig) {
   if (!path) {
     throw new CliError(
       "config",
@@ -98,7 +163,8 @@ export async function saveConfig(path: string | undefined, config: Required<Stor
     );
   }
   try {
-    await writePrivateFile(path, `${JSON.stringify(config, null, 2)}\n`);
+    const { current, servers } = config;
+    await writePrivateFile(path, `${JSON.stringify({ current, servers }, null, 2)}\n`);
   } catch (err) {
     throw new CliError("config", `Cannot write ${path} (${errnoCode(err)})`);
   }

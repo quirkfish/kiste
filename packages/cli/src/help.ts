@@ -1,7 +1,7 @@
 import type { Command } from "./commands/command.ts";
 
 const GLOBAL_OPTION_ROWS: [string, string][] = [
-  ["--server <url>", "Kiste server (overrides KISTE_SERVER and the saved login)"],
+  ["--server <url>", "Kiste server (overrides KISTE_SERVER and the last login)"],
   [
     "--json",
     'Machine-readable output. stdout is one JSON document, errors included:\n{"error": {"code": "...", "message": "..."}}',
@@ -37,7 +37,9 @@ const globalOptions = (command?: Command) =>
   )}`;
 
 const FOOTER = `Environment:
-  KISTE_SERVER, KISTE_TOKEN  Server and token; they take precedence over the saved login
+  KISTE_SERVER, KISTE_TOKEN  Server and token; they take precedence over the saved login.
+                             KISTE_TOKEN is only sent to KISTE_SERVER: it needs KISTE_SERVER,
+                             and a --server naming another server is refused.
 
 Exit codes: 0 ok, 1 error, 2 wrong usage`;
 

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { Me } from "@kiste/api";
 import { describe, expect, test } from "vitest";
-import { saveConfig } from "./config.ts";
+import { type StoredConfig, saveConfig, withLogin } from "./config.ts";
 import type { Input } from "./prompt.ts";
 import {
   configHome,
@@ -183,7 +183,7 @@ describe("whoami", () => {
     expect(JSON.parse(machine.stdout)).toEqual({
       error: {
         code: "not_logged_in",
-        message: `Not logged in to ${SERVER}. Run "kiste login ${SERVER}", or set KISTE_TOKEN.`,
+        message: `Not logged in to ${SERVER}. Run "kiste login ${SERVER}", or set KISTE_SERVER and KISTE_TOKEN.`,
       },
     });
     expect(machine.stderr).toBe("");
@@ -245,7 +245,7 @@ describe("whoami", () => {
 
     test("also a token from the saved login", async () => {
       const dir = tempDir();
-      await saveConfig(join(dir, "kiste", "config.json"), { server: SERVER, token: TOKEN });
+      await saveConfig(join(dir, "kiste", "config.json"), withLogin(undefined, SERVER, TOKEN));
       const fetch: typeof globalThis.fetch = async () => {
         throw new Error(`Bearer ${TOKEN}`);
       };
@@ -268,29 +268,121 @@ describe("whoami", () => {
 describe("server and token", () => {
   const saved = async (server: string, token: string) => {
     const dir = tempDir();
-    await saveConfig(join(dir, "kiste", "config.json"), { server, token });
+    await saveConfig(join(dir, "kiste", "config.json"), withLogin(undefined, server, token));
     return dir;
   };
 
-  test("--server takes precedence over KISTE_SERVER, which takes precedence over the saved login", async () => {
-    const dir = await saved("http://saved.test", "saved-token-0123456789");
+  /** Logins for several servers, `current` is the last one. */
+  const savedMany = async (logins: [server: string, token: string][]) => {
+    const dir = tempDir();
+    let config: StoredConfig | undefined;
+    for (const [server, token] of logins) config = withLogin(config, server, token);
+    await saveConfig(join(dir, "kiste", "config.json"), config as StoredConfig);
+    return dir;
+  };
+
+  test("--server takes precedence over KISTE_SERVER, which takes precedence over the last login; each gets its own token", async () => {
+    const dir = await savedMany([
+      ["http://flag.test", "flag-token-0123456789"],
+      ["http://env.test", "env-token-0123456789"],
+      ["http://saved.test", "saved-token-0123456789"],
+    ]);
     const asked = async (argv: string[], envServer?: string) => {
       const { fetch, seen } = stubServer();
-      await kiste(argv, { dir, fetch, env: { KISTE_TOKEN: TOKEN, KISTE_SERVER: envServer } });
-      return seen[0]?.url;
+      expect((await kiste(argv, { dir, fetch, env: { KISTE_SERVER: envServer } })).code).toBe(0);
+      return [seen[0]?.url, seen[0]?.authorization];
     };
-    expect(await asked(["whoami"])).toBe("http://saved.test/api/v1/auth/me");
-    expect(await asked(["whoami"], "http://env.test")).toBe("http://env.test/api/v1/auth/me");
-    expect(await asked(["--server", "http://flag.test/", "whoami"], "http://env.test")).toBe(
+    expect(await asked(["whoami"])).toEqual([
+      "http://saved.test/api/v1/auth/me",
+      "Bearer saved-token-0123456789",
+    ]);
+    expect(await asked(["whoami"], "http://env.test")).toEqual([
+      "http://env.test/api/v1/auth/me",
+      "Bearer env-token-0123456789",
+    ]);
+    expect(await asked(["--server", "http://flag.test/", "whoami"], "http://env.test")).toEqual([
       "http://flag.test/api/v1/auth/me",
-    );
+      "Bearer flag-token-0123456789",
+    ]);
   });
 
-  test("KISTE_TOKEN takes precedence over the saved token", async () => {
+  test("KISTE_TOKEN with KISTE_SERVER takes precedence over the saved token", async () => {
     const dir = await saved(SERVER, "saved-token-0123456789");
     const { fetch, seen } = stubServer();
-    await kiste(["whoami"], { dir, fetch, env: { KISTE_TOKEN: TOKEN } });
+    await kiste(["whoami"], { dir, fetch, env: { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN } });
     expect(seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
+    // The same server written differently in --server is still KISTE_SERVER.
+    await kiste(["--server", `${SERVER}/`, "whoami"], {
+      dir,
+      fetch,
+      env: { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN },
+    });
+    expect(seen[1]?.authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  test("KISTE_TOKEN without KISTE_SERVER: refused without a request, even with a saved login or --server", async () => {
+    const dir = await saved(SERVER, "saved-token-0123456789");
+    const { fetch, seen } = stubServer();
+    for (const argv of [
+      ["whoami", "--json"],
+      ["--server", SERVER, "whoami", "--json"],
+    ]) {
+      const result = await kiste(argv, { dir, fetch, env: { KISTE_TOKEN: TOKEN } });
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.stdout).error).toMatchObject({
+        code: "token_without_server",
+        message: expect.stringContaining("KISTE_TOKEN is set, but KISTE_SERVER is not"),
+      });
+      expectNoToken(result);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  test("KISTE_TOKEN never goes to a --server other than KISTE_SERVER", async () => {
+    const { fetch, seen } = stubServer();
+    const result = await kiste(["--server", "http://other.test", "whoami"], {
+      fetch,
+      env: { KISTE_SERVER: SERVER, KISTE_TOKEN: TOKEN },
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      `kiste: KISTE_TOKEN is only sent to KISTE_SERVER (${SERVER}), but --server names http://other.test. Set KISTE_SERVER to that server, or unset KISTE_TOKEN to use the saved login for it.\n`,
+    );
+    expect(seen).toEqual([]);
+    expectNoToken(result);
+  });
+
+  test("a login file in the old format (one server and token) still works for its server", async () => {
+    const dir = tempDir();
+    const file = join(dir, "kiste", "config.json");
+    await saveConfig(file, withLogin(undefined, SERVER, TOKEN));
+    writeFileSync(file, JSON.stringify({ server: `${SERVER}/`, token: TOKEN }));
+    const { fetch, seen } = stubServer({ validToken: TOKEN });
+    expect((await kiste(["whoami"], { dir, fetch })).code).toBe(0);
+    expect(seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
+    // Another server does not get it; a new login writes the new format and keeps the old login.
+    expect((await kiste(["--server", "http://other.test", "whoami"], { dir, fetch })).code).toBe(1);
+    expect(seen).toHaveLength(1);
+    await kiste(["login", "http://other.test"], { dir, fetch, stdin: TOKEN });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      current: "http://other.test",
+      servers: { [SERVER]: { token: TOKEN }, "http://other.test": { token: TOKEN } },
+    });
+  });
+
+  test("a login file in the old format without a server: its token is not used, the message says to log in again", async () => {
+    const dir = tempDir();
+    const file = join(dir, "kiste", "config.json");
+    await saveConfig(file, withLogin(undefined, SERVER, TOKEN));
+    writeFileSync(file, JSON.stringify({ token: TOKEN }));
+    const { fetch, seen } = stubServer();
+    const result = await kiste(["whoami"], { dir, fetch, env: { KISTE_SERVER: SERVER } });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      `kiste: The saved login in ${file} does not say which server it is for, so its token is not used. Run "kiste login ${SERVER}" again.\n`,
+    );
+    expect(seen).toEqual([]);
+    expectNoToken(result);
   });
 
   test("a trailing line break in KISTE_TOKEN does no harm", async () => {
@@ -337,7 +429,7 @@ describe("server and token", () => {
   test("a broken config file is an error (exit 1) that does not quote the content", async () => {
     const dir = tempDir();
     const file = join(dir, "kiste", "config.json");
-    await saveConfig(file, { server: SERVER, token: TOKEN });
+    await saveConfig(file, withLogin(undefined, SERVER, TOKEN));
     writeFileSync(file, `{"server":"${SERVER}","token":"${TOKEN}",`);
     const result = await kiste(["whoami"], { dir });
     expect(result.code).toBe(1);
@@ -536,7 +628,7 @@ describe("--version", () => {
   test("a broken config file does not prevent showing the version", async () => {
     const dir = tempDir();
     const file = join(dir, "kiste", "config.json");
-    await saveConfig(file, { server: SERVER, token: TOKEN });
+    await saveConfig(file, withLogin(undefined, SERVER, TOKEN));
     writeFileSync(file, "{broken");
     const result = await kiste(["--version"], { dir });
     expect(result.code).toBe(0);
@@ -557,8 +649,8 @@ describe("login", () => {
     expectNoToken(result);
     expect(seen.map((s) => s.authorization)).toEqual([`Bearer ${TOKEN}`]);
     expect(JSON.parse(readFileSync(result.configFile, "utf8"))).toEqual({
-      server: SERVER,
-      token: TOKEN,
+      current: SERVER,
+      servers: { [SERVER]: { token: TOKEN } },
     });
     if (posix) {
       expect(statSync(result.configFile).mode & 0o777).toBe(0o600);
@@ -607,7 +699,7 @@ describe("login", () => {
 
     await kiste(["login", SERVER], { dir, fetch, stdin: TOKEN });
     await kiste(["login", SERVER], { dir, fetch, stdin: "wrong-token-0123456789" });
-    expect(JSON.parse(readFileSync(rejected.configFile, "utf8")).token).toBe(TOKEN);
+    expect(JSON.parse(readFileSync(rejected.configFile, "utf8")).servers[SERVER].token).toBe(TOKEN);
   });
 
   // `ctx.out.addSecret(token)` in login.ts is the only place that registers a token just entered; without it the token
@@ -645,7 +737,7 @@ describe("login", () => {
     expect(
       (await kiste(["login", "--server", "http://a.test"], { dir, fetch, stdin: TOKEN })).code,
     ).toBe(0);
-    expect(JSON.parse(readFileSync(join(dir, "kiste", "config.json"), "utf8")).server).toBe(
+    expect(JSON.parse(readFileSync(join(dir, "kiste", "config.json"), "utf8")).current).toBe(
       "http://a.test",
     );
     expect((await kiste(["login"], { dir, fetch, stdin: TOKEN })).code).toBe(0);
@@ -660,6 +752,16 @@ describe("login", () => {
     expect(none.code).toBe(2);
     expect(none.stderr).toContain("No server given");
     expect(seen).toHaveLength(3);
+  });
+
+  test("a broken config file is replaced (its error message sends the user to login)", async () => {
+    const dir = tempDir();
+    const file = join(dir, "kiste", "config.json");
+    await saveConfig(file, withLogin(undefined, SERVER, TOKEN));
+    writeFileSync(file, "{broken");
+    expect((await kiste(["whoami"], { dir })).stderr).toContain('run "kiste login <url>" again');
+    expect((await kiste(["login", SERVER], { dir, stdin: TOKEN })).code).toBe(0);
+    expect(JSON.parse(readFileSync(file, "utf8")).servers[SERVER].token).toBe(TOKEN);
   });
 
   test("empty input: usage error, no request", async () => {
@@ -735,7 +837,9 @@ describe("login", () => {
     expect(await done).toBe(0);
     expect(stderr.join("")).toBe(`Token for ${SERVER}: \n`);
     expect(stdout.join("")).not.toContain(TOKEN);
-    expect(JSON.parse(readFileSync(join(dir, "kiste", "config.json"), "utf8")).token).toBe(TOKEN);
+    expect(
+      JSON.parse(readFileSync(join(dir, "kiste", "config.json"), "utf8")).servers[SERVER].token,
+    ).toBe(TOKEN);
   });
 });
 

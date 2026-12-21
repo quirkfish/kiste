@@ -201,7 +201,10 @@ describe("kiste.mjs, loaded from the server", { timeout: 60_000 }, () => {
     expect(login.stdout).toContain("@cli-bot");
 
     const file = join(config, "kiste", "config.json");
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ server: baseUrl, token });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      current: baseUrl,
+      servers: { [baseUrl]: { token } },
+    });
     if (posix) {
       expect(statSync(file).mode & 0o777).toBe(0o600);
       expect(statSync(dirname(file)).mode & 0o777).toBe(0o700);
