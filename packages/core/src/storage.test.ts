@@ -130,6 +130,8 @@ describe("LocalBlobStore", () => {
     const leftover = join(root, ".tmp", "halb");
     await import("node:fs/promises").then((fs) => fs.writeFile(leftover, "halb"));
     const again = createLocalBlobStore(root);
+    // Done when the call returns: nothing in the background that could fail unnoticed.
+    expect(readdirSync(join(root, ".tmp"))).toEqual([]);
     await again.put(Readable.from(["y"]));
     expect(readdirSync(join(root, ".tmp"))).toEqual([]);
   });
