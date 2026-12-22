@@ -343,7 +343,8 @@ test.describe("phone", () => {
     await expect(projectNav(page).getByRole("link", { name: "1 empty project" })).toBeVisible();
     await expectPhoneFit(page, "drawer");
 
-    // The user menu opens from the drawer, with administration, tokens, account and sign-out.
+    // The user menu opens from the drawer, with administration, tokens, account, sign-out and
+    // the repository and version.
     await page.getByRole("button", { name: "User menu" }).click();
     const userMenu = page.getByRole("menu");
     await expect(userMenu.getByRole("menuitem")).toHaveText([
@@ -351,6 +352,8 @@ test.describe("phone", () => {
       "My tokens",
       "Account",
       "Sign out",
+      "GitHub",
+      /^Version \d+\.\d+\.\d+/,
     ]);
     await expectPhoneFit(page, "user menu");
     await page.keyboard.press("Escape");
