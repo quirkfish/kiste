@@ -45,7 +45,7 @@ and [agents.md](../agents.md).
 | [0026](0026-consumers-per-project.md) | Named lists per consumer for "in game" | accepted, amended |
 | [0027](0027-cleanup-per-state.md) | Cleanup per state; runs go to the trash with their asset | accepted |
 | [0028](0028-needed-for.md) | "Needed for …": keeping assets outside the game | accepted |
-| [0029](0029-ui-kasten-with-stage.md) | "Kasten" UI with a stage ([mockup](0029-mockup.html)) | accepted |
+| [0029](0029-ui-kasten-with-stage.md) | "Kasten" UI with a stage ([mockup](0029-mockup.html)) | accepted, amended |
 | [0030](0030-license.md) | License: AGPL-3.0 for the application, MIT for the API client | accepted |
 | [0031](0031-cli-tokens-per-server.md) | The CLI keeps one token per server | accepted |
 | [0032](0032-npm-package-names.md) | Package names `@quirkfish/kiste` and `@quirkfish/kiste-api` | accepted |

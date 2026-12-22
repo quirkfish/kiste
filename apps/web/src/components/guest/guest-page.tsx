@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AssetSourceProvider } from "@/components/asset-detail/asset-source-context";
 import { Viewer } from "@/components/asset-detail/viewer";
+import { SourceLine } from "@/components/brand";
 import { guestSource, toViewerAsset, toViewerVersion } from "@/components/guest/guest-source";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ function GuestFrame({ children }: { children: ReactNode }) {
     <main className="mx-auto grid min-h-dvh w-full max-w-3xl content-start gap-4 pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
       <p className="font-semibold text-muted-foreground text-sm">{PRODUCT_NAME}</p>
       {children}
+      <SourceLine />
     </main>
   );
 }

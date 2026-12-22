@@ -1,10 +1,11 @@
 import { PRODUCT_NAME } from "@kiste/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArchiveIcon, HomeIcon, LayoutGridIcon, MoonIcon, SunIcon } from "lucide-react";
+import { HomeIcon, LayoutGridIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { inboxCountsQuery } from "@/api";
+import { BrandMark } from "@/components/brand";
 import { Count, NAV_ITEM, useNavScope } from "@/components/nav-parts";
 import { ProjectNav } from "@/components/project-nav";
 import { Button } from "@/components/ui/button";
@@ -120,12 +121,7 @@ export function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () =>
         onClick={onNavigate}
         className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-lg px-1.5 font-bold text-[17px] tracking-tight focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9"
       >
-        <span
-          aria-hidden
-          className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"
-        >
-          <ArchiveIcon className="size-4" />
-        </span>
+        <BrandMark />
         {PRODUCT_NAME}
       </Link>
       <MainNav onNavigate={onNavigate} />

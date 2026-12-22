@@ -1,7 +1,7 @@
 # ADR 0029: "Kasten" UI with a stage: Start instead of the inbox, a style of its own
 
 - Status: accepted
-- Date: 2026-11-30
+- Date: 2026-11-30, amended 2026-12-22 (sign-in page and source link, see the end)
 - Amends [ADR 0012](0012-web-ui-workshop-and-library.md) (sidebar, look, colours, radii, fonts), [ADR 0021](0021-inbox-only-for-questions.md) and [ADR 0025](0025-cast-and-pass.md) (the inbox is no longer a page; cast and pass stay, their look changes). [ADR 0015](0015-phone-layout.md) still applies.
 - Clickable mockup: [0029-mockup.html](0029-mockup.html), direction "D · A with stage" (light/dark, phone width). Only the mockup loads its fonts from Google Fonts; the app hosts them itself (section 4).
 
@@ -166,3 +166,9 @@ There is no "continue pass": judged assets leave "New", so the next pass starts 
 - Whoever decided inline in the inbox now opens the asset or set page: one click more, one place less. If "Questions for you" fills up again, the grouping by project and the verdicts in the cast rows carry the load.
 - The mix needs discipline: dark surfaces are only created through `Stage`; new viewers run on it.
 - In the light theme the stage stands as a dark window in a light frame (contrast intended). If that feels too harsh over time, the first adjustment is a darker frame around the stage in the light theme, not a lighter stage.
+
+## Amendment 2026-12-22: sign-in page and source link
+
+The sign-in page was left out above and only inherited colours and fonts; it was a plain card without any sign of what Kiste is. The frame it shares with setup, invitation and password reset (`AuthPage`) now shows the brand, one line on what Kiste does and a few crates standing on the card. The crates are decoration in fixed colours: before sign-in the page must not reveal anything about the projects. The version is not shown there either.
+
+The user menu ends with links to the repository and to the release notes of the running version; pages without the menu have a source link at the foot. The address exists once (`SOURCE_URL`), so that a fork can point it to its own source (AGPL-3.0, section 13). Rejected: a permanent link in the sidebar (rarely needed, competes with the projects), an "About" dialog (two links do not need one) and an update check (every installation would contact GitHub).

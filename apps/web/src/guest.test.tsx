@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ModelSceneProps } from "@/components/asset-detail/model-scene";
 import { guestSource, toViewerVersion } from "@/components/guest/guest-source";
+import { SOURCE_URL } from "@/lib/about";
 import type { LoadedModel } from "@/lib/load-model";
 import { TEXT_LIMIT } from "@/lib/text-source";
 import { imageSize, modelStats } from "@/lib/version-info";
@@ -63,6 +64,11 @@ async function open(name = "Hull", token = TOKEN) {
   return router;
 }
 
+function expectOnlySourceLink(link: HTMLElement) {
+  expect(link.getAttribute("href")).toBe(SOURCE_URL);
+  expect(link.getAttribute("rel")).toContain("noreferrer");
+}
+
 /** All requests went to this link's guest routes, and all addresses on the page point there. */
 function expectOnlyGuestRoutes(calls: Call[]) {
   expect(calls.length).toBeGreaterThan(0);
@@ -74,7 +80,9 @@ function expectOnlyGuestRoutes(calls: Call[]) {
     ...[...document.querySelectorAll("[href]")].map((el) => el.getAttribute("href") ?? ""),
     ...fake.loadModel.mock.calls.flatMap(([source]) => [source.url, source.base ?? ""]),
   ].filter(Boolean);
-  expect(urls.filter((url) => !url.startsWith(`${BASE}/`))).toEqual([]);
+  // The only other address is the source link at the foot, without a `Referer` (the page address contains the token).
+  expect(urls.filter((url) => !url.startsWith(`${BASE}/`))).toEqual([SOURCE_URL]);
+  expectOnlySourceLink(screen.getByRole("link", { name: "Source code" }));
 }
 
 /** The main file download below the viewer: a link with `download` to the file route. */
@@ -384,7 +392,8 @@ describe("invalid links and errors", () => {
       screen.getByText("It has expired or was revoked. Ask the person who sent it for a new one."),
     ).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("link")).toBeNull();
+    // `getByRole` fails on a second link.
+    expectOnlySourceLink(screen.getByRole("link"));
     expect(calls.map((c) => c.route)).toEqual(["GET /shared/bogus"]);
   });
 
@@ -425,7 +434,8 @@ describe("invalid links and errors", () => {
     await refetchOnce(router.options.context.queryClient);
     expect(await screen.findByRole("heading", { name: INVALID })).toBeTruthy();
     expect(document.querySelector("img")).toBeNull();
-    expect(screen.queryByRole("link")).toBeNull();
+    // `getByRole` fails on a second link.
+    expectOnlySourceLink(screen.getByRole("link"));
   });
 
   test("a network error while refetching keeps the page", async () => {
