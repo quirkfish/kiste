@@ -32,8 +32,11 @@ patch version (`0.x.y`) only fixes them. All `package.json` files carry the same
 The tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml), which
 
 - checks that the tag equals the version in `package.json` and that `CHANGELOG.md` has a dated section for it,
-- builds the Docker image, checks that the CLI in it reports the version, and pushes it to
-  `ghcr.io/quirkfish/kiste` as `0.2.0`, `0.2` and `latest` (a pre-release such as `v0.3.0-rc.1` only as `0.3.0-rc.1`),
+- builds the Docker image for `linux/amd64` and `linux/arm64`, each on a native runner, checks that the CLI in it reports
+  the version, starts it (`scripts/smoke-image.sh`: migrations, a thumbnail, a sign-in) and pushes it to
+  `ghcr.io/quirkfish/kiste` as `0.2.0-amd64` and `0.2.0-arm64`,
+- when both are fine, joins them under `0.2.0`, `0.2` and `latest` (a pre-release such as `v0.3.0-rc.1` only under
+  `0.3.0-rc.1`),
 - creates the GitHub Release with the changelog section as its notes.
 
 Only that workflow publishes, and only for a tag: a push to a branch or a pull request never does. If a job fails,

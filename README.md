@@ -23,7 +23,7 @@ Kiste is a self-hosted asset manager for game development, built for AI agents a
 
 ## Quick start with Docker
 
-Requirements: Docker with Compose (or Podman with `podman compose`). Compose pulls the published image [`ghcr.io/quirkfish/kiste`](https://github.com/quirkfish/kiste/pkgs/container/kiste); all you need from this repository is `docker-compose.yml`.
+Requirements: Docker with Compose (or Podman with `podman compose`). Compose pulls the published image [`ghcr.io/quirkfish/kiste`](https://github.com/quirkfish/kiste/pkgs/container/kiste); all you need from this repository is `docker-compose.yml`. The image runs natively on `linux/amd64` and, from version 0.2.0, on `linux/arm64` (Raspberry Pi 4/5 with a 64-bit system, ARM servers, Docker on Apple Silicon).
 
 ```bash
 mkdir kiste && cd kiste
@@ -89,7 +89,7 @@ The full guide for agents (tokens and scopes, conventions for descriptions and t
 
 Kiste does what the feature list above says and is in daily use for game projects. Before 1.0 the API, the CLI and the database may still change in breaking ways; migrations upgrade existing data automatically, and the [changelog](CHANGELOG.md) lists what changed.
 
-Next, roughly in this order: a Docker image for arm64 ([#97](https://github.com/quirkfish/kiste/issues/97)), S3-compatible storage, time marks and poster images for audio and video, an optional Blender worker for `.blend` previews, and an accessibility review of the web UI. Later ideas include asset requests ([#96](https://github.com/quirkfish/kiste/issues/96)), boards, saved searches, notifications and webhooks, OIDC sign-in and Postgres. The full list with its state is in [docs/requirements.md](docs/requirements.md#8-roadmap); bugs and plans are GitHub issues.
+Next, roughly in this order: S3-compatible storage, time marks and poster images for audio and video, an optional Blender worker for `.blend` previews, and an accessibility review of the web UI. Later ideas include asset requests ([#96](https://github.com/quirkfish/kiste/issues/96)), boards, saved searches, notifications and webhooks, OIDC sign-in and Postgres. The full list with its state is in [docs/requirements.md](docs/requirements.md#8-roadmap); bugs and plans are GitHub issues.
 
 ## Documentation
 

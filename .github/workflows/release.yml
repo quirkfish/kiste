@@ -42,10 +42,16 @@ jobs:
       # Fails if CHANGELOG.md has no dated section for the version.
       - run: node scripts/changelog.ts notes "${{ steps.version.outputs.version }}"
 
-  # The only job that may write packages.
+  # Each platform is built and tested on a native runner and pushed under its own tag (`0.2.0-amd64`). The tags users
+  # pull follow in `publish`, only when both platforms are fine. Only these two jobs may write packages.
   image:
     needs: check
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -53,7 +59,7 @@ jobs:
     env:
       IMAGE: ghcr.io/${{ github.repository }}
       VERSION: ${{ needs.check.outputs.version }}
-      PRERELEASE: ${{ needs.check.outputs.prerelease }}
+      TAG: ${{ needs.check.outputs.version }}-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,24 +72,44 @@ jobs:
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
             --label "org.opencontainers.image.title=Kiste" \
-            -t "$IMAGE:$VERSION" .
-          # A pre-release (`v0.2.0-rc.1`) gets only its own tag; a release also moves `<major>.<minor>` and `latest`.
-          if [ "$PRERELEASE" = "false" ]; then
-            docker tag "$IMAGE:$VERSION" "$IMAGE:${VERSION%.*}"
-            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
-          fi
+            -t "$IMAGE:$TAG" .
       - name: Smoke test
-        run: docker run --rm "$IMAGE:$VERSION" /app/packages/cli/dist/kiste.mjs --version | grep -q "^kiste $VERSION$"
+        run: |
+          docker run --rm "$IMAGE:$TAG" /app/packages/cli/dist/kiste.mjs --version | grep -q "^kiste $VERSION$"
+          scripts/smoke-image.sh "$IMAGE:$TAG"
       - name: Push
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker push --all-tags "$IMAGE"
+          docker push "$IMAGE:$TAG"
+          docker logout ghcr.io
+
+  # One tag for both platforms; Docker pulls the one that fits.
+  publish:
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.check.outputs.version }}
+      PRERELEASE: ${{ needs.check.outputs.prerelease }}
+    steps:
+      - name: Publish the multi-platform tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A pre-release (`v0.2.0-rc.1`) gets only its own tag; a release also moves `<major>.<minor>` and `latest`.
+          tags=(-t "$IMAGE:$VERSION")
+          if [ "$PRERELEASE" = "false" ]; then tags+=(-t "$IMAGE:${VERSION%.*}" -t "$IMAGE:latest"); fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools create "${tags[@]}" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
           docker logout ghcr.io
 
   release:
-    needs: [check, image]
+    needs: [check, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
