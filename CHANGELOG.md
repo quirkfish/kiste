@@ -4,6 +4,15 @@ All notable changes to Kiste. Versions follow [Semantic Versioning](https://semv
 contain breaking changes, which are listed first. Entries are drafted from the [Conventional Commits](https://www.conventionalcommits.org/)
 on `main` with `pnpm changelog draft <version>` and then edited by hand ([releasing](docs/releasing.md)).
 
+## [0.2.0] - 2026-12-22
+
+### Features
+
+- The Docker image also runs natively on `linux/arm64`: Raspberry Pi 4/5 with a 64-bit system, ARM servers, Docker on
+  Apple Silicon. Docker picks the right platform by itself, under the same tags as before (#97).
+
+Otherwise this version behaves like 0.1.0; there are no migrations.
+
 ## [0.1.0] - 2026-12-21
 
 The first public release. Kiste was developed in a private repository before; this section summarises that history
