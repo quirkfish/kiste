@@ -125,14 +125,13 @@ export function createLocalBlobStore(root: string): BlobStore {
     }
   };
 
-  // Remove leftovers of aborted writes from an earlier run.
-  const ready = rm(tmpDir, { recursive: true, force: true }).then(() =>
-    mkdir(tmpDir, { recursive: true }),
-  );
+  // Remove leftovers of aborted writes from an earlier run. Synchronous, once at startup: an error reaches the caller
+  // instead of becoming an unhandled rejection, and nothing is still running when the caller goes on.
+  rmSync(tmpDir, { recursive: true, force: true });
+  mkdirSync(tmpDir, { recursive: true });
 
   /** Writes to a temporary file and measures along the way; on an error nothing is left behind. */
   async function write(source: Readable | AsyncIterable<Uint8Array>) {
-    await ready;
     const tmp = join(tmpDir, randomUUID());
     const hash = createHash("sha256");
     let size = 0;
