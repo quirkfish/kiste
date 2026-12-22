@@ -1,10 +1,11 @@
 import { unwrap } from "@quirkfish/kiste-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
-import { KeyRoundIcon, LogOutIcon, SettingsIcon, UserRoundIcon } from "lucide-react";
+import { KeyRoundIcon, LogOutIcon, SettingsIcon, TagIcon, UserRoundIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
+import { GitHubIcon } from "@/components/brand";
 import { heldActions } from "@/components/sets/held";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,13 +26,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useUploadQueue, useUploadsActive } from "@/components/uploads/use-uploads";
+import { RELEASE_URL, SOURCE_URL, VERSION } from "@/lib/about";
 import { errorText } from "@/lib/errors";
 import { createResumeStore } from "@/lib/resume-store";
 
 /**
  * Menu of the signed-in person at the foot of the sidebar (ADR 0029, section 1): administration (global admins only;
  * one entry, with users, agents and audit log as tabs there), tokens, account (with password) and sign-out, with a
- * confirmation while uploads are running. On phones it sits at the foot of the drawer.
+ * confirmation while uploads are running; last the repository and the running version with its release notes. On phones it sits at the foot of the drawer.
  */
 export function UserMenu() {
   const { t } = useTranslation();
@@ -159,6 +161,19 @@ export function UserMenu() {
           <DropdownMenuItem onSelect={() => (uploading ? setConfirming(true) : void logout())}>
             <LogOutIcon aria-hidden />
             {t("userMenu.logout")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <a href={SOURCE_URL} target="_blank" rel="noreferrer">
+              <GitHubIcon />
+              {t("about.github")}
+            </a>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <a href={RELEASE_URL} target="_blank" rel="noreferrer">
+              <TagIcon aria-hidden />
+              {t("about.version", { version: VERSION })}
+            </a>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

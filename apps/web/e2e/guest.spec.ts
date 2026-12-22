@@ -228,11 +228,11 @@ test("guest: a revoked, an expired and a made-up link show the same error page",
   const revoked = await createGuestLink(page.context(), asset.id);
   const expired = await createGuestLink(page.context(), asset.id);
 
-  /** The error page: a title, a hint, no button, no link, no reason. */
+  /** The error page: a title, a hint, no button, no link except the source code, no reason. */
   const errorPage = async () => {
     await expect(visitor.getByRole("heading", { name: INVALID, level: 1 })).toBeVisible();
     await expect(visitor.getByRole("button")).toHaveCount(0);
-    await expect(visitor.getByRole("link")).toHaveCount(0);
+    await expect(visitor.getByRole("link")).toHaveText(["Source code"]);
     return visitor.locator("main").innerText();
   };
 

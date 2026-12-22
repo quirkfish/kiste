@@ -1635,7 +1635,13 @@
     "title": "Audit log",
     "unknownActor": "unknown"
   },
+  "about": {
+    "github": "GitHub",
+    "source": "Source code",
+    "version": "Version {{version}}"
+  },
   "auth": {
+    "tagline": "Agents deliver, humans decide.",
     "handle": "Handle",
     "name": "Name",
     "password": "Password",

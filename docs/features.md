@@ -25,6 +25,7 @@ The web UI has its own style, "Kasten" ([ADR 0029](decisions/0029-ui-kasten-with
 - **Projects**: each project has the **cast** and the **pass** (see [Review](#review-comments-status-cast-and-pass)), and settings for color, members and consumers.
 - **Stage**: images, 3D, video and audio are judged on a dark, neutral surface in both themes, where only the content has color. Variants appear as a film strip.
 - **Phone layout** ([ADR 0015](decisions/0015-phone-layout.md)): below 1024 px wide (also in landscape) all pages, including the pass, the asset and set pages and the library, switch to a layout for narrow screens. Controls are at least 44 px, main actions 56 px.
+- **Version and source code**: the user menu links to the repository on GitHub and, with the running version, to its release notes. Pages without the menu (sign-in, setup, invitation, guest link) have a "Source code" link at the foot. Kiste does not check for updates and does not contact GitHub by itself. If you run a modified version for others, point `SOURCE_URL` in `apps/web/src/lib/about.ts` to your source (AGPL-3.0, section 13).
 
 ## Assets, versions and viewers
 

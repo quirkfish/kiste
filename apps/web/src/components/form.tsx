@@ -1,6 +1,8 @@
 import { PRODUCT_NAME } from "@kiste/core";
 import { type ComponentProps, type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { BrandMark, SourceLine } from "@/components/brand";
+import { Crate } from "@/components/crate";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,16 +10,38 @@ import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 /**
- * Page without the app frame for setup, sign-in and account links. The margins avoid the notch and home indicator
+ * Page without the app frame for setup, sign-in and account links: the brand, a few crates standing on the card, and
+ * the source link. The crates are decoration in fixed colors and say nothing about the projects here. The margins avoid the notch and home indicator
  * (`viewport-fit=cover`): in landscape on a phone, the end of the card otherwise lay under the bottom strip.
  */
 export function AuthPage({ title, children }: { title: string; children: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <main className="grid min-h-dvh place-items-center pt-[max(1rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))]">
-      <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-card-foreground shadow-sm">
-        <p className="font-semibold text-muted-foreground text-sm">{PRODUCT_NAME}</p>
-        <h1 className="mb-4 font-semibold text-2xl">{title}</h1>
-        {children}
+      <div className="grid w-full max-w-sm gap-5">
+        <header className="grid justify-items-center gap-1 text-center">
+          <p className="flex items-center gap-3 font-bold font-heading text-4xl tracking-tight">
+            <BrandMark className="size-11 rounded-button-sm" />
+            {PRODUCT_NAME}
+          </p>
+          <p className="text-muted-foreground">{t("auth.tagline")}</p>
+        </header>
+        <div>
+          <div aria-hidden className="flex items-end justify-center gap-2">
+            <Crate color="teal" size="lg" />
+            <span className="grid justify-items-center">
+              <Crate color="rose" size="md" />
+              <Crate color="amber" size="xl" />
+            </span>
+            <Crate color="violet" size="lg" />
+            <Crate color="cobalt" size="md" />
+          </div>
+          <div className="rounded-tile bg-card p-6 text-card-foreground shadow-edge">
+            <h1 className="mb-4 font-bold font-heading text-2xl">{title}</h1>
+            {children}
+          </div>
+        </div>
+        <SourceLine />
       </div>
     </main>
   );
