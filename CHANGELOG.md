@@ -4,6 +4,18 @@ All notable changes to Kiste. Versions follow [Semantic Versioning](https://semv
 contain breaking changes, which are listed first. Entries are drafted from the [Conventional Commits](https://www.conventionalcommits.org/)
 on `main` with `pnpm changelog draft <version>` and then edited by hand ([releasing](docs/releasing.md)).
 
+## [0.3.0] - 2026-12-22
+
+### Features
+
+- The user menu links to the repository on GitHub and shows the running version, which opens its release notes. Pages
+  without the menu (sign-in, setup, invitation, password reset, guest link) have a "Source code" link at the foot (#101).
+- The sign-in page and the pages that share its frame (setup, invitation, password reset) have the look of the rest of
+  the app: the brand, one line on what Kiste does and a few crates (#101).
+
+There are no migrations. If you run a modified version for others, point `SOURCE_URL` in `apps/web/src/lib/about.ts` to
+your own source.
+
 ## [0.2.0] - 2026-12-22
 
 ### Features
