@@ -159,7 +159,7 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 - F-104 (done) Health endpoint (`GET /api/v1/health`, also used by the image's `HEALTHCHECK`) and structured logs (JSON via pino).
 - F-105 (open) Backup command (`kiste backup`). A manual procedure is documented in [features.md](features.md#backups).
 - F-106 (open) Helm chart; single binary without Docker.
-- F-107 (open) Docker image for `linux/arm64` next to `linux/amd64` ([#97](https://github.com/quirkfish/kiste/issues/97)).
+- F-107 (done) Docker image for `linux/arm64` next to `linux/amd64`.
 
 ### 4.12 Web UI in general
 - F-110 (done) Responsive: viewing, commenting and approving work on a phone, including the account, admin and project settings pages ([ADR 0015](decisions/0015-phone-layout.md)).
@@ -209,7 +209,6 @@ Everything else serves this loop. Kiste should stay **simple**: one container, l
 
 Still open, roughly in this order:
 
-- **Docker image for arm64** (F-107, [#97](https://github.com/quirkfish/kiste/issues/97)).
 - **Media and storage**: S3-compatible storage (F-91); audio and video completed: time anchors in the web UI (F-53), posters and transcoding via ffmpeg (F-83); the optional Blender worker for `.blend` previews (F-84, F-66).
 - **Accessibility review** of the web UI.
 

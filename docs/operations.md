@@ -4,6 +4,10 @@ Backups, restores, upgrades and key rotation for a Kiste started with the [`dock
 
 The commands assume the Compose project name `kiste`, i.e. the volume `kiste_kiste-data`. Compose names the volume `<project>_kiste-data`, where `<project>` is by default the name of the directory that holds `docker-compose.yml`; `docker volume ls` shows the real name. Replace it in the commands below if yours differs.
 
+## Supported platforms
+
+The published image `ghcr.io/quirkfish/kiste` is built for `linux/amd64` and, from version 0.2.0, for `linux/arm64`: Raspberry Pi 4/5 with a 64-bit system, ARM servers, Docker on Apple Silicon. Docker picks the right one by itself. There is no 32-bit ARM image. The data directory does not depend on the platform; a backup from one can be restored on the other.
+
 ## What a backup contains
 
 Everything lives in the data directory (`/data` in the container, the volume `kiste-data`), see [Data directory](features.md#data-directory):

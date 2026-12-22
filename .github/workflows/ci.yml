@@ -129,9 +129,19 @@ jobs:
           path: apps/web/test-results/
           retention-days: 7
 
+  # Both platforms of the published image (release.yml), each on a native runner.
   docker:
+    # The branch rules of `main` require the check by this name; with the matrix's default name `docker (…)` no pull
+    # request could be merged.
+    name: ${{ matrix.name }}
     needs: check
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: docker, runner: ubuntu-latest }
+          - { name: docker-arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,3 +154,4 @@ jobs:
       # The step only shows that the file is in the image and runs, not that the server serves it from there; route and
       # bundle are checked by `apps/server/src/cli.e2e.test.ts` (job `check`).
       - run: docker run --rm kiste:ci /app/packages/cli/dist/kiste.mjs --version | grep -Eq '^kiste [0-9]'
+      - run: scripts/smoke-image.sh kiste:ci
