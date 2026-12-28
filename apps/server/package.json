@@ -11,12 +11,12 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.6",
-    "@hono/zod-openapi": "^1.6.4",
+    "@hono/zod-openapi": "^1.6.5",
     "@kiste/core": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@tus/file-store": "^2.1.2",
     "@tus/server": "^2.4.7",
-    "hono": "^5.0.3",
+    "hono": "^5.0.4",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },

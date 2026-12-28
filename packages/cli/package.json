@@ -14,6 +14,6 @@
     "@quirkfish/kiste-api": "workspace:*"
   },
   "devDependencies": {
-    "vite": "^8.4.3"
+    "vite": "^8.4.5"
   }
 }
