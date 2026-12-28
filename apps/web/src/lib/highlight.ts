@@ -49,6 +49,14 @@ const BUDGET_MS = 4000;
 export const MAX_LINE_LENGTH = 1000;
 /** Time for a single line before Shiki leaves it uncoloured (protects against regex traps in grammars). */
 const LINE_TIME_LIMIT_MS = 50;
+/** The same for the warm-up line, which also compiles the grammar's patterns: 20 ms on a fast PC, more on slow devices. */
+const WARM_UP_TIME_LIMIT_MS = 500;
+
+const OPTIONS = {
+  themes: { light: "github-light", dark: "github-dark" },
+  defaultColor: false,
+  tokenizeMaxLineLength: MAX_LINE_LENGTH,
+} as const;
 
 let highlighter: Promise<HighlighterCore> | undefined;
 
@@ -144,8 +152,16 @@ export async function highlightLines(
   signal: AbortSignal,
 ): Promise<void> {
   const shiki = await getHighlighter();
-  if (!shiki.getLoadedLanguages().includes(language))
+  if (!shiki.getLoadedLanguages().includes(language)) {
     await shiki.loadLanguage(GRAMMARS[language]());
+    // Shiki compiles a grammar's patterns when a line first needs them. That time counts towards the line's limit, and
+    // on a slow device the first line would lose its colours halfway. So one line runs ahead; its result is not used.
+    shiki.codeToTokens(lines.find((line) => line !== "") ?? "", {
+      ...OPTIONS,
+      lang: language,
+      tokenizeTimeLimit: WARM_UP_TIME_LIMIT_MS,
+    });
+  }
 
   let state: GrammarState | undefined;
   let pending: TokenLine[] = [];
@@ -163,11 +179,9 @@ export async function highlightLines(
     do {
       const end = batchEnd(lines, start);
       const result = shiki.codeToTokens(lines.slice(start, end).join("\n"), {
+        ...OPTIONS,
         lang: language,
-        themes: { light: "github-light", dark: "github-dark" },
-        defaultColor: false,
         grammarState: state,
-        tokenizeMaxLineLength: MAX_LINE_LENGTH,
         tokenizeTimeLimit: LINE_TIME_LIMIT_MS,
       });
       state = result.grammarState;
