@@ -60,6 +60,28 @@ test("colors a Godot scene: keywords and strings get colors for both themes", as
   expect(chunk?.[1]).toEqual([]); // empty line
 });
 
+test("a slow device colors the first line of a language completely, although its patterns are compiled first", async () => {
+  // A fresh module: in this one the grammar may already be loaded and its patterns compiled.
+  vi.resetModules();
+  const fresh = await import("@/lib/highlight");
+  // Every pattern takes 15 ms until the line has been tokenized once, then nothing.
+  let now = 0;
+  let reads = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => {
+    if (reads++ < 12) now += 15;
+    return now;
+  });
+  const chunks: TokenLine[][] = [];
+  await fresh.highlightLines(
+    [`[gd_scene load_steps=2 format=3 uid="uid://b6k1x"]`],
+    "gdresource",
+    (chunk) => chunks.push(chunk),
+    new AbortController().signal,
+  );
+  const string = chunks[0]?.[0]?.find((token) => token.text === `"uid://b6k1x"`);
+  expect(light(string)).toBeDefined();
+});
+
 test("every supported language loads its grammar and colors", async () => {
   const samples: Record<Highlightable, string[]> = {
     markdown: ["# Title", "Text with `code`"],
