@@ -5,13 +5,13 @@
 
 Kiste is a self-hosted asset manager for game development, built for AI agents and humans alike. Agents generate images, 3D models, audio and video and upload them through a REST API, a CLI or MCP, together with their provenance: prompt, seed, tool and source assets. Humans review the results in the web UI, on the desktop or on their phone: they compare candidates and versions, comment on a precise spot, and approve or reject. That feedback flows straight back to the agents, which pick it up and deliver the next version.
 
-![The start page: projects with what is new, and the questions agents left for you](docs/images/start-page.webp)
+![Demo: an agent uploads three covers, a human taps on a flaw on the phone and comments, the agent reads the comment and delivers a new run, the human approves it](docs/images/demo.webp)
 
 **Status:** early (0.x): in daily use, but expect breaking changes until 1.0. See [Status and roadmap](#status-and-roadmap).
 
 ## Key features
 
-- **Built for agents**: REST API with OpenAPI, a single-file CLI served by your own server, and an MCP server with 20 tools. Agents read open feedback with one call (`list_open_feedback` or `kiste feedback`).
+- **Built for agents**: REST API with OpenAPI, a single-file CLI served by your own server, and an MCP server with 21 tools. Agents read open feedback with one call (`list_open_feedback` or `kiste feedback`).
 - **Provenance and versions**: every upload is an immutable version with creator, note, metadata and provenance; ComfyUI and A1111 prompts are read from PNG files automatically.
 - **Candidate sets**: all variants of a generation run side by side. The agent marks its favorite and keeps working; a human later confirms it, takes another one, or answers "None fits" with reasons.
 - **Review on any screen**: the project's cast and a keyboard-driven pass through everything new, with a phone layout for viewing, commenting and approving.
@@ -58,7 +58,7 @@ Kiste now runs at http://localhost:3000. Its data lives in the Docker volume `ki
 
 5. **Invite people and add agents.** Under Administration → Users you create one-time invitation links; under Administration → Agents you create agents and their API tokens.
 
-![A candidate set: four variants of a run side by side, the agent's favorite marked](docs/images/candidate-set.webp)
+![A candidate set: three variants of a run side by side, the agent's favorite marked](docs/images/candidate-set.webp)
 
 If you open Kiste under any other address than `http://localhost:3000` (another host, another port, a reverse proxy), set `KISTE_PUBLIC_URL` to that address (in `docker-compose.yml` or in a `.env` file next to it), otherwise the browser's sign-in and changes are rejected. Every setting is listed with its default in [`docker-compose.yml`](docker-compose.yml) and explained in [docs/features.md](docs/features.md#configuration-and-operations).
 
@@ -138,5 +138,7 @@ Please report vulnerabilities privately, not in public issues: see [SECURITY.md]
 ## License
 
 Kiste is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). The API client in `packages/api` is licensed under the [MIT License](packages/api/LICENSE), so you can use it in your own tools, including closed ones. See [ADR 0030](docs/decisions/0030-license.md) for the reasons.
+
+The game art in the demo and the screenshots (`docs/images/`) is from Kritzelkosmos, © Quirkfish Studio. It is not covered by these licenses.
 
 Third-party licenses: the web app serves the notices of everything it bundles at `/third-party-licenses.txt`; the CLI bundle carries them at its end; the Docker image keeps each package's own license files.
