@@ -1,0 +1,296 @@
+<!doctype html>
+<!-- The stage of the demo video, 1920 × 1080. `render.ts` sets `window.DATA` (the takes) and calls `seek(t)` for every
+     frame; everything on it follows from `t` alone, so frames can be rendered in any order and in parallel. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kiste demo video</title>
+    <link rel="stylesheet" href="../node_modules/@fontsource-variable/bricolage-grotesque/wdth.css" />
+    <link rel="stylesheet" href="../node_modules/@fontsource-variable/hanken-grotesk/index.css" />
+    <link rel="stylesheet" href="../node_modules/@fontsource-variable/jetbrains-mono/index.css" />
+    <style>
+      :root {
+        --ink: #14212d;
+        --paper: #e2e8ee;
+        --card: #ffffff;
+        --amber: #ea952f;
+        --muted: #506273;
+      }
+      * { box-sizing: border-box; margin: 0; }
+      body { width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); color: var(--ink);
+        font-family: "Hanken Grotesk Variable", sans-serif; }
+      .scene { position: absolute; inset: 0; opacity: 0; will-change: opacity, transform; }
+      h1, h2 { font-family: "Bricolage Grotesque Variable", sans-serif; font-stretch: 90%; font-weight: 700;
+        letter-spacing: -0.01em; text-wrap: balance; }
+      h1 { font-size: 104px; line-height: 1.02; }
+      h2 { font-size: 66px; line-height: 1.08; }
+      .left { position: absolute; left: 110px; top: 0; bottom: 0; display: flex; flex-direction: column;
+        justify-content: center; gap: 44px; }
+      .cover { position: absolute; border-radius: 20px; box-shadow: 0 6px 0 #c3ced8, 0 24px 50px rgb(20 33 45 / 0.18);
+        background: var(--card); overflow: hidden; }
+      .cover img { display: block; width: 100%; }
+      .thumbs { display: flex; gap: 18px; height: 142px; }
+      .thumb { position: relative; width: 166px; height: 132px; border-radius: 14px; background: var(--card);
+        box-shadow: 0 4px 0 #c3ced8; }
+      .thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; display: block; }
+      .thumb.fav { outline: 5px solid #ffcd33; }
+      .star { position: absolute; left: -12px; top: -16px; background: #ffcd33; border-radius: 99px; width: 46px;
+        height: 46px; display: grid; place-items: center; }
+      .terminal { position: absolute; right: 90px; top: 110px; width: 1130px; height: 860px; border-radius: 28px;
+        background: #0e1318; color: #dbe5ee; padding: 74px 38px 30px; overflow: hidden;
+        box-shadow: 0 10px 0 #b5c2ce, 0 40px 80px rgb(20 33 45 / 0.25);
+        font: 500 23px/1.52 "JetBrains Mono Variable", monospace; font-variant-ligatures: none; }
+      .terminal::before { content: "agent"; position: absolute; left: 38px; top: 24px; color: #7f93a5; font-size: 20px; }
+      .terminal .rows { position: absolute; left: 38px; right: 30px; bottom: auto; }
+      .terminal .row { white-space: pre; min-height: 35px; overflow: hidden; text-overflow: ellipsis; }
+      .terminal .cmd { color: #ffffff; }
+      .terminal .cmd b { color: var(--amber); font-weight: 700; }
+      .terminal .hot { color: #ffcd33; }
+      .terminal .dim { color: #7f93a5; }
+      .phone { position: absolute; left: 1210px; top: 39px; width: 480px; height: 1002px; transform-origin: 50% 50%; }
+      .phone .body { position: absolute; inset: 0; border-radius: 62px; background: #0b1016; padding: 16px;
+        box-shadow: 0 12px 0 #b5c2ce, 0 44px 90px rgb(20 33 45 / 0.28); }
+      .screen { position: relative; width: 100%; height: 100%; border-radius: 47px; overflow: hidden; background: #e2e8ee; }
+      .screen img { position: absolute; left: 0; bottom: 0; width: 100%; display: block; }
+      .finger { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+        background: rgb(234 149 47 / 0.55); border: 4px solid var(--amber); opacity: 0; }
+      .quote { background: var(--card); border-radius: 30px 30px 30px 8px; padding: 34px 40px; font-size: 42px;
+        line-height: 1.3; font-weight: 550; width: 780px; min-height: 178px; box-shadow: 0 6px 0 #c3ced8; }
+      .window { position: absolute; left: 230px; top: 176px; width: 1460px; height: 821px; border-radius: 26px;
+        overflow: hidden; box-shadow: 0 10px 0 #b5c2ce, 0 40px 80px rgb(20 33 45 / 0.22); }
+      .window img { width: 100%; display: block; }
+      .above { position: absolute; left: 0; right: 0; top: 58px; text-align: center; }
+      .end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 34px; text-align: center; }
+      .logo { display: flex; align-items: center; gap: 34px; }
+      .logo svg { width: 132px; height: 132px; }
+      .logo h1 { font-size: 150px; }
+      .end p { font-size: 44px; color: var(--muted); font-weight: 550; }
+      .repo { background: var(--amber); color: #1f1303; border-radius: 26px; padding: 24px 46px; font-size: 48px;
+        font-weight: 700; box-shadow: 0 8px 0 #8a5110; margin-top: 16px; }
+      .credit { position: absolute; bottom: 44px; left: 0; right: 0; text-align: center; font-size: 26px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <section class="scene" id="title">
+      <div class="left" style="width: 900px">
+        <h1>My AI agent makes art for my game.</h1>
+        <h1 style="color: #a85f0c" id="title2">I review it on my phone.</h1>
+      </div>
+      <div class="cover" id="c3" style="left: 1240px; top: 560px; width: 480px"><img src="art/run1/cover_c.png" alt="" /></div>
+      <div class="cover" id="c2" style="left: 1330px; top: 330px; width: 480px"><img src="art/run1/cover_b.png" alt="" /></div>
+      <div class="cover" id="c1" style="left: 1130px; top: 130px; width: 560px"><img src="art/run1/cover_a.png" alt="" /></div>
+    </section>
+
+    <section class="scene" id="upload">
+      <div class="left" style="width: 560px">
+        <h2>The agent uploads its variants and picks a favorite.</h2>
+        <div class="thumbs" data-run="run1/cover_a,run1/cover_b,run1/cover_c"></div>
+      </div>
+      <div class="terminal"><div class="rows"></div></div>
+    </section>
+
+    <section class="scene" id="review">
+      <div class="left" style="width: 900px">
+        <h2>You open them on your phone and tap on what’s wrong.</h2>
+        <div class="quote"><span></span></div>
+      </div>
+      <div class="phone"><div class="body"><div class="screen"><img alt="" /><div class="finger"></div></div></div></div>
+    </section>
+
+    <section class="scene" id="answer">
+      <div class="left" style="width: 560px">
+        <h2>The agent reads the comment, down to the pixel, and tries again.</h2>
+        <div class="thumbs" data-run="run2/cover_d,run2/cover_e,run2/cover_f"></div>
+      </div>
+      <div class="terminal"><div class="rows"></div></div>
+    </section>
+
+    <section class="scene" id="confirm">
+      <div class="left" style="width: 900px">
+        <h2>Ship in the clear, lightning on. One tap and it’s approved.</h2>
+        <div class="cover" id="better" style="position: relative; width: 640px"><img src="art/run2/cover_d.png" alt="" /></div>
+      </div>
+      <div class="phone"><div class="body"><div class="screen"><img alt="" /><div class="finger"></div></div></div></div>
+    </section>
+
+    <section class="scene" id="compare">
+      <h2 class="above">Every version, comment and decision stays.</h2>
+      <div class="window"><img alt="" /></div>
+    </section>
+
+    <section class="scene" id="library">
+      <h2 class="above">Images, 3D models, audio and video in one place.</h2>
+      <div class="window"><img alt="" /></div>
+    </section>
+
+    <section class="scene" id="end">
+      <div class="end">
+        <div class="logo">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#14212d" /><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4)"><rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></g></svg>
+          <h1>Kiste</h1>
+        </div>
+        <p>Asset review for people who make games with AI agents.<br />Open source, self-hosted, one container.</p>
+        <div class="repo">github.com/quirkfish/kiste</div>
+      </div>
+      <div class="credit">Game art: Kritzelkosmos by Quirkfish</div>
+    </section>
+
+    <script>
+      const FADE = 0.4;
+      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+      const out = (x) => 1 - (1 - clamp(x)) ** 3;
+      const mix = (a, b, p) => a + (b - a) * p;
+      const $ = (scene, query) => document.querySelector(`#${scene} ${query}`);
+
+      /** Lines of the CLI's output that only repeat something are left out, nothing is changed. */
+      const SKIP = /^(Keep working|Add candidates with|Description:|Next call|\s+http|CANDIDATE|\s*$)/;
+
+      /** Turns commands into rows with the time each appears; returns the rows and marks for the thumbnails. */
+      function script(commands) {
+        const rows = [];
+        const marks = {};
+        let t = 0.5;
+        for (const { command, output } of commands) {
+          const typing = clamp(command.length / 75, 0.35, 0.75);
+          rows.push({ t, typing, text: command, kind: "cmd" });
+          t += typing + 0.18;
+          for (const line of output.filter((text) => !SKIP.test(text))) {
+            if (/^Added/.test(line)) marks.added = t;
+            if (/^Favorite/.test(line)) marks.favorite = t;
+            const kind = /Location:|crosshair/.test(line) ? "hot" : /^Web UI/.test(line) ? "dim" : "";
+            rows.push({ t, typing: 0, text: line, kind });
+            t += /crosshair/.test(line) ? 1.5 : 0.07;
+          }
+          rows.push({ t, typing: 0, text: "", kind: "" });
+          t += 0.45;
+        }
+        return { rows, marks, end: t + 0.7 };
+      }
+
+      let scenes = [];
+      let terminals = {};
+      window.setup = async (data) => {
+        window.DATA = data;
+        terminals = { upload: script(data.upload), answer: script(data.answer) };
+        const lengths = [
+          ["title", 3.4],
+          ["upload", terminals.upload.end],
+          ["review", data.review.duration],
+          ["answer", terminals.answer.end],
+          ["confirm", data.confirm.duration],
+          ["compare", data.compare.duration + 0.4],
+          ["library", data.library.duration],
+          ["end", 4.5],
+        ];
+        let t = 0;
+        scenes = lengths.map(([name, length]) => {
+          const scene = { name, start: t, end: t + length };
+          t += length - FADE;
+          return scene;
+        });
+        for (const box of document.querySelectorAll(".thumbs"))
+          box.innerHTML = box.dataset.run.split(",").map((file) => `<div class="thumb"><img src="art/${file}.png" alt="" /></div>`).join("");
+        for (const name of ["upload", "answer"]) $(name, ".thumb").insertAdjacentHTML("beforeend",
+          `<div class="star"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="#14212d"><path d="M12 2l3 6.6 7 .8-5.200 4.800 1.500 7L12 17.700 5.700 21.200l1.500-7L2 9.400l7-.8z"/></svg></div>`);
+        await document.fonts.ready;
+        await Promise.all([...document.images].filter((img) => img.src).map((img) => img.decode()));
+        return scenes.at(-1).end;
+      };
+
+      async function footage(scene, take, t) {
+        const frame = take.frames.findLast((f) => f.t <= t) ?? take.frames[0];
+        const img = $(scene, scene === "review" || scene === "confirm" ? ".screen img" : ".window img");
+        const src = `out/takes/${frame.file}`;
+        if (img.getAttribute("src") !== src) {
+          img.src = src;
+          await img.decode();
+        }
+        const finger = document.querySelector(`#${scene} .finger`);
+        if (!finger) return;
+        const tap = take.taps.findLast((p) => t >= p.t - 0.35);
+        const age = tap ? t - tap.t : 9;
+        const screen = finger.parentElement;
+        const k = screen.clientWidth / take.width;
+        finger.style.opacity = age < 0.4 ? Math.min(clamp((age + 0.35) / 0.2), 1 - clamp((age - 0.2) / 0.15)) : 0;
+        if (tap) {
+          finger.style.left = `${tap.x * k}px`;
+          finger.style.top = `${screen.clientHeight - (take.height - tap.y) * k}px`;
+          finger.style.transform = `scale(${age < 0 ? mix(1.6, 1, clamp((age + 0.35) / 0.35)) : mix(0.8, 1.5, clamp(age / 0.6))})`;
+        }
+      }
+
+      function terminal(scene, t) {
+        const { rows, marks } = terminals[scene];
+        const seen = rows.filter((row) => row.t <= t);
+        const box = $(scene, ".rows");
+        box.replaceChildren(
+          ...seen.map((row) => {
+            const el = document.createElement("div");
+            el.className = `row ${row.kind}`;
+            if (row.kind === "cmd") {
+              const n = Math.ceil(row.text.length * clamp((t - row.t) / row.typing));
+              el.innerHTML = "<b>$</b> ";
+              el.append(row.text.slice(0, n) + (n < row.text.length ? "▌" : ""));
+            } else el.textContent = row.text;
+            return el;
+          }),
+        );
+        const room = 756;
+        box.style.top = `${74 + Math.min(0, room - box.scrollHeight)}px`;
+        const thumbs = document.querySelectorAll(`#${scene} .thumb`);
+        thumbs.forEach((thumb, i) => {
+          const p = out((t - (marks.added ?? 99) - i * 0.12) / 0.4);
+          thumb.style.opacity = p;
+          thumb.style.transform = `translateY(${mix(40, 0, p)}px)`;
+        });
+        const fav = out((t - (marks.favorite ?? 99)) / 0.3);
+        thumbs[0].classList.toggle("fav", fav > 0.2);
+        $(scene, ".star").style.transform = `scale(${fav})`;
+      }
+
+      window.seek = async (time) => {
+        for (const scene of scenes) {
+          const el = document.getElementById(scene.name);
+          const t = time - scene.start;
+          const live = time >= scene.start && time <= scene.end;
+          el.style.display = live ? "block" : "none";
+          if (!live) continue;
+          const first = scene === scenes[0];
+          const last = scene === scenes.at(-1);
+          // One after the other: first the old scene fades out, then the new one in, so texts never overlap.
+          const half = FADE / 2;
+          const enter = first ? 1 : out((t - half) / FADE);
+          const leave = last ? 0 : clamp((time - (scene.end - FADE)) / half);
+          el.style.opacity = Math.min(first ? 1 : clamp((t - half) / half), 1 - leave);
+          el.style.transform = `translateY(${mix(36, 0, enter)}px)`;
+          if (scene.name === "title") {
+            // The first frame is the preview image of the video: everything is on it from the start.
+            const p = t / (scene.end - scene.start);
+            c1.style.transform = `rotate(${mix(-3, -4.5, p)}deg) translateY(${mix(0, -10, p)}px)`;
+            c2.style.transform = `rotate(${mix(5, 7, p)}deg) translateX(${mix(0, 12, p)}px)`;
+            c3.style.transform = `rotate(${mix(-6, -8, p)}deg) translateY(${mix(0, 12, p)}px)`;
+          }
+          if (terminals[scene.name]) terminal(scene.name, t);
+          if (DATA[scene.name]?.frames) await footage(scene.name, DATA[scene.name], t);
+          if (scene.name === "confirm") {
+            const p = out((t - 0.7) / 0.6);
+            better.style.opacity = p;
+            better.style.transform = `translateY(${mix(50, 0, p)}px) rotate(${mix(-5, -2, p)}deg)`;
+          }
+          if (scene.name === "review") {
+            const { from, until, text } = DATA.review.typing;
+            const p = clamp((t - from) / (until - from));
+            const quote = $("review", ".quote");
+            quote.style.opacity = clamp((t - from) / 0.2);
+            quote.firstElementChild.textContent = text.slice(0, Math.round(text.length * p));
+          }
+          if (scene.name === "review" || scene.name === "confirm") {
+            const zoom = DATA[scene.name].taps[0].t - 0.9;
+            $(scene.name, ".phone").style.transform = `translateX(${mix(0, 30, out((t - zoom) / 1.2))}px)`;
+          }
+        }
+      };
+    </script>
+  </body>
+</html>
