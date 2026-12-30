@@ -228,7 +228,7 @@ Three more variables in `.env` are read by `docker-compose.yml`, not by the serv
 |---|---|---|
 | `KISTE_BIND` | `127.0.0.1` | Who can open Kiste: only this computer, or with `0.0.0.0` every device in the network |
 | `KISTE_HTTP_PORT` | `3000` | The port you open |
-| `KISTE_VERSION` | `latest` | The version to run, for example `0.3.0` |
+| `KISTE_VERSION` | `latest` | The version to run, for example `0.4.0` |
 
 ### Behind a reverse proxy
 
@@ -259,6 +259,7 @@ If the last admin forgot their password, the admin token issues a reset link wit
 
 ```bash
 KISTE=http://<address you open Kiste at>:3000
+KISTE_ADMIN_TOKEN=<the token from .env>
 curl -fsS -H "Authorization: Bearer $KISTE_ADMIN_TOKEN" $KISTE/api/v1/accounts   # find the account ID
 curl -fsS -X POST -H "Authorization: Bearer $KISTE_ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{}' $KISTE/api/v1/accounts/<id>/password-reset                              # response: url

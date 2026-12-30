@@ -71,7 +71,7 @@ There is nothing else to configure: Kiste works at whatever address you open it.
 
 - **Upload something**: click **New project** on the start page, open the project and click **Upload files**. Images, 3D models (glTF, OBJ, STL), audio, video and text get a viewer.
 - **Invite people** under Administration → Users with one-time links.
-- **Look around with demo data**, only while the instance is still empty: put `KISTE_ADMIN_TOKEN=<at least 32 random characters>` into `.env`, then run the following. It creates the project "Moonbase" with images, a sound, a text, comments, candidate sets and an agent "Demo agent".
+- **Look around with demo data**, only while the instance is still empty: put `KISTE_ADMIN_TOKEN=<at least 32 random characters>` into `.env`, then run the following. It creates the project "Moonbase" with images, a sound, a text, comments, candidate sets and an agent "Demo agent". Your own agent you then connect under Administration → Agents, because the start page offers it only until an agent has been in touch.
 
   ```bash
   docker compose up -d --wait

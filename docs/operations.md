@@ -102,7 +102,17 @@ Watch the start with `docker compose logs -f kiste`: the line `"msg":"started"` 
 
 ### From 0.3 or older
 
-Take over the new `docker-compose.yml` as well. The old one sets `KISTE_PUBLIC_URL` to `http://localhost:3000` unless you changed it, publishes the port on `127.0.0.1` only, and does not pass on most of what is in `.env`. In the directory of the old file, after a backup:
+Take over the new `docker-compose.yml` as well. The old one sets `KISTE_PUBLIC_URL` to `http://localhost:3000` unless you changed it, publishes the port on `127.0.0.1` only, and does not pass on most of what is in `.env`.
+
+In the directory of the old file, back up first. The commands under [Backup](#backup) are written for a Linux shell; these work in every shell, also on Windows:
+
+```bash
+mkdir kiste-backup
+docker compose stop kiste
+docker compose cp kiste:/data/. kiste-backup
+```
+
+To restore such a copy, put the files back into an emptied volume (`docker compose cp kiste-backup/. kiste:/data`) and make them readable for UID 1000 as described under [Restore](#restore). Then replace the file:
 
 ```bash
 mv docker-compose.yml docker-compose.old.yml
