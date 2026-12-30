@@ -28,7 +28,7 @@ test("invitation: the link opens the form without the fragment, creating the acc
   // The token has disappeared from the address: no `#` any more.
   await expect(visitor).toHaveURL(`${baseURL}/invitation`);
   expect(visitor.url()).not.toContain("#");
-  await expect(visitor.getByLabel("Name")).toHaveValue(ANNA.name);
+  await expect(visitor.getByLabel("Name", { exact: true })).toHaveValue(ANNA.name);
   await expect(visitor.getByLabel("Username")).toHaveValue("anna-berg");
 
   await visitor.getByLabel("Username").fill(ANNA.handle);
@@ -71,12 +71,12 @@ test("invitation: a taken and a reserved handle stay at the form, then the same 
 
   await visitor.getByLabel("Username").fill(ADMIN.handle);
   await create.click();
-  await expect(visitor.getByRole("alert")).toHaveText("This handle is already taken.");
+  await expect(visitor.getByRole("alert")).toHaveText("This username is already taken.");
 
   await visitor.getByLabel("Username").fill("admin");
   await create.click();
   await expect(visitor.getByRole("alert")).toHaveText(
-    "This handle is reserved, please choose another one.",
+    "This username is reserved, please choose another one.",
   );
 
   await visitor.getByLabel("Username").fill(ANNA.handle);
@@ -99,7 +99,7 @@ test("reset: the link sets a new password; signing in works with the new one, no
   await visitor.goto(url);
   await expect(visitor.getByRole("heading", { name: "Set new password" })).toBeVisible();
   await expect(visitor.getByText(`@${ANNA.handle}`)).toBeVisible();
-  await expect(visitor.getByLabel("Name")).toHaveCount(0);
+  await expect(visitor.getByLabel("Name", { exact: true })).toHaveCount(0);
   await visitor.getByLabel("New password").fill(fresh);
   await visitor.getByLabel("Repeat password").fill(fresh);
   await visitor.getByRole("button", { name: "Set password" }).click();

@@ -60,7 +60,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   // Create an agent: the handle follows the name.
   await page.getByRole("button", { name: "New agent" }).click();
   const agentDialog = page.getByRole("dialog", { name: "New agent" });
-  await agentDialog.getByLabel("Name").fill("Comfy Bot");
+  await agentDialog.getByLabel("Name", { exact: true }).fill("Comfy Bot");
   await expect(agentDialog.getByLabel("Username")).toHaveValue("comfy-bot");
   await agentDialog.getByRole("button", { name: "Save" }).click();
   await expect(agentDialog).toBeHidden();
@@ -73,8 +73,10 @@ test("agent → token → the token works against the API → revoke → 401", a
   await expect(comfy.getByText("No tokens yet")).toBeVisible();
   await comfy.getByRole("button", { name: "New token" }).click();
   const dialog = page.getByRole("dialog", { name: "New token for Comfy Bot" });
-  await expect(dialog.getByLabel("Name")).toHaveValue(/^Comfy Bot \d{4}-\d{2}-\d{2}$/);
-  await dialog.getByLabel("Name").fill("Workstation");
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(
+    /^Comfy Bot \d{4}-\d{2}-\d{2}$/,
+  );
+  await dialog.getByLabel("Name", { exact: true }).fill("Workstation");
   await expect(dialog.getByRole("checkbox", { name: /^Write/ })).toBeChecked();
   await dialog.getByRole("checkbox", { name: /^Comment/ }).uncheck();
   await dialog.getByRole("checkbox", { name: "Moon Base" }).check();
@@ -182,7 +184,7 @@ test("my tokens: an admin's personal token is never an admin", async ({ page, ba
 
   await page.getByRole("button", { name: "New token" }).click();
   const dialog = page.getByRole("dialog", { name: "New token" });
-  await dialog.getByLabel("Name").fill("Laptop CLI");
+  await dialog.getByLabel("Name", { exact: true }).fill("Laptop CLI");
   await dialog.getByRole("checkbox", { name: /^Write/ }).check();
   await dialog.getByRole("checkbox", { name: /^Comment/ }).check();
   await dialog.getByLabel("Expires").selectOption("never");
@@ -257,7 +259,9 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
   await page.getByRole("button", { name: "New token" }).click();
   const dialog = page.getByRole("dialog", { name: "New token" });
   // Without input: name and all three scopes are preselected.
-  await expect(dialog.getByLabel("Name")).toHaveValue(/^Command line \d{4}-\d{2}-\d{2}$/);
+  await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue(
+    /^Command line \d{4}-\d{2}-\d{2}$/,
+  );
   await dialog.getByRole("button", { name: "Create token" }).click();
   const token = await readToken(page.getByRole("dialog", { name: "Token created" }));
   const client = createKisteClient({ baseUrl: baseURL, token });
@@ -280,7 +284,9 @@ test.describe("on a phone", () => {
     await page.goto("/admin/agents");
     await page.getByRole("button", { name: "New agent" }).tap();
     const agentDialog = page.getByRole("dialog", { name: "New agent" });
-    await agentDialog.getByLabel("Name").fill("A very long agent name for a tiny phone screen");
+    await agentDialog
+      .getByLabel("Name", { exact: true })
+      .fill("A very long agent name for a tiny phone screen");
     await agentDialog.getByRole("button", { name: "Save" }).tap();
     await expect(agentDialog).toBeHidden();
     const bot = card(page, "A very long agent name for a tiny phone screen");
@@ -288,7 +294,9 @@ test.describe("on a phone", () => {
     await bot.getByRole("button", { name: "New token" }).tap();
 
     const dialog = page.getByRole("dialog", { name: /^New token for/ });
-    await dialog.getByLabel("Name").fill("Workstation with a long name for the phone");
+    await dialog
+      .getByLabel("Name", { exact: true })
+      .fill("Workstation with a long name for the phone");
     await dialog.getByRole("checkbox", { name: "Moon Base" }).check();
     await dialog.getByRole("button", { name: "Create token" }).tap();
     const shown = page.getByRole("dialog", { name: "Token created" });

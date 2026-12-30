@@ -45,8 +45,8 @@ class PortTaken extends Error {}
  * with this port and this data directory. An answer on `/health` alone would not prove that, because on a port the
  * server did not get, another Kiste server (say, that of a parallel run) might answer.
  */
-async function launch(port: number) {
-  const url = `http://localhost:${port}`;
+async function launch(port: number, host: string) {
+  const url = `http://${host}:${port}`;
   const dataDir = mkdtempSync(join(tmpdir(), "kiste-e2e-"));
   const child = spawn(process.execPath, [SERVER_ENTRY], {
     env: {
@@ -116,10 +116,10 @@ async function launch(port: number) {
 }
 
 /** Starts a server with an empty data directory on a free port; `stop` ends it and cleans up. */
-async function startServer() {
+async function startServer(host: string) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await launch(await freePort());
+      return await launch(await freePort(), host);
     } catch (err) {
       if (!(err instanceof PortTaken) || attempt >= PORT_ATTEMPTS) throw err;
     }
@@ -190,6 +190,16 @@ export function originOf(context: BrowserContext): string {
 export type Credentials = { handle: string; password: string };
 
 /**
+ * For `test.use(PLAIN_HTTP)` at the top of a spec: Kiste is opened as `http://kiste.test:<port>`, the way it runs in a
+ * home network. Unlike `localhost` that is no secure context, so browser features such as `navigator.clipboard` are
+ * missing.
+ */
+export const PLAIN_HTTP = {
+  host: "kiste.test",
+  launchOptions: { args: ["--host-resolver-rules=MAP kiste.test 127.0.0.1"] },
+};
+
+/**
  * `test` with a Kiste server of its own per test: fresh database, fixed admin token, free port.
  * That way flows do not depend on each other and run in parallel, even two runs at the same time; `page`
  * opens its URLs relative to this server.
@@ -205,15 +215,18 @@ export type Credentials = { handle: string; password: string };
  * depend on `locale`); on teardown their guards check (after a flush) and then they are closed.
  */
 export const test = base.extend<{
+  /** Host name in the server's address; anything but `localhost` needs `PLAIN_HTTP` for the browser to find it. */
+  host: string;
   server: { url: string; dataDir: string };
   baseURL: string;
   cspGuard: undefined;
   openAs: (user: Credentials) => Promise<Page>;
   visitor: Page;
 }>({
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright requires a destructuring pattern here.
-  server: async ({}, use) => {
-    const server = await startServer();
+  host: ["localhost", { option: true }],
+
+  server: async ({ host }, use) => {
+    const server = await startServer(host);
     try {
       await use(server);
     } finally {
