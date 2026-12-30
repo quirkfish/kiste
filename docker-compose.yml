@@ -7,9 +7,9 @@
 #
 #   docker compose exec kiste node src/setup.ts --url http://<address of this computer>:3000
 #
-# All settings are environment variables and optional. Put KISTE_BIND, KISTE_HTTP_PORT, KISTE_PUBLIC_URL and
-# KISTE_ADMIN_TOKEN into a file named `.env` next to this one; uncomment the others here, every value shown is the
-# default. The server refuses to start on an invalid value. Details: docs/features.md#environment-variables.
+# All settings are optional and go into a file named `.env` next to this one, one per line (KISTE_BIND=0.0.0.0). This
+# file can stay as it is, so that an upgrade can replace it. The server refuses to start on an invalid value. Details:
+# docs/features.md#environment-variables.
 services:
   kiste:
     # The published image; KISTE_VERSION pins a release (for example 0.1.0), `latest` is the newest one.
@@ -24,7 +24,7 @@ services:
       # KISTE_HTTP_PORT is the port you open, if 3000 is taken.
       - "${KISTE_BIND:-127.0.0.1}:${KISTE_HTTP_PORT:-3000}:3000"
     environment:
-      # Both are taken from `.env` if they are there. No value here: Kiste then runs without them.
+      # A name without a value passes on what `.env` says, and nothing if it says nothing: the default applies then.
       #
       # Not needed at home: without it, Kiste works at every address you open it at. Set it behind a reverse proxy, to
       # the address users open, with scheme and without a trailing slash (https://kiste.example.org): the web UI then
@@ -36,23 +36,24 @@ services:
       # when no admin can sign in any more.
       KISTE_ADMIN_TOKEN:
 
-      # Log level: fatal, error, warn, info, debug, trace or silent. The log is JSON on stdout.
-      # KISTE_LOG_LEVEL: info
+      # Log level: fatal, error, warn, info (default), debug, trace or silent. The log is JSON on stdout.
+      KISTE_LOG_LEVEL:
 
-      # Concurrent background jobs (thumbnails, metadata), 1-16.
-      # KISTE_JOB_CONCURRENCY: 1
+      # Concurrent background jobs (thumbnails, metadata), 1-16. Default: 1.
+      KISTE_JOB_CONCURRENCY:
 
-      # Maximum size in bytes of one file uploaded through a presigned URL or as a resumable (tus) upload (4 GiB).
-      # KISTE_MAX_UPLOAD_BYTES: 4294967296
+      # Maximum size in bytes of one file uploaded through a presigned URL or as a resumable (tus) upload.
+      # Default: 4294967296 (4 GiB).
+      KISTE_MAX_UPLOAD_BYTES:
 
-      # Days in the trash before permanent deletion; 0 means never.
-      # KISTE_TRASH_DAYS: 30
+      # Days in the trash before permanent deletion; 0 means never. Default: 30.
+      KISTE_TRASH_DAYS:
 
-      # Days to keep security and content events in the audit log; 0 means unlimited. Applies to new entries only.
-      # KISTE_AUDIT_RETENTION_DAYS: 0
+      # Days to keep security and content events in the audit log; 0 means unlimited (default). New entries only.
+      KISTE_AUDIT_RETENTION_DAYS:
 
-      # Days to keep downloads, issued download URLs and account locks in the audit log; 0 means unlimited.
-      # KISTE_AUDIT_ACCESS_RETENTION_DAYS: 90
+      # Days to keep downloads, issued download URLs and account locks in the audit log; 0 means unlimited. Default: 90.
+      KISTE_AUDIT_ACCESS_RETENTION_DAYS:
 
       # Set by the image; only change them together with `ports` and `volumes` below.
       # KISTE_PORT: 3000

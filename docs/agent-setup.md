@@ -9,45 +9,48 @@ You are an AI agent, and a person has asked you to set up Kiste for them: a self
 - The person may not know Docker, ports or tokens. Speak their language, use everyday words, ask one question at a time, and suggest an answer where you can. Find out yourself what you can find out.
 - Say what you are about to do before you install, change or start something, and wait for a yes. Do not touch other containers, services or firewall rules.
 - Keep the access token out of the conversation. The commands below pass it on without showing it.
-- The person chooses their own password and types it into the browser. Never ask for it, and never create the account for them. The same goes for the password of the server: if a command needs it (`sudo`, SSH without a key), give the person the command to run.
+- The person chooses their own password and types it into the browser. Never ask for it, and never create the account for them. The same goes for the password of the server (`sudo`, SSH without a key).
 - Never make Kiste reachable from the internet (no port forwarding in the router, no public server without `https`).
+
+The commands work in Bash and in PowerShell unless a block names one of them. In Windows PowerShell write `curl.exe` instead of `curl`.
 
 ## 1. Ask where Kiste should run
 
-Ask: **"Should Kiste run on this computer, or on another device in your network, such as a NAS or a home server?"** A device that is always on is better if several computers or a phone should reach it. If it is another device, ask how you get there, usually by SSH: address and user name.
+Ask: **"Should Kiste run on this computer, or on another device in your network, such as a NAS or a home server?"** A device that is always on is better if several computers or a phone should reach it. If it is another device, ask how you get there, usually by SSH: address and user name. If you get there, put `ssh user@nas` in front of the `docker` commands in steps 2, 4 and 5.
 
-If you cannot run commands on that device, you can still guide the person: most NAS systems have a Docker app that takes a Compose file (Container Manager on Synology, Container Station on QNAP, Portainer, Dockge). Give them the file from step 3 and the lines for `.env`, and let them run the commands in the app's terminal for the container `kiste`, there without `docker compose exec kiste` in front.
+If you do not get there, or if `docker` there needs `sudo`, the person does these steps and you guide them: [If you cannot run the commands yourself](#if-you-cannot-run-the-commands-yourself).
 
 ## 2. Check the computer
 
-Run these on the computer Kiste should run on:
+Run these for the computer Kiste should run on:
 
 ```bash
-docker compose version          # needed: Docker with Compose, or Podman (`podman compose`)
-docker ps -a --format '{{.Names}}  {{.Image}}  {{.Ports}}'
+docker compose version
+docker ps -a
 ```
 
-- No Docker: offer to install it the way its [documentation](https://docs.docker.com/engine/install/) describes for that system, on a desktop computer Docker Desktop.
-- A container from `ghcr.io/quirkfish/kiste` exists already: do not install a second one. Go on with step 4.
+- Needed is Docker with Compose, or Podman (then `podman` instead of `docker` everywhere). If there is none, offer to install it the way its [documentation](https://docs.docker.com/engine/install/) describes for that system, on a desktop computer Docker Desktop.
+- A container from `ghcr.io/quirkfish/kiste` exists already: do not install a second one. Ask the person at which address they open it; `curl -fsS <address>/api/v1/health` shows its version. With 0.3.0 or older, offer to [upgrade](operations.md#from-03-or-older) it first, because the commands below do not exist there. Its directory is under `com.docker.compose.project.working_dir` in the output of `docker inspect <container>`. Then go on with step 4.
 - Something else uses port 3000: use another one, for example 3300 (`KISTE_HTTP_PORT` in step 3), and that number in every address below.
 
 ## 3. Install and start
 
-In a new directory `kiste` on that computer:
+On the computer Kiste should run on, in a directory `kiste` in the home directory (if that exists already with something else in it, choose another name):
 
 ```bash
-mkdir -p kiste && cd kiste
+mkdir ~/kiste
+cd ~/kiste
 curl -fsSLO https://raw.githubusercontent.com/quirkfish/kiste/main/docker-compose.yml
 ```
 
-If Kiste runs on **another device**, or if a phone or a second computer should reach it, create a file named `.env` next to it. Without it, only the computer itself can open Kiste.
+If Kiste runs on **another device**, or if a phone or a second computer should reach it, create a plain text file named `.env` in the same directory. Without it, only the computer itself can open Kiste.
 
 ```bash
 KISTE_BIND=0.0.0.0
 # KISTE_HTTP_PORT=3300
 ```
 
-Then start it. The second command returns when Kiste is ready:
+Then start it, still in that directory. The second command returns when Kiste is ready:
 
 ```bash
 docker compose pull
@@ -59,40 +62,61 @@ docker compose up -d --wait
 - on this computer only: `http://localhost:3000`
 - on another device: `http://<name or IP address>:3000`. Prefer a name if the network knows one (`http://nas.local:3000`, `http://nas.fritz.box:3000`), because it stays the same when the IP address changes. With an IP address, tell the person to let the router always give the device the same one.
 
-Check from the computer you run on that `curl -fsS <address>/api/v1/health` answers (`curl.exe` in Windows PowerShell; do not use a web fetch tool, it usually cannot reach a home network). Kiste needs no setting for its address: it works at every address it is opened at.
+Check from the computer you run on that `curl -fsS <address>/api/v1/health` answers (do not use a web fetch tool, it usually cannot reach a home network). Kiste needs no setting for its address: it works at every address it is opened at.
 
 ## 4. Connect yourself
 
 This creates an agent in Kiste under the name you give and hands its token straight to your configuration. Use your own name, such as `Claude Code` or `Codex`: your work will appear under it. The token reaches all projects and is valid for a year.
 
-`TOKEN_COMMAND` below stands for one of these:
+`TOKEN_COMMAND` below stands for one of these. `kiste-kiste-1` is the name of the container; `docker ps` shows it if it is another one. Do not run the command by itself: it prints the token.
 
 ```bash
-cd kiste && docker compose exec -T kiste node src/setup.ts token Claude Code                  # Kiste on this computer
-ssh user@nas 'cd kiste && docker compose exec -T kiste node src/setup.ts token Claude Code'   # Kiste on another device
+docker exec kiste-kiste-1 node src/setup.ts token Claude Code                  # Kiste on this computer
+ssh user@nas docker exec kiste-kiste-1 node src/setup.ts token Claude Code     # Kiste on another device
 ```
 
-**Claude Code** (in PowerShell the same):
+### Claude Code
+
+If `claude mcp list` shows an entry named `kiste` already, ask whether it may be replaced, then remove it with `claude mcp remove --scope user kiste`.
 
 ```bash
-claude mcp add --transport http --scope user kiste <address>/mcp --header "Authorization: Bearer $(TOKEN_COMMAND)"
-claude mcp list
+# Bash
+token="$(TOKEN_COMMAND)" && claude mcp add --transport http --scope user kiste <address>/mcp --header "Authorization: Bearer $token"
 ```
 
-`claude mcp list` must show `kiste` as connected. If there is an entry named `kiste` already, ask whether it may be replaced, then run `claude mcp remove --scope user kiste` first. A failed attempt leaves an entry without a token: remove it the same way and try again.
+```powershell
+# PowerShell
+$token = TOKEN_COMMAND
+if ($token) { claude mcp add --transport http --scope user kiste <address>/mcp --header "Authorization: Bearer $token" }
+```
 
-**Codex**: `codex mcp add` cannot store a token, so add this section to `~/.codex/config.toml`, unless `[mcp_servers.kiste]` is there already:
+Then `claude mcp list` must show `kiste` as connected. If the command `claude` does not exist, as with the Claude desktop app, use the program you are running in: `"$CLAUDE_CODE_EXECPATH" mcp …` in Bash, `& $env:CLAUDE_CODE_EXECPATH mcp …` in PowerShell.
+
+### Codex
+
+`codex mcp add` cannot store a token, so add a section to `~/.codex/config.toml`. If `[mcp_servers.kiste]` is there already, ask whether it may be replaced, and delete that section first.
 
 ```bash
-token="$(TOKEN_COMMAND)" && printf '\n[mcp_servers.kiste]\nurl = "%s"\nhttp_headers = { "Authorization" = "Bearer %s" }\n' "<address>/mcp" "$token" >> ~/.codex/config.toml
+# Bash
+token="$(TOKEN_COMMAND)" && mkdir -p ~/.codex && printf '\n[mcp_servers.kiste]\nurl = "%s"\nhttp_headers = { "Authorization" = "Bearer %s" }\n' "<address>/mcp" "$token" >> ~/.codex/config.toml && curl -fsS -H "Authorization: Bearer $token" <address>/api/v1/auth/me
 ```
 
-**Any other agent**: add an MCP server for all projects of the person, not only the current one, with the transport "Streamable HTTP", the address `<address>/mcp` and the header `Authorization: Bearer <token>`. If you have to see the token to do that, say so.
+```powershell
+# PowerShell (not with >>, which may write another encoding and break the file)
+$token = TOKEN_COMMAND
+if ($token) { [IO.File]::AppendAllText("$HOME/.codex/config.toml", "`n[mcp_servers.kiste]`nurl = `"<address>/mcp`"`nhttp_headers = { `"Authorization`" = `"Bearer $token`" }`n"); curl.exe -fsS -H "Authorization: Bearer $token" <address>/api/v1/auth/me }
+```
+
+The last part checks the token: it must print the agent you just created.
+
+### Any other agent
+
+Add an MCP server for all projects of the person, not only the current one, with the transport "Streamable HTTP", the address `<address>/mcp` and the header `Authorization: Bearer <token>`. Check the token with a request to `<address>/api/v1/auth/me` as above. If you have to see the token to do that, say so.
 
 ## 5. Let the person create their account
 
 ```bash
-docker compose exec kiste node src/setup.ts --url <address>
+docker exec kiste-kiste-1 node src/setup.ts --url <address>
 ```
 
 It prints a link that contains a setup code and works until the first account exists. Give the person the link and tell them:
@@ -100,7 +124,7 @@ It prints a link that contains a setup code and works until the first account ex
 - They choose a name and a password of at least 12 characters. The username is suggested from the name and cannot be changed later.
 - At an address with `http://` the browser says "Not secure". In a home network that is expected; step 6 has a way around it.
 
-Wait until they say that they see the start page. Since you are connected already, Kiste does not ask them to connect an agent.
+Wait until they say that they see the start page. Since you have been in touch already, Kiste does not ask them to connect an agent.
 
 ## 6. Offer what may be useful, do not insist
 
@@ -119,13 +143,25 @@ Tell the person briefly:
 
 How to work with Kiste afterwards is in the MCP server's own instructions and in [agents.md](agents.md).
 
+## If you cannot run the commands yourself
+
+This is the way if you have no access to the device, or if `docker` there needs `sudo`: a password prompt does not work inside the commands of step 4. The person does steps 2 and 3, creates the account, and connects you from the browser.
+
+1. **Install.** With a terminal on the device, give the person the commands of steps 2 and 3, with `sudo` in front of `docker`. Without one, most NAS systems have a Docker app that takes a Compose file (Container Manager on Synology, Container Station on QNAP, Portainer, Dockge). Give them the content of `docker-compose.yml` with two changes: without the line `build: .`, and with `"3000:3000"` as the port, so that other devices reach it.
+2. **Account.** The log of the container, which such an app shows with one click, contains `"setupCode":"…"` until the first account exists. The person opens `<address>/setup`, enters the code and creates the account. (The app's terminal for the container does not help: there is no shell in it.)
+3. **Connect.** The start page then offers **Connect agent**. The person chooses you, copies the text Kiste shows and pastes it into this conversation; you do what it says. Tell them before that the text contains your access token. It is only for you, and they can revoke it at any time under Administration → Agents.
+
+Then go on with step 6.
+
 ## If something does not work
 
 | What you see | Reason and remedy |
 |---|---|
-| `Cannot find module … src/setup.ts` | The image is version 0.3.0 or older: `docker compose pull`, then `docker compose up -d --wait`. |
-| `Kiste does not answer` | The server is not running: `docker compose logs kiste` says why. |
+| `exec: "node": executable file not found` or `Cannot find module … src/setup.ts` | The image is version 0.3.0 or older: [upgrade](operations.md#from-03-or-older). |
+| `docker: command not found` over SSH, although it is installed | Commands sent through SSH get a shorter `PATH`. Use the full path, on Synology `/usr/local/bin/docker`; elsewhere the person finds it with `which docker` after signing in. |
+| `sudo: a terminal is required` or `permission denied` for the Docker socket | Go on with [If you cannot run the commands yourself](#if-you-cannot-run-the-commands-yourself). |
+| `Kiste does not answer` | The server is not running: `docker logs kiste-kiste-1` says why. |
 | `Kiste is already set up` | An account exists. The person signs in; if nobody knows the password, see [recovery](features.md#recovery-without-an-admin-account). |
-| `health` answers on the computer itself, but not from others | `KISTE_BIND=0.0.0.0` is missing in `.env` (then `docker compose up -d`), or a firewall blocks the port. |
-| "Kiste does not accept changes at this address" | `KISTE_PUBLIC_URL` is set to another address. Correct it in `.env`, or remove it if there is no reverse proxy, then `docker compose up -d`. |
-| The MCP server answers 401 | The token is wrong, revoked or expired. Remove the entry and repeat step 4. |
+| `health` answers on the computer itself, but not from others | `KISTE_BIND=0.0.0.0` is missing in `.env` (then `docker compose up -d`), a compose file from version 0.3 or older ignores it ([upgrade](operations.md#from-03-or-older)), or a firewall blocks the port. |
+| "Kiste does not accept changes at this address" | `KISTE_PUBLIC_URL` is set to another address, in `.env` or by a compose file from version 0.3 or older. Correct it, or remove it if there is no reverse proxy, then `docker compose up -d`. |
+| The MCP server answers 401 | The entry has no token, or one that is wrong, revoked or expired. Remove the entry and repeat step 4. |

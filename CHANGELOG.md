@@ -4,6 +4,35 @@ All notable changes to Kiste. Versions follow [Semantic Versioning](https://semv
 contain breaking changes, which are listed first. Entries are drafted from the [Conventional Commits](https://www.conventionalcommits.org/)
 on `main` with `pnpm changelog draft <version>` and then edited by hand ([releasing](docs/releasing.md)).
 
+## [0.4.0] - unreleased
+
+### Breaking changes
+
+- Kiste no longer generates an admin token on first start. A new Kiste is set up with a setup code or a link that
+  contains it (`docker compose exec kiste node src/setup.ts --url <address>`). An admin token you have configured, or one
+  an older version generated, keeps working.
+- `docker-compose.yml` no longer sets `KISTE_PUBLIC_URL`, and all settings now go into `.env`. **Take over the new file
+  when you upgrade**, otherwise nothing of this applies to you:
+  [From 0.3 or older](docs/operations.md#from-03-or-older).
+
+### Features
+
+- An AI agent can set up Kiste: give it one sentence from the [README](README.md#quick-start), and it installs Kiste,
+  connects itself and hands you a link to create your account ([instructions for agents](docs/agent-setup.md)).
+- Kiste works at every address you open it at, also by IP address over plain `http`. `KISTE_PUBLIC_URL` is only needed
+  behind a reverse proxy.
+- **Connect agent** (start page, Administration → Agents): one dialog creates the agent and its token, shows one text to
+  paste into Claude Code, Codex or another agent, and says when it has been in touch.
+- Setup and invitations suggest the username from the name and show it with an `@`.
+- The ports of `docker-compose.yml` can be set in `.env` (`KISTE_BIND`, `KISTE_HTTP_PORT`).
+
+### Fixes
+
+- Copy buttons in dialogs copied nothing over plain `http` and still said "Copied". Long tokens and commands wrap, and
+  one click selects all of them.
+
+There are no migrations.
+
 ## [0.3.0] - 2026-12-22
 
 ### Features

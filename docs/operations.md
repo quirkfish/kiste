@@ -41,11 +41,11 @@ The stop takes as long as the copy. Agents that upload during that time get conn
 SQLite's online backup copies the database consistently while Kiste keeps running. The runtime image has no shell and no `sqlite3`, but Node's built-in `node:sqlite` module can do it:
 
 ```bash
-docker compose exec kiste node --disable-warning=ExperimentalWarning -e \
+docker compose exec kiste /nodejs/bin/node --disable-warning=ExperimentalWarning -e \
   "const s = require('node:sqlite'); s.backup(new s.DatabaseSync('/data/kiste.db'), '/data/kiste-snapshot.db')"
 docker compose cp kiste:/data/kiste-snapshot.db ./kiste-snapshot.db
 docker compose cp kiste:/data/blobs ./blobs
-docker compose exec kiste node -e "require('node:fs').rmSync('/data/kiste-snapshot.db')"
+docker compose exec kiste /nodejs/bin/node -e "require('node:fs').rmSync('/data/kiste-snapshot.db')"
 ```
 
 Copy `blobs/` **after** the database snapshot: files created later are harmless extras, but a file the snapshot refers to must be there. A file the trash deletes permanently between the two steps can still be missing in the copy; if that matters, use the backup with a stop. Outside the container (`pnpm dev`, a server without Docker) the same works with `sqlite3 kiste.db ".backup kiste-snapshot.db"`. Never copy `kiste.db` alone while Kiste runs: without its `-wal` file the copy can miss recent changes or be corrupt.
@@ -99,6 +99,24 @@ docker compose up -d --build
 ```
 
 Watch the start with `docker compose logs -f kiste`: the line `"msg":"started"` means the migrations went through. If the start fails, the old version cannot read the migrated database: restore the backup and start the old version again.
+
+### From 0.3 or older
+
+Take over the new `docker-compose.yml` as well. The old one sets `KISTE_PUBLIC_URL` to `http://localhost:3000` unless you changed it, publishes the port on `127.0.0.1` only, and does not pass on most of what is in `.env`. In the directory of the old file, after a backup:
+
+```bash
+mv docker-compose.yml docker-compose.old.yml
+curl -fsSLO https://raw.githubusercontent.com/quirkfish/kiste/main/docker-compose.yml
+```
+
+Put what you had changed in the old file into `.env`: `KISTE_PUBLIC_URL` if you set it to an address of your own, `KISTE_BIND=0.0.0.0` if other devices open the port directly, `KISTE_HTTP_PORT` for another port, and the other [variables](features.md#environment-variables) under the same name. If you pin `KISTE_VERSION`, raise it. If you changed the name of the volume or of the service, change it again in the new file; otherwise Kiste starts with an empty volume (the old one is still there). Then:
+
+```bash
+docker compose pull
+docker compose up -d --wait
+```
+
+Accounts, sessions and tokens stay valid, also an admin token that an older version generated and logged on first start.
 
 ## Key and token rotation
 

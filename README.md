@@ -42,8 +42,9 @@ You need Docker with Compose (or Podman with `podman compose`). The image [`ghcr
 1. **Get the Compose file:**
 
    ```bash
-   mkdir kiste && cd kiste
-   curl -fsSLO https://raw.githubusercontent.com/quirkfish/kiste/main/docker-compose.yml
+   mkdir kiste
+   cd kiste
+   curl -fsSLO https://raw.githubusercontent.com/quirkfish/kiste/main/docker-compose.yml   # Windows PowerShell: curl.exe
    ```
 
 2. **Kiste on a NAS or home server?** So that your other devices reach it, create a file `.env` next to it with this line. Skip this if you only use Kiste on the computer it runs on.
@@ -133,7 +134,7 @@ pnpm build                                 # web app and CLI bundle
 pnpm api:generate                          # regenerate packages/api after API changes
 ```
 
-In development the web UI runs at http://localhost:5173 (Vite, proxying `/api` to the server). For demo data, run `KISTE_ADMIN_TOKEN=<admin token> pnpm seed` against the running, still empty server (`--url` if it is not at http://localhost:3000). For the end-to-end tests, install the browser once with `pnpm --filter @kiste/web exec playwright install chromium`.
+In development the web UI runs at http://localhost:5173 (Vite, proxying `/api` to the server). For demo data, start the server with a token of your choice (`KISTE_ADMIN_TOKEN=<at least 16 characters> pnpm dev`) and, while it is still empty, run `pnpm seed` with the same variable (`--url` if it is not at http://localhost:3000). For the end-to-end tests, install the browser once with `pnpm --filter @kiste/web exec playwright install chromium`.
 
 Repository layout:
 

@@ -90,7 +90,7 @@ kiste login http://localhost:3000                       # asks for the token wit
 kiste whoami
 ```
 
-Use a file on the `PATH`, not a shell alias: aliases do not work in non-interactive shells, where agents run. The file is a program from the server, so outside `localhost` Kiste belongs behind `https`.
+Use a file on the `PATH`, not a shell alias: aliases do not work in non-interactive shells, where agents run. The file is a program from the server, so outside `localhost` and a network you trust, Kiste belongs behind `https`.
 
 - **Token**: an API token (`kiste_…`, [ADR 0008](decisions/0008-api-tokens-scopes-and-project-restriction.md)) or the admin token. Humans create personal tokens under "My tokens" in the user menu; agents get theirs from a global admin (Administration → Agents). Scripts pass it on stdin (`printf %s "$TOKEN" | kiste login <url>`); the CLI never takes it as an argument.
 - **Stored** in `$XDG_CONFIG_HOME/kiste/config.json`, otherwise `~/.config/kiste/config.json` (Windows: `%APPDATA%\kiste\config.json`), with mode 0600, one token per server ([ADR 0031](decisions/0031-cli-tokens-per-server.md)). A stored token is only sent to the server it was stored for; the server of the last login is the default.
@@ -137,7 +137,7 @@ kiste comment --resolve <id> --fixed-in 3
 
 ## MCP
 
-Kiste is an MCP server (Streamable HTTP) at `<address of your Kiste>/mcp`. The easiest way in is **Connect agent** (Administration → Agents, or the start page as long as there is no agent, [ADR 0038](decisions/0038-setup-and-connecting-an-agent.md)): choose Claude Code, Codex or another agent and give it the text Kiste shows. The dialog creates the agent and its token (`read`, `write` and `comment`, all projects, valid for a year) and shows when the agent has been in touch. By hand, with Claude Code:
+Kiste is an MCP server (Streamable HTTP) at `<address of your Kiste>/mcp`. The easiest way in is **Connect agent** (Administration → Agents, or the start page until an agent has been in touch, [ADR 0038](decisions/0038-setup-and-connecting-an-agent.md)): choose Claude Code, Codex or another agent and give it the text Kiste shows. The dialog creates the agent and its token (`read`, `write` and `comment`, all projects, valid for a year) and shows when the agent has been in touch. By hand, with Claude Code:
 
 ```bash
 claude mcp add --transport http --scope user kiste http://localhost:3000/mcp --header "Authorization: Bearer <TOKEN>"
@@ -151,7 +151,7 @@ claude mcp add --transport http --scope user kiste http://localhost:3000/mcp --h
 
 ## Accounts and roles
 
-On the first visit the **setup** page creates the first user as a global admin. It needs the **setup code**, which the server logs on every start until the setup is done and `docker compose exec kiste node src/setup.ts` shows again; with `--url <address>` that command prints a link that contains the code. The admin token works too, if one is set. Everyone else joins by **invitation**: a global admin opens Administration → Users → "Invite person" (optionally with project roles right away) and passes on the link, which is shown only once. The invitee picks a name, a username (the *handle*, suggested from the name; others mention them with it, and it cannot be changed) and a password (at least 12 characters). Agents are created under Administration → Agents and are never invited ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
+On the first visit the **setup** page creates the first user as a global admin. It needs the **setup code**, which the server logs on every start until the setup is done and `docker compose exec kiste node src/setup.ts` shows again; with `--url <address>` that command prints a link that contains the code. If `KISTE_ADMIN_TOKEN` is set, that token works too, and the log leaves out the code. Everyone else joins by **invitation**: a global admin opens Administration → Users → "Invite person" (optionally with project roles right away) and passes on the link, which is shown only once. The invitee picks a name, a username (the *handle*, suggested from the name; others mention them with it, and it cannot be changed) and a password (at least 12 characters). Agents are created under Administration → Agents and are never invited ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
 
 **Forgotten password**: a global admin issues a **reset link** on the account card (Administration → Users; default 24 hours, at most 7 days, optionally revoking the account's personal tokens). Opening it sets a new password and ends all sessions of the account. People change their own password under "Account"; that ends their other sessions and revokes an open reset link. There is no email.
 
@@ -205,7 +205,7 @@ A guest link shows **one** asset in **one frozen version** to someone without an
 
 ### Environment variables
 
-All configuration is through environment variables (`environment:` in `docker-compose.yml`). The server refuses to start on an invalid value.
+All configuration is through environment variables. With Docker Compose they go into a file `.env` next to `docker-compose.yml`, one per line (`KISTE_TRASH_DAYS=0`); `docker compose up -d` applies a change. The server refuses to start on an invalid value; an empty one counts as not set.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -222,16 +222,17 @@ All configuration is through environment variables (`environment:` in `docker-co
 
 Retention values are whole numbers up to 36500.
 
-Two more variables are read by `docker-compose.yml`, not by the server; like all others they go into a file `.env` next to it:
+Three more variables in `.env` are read by `docker-compose.yml`, not by the server:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `KISTE_BIND` | `127.0.0.1` | Who can open Kiste: only this computer, or with `0.0.0.0` every device in the network |
 | `KISTE_HTTP_PORT` | `3000` | The port you open |
+| `KISTE_VERSION` | `latest` | The version to run, for example `0.3.0` |
 
 ### Behind a reverse proxy
 
-Put Kiste behind `https` whenever it is reachable from outside a network you trust: the CLI is a program downloaded from the server, tokens travel in headers, and guest links need `https`. Set `KISTE_PUBLIC_URL` to the public address, let the proxy pass on `Host`, and treat the proxy's access log as described under [Guest links](#guest-links).
+Put Kiste behind `https` whenever it is reachable from outside a network you trust: the CLI is a program downloaded from the server, tokens travel in headers, and guest links need `https`. Set `KISTE_PUBLIC_URL` to the public address, let the proxy pass on `Host` and set `X-Forwarded-Proto`, and treat the proxy's access log as described under [Guest links](#guest-links).
 
 By default `docker-compose.yml` publishes port 3000 only on `127.0.0.1`: a proxy on the same host reaches Kiste at `http://127.0.0.1:3000`, other machines do not reach it at all. A proxy on another host needs the port on an interface it can reach (`KISTE_BIND=<address>`); Docker publishes ports past host firewalls such as ufw, so restrict that interface or network instead.
 
@@ -257,12 +258,13 @@ The database and the `blobs/` directory together are a complete backup of the co
 If the last admin forgot their password, the admin token issues a reset link without the web UI. If none is set yet, put `KISTE_ADMIN_TOKEN=<at least 32 random characters>` into `.env` and run `docker compose up -d` first:
 
 ```bash
-curl -fsS -H "Authorization: Bearer $KISTE_ADMIN_TOKEN" http://localhost:3000/api/v1/accounts   # find the account ID
+KISTE=http://<address you open Kiste at>:3000
+curl -fsS -H "Authorization: Bearer $KISTE_ADMIN_TOKEN" $KISTE/api/v1/accounts   # find the account ID
 curl -fsS -X POST -H "Authorization: Bearer $KISTE_ADMIN_TOKEN" -H "Content-Type: application/json" \
-  -d '{}' http://localhost:3000/api/v1/accounts/<id>/password-reset                              # response: url
+  -d '{}' $KISTE/api/v1/accounts/<id>/password-reset                              # response: url
 ```
 
-Open the `url` from the response in a browser and set a new password.
+Open the `url` from the response in a browser and set a new password. The link carries the address used in the command (or `KISTE_PUBLIC_URL`), so on a server do not use `localhost` there.
 
 ### Server log
 
