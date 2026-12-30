@@ -47,12 +47,15 @@ type Connection = {
  * Then it waits for the first contact and says what to do next. `children` is the trigger; admins only.
  *
  * As with `TokenDialog`, the token cannot be shown again: a click outside does not close the dialog once it is there.
+ * `agentName` preselects an agent that exists but has not been in touch.
  */
 export function ConnectDialog({
   children,
+  agentName,
   onOpenChange,
 }: {
   children: ReactNode;
+  agentName?: string;
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -88,7 +91,11 @@ export function ConnectDialog({
             }}
           />
         ) : (
-          <ChooseAgent onPendingChange={setPending} onConnected={setConnection} />
+          <ChooseAgent
+            agentName={agentName}
+            onPendingChange={setPending}
+            onConnected={setConnection}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -96,16 +103,20 @@ export function ConnectDialog({
 }
 
 function ChooseAgent({
+  agentName = CLIENT_NAMES.claude,
   onConnected,
   onPendingChange,
 }: {
+  agentName?: string;
   onConnected: (connection: Connection) => void;
   onPendingChange: (pending: boolean) => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<ConnectClient>("claude");
-  const [name, setName] = useState(CLIENT_NAMES.claude);
+  const [kind, setKind] = useState<ConnectClient>(
+    () => CONNECT_CLIENTS.find((option) => CLIENT_NAMES[option] === agentName) ?? "other",
+  );
+  const [name, setName] = useState(agentName);
   const agents = useQuery(agentsQuery);
   const handle = suggestHandle(name);
   const existing = agents.data?.find((agent) => agent.handle === handle);

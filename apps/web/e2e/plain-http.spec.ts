@@ -87,6 +87,20 @@ test("an agent that set Kiste up is connected already: the start page asks for n
   await expect(connectHeading(page)).toBeHidden();
 });
 
+test("an outdated setup link on a phone: the message is on the screen, at the code it asks for", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/setup#AAAA-AAAA-AAAA");
+  await page.getByLabel("Name", { exact: true }).fill("Robin");
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await page.getByLabel("Repeat password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Set up" }).click();
+  await expect(page.getByRole("alert")).toContainText("This setup code is not right");
+  await expect(page.getByLabel("Setup code")).toBeFocused();
+  await expect(page.getByRole("alert")).toBeInViewport();
+});
+
 test("over plain http a token is copied out of the dialog", async ({ page, server }) => {
   await openSetupLink(page, server);
   await page.goto("/tokens");

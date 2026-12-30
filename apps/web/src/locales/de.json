@@ -32,7 +32,7 @@
     "connect": {
       "title": "Verbinde deinen Agenten",
       "text": "Kiste ist bereit. Verbinde als Nächstes Claude Code, Codex oder einen anderen KI-Agenten: Er legt seine Bilder, Modelle und Sounds hier ab, und du sagst ihm, was passt und was nicht.",
-      "silent": "{{name}} hat Zugang, hat sich aber noch nicht gemeldet. Starte den Agenten neu oder beginne eine neue Sitzung. Hilft das nicht, verbinde ihn noch einmal.",
+      "silent": "{{name}} hat sich noch nicht gemeldet. Hast du dem Agenten den Text aus Kiste schon gegeben, starte ihn neu oder beginne eine neue Sitzung. Sonst verbinde ihn jetzt.",
       "hide": "Jetzt nicht"
     },
     "noProjects": {
@@ -1663,7 +1663,7 @@
     "title": "Einrichtung",
     "intro": "Lege dein Konto an. Du wirst Admin dieser Kiste.",
     "code": "Setup-Code",
-    "codeHint": "Er steht im Log des Kiste-Containers. Oder du zeigst ihn im Ordner der docker-compose.yml mit diesem Befehl an: {{command}}. Du kannst auch den ganzen Setup-Link einfügen. Hast du KISTE_ADMIN_TOKEN gesetzt, trage das ein.",
+    "codeHint": "Er steht im Log des Kiste-Containers. Du kannst auch den ganzen Setup-Link einfügen oder das KISTE_ADMIN_TOKEN, falls du eins gesetzt hast. Im Ordner der docker-compose.yml zeigt ihn dieser Befehl noch einmal an: {{command}}",
     "submit": "Einrichten",
     "errors": {
       "unauthorized": "Dieser Setup-Code stimmt nicht. Sieh auf dem Server noch einmal nach und trage ihn hier ein."
@@ -1760,7 +1760,7 @@
       "envHint": "Für die CLI und Skripte, ohne Anmeldung.",
       "copyEnv": "Umgebungsvariablen kopieren",
       "mcp": "MCP in Claude Code",
-      "mcpHint": "Für jedes Projekt auf diesem Rechner. Was Claude Code dann tut, erscheint unter dem Namen, dem das Token gehört.",
+      "mcpHint": "Für jedes Projekt auf diesem Rechner. Was Claude Code dann tut, erscheint unter dem Namen, für den das Token ausgestellt ist.",
       "copyMcp": "MCP-Befehl kopieren",
       "done": "Fertig"
     },

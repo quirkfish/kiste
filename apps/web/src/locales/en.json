@@ -32,7 +32,7 @@
     "connect": {
       "title": "Connect your agent",
       "text": "Kiste is ready. Next, connect Claude Code, Codex or another AI agent: it puts its images, models and sounds here, and you tell it what fits and what does not.",
-      "silent": "{{name}} has access but has not been in touch yet. Restart it, or start a new session in it. If that does not help, connect it again.",
+      "silent": "{{name}} has not been in touch yet. If you have given it the text from Kiste already, restart it or start a new session in it. Otherwise connect it now.",
       "hide": "Not now"
     },
     "noProjects": {
@@ -1663,7 +1663,7 @@
     "title": "Setup",
     "intro": "Create your account. You become the admin of this Kiste.",
     "code": "Setup code",
-    "codeHint": "You find it in the log of the Kiste container, or with this command in the folder of docker-compose.yml: {{command}}. You can also paste the whole setup link. If you set KISTE_ADMIN_TOKEN, enter that.",
+    "codeHint": "You find it in the log of the Kiste container. You can also paste the whole setup link, or KISTE_ADMIN_TOKEN if you have set one. In the folder of docker-compose.yml, this command shows the code again: {{command}}",
     "submit": "Set up",
     "errors": {
       "unauthorized": "This setup code is not right. Look it up again on the server and enter it here."

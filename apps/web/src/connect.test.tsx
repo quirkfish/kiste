@@ -72,9 +72,9 @@ test("closed before the agent got in touch: the card stays, names the agent and 
   fireEvent.click(dialog().getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  expect(await screen.findByText(/^Codex has access but has not been in touch yet/)).toBeTruthy();
+  expect(await screen.findByText(/^Codex has not been in touch yet/)).toBeTruthy();
   await open();
-  fireEvent.click(dialog().getByRole("radio", { name: "Codex" }));
+  expect((dialog().getByRole("radio", { name: "Codex" }) as HTMLInputElement).checked).toBe(true);
   next();
   await screen.findByRole("dialog", { name: "Give this text to Codex" });
   expect(calls.filter((c) => c.route === "POST /agents")).toHaveLength(1);

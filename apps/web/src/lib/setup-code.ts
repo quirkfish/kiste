@@ -6,18 +6,18 @@ let link = { code: "" };
 const listeners = new Set<() => void>();
 
 /**
- * The code in whatever someone has at hand: the bare code, the fragment, or the whole link. Chat apps and documents like
- * to replace the hyphens. Otherwise unchanged, because the field also takes the admin token.
+ * The code in whatever someone has at hand: the bare code or the whole link. Chat apps and documents like to replace the
+ * hyphens. Otherwise unchanged, because the field also takes the admin token.
  */
 export const cleanSetupCode = (value: string) =>
   value
     .trim()
-    .replace(/^(.*\/setup)?#/, "")
+    .replace(/^.*\/setup#/, "")
     .replace(/[\u2010-\u2015\u2212]/g, "-");
 
 /** Remembers the code from the fragment, in memory only. */
 export function rememberSetupCode(hash: string) {
-  link = { code: cleanSetupCode(hash) };
+  link = { code: cleanSetupCode(hash.replace(/^#/, "")) };
   for (const listener of listeners) listener();
 }
 

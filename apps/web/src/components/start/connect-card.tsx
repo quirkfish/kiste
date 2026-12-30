@@ -50,7 +50,7 @@ function Card({ userId }: { userId: string }) {
         {silent ? t("start.connect.silent", { name: silent.name }) : t("start.connect.text")}
       </p>
       <div className="flex flex-wrap gap-2">
-        <ConnectDialog onOpenChange={setConnecting}>
+        <ConnectDialog agentName={silent?.name} onOpenChange={setConnecting}>
           <Button>
             <PlugIcon />
             {t("connect.open")}

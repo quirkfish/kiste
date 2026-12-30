@@ -108,6 +108,11 @@ test("a setup link opened in the tab that already shows the setup is used, also 
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
   await screen.findByRole("alert");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Setup code")));
+  await act(() => router.navigate({ to: "/setup", hash: "OLD1-OLD1-OLD1" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  await screen.findByRole("alert");
 
   // What a chat app makes of the link: en dashes instead of hyphens.
   type("Setup code", "http://192.168.1.5:3000/setup#K7QF\u20132MXA\u20139TRW");
@@ -116,9 +121,10 @@ test("a setup link opened in the tab that already shows the setup is used, also 
   const sent = calls.filter((c) => c.route === "POST /setup");
   expect(sent.map((c) => c.headers.get("authorization"))).toEqual([
     "Bearer OLD0-OLD0-OLD0",
+    "Bearer OLD1-OLD1-OLD1",
     "Bearer K7QF-2MXA-9TRW",
   ]);
-  expect(sent[1]?.body).toMatchObject({ name: "Alex" });
+  expect(sent[2]?.body).toMatchObject({ name: "Alex" });
 });
 
 test("the setup link opened again after the setup leads to the start page, not to a login", async () => {

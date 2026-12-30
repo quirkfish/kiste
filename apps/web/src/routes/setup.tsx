@@ -2,7 +2,7 @@ import { NAME_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@kiste/core";
 import { KisteApiError, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
 import { AuthPage, Field, FormError, field } from "@/components/form";
@@ -52,7 +52,7 @@ function SetupPage() {
     }
   }
   const setup = useMutation({
-    mutationFn: async (form: FormData) => {
+    mutationFn: async ({ form }: { form: FormData; link: object }) => {
       if (field(form, "password") !== field(form, "passwordRepeat")) {
         throw new Error("password_mismatch");
       }
@@ -78,6 +78,14 @@ function SetupPage() {
       await navigate({ to: "/" });
     },
   });
+  // A link opened since then brings another code: the error of the last attempt no longer applies.
+  const error = setup.variables?.link === link ? setup.error : null;
+  const wrongCode = error instanceof KisteApiError && error.status === 401;
+  const codeInput = useRef<HTMLInputElement>(null);
+  // The message stands at the code, the first field, and the page scrolls there: on a phone the button is far below.
+  useEffect(() => {
+    if (wrongCode && setup.submittedAt) codeInput.current?.focus();
+  }, [wrongCode, setup.submittedAt]);
 
   return (
     <AuthPage title={t("setup.title")}>
@@ -86,20 +94,24 @@ function SetupPage() {
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          setup.mutate(new FormData(e.currentTarget));
+          setup.mutate({ form: new FormData(e.currentTarget), link });
         }}
       >
         {askForCode && (
-          <Field
-            label={t("setup.code")}
-            hint={t("setup.codeHint", { command: SETUP_COMMAND })}
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-          />
+          <div className="grid gap-1.5">
+            <Field
+              ref={codeInput}
+              label={t("setup.code")}
+              hint={t("setup.codeHint", { command: SETUP_COMMAND })}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+            />
+            {wrongCode && <FormError error={error} scope="setup" />}
+          </div>
         )}
         <Field
           label={t("auth.name")}
@@ -132,7 +144,7 @@ function SetupPage() {
           autoComplete="new-password"
           required
         />
-        <FormError error={setup.error} scope="setup" />
+        {!wrongCode && <FormError error={error} scope="setup" />}
         <Button type="submit" disabled={setup.isPending}>
           {t("setup.submit")}
         </Button>
