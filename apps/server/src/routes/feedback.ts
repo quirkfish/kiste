@@ -6,6 +6,7 @@ import { type Db, openFeedback } from "@kiste/core/db";
 import { allowedProjects } from "../access.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import { FeedbackQuery, OpenFeedbackSchema, toOpenFeedbackDto } from "../schemas.ts";
 
 const DESCRIPTION = `What the actor should work on next, agent or human, with session or token:
@@ -30,7 +31,7 @@ Changes are: a new thread, a reply or edit by others, the reopening of a thread 
 
 Links point absolutely into the web UI. Comments come as Markdown, raw metadata never.`;
 
-export function feedbackRoutes(db: Db, publicUrl: string) {
+export function feedbackRoutes(db: Db, publicUrl: PublicUrl) {
   const router = createRouter();
 
   router.openapi(
@@ -65,7 +66,7 @@ export function feedbackRoutes(db: Db, publicUrl: string) {
         projectIds: allowedProjects(actor),
         since: since === undefined ? undefined : new Date(since),
       });
-      return c.json(toOpenFeedbackDto(result, publicUrl), 200);
+      return c.json(toOpenFeedbackDto(result, publicUrl(c)), 200);
     },
   );
 

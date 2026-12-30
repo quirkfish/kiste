@@ -9,6 +9,7 @@ import {
   type IdempotencyScope,
   releaseIdempotencyKey,
 } from "@kiste/core/db";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -85,9 +86,10 @@ export type IdempotentOptions = {
   stored?: (body: unknown) => unknown;
   /**
    * The body of a repetition from what was stored (default: unchanged). Gets the actor so routes with the project in
-   * the body check the role again (ADR 0016): an error they throw is the response of the repetition.
+   * the body check the role again (ADR 0016): an error they throw is the response of the repetition. `c` is the
+   * repetition's context, for absolute URLs.
    */
-  replayed?: (stored: unknown, actor: Actor) => unknown;
+  replayed?: (stored: unknown, actor: Actor, c: Context) => unknown;
 };
 
 /**
@@ -151,7 +153,7 @@ export function idempotent(db: Db, options: IdempotentOptions = {}) {
           422,
         );
       }
-      const body = options.replayed ? options.replayed(claim.body, actor) : claim.body;
+      const body = options.replayed ? options.replayed(claim.body, actor, c) : claim.body;
       c.header("Idempotent-Replayed", "true");
       return c.json(body, claim.status as ContentfulStatusCode);
     }

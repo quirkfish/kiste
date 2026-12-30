@@ -17,7 +17,7 @@ import { TrieRouter } from "hono/router/trie-router";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Logger } from "pino";
 import pkg from "../package.json" with { type: "json" };
-import { apiMiddleware, authorize, endpointKey } from "./access.ts";
+import { API_PREFIX, apiMiddleware, authorize, endpointKey } from "./access.ts";
 import { createAccessRecorder, createLockRecorder } from "./audit.ts";
 import { auditPruneMiddleware, createAuditPruner } from "./audit-prune.ts";
 import {
@@ -34,6 +34,7 @@ import { ApiError, errorBody } from "./errors.ts";
 import { MCP_PATH, mcpRoute } from "./mcp.ts";
 import { createRouter, JSON_BODY_LIMIT } from "./openapi.ts";
 import { createPresigner } from "./presign.ts";
+import { publicUrlResolver } from "./public-url.ts";
 import { requestLog } from "./request-log.ts";
 import { accountLinkRoutes } from "./routes/account-links.ts";
 import { accountRoutes } from "./routes/accounts.ts";
@@ -112,8 +113,11 @@ export type AppOptions = {
   adminTokenHash: Buffer;
   /** Key of presigned URLs (`presignSecret` in presign.ts); a random one if not given (URLs then die with the app). */
   presignSecret?: Buffer;
-  /** KISTE_PUBLIC_URL: allowed origin (CSRF), `Secure` cookie with HTTPS, base of absolute links and URLs. */
-  publicUrl: string;
+  /**
+   * KISTE_PUBLIC_URL: allowed origin (CSRF), `Secure` cookie with HTTPS, base of absolute links and URLs. If not given,
+   * all of that follows the address of each request (`public-url.ts`).
+   */
+  publicUrl?: string;
   /** KISTE_MAX_UPLOAD_BYTES: maximum size of a file uploaded through a presigned upload URL (default 4 GiB). */
   maxUploadBytes?: number;
   /** Built web app (apps/web/dist); without it the server serves only the API. */
@@ -135,7 +139,8 @@ export type AppOptions = {
 };
 
 export function createApp(options: AppOptions) {
-  const { logger, db, blobs, uploadDir, adminTokenHash, publicUrl, webDir, cliBundle } = options;
+  const { logger, db, blobs, uploadDir, adminTokenHash, webDir, cliBundle } = options;
+  const publicUrl = publicUrlResolver(options.publicUrl);
   const maxUploadBytes = options.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES;
   const api = createRouter();
   configureAuditRetention(options.auditRetention ?? { eventsDays: 0, accessDays: 90 });
@@ -155,9 +160,10 @@ export function createApp(options: AppOptions) {
 
   // First who (session, admin token, API token), then what: scope and project of a token (ADR 0008, `scopes.ts`).
   const isPublic = (c: Context) => PUBLIC_ROUTES.has(endpointKey(c) ?? "");
-  api.use("*", apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, isPublic })));
+  const isSetup = (c: Context) => endpointKey(c) === `POST ${API_PREFIX}/setup`;
+  api.use("*", apiMiddleware(authenticate({ db, adminTokenHash, publicUrl, isPublic, isSetup })));
   api.use("*", authorize(db));
-  const recheck = every(reauthenticate({ db, adminTokenHash }), authorize(db));
+  const recheck = every(reauthenticate({ db, adminTokenHash, isSetup }), authorize(db));
   // Keep JSON bodies small; files come through /blobs, /uploads and presigned URLs with their own limits
   // (`RAW_BODY_ROUTES`). Every other body is read here with the JSON limit, whatever its `Content-Type` says: the
   // validator parses any `…+json` spelling, and `idempotent()` hashes the body of any type. What the routes see
@@ -267,7 +273,7 @@ export function createApp(options: AppOptions) {
       adminTokenHash,
       publicUrl,
       version: pkg.version,
-      request: (path, init) => app.request(path, init),
+      request: (url, init) => app.request(url, init),
     }),
   );
   // `/.well-known/` does not belong to the web app: after a 401, MCP clients such as Claude Code look there for OAuth

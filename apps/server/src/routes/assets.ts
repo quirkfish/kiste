@@ -25,6 +25,7 @@ import { actingUser } from "../auth.ts";
 import { blobReachOf } from "../blob-reach.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { AssetArchive, createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import {
   AssetCreate,
   AssetKind,
@@ -51,7 +52,7 @@ const AssetParam = z.object({ id: z.string().openapi({ param: { name: "id", in: 
 const tags = ["Assets"];
 const PROJECT_NOT_FOUND = "Project not found";
 
-export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
+export function assetRoutes(db: Db, publicUrl: PublicUrl, blobs: BlobStore) {
   const router = createRouter();
 
   router.openapi(
@@ -87,7 +88,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       const projectIds = allowedProjects(c.get("actor"));
       const page = listAssets(db, { ...c.req.valid("query"), projectIds });
       return c.json(
-        { items: page.items.map((a) => toAssetDto(a, publicUrl)), nextCursor: page.nextCursor },
+        { items: page.items.map((a) => toAssetDto(a, publicUrl(c))), nextCursor: page.nextCursor },
         200,
       );
     },
@@ -122,7 +123,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       const actor = c.get("actor");
       accessibleProject(db, actor, input.project, "editor");
       const audit = auditContext(c);
-      if (!version) return c.json(toAssetDto(createAsset(db, input, audit), publicUrl), 201);
+      if (!version) return c.json(toAssetDto(createAsset(db, input, audit), publicUrl(c)), 201);
       const created = createVersions(
         db,
         { kind: "asset", asset: input, version: { ...version, blobReach: blobReachOf(actor) } },
@@ -131,7 +132,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       );
       return c.json(
         {
-          ...toAssetDto(created.asset, publicUrl),
+          ...toAssetDto(created.asset, publicUrl(c)),
           warnings: createdVersionWarnings(db, created.version),
         },
         201,
@@ -152,7 +153,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
     (c) => {
       const { ref } = c.req.valid("query");
       return c.json(
-        toAssetDto(getAssetByRef(db, ref, allowedProjects(c.get("actor"))), publicUrl),
+        toAssetDto(getAssetByRef(db, ref, allowedProjects(c.get("actor"))), publicUrl(c)),
         200,
       );
     },
@@ -166,7 +167,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       request: { params: AssetParam },
       responses: { 200: json(AssetSchema, "Asset"), ...errorResponses(404) },
     }),
-    (c) => c.json(toAssetDto(getAsset(db, c.req.valid("param").id), publicUrl), 200),
+    (c) => c.json(toAssetDto(getAsset(db, c.req.valid("param").id), publicUrl(c)), 200),
   );
 
   router.openapi(
@@ -181,7 +182,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       c.json(
         toAssetDto(
           updateAsset(db, c.req.valid("param").id, c.req.valid("json"), auditContext(c)),
-          publicUrl,
+          publicUrl(c),
         ),
         200,
       ),
@@ -203,7 +204,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
         c.json(
           toAssetDto(
             setAssetArchived(db, c.req.valid("param").id, action === "archive", auditContext(c)),
-            publicUrl,
+            publicUrl(c),
           ),
           200,
         ),
@@ -231,7 +232,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
             actingUser(c.get("actor")).userId,
             auditContext(c),
           ),
-          publicUrl,
+          publicUrl(c),
         ),
         200,
       ),
@@ -249,7 +250,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
     }),
     (c) =>
       c.json(
-        toAssetDto(restoreAsset(db, c.req.valid("param").id, auditContext(c)), publicUrl),
+        toAssetDto(restoreAsset(db, c.req.valid("param").id, auditContext(c)), publicUrl(c)),
         200,
       ),
   );
@@ -303,7 +304,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
             { reason: c.req.valid("json").reason, by: actingUser(c.get("actor")).userId },
             auditContext(c),
           ),
-          publicUrl,
+          publicUrl(c),
         ),
         200,
       ),
@@ -322,7 +323,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       c.json(
         toAssetDto(
           clearDeletionSuggestion(db, c.req.valid("param").id, auditContext(c)),
-          publicUrl,
+          publicUrl(c),
         ),
         200,
       ),
@@ -349,7 +350,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
             { purpose: c.req.valid("json").purpose, by: actingUser(c.get("actor")).userId },
             auditContext(c),
           ),
-          publicUrl,
+          publicUrl(c),
         ),
         200,
       ),
@@ -365,7 +366,10 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       responses: { 200: json(AssetSchema, "Mark removed"), ...errorResponses(404) },
     }),
     (c) =>
-      c.json(toAssetDto(clearNeeded(db, c.req.valid("param").id, auditContext(c)), publicUrl), 200),
+      c.json(
+        toAssetDto(clearNeeded(db, c.req.valid("param").id, auditContext(c)), publicUrl(c)),
+        200,
+      ),
   );
 
   router.openapi(
@@ -389,7 +393,7 @@ export function assetRoutes(db: Db, publicUrl: string, blobs: BlobStore) {
       // `authorize` checks the source (path, project admin); editor suffices in the target.
       const target = accessibleProject(db, c.get("actor"), c.req.valid("json").project, "editor");
       const moved = moveAsset(db, c.req.valid("param").id, target.id, auditContext(c));
-      return c.json(toAssetDto(moved, publicUrl), 200);
+      return c.json(toAssetDto(moved, publicUrl(c)), 200);
     },
   );
 

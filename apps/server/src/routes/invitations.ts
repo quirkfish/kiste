@@ -19,6 +19,7 @@ import { adminOnly } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import { orNull, ProjectRole, UserRef, webUrl } from "../schemas.ts";
 
 /** Path of the acceptance page in the web UI; the token goes into the fragment, never into the path. */
@@ -115,7 +116,7 @@ export const toInvitationDto = (i: Invitation): z.infer<typeof InvitationSchema>
 const tags = ["Accounts"];
 const ADMIN_ONLY = "Only with admin sign-in or admin token, never with an API token.";
 
-export function invitationRoutes(db: Db, publicUrl: string) {
+export function invitationRoutes(db: Db, publicUrl: PublicUrl) {
   const router = createRouter();
 
   router.openapi(
@@ -146,7 +147,7 @@ export function invitationRoutes(db: Db, publicUrl: string) {
         undefined,
         auditContext(c),
       );
-      const url = `${webUrl(publicUrl, INVITATION_PAGE)}#t=${token}`;
+      const url = `${webUrl(publicUrl(c), INVITATION_PAGE)}#t=${token}`;
       return c.json({ ...toInvitationDto(invitation), token, url }, 201);
     },
   );

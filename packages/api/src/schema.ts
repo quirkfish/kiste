@@ -69,8 +69,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Initial setup: create the first user as admin and sign in (admin token only)
-         * @description After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.
+         * Initial setup: create the first user as admin and sign in
+         * @description With the setup code from the server log (or `node src/setup.ts` in the container) or the admin token as bearer token. The setup code works here only and expires with the setup. After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.
          */
         post: {
             parameters: {

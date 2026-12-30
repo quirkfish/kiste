@@ -10,6 +10,7 @@ import { describe, expect, test } from "vitest";
 import { accountLinkContext, auditContext, issuerContext, systemContext } from "./audit.ts";
 import { authenticate, type Issuer, issuerOf } from "./auth.ts";
 import { createRouter } from "./openapi.ts";
+import { publicUrlResolver } from "./public-url.ts";
 
 const ADMIN_TOKEN = "admin-token-for-the-context";
 const ORIGIN = "http://localhost:3000";
@@ -32,8 +33,9 @@ function setup() {
     authenticate({
       db,
       adminTokenHash: createHash("sha256").update(ADMIN_TOKEN).digest(),
-      publicUrl: ORIGIN,
+      publicUrl: publicUrlResolver(ORIGIN),
       isPublic: (c) => c.req.path === "/redeem",
+      isSetup: () => false,
     }),
   );
   app.get("/kontext", (c) => c.json(auditContext(c)));

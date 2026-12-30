@@ -22,7 +22,6 @@ const app = createApp({
   blobs: createLocalBlobStore(join(dir, "blobs")),
   uploadDir: join(dir, "uploads"),
   adminTokenHash: Buffer.alloc(32),
-  publicUrl: "http://localhost:3000",
   // The database is closed right away; a cleanup run after the response would find it closed.
   auditPrune: false,
 });

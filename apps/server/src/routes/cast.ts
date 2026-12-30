@@ -7,6 +7,7 @@ import { auditContext } from "../audit.ts";
 import type { Actor } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import {
   CastCountsSchema,
   CastQuery,
@@ -43,7 +44,7 @@ const CAST_DESCRIPTION = `The cast of a project (ADR 0025): every asset of kind 
 
 Without \`state\` by the rank of the state, within a state most recent change first (in \`new\` assets in game first), paged with \`cursor\`. \`counts\` names the entries per state and follows \`type\`, not \`state\`. \`asOf\` is the value that "Mark all as seen" passes as \`until\` to \`PUT /projects/{project}/seen\`. Archived assets and assets in the trash are missing. With session or token (\`read\`); the admin token has no user and gets 403.`;
 
-export function castRoutes(db: Db, publicUrl: string) {
+export function castRoutes(db: Db, publicUrl: PublicUrl) {
   const router = createRouter();
 
   router.openapi(
@@ -70,7 +71,7 @@ export function castRoutes(db: Db, publicUrl: string) {
         projectIds: allowedProjects(actor),
         actionableProjectIds: actionableProjects(actor),
       });
-      return c.json(toCastDto(result, project.slug, publicUrl), 200);
+      return c.json(toCastDto(result, project.slug, publicUrl(c)), 200);
     },
   );
 

@@ -1,8 +1,7 @@
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN } from "@kiste/core";
+import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, suggestHandle } from "@kiste/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Field } from "@/components/form";
-import { suggestHandle } from "@/lib/agents";
 
 /** The username belonging to `name`: it follows the name until edited by hand. */
 export function useUsername(name: string) {

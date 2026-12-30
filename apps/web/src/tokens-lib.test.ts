@@ -1,7 +1,11 @@
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, TOKEN_NAME_MAX_LENGTH } from "@kiste/core";
+import {
+  HANDLE_MAX_LENGTH,
+  HANDLE_PATTERN,
+  suggestHandle,
+  TOKEN_NAME_MAX_LENGTH,
+} from "@kiste/core";
 import type { ProjectRole } from "@quirkfish/kiste-api";
 import { expect, test } from "vitest";
-import { suggestHandle } from "./lib/agents";
 import {
   allowedScopes,
   DEFAULT_SCOPES,
@@ -49,7 +53,7 @@ test("snippets: login, environment variables and MCP with address and token", ()
   expect(tokenSnippets("https://kiste.example", token)).toEqual({
     login: "kiste login https://kiste.example",
     env: `KISTE_SERVER=https://kiste.example KISTE_TOKEN=${token}`,
-    mcp: `claude mcp add --transport http kiste https://kiste.example/mcp --header "Authorization: Bearer ${token}"`,
+    mcp: `claude mcp add --transport http --scope user kiste https://kiste.example/mcp --header "Authorization: Bearer ${token}"`,
   });
 });
 

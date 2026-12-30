@@ -63,7 +63,8 @@ export function testApp(
     logger?: Logger;
     webDir?: string;
     cliBundle?: string;
-    publicUrl?: string;
+    /** `null`: without KISTE_PUBLIC_URL, the address follows the request. */
+    publicUrl?: string | null;
     maxUploadBytes?: number;
     auditRetention?: { eventsDays: number; accessDays: number };
     /** Default `false`: the other tests run without the cleanup run, which would otherwise hit databases already closed. */
@@ -82,7 +83,7 @@ export function testApp(
     uploadDir: join(dataDir, "uploads"),
     adminTokenHash: createHash("sha256").update(TEST_TOKEN).digest(),
     presignSecret: presignSecret(dataDir, db).secret,
-    publicUrl: options.publicUrl ?? TEST_PUBLIC_URL,
+    publicUrl: options.publicUrl === null ? undefined : (options.publicUrl ?? TEST_PUBLIC_URL),
     maxUploadBytes: options.maxUploadBytes,
     webDir: options.webDir,
     cliBundle: options.cliBundle,

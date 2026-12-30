@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
-import { openDb } from "@kiste/core/db";
+import { openDb, setupCode } from "@kiste/core/db";
 import { createWorker, VERSION_JOB_TIME_LIMITS, versionJobHandlers } from "@kiste/core/jobs";
 import { createLocalBlobStore } from "@kiste/core/storage";
 import { pino } from "pino";
@@ -28,10 +28,12 @@ if (admin.dropped) {
     "KISTE_ADMIN_TOKEN is set: the admin token generated on first start is no longer valid and was deleted.",
   );
 }
-if (admin.generated) {
+// Whoever has set an admin token can set Kiste up with it; then the log carries no secret.
+const code = config.adminToken ? undefined : setupCode(db);
+if (code) {
   logger.warn(
-    { adminToken: admin.generated },
-    "Admin token created. It is shown only this once; KISTE_ADMIN_TOKEN sets your own.",
+    { setupCode: code },
+    "Kiste is not set up yet: open it in the browser and enter this setup code. `node src/setup.ts` in the container shows it again.",
   );
 }
 

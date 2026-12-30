@@ -29,6 +29,7 @@ import {
   Name,
   Slug,
 } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import {
   AssetRunSchema,
   AssetSchema,
@@ -169,7 +170,7 @@ const DECIDED = "The set is already decided (`set_decided`)";
  */
 const UNKNOWN_ASSET = "-/-/-";
 
-export function candidateRoutes(db: Db, publicUrl: string) {
+export function candidateRoutes(db: Db, publicUrl: PublicUrl) {
   const router = createRouter();
 
   router.openapi(
@@ -207,7 +208,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
         { ...body, project: c.req.valid("param").project },
         auditContext(c),
       );
-      return c.json(toCandidateSetDto(set, publicUrl), 201);
+      return c.json(toCandidateSetDto(set, publicUrl(c)), 201);
     },
   );
 
@@ -246,7 +247,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       });
       return c.json(
         {
-          items: page.items.map((s) => toCandidateSetDto(s, publicUrl)),
+          items: page.items.map((s) => toCandidateSetDto(s, publicUrl(c))),
           nextCursor: page.nextCursor,
         },
         200,
@@ -274,7 +275,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
     }),
     (c) => {
       const runs = listAssetRuns(db, c.req.valid("param").id);
-      return c.json({ items: runs.map((r) => toAssetRunDto(r, publicUrl)) }, 200);
+      return c.json({ items: runs.map((r) => toAssetRunDto(r, publicUrl(c))) }, 200);
     },
   );
 
@@ -311,9 +312,9 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       const page = listCandidates(db, id, c.req.valid("query"));
       return c.json(
         {
-          ...toCandidateSetDto(getCandidateSet(db, id), publicUrl),
+          ...toCandidateSetDto(getCandidateSet(db, id), publicUrl(c)),
           candidates: page.items.map((cand) =>
-            toCandidateDto(cand, allowedProjects(c.get("actor")), publicUrl),
+            toCandidateDto(cand, allowedProjects(c.get("actor")), publicUrl(c)),
           ),
           nextCursor: page.nextCursor,
         },
@@ -353,7 +354,7 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       return c.json(
         {
           items: candidates.map((cand) => ({
-            ...toCandidateDto(cand, allowed, publicUrl),
+            ...toCandidateDto(cand, allowed, publicUrl(c)),
             warnings: createdVersionWarnings(db, cand),
           })),
         },
@@ -392,7 +393,10 @@ export function candidateRoutes(db: Db, publicUrl: string) {
       const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
       const result = promote(db, actor, c.req.valid("param").id, c.req.valid("json"));
       return c.json(
-        { asset: toAssetDto(result.asset, publicUrl), versions: result.versions.map(toVersionDto) },
+        {
+          asset: toAssetDto(result.asset, publicUrl(c)),
+          versions: result.versions.map(toVersionDto),
+        },
         201,
       );
     },
@@ -427,7 +431,7 @@ The response is the set with \`favorite\`, \`pick\` and \`target\` (ref, version
     (c) => {
       const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
       const { set } = favorite(db, actor, c.req.valid("param").id, c.req.valid("json").number);
-      return c.json(toCandidateSetDto(set, publicUrl), 200);
+      return c.json(toCandidateSetDto(set, publicUrl(c)), 200);
     },
   );
 
@@ -468,7 +472,7 @@ Also allowed after a decision. \`isPick\` says whether the candidate is the set'
         ...input,
         ...(hidden ? { asset: UNKNOWN_ASSET } : {}),
       });
-      return c.json(toSetBuiltDto(result, publicUrl), 200);
+      return c.json(toSetBuiltDto(result, publicUrl(c)), 200);
     },
   );
 
@@ -515,7 +519,7 @@ The agent reads the decision in the open feedback (\`FeedbackGroup.decision\`), 
       }
       const actor = { ...actingUser(c.get("actor")), audit: auditContext(c) };
       const { set } = decide(db, actor, c.req.valid("param").id, input);
-      return c.json(toCandidateSetDto(set, publicUrl), 200);
+      return c.json(toCandidateSetDto(set, publicUrl(c)), 200);
     },
   );
 

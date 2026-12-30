@@ -23,6 +23,7 @@ import { auditContext } from "../audit.ts";
 import { type Actor, type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import { ProjectRole, TokenScope } from "../schemas.ts";
 
 export const UserSchema = z
@@ -102,7 +103,7 @@ const userOnly = () => new ApiError(403, "forbidden", "Only when signed in, not 
 const locked = () =>
   new ApiError(429, "locked", "Too many failed attempts, please wait 15 minutes");
 
-export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
+export function authRoutes(db: Db, publicUrl: PublicUrl, guard: PasswordGuard) {
   const router = createRouter();
   const cookie = sessionCookie(publicUrl);
 
@@ -126,9 +127,9 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/setup",
       tags,
       security: [{ bearerAuth: [] }],
-      summary: "Initial setup: create the first user as admin and sign in (admin token only)",
+      summary: "Initial setup: create the first user as admin and sign in",
       description:
-        "After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.",
+        "With the setup code from the server log (or `node src/setup.ts` in the container) or the admin token as bearer token. The setup code works here only and expires with the setup. After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.",
       request: jsonBody(
         z.object({ handle: Handle, name: Name, password: NewPassword }).openapi("SetupInput"),
       ),
@@ -138,7 +139,8 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       },
     }),
     async (c) => {
-      if (c.get("actor").kind !== "admin") throw new ApiError(403, "forbidden", "Admin token only");
+      if (c.get("actor").kind !== "admin")
+        throw new ApiError(403, "forbidden", "Setup code or admin token only");
       const user = await createFirstAdmin(db, c.req.valid("json"), auditContext(c));
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 201);
