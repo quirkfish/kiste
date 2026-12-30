@@ -71,15 +71,31 @@ function Labelled({
   );
 }
 
-/** Labelled input with optional hint. */
+/** Labelled input with optional hint; `prefix` stands fixed in front of the value and does not belong to it ("@"). */
 export function Field({
   label,
   hint,
+  prefix,
+  className,
   ...props
-}: { label: string; hint?: string } & ComponentProps<"input">) {
+}: { label: string; hint?: string; prefix?: string } & ComponentProps<"input">) {
   return (
     <Labelled label={label} hint={hint}>
-      {(aria) => <Input {...aria} {...props} />}
+      {(aria) =>
+        prefix ? (
+          <span className="relative block">
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base text-muted-foreground lg:text-sm"
+            >
+              {prefix}
+            </span>
+            <Input {...aria} {...props} className={cn("pl-8", className)} />
+          </span>
+        ) : (
+          <Input {...aria} {...props} className={className} />
+        )
+      }
     </Labelled>
   );
 }

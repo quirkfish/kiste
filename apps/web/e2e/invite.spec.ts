@@ -29,9 +29,9 @@ test("invitation: the link opens the form without the fragment, creating the acc
   await expect(visitor).toHaveURL(`${baseURL}/invitation`);
   expect(visitor.url()).not.toContain("#");
   await expect(visitor.getByLabel("Name")).toHaveValue(ANNA.name);
-  await expect(visitor.getByLabel("Handle")).toHaveValue("anna-berg");
+  await expect(visitor.getByLabel("Username")).toHaveValue("anna-berg");
 
-  await visitor.getByLabel("Handle").fill(ANNA.handle);
+  await visitor.getByLabel("Username").fill(ANNA.handle);
   await visitor.getByLabel("Password", { exact: true }).fill(ANNA.password);
   await visitor.getByLabel("Repeat password").fill(ANNA.password);
   await visitor.getByRole("button", { name: "Create account" }).click();
@@ -69,17 +69,17 @@ test("invitation: a taken and a reserved handle stay at the form, then the same 
   await visitor.getByLabel("Repeat password").fill(ANNA.password);
   const create = visitor.getByRole("button", { name: "Create account" });
 
-  await visitor.getByLabel("Handle").fill(ADMIN.handle);
+  await visitor.getByLabel("Username").fill(ADMIN.handle);
   await create.click();
   await expect(visitor.getByRole("alert")).toHaveText("This handle is already taken.");
 
-  await visitor.getByLabel("Handle").fill("admin");
+  await visitor.getByLabel("Username").fill("admin");
   await create.click();
   await expect(visitor.getByRole("alert")).toHaveText(
     "This handle is reserved, please choose another one.",
   );
 
-  await visitor.getByLabel("Handle").fill(ANNA.handle);
+  await visitor.getByLabel("Username").fill(ANNA.handle);
   await create.click();
   await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "User menu" })).toContainText(`@${ANNA.handle}`);

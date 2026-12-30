@@ -22,7 +22,7 @@ test("a viewer drops a file on the project page: the notice shows, the drop is c
   await page.context().clearCookies();
 
   await page.goto("/login");
-  await page.getByLabel("Handle").fill(viewer.handle);
+  await page.getByLabel("Username").fill(viewer.handle);
   await page.getByLabel("Password").fill(viewer.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();

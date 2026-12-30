@@ -62,10 +62,10 @@
   "invitations": {
     "invite": "Person einladen",
     "title": "Einladungen",
-    "intro": "Links für neue Personen. Jeder Link funktioniert einmal; Handle und Passwort wählt die Person selbst.",
+    "intro": "Links für neue Personen. Jeder Link funktioniert einmal; Benutzername und Passwort wählt die Person selbst.",
     "dialog": {
       "title": "Person einladen",
-      "description": "Der Link legt ein Konto ohne Admin-Recht an. Wer ihn öffnet, wählt Handle und Passwort."
+      "description": "Der Link legt ein Konto ohne Admin-Recht an. Wer ihn öffnet, wählt Benutzername und Passwort."
     },
     "form": {
       "suggestedName": "Name-Vorschlag",
@@ -130,15 +130,14 @@
   },
   "invite": {
     "loading": "Konto-Link",
-    "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
     "signedIn": "Du bist als {{name}} (@{{handle}}) angemeldet. Wenn du fortfährst, wirst du abgemeldet und mit diesem Konto angemeldet.",
     "invalid": {
       "title": "Link ungültig"
     },
     "invite": {
       "title": "Einladung annehmen",
-      "intro": "Du bist zu Kiste eingeladen. Wähle Name, Handle und Passwort.",
-      "introBy": "{{name}} (@{{handle}}) hat dich zu Kiste eingeladen. Wähle Name, Handle und Passwort.",
+      "intro": "Du bist zu Kiste eingeladen. Wähle Name, Benutzername und Passwort.",
+      "introBy": "{{name}} (@{{handle}}) hat dich zu Kiste eingeladen. Wähle Name, Benutzername und Passwort.",
       "submit": "Konto anlegen"
     },
     "reset": {
@@ -735,7 +734,7 @@
       "tagCount_one": "{{count}} Asset",
       "tagCount_other": "{{count}} Assets",
       "creator": "Ersteller",
-      "creatorPlaceholder": "Handle",
+      "creatorPlaceholder": "Benutzername",
       "from": "Angelegt ab",
       "to": "Angelegt bis",
       "sort": "Sortierung",
@@ -968,7 +967,7 @@
     "newLabel": "Neuer Kommentar",
     "editLabel": "Kommentar bearbeiten",
     "replyLabel": "Antwort",
-    "forVersion": "Kommentar zu Version {{number}}. Markdown wird unterstützt, mit @handle erwähnst du jemanden.",
+    "forVersion": "Kommentar zu Version {{number}}. Markdown wird unterstützt, mit @benutzername erwähnst du jemanden.",
     "submit": "Kommentieren",
     "reply": "Antworten",
     "preview": "Vorschau",
@@ -1019,7 +1018,7 @@
       "fixed_in_before_comment": "Die Version, die es behebt, ist älter als die kommentierte. Wähle diese oder eine spätere.",
       "anchor_invalid": "Der Ort dieses Kommentars passt nicht zur Datei, darum hat der Server ihn abgelehnt."
     },
-    "forVersionAt": "Kommentar zu Version {{number}} ({{place}}). Markdown wird unterstützt, mit @handle erwähnst du jemanden."
+    "forVersionAt": "Kommentar zu Version {{number}} ({{place}}). Markdown wird unterstützt, mit @benutzername erwähnst du jemanden."
   },
   "pins": {
     "point": "Punkt {{number}}",
@@ -1588,7 +1587,7 @@
       "action": "Aktion",
       "allActions": "Alle Aktionen",
       "allInGroup": "Alle: {{group}}",
-      "actor": "Wer (Handle)",
+      "actor": "Wer (Benutzername)",
       "actorPlaceholder": "z. B. anna",
       "range": "Zeitraum",
       "rangeAll": "Gesamter Zeitraum",
@@ -1642,10 +1641,12 @@
   },
   "auth": {
     "tagline": "Agenten liefern, Menschen entscheiden.",
-    "handle": "Handle",
+    "handle": "Benutzername",
     "name": "Name",
     "password": "Passwort",
     "passwordRepeat": "Passwort wiederholen",
+    "handleHint": "Damit meldest du dich an, und so erwähnen dich andere in Kommentaren. Aus deinem Namen vorgeschlagen; später nicht mehr änderbar.",
+    "handleFormat": "Kleinbuchstaben, Ziffern und Bindestriche",
     "passwordHint": "Mindestens {{min}} Zeichen"
   },
   "login": {
@@ -1657,7 +1658,6 @@
     "intro": "Der erste Benutzer wird Admin. Zur Bestätigung wird das Admin-Token gebraucht.",
     "adminToken": "Admin-Token",
     "adminTokenHint": "Aus KISTE_ADMIN_TOKEN oder dem Server-Log beim ersten Start",
-    "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
     "submit": "Einrichten",
     "errors": {
       "unauthorized": "Admin-Token ungültig"
@@ -1791,7 +1791,7 @@
     "name": {
       "title": "Name",
       "label": "Name",
-      "hint": "So erscheinst du in Kommentaren und im Verlauf. Dein Handle @{{handle}} bleibt.",
+      "hint": "So erscheinst du in Kommentaren und im Verlauf. Dein Benutzername @{{handle}} bleibt.",
       "submit": "Name speichern",
       "saved": "Name gespeichert."
     },
@@ -1812,13 +1812,12 @@
     "title": "Agenten",
     "intro": "Agenten sind Identitäten für Werkzeuge wie ComfyUI oder Skripte. Sie haben kein Passwort und arbeiten nur mit Tokens, sind nie Admin und setzen nur den Status „Entwurf“ oder „In Prüfung“. Ihre Arbeit erscheint unter ihrem Namen.",
     "new": "Neuer Agent",
-    "newDescription": "Lege eine Identität für ein Werkzeug an. Der Handle steht in @Erwähnungen und lässt sich später nicht ändern.",
+    "newDescription": "Lege eine Identität für ein Werkzeug an. Du erwähnst es in Kommentaren mit seinem Benutzernamen; der lässt sich später nicht ändern.",
     "renameTitle": "Agent umbenennen",
-    "renameDescription": "Nur der Name ändert sich. Der Handle „@{{handle}}“ bleibt, weil @Erwähnungen, der Verlauf und die Ersteller-Suche ihn verwenden.",
+    "renameDescription": "Nur der Name ändert sich. Der Benutzername „@{{handle}}“ bleibt, weil @Erwähnungen, der Verlauf und die Ersteller-Suche ihn verwenden.",
     "name": "Name",
     "nameHint": "So erscheint der Agent im Verlauf und in Kommentaren, z. B. „ComfyUI“",
-    "handle": "Handle",
-    "handleHint": "Kleinbuchstaben, Ziffern und Bindestriche; nach dem Anlegen fest",
+    "handleHint": "So erwähnst du den Agenten in Kommentaren. Aus dem Namen vorgeschlagen; später nicht mehr änderbar.",
     "list": "Agenten",
     "empty": "Noch keine Agenten",
     "emptyHint": "Lege für jedes Werkzeug, das selbstständig in Kiste arbeitet, einen Agenten an und gib ihm ein Token.",
@@ -1844,8 +1843,8 @@
       "confirm": "Agent aktivieren"
     },
     "errors": {
-      "handle_taken": "Dieser Handle ist bereits vergeben, auch an Menschen.",
-      "invalid": "Ungültige Eingabe: Prüfe den Namen und den Handle."
+      "handle_taken": "Dieser Benutzername ist bereits vergeben, vielleicht an einen Menschen.",
+      "invalid": "Ungültige Eingabe: Prüfe den Namen und den Benutzernamen."
     }
   },
   "uploads": {
@@ -1915,7 +1914,7 @@
     "revokeLabel": "{{name}} das Admin-Recht entziehen",
     "disableDialog": {
       "title": "{{name}} deaktivieren?",
-      "description": "Alle Sitzungen enden sofort, und kein Token gilt, solange das Konto deaktiviert ist; ein offener Reset-Link verfällt. Der Handle bleibt vergeben, die bisherige Arbeit bleibt.",
+      "description": "Alle Sitzungen enden sofort, und kein Token gilt, solange das Konto deaktiviert ist; ein offener Reset-Link verfällt. Der Benutzername bleibt vergeben, die bisherige Arbeit bleibt.",
       "confirm": "Konto deaktivieren"
     },
     "enableDialog": {
@@ -1967,9 +1966,9 @@
   },
   "errors": {
     "account_disabled": "Das Konto ist deaktiviert. Aktiviere es zuerst, dann stelle einen Reset-Link aus.",
-    "handle_reserved": "Dieser Handle ist reserviert, bitte einen anderen wählen.",
-    "handle_taken": "Dieser Handle ist bereits vergeben.",
-    "invalid_credentials": "Handle oder Passwort falsch",
+    "handle_reserved": "Dieser Benutzername ist reserviert, bitte einen anderen wählen.",
+    "handle_taken": "Dieser Benutzername ist bereits vergeben.",
+    "invalid_credentials": "Benutzername oder Passwort falsch",
     "last_admin": "Das würde den letzten aktiven Admin entfernen. Befördere zuerst ein anderes Konto zum Admin.",
     "link_invalid": "Der Link ist ungültig, abgelaufen oder wurde schon benutzt. Bitte einen neuen Link anfordern.",
     "locked": "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.",

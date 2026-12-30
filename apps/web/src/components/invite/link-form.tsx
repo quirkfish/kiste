@@ -1,9 +1,4 @@
-import {
-  HANDLE_MAX_LENGTH,
-  HANDLE_PATTERN,
-  NAME_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-} from "@kiste/core";
+import { NAME_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@kiste/core";
 import { type AccountLinkLookup, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,7 +8,7 @@ import { client, meQuery } from "@/api";
 import { AuthPage, Field, FormError, field } from "@/components/form";
 import { heldActions } from "@/components/sets/held";
 import { Button } from "@/components/ui/button";
-import { suggestHandle } from "@/lib/agents";
+import { UsernameField, useUsername } from "@/components/username-field";
 import { isNotFound } from "@/lib/errors";
 import { forgetInviteToken } from "@/lib/invite";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
@@ -32,9 +27,7 @@ export function LinkForm({ token, link }: { token: string; link: AccountLinkLook
   const me = useQuery(meQuery).data;
   const invite = link.kind === "invite";
   const [name, setName] = useState(invite ? (link.suggestedName ?? "") : "");
-  // The handle follows the name until edited by hand (as when creating an agent).
-  const [handleEdit, setHandleEdit] = useState<string>();
-  const handle = handleEdit ?? suggestHandle(name);
+  const [handle, setHandle] = useUsername(name);
 
   const redeem = useMutation({
     // Carries a secret (invitation and reset link): fail immediately when offline instead of redeeming unnoticed later.
@@ -88,19 +81,11 @@ export function LinkForm({ token, link }: { token: string; link: AccountLinkLook
               maxLength={NAME_MAX_LENGTH}
               required
             />
-            <Field
-              label={t("auth.handle")}
-              hint={t("invite.handleHint")}
-              title={t("invite.handleHint")}
-              name="handle"
+            <UsernameField
+              hint={t("auth.handleHint")}
               value={handle}
-              onChange={(event) => setHandleEdit(event.target.value)}
+              onChange={setHandle}
               autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              pattern={HANDLE_PATTERN.source}
-              maxLength={HANDLE_MAX_LENGTH}
-              required
             />
           </>
         )}

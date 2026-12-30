@@ -205,9 +205,9 @@ test("every filter is kept in the address and triggers exactly one query; the ba
   expect(from).toBeLessThanOrEqual(Date.now() - 24 * HOUR);
 
   // Who: debounced, one query for the whole word.
-  type("Who (handle)", "o");
-  type("Who (handle)", "ol");
-  type("Who (handle)", "@olga");
+  type("Who (username)", "o");
+  type("Who (username)", "ol");
+  type("Who (username)", "@olga");
   await waitFor(() => expect(search().actor).toBe("olga"));
   await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
   expect(auditCalls(calls)).toHaveLength(5);
@@ -216,7 +216,7 @@ test("every filter is kept in the address and triggers exactly one query; the ba
   // Back: the state before “Who”, without recomputing the time range apart from the one query.
   act(() => router.history.back());
   await waitFor(() => expect(search().actor).toBeUndefined());
-  expect((filters().getByLabelText("Who (handle)") as HTMLInputElement).value).toBe("");
+  expect((filters().getByLabelText("Who (username)") as HTMLInputElement).value).toBe("");
   act(() => router.history.back());
   await waitFor(() => expect(search().range).toBeUndefined());
   expect((filters().getByLabelText("Time range") as HTMLSelectElement).value).toBe("");

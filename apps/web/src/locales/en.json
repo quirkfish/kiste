@@ -62,10 +62,10 @@
   "invitations": {
     "invite": "Invite person",
     "title": "Invitations",
-    "intro": "Links for new people. Each link works once; the person chooses their handle and password.",
+    "intro": "Links for new people. Each link works once; the person chooses their username and password.",
     "dialog": {
       "title": "Invite person",
-      "description": "The link creates one account without admin rights. Whoever opens it chooses their handle and password."
+      "description": "The link creates one account without admin rights. Whoever opens it chooses their username and password."
     },
     "form": {
       "suggestedName": "Suggested name",
@@ -130,15 +130,14 @@
   },
   "invite": {
     "loading": "Account link",
-    "handleHint": "For sign-in and @mentions: lowercase letters, digits, hyphens",
     "signedIn": "You are signed in as {{name}} (@{{handle}}). Continuing signs you out and into this account.",
     "invalid": {
       "title": "Link not valid"
     },
     "invite": {
       "title": "Accept invitation",
-      "intro": "You have been invited to Kiste. Choose your name, handle and password.",
-      "introBy": "{{name}} (@{{handle}}) invited you to Kiste. Choose your name, handle and password.",
+      "intro": "You have been invited to Kiste. Choose your name, username and password.",
+      "introBy": "{{name}} (@{{handle}}) invited you to Kiste. Choose your name, username and password.",
       "submit": "Create account"
     },
     "reset": {
@@ -735,7 +734,7 @@
       "tagCount_one": "{{count}} asset",
       "tagCount_other": "{{count}} assets",
       "creator": "Creator",
-      "creatorPlaceholder": "Handle",
+      "creatorPlaceholder": "Username",
       "from": "Created from",
       "to": "Created to",
       "sort": "Sort by",
@@ -968,7 +967,7 @@
     "newLabel": "New comment",
     "editLabel": "Edit comment",
     "replyLabel": "Reply",
-    "forVersion": "Comment on version {{number}}. Markdown is supported; @handle mentions someone.",
+    "forVersion": "Comment on version {{number}}. Markdown is supported; @username mentions someone.",
     "submit": "Comment",
     "reply": "Reply",
     "preview": "Preview",
@@ -1019,7 +1018,7 @@
       "fixed_in_before_comment": "The version that fixes it is older than the commented version. Choose that version or a later one.",
       "anchor_invalid": "The place of this comment does not fit the file, so the server refused it."
     },
-    "forVersionAt": "Comment on version {{number}} ({{place}}). Markdown is supported; @handle mentions someone."
+    "forVersionAt": "Comment on version {{number}} ({{place}}). Markdown is supported; @username mentions someone."
   },
   "pins": {
     "point": "Point {{number}}",
@@ -1588,7 +1587,7 @@
       "action": "Action",
       "allActions": "All actions",
       "allInGroup": "All: {{group}}",
-      "actor": "Who (handle)",
+      "actor": "Who (username)",
       "actorPlaceholder": "e.g. anna",
       "range": "Time range",
       "rangeAll": "All time",
@@ -1642,10 +1641,12 @@
   },
   "auth": {
     "tagline": "Agents deliver, humans decide.",
-    "handle": "Handle",
+    "handle": "Username",
     "name": "Name",
     "password": "Password",
     "passwordRepeat": "Repeat password",
+    "handleHint": "You sign in with it, and others mention you with it in comments. Suggested from your name; it stays fixed afterwards.",
+    "handleFormat": "Lowercase letters, digits and hyphens",
     "passwordHint": "At least {{min}} characters"
   },
   "login": {
@@ -1657,7 +1658,6 @@
     "intro": "The first user becomes admin. The admin token is required to confirm.",
     "adminToken": "Admin token",
     "adminTokenHint": "From KISTE_ADMIN_TOKEN or the server log on first start",
-    "handleHint": "For sign-in and @mentions: lowercase letters, digits, hyphens",
     "submit": "Set up",
     "errors": {
       "unauthorized": "Invalid admin token"
@@ -1791,7 +1791,7 @@
     "name": {
       "title": "Name",
       "label": "Name",
-      "hint": "This is how you appear in comments and the history. Your handle @{{handle}} stays.",
+      "hint": "This is how you appear in comments and the history. Your username @{{handle}} stays.",
       "submit": "Save name",
       "saved": "Name saved."
     },
@@ -1812,13 +1812,12 @@
     "title": "Agents",
     "intro": "Agents are identities for tools such as ComfyUI or scripts. They have no password and work with tokens only, are never admin, and can only set the status “Draft” or “In review”. Their work shows up under their name.",
     "new": "New agent",
-    "newDescription": "Create an identity for a tool. The handle appears in @mentions and cannot be changed later.",
+    "newDescription": "Create an identity for a tool. You mention it in comments with its username, which cannot be changed later.",
     "renameTitle": "Rename agent",
-    "renameDescription": "Only the name changes. The handle “@{{handle}}” stays, because @mentions, history and the creator search use it.",
+    "renameDescription": "Only the name changes. The username “@{{handle}}” stays, because @mentions, history and the creator search use it.",
     "name": "Name",
     "nameHint": "How the agent appears in the history and in comments, e.g. “ComfyUI”",
-    "handle": "Handle",
-    "handleHint": "Lowercase letters, digits and hyphens; fixed after creation",
+    "handleHint": "You mention the agent with it in comments. Suggested from the name; it stays fixed afterwards.",
     "list": "Agents",
     "empty": "No agents yet",
     "emptyHint": "Create an agent for each tool that works in Kiste on its own, then give it a token.",
@@ -1844,8 +1843,8 @@
       "confirm": "Enable agent"
     },
     "errors": {
-      "handle_taken": "This handle is already taken, also by people.",
-      "invalid": "Invalid input: check the name and the handle."
+      "handle_taken": "This username is already taken, maybe by a person.",
+      "invalid": "Invalid input: check the name and the username."
     }
   },
   "uploads": {
@@ -1915,7 +1914,7 @@
     "revokeLabel": "Revoke admin rights of {{name}}",
     "disableDialog": {
       "title": "Disable {{name}}?",
-      "description": "All sessions end immediately, and no token works while the account is disabled; an open reset link expires. The handle stays taken, and past work stays.",
+      "description": "All sessions end immediately, and no token works while the account is disabled; an open reset link expires. The username stays taken, and past work stays.",
       "confirm": "Disable account"
     },
     "enableDialog": {
@@ -1967,9 +1966,9 @@
   },
   "errors": {
     "account_disabled": "This account is disabled. Enable it first, then issue a reset link.",
-    "handle_reserved": "This handle is reserved, please choose another one.",
-    "handle_taken": "This handle is already taken.",
-    "invalid_credentials": "Wrong handle or password",
+    "handle_reserved": "This username is reserved, please choose another one.",
+    "handle_taken": "This username is already taken.",
+    "invalid_credentials": "Wrong username or password",
     "last_admin": "This would remove the last active admin. Make another account an admin first.",
     "link_invalid": "The link is invalid, has expired or has already been used. Please ask for a new link.",
     "locked": "Too many failed attempts. Please try again in 15 minutes.",

@@ -15,7 +15,7 @@ const card = (page: Page, name: string) =>
 /** Signs in through the sign-in page. */
 async function signIn(page: Page, handle: string, password: string) {
   await page.goto("/login");
-  await page.getByLabel("Handle").fill(handle);
+  await page.getByLabel("Username").fill(handle);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
@@ -46,7 +46,7 @@ test("an admin disables, enables and promotes another person; the only admin can
   await expect(dora.getByText("Disabled")).toBeVisible();
 
   await signIn(visitor, DORA.handle, DORA.password);
-  await expect(visitor.getByRole("alert")).toHaveText("Wrong handle or password");
+  await expect(visitor.getByRole("alert")).toHaveText("Wrong username or password");
 
   // Enable: now it works.
   await dora.getByRole("button", { name: `Enable ${DORA.name}` }).click();
@@ -104,7 +104,7 @@ test("account page: change the name and the password, then sign in with the new 
   await expect(page.getByText(/^Password changed\./)).toBeVisible();
 
   await signIn(visitor, ADMIN.handle, ADMIN.password);
-  await expect(visitor.getByRole("alert")).toHaveText("Wrong handle or password");
+  await expect(visitor.getByRole("alert")).toHaveText("Wrong username or password");
   await signIn(visitor, ADMIN.handle, password);
   await expect(visitor.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();
   await expect(visitor.getByRole("button", { name: "User menu" })).toContainText("Erin Admin");

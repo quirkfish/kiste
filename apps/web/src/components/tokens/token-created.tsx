@@ -6,7 +6,10 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/co
 import { useFocusOnMount } from "@/lib/hooks";
 import { tokenSnippets } from "@/lib/tokens";
 
-/** Label, copy button and the text itself, which scrolls sideways on phones instead of widening the page. */
+/**
+ * Label, copy button and the text itself. It wraps instead of scrolling sideways, and one click selects all of it: a
+ * command cut off at the edge gets copied by hand only in part.
+ */
 function Snippet({
   title,
   hint,
@@ -25,7 +28,7 @@ function Snippet({
         <CopyButton text={code} label={copyLabel} />
       </div>
       {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-      <pre className="overflow-x-auto rounded-md bg-secondary p-3 text-xs">
+      <pre className="whitespace-pre-wrap break-all rounded-md bg-secondary p-3 text-xs select-all">
         <code>{code}</code>
       </pre>
     </div>

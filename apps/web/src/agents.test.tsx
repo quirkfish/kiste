@@ -129,15 +129,15 @@ test("create agent: the handle follows the name until changed by hand; the patte
 
   fireEvent.click(await screen.findByRole("button", { name: "New agent" }));
   await screen.findByRole("dialog", { name: "New agent" });
-  const handle = () => screen.getByLabelText("Handle") as HTMLInputElement;
+  const handle = () => screen.getByLabelText("Username") as HTMLInputElement;
   type("Name", "Comfy Bot");
   expect(handle().value).toBe("comfy-bot");
   expect(handle().validity.valid).toBe(true);
 
-  type("Handle", "Bad Handle");
+  type("Username", "Bad Handle");
   expect(handle().validity.patternMismatch).toBe(true);
   expect(handle().maxLength).toBe(32);
-  type("Handle", "comfy");
+  type("Username", "comfy");
   expect(handle().validity.valid).toBe(true);
   type("Name", "Comfy Bot 2");
   expect(handle().value).toBe("comfy");
@@ -163,10 +163,10 @@ test("create agent with a taken handle: message, the dialog stays open with the 
 
   // The text from `agents.errors.handle_taken`, not the general one from `errors.handle_taken`.
   expect((await dialog().findByRole("alert")).textContent).toBe(
-    "This handle is already taken, also by people.",
+    "This username is already taken, maybe by a person.",
   );
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Comfy Bot");
-  expect((screen.getByLabelText("Handle") as HTMLInputElement).value).toBe("comfy-bot");
+  expect((screen.getByLabelText("Username") as HTMLInputElement).value).toBe("comfy-bot");
   fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
   await closed();
 });
@@ -177,10 +177,10 @@ test("renaming changes only the name; the handle stays and is explained", async 
 
   fireEvent.click(await screen.findByRole("button", { name: "Rename Comfy Bot" }));
   await screen.findByRole("dialog", { name: "Rename agent" });
-  expect(screen.queryByLabelText("Handle")).toBeNull();
+  expect(screen.queryByLabelText("Username")).toBeNull();
   expect(
     dialog().getByText(
-      "Only the name changes. The handle “@comfy-bot” stays, because @mentions, history and the creator search use it.",
+      "Only the name changes. The username “@comfy-bot” stays, because @mentions, history and the creator search use it.",
     ),
   ).toBeTruthy();
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Comfy Bot");
@@ -348,7 +348,7 @@ test("in German: agents, confirmation and the explanation of the handle", async 
     expect(await screen.findByText("Angelegt am 01.01.2026")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Comfy Bot umbenennen" }));
     expect(
-      await screen.findByText(/^Nur der Name ändert sich\. Der Handle „@comfy-bot“ bleibt/),
+      await screen.findByText(/^Nur der Name ändert sich\. Der Benutzername „@comfy-bot“ bleibt/),
     ).toBeTruthy();
   } finally {
     await i18n.changeLanguage("en");

@@ -61,7 +61,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   await page.getByRole("button", { name: "New agent" }).click();
   const agentDialog = page.getByRole("dialog", { name: "New agent" });
   await agentDialog.getByLabel("Name").fill("Comfy Bot");
-  await expect(agentDialog.getByLabel("Handle")).toHaveValue("comfy-bot");
+  await expect(agentDialog.getByLabel("Username")).toHaveValue("comfy-bot");
   await agentDialog.getByRole("button", { name: "Save" }).click();
   await expect(agentDialog).toBeHidden();
   const comfy = card(page, "Comfy Bot");
@@ -233,7 +233,7 @@ test("a non-admin sees no admin area, neither in the menu nor at its address", a
   await page.context().clearCookies();
 
   await page.goto("/login");
-  await page.getByLabel("Handle").fill(editor.handle);
+  await page.getByLabel("Username").fill(editor.handle);
   await page.getByLabel("Password").fill(editor.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();

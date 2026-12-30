@@ -13,7 +13,7 @@ export type CreatedLink = { url: string; expiresAt: string };
 /**
  * One-time display of an account link (invitation or password reset, F-71, ADR 0017), modelled on `TokenCreated`: the
  * link to copy, "visible only once", the validity and the warning from `linkWarnings` if it is not suitable for
- * sharing. The link from the server's response is authoritative. The address scrolls sideways inside its box instead of
+ * sharing. The link from the server's response is authoritative. The address wraps inside its box instead of
  * widening the page. Focus goes to the heading so screen readers read it out; `notes` are additional hints (e.g. for the
  * reset link).
  */
@@ -48,7 +48,7 @@ export function LinkCreated({
           <h3 className="font-medium text-sm">{t("invitations.created.link")}</h3>
           <CopyButton text={link.url} label={t("invitations.created.copy")} />
         </div>
-        <code className="block overflow-x-auto whitespace-nowrap rounded-md bg-secondary p-3 font-mono text-sm select-all">
+        <code className="block break-all rounded-md bg-secondary p-3 font-mono text-sm select-all">
           {link.url}
         </code>
         <p className="text-muted-foreground text-xs">

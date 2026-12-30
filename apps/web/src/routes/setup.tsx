@@ -1,11 +1,13 @@
-import { HANDLE_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@kiste/core";
+import { NAME_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@kiste/core";
 import { unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { client, meQuery } from "@/api";
 import { AuthPage, Field, FormError, field } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { UsernameField, useUsername } from "@/components/username-field";
 
 export const Route = createFileRoute("/setup")({
   beforeLoad: async () => {
@@ -19,6 +21,8 @@ function SetupPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [name, setName] = useState("");
+  const [handle, setHandle] = useUsername(name);
   const setup = useMutation({
     mutationFn: async (form: FormData) => {
       if (field(form, "password") !== field(form, "passwordRepeat")) {
@@ -28,8 +32,8 @@ function SetupPage() {
         await client.api.POST("/setup", {
           headers: { Authorization: `Bearer ${field(form, "adminToken")}` },
           body: {
-            name: field(form, "name"),
-            handle: field(form, "handle"),
+            name: name.trim(),
+            handle,
             password: field(form, "password"),
           },
         }),
@@ -61,15 +65,20 @@ function SetupPage() {
           autoComplete="off"
           required
         />
-        <Field label={t("auth.name")} name="name" autoComplete="name" required />
         <Field
-          label={t("auth.handle")}
-          hint={t("setup.handleHint")}
-          name="handle"
-          autoComplete="username"
-          autoCapitalize="none"
-          maxLength={HANDLE_MAX_LENGTH}
+          label={t("auth.name")}
+          name="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          autoComplete="name"
+          maxLength={NAME_MAX_LENGTH}
           required
+        />
+        <UsernameField
+          hint={t("auth.handleHint")}
+          value={handle}
+          onChange={setHandle}
+          autoComplete="username"
         />
         <Field
           label={t("auth.password")}

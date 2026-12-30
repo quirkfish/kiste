@@ -66,8 +66,10 @@ test("handle suggestion follows the name and always matches the pattern and the 
   expect(suggestHandle("  Müller & Söhne  ")).toBe("mueller-soehne");
   expect(suggestHandle("")).toBe("");
   expect(suggestHandle("   ")).toBe("");
-  // Without letters, "item" remains (as for projects); a name that is too long is cut, without a trailing hyphen.
-  expect(suggestHandle("!!!")).toBe("item");
+  // Nothing sensible to suggest: empty, the person chooses. A name that is too long is cut, without a trailing hyphen.
+  expect(suggestHandle("!!!")).toBe("");
+  expect(suggestHandle("Item")).toBe("item");
+  expect(suggestHandle("Admin")).toBe(""); // reserved, the server would refuse it
   expect(suggestHandle(`${"a".repeat(HANDLE_MAX_LENGTH - 1)} bcdef`)).toBe(
     "a".repeat(HANDLE_MAX_LENGTH - 1),
   );

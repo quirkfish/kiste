@@ -19,10 +19,10 @@ test("without a session to the login, then back to the requested page", async ()
   await screen.findByRole("heading", { name: "Sign in" });
   expect(router.state.location.search).toEqual({ redirect: "/account" });
 
-  type("Handle", "alex");
+  type("Username", "alex");
   type("Password", "wrong");
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Wrong handle or password");
+  expect((await screen.findByRole("alert")).textContent).toBe("Wrong username or password");
 
   type("Password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -40,7 +40,7 @@ test("setup while there is no user; sends the admin token", async () => {
   await screen.findByRole("heading", { name: "Setup" });
   type("Admin token", "admin-token-123");
   type("Name", "Alex");
-  type("Handle", "alex");
+  type("Username", "alex");
   type("Password", PASSWORD);
   type("Repeat password", "different");
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
@@ -61,7 +61,7 @@ test("setup with a wrong admin token: message about the token, not about the ses
   await screen.findByRole("heading", { name: "Setup" });
   type("Admin token", "wrong");
   type("Name", "Alex");
-  type("Handle", "alex");
+  type("Username", "alex");
   type("Password", PASSWORD);
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
@@ -85,7 +85,7 @@ test("login clears the query cache: cached data of the previous user is gone aft
     }
   });
 
-  type("Handle", "alex");
+  type("Username", "alex");
   type("Password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await waitFor(() => expect(atLogin).toEqual([["me"]]));
@@ -114,7 +114,7 @@ test("login forgets held actions on sets that belong to another person, without 
     from: "/",
   });
 
-  type("Handle", "alex");
+  type("Username", "alex");
   type("Password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("heading", { name: "Start", level: 1 });
@@ -133,7 +133,7 @@ test("setup clears the query cache as well", async () => {
 
   type("Admin token", "admin-token-123");
   type("Name", "Alex");
-  type("Handle", "alex");
+  type("Username", "alex");
   type("Password", PASSWORD);
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
