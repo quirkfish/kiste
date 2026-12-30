@@ -1,10 +1,9 @@
 // Request log (stdout, pino): one line per request; rejected requests with error code and actor (ADR 0018).
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import type { RequestIdVariables } from "hono/request-id";
 import type { Logger } from "pino";
-import { type AuthVariables, SESSION_COOKIE } from "./auth.ts";
+import { type AuthVariables, sessionToken } from "./auth.ts";
 import type { Env } from "./openapi.ts";
 
 /**
@@ -103,7 +102,7 @@ export function requestLog(logger: Logger) {
       const actor = actorOf(c.get("actor") as AuthVariables["actor"] | undefined);
       if (actor) line.actor = actor;
       const sentCredentials =
-        c.req.header("authorization") !== undefined || getCookie(c, SESSION_COOKIE) !== undefined;
+        c.req.header("authorization") !== undefined || sessionToken(c) !== undefined;
       if (
         status === 403 ||
         status === 429 ||

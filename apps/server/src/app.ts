@@ -25,6 +25,7 @@ import {
   createPasswordGuard,
   type PasswordGuard,
   reauthenticate,
+  SECURE_SESSION_COOKIE,
   SESSION_COOKIE,
 } from "./auth.ts";
 import { readBody } from "./body.ts";
@@ -251,6 +252,7 @@ export function createApp(options: AppOptions) {
     type: "apiKey",
     in: "cookie",
     name: SESSION_COOKIE,
+    description: `Set by signing in on the web. Over https it is called \`${SECURE_SESSION_COOKIE}\`.`,
   });
 
   // TrieRouter on purpose (S-27): the access checks are wildcard middleware, and hono's default RegExpRouter can skip

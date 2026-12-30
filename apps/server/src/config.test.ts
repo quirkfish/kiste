@@ -35,9 +35,18 @@ describe("loadConfig", () => {
     expect(config.maxUploadBytes).toBe(1024 * 1024);
   });
 
-  test("an empty address or admin token counts as not set, as Compose passes a variable without a value", () => {
-    const config = loadConfig({ KISTE_PUBLIC_URL: "", KISTE_ADMIN_TOKEN: "" });
-    expect([config.publicUrl, config.adminToken]).toEqual([undefined, undefined]);
+  test("an empty variable counts as not set, as Compose passes an empty line in .env", () => {
+    const names = [
+      "PORT",
+      "PUBLIC_URL",
+      "ADMIN_TOKEN",
+      "LOG_LEVEL",
+      "MAX_UPLOAD_BYTES",
+      "TRASH_DAYS",
+    ];
+    const empty = Object.fromEntries(names.map((name) => [`KISTE_${name}`, ""]));
+    // Not 0 days: that would mean never deleting anything from the trash.
+    expect(loadConfig(empty)).toEqual(loadConfig({}));
   });
 
   test.each([

@@ -17,10 +17,9 @@ import {
   setPassword,
   setupRequired,
 } from "@kiste/core/db";
-import { getCookie } from "hono/cookie";
 import { reachableProjects } from "../access.ts";
 import { auditContext } from "../audit.ts";
-import { type Actor, type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
+import { type Actor, type PasswordGuard, sessionCookie, sessionToken } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
 import type { PublicUrl } from "../public-url.ts";
@@ -175,7 +174,7 @@ export function authRoutes(db: Db, publicUrl: PublicUrl, guard: PasswordGuard) {
       if (user === "locked") throw locked();
       if (!user) throw new ApiError(401, "invalid_credentials", "Wrong handle or password");
       // The cookie this one replaces would otherwise live on in the database until it expires (issue #42).
-      const replaced = getCookie(c, SESSION_COOKIE);
+      const replaced = sessionToken(c);
       if (replaced) deleteSession(db, replaced);
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 200);
@@ -192,9 +191,7 @@ export function authRoutes(db: Db, publicUrl: PublicUrl, guard: PasswordGuard) {
       responses: { 204: { description: "Signed out" }, ...errorResponses(403) },
     }),
     (c) => {
-      const token = getCookie(c, SESSION_COOKIE);
-      if (token) deleteSession(db, token);
-      cookie.clear(c);
+      cookie.end(c, db);
       return c.body(null, 204);
     },
   );
@@ -257,13 +254,7 @@ export function authRoutes(db: Db, publicUrl: PublicUrl, guard: PasswordGuard) {
       );
       if (result === "locked") throw locked();
       if (!result) throw new ApiError(422, "wrong_password", "The current password is wrong");
-      await setPassword(
-        db,
-        actor.user.id,
-        newPassword,
-        getCookie(c, SESSION_COOKIE),
-        auditContext(c),
-      );
+      await setPassword(db, actor.user.id, newPassword, sessionToken(c), auditContext(c));
       return c.body(null, 204);
     },
   );

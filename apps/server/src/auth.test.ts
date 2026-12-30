@@ -138,6 +138,7 @@ describe("app", () => {
       type: "apiKey",
       in: "cookie",
       name: "kiste_session",
+      description: expect.any(String),
     });
     expect(doc.paths["/health"]?.get.security).toEqual([]);
   });

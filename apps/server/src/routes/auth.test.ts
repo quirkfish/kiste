@@ -176,9 +176,10 @@ describe("Cookie", () => {
     expect(setCookie).not.toContain("Secure");
   });
 
-  test("Secure if KISTE_PUBLIC_URL starts with https", async () => {
+  test("Secure and under its own name if KISTE_PUBLIC_URL starts with https", async () => {
     const { http } = setUp({ publicUrl: "https://kiste.example" });
     const res = await http("POST", "/setup", { bearer: TEST_TOKEN, body: ADMIN });
+    expect(res.setCookie).toMatch(/^__Host-kiste_session=[\w-]{43};/);
     expect(res.setCookie).toContain("Secure");
   });
 

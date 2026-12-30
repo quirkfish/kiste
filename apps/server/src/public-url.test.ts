@@ -159,4 +159,72 @@ describe("session cookie without KISTE_PUBLIC_URL", () => {
     const page = { Origin: "https://kiste.example", "Sec-Fetch-Site": "same-origin" };
     expect((await login("http://kiste.example", page)).cookie).toContain("Secure");
   });
+
+  /** One browser on a host name that leads to Kiste over http and https, with a jar that follows the rules for `Secure`. */
+  async function browser() {
+    const { app, api, db } = testApp({ publicUrl: null });
+    await api("POST", "/setup", ADMIN);
+    const jar = new Map<string, { value: string; secure: boolean }>();
+    const request = async (
+      scheme: "http" | "https",
+      method: string,
+      path: string,
+      body?: object,
+    ) => {
+      const https = scheme === "https";
+      const page = https
+        ? { Origin: "https://nas.example", "Sec-Fetch-Site": "same-origin" }
+        : { Origin: "http://nas.example" };
+      const res = await app.request(`http://nas.example/api/v1${path}`, {
+        method,
+        headers: {
+          Cookie: [...jar]
+            .filter(([, cookie]) => https || !cookie.secure)
+            .map(([name, cookie]) => `${name}=${cookie.value}`)
+            .join("; "),
+          "Content-Type": "application/json",
+          // Browsers leave out `Origin` on their own GET requests, and this proxy sends no `X-Forwarded-Proto`.
+          ...(method === "GET" ? {} : page),
+        },
+        body: body && JSON.stringify(body),
+      });
+      for (const line of res.headers.getSetCookie()) {
+        const [, name = "", value = ""] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
+        const secure = /; Secure/.test(line);
+        if (!https && (secure || jar.get(name)?.secure)) continue;
+        if (/Max-Age=0/.test(line)) jar.delete(name);
+        else jar.set(name, { value, secure });
+      }
+      return res.status;
+    };
+    return {
+      db,
+      jar,
+      login: (scheme: "http" | "https") =>
+        request(scheme, "POST", "/auth/login", {
+          handle: ADMIN.handle,
+          password: ADMIN.password,
+        }),
+      logout: (scheme: "http" | "https") => request(scheme, "POST", "/auth/logout"),
+      me: (scheme: "http" | "https") => request(scheme, "GET", "/auth/me"),
+    };
+  }
+
+  test("signing in over https does not lock out http on the same host name, nor the other way round", async () => {
+    const b = await browser();
+    expect([await b.login("https"), await b.me("https")]).toEqual([200, 200]);
+    expect([await b.login("http"), await b.me("http")]).toEqual([200, 200]);
+    expect(await b.me("https")).toBe(200);
+    expect(await b.logout("https")).toBe(204);
+    expect([await b.me("https"), await b.me("http")]).toEqual([401, 401]);
+    expect([...b.jar.keys()]).toEqual([]);
+  });
+
+  test("renewing the session keeps the cookie Secure behind a proxy that does not announce https", async () => {
+    const b = await browser();
+    await b.login("https");
+    b.db.$client.prepare("update sessions set last_seen_at = last_seen_at - 7200000").run();
+    expect(await b.me("https")).toBe(200);
+    expect([...b.jar.values()].map((cookie) => cookie.secure)).toEqual([true]);
+  });
 });

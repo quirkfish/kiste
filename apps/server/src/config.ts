@@ -35,15 +35,14 @@ const envSchema = z.object({
 export type Config = ReturnType<typeof loadConfig>;
 
 /**
- * Reads the configuration from environment variables; throws on invalid values. An empty KISTE_PUBLIC_URL or
- * KISTE_ADMIN_TOKEN counts as not set: Compose passes `${KISTE_PUBLIC_URL:-}` and an empty line in `.env` that way.
+ * Reads the configuration from environment variables; throws on invalid values. An empty variable counts as not set:
+ * that is how Compose passes an empty line in `.env`, and as a number it would be 0, which for `KISTE_TRASH_DAYS` means
+ * something else entirely.
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env) {
-  const result = envSchema.safeParse({
-    ...env,
-    KISTE_PUBLIC_URL: env.KISTE_PUBLIC_URL || undefined,
-    KISTE_ADMIN_TOKEN: env.KISTE_ADMIN_TOKEN || undefined,
-  });
+  const result = envSchema.safeParse(
+    Object.fromEntries(Object.entries(env).filter(([, value]) => value !== "")),
+  );
   if (!result.success) {
     throw new Error(`Invalid configuration:\n${z.prettifyError(result.error)}`);
   }

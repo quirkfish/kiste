@@ -5,6 +5,7 @@ import { type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
   type ApiToken,
   type Db,
+  deleteSession,
   deleteSetting,
   getActiveUser,
   getSession,
@@ -95,7 +96,18 @@ export const actingUser = (actor: Actor, projectId?: string) => ({
   mayJudge: actor.kind !== "token" || actor.scopes.includes("verdict"),
 });
 
+/** The session cookie over plain http. */
 export const SESSION_COOKIE = "kiste_session";
+/**
+ * The session cookie over https. A name of its own, because one host name can lead to Kiste both ways (`tailscale serve`
+ * next to port 3000): browsers neither send a `Secure` cookie over http nor let a plain one replace it, so with one name
+ * a sign-in over https would silently break every later one over http.
+ */
+export const SECURE_SESSION_COOKIE = "__Host-kiste_session";
+
+/** The session token of the request. Over https both cookies can arrive; the one only https can set counts. */
+export const sessionToken = (c: Context) =>
+  getCookie(c, SECURE_SESSION_COOKIE) ?? getCookie(c, SESSION_COOKIE);
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 
@@ -119,17 +131,28 @@ export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; dro
 
 /** Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` with an HTTPS address (any spelling of the scheme). */
 export function sessionCookie(publicUrl: PublicUrl) {
-  const secure = (c: Context) => new URL(publicUrl(c)).protocol === "https:";
+  // A browser that sends the https cookie is on https, also when a proxy does not say so (no `X-Forwarded-Proto`).
+  const secure = (c: Context) =>
+    new URL(publicUrl(c)).protocol === "https:" ||
+    getCookie(c, SECURE_SESSION_COOKIE) !== undefined;
   return {
     set: (c: Context, token: string) =>
-      setCookie(c, SESSION_COOKIE, token, {
+      setCookie(c, secure(c) ? SECURE_SESSION_COOKIE : SESSION_COOKIE, token, {
         httpOnly: true,
         sameSite: "Lax",
         path: "/",
         secure: secure(c),
         maxAge: SESSION_TTL_MS / 1000,
       }),
-    clear: (c: Context) => deleteCookie(c, SESSION_COOKIE, { path: "/", secure: secure(c) }),
+    /** Ends every session this browser sent along and deletes the cookies it lets go of. */
+    end: (c: Context, db: Db) => {
+      for (const name of [SECURE_SESSION_COOKIE, SESSION_COOKIE]) {
+        const token = getCookie(c, name);
+        if (token) deleteSession(db, token);
+      }
+      if (secure(c)) deleteCookie(c, SECURE_SESSION_COOKIE, { path: "/", secure: true });
+      deleteCookie(c, SESSION_COOKIE, { path: "/", secure: secure(c) });
+    },
   };
 }
 
@@ -311,7 +334,7 @@ export function authenticate(options: {
       return next();
     }
 
-    const token = getCookie(c, SESSION_COOKIE);
+    const token = sessionToken(c);
     if (
       !SAFE_METHODS.has(c.req.method) &&
       (token || c.req.header("origin")) &&
@@ -348,7 +371,7 @@ export function reauthenticate(options: { db: Db; adminTokenHash: Buffer; isSetu
       const token = bearerToken(header);
       actor = bearerActor(db, adminTokenHash, token) ?? setupActor(db, isSetup(c), token);
     } else {
-      const token = getCookie(c, SESSION_COOKIE);
+      const token = sessionToken(c);
       const session = token ? getSession(db, token) : undefined;
       actor = session && sessionActor(db, session.user, session.ref);
     }

@@ -26,7 +26,8 @@
       "cookieAuth": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "kiste_session"
+        "name": "kiste_session",
+        "description": "Set by signing in on the web. Over https it is called `__Host-kiste_session`."
       }
     },
     "schemas": {
