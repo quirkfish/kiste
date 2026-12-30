@@ -976,7 +976,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)",
+            "description": "Asset or contact sheet of the candidate set in the web UI (absolute address)",
             "example": "https://kiste.example.org/p/moonbase/a/anchor"
           }
         },
@@ -5091,7 +5091,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response"
+            "description": "The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response"
           },
           "token": {
             "type": "string",
@@ -5143,7 +5143,7 @@
               },
               "url": {
                 "type": "string",
-                "description": "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response"
+                "description": "The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response"
               }
             },
             "required": [
@@ -5476,7 +5476,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here"
+            "description": "The link to pass on, `<address of this Kiste>/s/<token>`; the token appears only here"
           },
           "label": {
             "type": "string"

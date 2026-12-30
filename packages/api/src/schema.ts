@@ -9646,7 +9646,7 @@ export interface components {
                 };
             }[];
             /**
-             * @description Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)
+             * @description Asset or contact sheet of the candidate set in the web UI (absolute address)
              * @example https://kiste.example.org/p/moonbase/a/anchor
              */
             url: string;
@@ -10871,7 +10871,7 @@ export interface components {
         };
         PasswordResetCreated: {
             id: string;
-            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response */
+            /** @description The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response */
             url: string;
             /** @description The token in plain text (`rst_…`), only in this response */
             token: string;
@@ -10888,7 +10888,7 @@ export interface components {
         InvitationCreated: components["schemas"]["Invitation"] & {
             /** @description The token in plain text (`inv_…`), only in this response */
             token: string;
-            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response */
+            /** @description The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response */
             url: string;
         };
         Invitation: {
@@ -10980,7 +10980,7 @@ export interface components {
         };
         ShareLinkCreated: {
             id: string;
-            /** @description The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here */
+            /** @description The link to pass on, `<address of this Kiste>/s/<token>`; the token appears only here */
             url: string;
             label: string;
             version: number;

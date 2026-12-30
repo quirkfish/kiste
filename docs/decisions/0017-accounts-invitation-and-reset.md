@@ -4,6 +4,7 @@
 - Date: 2026-10-20
 - Amends [ADR 0004](0004-sessions-for-web-tokens-for-agents.md) (checks at first setup; the login lock can be reset from outside) and [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) (disabled users, token revocation).
 - Amended 2026-12-21: session hygiene and the login lock, decisions D-7 and D-9 of the security review (see the last section).
+- Amended by: [ADR 0038](0038-setup-and-connecting-an-agent.md) (first setup with a setup code; without `KISTE_PUBLIC_URL` a link carries the address its issuer uses)
 
 ## Context
 

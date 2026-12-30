@@ -111,7 +111,7 @@ export const toUserListItemDto = ({
     ? user
     : { ...user, lastActiveAt: lastActiveAt?.toISOString() ?? null };
 
-/** Absolute address in the web UI; `publicUrl` is `KISTE_PUBLIC_URL`. */
+/** Absolute address in the web UI; `publicUrl` is the address of this Kiste (`public-url.ts`). */
 export const webUrl = (publicUrl: string, path: string) =>
   `${publicUrl.replace(/\/+$/, "")}${path}`;
 const assetPath = (projectSlug: string, slug: string) =>
@@ -121,7 +121,7 @@ const setPath = (projectSlug: string, slug: string) =>
 
 /**
  * Asset or candidate set in the web UI, with `version` the version (`?v=`) or the candidate in the contact sheet
- * (`?c=`); absolute via `publicUrl` (`KISTE_PUBLIC_URL`).
+ * (`?c=`); absolute via `publicUrl` (`public-url.ts`).
  */
 export function assetWebUrl(
   publicUrl: string,
@@ -218,8 +218,7 @@ export const AssetSchema = z
     updatedAt: z.string(),
     warnings: UploadWarnings,
     url: z.string().openapi({
-      description:
-        "Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)",
+      description: "Asset or contact sheet of the candidate set in the web UI (absolute address)",
       example: "https://kiste.example.org/p/moonbase/a/anchor",
     }),
   })
@@ -1175,7 +1174,7 @@ const toFeedbackGroupDto = (
   };
 };
 
-/** Open feedback with absolute links into the web UI (`publicUrl` = `KISTE_PUBLIC_URL`). */
+/** Open feedback with absolute links into the web UI (`publicUrl` from `public-url.ts`). */
 export const toOpenFeedbackDto = (
   f: OpenFeedback,
   publicUrl: string,

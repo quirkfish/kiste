@@ -111,7 +111,7 @@ function nextSecret(data: AccountsData, prefix: string) {
   return `${prefix}Fake${String(n).padStart(4, "0")}`;
 }
 
-/** An issued link as on the server: `<KISTE_PUBLIC_URL>/invitation#t=<token>`. */
+/** An issued link as on the server: `<address of this Kiste>/invitation#t=<token>`. */
 const linkUrl = (data: AccountsData, token: string) =>
   `${data.publicUrl.replace(/\/$/, "")}/invitation#t=${token}`;
 

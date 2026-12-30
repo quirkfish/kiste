@@ -41,11 +41,11 @@ The stop takes as long as the copy. Agents that upload during that time get conn
 SQLite's online backup copies the database consistently while Kiste keeps running. The runtime image has no shell and no `sqlite3`, but Node's built-in `node:sqlite` module can do it:
 
 ```bash
-docker compose exec kiste /nodejs/bin/node --disable-warning=ExperimentalWarning -e \
+docker compose exec kiste node --disable-warning=ExperimentalWarning -e \
   "const s = require('node:sqlite'); s.backup(new s.DatabaseSync('/data/kiste.db'), '/data/kiste-snapshot.db')"
 docker compose cp kiste:/data/kiste-snapshot.db ./kiste-snapshot.db
 docker compose cp kiste:/data/blobs ./blobs
-docker compose exec kiste /nodejs/bin/node -e "require('node:fs').rmSync('/data/kiste-snapshot.db')"
+docker compose exec kiste node -e "require('node:fs').rmSync('/data/kiste-snapshot.db')"
 ```
 
 Copy `blobs/` **after** the database snapshot: files created later are harmless extras, but a file the snapshot refers to must be there. A file the trash deletes permanently between the two steps can still be missing in the copy; if that matters, use the backup with a stop. Outside the container (`pnpm dev`, a server without Docker) the same works with `sqlite3 kiste.db ".backup kiste-snapshot.db"`. Never copy `kiste.db` alone while Kiste runs: without its `-wal` file the copy can miss recent changes or be corrupt.
@@ -105,7 +105,7 @@ Watch the start with `docker compose logs -f kiste`: the line `"msg":"started"` 
 | What | How | Effect |
 |---|---|---|
 | Presign key (`presign.key`) | `docker compose stop kiste`, delete `presign.key` from the volume, `docker compose start kiste` | A new key is created; all open presigned URLs (at most one hour old) become invalid. |
-| Admin token | Set a new `KISTE_ADMIN_TOKEN` (at least 32 random characters, `openssl rand -hex 32`) and `docker compose up -d` | The old token stops working at once; a token generated on first start is deleted. Presigned URLs issued with the admin token become invalid. |
+| Admin token | Set a new `KISTE_ADMIN_TOKEN` (at least 32 random characters, `openssl rand -hex 32`) and `docker compose up -d` | The old token stops working at once, also one that version 0.3 or older generated on first start. Presigned URLs issued with the admin token become invalid. |
 | Agent tokens | Administration → Agents: create a new token, switch the agent over, revoke the old one | Revoked tokens stop working at the next request. |
 | Personal tokens of a person | The person revokes them under their account; an admin can revoke all of them with the switch on a reset link | See [Accounts and roles](features.md#accounts-and-roles). |
 | Passwords | Reset link from Administration → Users, or with the admin token | See [Recovery without an admin account](features.md#recovery-without-an-admin-account). |

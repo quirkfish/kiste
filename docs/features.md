@@ -137,10 +137,10 @@ kiste comment --resolve <id> --fixed-in 3
 
 ## MCP
 
-Kiste is an MCP server (Streamable HTTP) at `<KISTE_PUBLIC_URL>/mcp`. With Claude Code:
+Kiste is an MCP server (Streamable HTTP) at `<address of your Kiste>/mcp`. The easiest way in is **Connect agent** (Administration → Agents, or the start page as long as there is no agent, [ADR 0038](decisions/0038-setup-and-connecting-an-agent.md)): choose Claude Code, Codex or another agent and give it the text Kiste shows. The dialog creates the agent and its token (`read`, `write` and `comment`, all projects, valid for a year) and shows when the agent has been in touch. By hand, with Claude Code:
 
 ```bash
-claude mcp add --transport http kiste http://localhost:3000/mcp --header "Authorization: Bearer <TOKEN>"
+claude mcp add --transport http --scope user kiste http://localhost:3000/mcp --header "Authorization: Bearer <TOKEN>"
 ```
 
 - **Token**: an API token, preferably an agent's with only the scopes and projects it needs. A personal token without the scope `verdict` (the default) offers `set_status` only with `draft` and `review`; agents never approve or reject. The admin token is rejected (403 `api_token_required`) because it has no user to attribute uploads and comments to. Keep the token out of the repository; in a shared `.mcp.json` use `"headers": {"Authorization": "Bearer ${KISTE_TOKEN}"}`.
@@ -151,11 +151,11 @@ claude mcp add --transport http kiste http://localhost:3000/mcp --header "Author
 
 ## Accounts and roles
 
-On the first visit the **setup** page creates the first user as a global admin; it needs the admin token. Everyone else joins by **invitation**: a global admin opens Administration → Users → "Invite person" (optionally with project roles right away) and passes on the link, which is shown only once. The invitee picks a handle, name and password (at least 12 characters). Agents are created under Administration → Agents and are never invited ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
+On the first visit the **setup** page creates the first user as a global admin. It needs the **setup code**, which the server logs on every start until the setup is done and `docker compose exec kiste node src/setup.ts` shows again; with `--url <address>` that command prints a link that contains the code. The admin token works too, if one is set. Everyone else joins by **invitation**: a global admin opens Administration → Users → "Invite person" (optionally with project roles right away) and passes on the link, which is shown only once. The invitee picks a name, a username (the *handle*, suggested from the name; others mention them with it, and it cannot be changed) and a password (at least 12 characters). Agents are created under Administration → Agents and are never invited ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
 
 **Forgotten password**: a global admin issues a **reset link** on the account card (Administration → Users; default 24 hours, at most 7 days, optionally revoking the account's personal tokens). Opening it sets a new password and ends all sessions of the account. People change their own password under "Account"; that ends their other sessions and revokes an open reset link. There is no email.
 
-**Signing in** replaces the session of a cookie the browser still sends; that session ends. **Failed sign-ins** lock the handle: after 10 failed attempts within 15 minutes it is locked for 15 minutes, even with the right password, whoever tries (the lock counts per handle, not per address). So anyone can keep a known handle locked, also the only admin's. The admin token is the way back in: it is never locked and can issue a reset link or do the admin's work through the API (see "Recovery without an admin account"). A lock per IP address would not help: Kiste trusts no proxy headers, so behind a reverse proxy every request comes from the proxy's address ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
+**Signing in** replaces the session of a cookie the browser still sends; that session ends. **Failed sign-ins** lock the handle: after 10 failed attempts within 15 minutes it is locked for 15 minutes, even with the right password, whoever tries (the lock counts per handle, not per address). So anyone can keep a known handle locked, also the only admin's. The admin token is the way back in: it is never locked and can issue a reset link or do the admin's work through the API (see "Recovery without an admin account"; without one, set `KISTE_ADMIN_TOKEN` and restart). A lock per IP address would not help: Kiste takes no client address from proxy headers, so behind a reverse proxy every request comes from the proxy's address ([ADR 0017](decisions/0017-accounts-invitation-and-reset.md)).
 
 Permissions apply per project ([ADR 0016](decisions/0016-project-roles-and-membership.md)); each role includes the ones to its left.
 
@@ -193,12 +193,12 @@ Permissions apply per project ([ADR 0016](decisions/0016-project-roles-and-membe
 
 A guest link shows **one** asset in **one frozen version** to someone without an account, view only ([ADR 0019](decisions/0019-guest-links.md)). Later versions do not change it. Candidate sets, assets without a version and archived assets cannot be shared.
 
-- **Create** on the asset page with "Guest link": version, expiry of 1, 7 (default), 30 or 90 days (mandatory, there is no "never") and a label only the team sees. The link (`<KISTE_PUBLIC_URL>/s/<token>`) is shown **once**; only its hash is stored. Only humans with role editor or above, signed in to the web UI; never an agent or API token, not even the admin token. There is no CLI command or MCP tool for it.
+- **Create** on the asset page with "Guest link": version, expiry of 1, 7 (default), 30 or 90 days (mandatory, there is no "never") and a label only the team sees. The link (`<address>/s/<token>`, with the address you have Kiste open at, or `KISTE_PUBLIC_URL`) is shown **once**; only its hash is stored. Only humans with role editor or above, signed in to the web UI; never an agent or API token, not even the admin token. There is no CLI command or MCP tool for it.
 - **List and revoke**: the asset's guest link list shows all its links with state (active, expired, revoked, suspended), creator, expiry and "last opened". The creator, project admins and global admins can revoke. Links cannot be extended: create a new one and revoke the old one.
 - **What the guest sees**: name and type of the asset, version number, "valid until", the main file in the viewer and as a download, the renditions `thumb-1024` and `preview-glb`, image and model dimensions, and for a `.gltf` main file the files it loads. **Never**: prompts, provenance, workflow, note, description, tags, status, users, project name, comments, SHA-256, other versions. Unknown, expired, revoked and suspended links all answer the same 404. Guests cannot comment; outside commenters get an invitation with the commenter role.
 - **View only is not copy protection**: the guest can download the main file, and for a `.gltf` main file every extra file of the version is reachable if its path is known. Revoking does not take back what was downloaded.
 - **The link depends on its creator**: if the creator is deactivated, their links are revoked for good. If the creator loses the editor role in the asset's project, the asset moves to a project where they are not editor, or the asset or project is archived, the link is **suspended** and comes back when role, project or archive state return (unless expired or revoked).
-- **Operations**: `KISTE_PUBLIC_URL` must be reachable from outside and use `https`; the dialog warns otherwise. **The token is in the path** (`/s/…` and `/api/v1/shared/…`). Kiste redacts it in its own log, but a reverse proxy writes it to its access log: redact those two paths there or do not keep that log (for nginx, for example, a separate `location` block with `access_log off;`). Guest pages carry `X-Robots-Tag: noindex, nofollow`.
+- **Operations**: the address in the link must be reachable for the guest and should use `https`; the dialog warns otherwise. **The token is in the path** (`/s/…` and `/api/v1/shared/…`). Kiste redacts it in its own log, but a reverse proxy writes it to its access log: redact those two paths there or do not keep that log (for nginx, for example, a separate `location` block with `access_log off;`). Guest pages carry `X-Robots-Tag: noindex, nofollow`.
 - **Proxy path rules are not a security boundary**: Kiste checks every request itself and does not rely on the proxy. A rule in the proxy that allows, blocks or logs by path (such as the `location` block above) only sees the path as the proxy reads it; a proxy and Kiste can read the same path differently (backslashes, encoded dot segments such as `%2e%2e`). Kiste answers such paths with 400 or 404 instead of another route, but use per-path rules only for things like logging, never to keep anyone out of part of the API.
 
 ## Configuration and operations
@@ -212,8 +212,8 @@ All configuration is through environment variables (`environment:` in `docker-co
 | `KISTE_PORT` | `3000` | Port the server listens on |
 | `KISTE_DATA_DIR` | `./data` (`/data` in the image) | Database and files |
 | `KISTE_LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` |
-| `KISTE_PUBLIC_URL` | `http://localhost:<port>` | The address browsers use to open Kiste, for example behind a reverse proxy. The web UI accepts changes only from this origin (CSRF protection), and with `https` the session cookie is `Secure`. Links for agents, presigned URLs, invitation and reset links (`<KISTE_PUBLIC_URL>/invitation#t=…`) and guest links (`<KISTE_PUBLIC_URL>/s/…`) point here. **Set it whenever Kiste is not opened as `http://localhost:3000`**, otherwise sign-in and changes from the browser are rejected. |
-| `KISTE_ADMIN_TOKEN` | generated | Admin token for the API, at least 16 characters; use **at least 32 random characters** (for example `openssl rand -hex 32`), because failed attempts with the admin token lock nothing. Without it, Kiste generates one on first start and logs it **once**: `docker compose logs kiste \| grep adminToken`. |
+| `KISTE_PUBLIC_URL` | not set | The address browsers use to open Kiste. **Not needed in a home network**: without it, Kiste works at every address it is opened at, and links, invitations, guest links and presigned URLs carry the address of the request. **Set it behind a reverse proxy** and on every server outside a home network: the web UI then accepts changes only from this address (CSRF protection), all links point there, and with `https` the session cookie is always `Secure` ([ADR 0038](decisions/0038-setup-and-connecting-an-agent.md)). |
+| `KISTE_ADMIN_TOKEN` | not set | Token for the API with the rights of a global admin, at least 16 characters; use **at least 32 random characters** (for example `openssl rand -hex 32`), because failed attempts with it lock nothing. Only needed for scripts that administrate Kiste, for the demo data and for [recovery](#recovery-without-an-admin-account). A token generated by version 0.3 or older keeps working until you set one. |
 | `KISTE_JOB_CONCURRENCY` | `1` | Concurrent background jobs (thumbnails, metadata), 1–16 |
 | `KISTE_MAX_UPLOAD_BYTES` | `4294967296` (4 GiB) | Maximum size of one file uploaded through a presigned URL or as a resumable (tus) upload |
 | `KISTE_TRASH_DAYS` | `30` | Days in the trash before permanent deletion; `0` means never |
@@ -222,11 +222,18 @@ All configuration is through environment variables (`environment:` in `docker-co
 
 Retention values are whole numbers up to 36500.
 
+Two more variables are read by `docker-compose.yml`, not by the server; like all others they go into a file `.env` next to it:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KISTE_BIND` | `127.0.0.1` | Who can open Kiste: only this computer, or with `0.0.0.0` every device in the network |
+| `KISTE_HTTP_PORT` | `3000` | The port you open |
+
 ### Behind a reverse proxy
 
-Put Kiste behind `https` whenever it is reachable from other machines: the CLI is a program downloaded from the server, tokens travel in headers, and guest links need `https`. Set `KISTE_PUBLIC_URL` to the public address, and treat the proxy's access log as described under [Guest links](#guest-links).
+Put Kiste behind `https` whenever it is reachable from outside a network you trust: the CLI is a program downloaded from the server, tokens travel in headers, and guest links need `https`. Set `KISTE_PUBLIC_URL` to the public address, let the proxy pass on `Host`, and treat the proxy's access log as described under [Guest links](#guest-links).
 
-The `docker-compose.yml` of this repository publishes port 3000 only on `127.0.0.1`: a proxy on the same host reaches Kiste at `http://127.0.0.1:3000`, other machines do not reach it at all. A proxy on another host needs the port on an interface it can reach (`"<address>:3000:3000"` under `ports`); Docker publishes ports past host firewalls such as ufw, so restrict that interface or network instead.
+By default `docker-compose.yml` publishes port 3000 only on `127.0.0.1`: a proxy on the same host reaches Kiste at `http://127.0.0.1:3000`, other machines do not reach it at all. A proxy on another host needs the port on an interface it can reach (`KISTE_BIND=<address>`); Docker publishes ports past host firewalls such as ufw, so restrict that interface or network instead.
 
 ### Data directory
 
@@ -247,7 +254,7 @@ The database and the `blobs/` directory together are a complete backup of the co
 
 ### Recovery without an admin account
 
-If the last admin forgot their password, the admin token issues a reset link without the web UI:
+If the last admin forgot their password, the admin token issues a reset link without the web UI. If none is set yet, put `KISTE_ADMIN_TOKEN=<at least 32 random characters>` into `.env` and run `docker compose up -d` first:
 
 ```bash
 curl -fsS -H "Authorization: Bearer $KISTE_ADMIN_TOKEN" http://localhost:3000/api/v1/accounts   # find the account ID

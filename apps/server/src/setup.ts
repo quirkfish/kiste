@@ -3,7 +3,7 @@
 // commands in the container owns the data anyway.
 //
 //   docker compose exec kiste node src/setup.ts --url http://192.168.1.5:3000
-//   docker compose exec -T kiste node src/setup.ts token "Claude Code"
+//   docker compose exec -T kiste node src/setup.ts token Claude Code
 import { parseArgs } from "node:util";
 import { configureAuditRetention, connectAgent, openDb, setupCode } from "@kiste/core/db";
 import { systemContext } from "./audit.ts";
@@ -43,12 +43,14 @@ try {
     allowPositionals: true,
     options: { url: { type: "string" }, help: { type: "boolean", short: "h" } },
   });
-  const [command, name, ...rest] = positionals;
+  // The name may come as several words: quotes easily get lost on the way through ssh or PowerShell.
+  const [command, ...words] = positionals;
+  const name = words.join(" ");
   if (values.help) {
     console.log(USAGE);
     process.exit(0);
   }
-  if (rest.length > 0 || (command !== undefined && (command !== "token" || !name))) {
+  if (command !== undefined && (command !== "token" || !name)) {
     throw new Error(USAGE);
   }
   const config = loadConfig();

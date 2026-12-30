@@ -3,9 +3,13 @@
 #   docker compose pull && docker compose up -d   # the published image from GHCR
 #   docker compose up -d --build                  # or build it from a clone of this repository
 #
-# All settings are environment variables. Uncomment and change what you need; every value shown is the default
-# (KISTE_ADMIN_TOKEN must not be set to an empty value, so it stays commented out until you set one).
-# The server refuses to start on an invalid value. Details: docs/features.md#environment-variables.
+# First steps after the start, a link to create your account:
+#
+#   docker compose exec kiste node src/setup.ts --url http://<address of this computer>:3000
+#
+# All settings are environment variables and optional. Put KISTE_BIND, KISTE_HTTP_PORT, KISTE_PUBLIC_URL and
+# KISTE_ADMIN_TOKEN into a file named `.env` next to this one; uncomment the others here, every value shown is the
+# default. The server refuses to start on an invalid value. Details: docs/features.md#environment-variables.
 services:
   kiste:
     # The published image; KISTE_VERSION pins a release (for example 0.1.0), `latest` is the newest one.
@@ -13,22 +17,24 @@ services:
     # Alternative: `docker compose up -d --build` builds the image from this repository and tags it as above.
     build: .
     ports:
-      # Only on this machine (127.0.0.1): Docker publishes ports past host firewalls such as ufw, so the default does not
-      # expose Kiste to the network. To reach it from other machines, put a reverse proxy with https on this host in
-      # front of 127.0.0.1:3000 (docs/features.md#behind-a-reverse-proxy) and set KISTE_PUBLIC_URL to its address. Only
-      # on a trusted network without a proxy, publish it on all interfaces instead: "3000:3000".
-      - "127.0.0.1:3000:3000"
+      # Only this computer can open Kiste, unless `.env` contains KISTE_BIND=0.0.0.0: then every device in the network
+      # can, for example for Kiste on a NAS or home server. Do that only in a network you trust, and never on a machine
+      # that is open to the internet: Docker publishes ports past host firewalls such as ufw. There, keep 127.0.0.1 and
+      # put a reverse proxy with https in front (docs/features.md#behind-a-reverse-proxy).
+      # KISTE_HTTP_PORT is the port you open, if 3000 is taken.
+      - "${KISTE_BIND:-127.0.0.1}:${KISTE_HTTP_PORT:-3000}:3000"
     environment:
-      # The address users open, scheme included, no trailing slash. Required whenever Kiste is not opened as
-      # http://localhost:3000 (another host, another port, a reverse proxy): the web UI accepts changes only from
-      # this origin, and links, invitations, guest links and presigned URLs point here. With https the session cookie
-      # is Secure. Outside localhost, run Kiste behind https. Set it here or in a `.env` file next to this one.
-      KISTE_PUBLIC_URL: ${KISTE_PUBLIC_URL:-http://localhost:3000}
+      # Both are taken from `.env` if they are there. No value here: Kiste then runs without them.
+      #
+      # Not needed at home: without it, Kiste works at every address you open it at. Set it behind a reverse proxy, to
+      # the address users open, with scheme and without a trailing slash (https://kiste.example.org): the web UI then
+      # accepts changes only from there, and all links point there.
+      KISTE_PUBLIC_URL:
 
-      # Admin token for the API and the first setup, at least 16 characters; use 32 or more random characters
-      # (`openssl rand -hex 32`). If unset, Kiste generates one on first start and logs it once:
-      # `docker compose logs kiste | grep adminToken`. Setting it later invalidates the generated one.
-      # KISTE_ADMIN_TOKEN: ${KISTE_ADMIN_TOKEN}
+      # Token for the API with the rights of a global admin, at least 16 characters; use 32 or more random characters
+      # (`openssl rand -hex 32`). Only needed for scripts that administrate Kiste, the demo data, and to get back in
+      # when no admin can sign in any more.
+      KISTE_ADMIN_TOKEN:
 
       # Log level: fatal, error, warn, info, debug, trace or silent. The log is JSON on stdout.
       # KISTE_LOG_LEVEL: info

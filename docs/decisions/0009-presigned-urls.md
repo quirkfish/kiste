@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-19
-- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (issuer rights on use are checked by role instead of project access), [ADR 0018](0018-audit-log.md) (audit log of downloads and redemptions); amended 2026-12-21: URLs issued via a session are bound to that session (last section)
+- Amended by: [ADR 0016](0016-project-roles-and-membership.md) (issuer rights on use are checked by role instead of project access), [ADR 0018](0018-audit-log.md) (audit log of downloads and redemptions), [ADR 0038](0038-setup-and-connecting-an-agent.md) (without `KISTE_PUBLIC_URL` a URL carries the address of the request that issued it); amended 2026-12-21: URLs issued via a session are bound to that session (last section)
 
 ## Context
 

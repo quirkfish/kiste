@@ -63,7 +63,8 @@ test("from an empty Kiste to a connected agent and a signed-in human", {
   expect(link.stdout).toContain(`${NAS}/setup#${code}\n`);
 
   // The agent first: only the token on stdout, so `$(…)` takes it in as it is.
-  const agent = await setup("token", "Claude Code");
+  // As it arrives when the quotes around the name got lost on the way through ssh.
+  const agent = await setup("token", "Claude", "Code");
   expect(agent).toMatchObject({ code: 0, stderr: "" });
   expect(agent.stdout).toMatch(/^kiste_[\w-]{43}\n$/);
   const as = (token: string, path: string, body?: unknown) =>
@@ -91,7 +92,6 @@ test("from an empty Kiste to a connected agent and a signed-in human", {
 test.each([
   [["tokn", "Claude"], "Usage:"],
   [["token"], "Usage:"],
-  [["token", "Claude", "Code"], "Usage:"],
   [["--url", "192.168.1.5"], "Invalid URL"],
   [["token", "Admin"], "No username"],
 ])("%j explains the mistake", { timeout: 30_000 }, async (args, message) => {

@@ -63,7 +63,7 @@ const ShareLinkCreated = z
     id: z.string(),
     url: z.string().openapi({
       description:
-        "The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here",
+        "The link to pass on, `<address of this Kiste>/s/<token>`; the token appears only here",
     }),
     label: z.string(),
     version: z.number().int(),

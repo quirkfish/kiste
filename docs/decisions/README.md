@@ -19,7 +19,7 @@ and [agents.md](../agents.md).
 |---|---|---|
 | [0001](0001-tech-stack.md) | Tech stack | accepted |
 | [0002](0002-typescript-without-build.md) | TypeScript without a build step for Node packages | accepted |
-| [0003](0003-distroless-runtime-image.md) | Distroless runtime image | accepted |
+| [0003](0003-distroless-runtime-image.md) | Distroless runtime image | accepted, amended |
 | [0004](0004-sessions-for-web-tokens-for-agents.md) | Sessions for the web UI, tokens for scripts and agents | accepted, amended |
 | [0005](0005-text-viewer.md) | Text viewer with Shiki and react-markdown | accepted |
 | [0006](0006-candidate-sets-as-special-assets.md) | Candidate sets as special assets | accepted, amended |
@@ -54,5 +54,6 @@ and [agents.md](../agents.md).
 | [0035](0035-deleting-archived-projects.md) | Deleting archived projects for good | accepted, amended |
 | [0036](0036-storage-usage.md) | Storage usage per project and in total | accepted |
 | [0037](0037-media-duration-from-container-headers.md) | Duration of audio and video from container headers | accepted |
+| [0038](0038-setup-and-connecting-an-agent.md) | Setup by an agent or by hand, connecting an agent in one step | accepted |
 
 The header of each record names the records that amend it.
