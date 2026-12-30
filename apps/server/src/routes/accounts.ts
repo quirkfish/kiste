@@ -16,6 +16,7 @@ import { adminOnly } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import { actingUser } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import { webUrl } from "../schemas.ts";
 import { INVITATION_PAGE } from "./invitations.ts";
 
@@ -87,7 +88,7 @@ const PasswordResetCreated = z
     id: z.string(),
     url: z.string().openapi({
       description:
-        "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response",
+        "The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response",
     }),
     token: z
       .string()
@@ -104,7 +105,7 @@ const ADMIN_ONLY = "Only with admin sign-in or admin token. An agent as the targ
 const GUARDS =
   "Nobody disables or demotes themselves (409 `self_change`, even if there are other admins); if no active admin with a password would remain, 409 `last_admin`. The admin token is only subject to `last_admin`.";
 
-export function accountRoutes(db: Db, publicUrl: string) {
+export function accountRoutes(db: Db, publicUrl: PublicUrl) {
   const router = createRouter();
 
   router.openapi(
@@ -212,7 +213,7 @@ export function accountRoutes(db: Db, publicUrl: string) {
       return c.json(
         {
           id: created.id,
-          url: `${webUrl(publicUrl, INVITATION_PAGE)}#t=${created.token}`,
+          url: `${webUrl(publicUrl(c), INVITATION_PAGE)}#t=${created.token}`,
           token: created.token,
           expiresAt: created.expiresAt.toISOString(),
           revokedTokens: created.revokedTokens,

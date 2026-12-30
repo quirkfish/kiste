@@ -6,7 +6,7 @@ describe("loadConfig", () => {
     const config = loadConfig({});
     expect(config.port).toBe(3000);
     expect(config.logLevel).toBe("info");
-    expect(config.publicUrl).toBe("http://localhost:3000");
+    expect(config.publicUrl).toBeUndefined();
     expect(config.dataDir).toMatch(/data$/);
     expect(config.maxUploadBytes).toBe(4 * 1024 ** 3);
     expect(config.auditRetention).toEqual({ eventsDays: 0, accessDays: 90 });
@@ -35,6 +35,20 @@ describe("loadConfig", () => {
     expect(config.maxUploadBytes).toBe(1024 * 1024);
   });
 
+  test("an empty variable counts as not set, as Compose passes an empty line in .env", () => {
+    const names = [
+      "PORT",
+      "PUBLIC_URL",
+      "ADMIN_TOKEN",
+      "LOG_LEVEL",
+      "MAX_UPLOAD_BYTES",
+      "TRASH_DAYS",
+    ];
+    const empty = Object.fromEntries(names.map((name) => [`KISTE_${name}`, ""]));
+    // Not 0 days: that would mean never deleting anything from the trash.
+    expect(loadConfig(empty)).toEqual(loadConfig({}));
+  });
+
   test.each([
     ["HTTPS://Kiste.Example", "https://kiste.example"],
     ["https://kiste.example/", "https://kiste.example"],
@@ -44,7 +58,7 @@ describe("loadConfig", () => {
   });
 
   test.each([
-    [{}, 1],
+    [{}, 0],
     [{ KISTE_PUBLIC_URL: "http://kiste.lan" }, 1],
     [{ KISTE_PUBLIC_URL: "HTTP://kiste.lan" }, 1],
     [{ KISTE_PUBLIC_URL: "http://localhost:3000" }, 0],

@@ -12,18 +12,25 @@ import { readBody } from "./body.ts";
 import { ErrorSchema, errorBody } from "./errors.ts";
 import { type Api, ApiCallError, type ApiRequest, createMcpServer } from "./mcp-tools.ts";
 import { JSON_BODY_LIMIT } from "./openapi.ts";
+import type { PublicUrl } from "./public-url.ts";
 
-/** Path of the MCP endpoint: `claude mcp add --transport http kiste <KISTE_PUBLIC_URL>/mcp …`. */
+/** Path of the MCP endpoint: `claude mcp add --transport http --scope user kiste <address>/mcp …`. */
 export const MCP_PATH = "/mcp";
 
 /** A request to the own app, without network (`app.request`). */
-type AppRequest = (path: string, init: RequestInit) => Response | Promise<Response>;
+type AppRequest = (url: string, init: RequestInit) => Response | Promise<Response>;
 
 /**
  * The API calls of a tool: to the own app, with the `Authorization` header of the MCP request and nothing else from
- * it (no cookies, no `Origin`). The request ID of the MCP request goes along so the log shows a tool's calls together.
+ * it (no cookies, no `Origin`). `address` is the one the MCP client used, so presigned URLs point where it can reach
+ * them. The request ID of the MCP request goes along so the log shows a tool's calls together.
  */
-function apiFor(request: AppRequest, authorization: string, requestId: string): Api {
+function apiFor(
+  request: AppRequest,
+  address: string,
+  authorization: string,
+  requestId: string,
+): Api {
   return async <T>({ method, path, query, body, idempotencyKey }: ApiRequest) => {
     const params = new URLSearchParams();
     for (const [name, value] of Object.entries(query ?? {})) {
@@ -36,7 +43,7 @@ function apiFor(request: AppRequest, authorization: string, requestId: string): 
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (idempotencyKey !== undefined) headers["Idempotency-Key"] = idempotencyKey;
     const search = params.size > 0 ? `?${params}` : "";
-    const res = await request(`${API_PREFIX}${path}${search}`, {
+    const res = await request(new URL(`${API_PREFIX}${path}${search}`, address).href, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -73,7 +80,7 @@ const rpcError = (c: Context, status: 400 | 408 | 413, code: number, message: st
 export function mcpRoute(options: {
   db: Db;
   adminTokenHash: Buffer;
-  publicUrl: string;
+  publicUrl: PublicUrl;
   version: string;
   request: AppRequest;
 }) {
@@ -137,8 +144,9 @@ export function mcpRoute(options: {
       );
     }
 
-    const server = createMcpServer(apiFor(request, authorization, c.get("requestId")), {
-      publicUrl,
+    const address = publicUrl(c);
+    const server = createMcpServer(apiFor(request, address, authorization, c.get("requestId")), {
+      publicUrl: address,
       version,
       // Verdict tools only for a token with the scope `verdict` (issue #35); the route checks it again on every call.
       verdict: actor.scopes.includes("verdict"),

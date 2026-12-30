@@ -39,6 +39,7 @@ import {
   jsonBody,
   type RequestHook,
 } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import {
   AssetSchema,
   Json,
@@ -94,7 +95,12 @@ const conventionHook: RequestHook = (result, c) => {
   return invalidRequestHook(result, c);
 };
 
-export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, access: AccessRecorder) {
+export function versionRoutes(
+  db: Db,
+  blobs: BlobStore,
+  publicUrl: PublicUrl,
+  access: AccessRecorder,
+) {
   const router = createRouter(conventionHook);
 
   router.openapi(
@@ -260,7 +266,7 @@ export function versionRoutes(db: Db, blobs: BlobStore, publicUrl: string, acces
     (c) => {
       const { id, n } = c.req.valid("param");
       const asset = makeVersionCurrent(db, id, n, auditContext(c), actingUser(c.get("actor")));
-      return c.json(toAssetDto(asset, publicUrl), 200);
+      return c.json(toAssetDto(asset, publicUrl(c)), 200);
     },
   );
 

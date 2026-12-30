@@ -84,7 +84,7 @@ test("403 forbidden (CSRF): CSRF text, neither project list nor me reload", asyn
 
   await chooseAssetAction("Archive");
   expect((await page.findByRole("alert")).textContent).toBe(
-    "Request rejected: the address does not match KISTE_PUBLIC_URL",
+    "Kiste does not accept changes at this address. Open it at the address it is set up for, or have KISTE_PUBLIC_URL corrected on the server.",
   );
   // Some time in which a (wrong) reload would arrive.
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));

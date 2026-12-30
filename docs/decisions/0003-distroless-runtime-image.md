@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
+- Amended by: [ADR 0038](0038-setup-and-connecting-an-agent.md) (`node` is on the PATH of the image)
 
 ## Context
 

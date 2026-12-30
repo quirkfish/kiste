@@ -1,4 +1,4 @@
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, NAME_MAX_LENGTH } from "@kiste/core";
+import { NAME_MAX_LENGTH } from "@kiste/core";
 import { type Agent, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
@@ -16,7 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { suggestHandle } from "@/lib/agents";
+import { UsernameField, useUsername } from "@/components/username-field";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
 
 /**
@@ -49,9 +49,7 @@ function AgentForm({ agent, onSaved }: { agent?: Agent; onSaved: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [name, setName] = useState(agent?.name ?? "");
-  // The handle follows the name until it is edited by hand; after creation it is fixed.
-  const [handleEdit, setHandleEdit] = useState<string>();
-  const handle = handleEdit ?? suggestHandle(name);
+  const [handle, setHandle] = useUsername(name);
 
   const save = useMutation({
     ...NEVER_PAUSE,
@@ -87,18 +85,7 @@ function AgentForm({ agent, onSaved }: { agent?: Agent; onSaved: () => void }) {
         required
       />
       {!agent && (
-        <Field
-          label={t("agents.handle")}
-          hint={t("agents.handleHint")}
-          title={t("agents.handleHint")}
-          value={handle}
-          onChange={(event) => setHandleEdit(event.target.value)}
-          pattern={HANDLE_PATTERN.source}
-          maxLength={HANDLE_MAX_LENGTH}
-          autoCapitalize="none"
-          spellCheck={false}
-          required
-        />
+        <UsernameField hint={t("agents.handleHint")} value={handle} onChange={setHandle} />
       )}
       <FormError error={save.error} scope="agents" />
       <DialogFooter>

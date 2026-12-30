@@ -339,7 +339,7 @@ describe("acceptance", () => {
       kind: "human",
       isAdmin: false,
     });
-    expect(res.setCookie).toMatch(/^kiste_session=[^;]+;/);
+    expect(res.setCookie).toMatch(/^__Host-kiste_session=[^;]+;/);
     for (const attribute of ["HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=2592000", "Secure"]) {
       expect(res.setCookie).toContain(attribute);
     }

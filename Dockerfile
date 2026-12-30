@@ -29,7 +29,8 @@ RUN cd node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3 \
 
 # Distroless instead of node:24-slim (ADR 0003): no shell, npm or package manager, about 100 MB smaller.
 FROM gcr.io/distroless/nodejs24-debian13:latest@sha256:51e7a46572a894c9c7be64145d557fc3f9ae167d52b86aa9dcf8daea99d06e55
-ENV NODE_ENV=production KISTE_PORT=3000 KISTE_DATA_DIR=/data
+# The base image has no `node` on the PATH; with it, `docker compose exec kiste node src/setup.ts` works (ADR 0038).
+ENV NODE_ENV=production KISTE_PORT=3000 KISTE_DATA_DIR=/data PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
 WORKDIR /app
 COPY --from=server-deps /app/node_modules node_modules
 COPY --from=server-deps /app/apps/server/node_modules apps/server/node_modules

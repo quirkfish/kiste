@@ -23,8 +23,8 @@ async function takeLink(page: Page, title: string) {
 async function accept(visitor: Page, url: string, person: Person) {
   await visitor.goto(url);
   await expect(visitor.getByRole("heading", { name: "Accept invitation" })).toBeVisible();
-  await visitor.getByLabel("Name").fill(person.name);
-  await visitor.getByLabel("Handle").fill(person.handle);
+  await visitor.getByLabel("Name", { exact: true }).fill(person.name);
+  await visitor.getByLabel("Username").fill(person.handle);
   await visitor.getByLabel("Password", { exact: true }).fill(person.password);
   await visitor.getByLabel("Repeat password").fill(person.password);
   await visitor.getByRole("button", { name: "Create account" }).click();

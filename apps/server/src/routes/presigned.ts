@@ -20,6 +20,7 @@ import {
 import { createdVersionWarnings } from "@kiste/core/jobs";
 import type { BlobStore, StagedBlob } from "@kiste/core/storage";
 import { type FulfilledUpload, fulfilUploadIntent } from "@kiste/core/versions";
+import type { Context } from "hono";
 import { allowedProjects, assertProjectRole, can, canAnywhere } from "../access.ts";
 import { type AccessRecorder, auditContext, issuerContext } from "../audit.ts";
 import { type Issuer, issuerActor, issuerOf } from "../auth.ts";
@@ -29,6 +30,7 @@ import { ApiError } from "../errors.ts";
 import { IdempotencyHeaders, idempotencyErrors, idempotent, replayable } from "../idempotency.ts";
 import { createRouter, errorResponse, errorResponses, json, jsonBody } from "../openapi.ts";
 import type { Presigner } from "../presign.ts";
+import type { PublicUrl } from "../public-url.ts";
 import {
   CandidateSchema,
   DownloadUrlCreate,
@@ -38,6 +40,7 @@ import {
   UploadIntentCreate,
   UploadIntentSchema,
   VersionSchema,
+  webUrl,
 } from "../schemas.ts";
 import { BlobSchema } from "./blobs.ts";
 
@@ -159,15 +162,15 @@ export function presignedRoutes({
 }: {
   db: Db;
   blobs: BlobStore;
-  /** KISTE_PUBLIC_URL: the URLs are absolute. */
-  publicUrl: string;
+  /** The URLs are absolute. */
+  publicUrl: PublicUrl;
   presigner: Presigner;
   maxUploadBytes: number;
   /** Writes issuing and redeeming of download URLs to the audit log (fail-open). */
   access: AccessRecorder;
 }) {
   const router = createRouter();
-  const base = `${publicUrl.replace(/\/+$/, "")}/api/v1`;
+  const apiUrl = (c: Context, path: string) => webUrl(publicUrl(c), `/api/v1${path}`);
   /** Intents an upload is currently running through. */
   const uploading = new Set<string>();
 
@@ -204,9 +207,12 @@ export function presignedRoutes({
   }
 
   /** Response to creating an intent, with the signed URL. */
-  const intentResponse = (intent: UploadIntent) => ({
+  const intentResponse = (c: Context, intent: UploadIntent) => ({
     id: intent.id,
-    url: `${base}/upload-intents/${intent.id}?sig=${presigner.sign("upload", intent.id, intent.issuerKind)}`,
+    url: apiUrl(
+      c,
+      `/upload-intents/${intent.id}?sig=${presigner.sign("upload", intent.id, intent.issuerKind)}`,
+    ),
     method: "PUT" as const,
     expiresAt: intent.expiresAt.toISOString(),
   });
@@ -269,20 +275,20 @@ export function presignedRoutes({
       middleware: [
         idempotent(db, {
           stored: (body) => ({ id: (body as { id: string }).id }),
-          replayed: (stored, actor) => {
+          replayed: (stored, actor, c) => {
             const intent = getUploadIntent(db, (stored as { id: string }).id);
             // Used: the same URL, its PUT reports `url_used`, so the client learns that the file arrived. Expired
             // (unused) or gone: nothing works with this URL anymore, a new intent needs a new key.
             if (!intent || (!intent.usedAt && intent.expiresAt <= new Date()))
               throw intentExpired();
             // A blob has no project; `authorize` has already checked the floor rule again before `idempotent`.
-            if (intent.target.kind === "blob") return intentResponse(intent);
+            if (intent.target.kind === "blob") return intentResponse(c, intent);
             // The role in the project the target is in now, as the first time; if the target is gone, the intent counts
             // as expired.
             const projectId = uploadTargetProject(db, intent.target);
             if (projectId === undefined) throw intentExpired();
             assertProjectRole(actor, projectId, "editor", uploadTargetNotFound(intent.target.kind));
-            return intentResponse(intent);
+            return intentResponse(c, intent);
           },
         }),
       ] as const,
@@ -331,7 +337,7 @@ export function presignedRoutes({
               (input.renditions ?? []).map((r) => r.kind),
             );
       return c.json(
-        { ...intentResponse(intent), ...(warnings.length > 0 ? { warnings } : {}) },
+        { ...intentResponse(c, intent), ...(warnings.length > 0 ? { warnings } : {}) },
         201,
       );
     },
@@ -461,7 +467,7 @@ export function presignedRoutes({
         // A fresh candidate is never kept; without an actor no project is visible.
         return c.json(
           {
-            ...toCandidateDto(candidate, [], publicUrl),
+            ...toCandidateDto(candidate, [], publicUrl(c)),
             warnings: createdVersionWarnings(db, candidate),
           },
           201,
@@ -522,7 +528,7 @@ export function presignedRoutes({
       }));
       return c.json(
         {
-          url: `${base}/downloads/${id}?sig=${sig}`,
+          url: apiUrl(c, `/downloads/${id}?sig=${sig}`),
           method: "GET" as const,
           expiresAt: new Date(expiresAt).toISOString(),
         },

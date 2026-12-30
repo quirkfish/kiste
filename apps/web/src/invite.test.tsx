@@ -90,12 +90,12 @@ test("invitation: looks up, name preset, handle follows the name; accepting sign
   expect(lookups(calls).map((c) => c.body)).toEqual([{ token: TOKEN }]);
   expect(screen.getByText(/Alex \(@alex\) invited you/)).toBeTruthy();
   expect(field("Name").value).toBe("Anna Berg");
-  expect(field("Handle").value).toBe("anna-berg");
+  expect(field("Username").value).toBe("anna-berg");
   type("Name", "Anna Maria");
-  expect(field("Handle").value).toBe("anna-maria");
-  type("Handle", "anna");
+  expect(field("Username").value).toBe("anna-maria");
+  type("Username", "anna");
   type("Name", "Anna B.");
-  expect(field("Handle").value).toBe("anna");
+  expect(field("Username").value).toBe("anna");
 
   queryClient.setQueryData(["projects"], [{ slug: "from-previous-user" }]);
   fillPasswords();
@@ -213,17 +213,17 @@ test("submit: taken and reserved handles stay on the form, then the same link wo
 
   fillPasswords();
   submit("Create account");
-  expect((await screen.findByRole("alert")).textContent).toBe("This handle is already taken.");
+  expect((await screen.findByRole("alert")).textContent).toBe("This username is already taken.");
 
-  type("Handle", "admin");
+  type("Username", "admin");
   submit("Create account");
   await waitFor(() =>
     expect(screen.getByRole("alert").textContent).toBe(
-      "This handle is reserved, please choose another one.",
+      "This username is reserved, please choose another one.",
     ),
   );
 
-  type("Handle", "anna");
+  type("Username", "anna");
   submit("Create account");
   await screen.findByRole("heading", { name: "Start", level: 1 });
   expect(redeems(calls).map((c) => c.body?.handle)).toEqual(["anna-berg", "admin", "anna"]);
@@ -268,7 +268,7 @@ test("submit: 403 shows the text from errors.forbidden, 404 switches to the erro
   fillPasswords();
   submit("Create account");
   expect((await screen.findByRole("alert")).textContent).toBe(
-    "Request rejected: the address does not match KISTE_PUBLIC_URL",
+    "Kiste does not accept changes at this address. Open it at the address it is set up for, or have KISTE_PUBLIC_URL corrected on the server.",
   );
 
   // Redeemed in the meantime (say, in another tab): the server answers 404.
@@ -286,7 +286,7 @@ test("reset: only password and repeat, names the account, sends only token and p
   await screen.findByRole("heading", { name: "Set new password" });
   expect(screen.getByText("Choose a new password for Dora (@dora).")).toBeTruthy();
   expect(screen.queryByLabelText("Name")).toBeNull();
-  expect(screen.queryByLabelText("Handle")).toBeNull();
+  expect(screen.queryByLabelText("Username")).toBeNull();
 
   type("New password", PASSWORD);
   type("Repeat password", PASSWORD);
@@ -319,6 +319,6 @@ test("fields: passwords `new-password`, handle `username`, minimum length from c
 
   expect(field("Password").autocomplete).toBe("new-password");
   expect(field("Repeat password").autocomplete).toBe("new-password");
-  expect(field("Handle").autocomplete).toBe("username");
+  expect(field("Username").autocomplete).toBe("username");
   expect(field("Password").minLength).toBe(PASSWORD_MIN_LENGTH);
 });

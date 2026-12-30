@@ -441,7 +441,7 @@ test('one-time display: token and snippet with the address, copy; after "Done" t
   expect(dialog().getByText(`KISTE_SERVER=${origin} KISTE_TOKEN=${secret}`)).toBeTruthy();
   expect(
     dialog().getByText(
-      `claude mcp add --transport http kiste ${origin}/mcp --header "Authorization: Bearer ${secret}"`,
+      `claude mcp add --transport http --scope user kiste ${origin}/mcp --header "Authorization: Bearer ${secret}"`,
     ),
   ).toBeTruthy();
   // The token is in no cache, not even in the cache of the mutation that fetched it.
@@ -459,7 +459,7 @@ test('one-time display: token and snippet with the address, copy; after "Done" t
   fireEvent.click(dialog().getByRole("button", { name: "Copy the MCP command" }));
   await waitFor(() =>
     expect(writeText).toHaveBeenLastCalledWith(
-      `claude mcp add --transport http kiste ${origin}/mcp --header "Authorization: Bearer ${secret}"`,
+      `claude mcp add --transport http --scope user kiste ${origin}/mcp --header "Authorization: Bearer ${secret}"`,
     ),
   );
 

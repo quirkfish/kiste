@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
 
 export { expect } from "@playwright/test";
@@ -14,6 +15,7 @@ export { expect } from "@playwright/test";
 export const ADMIN_TOKEN = "e2e-admin-token-0123456789";
 
 const SERVER_ENTRY = fileURLToPath(new URL("../../server/src/index.ts", import.meta.url));
+const SETUP_ENTRY = fileURLToPath(new URL("../../server/src/setup.ts", import.meta.url));
 /** How long a server may take to start. */
 const START_TIMEOUT_MS = 20_000;
 /** How often `startServer` tries a new port when someone else took the chosen one. */
@@ -45,16 +47,15 @@ class PortTaken extends Error {}
  * with this port and this data directory. An answer on `/health` alone would not prove that, because on a port the
  * server did not get, another Kiste server (say, that of a parallel run) might answer.
  */
-async function launch(port: number) {
-  const url = `http://localhost:${port}`;
+async function launch(port: number, host: string, configured: boolean) {
+  const url = `http://${host}:${port}`;
   const dataDir = mkdtempSync(join(tmpdir(), "kiste-e2e-"));
   const child = spawn(process.execPath, [SERVER_ENTRY], {
     env: {
       ...process.env,
       KISTE_PORT: String(port),
       KISTE_DATA_DIR: dataDir,
-      KISTE_PUBLIC_URL: url,
-      KISTE_ADMIN_TOKEN: ADMIN_TOKEN,
+      ...(configured && { KISTE_PUBLIC_URL: url, KISTE_ADMIN_TOKEN: ADMIN_TOKEN }),
       // `info` for the start line; only `warn` and above are passed through.
       KISTE_LOG_LEVEL: "info",
     },
@@ -115,11 +116,23 @@ async function launch(port: number) {
   return { url, dataDir, stop };
 }
 
+/** Runs `node src/setup.ts` for a test server, like `docker compose exec kiste` does, and returns what it prints. */
+export async function setupCommand(server: { url: string; dataDir: string }, ...args: string[]) {
+  const { stdout } = await promisify(execFile)(process.execPath, [SETUP_ENTRY, ...args], {
+    env: {
+      ...process.env,
+      KISTE_PORT: new URL(server.url).port,
+      KISTE_DATA_DIR: server.dataDir,
+    },
+  });
+  return stdout.trim();
+}
+
 /** Starts a server with an empty data directory on a free port; `stop` ends it and cleans up. */
-async function startServer() {
+async function startServer(host: string, configured: boolean) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await launch(await freePort());
+      return await launch(await freePort(), host, configured);
     } catch (err) {
       if (!(err instanceof PortTaken) || attempt >= PORT_ATTEMPTS) throw err;
     }
@@ -190,6 +203,17 @@ export function originOf(context: BrowserContext): string {
 export type Credentials = { handle: string; password: string };
 
 /**
+ * For `test.use(PLAIN_HTTP)` at the top of a spec: Kiste is opened as `http://kiste.test:<port>`, the way it runs in a
+ * home network, and out of the box: neither its address nor an admin token is configured (ADR 0038). Unlike `localhost`
+ * that is no secure context, so browser features such as `navigator.clipboard` are missing.
+ */
+export const PLAIN_HTTP = {
+  host: "kiste.test",
+  configured: false,
+  launchOptions: { args: ["--host-resolver-rules=MAP kiste.test 127.0.0.1"] },
+};
+
+/**
  * `test` with a Kiste server of its own per test: fresh database, fixed admin token, free port.
  * That way flows do not depend on each other and run in parallel, even two runs at the same time; `page`
  * opens its URLs relative to this server.
@@ -205,15 +229,21 @@ export type Credentials = { handle: string; password: string };
  * depend on `locale`); on teardown their guards check (after a flush) and then they are closed.
  */
 export const test = base.extend<{
+  /** Host name in the server's address; anything but `localhost` needs `PLAIN_HTTP` for the browser to find it. */
+  host: string;
+  /** Whether the server knows its address (`KISTE_PUBLIC_URL`) and has the fixed admin token. */
+  configured: boolean;
   server: { url: string; dataDir: string };
   baseURL: string;
   cspGuard: undefined;
   openAs: (user: Credentials) => Promise<Page>;
   visitor: Page;
 }>({
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright requires a destructuring pattern here.
-  server: async ({}, use) => {
-    const server = await startServer();
+  host: ["localhost", { option: true }],
+  configured: [true, { option: true }],
+
+  server: async ({ host, configured }, use) => {
+    const server = await startServer(host, configured);
     try {
       await use(server);
     } finally {

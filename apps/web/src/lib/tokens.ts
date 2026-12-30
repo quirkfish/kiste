@@ -72,14 +72,14 @@ export function tokenState(
 
 /**
  * Ready-made snippets for a new token: CLI login (it asks for the token), environment variables for CLI and scripts, MCP
- * for Claude Code. `server` is this Kiste's URL (`window.location.origin`). The token consists of `[A-Za-z0-9_-]`; it
+ * for Claude Code (`--scope user`: in every folder, not just the current one). `server` is this Kiste's URL (`window.location.origin`). The token consists of `[A-Za-z0-9_-]`; it
  * needs no quotes in any shell.
  */
 export function tokenSnippets(server: string, token: string) {
   return {
     login: `kiste login ${server}`,
     env: `KISTE_SERVER=${server} KISTE_TOKEN=${token}`,
-    mcp: `claude mcp add --transport http kiste ${server}/mcp --header "Authorization: Bearer ${token}"`,
+    mcp: `claude mcp add --transport http --scope user kiste ${server}/mcp --header "Authorization: Bearer ${token}"`,
   };
 }
 

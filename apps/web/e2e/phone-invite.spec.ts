@@ -70,7 +70,7 @@ for (const { insets, ...size } of SIZES) {
       await page.goto("/login");
       await page.goto(invitation.url);
       await expect(page.getByRole("heading", { name: "Accept invitation" })).toBeVisible();
-      await expect(page.getByLabel("Name")).toHaveValue("Anna Berg");
+      await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Anna Berg");
       await expect(page.getByText(/You are signed in as/)).toHaveCount(0);
       await fits("invitation form");
 

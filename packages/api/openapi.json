@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kiste API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "servers": [
     {
@@ -26,7 +26,8 @@
       "cookieAuth": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "kiste_session"
+        "name": "kiste_session",
+        "description": "Set by signing in on the web. Over https it is called `__Host-kiste_session`."
       }
     },
     "schemas": {
@@ -976,7 +977,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)",
+            "description": "Asset or contact sheet of the candidate set in the web UI (absolute address)",
             "example": "https://kiste.example.org/p/moonbase/a/anchor"
           }
         },
@@ -5091,7 +5092,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response"
+            "description": "The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response"
           },
           "token": {
             "type": "string",
@@ -5143,7 +5144,7 @@
               },
               "url": {
                 "type": "string",
-                "description": "The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response"
+                "description": "The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response"
               }
             },
             "required": [
@@ -5476,7 +5477,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here"
+            "description": "The link to pass on, `<address of this Kiste>/s/<token>`; the token appears only here"
           },
           "label": {
             "type": "string"
@@ -6146,8 +6147,8 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Initial setup: create the first user as admin and sign in (admin token only)",
-        "description": "After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.",
+        "summary": "Initial setup: create the first user as admin and sign in",
+        "description": "With the setup code from the server log (or `node src/setup.ts` in the container) or the admin token as bearer token. The setup code works here only and expires with the setup. After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.",
         "requestBody": {
           "required": true,
           "content": {

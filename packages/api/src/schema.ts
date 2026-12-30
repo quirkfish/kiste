@@ -69,8 +69,8 @@ export interface paths {
         };
         put?: never;
         /**
-         * Initial setup: create the first user as admin and sign in (admin token only)
-         * @description After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.
+         * Initial setup: create the first user as admin and sign in
+         * @description With the setup code from the server log (or `node src/setup.ts` in the container) or the admin token as bearer token. The setup code works here only and expires with the setup. After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.
          */
         post: {
             parameters: {
@@ -9646,7 +9646,7 @@ export interface components {
                 };
             }[];
             /**
-             * @description Asset or contact sheet of the candidate set in the web UI (via `KISTE_PUBLIC_URL`)
+             * @description Asset or contact sheet of the candidate set in the web UI (absolute address)
              * @example https://kiste.example.org/p/moonbase/a/anchor
              */
             url: string;
@@ -10871,7 +10871,7 @@ export interface components {
         };
         PasswordResetCreated: {
             id: string;
-            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response */
+            /** @description The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response */
             url: string;
             /** @description The token in plain text (`rst_…`), only in this response */
             token: string;
@@ -10888,7 +10888,7 @@ export interface components {
         InvitationCreated: components["schemas"]["Invitation"] & {
             /** @description The token in plain text (`inv_…`), only in this response */
             token: string;
-            /** @description The link to pass on: `<KISTE_PUBLIC_URL>/invitation#t=<token>`, only in this response */
+            /** @description The link to pass on: `<address of this Kiste>/invitation#t=<token>`, only in this response */
             url: string;
         };
         Invitation: {
@@ -10980,7 +10980,7 @@ export interface components {
         };
         ShareLinkCreated: {
             id: string;
-            /** @description The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here */
+            /** @description The link to pass on, `<address of this Kiste>/s/<token>`; the token appears only here */
             url: string;
             label: string;
             version: number;

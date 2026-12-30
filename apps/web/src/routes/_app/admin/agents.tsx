@@ -1,11 +1,12 @@
 import type { Agent } from "@quirkfish/kiste-api";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
+import { PlugIcon, PlusIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { agentsQuery } from "@/api";
 import { AgentCard } from "@/components/agents/agent-card";
 import { AgentDialog } from "@/components/agents/agent-dialog";
+import { ConnectDialog } from "@/components/agents/connect-dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { hardError } from "@/lib/errors";
@@ -21,12 +22,20 @@ function AgentsPage() {
     <div className="max-w-3xl">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="font-semibold text-2xl">{t("agents.title")}</h1>
-        <AgentDialog>
-          <Button className="ml-auto">
-            <PlusIcon />
-            {t("agents.new")}
-          </Button>
-        </AgentDialog>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <AgentDialog>
+            <Button variant="outline">
+              <PlusIcon />
+              {t("agents.new")}
+            </Button>
+          </AgentDialog>
+          <ConnectDialog>
+            <Button>
+              <PlugIcon />
+              {t("connect.open")}
+            </Button>
+          </ConnectDialog>
+        </div>
       </div>
       <p className="mb-4 text-muted-foreground text-sm">{t("agents.intro")}</p>
       {agents.isPending ? (

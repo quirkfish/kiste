@@ -35,7 +35,7 @@ test.describe("phone, 390 × 844", () => {
       await page.context().clearCookies();
 
       await page.goto("/login");
-      await page.getByLabel("Handle").fill(person.handle);
+      await page.getByLabel("Username").fill(person.handle);
       await page.getByLabel("Password").fill(person.password);
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page.getByRole("heading", { name: "Start", level: 1 })).toBeVisible();

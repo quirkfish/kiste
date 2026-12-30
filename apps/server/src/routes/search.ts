@@ -3,6 +3,7 @@ import { type Db, searchAssets, setAssetTags, suggestTags } from "@kiste/core/db
 import { allowedProjects } from "../access.ts";
 import { auditContext } from "../audit.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import {
   AssetSchema,
   CandidateCountsSchema,
@@ -74,7 +75,7 @@ const SearchHit = AssetSchema.extend({
   }),
 }).openapi("SearchHit");
 
-export function searchRoutes(db: Db, publicUrl: string) {
+export function searchRoutes(db: Db, publicUrl: PublicUrl) {
   const router = createRouter();
 
   router.openapi(
@@ -93,7 +94,7 @@ export function searchRoutes(db: Db, publicUrl: string) {
       c.json(
         toAssetDto(
           setAssetTags(db, c.req.valid("param").id, c.req.valid("json").tags, auditContext(c)),
-          publicUrl,
+          publicUrl(c),
         ),
         200,
       ),
@@ -163,7 +164,7 @@ export function searchRoutes(db: Db, publicUrl: string) {
       return c.json(
         {
           items: result.items.map((hit) => ({
-            ...toAssetDto(hit, publicUrl),
+            ...toAssetDto(hit, publicUrl(c)),
             highlights: hit.highlights,
             matchedTerms: hit.matchedTerms,
             thumbnailSha256: hit.thumbnailSha256,

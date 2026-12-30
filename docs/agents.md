@@ -2,7 +2,7 @@
 
 An agent stores its results (images, 3D models, audio, text) in Kiste together with their provenance. When it produces many variants, it stores them as a candidate set, marks its favorite and keeps working with it right away. Humans review, compare, decide, comment, and approve or reject. The agent reads the open feedback and delivers the next version (see the guiding idea in the [requirements](requirements.md), section 1).
 
-This page gets a new agent connected in about 15 minutes: first the quick start, then the reference, and at the end three complete example workflows (ComfyUI, Blender and a raw set).
+To install Kiste for someone, follow [agent-setup.md](agent-setup.md) instead. This page is about working with a Kiste that runs: first the quick start, then the reference, and at the end three complete example workflows (ComfyUI, Blender and a raw set).
 
 There are two ways in. Both use the same token with the same rights, because both call the REST API:
 
@@ -13,7 +13,7 @@ There are two ways in. Both use the same token with the same rights, because bot
 
 Requirements:
 
-- Kiste is running and reachable from the agent's machine ([README, quick start](../README.md#quick-start-with-docker)). `KISTE_PUBLIC_URL` must be the address under which the agent reaches Kiste: links and presigned URLs point there.
+- Kiste is running and reachable from the agent's machine ([README, quick start](../README.md#quick-start)). Links and presigned URLs carry the address the agent uses; if `KISTE_PUBLIC_URL` is set, they carry that one, and the agent must be able to reach it.
 - A project exists, or the agent creates one. Projects are created by a **global admin** in the web UI, or by an **agent token for all projects** with `write` (`kiste project create`, MCP `create_project`). Any other token gets 403 `token_not_allowed`. The slug is part of the address (`/p/moonbase` means `moonbase`); the agent is told the slug or gets it when it creates the project.
 - On the agent's machine: Node.js 24 (CLI) and `curl` (presigned URLs).
 
@@ -21,7 +21,11 @@ Requirements:
 
 Only a global admin manages agents and their tokens.
 
-1. User menu, **Administration**, **Agents**, **New agent**: a name (shown in the history and in comments, e.g. "ComfyUI") and a handle (`comfy-bot`; lowercase `a-z`, `0-9` and `-`, at most 32 characters). The handle is used in @mentions and cannot be changed later.
+**In one step:** Administration → Agents → **Connect agent** creates both (all three scopes, all projects, valid for a year) and shows a text to paste into the agent, with everything it needs to connect over MCP. On the server, `docker compose exec -T kiste node src/setup.ts token <agent name>` does the same without a sign-in and prints only the token. Both take the agent that exists if the name fits one.
+
+**In detail**, for example to limit the token to some scopes or projects:
+
+1. User menu, **Administration**, **Agents**, **New agent**: a name (shown in the history and in comments, e.g. "ComfyUI") and a username (the *handle*, suggested from the name: `comfy-bot`; lowercase `a-z`, `0-9` and `-`, at most 32 characters). It is used in @mentions and cannot be changed later.
 2. At the agent, open **Tokens**, then **New token**: name (what it is for, e.g. "ComfyUI workstation"), scopes, projects, expiry. The defaults are the agent's name with today's date, all three scopes, all projects and 90 days, so one click on **Create token** is enough. If you create tokens for several machines, change the name so you can tell them apart in the list.
 3. **Copy the token right away**: it is shown in plain text only once. The dialog offers ready-made commands for the CLI login, the environment variables and MCP.
 
@@ -60,13 +64,13 @@ Expiry is 30, 90 or 365 days or never (default 90 days). Every token can be revo
 
 **Personal tokens.** A human gets an account through an invitation from a global admin ([accounts and roles](features.md#accounts-and-roles)) and then creates a personal token for their own command line under "My tokens" (user menu); it acts as them. The name "Command line" with today's date is preselected, and the scopes are as for an agent, but only as far as the human's role allows in the chosen projects: a scope that none of their roles allows there is greyed out and labelled with the role it needs. The effective right of a personal token is the **intersection of token scopes, token projects and the human's role**, at most editor, even for a project admin or global admin. The scope `verdict` is offered from editor but never preselected: a token, and an AI agent using it through MCP, approves, rejects or decides a set in the human's name only if the human ticked it when creating the token. Without it these give 403 `insufficient_scope`, and MCP's `set_status` takes only `draft` and `review`. Tokens created before `verdict` existed do not have it; create a new token if one should judge. A human sees no project they are not a member of (global admins see all), not even with a token for all projects. The server rejects a token for projects the human cannot see (422).
 
-The admin token (`KISTE_ADMIN_TOKEN`) does not belong in an agent's configuration: it has no user, so it gets no feedback and no MCP. It is the fallback for humans: if someone forgot their password, a global admin issues a reset link in the administration; if no admin is reachable, the admin token issues it (`GET /api/v1/accounts`, then `POST /api/v1/accounts/{id}/password-reset`; see [recovery without an admin account](features.md#recovery-without-an-admin-account)).
+The admin token (`KISTE_ADMIN_TOKEN`) does not belong in an agent's configuration: it has no user, so it gets no feedback and no MCP. It is optional, and the fallback for humans: if someone forgot their password, a global admin issues a reset link in the administration; if no admin is reachable, the admin token issues it (`GET /api/v1/accounts`, then `POST /api/v1/accounts/{id}/password-reset`; see [recovery without an admin account](features.md#recovery-without-an-admin-account)).
 
 Background: [ADR 0008](decisions/0008-api-tokens-scopes-and-project-restriction.md).
 
 ### 1.2 Connect
 
-On this page, `https://kiste.example.org` stands for **your own address** (`KISTE_PUBLIC_URL`) and `<TOKEN>` for the token from 1.1: for an agent, the one a global admin issues under Administration, Agents; for a human, their personal token from "My tokens".
+On this page, `https://kiste.example.org` stands for **the address you open Kiste at**, in a home network for example `http://192.168.1.5:3000`, and `<TOKEN>` for the token from 1.1: for an agent, the one a global admin issues under Administration, Agents; for a human, their personal token from "My tokens".
 
 **CLI.** The server delivers the file (delivery and security: [ADR 0010](decisions/0010-cli-as-bundle.md)). Put it, executable, on the `PATH` (here `~/.local/bin`) so that `kiste` is also found in shells without a profile:
 
@@ -75,7 +79,7 @@ curl -fsSo kiste.mjs https://kiste.example.org/cli/kiste.mjs
 chmod +x kiste.mjs && mv kiste.mjs ~/.local/bin/kiste     # the file starts with #!/usr/bin/env node
 ```
 
-An `alias kiste='node …'` does not work for this: aliases do not apply in non-interactive shells, and that is where agents run. If you prefer to leave the file where it is, write a wrapper script on the `PATH` (`#!/bin/sh`, then `exec node /path/to/kiste.mjs "$@"`). Outside `localhost`, download and sign in only over `https`: `kiste.mjs` is program code from the server, and over `http` someone on the way could replace it and read the token at login.
+An `alias kiste='node …'` does not work for this: aliases do not apply in non-interactive shells, and that is where agents run. If you prefer to leave the file where it is, write a wrapper script on the `PATH` (`#!/bin/sh`, then `exec node /path/to/kiste.mjs "$@"`). Outside `localhost` and a network you trust, download and sign in only over `https`: `kiste.mjs` is program code from the server, and over `http` someone on the way could replace it and read the token at login.
 
 **The agent's way** needs no `login` and writes nothing to disk: server and token come from the environment and take precedence over a saved login. Set both: `KISTE_TOKEN` is only sent to the server in `KISTE_SERVER`. Without `KISTE_SERVER`, or with a `--server` that names another server, the CLI refuses (`token_without_server`) instead of sending the token anywhere ([ADR 0031](decisions/0031-cli-tokens-per-server.md)).
 
@@ -85,7 +89,7 @@ export KISTE_TOKEN=<TOKEN>
 kiste whoami
 ```
 
-The token **never** goes into the repo, a committed script, logs or prompts: it comes from a secret store or a file outside the repo into the environment. The CLI never prints it and never takes it as an argument.
+The token **never** goes into the repo, a committed script or logs, and into a prompt only through the text of **Connect agent**, with which an agent stores its own token ([ADR 0038](decisions/0038-setup-and-connecting-an-agent.md)). Otherwise it comes from a secret store or a file outside the repo into the environment. The CLI never prints it and never takes it as an argument.
 
 **At a terminal** (a human), `login` asks for the token without echo, checks it and saves it:
 
@@ -105,13 +109,13 @@ Projects: moonbase (editor)
 
 `expires` appears only for a token with an expiry; after it, the server answers 401 and a human issues a new token. `Projects:` lists every reachable project with the role the token has there (at most eight, then `… and N more`). For a token for all projects it says `all (as editor)` (agent), or `all` if the roles differ, and without any project `none (no project role)`. With `--json` the output is the object of `GET /auth/me` (`allProjects`, `projects` with `id`, `slug` and `role`).
 
-**MCP** (Streamable HTTP, `<KISTE_PUBLIC_URL>/mcp`), for Claude Code:
+**MCP** (Streamable HTTP, `<address>/mcp`), for Claude Code:
 
 ```bash
-claude mcp add --transport http kiste https://kiste.example.org/mcp --header "Authorization: Bearer <TOKEN>"
+claude mcp add --transport http --scope user kiste https://kiste.example.org/mcp --header "Authorization: Bearer <TOKEN>"
 ```
 
-This command puts the token into the shell history and into Claude's configuration (by default the local scope, so not in the project; `--scope user` applies to all of the user's projects). **Never use `--scope project` with a plain-text token:** it would write it into the repo's `.mcp.json`. To keep the token out of both history and configuration, set `KISTE_TOKEN` in the environment and add Kiste through a `.mcp.json` that contains only the variable; Claude Code fills it in at start:
+This command puts the token into the shell history and into Claude's configuration (`--scope user`: for all of the user's projects; without it only for the current folder). **Never use `--scope project` with a plain-text token:** it would write it into the repo's `.mcp.json`. To keep the token out of both history and configuration, set `KISTE_TOKEN` in the environment and add Kiste through a `.mcp.json` that contains only the variable; Claude Code fills it in at start:
 
 ```json
 {
@@ -125,7 +129,15 @@ This command puts the token into the shell history and into Claude's configurati
 }
 ```
 
-In Claude Code, `/mcp` shows whether `kiste` is connected and knows its tools (list in section 4).
+In Claude Code, `/mcp` shows whether `kiste` is connected and knows its tools (list in section 4); a session that was already running does not know a new server.
+
+Codex keeps the same in `~/.codex/config.toml` and needs a restart:
+
+```toml
+[mcp_servers.kiste]
+url = "https://kiste.example.org/mcp"
+http_headers = { "Authorization" = "Bearer <TOKEN>" }
+```
 
 ### 1.3 The first upload
 

@@ -29,9 +29,15 @@
       "noSync": "kein Spiel-Abgleich"
     },
     "empty": "Leer",
+    "connect": {
+      "title": "Verbinde deinen Agenten",
+      "text": "Kiste ist bereit. Verbinde als Nächstes Claude Code, Codex oder einen anderen KI-Agenten: Er legt seine Bilder, Modelle und Sounds hier ab, und du sagst ihm, was passt und was nicht.",
+      "silent": "{{name}} hat sich noch nicht gemeldet. Hast du dem Agenten den Text aus Kiste schon gegeben, starte ihn neu oder beginne eine neue Sitzung. Sonst verbinde ihn jetzt.",
+      "hide": "Jetzt nicht"
+    },
     "noProjects": {
       "title": "Noch keine Projekte",
-      "hint": "Lege das erste mit „{{action}}“ an."
+      "hint": "Lege das erste mit „{{action}}“ an oder überlass das deinem Agenten."
     },
     "noAccess": {
       "title": "Du bist keinem Projekt zugeordnet",
@@ -62,10 +68,10 @@
   "invitations": {
     "invite": "Person einladen",
     "title": "Einladungen",
-    "intro": "Links für neue Personen. Jeder Link funktioniert einmal; Handle und Passwort wählt die Person selbst.",
+    "intro": "Links für neue Personen. Jeder Link funktioniert einmal; Benutzername und Passwort wählt die Person selbst.",
     "dialog": {
       "title": "Person einladen",
-      "description": "Der Link legt ein Konto ohne Admin-Recht an. Wer ihn öffnet, wählt Handle und Passwort."
+      "description": "Der Link legt ein Konto ohne Admin-Recht an. Wer ihn öffnet, wählt Benutzername und Passwort."
     },
     "form": {
       "suggestedName": "Name-Vorschlag",
@@ -97,8 +103,8 @@
       "done": "Fertig"
     },
     "warning": {
-      "localhost": "Dieser Link zeigt auf localhost: Er funktioniert nur auf diesem Rechner, andere können ihn nicht öffnen. Setze KISTE_PUBLIC_URL auf die Adresse, die andere verwenden.",
-      "http": "Dieser Link ist nicht verschlüsselt (http): Das Passwort ginge im Klartext über das Netz, und das Anmelde-Cookie ist nicht als Secure markiert. Verwende eine https-Adresse in KISTE_PUBLIC_URL."
+      "localhost": "Dieser Link zeigt auf localhost: Er funktioniert nur auf diesem Rechner, andere können ihn nicht öffnen. Öffne Kiste unter seiner Netzwerkadresse und erstelle den Link dort. Ist KISTE_PUBLIC_URL gesetzt, berichtige es.",
+      "http": "Dieser Link ist nicht verschlüsselt (http): Das Passwort ginge im Klartext über das Netz. Das ist höchstens zu Hause vertretbar; sonst stelle Kiste hinter https."
     },
     "status": {
       "pending": "Offen",
@@ -130,15 +136,14 @@
   },
   "invite": {
     "loading": "Konto-Link",
-    "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
     "signedIn": "Du bist als {{name}} (@{{handle}}) angemeldet. Wenn du fortfährst, wirst du abgemeldet und mit diesem Konto angemeldet.",
     "invalid": {
       "title": "Link ungültig"
     },
     "invite": {
       "title": "Einladung annehmen",
-      "intro": "Du bist zu Kiste eingeladen. Wähle Name, Handle und Passwort.",
-      "introBy": "{{name}} (@{{handle}}) hat dich zu Kiste eingeladen. Wähle Name, Handle und Passwort.",
+      "intro": "Du bist zu Kiste eingeladen. Wähle Name, Benutzername und Passwort.",
+      "introBy": "{{name}} (@{{handle}}) hat dich zu Kiste eingeladen. Wähle Name, Benutzername und Passwort.",
       "submit": "Konto anlegen"
     },
     "reset": {
@@ -735,7 +740,7 @@
       "tagCount_one": "{{count}} Asset",
       "tagCount_other": "{{count}} Assets",
       "creator": "Ersteller",
-      "creatorPlaceholder": "Handle",
+      "creatorPlaceholder": "Benutzername",
       "from": "Angelegt ab",
       "to": "Angelegt bis",
       "sort": "Sortierung",
@@ -902,12 +907,12 @@
       "submitting": "Wird angelegt …"
     },
     "precheck": {
-      "localhost": "Diese Seite läuft auf localhost: Der Link zeigt vermutlich auch dorthin, und Gäste erreichen ihn nicht. Prüfe KISTE_PUBLIC_URL.",
+      "localhost": "Diese Seite läuft auf localhost: Der Link zeigt dann auch dorthin, und Gäste erreichen ihn nicht. Öffne Kiste zuerst unter seiner Netzwerkadresse.",
       "insecure": "Diese Seite nutzt http: Das Token des Links ginge vermutlich unverschlüsselt über die Leitung."
     },
     "warning": {
-      "localhost": "Gäste erreichen diese Adresse nicht: Sie zeigt auf localhost, KISTE_PUBLIC_URL stimmt nicht.",
-      "insecure": "Dieser Link nutzt http: Das Token geht unverschlüsselt über die Leitung. Setze eine https-Adresse in KISTE_PUBLIC_URL."
+      "localhost": "Gäste erreichen diese Adresse nicht: Sie zeigt auf localhost. Öffne Kiste unter seiner Netzwerkadresse und erstelle den Link dort. Ist KISTE_PUBLIC_URL gesetzt, berichtige es.",
+      "insecure": "Dieser Link nutzt http: Das Token geht unverschlüsselt über die Leitung. Stelle Kiste hinter https, wenn Gäste ihn von außen öffnen."
     },
     "created": {
       "title": "Gast-Link angelegt",
@@ -968,7 +973,7 @@
     "newLabel": "Neuer Kommentar",
     "editLabel": "Kommentar bearbeiten",
     "replyLabel": "Antwort",
-    "forVersion": "Kommentar zu Version {{number}}. Markdown wird unterstützt, mit @handle erwähnst du jemanden.",
+    "forVersion": "Kommentar zu Version {{number}}. Markdown wird unterstützt, mit @benutzername erwähnst du jemanden.",
     "submit": "Kommentieren",
     "reply": "Antworten",
     "preview": "Vorschau",
@@ -1019,7 +1024,7 @@
       "fixed_in_before_comment": "Die Version, die es behebt, ist älter als die kommentierte. Wähle diese oder eine spätere.",
       "anchor_invalid": "Der Ort dieses Kommentars passt nicht zur Datei, darum hat der Server ihn abgelehnt."
     },
-    "forVersionAt": "Kommentar zu Version {{number}} ({{place}}). Markdown wird unterstützt, mit @handle erwähnst du jemanden."
+    "forVersionAt": "Kommentar zu Version {{number}} ({{place}}). Markdown wird unterstützt, mit @benutzername erwähnst du jemanden."
   },
   "pins": {
     "point": "Punkt {{number}}",
@@ -1588,7 +1593,7 @@
       "action": "Aktion",
       "allActions": "Alle Aktionen",
       "allInGroup": "Alle: {{group}}",
-      "actor": "Wer (Handle)",
+      "actor": "Wer (Benutzername)",
       "actorPlaceholder": "z. B. anna",
       "range": "Zeitraum",
       "rangeAll": "Gesamter Zeitraum",
@@ -1642,10 +1647,12 @@
   },
   "auth": {
     "tagline": "Agenten liefern, Menschen entscheiden.",
-    "handle": "Handle",
+    "handle": "Benutzername",
     "name": "Name",
     "password": "Passwort",
     "passwordRepeat": "Passwort wiederholen",
+    "handleHint": "Damit meldest du dich an, und so erwähnen dich andere in Kommentaren. Aus deinem Namen vorgeschlagen; später nicht mehr änderbar.",
+    "handleFormat": "Kleinbuchstaben, Ziffern und Bindestriche",
     "passwordHint": "Mindestens {{min}} Zeichen"
   },
   "login": {
@@ -1654,13 +1661,12 @@
   },
   "setup": {
     "title": "Einrichtung",
-    "intro": "Der erste Benutzer wird Admin. Zur Bestätigung wird das Admin-Token gebraucht.",
-    "adminToken": "Admin-Token",
-    "adminTokenHint": "Aus KISTE_ADMIN_TOKEN oder dem Server-Log beim ersten Start",
-    "handleHint": "Für Anmeldung und @Erwähnungen: Kleinbuchstaben, Ziffern, Bindestriche",
+    "intro": "Lege dein Konto an. Du wirst Admin dieser Kiste.",
+    "code": "Setup-Code",
+    "codeHint": "Er steht im Log des Kiste-Containers. Du kannst auch den ganzen Setup-Link einfügen oder das KISTE_ADMIN_TOKEN, falls du eins gesetzt hast. Im Ordner der docker-compose.yml zeigt ihn dieser Befehl noch einmal an: {{command}}",
     "submit": "Einrichten",
     "errors": {
-      "unauthorized": "Admin-Token ungültig"
+      "unauthorized": "Dieser Setup-Code stimmt nicht. Sieh auf dem Server noch einmal nach und trage ihn hier ein."
     }
   },
   "userMenu": {
@@ -1693,7 +1699,9 @@
   },
   "tokens": {
     "title": "Meine Tokens",
-    "intro": "Mit persönlichen Tokens arbeiten die Kommandozeile und KI-Clients wie Claude Code als du in Kiste. Ein Token hat nie Admin-Rechte und kann keine Tokens oder Agenten verwalten.",
+    "intro": "Mit persönlichen Tokens arbeiten Kommandozeile und Skripte in Kiste als du: Was sie tun, erscheint unter deinem Namen. Ein Token hat nie Admin-Rechte und kann keine Tokens oder Agenten verwalten.",
+    "agentHint": "Für einen KI-Agenten wie Claude Code oder Codex brauchst du kein Token von hier. Verbinde ihn als Agenten: Dann erscheint seine Arbeit unter seinem eigenen Namen, und er erfährt von deinem Feedback.",
+    "agentHintMember": "Für einen KI-Agenten wie Claude Code oder Codex bitte einen Admin, ihn als Agenten zu verbinden. Mit einem Token von hier geht es auch, dann aber unter deinem Namen.",
     "new": "Neues Token",
     "dialog": {
       "title": "Neues Token",
@@ -1752,7 +1760,7 @@
       "envHint": "Für die CLI und Skripte, ohne Anmeldung.",
       "copyEnv": "Umgebungsvariablen kopieren",
       "mcp": "MCP in Claude Code",
-      "mcpHint": "Richtet Kiste als MCP-Server ein.",
+      "mcpHint": "Für jedes Projekt auf diesem Rechner. Was Claude Code dann tut, erscheint unter dem Namen, für den das Token ausgestellt ist.",
       "copyMcp": "MCP-Befehl kopieren",
       "done": "Fertig"
     },
@@ -1791,7 +1799,7 @@
     "name": {
       "title": "Name",
       "label": "Name",
-      "hint": "So erscheinst du in Kommentaren und im Verlauf. Dein Handle @{{handle}} bleibt.",
+      "hint": "So erscheinst du in Kommentaren und im Verlauf. Dein Benutzername @{{handle}} bleibt.",
       "submit": "Name speichern",
       "saved": "Name gespeichert."
     },
@@ -1812,13 +1820,12 @@
     "title": "Agenten",
     "intro": "Agenten sind Identitäten für Werkzeuge wie ComfyUI oder Skripte. Sie haben kein Passwort und arbeiten nur mit Tokens, sind nie Admin und setzen nur den Status „Entwurf“ oder „In Prüfung“. Ihre Arbeit erscheint unter ihrem Namen.",
     "new": "Neuer Agent",
-    "newDescription": "Lege eine Identität für ein Werkzeug an. Der Handle steht in @Erwähnungen und lässt sich später nicht ändern.",
+    "newDescription": "Lege eine Identität für ein Werkzeug an. Du erwähnst es in Kommentaren mit seinem Benutzernamen; der lässt sich später nicht ändern.",
     "renameTitle": "Agent umbenennen",
-    "renameDescription": "Nur der Name ändert sich. Der Handle „@{{handle}}“ bleibt, weil @Erwähnungen, der Verlauf und die Ersteller-Suche ihn verwenden.",
+    "renameDescription": "Nur der Name ändert sich. Der Benutzername „@{{handle}}“ bleibt, weil @Erwähnungen, der Verlauf und die Ersteller-Suche ihn verwenden.",
     "name": "Name",
     "nameHint": "So erscheint der Agent im Verlauf und in Kommentaren, z. B. „ComfyUI“",
-    "handle": "Handle",
-    "handleHint": "Kleinbuchstaben, Ziffern und Bindestriche; nach dem Anlegen fest",
+    "handleHint": "So erwähnst du den Agenten in Kommentaren. Aus dem Namen vorgeschlagen; später nicht mehr änderbar.",
     "list": "Agenten",
     "empty": "Noch keine Agenten",
     "emptyHint": "Lege für jedes Werkzeug, das selbstständig in Kiste arbeitet, einen Agenten an und gib ihm ein Token.",
@@ -1844,8 +1851,53 @@
       "confirm": "Agent aktivieren"
     },
     "errors": {
-      "handle_taken": "Dieser Handle ist bereits vergeben, auch an Menschen.",
-      "invalid": "Ungültige Eingabe: Prüfe den Namen und den Handle."
+      "handle_taken": "Dieser Benutzername ist bereits vergeben, vielleicht an einen Menschen.",
+      "invalid": "Ungültige Eingabe: Prüfe den Namen und den Benutzernamen."
+    }
+  },
+  "connect": {
+    "title": "Agent verbinden",
+    "open": "Agent verbinden",
+    "description": "Ein Agent wie Claude Code oder Codex legt seine Dateien dann hier ab und liest dein Feedback. Du gibst ihm einen fertigen Text, den Rest erledigt er.",
+    "which": "Welchen Agenten nutzt du?",
+    "client": {
+      "claude": "Claude Code",
+      "codex": "Codex",
+      "other": "Einen anderen"
+    },
+    "name": "Name in Kiste",
+    "nameHint": "Unter diesem Namen erscheint seine Arbeit; in Kommentaren erwähnst du ihn als @{{handle}}.",
+    "existing": "„{{name}}“ gibt es schon und bekommt einen weiteren Zugang. Die bisherigen gelten weiter.",
+    "next": "Weiter",
+    "close": "Schließen",
+    "done": "Fertig",
+    "instructions": {
+      "title": "Gib {{name}} diesen Text",
+      "description": "Füge ihn in {{name}} als normale Nachricht ein. Fragt der Agent, ob er etwas ausführen oder ändern darf, stimme zu.",
+      "copy": "Text kopieren",
+      "once": "Der Text enthält den Zugang für genau diesen Agenten. Kiste zeigt ihn nur jetzt; geht er verloren, verbinde den Agenten einfach noch einmal, auf der Startseite oder unter Verwaltung → Agenten.",
+      "localhost": "Du hast Kiste als localhost geöffnet, das funktioniert deshalb nur für einen Agenten auf diesem Rechner. Für einen auf einem anderen Rechner öffne Kiste zuerst unter seiner Netzwerkadresse und verbinde den Agenten dort.",
+      "self": "Lieber selbst im Terminal?",
+      "copyCommand": "Befehl kopieren",
+      "replace": "Falls es bei dir schon „kiste“ gibt und das zu einer anderen Kiste gehört, schreib im Befehl einen anderen Namen, zum Beispiel „kiste-2“. Ist es ein alter Zugang zu dieser hier, führe zuerst das aus: {{command}}"
+    },
+    "status": {
+      "waiting": "Warte darauf, dass sich {{name}} meldet …",
+      "waitingHint": "Das ändert sich von selbst. Manche Agenten melden sich erst nach einem Neustart; so lange kannst du dieses Fenster schließen.",
+      "connected": "{{name}} ist verbunden",
+      "connectedHint": "Starte in {{name}} eine neue Sitzung, damit der Agent Kiste findet. Bitte ihn dann zum Beispiel: „Leg in Kiste ein Projekt für mein Spiel an und lade das Logo hoch.“",
+      "connectedHintOther": "Du kannst ihn jetzt zum Beispiel bitten: „Leg in Kiste ein Projekt für mein Spiel an und lade das Logo hoch.“ Kennt er Kiste noch nicht, starte ihn neu."
+    },
+    "prompt": {
+      "claude": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Führe den folgenden Befehl aus. Er trägt den MCP-Server „kiste“ für alle meine Projekte ein; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nZeigt claude mcp list schon ein „kiste“, sieh dir dessen Adresse an. Ist es dieselbe, entferne den Eintrag vorher mit: claude mcp remove --scope user kiste\nIst es eine andere Adresse, gehört der Eintrag vielleicht zu einer anderen Kiste, die ich noch benutze: Entferne ihn nicht, sondern frag mich zuerst. Will ich ihn behalten, schreib im Befehl einen anderen Namen, zum Beispiel kiste-2.\nFindest du den Befehl „claude“ nicht, nimm stattdessen das Programm in $CLAUDE_CODE_EXECPATH.\nPrüfe danach die Verbindung mit: claude mcp list\nSteht sie, sag mir, dass ich eine neue Sitzung starten soll, denn erst dann kannst du Kiste benutzen.",
+      "codex": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Trage den folgenden Abschnitt in ~/.codex/config.toml ein. Er richtet den MCP-Server „kiste“ ein; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nGibt es schon einen Abschnitt mit diesem Namen, sieh dir dessen Adresse an. Ist es dieselbe, ersetze den Abschnitt. Ist es eine andere Adresse, gehört er vielleicht zu einer anderen Kiste, die ich noch benutze: Lass ihn stehen und frag mich zuerst. Will ich ihn behalten, gib dem neuen Abschnitt einen anderen Namen, zum Beispiel [mcp_servers.kiste-2].\nSag mir danach, dass ich dich neu starten soll, denn erst dann kannst du Kiste benutzen.",
+      "other": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Trage den folgenden MCP-Server in deine Konfiguration ein, und zwar für alle meine Projekte und nicht nur für dieses. Er besteht aus Name, Adresse und Header; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nHast du schon ein „kiste“ mit einer anderen Adresse, gehört es vielleicht zu einer anderen Kiste, die ich noch benutze: Entferne es nicht, sondern frag mich zuerst. Will ich es behalten, gib dem neuen Server einen anderen Namen, zum Beispiel kiste-2.\nSag mir danach, was ich tun muss, damit du ihn benutzen kannst, zum Beispiel dich neu starten."
+    },
+    "errors": {
+      "no_username": "Aus diesem Namen lässt sich kein Benutzername bilden. Nimm lateinische Buchstaben oder Ziffern und kein reserviertes Wort wie „admin“.",
+      "handle_taken": "Den Benutzernamen zu diesem Namen hat schon eine Person. Wähle einen anderen Namen für den Agenten.",
+      "conflict": "Dieser Agent ist deaktiviert. Aktiviere ihn unter Verwaltung → Agenten oder wähle einen anderen Namen.",
+      "timeout": "Der Server hat nicht geantwortet. Versuch es noch einmal."
     }
   },
   "uploads": {
@@ -1915,7 +1967,7 @@
     "revokeLabel": "{{name}} das Admin-Recht entziehen",
     "disableDialog": {
       "title": "{{name}} deaktivieren?",
-      "description": "Alle Sitzungen enden sofort, und kein Token gilt, solange das Konto deaktiviert ist; ein offener Reset-Link verfällt. Der Handle bleibt vergeben, die bisherige Arbeit bleibt.",
+      "description": "Alle Sitzungen enden sofort, und kein Token gilt, solange das Konto deaktiviert ist; ein offener Reset-Link verfällt. Der Benutzername bleibt vergeben, die bisherige Arbeit bleibt.",
       "confirm": "Konto deaktivieren"
     },
     "enableDialog": {
@@ -1967,9 +2019,9 @@
   },
   "errors": {
     "account_disabled": "Das Konto ist deaktiviert. Aktiviere es zuerst, dann stelle einen Reset-Link aus.",
-    "handle_reserved": "Dieser Handle ist reserviert, bitte einen anderen wählen.",
-    "handle_taken": "Dieser Handle ist bereits vergeben.",
-    "invalid_credentials": "Handle oder Passwort falsch",
+    "handle_reserved": "Dieser Benutzername ist reserviert, bitte einen anderen wählen.",
+    "handle_taken": "Dieser Benutzername ist bereits vergeben.",
+    "invalid_credentials": "Benutzername oder Passwort falsch",
     "last_admin": "Das würde den letzten aktiven Admin entfernen. Befördere zuerst ein anderes Konto zum Admin.",
     "link_invalid": "Der Link ist ungültig, abgelaufen oder wurde schon benutzt. Bitte einen neuen Link anfordern.",
     "locked": "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.",
@@ -1982,7 +2034,7 @@
     "unauthorized": "Nicht angemeldet oder die Sitzung ist abgelaufen. Bitte neu anmelden.",
     "conflict": "Kiste ist bereits eingerichtet",
     "validation_failed": "Eingaben ungültig, bitte prüfen",
-    "forbidden": "Anfrage abgelehnt: Die Adresse passt nicht zu KISTE_PUBLIC_URL",
+    "forbidden": "Kiste nimmt unter dieser Adresse keine Änderungen an. Öffne es unter der Adresse, für die es eingerichtet ist, oder lass KISTE_PUBLIC_URL auf dem Server berichtigen.",
     "insufficient_scope": "Dem Token fehlt das nötige Recht (Scope) für diese Aktion.",
     "token_not_allowed": "Mit einem API-Token nicht erlaubt. Bitte in der Web-UI anmelden.",
     "admin_required": "Nur Admins können das.",

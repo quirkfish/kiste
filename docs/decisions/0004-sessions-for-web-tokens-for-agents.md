@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
-- Amended by: [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) (API tokens, scopes, project restriction, actor kinds), [ADR 0016](0016-project-roles-and-membership.md) (project role of the actor), [ADR 0017](0017-accounts-invitation-and-reset.md) (more accounts, password reset, checks during first setup, resettable lockout), [ADR 0018](0018-audit-log.md) (audit log)
+- Amended by: [ADR 0008](0008-api-tokens-scopes-and-project-restriction.md) (API tokens, scopes, project restriction, actor kinds), [ADR 0016](0016-project-roles-and-membership.md) (project role of the actor), [ADR 0017](0017-accounts-invitation-and-reset.md) (more accounts, password reset, checks during first setup, resettable lockout), [ADR 0018](0018-audit-log.md) (audit log), [ADR 0038](0038-setup-and-connecting-an-agent.md) (Kiste works without `KISTE_PUBLIC_URL`; setup code instead of a generated admin token)
 
 ## Context
 

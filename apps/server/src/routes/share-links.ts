@@ -25,6 +25,7 @@ import { auditContext } from "../audit.ts";
 import type { Actor, AuthVariables } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import { orNull, UserRef, webUrl } from "../schemas.ts";
 
 /** Path of the guest page in the web UI; the token is in the path so relative addresses carry it (ADR 0019). */
@@ -62,7 +63,7 @@ const ShareLinkCreated = z
     id: z.string(),
     url: z.string().openapi({
       description:
-        "The link to pass on, `<KISTE_PUBLIC_URL>/s/<token>`; the token appears only here",
+        "The link to pass on, `<address of this Kiste>/s/<token>`; the token appears only here",
     }),
     label: z.string(),
     version: z.number().int(),
@@ -144,7 +145,7 @@ const tags = ["Guest links"];
 const WHO =
   "Only when signed in (session) with at least the role editor in the asset's project; any API token gets 403 `token_not_allowed`, the admin token 403 `forbidden`.";
 
-export function shareLinkRoutes(db: Db, publicUrl: string) {
+export function shareLinkRoutes(db: Db, publicUrl: PublicUrl) {
   const router = createRouter();
 
   router.openapi(
@@ -186,7 +187,7 @@ export function shareLinkRoutes(db: Db, publicUrl: string) {
       return c.json(
         {
           id: shareLink.id,
-          url: `${webUrl(publicUrl, SHARE_LINK_PAGE)}${token}`,
+          url: `${webUrl(publicUrl(c), SHARE_LINK_PAGE)}${token}`,
           label: shareLink.label,
           version: shareLink.version,
           expiresAt: shareLink.expiresAt.toISOString(),

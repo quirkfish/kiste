@@ -197,7 +197,7 @@ test("disable and enable ask first and reload the list", async () => {
   fireEvent.click(anna.getByRole("button", { name: "Disable Anna Berg" }));
   expect(dialog().getByRole("heading", { name: "Disable Anna Berg?" })).toBeTruthy();
   expect(dialog().getByText(/All sessions end immediately/)).toBeTruthy();
-  expect(dialog().getByText(/The handle stays taken/)).toBeTruthy();
+  expect(dialog().getByText(/The username stays taken/)).toBeTruthy();
   // Cancel does nothing.
   fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
   await closed();
@@ -320,7 +320,7 @@ test("account page: saving the name updates the user menu without reloading and 
   await screen.findByRole("heading", { name: "Account", level: 1 });
   expect(screen.getByRole("heading", { name: "Change password", level: 2 })).toBeTruthy();
   expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe(ME.name);
-  expect(screen.getByText(new RegExp(`Your handle @${ME.handle} stays`))).toBeTruthy();
+  expect(screen.getByText(new RegExp(`Your username @${ME.handle} stays`))).toBeTruthy();
   const projectsBefore = count(calls, "GET /projects");
 
   type("Name", "  Sam Taylor ");

@@ -5,6 +5,9 @@ patch version (`0.x.y`) only fixes them. All `package.json` files carry the same
 `GET /api/v1/health`, in the OpenAPI document and to MCP clients, and the CLI compares its own version with it
 (`kiste --version`).
 
+The README sends people to `docker-compose.yml` and `docs/agent-setup.md` on `main`, while the image they get is the last
+release. A change to these files that needs a newer image must therefore be released right after it is merged.
+
 ## Steps
 
 1. Start from an up-to-date `main` with green CI.

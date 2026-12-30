@@ -5,18 +5,19 @@ import { type ProjectRole, TOKEN_SCOPES, type TokenScope } from "@kiste/core";
 import {
   type ApiToken,
   type Db,
+  deleteSession,
   deleteSetting,
   getActiveUser,
   getSession,
   getSetting,
   getUsableApiToken,
+  isSetupCode,
   issuerConsistent,
   PasswordBusyError,
   passwordWorkAvailable,
   projectRolesOf,
   SESSION_TTL_MS,
   sessionAlive,
-  setSetting,
   type User,
   verifyApiToken,
   verifyPassword,
@@ -26,6 +27,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import { mayModerate } from "./access.ts";
 import { errorBody } from "./errors.ts";
+import type { PublicUrl } from "./public-url.ts";
 
 /**
  * Who makes a request (ADR 0008, ADR 0016):
@@ -94,48 +96,70 @@ export const actingUser = (actor: Actor, projectId?: string) => ({
   mayJudge: actor.kind !== "token" || actor.scopes.includes("verdict"),
 });
 
+/** The session cookie over plain http. */
 export const SESSION_COOKIE = "kiste_session";
+/**
+ * The session cookie over https. A name of its own, because one host name can lead to Kiste both ways (`tailscale serve`
+ * next to port 3000): browsers neither send a `Secure` cookie over http nor let a plain one replace it, so with one name
+ * a sign-in over https would silently break every later one over http.
+ */
+export const SECURE_SESSION_COOKIE = "__Host-kiste_session";
+
+/** The session token of the request. Over https both cookies can arrive; the one only https can set counts. */
+export const sessionToken = (c: Context) =>
+  getCookie(c, SECURE_SESSION_COOKIE) ?? getCookie(c, SESSION_COOKIE);
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 
 /**
- * Hash of the valid admin token. If `configured` (KISTE_ADMIN_TOKEN) is empty, a token is generated on first start
- * and only its hash is stored; `generated` then contains it this one time.
+ * Hash of the valid admin token. Without KISTE_ADMIN_TOKEN (`configured`) there is none, and the hash of random bytes
+ * matches nothing: the initial setup has its own code (`setupCode` in core), everything after it an admin account.
+ * Kiste up to 0.3 generated a token on first start; that one stays valid until KISTE_ADMIN_TOKEN is set.
  *
  * A configured token deletes the stored hash of a generated one (`dropped`, to be logged): otherwise, once the variable
  * is removed again, the old generated token, printed once in the container log, would be valid again without notice.
- * Without the variable a new one is generated and shown then.
  */
-export function adminTokenHash(
-  db: Db,
-  configured?: string,
-): { hash: Buffer; generated?: string; dropped?: true } {
+export function adminTokenHash(db: Db, configured?: string): { hash: Buffer; dropped?: true } {
   if (configured) {
     return deleteSetting(db, "admin_token_sha256")
       ? { hash: sha256(configured), dropped: true }
       : { hash: sha256(configured) };
   }
   const stored = getSetting(db, "admin_token_sha256");
-  if (stored) return { hash: Buffer.from(stored, "hex") };
-  const token = randomBytes(32).toString("base64url");
-  const hash = sha256(token);
-  setSetting(db, "admin_token_sha256", hash.toString("hex"));
-  return { hash, generated: token };
+  return { hash: stored ? Buffer.from(stored, "hex") : randomBytes(32) };
 }
 
 /** Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` with an HTTPS address (any spelling of the scheme). */
-export function sessionCookie(publicUrl: string) {
-  const secure = new URL(publicUrl).protocol === "https:";
+export function sessionCookie(publicUrl: PublicUrl) {
+  // A browser that sends the https cookie is on https, also when a proxy does not say so (no `X-Forwarded-Proto`).
+  const secure = (c: Context) =>
+    new URL(publicUrl(c)).protocol === "https:" ||
+    getCookie(c, SECURE_SESSION_COOKIE) !== undefined;
   return {
-    set: (c: Context, token: string) =>
-      setCookie(c, SESSION_COOKIE, token, {
+    set: (c: Context, token: string) => {
+      const https = secure(c);
+      // The https cookie takes the place of a plain one. Kiste up to 0.3 used the plain name over https too, and such a
+      // `Secure` cookie left behind would keep blocking every sign-in over http.
+      if (https && !getCookie(c, SECURE_SESSION_COOKIE) && getCookie(c, SESSION_COOKIE)) {
+        deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
+      }
+      setCookie(c, https ? SECURE_SESSION_COOKIE : SESSION_COOKIE, token, {
         httpOnly: true,
         sameSite: "Lax",
         path: "/",
-        secure,
+        secure: https,
         maxAge: SESSION_TTL_MS / 1000,
-      }),
-    clear: (c: Context) => deleteCookie(c, SESSION_COOKIE, { path: "/", secure }),
+      });
+    },
+    /** Ends every session this browser sent along and deletes the cookies it lets go of. */
+    end: (c: Context, db: Db) => {
+      for (const name of [SECURE_SESSION_COOKIE, SESSION_COOKIE]) {
+        const token = getCookie(c, name);
+        if (token) deleteSession(db, token);
+      }
+      if (secure(c)) deleteCookie(c, SECURE_SESSION_COOKIE, { path: "/", secure: true });
+      deleteCookie(c, SESSION_COOKIE, { path: "/", secure: secure(c) });
+    },
   };
 }
 
@@ -234,6 +258,13 @@ export function bearerActor(db: Db, adminTokenHash: Buffer, token: string): Acto
   return found && tokenActor(db, found);
 }
 
+/** Whether the request is `POST /setup`, the only one the setup code signs in to. */
+type IsSetup = (c: Context) => boolean;
+
+/** The setup code stands in for the admin token at the initial setup, and nowhere else (ADR 0038). */
+const setupActor = (db: Db, isSetup: boolean, token: string): Actor | undefined =>
+  isSetup && isSetupCode(db, token) ? ADMIN : undefined;
+
 /**
  * Who issued a presigned URL (ADR 0009): by what means (`kind`, as for the actor), the user (`null` with the admin
  * token), the token they used (`null` with session and admin token) and the session (`null` with token and admin
@@ -287,13 +318,13 @@ export function issuerActor(db: Db, issuer: Issuer, now = new Date()): Actor | u
 export function authenticate(options: {
   db: Db;
   adminTokenHash: Buffer;
-  publicUrl: string;
+  publicUrl: PublicUrl;
   /** Whether the request goes to a route without sign-in (see `PUBLIC_ROUTES`). */
   isPublic: (c: Context) => boolean;
+  isSetup: IsSetup;
 }) {
-  const { db, adminTokenHash, isPublic } = options;
-  const origin = new URL(options.publicUrl).origin;
-  const cookie = sessionCookie(options.publicUrl);
+  const { db, adminTokenHash, publicUrl, isPublic, isSetup } = options;
+  const cookie = sessionCookie(publicUrl);
 
   return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
     const unauthorized = () => {
@@ -303,19 +334,20 @@ export function authenticate(options: {
 
     const header = c.req.header("authorization");
     if (header !== undefined) {
-      const actor = bearerActor(db, adminTokenHash, bearerToken(header));
+      const token = bearerToken(header);
+      const actor = bearerActor(db, adminTokenHash, token) ?? setupActor(db, isSetup(c), token);
       if (!actor) return unauthorized();
       c.set("actor", actor);
       return next();
     }
 
-    const token = getCookie(c, SESSION_COOKIE);
-    const requestOrigin = c.req.header("origin");
-    if (!SAFE_METHODS.has(c.req.method) && (token || requestOrigin) && requestOrigin !== origin) {
-      return c.json(
-        errorBody("forbidden", `Origin does not match KISTE_PUBLIC_URL (${origin})`),
-        403,
-      );
+    const token = sessionToken(c);
+    if (
+      !SAFE_METHODS.has(c.req.method) &&
+      (token || c.req.header("origin")) &&
+      !publicUrl.isOwnOrigin(c)
+    ) {
+      return c.json(errorBody("forbidden", publicUrl.refusal), 403);
     }
 
     const session = token ? getSession(db, token) : undefined;
@@ -336,16 +368,17 @@ export function authenticate(options: {
  * in) stays as it is; one whose credentials no longer hold gets 401, as a fresh request would. Role and membership
  * changes are picked up because the actor is rebuilt from the database.
  */
-export function reauthenticate(options: { db: Db; adminTokenHash: Buffer }) {
-  const { db, adminTokenHash } = options;
+export function reauthenticate(options: { db: Db; adminTokenHash: Buffer; isSetup: IsSetup }) {
+  const { db, adminTokenHash, isSetup } = options;
   return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
     if (!c.get("actor")) return next();
     const header = c.req.header("authorization");
     let actor: Actor | undefined;
     if (header !== undefined) {
-      actor = bearerActor(db, adminTokenHash, bearerToken(header));
+      const token = bearerToken(header);
+      actor = bearerActor(db, adminTokenHash, token) ?? setupActor(db, isSetup(c), token);
     } else {
-      const token = getCookie(c, SESSION_COOKIE);
+      const token = sessionToken(c);
       const session = token ? getSession(db, token) : undefined;
       actor = session && sessionActor(db, session.user, session.ref);
     }

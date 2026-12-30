@@ -11,10 +11,10 @@ import {
   lookupAccountLink,
   redeemAccountLink,
 } from "@kiste/core/db";
-import { getCookie } from "hono/cookie";
 import { accountLinkContext } from "../audit.ts";
-import { type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
+import { type PasswordGuard, sessionCookie, sessionToken } from "../auth.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import { Handle, NewPassword, UserSchema } from "./auth.ts";
 
 /** Unchecked up to the maximum length: every value should lead to 404 `link_invalid`, not to another error. */
@@ -55,7 +55,7 @@ const tags = ["Sign-in"];
 const INVALID =
   "Unknown, used, expired and revoked yield the same 404 `link_invalid` with the same body.";
 
-export function accountLinkRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
+export function accountLinkRoutes(db: Db, publicUrl: PublicUrl, guard: PasswordGuard) {
   const router = createRouter();
   const cookie = sessionCookie(publicUrl);
 
@@ -121,7 +121,7 @@ export function accountLinkRoutes(db: Db, publicUrl: string, guard: PasswordGuar
       );
       // Whoever triggered someone else's failed attempts should not keep locking out the new password.
       if (kind === "reset") guard.reset(user.handle);
-      const previous = getCookie(c, SESSION_COOKIE);
+      const previous = sessionToken(c);
       if (previous) deleteSession(db, previous);
       cookie.set(c, createSession(db, user.id));
       return kind === "reset" ? c.json(user, 200) : c.json(user, 201);

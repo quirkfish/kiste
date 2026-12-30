@@ -17,12 +17,12 @@ import {
   setPassword,
   setupRequired,
 } from "@kiste/core/db";
-import { getCookie } from "hono/cookie";
 import { reachableProjects } from "../access.ts";
 import { auditContext } from "../audit.ts";
-import { type Actor, type PasswordGuard, SESSION_COOKIE, sessionCookie } from "../auth.ts";
+import { type Actor, type PasswordGuard, sessionCookie, sessionToken } from "../auth.ts";
 import { ApiError } from "../errors.ts";
 import { createRouter, errorResponses, json, jsonBody, Name } from "../openapi.ts";
+import type { PublicUrl } from "../public-url.ts";
 import { ProjectRole, TokenScope } from "../schemas.ts";
 
 export const UserSchema = z
@@ -102,7 +102,7 @@ const userOnly = () => new ApiError(403, "forbidden", "Only when signed in, not 
 const locked = () =>
   new ApiError(429, "locked", "Too many failed attempts, please wait 15 minutes");
 
-export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
+export function authRoutes(db: Db, publicUrl: PublicUrl, guard: PasswordGuard) {
   const router = createRouter();
   const cookie = sessionCookie(publicUrl);
 
@@ -126,9 +126,9 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       path: "/setup",
       tags,
       security: [{ bearerAuth: [] }],
-      summary: "Initial setup: create the first user as admin and sign in (admin token only)",
+      summary: "Initial setup: create the first user as admin and sign in",
       description:
-        "After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.",
+        "With the setup code from the server log (or `node src/setup.ts` in the container) or the admin token as bearer token. The setup code works here only and expires with the setup. After setup 409 `conflict`. If an agent already has the handle: 409 `handle_taken`; reserved handles (e.g. `admin`, `team`): 422 `handle_reserved`.",
       request: jsonBody(
         z.object({ handle: Handle, name: Name, password: NewPassword }).openapi("SetupInput"),
       ),
@@ -138,7 +138,8 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       },
     }),
     async (c) => {
-      if (c.get("actor").kind !== "admin") throw new ApiError(403, "forbidden", "Admin token only");
+      if (c.get("actor").kind !== "admin")
+        throw new ApiError(403, "forbidden", "Setup code or admin token only");
       const user = await createFirstAdmin(db, c.req.valid("json"), auditContext(c));
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 201);
@@ -173,7 +174,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       if (user === "locked") throw locked();
       if (!user) throw new ApiError(401, "invalid_credentials", "Wrong handle or password");
       // The cookie this one replaces would otherwise live on in the database until it expires (issue #42).
-      const replaced = getCookie(c, SESSION_COOKIE);
+      const replaced = sessionToken(c);
       if (replaced) deleteSession(db, replaced);
       cookie.set(c, createSession(db, user.id));
       return c.json(user, 200);
@@ -190,9 +191,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       responses: { 204: { description: "Signed out" }, ...errorResponses(403) },
     }),
     (c) => {
-      const token = getCookie(c, SESSION_COOKIE);
-      if (token) deleteSession(db, token);
-      cookie.clear(c);
+      cookie.end(c, db);
       return c.body(null, 204);
     },
   );
@@ -255,13 +254,7 @@ export function authRoutes(db: Db, publicUrl: string, guard: PasswordGuard) {
       );
       if (result === "locked") throw locked();
       if (!result) throw new ApiError(422, "wrong_password", "The current password is wrong");
-      await setPassword(
-        db,
-        actor.user.id,
-        newPassword,
-        getCookie(c, SESSION_COOKIE),
-        auditContext(c),
-      );
+      await setPassword(db, actor.user.id, newPassword, sessionToken(c), auditContext(c));
       return c.body(null, 204);
     },
   );

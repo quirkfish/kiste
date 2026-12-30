@@ -53,9 +53,9 @@ for (const size of SIZES) {
       const created = page.getByRole("dialog", { name: "Invitation created" });
       await expect(created).toBeVisible();
       await fits("link display");
-      // The long link scrolls inside its box; the page stays as wide as the window.
+      // The long link wraps inside its box, so nobody copies only the visible part of it by hand.
       const code = created.locator("code");
-      expect(await code.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      expect(await code.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);

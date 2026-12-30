@@ -7,6 +7,7 @@ import { castSidebarQuery, meQuery, projectsQuery } from "@/api";
 import { useProjectNew } from "@/components/cast/use-new";
 import { ProjectDialog } from "@/components/project-dialog";
 import { ArchivedProjects } from "@/components/start/archived-projects";
+import { ConnectCard } from "@/components/start/connect-card";
 import { EmptyProjects, ProjectWall } from "@/components/start/project-wall";
 import { ClaudeCard, QuestionsCard } from "@/components/start/side-lists";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -111,6 +112,7 @@ export function StartPage() {
     // `minmax(0, 1fr)`: a long name must not push a column beyond the page width (phone).
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <StartHeader fresh={fresh} projects={freshProjects} />
+      <ConnectCard />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18.75rem]">
         <section
           aria-labelledby="start-wall"

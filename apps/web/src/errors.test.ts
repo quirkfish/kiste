@@ -47,7 +47,7 @@ test("errorText: a network error says “No connection”, not “Unknown error�
   ).toBe("Interner Fehler auf dem Server");
 });
 
-test("errors.unauthorized is neutral, the setup has its own text for the admin token", () => {
+test("errors.unauthorized is neutral, the setup has its own text for the setup code", () => {
   const unauthorized = new KisteApiError(401, { error: { code: "unauthorized", message: "x" } });
   const [en, de] = [i18n.getFixedT("en"), i18n.getFixedT("de")];
   expect(errorText(en, unauthorized)).toBe(
@@ -56,8 +56,12 @@ test("errors.unauthorized is neutral, the setup has its own text for the admin t
   expect(errorText(de, unauthorized)).toBe(
     "Nicht angemeldet oder die Sitzung ist abgelaufen. Bitte neu anmelden.",
   );
-  expect(errorText(en, unauthorized, "setup")).toBe("Invalid admin token");
-  expect(errorText(de, unauthorized, "setup")).toBe("Admin-Token ungültig");
+  expect(errorText(en, unauthorized, "setup")).toBe(
+    "This setup code is not right. Look it up again on the server and enter it here.",
+  );
+  expect(errorText(de, unauthorized, "setup")).toBe(
+    "Dieser Setup-Code stimmt nicht. Sieh auf dem Server noch einmal nach und trage ihn hier ein.",
+  );
 });
 
 test("isChunkError detects a failed dynamic import in Chrome, Firefox and Safari", () => {

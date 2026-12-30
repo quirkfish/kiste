@@ -1,7 +1,11 @@
-import { HANDLE_MAX_LENGTH, HANDLE_PATTERN, TOKEN_NAME_MAX_LENGTH } from "@kiste/core";
+import {
+  HANDLE_MAX_LENGTH,
+  HANDLE_PATTERN,
+  suggestHandle,
+  TOKEN_NAME_MAX_LENGTH,
+} from "@kiste/core";
 import type { ProjectRole } from "@quirkfish/kiste-api";
 import { expect, test } from "vitest";
-import { suggestHandle } from "./lib/agents";
 import {
   allowedScopes,
   DEFAULT_SCOPES,
@@ -49,7 +53,7 @@ test("snippets: login, environment variables and MCP with address and token", ()
   expect(tokenSnippets("https://kiste.example", token)).toEqual({
     login: "kiste login https://kiste.example",
     env: `KISTE_SERVER=https://kiste.example KISTE_TOKEN=${token}`,
-    mcp: `claude mcp add --transport http kiste https://kiste.example/mcp --header "Authorization: Bearer ${token}"`,
+    mcp: `claude mcp add --transport http --scope user kiste https://kiste.example/mcp --header "Authorization: Bearer ${token}"`,
   });
 });
 
@@ -66,8 +70,10 @@ test("handle suggestion follows the name and always matches the pattern and the 
   expect(suggestHandle("  Müller & Söhne  ")).toBe("mueller-soehne");
   expect(suggestHandle("")).toBe("");
   expect(suggestHandle("   ")).toBe("");
-  // Without letters, "item" remains (as for projects); a name that is too long is cut, without a trailing hyphen.
-  expect(suggestHandle("!!!")).toBe("item");
+  // Nothing sensible to suggest: empty, the person chooses. A name that is too long is cut, without a trailing hyphen.
+  expect(suggestHandle("!!!")).toBe("");
+  expect(suggestHandle("Item")).toBe("item");
+  expect(suggestHandle("Admin")).toBe(""); // reserved, the server would refuse it
   expect(suggestHandle(`${"a".repeat(HANDLE_MAX_LENGTH - 1)} bcdef`)).toBe(
     "a".repeat(HANDLE_MAX_LENGTH - 1),
   );

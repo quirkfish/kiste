@@ -36,6 +36,19 @@ docker compose start kiste
 
 The stop takes as long as the copy. Agents that upload during that time get connection errors; the CLI and the API client retry.
 
+### In every shell, also on Windows
+
+The commands above are written for a Linux shell. These do the same in Bash and PowerShell, into a directory instead of an archive:
+
+```bash
+mkdir kiste-backup
+docker compose stop kiste
+docker compose cp kiste:/data/. kiste-backup
+docker compose start kiste
+```
+
+To restore such a copy, put the files back into an emptied volume (`docker compose cp kiste-backup/. kiste:/data`) and make them readable for UID 1000 as described under [Restore](#restore).
+
 ### Without a stop
 
 SQLite's online backup copies the database consistently while Kiste keeps running. The runtime image has no shell and no `sqlite3`, but Node's built-in `node:sqlite` module can do it:
@@ -100,12 +113,32 @@ docker compose up -d --build
 
 Watch the start with `docker compose logs -f kiste`: the line `"msg":"started"` means the migrations went through. If the start fails, the old version cannot read the migrated database: restore the backup and start the old version again.
 
+### From 0.3 or older
+
+Take over the new `docker-compose.yml` as well. The old one sets `KISTE_PUBLIC_URL` to `http://localhost:3000` unless you changed it, publishes the port on `127.0.0.1` only, and does not pass on most of what is in `.env`.
+
+In the directory of the old file, make a [backup](#backup) first ([on Windows](#in-every-shell-also-on-windows) too). Then replace the file:
+
+```bash
+mv docker-compose.yml docker-compose.old.yml
+curl -fsSLO https://raw.githubusercontent.com/quirkfish/kiste/main/docker-compose.yml
+```
+
+Put what you had changed in the old file into `.env`: `KISTE_PUBLIC_URL` if you set it to an address of your own, `KISTE_BIND=0.0.0.0` if other devices open the port directly, `KISTE_HTTP_PORT` for another port, and the other [variables](features.md#environment-variables) under the same name. If you pin `KISTE_VERSION`, raise it. If you changed the name of the volume or of the service, change it again in the new file; otherwise Kiste starts with an empty volume (the old one is still there). Then:
+
+```bash
+docker compose pull
+docker compose up -d --wait
+```
+
+Accounts, sessions and tokens stay valid, also an admin token that an older version generated and logged on first start.
+
 ## Key and token rotation
 
 | What | How | Effect |
 |---|---|---|
 | Presign key (`presign.key`) | `docker compose stop kiste`, delete `presign.key` from the volume, `docker compose start kiste` | A new key is created; all open presigned URLs (at most one hour old) become invalid. |
-| Admin token | Set a new `KISTE_ADMIN_TOKEN` (at least 32 random characters, `openssl rand -hex 32`) and `docker compose up -d` | The old token stops working at once; a token generated on first start is deleted. Presigned URLs issued with the admin token become invalid. |
+| Admin token | Set a new `KISTE_ADMIN_TOKEN` (at least 32 random characters, `openssl rand -hex 32`) and `docker compose up -d` | The old token stops working at once, also one that version 0.3 or older generated on first start. Presigned URLs issued with the admin token become invalid. |
 | Agent tokens | Administration → Agents: create a new token, switch the agent over, revoke the old one | Revoked tokens stop working at the next request. |
 | Personal tokens of a person | The person revokes them under their account; an admin can revoke all of them with the switch on a reset link | See [Accounts and roles](features.md#accounts-and-roles). |
 | Passwords | Reset link from Administration → Users, or with the admin token | See [Recovery without an admin account](features.md#recovery-without-an-admin-account). |
