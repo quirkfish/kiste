@@ -75,7 +75,13 @@ test("an agent that set Kiste up is connected already: the start page asks for n
   page,
   server,
 }) => {
-  expect(await setupCommand(server, "token", "Claude Code")).toMatch(/^kiste_[\w-]{43}$/);
+  const token = await setupCommand(server, "token", "Claude Code");
+  expect(token).toMatch(/^kiste_[\w-]{43}$/);
+  // docs/agent-setup.md has every agent use its token once, before the person creates the account.
+  const res = await fetch(`http://127.0.0.1:${new URL(server.url).port}/api/v1/auth/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(res.status).toBe(200);
   await openSetupLink(page, server);
   await expect(page.getByText("No projects yet")).toBeVisible();
   await expect(connectHeading(page)).toBeHidden();
