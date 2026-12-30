@@ -33,12 +33,12 @@ test("without a session to the login, then back to the requested page", async ()
   ]);
 });
 
-test("setup while there is no user; sends the admin token", async () => {
+test("setup while there is no user; sends the setup code", async () => {
   const calls = fakeServer({ loggedIn: false, setupRequired: true });
   renderApp("/");
 
   await screen.findByRole("heading", { name: "Setup" });
-  type("Admin token", "admin-token-123");
+  type("Setup code", " K7QF-2MXA-9TRW ");
   type("Name", "Alex");
   type("Username", "alex");
   type("Password", PASSWORD);
@@ -50,22 +50,61 @@ test("setup while there is no user; sends the admin token", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
   await screen.findByRole("heading", { name: "Start", level: 1 });
   const setup = calls.find((c) => c.route === "POST /setup");
-  expect(setup?.headers.get("authorization")).toBe("Bearer admin-token-123");
+  expect(setup?.headers.get("authorization")).toBe("Bearer K7QF-2MXA-9TRW");
   expect(setup?.body).toEqual({ name: "Alex", handle: "alex", password: PASSWORD });
 });
 
-test("setup with a wrong admin token: message about the token, not about the session", async () => {
+test("setup with a wrong code: message about the code, not about the session", async () => {
   fakeServer({ loggedIn: false, setupRequired: true, adminToken: "right" });
   renderApp("/");
 
   await screen.findByRole("heading", { name: "Setup" });
-  type("Admin token", "wrong");
+  type("Setup code", "wrong");
   type("Name", "Alex");
   type("Username", "alex");
   type("Password", PASSWORD);
   type("Repeat password", PASSWORD);
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Invalid admin token");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "This setup code is not right. Look it up again on the server and enter it here.",
+  );
+});
+
+test("setup link: the code comes from the fragment, leaves the address, and is asked for only if it is wrong", async () => {
+  const state = { loggedIn: false, setupRequired: true, adminToken: "K7QF-2MXA-9TRW" };
+  const calls = fakeServer(state);
+  const router = renderApp("/setup#OLD0-OLD0-OLD0");
+
+  await screen.findByRole("heading", { name: "Setup" });
+  expect(router.state.location.href).toBe("/setup");
+  expect(screen.queryByLabelText("Setup code")).toBeNull();
+  type("Name", "Alex");
+  type("Password", PASSWORD);
+  type("Repeat password", PASSWORD);
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+
+  expect((await screen.findByRole("alert")).textContent).toMatch(/^This setup code is not right/);
+  type("Setup code", "K7QF-2MXA-9TRW");
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  await screen.findByRole("heading", { name: "Start", level: 1 });
+  expect(
+    calls.filter((c) => c.route === "POST /setup").map((c) => c.headers.get("authorization")),
+  ).toEqual(["Bearer OLD0-OLD0-OLD0", "Bearer K7QF-2MXA-9TRW"]);
+});
+
+test("sign-in accepts the username the way Kiste shows it, with @", async () => {
+  const calls = fakeServer({ loggedIn: false });
+  renderApp("/login");
+  await screen.findByRole("heading", { name: "Sign in" });
+  type("Username", "@alex ");
+  type("Password", PASSWORD);
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.route === "POST /auth/login")?.body).toEqual({
+      handle: "alex",
+      password: PASSWORD,
+    }),
+  );
 });
 
 test("login clears the query cache: cached data of the previous user is gone afterwards", async () => {
@@ -131,7 +170,7 @@ test("setup clears the query cache as well", async () => {
   const { queryClient } = router.options.context;
   queryClient.setQueryData(["assets", "other"], { name: "Plan" });
 
-  type("Admin token", "admin-token-123");
+  type("Setup code", " K7QF-2MXA-9TRW ");
   type("Name", "Alex");
   type("Username", "alex");
   type("Password", PASSWORD);

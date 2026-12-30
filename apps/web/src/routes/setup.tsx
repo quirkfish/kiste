@@ -1,5 +1,5 @@
 import { NAME_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@kiste/core";
-import { unwrap } from "@quirkfish/kiste-api";
+import { KisteApiError, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -8,9 +8,21 @@ import { client, meQuery } from "@/api";
 import { AuthPage, Field, FormError, field } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { UsernameField, useUsername } from "@/components/username-field";
+import { rememberSetupCode, setupCodeFromLink } from "@/lib/setup-code";
 
+/** Shows the setup code again (docs/operations.md). */
+const SETUP_COMMAND = "docker compose exec kiste node src/setup.ts";
+
+/**
+ * The initial setup (ADR 0038). The link printed by `node src/setup.ts --url …` carries the setup code in the fragment;
+ * as with `/invitation` it leaves the address, and with it the browser history, before the page renders.
+ */
 export const Route = createFileRoute("/setup")({
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
+    if (location.hash) {
+      rememberSetupCode(location.hash);
+      throw redirect({ to: "/setup", replace: true });
+    }
     const { required } = unwrap(await client.api.GET("/setup"));
     if (!required) throw redirect({ to: "/login" });
   },
@@ -23,6 +35,9 @@ function SetupPage() {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [handle, setHandle] = useUsername(name);
+  const [code, setCode] = useState(setupCodeFromLink);
+  // With a link there is nothing to type; if its code turns out wrong, the field appears with the error.
+  const [askForCode, setAskForCode] = useState(!code);
   const setup = useMutation({
     mutationFn: async (form: FormData) => {
       if (field(form, "password") !== field(form, "passwordRepeat")) {
@@ -30,7 +45,7 @@ function SetupPage() {
       }
       return unwrap(
         await client.api.POST("/setup", {
-          headers: { Authorization: `Bearer ${field(form, "adminToken")}` },
+          headers: { Authorization: `Bearer ${code.trim()}` },
           body: {
             name: name.trim(),
             handle,
@@ -39,7 +54,11 @@ function SetupPage() {
         }),
       );
     },
+    onError: (error) => {
+      if (error instanceof KisteApiError && error.status === 401) setAskForCode(true);
+    },
     onSuccess: async (me) => {
+      rememberSetupCode("");
       // As with login: nothing from an earlier state of the cache belongs to the new user.
       queryClient.clear();
       queryClient.setQueryData(meQuery.queryKey, me);
@@ -57,14 +76,18 @@ function SetupPage() {
           setup.mutate(new FormData(e.currentTarget));
         }}
       >
-        <Field
-          label={t("setup.adminToken")}
-          hint={t("setup.adminTokenHint")}
-          name="adminToken"
-          type="password"
-          autoComplete="off"
-          required
-        />
+        {askForCode && (
+          <Field
+            label={t("setup.code")}
+            hint={t("setup.codeHint", { command: SETUP_COMMAND })}
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+          />
+        )}
         <Field
           label={t("auth.name")}
           name="name"

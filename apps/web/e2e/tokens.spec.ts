@@ -91,7 +91,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   ).toBeVisible();
   await expect(
     shown.getByText(
-      `claude mcp add --transport http kiste ${baseURL}/mcp --header "Authorization: Bearer ${token}"`,
+      `claude mcp add --transport http --scope user kiste ${baseURL}/mcp --header "Authorization: Bearer ${token}"`,
       { exact: true },
     ),
   ).toBeVisible();
@@ -100,7 +100,7 @@ test("agent → token → the token works against the API → revoke → 401", a
   expect(await clipboardText(page)).toBe(token);
   await shown.getByRole("button", { name: "Copy the MCP command" }).click();
   expect(await clipboardText(page)).toBe(
-    `claude mcp add --transport http kiste ${baseURL}/mcp --header "Authorization: Bearer ${token}"`,
+    `claude mcp add --transport http --scope user kiste ${baseURL}/mcp --header "Authorization: Bearer ${token}"`,
   );
 
   // The token works with exactly its rights: as an agent, never admin, only Moon Base, read and write.

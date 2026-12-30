@@ -22,7 +22,11 @@ function LoginPage() {
     mutationFn: async (form: FormData) =>
       unwrap(
         await client.api.POST("/auth/login", {
-          body: { handle: field(form, "handle"), password: field(form, "password") },
+          // Usernames are shown as "@robin" everywhere, so people type them that way too.
+          body: {
+            handle: field(form, "handle").trim().replace(/^@/, ""),
+            password: field(form, "password"),
+          },
         }),
       ),
     onSuccess: (me) => {

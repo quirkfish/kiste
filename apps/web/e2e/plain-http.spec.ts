@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { ADMIN_TOKEN, expect, PLAIN_HTTP, test } from "./fixtures.ts";
+import { expect, PLAIN_HTTP, setupCommand, test } from "./fixtures.ts";
 
 test.use(PLAIN_HTTP);
 
@@ -16,19 +16,70 @@ async function pasted(page: Page): Promise<string> {
   return text;
 }
 
-test("over plain http: setup suggests the username, and a token is copied out of the dialog", async ({
-  page,
-}) => {
-  await page.goto("/");
-  expect(await page.evaluate(() => isSecureContext)).toBe(false);
-  await page.getByLabel("Admin token").fill(ADMIN_TOKEN);
+/** Creates the first account through the link the setup command prints. */
+async function openSetupLink(page: Page, server: { url: string; dataDir: string }) {
+  const link = (await setupCommand(server, "--url", server.url)).match(/http\S+/)?.[0] ?? "";
+  expect(link).toMatch(/^http:\/\/kiste\.test:\d+\/setup#[0-9A-Z-]{14}$/);
+  await page.goto(link);
+  await expect(page).toHaveURL(/\/setup$/);
   await page.getByLabel("Name", { exact: true }).fill("Robin Müller");
   await expect(page.getByLabel("Username")).toHaveValue("robin-mueller");
+  await expect(page.getByLabel("Setup code")).toBeHidden();
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByLabel("Repeat password").fill(PASSWORD);
   await page.getByRole("button", { name: "Set up" }).click();
   await expect(page.getByText("@robin-mueller")).toBeVisible();
+}
 
+const connectHeading = (page: Page) => page.getByRole("heading", { name: "Connect your agent" });
+
+test("out of the box over plain http: setup link, then connect an agent with one copied text", async ({
+  page,
+  server,
+}) => {
+  await openSetupLink(page, server);
+  expect(await page.evaluate(() => isSecureContext)).toBe(false);
+
+  await expect(connectHeading(page)).toBeVisible();
+  await page.getByRole("button", { name: "Connect agent" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  const dialog = page.getByRole("dialog", { name: "Give this text to Claude Code" });
+  await expect(dialog.getByText("Waiting for Claude Code to get in touch …")).toBeVisible();
+  await dialog.getByRole("button", { name: "Copy text" }).click();
+  const text = await pasted(page);
+  const [, url, token] =
+    text.match(/^claude mcp add .* kiste (\S+) --header "Authorization: Bearer (\S+)"$/m) ?? [];
+  expect(url).toBe(`${server.url}/mcp`);
+
+  // The agent follows the text; the server does not know the name `kiste.test`, only this browser does.
+  const res = await fetch(`http://127.0.0.1:${new URL(server.url).port}/mcp`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  });
+  expect(res.status).toBe(200);
+  await expect(dialog.getByText("Claude Code is connected")).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("No projects yet")).toBeVisible();
+  await expect(connectHeading(page)).toBeHidden();
+});
+
+test("an agent that set Kiste up is connected already: the start page asks for nothing", async ({
+  page,
+  server,
+}) => {
+  expect(await setupCommand(server, "token", "Claude Code")).toMatch(/^kiste_[\w-]{43}$/);
+  await openSetupLink(page, server);
+  await expect(page.getByText("No projects yet")).toBeVisible();
+  await expect(connectHeading(page)).toBeHidden();
+});
+
+test("over plain http a token is copied out of the dialog", async ({ page, server }) => {
+  await openSetupLink(page, server);
   await page.goto("/tokens");
   await page.getByRole("button", { name: "New token" }).click();
   await page.getByRole("button", { name: "Create token" }).click();

@@ -29,9 +29,14 @@
       "noSync": "no game sync"
     },
     "empty": "Empty",
+    "connect": {
+      "title": "Connect your agent",
+      "text": "Kiste is ready. Next, connect Claude Code, Codex or another AI agent: it puts its images, models and sounds here, and you tell it what fits and what does not.",
+      "hide": "Not now"
+    },
     "noProjects": {
       "title": "No projects yet",
-      "hint": "Create the first one with “{{action}}”."
+      "hint": "Create the first one with “{{action}}”, or let your agent do it."
     },
     "noAccess": {
       "title": "You are not a member of any project yet",
@@ -97,8 +102,8 @@
       "done": "Done"
     },
     "warning": {
-      "localhost": "This link points to localhost: it only works on this computer, nobody else can open it. Set KISTE_PUBLIC_URL to the address others use.",
-      "http": "This link is not encrypted (http): the password would travel in plain text, and the sign-in cookie is not marked Secure. Use an https address in KISTE_PUBLIC_URL."
+      "localhost": "This link points to localhost: it only works on this computer, nobody else can open it. Open Kiste at its network address and create the link there. If KISTE_PUBLIC_URL is set, correct it.",
+      "http": "This link is not encrypted (http): the password would travel in plain text through the network. That is acceptable at home at most; otherwise put Kiste behind https."
     },
     "status": {
       "pending": "Open",
@@ -901,12 +906,12 @@
       "submitting": "Creating …"
     },
     "precheck": {
-      "localhost": "This page runs on localhost: the link will probably point there too, and guests can't reach it. Check KISTE_PUBLIC_URL.",
+      "localhost": "This page runs on localhost: the link will point there too, and guests can't reach it. Open Kiste at its network address first.",
       "insecure": "This page uses http: the link's token would probably travel unencrypted over the network."
     },
     "warning": {
-      "localhost": "Guests can't reach this address: it points to localhost, so KISTE_PUBLIC_URL is not right.",
-      "insecure": "This link uses http: the token travels unencrypted over the network. Use an https address in KISTE_PUBLIC_URL."
+      "localhost": "Guests can't reach this address: it points to localhost. Open Kiste at its network address and create the link there. If KISTE_PUBLIC_URL is set, correct it.",
+      "insecure": "This link uses http: the token travels unencrypted over the network. Put Kiste behind https if guests open it from outside."
     },
     "created": {
       "title": "Guest link created",
@@ -1655,12 +1660,12 @@
   },
   "setup": {
     "title": "Setup",
-    "intro": "The first user becomes admin. The admin token is required to confirm.",
-    "adminToken": "Admin token",
-    "adminTokenHint": "From KISTE_ADMIN_TOKEN or the server log on first start",
+    "intro": "Create your account. You become the admin of this Kiste.",
+    "code": "Setup code",
+    "codeHint": "This command shows it on the server: {{command}}. If you set KISTE_ADMIN_TOKEN, that works too.",
     "submit": "Set up",
     "errors": {
-      "unauthorized": "Invalid admin token"
+      "unauthorized": "This setup code is not right. Look it up again on the server and enter it here."
     }
   },
   "userMenu": {
@@ -1693,7 +1698,9 @@
   },
   "tokens": {
     "title": "My tokens",
-    "intro": "Personal tokens let the command line and AI clients such as Claude Code work in Kiste as you. A token never has admin rights and cannot manage tokens or agents.",
+    "intro": "Personal tokens let the command line and scripts work in Kiste as you: what they do appears under your name. A token never has admin rights and cannot manage tokens or agents.",
+    "agentHint": "For an AI agent such as Claude Code or Codex you do not need a token from here. Connect it as an agent: then its work appears under its own name, and it learns about your feedback.",
+    "agentHintMember": "For an AI agent such as Claude Code or Codex, ask an admin to connect it as an agent. With a token from here it works too, but under your name.",
     "new": "New token",
     "dialog": {
       "title": "New token",
@@ -1752,7 +1759,7 @@
       "envHint": "For the CLI and scripts, without signing in.",
       "copyEnv": "Copy the environment variables",
       "mcp": "MCP in Claude Code",
-      "mcpHint": "Registers Kiste as an MCP server.",
+      "mcpHint": "For every project on this computer. What Claude Code does then appears under the name of the token's owner.",
       "copyMcp": "Copy the MCP command",
       "done": "Done"
     },
@@ -1845,6 +1852,49 @@
     "errors": {
       "handle_taken": "This username is already taken, maybe by a person.",
       "invalid": "Invalid input: check the name and the username."
+    }
+  },
+  "connect": {
+    "title": "Connect an agent",
+    "open": "Connect agent",
+    "description": "An agent such as Claude Code or Codex then puts its files here and reads your feedback. You give it a ready-made text, it does the rest.",
+    "which": "Which agent do you use?",
+    "client": {
+      "claude": "Claude Code",
+      "codex": "Codex",
+      "other": "Another one"
+    },
+    "name": "Name in Kiste",
+    "nameHint": "Its work appears under this name; in comments you mention it as @{{handle}}.",
+    "existing": "“{{name}}” already exists and gets another access. The ones it has keep working.",
+    "next": "Next",
+    "close": "Close",
+    "done": "Done",
+    "instructions": {
+      "title": "Give this text to {{name}}",
+      "description": "Paste it into {{name}} as a normal message. If it asks whether it may run or change something, agree.",
+      "copy": "Copy text",
+      "once": "The text contains the access for this one agent. Kiste shows it only now; if you lose it, simply connect the agent again.",
+      "localhost": "You opened Kiste as localhost, so this works only for an agent on this computer. For one on another computer, open Kiste at its network address first and connect the agent there.",
+      "self": "Rather do it yourself in a terminal?",
+      "copyCommand": "Copy command"
+    },
+    "status": {
+      "waiting": "Waiting for {{name}} to get in touch …",
+      "waitingHint": "This changes by itself. Some agents only get in touch after a restart; you can close this window until then.",
+      "connected": "{{name}} is connected",
+      "connectedHint": "Start a new session in {{name}} so that it finds Kiste. Then ask it, for example: “Create a project for my game in Kiste and put the logo there.”"
+    },
+    "prompt": {
+      "claude": "Connect yourself to Kiste, my server for reviewing assets. Run the following command. It adds the MCP server “kiste” for all my projects; the access token in it was created for you.\n\n{{setup}}\n\nIf “kiste” already exists, remove it first with: claude mcp remove --scope user kiste\nThen check the connection with: claude mcp list\nOnce it is connected, tell me to start a new session, because you can use Kiste only from then on.",
+      "codex": "Connect yourself to Kiste, my server for reviewing assets. Add the following section to ~/.codex/config.toml, or replace the section of that name if there is one. It adds the MCP server “kiste”; the access token in it was created for you.\n\n{{setup}}\n\nThen tell me to restart you, because you can use Kiste only from then on.",
+      "other": "Connect yourself to Kiste, my server for reviewing assets. Add the following MCP server to your configuration, for all my projects and not only for this one. It consists of name, address and header; the access token in it was created for you.\n\n{{setup}}\n\nThen tell me what I have to do so that you can use it, for example restart you."
+    },
+    "errors": {
+      "no_username": "No username can be made from this name. Use Latin letters or digits, and not a reserved word such as “admin”.",
+      "handle_taken": "A person already has the username belonging to this name. Choose another name for the agent.",
+      "conflict": "This agent is disabled. Enable it under Administration → Agents, or choose another name.",
+      "timeout": "The server did not answer. Try again."
     }
   },
   "uploads": {
@@ -1981,7 +2031,7 @@
     "unauthorized": "Not signed in, or your session has expired. Please sign in again.",
     "conflict": "Kiste is already set up",
     "validation_failed": "Invalid input, please check",
-    "forbidden": "Request rejected: the address does not match KISTE_PUBLIC_URL",
+    "forbidden": "Kiste does not accept changes at this address. Open it at the address it is set up for, or have KISTE_PUBLIC_URL corrected on the server.",
     "insufficient_scope": "The token lacks the permission (scope) required for this action.",
     "token_not_allowed": "Not allowed with an API token. Please sign in to the web UI.",
     "admin_required": "Only admins can do this.",

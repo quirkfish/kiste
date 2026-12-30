@@ -29,9 +29,14 @@
       "noSync": "kein Spiel-Abgleich"
     },
     "empty": "Leer",
+    "connect": {
+      "title": "Verbinde deinen Agenten",
+      "text": "Kiste ist bereit. Verbinde als Nächstes Claude Code, Codex oder einen anderen KI-Agenten: Er legt seine Bilder, Modelle und Sounds hier ab, und du sagst ihm, was passt und was nicht.",
+      "hide": "Jetzt nicht"
+    },
     "noProjects": {
       "title": "Noch keine Projekte",
-      "hint": "Lege das erste mit „{{action}}“ an."
+      "hint": "Lege das erste mit „{{action}}“ an oder überlass das deinem Agenten."
     },
     "noAccess": {
       "title": "Du bist keinem Projekt zugeordnet",
@@ -97,8 +102,8 @@
       "done": "Fertig"
     },
     "warning": {
-      "localhost": "Dieser Link zeigt auf localhost: Er funktioniert nur auf diesem Rechner, andere können ihn nicht öffnen. Setze KISTE_PUBLIC_URL auf die Adresse, die andere verwenden.",
-      "http": "Dieser Link ist nicht verschlüsselt (http): Das Passwort ginge im Klartext über das Netz, und das Anmelde-Cookie ist nicht als Secure markiert. Verwende eine https-Adresse in KISTE_PUBLIC_URL."
+      "localhost": "Dieser Link zeigt auf localhost: Er funktioniert nur auf diesem Rechner, andere können ihn nicht öffnen. Öffne Kiste unter seiner Netzwerkadresse und erstelle den Link dort. Ist KISTE_PUBLIC_URL gesetzt, berichtige es.",
+      "http": "Dieser Link ist nicht verschlüsselt (http): Das Passwort ginge im Klartext über das Netz. Das ist höchstens zu Hause vertretbar; sonst stelle Kiste hinter https."
     },
     "status": {
       "pending": "Offen",
@@ -901,12 +906,12 @@
       "submitting": "Wird angelegt …"
     },
     "precheck": {
-      "localhost": "Diese Seite läuft auf localhost: Der Link zeigt vermutlich auch dorthin, und Gäste erreichen ihn nicht. Prüfe KISTE_PUBLIC_URL.",
+      "localhost": "Diese Seite läuft auf localhost: Der Link zeigt dann auch dorthin, und Gäste erreichen ihn nicht. Öffne Kiste zuerst unter seiner Netzwerkadresse.",
       "insecure": "Diese Seite nutzt http: Das Token des Links ginge vermutlich unverschlüsselt über die Leitung."
     },
     "warning": {
-      "localhost": "Gäste erreichen diese Adresse nicht: Sie zeigt auf localhost, KISTE_PUBLIC_URL stimmt nicht.",
-      "insecure": "Dieser Link nutzt http: Das Token geht unverschlüsselt über die Leitung. Setze eine https-Adresse in KISTE_PUBLIC_URL."
+      "localhost": "Gäste erreichen diese Adresse nicht: Sie zeigt auf localhost. Öffne Kiste unter seiner Netzwerkadresse und erstelle den Link dort. Ist KISTE_PUBLIC_URL gesetzt, berichtige es.",
+      "insecure": "Dieser Link nutzt http: Das Token geht unverschlüsselt über die Leitung. Stelle Kiste hinter https, wenn Gäste ihn von außen öffnen."
     },
     "created": {
       "title": "Gast-Link angelegt",
@@ -1655,12 +1660,12 @@
   },
   "setup": {
     "title": "Einrichtung",
-    "intro": "Der erste Benutzer wird Admin. Zur Bestätigung wird das Admin-Token gebraucht.",
-    "adminToken": "Admin-Token",
-    "adminTokenHint": "Aus KISTE_ADMIN_TOKEN oder dem Server-Log beim ersten Start",
+    "intro": "Lege dein Konto an. Du wirst Admin dieser Kiste.",
+    "code": "Setup-Code",
+    "codeHint": "Dieser Befehl zeigt ihn auf dem Server: {{command}}. Hast du KISTE_ADMIN_TOKEN gesetzt, geht auch das.",
     "submit": "Einrichten",
     "errors": {
-      "unauthorized": "Admin-Token ungültig"
+      "unauthorized": "Dieser Setup-Code stimmt nicht. Sieh auf dem Server noch einmal nach und trage ihn hier ein."
     }
   },
   "userMenu": {
@@ -1693,7 +1698,9 @@
   },
   "tokens": {
     "title": "Meine Tokens",
-    "intro": "Mit persönlichen Tokens arbeiten die Kommandozeile und KI-Clients wie Claude Code als du in Kiste. Ein Token hat nie Admin-Rechte und kann keine Tokens oder Agenten verwalten.",
+    "intro": "Mit persönlichen Tokens arbeiten Kommandozeile und Skripte in Kiste als du: Was sie tun, erscheint unter deinem Namen. Ein Token hat nie Admin-Rechte und kann keine Tokens oder Agenten verwalten.",
+    "agentHint": "Für einen KI-Agenten wie Claude Code oder Codex brauchst du kein Token von hier. Verbinde ihn als Agenten: Dann erscheint seine Arbeit unter seinem eigenen Namen, und er erfährt von deinem Feedback.",
+    "agentHintMember": "Für einen KI-Agenten wie Claude Code oder Codex bitte einen Admin, ihn als Agenten zu verbinden. Mit einem Token von hier geht es auch, dann aber unter deinem Namen.",
     "new": "Neues Token",
     "dialog": {
       "title": "Neues Token",
@@ -1752,7 +1759,7 @@
       "envHint": "Für die CLI und Skripte, ohne Anmeldung.",
       "copyEnv": "Umgebungsvariablen kopieren",
       "mcp": "MCP in Claude Code",
-      "mcpHint": "Richtet Kiste als MCP-Server ein.",
+      "mcpHint": "Für jedes Projekt auf diesem Rechner. Was Claude Code dann tut, erscheint unter dem Namen, dem das Token gehört.",
       "copyMcp": "MCP-Befehl kopieren",
       "done": "Fertig"
     },
@@ -1845,6 +1852,49 @@
     "errors": {
       "handle_taken": "Dieser Benutzername ist bereits vergeben, vielleicht an einen Menschen.",
       "invalid": "Ungültige Eingabe: Prüfe den Namen und den Benutzernamen."
+    }
+  },
+  "connect": {
+    "title": "Agent verbinden",
+    "open": "Agent verbinden",
+    "description": "Ein Agent wie Claude Code oder Codex legt seine Dateien dann hier ab und liest dein Feedback. Du gibst ihm einen fertigen Text, den Rest erledigt er.",
+    "which": "Welchen Agenten nutzt du?",
+    "client": {
+      "claude": "Claude Code",
+      "codex": "Codex",
+      "other": "Einen anderen"
+    },
+    "name": "Name in Kiste",
+    "nameHint": "Unter diesem Namen erscheint seine Arbeit; in Kommentaren erwähnst du ihn als @{{handle}}.",
+    "existing": "„{{name}}“ gibt es schon und bekommt einen weiteren Zugang. Die bisherigen gelten weiter.",
+    "next": "Weiter",
+    "close": "Schließen",
+    "done": "Fertig",
+    "instructions": {
+      "title": "Gib {{name}} diesen Text",
+      "description": "Füge ihn in {{name}} als normale Nachricht ein. Fragt der Agent, ob er etwas ausführen oder ändern darf, stimme zu.",
+      "copy": "Text kopieren",
+      "once": "Der Text enthält den Zugang für genau diesen Agenten. Kiste zeigt ihn nur jetzt; geht er verloren, verbinde den Agenten einfach noch einmal.",
+      "localhost": "Du hast Kiste als localhost geöffnet, das funktioniert deshalb nur für einen Agenten auf diesem Rechner. Für einen auf einem anderen Rechner öffne Kiste zuerst unter seiner Netzwerkadresse und verbinde den Agenten dort.",
+      "self": "Lieber selbst im Terminal?",
+      "copyCommand": "Befehl kopieren"
+    },
+    "status": {
+      "waiting": "Warte darauf, dass sich {{name}} meldet …",
+      "waitingHint": "Das ändert sich von selbst. Manche Agenten melden sich erst nach einem Neustart; so lange kannst du dieses Fenster schließen.",
+      "connected": "{{name}} ist verbunden",
+      "connectedHint": "Starte in {{name}} eine neue Sitzung, damit der Agent Kiste findet. Bitte ihn dann zum Beispiel: „Leg in Kiste ein Projekt für mein Spiel an und lade das Logo hoch.“"
+    },
+    "prompt": {
+      "claude": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Führe den folgenden Befehl aus. Er trägt den MCP-Server „kiste“ für alle meine Projekte ein; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nFalls es „kiste“ schon gibt, entferne den Eintrag vorher mit: claude mcp remove --scope user kiste\nPrüfe danach die Verbindung mit: claude mcp list\nSteht sie, sag mir, dass ich eine neue Sitzung starten soll, denn erst dann kannst du Kiste benutzen.",
+      "codex": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Trage den folgenden Abschnitt in ~/.codex/config.toml ein oder ersetze den gleichnamigen Abschnitt, falls es ihn schon gibt. Er richtet den MCP-Server „kiste“ ein; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nSag mir danach, dass ich dich neu starten soll, denn erst dann kannst du Kiste benutzen.",
+      "other": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Trage den folgenden MCP-Server in deine Konfiguration ein, und zwar für alle meine Projekte und nicht nur für dieses. Er besteht aus Name, Adresse und Header; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nSag mir danach, was ich tun muss, damit du ihn benutzen kannst, zum Beispiel dich neu starten."
+    },
+    "errors": {
+      "no_username": "Aus diesem Namen lässt sich kein Benutzername bilden. Nimm lateinische Buchstaben oder Ziffern und kein reserviertes Wort wie „admin“.",
+      "handle_taken": "Den Benutzernamen zu diesem Namen hat schon eine Person. Wähle einen anderen Namen für den Agenten.",
+      "conflict": "Dieser Agent ist deaktiviert. Aktiviere ihn unter Verwaltung → Agenten oder wähle einen anderen Namen.",
+      "timeout": "Der Server hat nicht geantwortet. Versuch es noch einmal."
     }
   },
   "uploads": {
@@ -1981,7 +2031,7 @@
     "unauthorized": "Nicht angemeldet oder die Sitzung ist abgelaufen. Bitte neu anmelden.",
     "conflict": "Kiste ist bereits eingerichtet",
     "validation_failed": "Eingaben ungültig, bitte prüfen",
-    "forbidden": "Anfrage abgelehnt: Die Adresse passt nicht zu KISTE_PUBLIC_URL",
+    "forbidden": "Kiste nimmt unter dieser Adresse keine Änderungen an. Öffne es unter der Adresse, für die es eingerichtet ist, oder lass KISTE_PUBLIC_URL auf dem Server berichtigen.",
     "insufficient_scope": "Dem Token fehlt das nötige Recht (Scope) für diese Aktion.",
     "token_not_allowed": "Mit einem API-Token nicht erlaubt. Bitte in der Web-UI anmelden.",
     "admin_required": "Nur Admins können das.",

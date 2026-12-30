@@ -11,7 +11,7 @@ test("first run: set up, sign out, sign in, create a project", async ({ page }) 
   // A fresh server has no user yet: the app leads to setup.
   await page.goto("/");
   await expect(page).toHaveURL(/\/setup$/);
-  await page.getByLabel("Admin token").fill(ADMIN_TOKEN);
+  await page.getByLabel("Setup code").fill(ADMIN_TOKEN);
   await page.getByLabel("Name", { exact: true }).fill(USER.name);
   await page.getByLabel("Username").fill(USER.handle);
   await page.getByLabel("Password", { exact: true }).fill(USER.password);

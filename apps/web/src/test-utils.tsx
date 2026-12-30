@@ -173,7 +173,7 @@ export type FakeState = {
   failing?: string[];
   /** Routes where the server is unreachable (`fetch` throws a `TypeError`) while they are in the list. */
   offline?: string[];
-  /** Admin token of the setup: `POST /setup` with a different one answers 401. If not given, any token works. */
+  /** Setup code (or admin token) of the setup: `POST /setup` with a different one answers 401. If not given, any token works. */
   adminToken?: string;
   /** `GET /projects` only answers once this promise is fulfilled (for the loading state). */
   projectsBlocked?: Promise<void>;

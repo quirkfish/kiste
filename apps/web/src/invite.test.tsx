@@ -268,7 +268,7 @@ test("submit: 403 shows the text from errors.forbidden, 404 switches to the erro
   fillPasswords();
   submit("Create account");
   expect((await screen.findByRole("alert")).textContent).toBe(
-    "Request rejected: the address does not match KISTE_PUBLIC_URL",
+    "Kiste does not accept changes at this address. Open it at the address it is set up for, or have KISTE_PUBLIC_URL corrected on the server.",
   );
 
   // Redeemed in the meantime (say, in another tab): the server answers 404.
