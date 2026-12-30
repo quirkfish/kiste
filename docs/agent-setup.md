@@ -173,7 +173,7 @@ Then go on with step 6.
 | What you see | Reason and remedy |
 |---|---|
 | `exec: "node": executable file not found` or `Cannot find module … src/setup.ts` | The image is version 0.3.0 or older: [upgrade](operations.md#from-03-or-older). |
-| `docker: command not found` over SSH, although it is installed | Commands sent through SSH get a shorter `PATH`. Use the full path, on Synology `/usr/local/bin/docker`; elsewhere the person finds it with `which docker` after signing in. |
+| `docker: command not found` over SSH, although it is installed | Commands sent through SSH get a shorter `PATH`. Use the full path, on Synology `/usr/local/bin/docker`; elsewhere `ssh user@nas 'bash -lc "which docker"'` often shows it, or the person finds it with `which docker` after signing in. |
 | `sudo: a terminal is required` or `permission denied` for the Docker socket | Go on with [If you cannot run the commands yourself](#if-you-cannot-run-the-commands-yourself). |
 | `Kiste does not answer` | The server is not running: `docker logs kiste-kiste-1` says why. |
 | `Kiste is already set up` | An account exists. The person signs in; if nobody knows the password, see [recovery](features.md#recovery-without-an-admin-account). |

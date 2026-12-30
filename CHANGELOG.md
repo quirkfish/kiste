@@ -4,7 +4,7 @@ All notable changes to Kiste. Versions follow [Semantic Versioning](https://semv
 contain breaking changes, which are listed first. Entries are drafted from the [Conventional Commits](https://www.conventionalcommits.org/)
 on `main` with `pnpm changelog draft <version>` and then edited by hand ([releasing](docs/releasing.md)).
 
-## [0.4.0] - unreleased
+## [0.4.0] - 2026-12-30
 
 ### Breaking changes
 
@@ -30,6 +30,7 @@ on `main` with `pnpm changelog draft <version>` and then edited by hand ([releas
 
 - Copy buttons in dialogs copied nothing over plain `http` and still said "Copied". Long tokens and commands wrap, and
   one click selects all of them.
+- The first line of a text file is colored completely on slow devices (#107).
 
 There are no migrations.
 
