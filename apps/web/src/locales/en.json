@@ -32,6 +32,7 @@
     "connect": {
       "title": "Connect your agent",
       "text": "Kiste is ready. Next, connect Claude Code, Codex or another AI agent: it puts its images, models and sounds here, and you tell it what fits and what does not.",
+      "silent": "{{name}} has access but has not been in touch yet. Restart it, or start a new session in it. If that does not help, connect it again.",
       "hide": "Not now"
     },
     "noProjects": {
@@ -1662,7 +1663,7 @@
     "title": "Setup",
     "intro": "Create your account. You become the admin of this Kiste.",
     "code": "Setup code",
-    "codeHint": "This command shows it on the server: {{command}}. If you set KISTE_ADMIN_TOKEN, that works too.",
+    "codeHint": "You find it in the log of the Kiste container, or with this command in the folder of docker-compose.yml: {{command}}. You can also paste the whole setup link. If you set KISTE_ADMIN_TOKEN, enter that.",
     "submit": "Set up",
     "errors": {
       "unauthorized": "This setup code is not right. Look it up again on the server and enter it here."
@@ -1874,19 +1875,21 @@
       "title": "Give this text to {{name}}",
       "description": "Paste it into {{name}} as a normal message. If it asks whether it may run or change something, agree.",
       "copy": "Copy text",
-      "once": "The text contains the access for this one agent. Kiste shows it only now; if you lose it, simply connect the agent again.",
+      "once": "The text contains the access for this one agent. Kiste shows it only now; if you lose it, simply connect the agent again, on the start page or under Administration → Agents.",
       "localhost": "You opened Kiste as localhost, so this works only for an agent on this computer. For one on another computer, open Kiste at its network address first and connect the agent there.",
       "self": "Rather do it yourself in a terminal?",
-      "copyCommand": "Copy command"
+      "copyCommand": "Copy command",
+      "replace": "If “kiste” already exists, run this first: {{command}}"
     },
     "status": {
       "waiting": "Waiting for {{name}} to get in touch …",
       "waitingHint": "This changes by itself. Some agents only get in touch after a restart; you can close this window until then.",
       "connected": "{{name}} is connected",
-      "connectedHint": "Start a new session in {{name}} so that it finds Kiste. Then ask it, for example: “Create a project for my game in Kiste and put the logo there.”"
+      "connectedHint": "Start a new session in {{name}} so that it finds Kiste. Then ask it, for example: “Create a project for my game in Kiste and put the logo there.”",
+      "connectedHintOther": "You can ask it now, for example: “Create a project for my game in Kiste and put the logo there.” If it does not know Kiste yet, restart it."
     },
     "prompt": {
-      "claude": "Connect yourself to Kiste, my server for reviewing assets. Run the following command. It adds the MCP server “kiste” for all my projects; the access token in it was created for you.\n\n{{setup}}\n\nIf “kiste” already exists, remove it first with: claude mcp remove --scope user kiste\nThen check the connection with: claude mcp list\nOnce it is connected, tell me to start a new session, because you can use Kiste only from then on.",
+      "claude": "Connect yourself to Kiste, my server for reviewing assets. Run the following command. It adds the MCP server “kiste” for all my projects; the access token in it was created for you.\n\n{{setup}}\n\nIf “kiste” already exists, remove it first with: claude mcp remove --scope user kiste\nIf the command “claude” is not found, run the program in $CLAUDE_CODE_EXECPATH instead.\nThen check the connection with: claude mcp list\nOnce it is connected, tell me to start a new session, because you can use Kiste only from then on.",
       "codex": "Connect yourself to Kiste, my server for reviewing assets. Add the following section to ~/.codex/config.toml, or replace the section of that name if there is one. It adds the MCP server “kiste”; the access token in it was created for you.\n\n{{setup}}\n\nThen tell me to restart you, because you can use Kiste only from then on.",
       "other": "Connect yourself to Kiste, my server for reviewing assets. Add the following MCP server to your configuration, for all my projects and not only for this one. It consists of name, address and header; the access token in it was created for you.\n\n{{setup}}\n\nThen tell me what I have to do so that you can use it, for example restart you."
     },

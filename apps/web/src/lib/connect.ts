@@ -11,6 +11,9 @@ export const CLIENT_NAMES: Record<ConnectClient, string> = {
   other: "",
 };
 
+/** Claude Code refuses a second server of the same name. */
+export const CLAUDE_REMOVE = "claude mcp remove --scope user kiste";
+
 /**
  * What a client needs to reach Kiste over MCP, always for all projects of the person and not only the current folder:
  * a command for Claude Code, a section of `~/.codex/config.toml` for Codex (its `mcp add` cannot take a token), and the

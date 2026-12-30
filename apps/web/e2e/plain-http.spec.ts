@@ -20,6 +20,9 @@ async function pasted(page: Page): Promise<string> {
 async function openSetupLink(page: Page, server: { url: string; dataDir: string }) {
   const link = (await setupCommand(server, "--url", server.url)).match(/http\S+/)?.[0] ?? "";
   expect(link).toMatch(/^http:\/\/kiste\.test:\d+\/setup#[0-9A-Z-]{14}$/);
+  // Many open the address first and paste the link into the same tab: only the fragment changes, nothing reloads.
+  await page.goto("/");
+  await expect(page.getByLabel("Setup code")).toBeVisible();
   await page.goto(link);
   await expect(page).toHaveURL(/\/setup$/);
   await page.getByLabel("Name", { exact: true }).fill("Robin Müller");

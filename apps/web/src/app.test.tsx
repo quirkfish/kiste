@@ -1,5 +1,5 @@
 import { createMemoryHistory, RouterContextProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import i18n from "i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { RouterError } from "@/components/router-error";
@@ -90,6 +90,42 @@ test("setup link: the code comes from the fragment, leaves the address, and is a
   expect(
     calls.filter((c) => c.route === "POST /setup").map((c) => c.headers.get("authorization")),
   ).toEqual(["Bearer OLD0-OLD0-OLD0", "Bearer K7QF-2MXA-9TRW"]);
+});
+
+test("a setup link opened in the tab that already shows the setup is used, also the whole link typed as code", async () => {
+  const calls = fakeServer({
+    loggedIn: false,
+    setupRequired: true,
+    adminToken: "K7QF-2MXA-9TRW",
+  });
+  const router = renderApp("/");
+  await screen.findByRole("heading", { name: "Setup" });
+  type("Setup code", "wrong");
+  type("Name", "Alex");
+  await act(() => router.navigate({ to: "/setup", hash: "OLD0-OLD0-OLD0" }));
+  await waitFor(() => expect(screen.queryByLabelText("Setup code")).toBeNull());
+  type("Password", PASSWORD);
+  type("Repeat password", PASSWORD);
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  await screen.findByRole("alert");
+
+  // What a chat app makes of the link: en dashes instead of hyphens.
+  type("Setup code", "http://192.168.1.5:3000/setup#K7QF\u20132MXA\u20139TRW");
+  fireEvent.click(screen.getByRole("button", { name: "Set up" }));
+  await screen.findByRole("heading", { name: "Start", level: 1 });
+  const sent = calls.filter((c) => c.route === "POST /setup");
+  expect(sent.map((c) => c.headers.get("authorization"))).toEqual([
+    "Bearer OLD0-OLD0-OLD0",
+    "Bearer K7QF-2MXA-9TRW",
+  ]);
+  expect(sent[1]?.body).toMatchObject({ name: "Alex" });
+});
+
+test("the setup link opened again after the setup leads to the start page, not to a login", async () => {
+  fakeServer({ loggedIn: true, setupRequired: false });
+  const router = renderApp("/setup#K7QF-2MXA-9TRW");
+  await screen.findByRole("heading", { name: "Start", level: 1 });
+  expect(router.state.location.href).toBe("/");
 });
 
 test("sign-in accepts the username the way Kiste shows it, with @", async () => {

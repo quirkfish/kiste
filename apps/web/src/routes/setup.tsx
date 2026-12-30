@@ -8,7 +8,7 @@ import { client, meQuery } from "@/api";
 import { AuthPage, Field, FormError, field } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { UsernameField, useUsername } from "@/components/username-field";
-import { rememberSetupCode, setupCodeFromLink } from "@/lib/setup-code";
+import { cleanSetupCode, rememberSetupCode, useSetupLink } from "@/lib/setup-code";
 
 /** Shows the setup code again (docs/operations.md). */
 const SETUP_COMMAND = "docker compose exec kiste node src/setup.ts";
@@ -24,7 +24,11 @@ export const Route = createFileRoute("/setup")({
       throw redirect({ to: "/setup", replace: true });
     }
     const { required } = unwrap(await client.api.GET("/setup"));
-    if (!required) throw redirect({ to: "/login" });
+    if (!required) {
+      rememberSetupCode("");
+      // Not to the login: whoever opens the link again later is often still signed in.
+      throw redirect({ to: "/" });
+    }
   },
   component: SetupPage,
 });
@@ -35,9 +39,18 @@ function SetupPage() {
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [handle, setHandle] = useUsername(name);
-  const [code, setCode] = useState(setupCodeFromLink);
+  const link = useSetupLink();
+  const [usedLink, setUsedLink] = useState(link);
+  const [code, setCode] = useState(link.code);
   // With a link there is nothing to type; if its code turns out wrong, the field appears with the error.
   const [askForCode, setAskForCode] = useState(!code);
+  if (link !== usedLink) {
+    setUsedLink(link);
+    if (link.code) {
+      setCode(link.code);
+      setAskForCode(false);
+    }
+  }
   const setup = useMutation({
     mutationFn: async (form: FormData) => {
       if (field(form, "password") !== field(form, "passwordRepeat")) {
@@ -45,7 +58,7 @@ function SetupPage() {
       }
       return unwrap(
         await client.api.POST("/setup", {
-          headers: { Authorization: `Bearer ${code.trim()}` },
+          headers: { Authorization: `Bearer ${cleanSetupCode(code)}` },
           body: {
             name: name.trim(),
             handle,

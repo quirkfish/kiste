@@ -18,8 +18,10 @@ function readHidden(userId: string) {
 }
 
 /**
- * The first step after the setup (ADR 0038): connect an agent. Only for admins, and only as long as there is no agent at
- * all. If an agent has set Kiste up, it has connected itself and this never appears. "Not now" hides it in this browser.
+ * The first step after the setup (ADR 0038): connect an agent. Only for admins, and only until an agent has been in touch
+ * for the first time. If an agent has set Kiste up, it has connected itself and this never appears. An agent that was
+ * created but never came does not count: whoever closed the dialog too early finds the way back here. "Not now" hides it
+ * in this browser.
  */
 export function ConnectCard() {
   const me = useQuery(meQuery).data;
@@ -32,7 +34,9 @@ function Card({ userId }: { userId: string }) {
   const [hidden, setHidden] = useState(() => readHidden(userId));
   // The dialog creates the agent and then still shows its token: the card with the dialog has to stay until it closes.
   const [connecting, setConnecting] = useState(false);
-  if (!connecting && (hidden || agents.data?.length !== 0)) return null;
+  const offered = agents.data?.every((agent) => !agent.lastActiveAt) && !hidden;
+  if (!connecting && !offered) return null;
+  const silent = agents.data?.find((agent) => !agent.disabledAt);
 
   return (
     <section
@@ -42,7 +46,9 @@ function Card({ userId }: { userId: string }) {
       <h2 id="start-connect" className="font-bold font-heading text-lg">
         {t("start.connect.title")}
       </h2>
-      <p className="max-w-prose text-muted-foreground text-sm">{t("start.connect.text")}</p>
+      <p className="max-w-prose text-muted-foreground text-sm">
+        {silent ? t("start.connect.silent", { name: silent.name }) : t("start.connect.text")}
+      </p>
       <div className="flex flex-wrap gap-2">
         <ConnectDialog onOpenChange={setConnecting}>
           <Button>

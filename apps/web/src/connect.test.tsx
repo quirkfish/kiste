@@ -1,11 +1,12 @@
 // Connecting an agent (ADR 0038): the card on the start page and the dialog that hands the agent a finished text.
-import type { ApiToken } from "@quirkfish/kiste-api";
+import type { Agent, ApiToken } from "@quirkfish/kiste-api";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import { agent, fakeServer, renderApp, secretOf, type } from "./test-utils";
 
 const YEAR = 365 * 24 * 60 * 60 * 1000;
 const CLAUDE = agent("claude-code", { name: "Claude Code" });
+const ACTIVE = { ...CLAUDE, lastActiveAt: new Date().toISOString() };
 
 afterEach(() => {
   cleanup();
@@ -24,11 +25,6 @@ test("start page: one text connects Claude Code; the dialog sees the first conta
   const { queryClient } = renderApp("/").options.context;
 
   await open();
-  await waitFor(() =>
-    expect((dialog().getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    ),
-  );
   next();
 
   await screen.findByRole("dialog", { name: "Give this text to Claude Code" });
@@ -57,13 +53,55 @@ test("start page: one text connects Claude Code; the dialog sees the first conta
     );
   });
   expect(await dialog().findByText("Claude Code is connected")).toBeTruthy();
+  expect(dialog().getByText(/^Start a new session in Claude Code/)).toBeTruthy();
+  act(() => {
+    queryClient.setQueryData<Agent[]>(["agents", "list"], [ACTIVE]);
+  });
   fireEvent.click(dialog().getByRole("button", { name: "Done" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(card()).toBeNull();
 });
 
-test("the card is only for admins without any agent, and “Not now” hides it for good", async () => {
-  fakeServer({ loggedIn: true, agents: [CLAUDE] });
+test("closed before the agent got in touch: the card stays, names the agent and connects it again", async () => {
+  const calls = fakeServer({ loggedIn: true, agents: [] });
+  renderApp("/");
+  await open();
+  fireEvent.click(dialog().getByRole("radio", { name: "Codex" }));
+  next();
+  await screen.findByRole("dialog", { name: "Give this text to Codex" });
+  fireEvent.click(dialog().getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(await screen.findByText(/^Codex has access but has not been in touch yet/)).toBeTruthy();
+  await open();
+  fireEvent.click(dialog().getByRole("radio", { name: "Codex" }));
+  next();
+  await screen.findByRole("dialog", { name: "Give this text to Codex" });
+  expect(calls.filter((c) => c.route === "POST /agents")).toHaveLength(1);
+});
+
+test("an attempt that fails halfway can be repeated and continues with the agent it created", async () => {
+  let down = true;
+  const calls = fakeServer({
+    loggedIn: true,
+    agents: [],
+    intercept: ({ route }) =>
+      down && (route === "GET /agents" || route.endsWith("/tokens")) ? "fail" : undefined,
+  });
+  renderApp("/tokens");
+  await open();
+  // The list is not there yet: that must not block the button without a word.
+  next();
+  expect(await dialog().findByRole("alert")).toBeTruthy();
+  expect(calls.some((c) => c.route === "POST /agents")).toBe(false);
+  down = false;
+  next();
+  await screen.findByRole("dialog", { name: "Give this text to Claude Code" });
+  expect(calls.filter((c) => c.route === "POST /agents")).toHaveLength(1);
+});
+
+test("the card is only for admins without a connected agent, and “Not now” hides it for good", async () => {
+  fakeServer({ loggedIn: true, agents: [ACTIVE] });
   renderApp("/");
   await screen.findByText("No projects yet");
   await waitFor(() => expect(card()).toBeNull());
@@ -93,6 +131,7 @@ test("an agent that exists gets another access; Codex gets its config section, o
   expect(await dialog().findByText(/“Claude Code” already exists/)).toBeTruthy();
   next();
   await screen.findByRole("dialog", { name: "Give this text to Claude Code" });
+  expect(dialog().getByText(/run this first: claude mcp remove --scope user kiste/)).toBeTruthy();
   expect(calls.some((c) => c.route === "POST /agents")).toBe(false);
   expect(calls.some((c) => c.route === `POST /agents/${CLAUDE.id}/tokens`)).toBe(true);
   fireEvent.click(dialog().getByRole("button", { name: "Close" }));

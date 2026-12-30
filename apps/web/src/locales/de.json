@@ -32,6 +32,7 @@
     "connect": {
       "title": "Verbinde deinen Agenten",
       "text": "Kiste ist bereit. Verbinde als Nächstes Claude Code, Codex oder einen anderen KI-Agenten: Er legt seine Bilder, Modelle und Sounds hier ab, und du sagst ihm, was passt und was nicht.",
+      "silent": "{{name}} hat Zugang, hat sich aber noch nicht gemeldet. Starte den Agenten neu oder beginne eine neue Sitzung. Hilft das nicht, verbinde ihn noch einmal.",
       "hide": "Jetzt nicht"
     },
     "noProjects": {
@@ -1662,7 +1663,7 @@
     "title": "Einrichtung",
     "intro": "Lege dein Konto an. Du wirst Admin dieser Kiste.",
     "code": "Setup-Code",
-    "codeHint": "Dieser Befehl zeigt ihn auf dem Server: {{command}}. Hast du KISTE_ADMIN_TOKEN gesetzt, geht auch das.",
+    "codeHint": "Er steht im Log des Kiste-Containers. Oder du zeigst ihn im Ordner der docker-compose.yml mit diesem Befehl an: {{command}}. Du kannst auch den ganzen Setup-Link einfügen. Hast du KISTE_ADMIN_TOKEN gesetzt, trage das ein.",
     "submit": "Einrichten",
     "errors": {
       "unauthorized": "Dieser Setup-Code stimmt nicht. Sieh auf dem Server noch einmal nach und trage ihn hier ein."
@@ -1874,19 +1875,21 @@
       "title": "Gib {{name}} diesen Text",
       "description": "Füge ihn in {{name}} als normale Nachricht ein. Fragt der Agent, ob er etwas ausführen oder ändern darf, stimme zu.",
       "copy": "Text kopieren",
-      "once": "Der Text enthält den Zugang für genau diesen Agenten. Kiste zeigt ihn nur jetzt; geht er verloren, verbinde den Agenten einfach noch einmal.",
+      "once": "Der Text enthält den Zugang für genau diesen Agenten. Kiste zeigt ihn nur jetzt; geht er verloren, verbinde den Agenten einfach noch einmal, auf der Startseite oder unter Verwaltung → Agenten.",
       "localhost": "Du hast Kiste als localhost geöffnet, das funktioniert deshalb nur für einen Agenten auf diesem Rechner. Für einen auf einem anderen Rechner öffne Kiste zuerst unter seiner Netzwerkadresse und verbinde den Agenten dort.",
       "self": "Lieber selbst im Terminal?",
-      "copyCommand": "Befehl kopieren"
+      "copyCommand": "Befehl kopieren",
+      "replace": "Falls es „kiste“ schon gibt, führe zuerst das aus: {{command}}"
     },
     "status": {
       "waiting": "Warte darauf, dass sich {{name}} meldet …",
       "waitingHint": "Das ändert sich von selbst. Manche Agenten melden sich erst nach einem Neustart; so lange kannst du dieses Fenster schließen.",
       "connected": "{{name}} ist verbunden",
-      "connectedHint": "Starte in {{name}} eine neue Sitzung, damit der Agent Kiste findet. Bitte ihn dann zum Beispiel: „Leg in Kiste ein Projekt für mein Spiel an und lade das Logo hoch.“"
+      "connectedHint": "Starte in {{name}} eine neue Sitzung, damit der Agent Kiste findet. Bitte ihn dann zum Beispiel: „Leg in Kiste ein Projekt für mein Spiel an und lade das Logo hoch.“",
+      "connectedHintOther": "Du kannst ihn jetzt zum Beispiel bitten: „Leg in Kiste ein Projekt für mein Spiel an und lade das Logo hoch.“ Kennt er Kiste noch nicht, starte ihn neu."
     },
     "prompt": {
-      "claude": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Führe den folgenden Befehl aus. Er trägt den MCP-Server „kiste“ für alle meine Projekte ein; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nFalls es „kiste“ schon gibt, entferne den Eintrag vorher mit: claude mcp remove --scope user kiste\nPrüfe danach die Verbindung mit: claude mcp list\nSteht sie, sag mir, dass ich eine neue Sitzung starten soll, denn erst dann kannst du Kiste benutzen.",
+      "claude": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Führe den folgenden Befehl aus. Er trägt den MCP-Server „kiste“ für alle meine Projekte ein; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nFalls es „kiste“ schon gibt, entferne den Eintrag vorher mit: claude mcp remove --scope user kiste\nFindest du den Befehl „claude“ nicht, nimm stattdessen das Programm in $CLAUDE_CODE_EXECPATH.\nPrüfe danach die Verbindung mit: claude mcp list\nSteht sie, sag mir, dass ich eine neue Sitzung starten soll, denn erst dann kannst du Kiste benutzen.",
       "codex": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Trage den folgenden Abschnitt in ~/.codex/config.toml ein oder ersetze den gleichnamigen Abschnitt, falls es ihn schon gibt. Er richtet den MCP-Server „kiste“ ein; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nSag mir danach, dass ich dich neu starten soll, denn erst dann kannst du Kiste benutzen.",
       "other": "Verbinde dich mit Kiste, meinem Server zum Prüfen von Assets. Trage den folgenden MCP-Server in deine Konfiguration ein, und zwar für alle meine Projekte und nicht nur für dieses. Er besteht aus Name, Adresse und Header; das Zugriffstoken darin wurde für dich erstellt.\n\n{{setup}}\n\nSag mir danach, was ich tun muss, damit du ihn benutzen kannst, zum Beispiel dich neu starten."
     },

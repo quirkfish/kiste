@@ -2,7 +2,7 @@ import { AGENT_TOKEN_SCOPES, NAME_MAX_LENGTH, suggestHandle } from "@kiste/core"
 import { type Agent, unwrap } from "@quirkfish/kiste-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, LoaderCircleIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AGENTS_KEY, agentsQuery, agentTokensQuery, client, TOKENS_KEY } from "@/api";
 import { CopyButton } from "@/components/copy-button";
@@ -18,7 +18,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { CLIENT_NAMES, CONNECT_CLIENTS, type ConnectClient, connectSetup } from "@/lib/connect";
+import {
+  CLAUDE_REMOVE,
+  CLIENT_NAMES,
+  CONNECT_CLIENTS,
+  type ConnectClient,
+  connectSetup,
+} from "@/lib/connect";
 import { useFocusOnMount } from "@/lib/hooks";
 import { linkWarnings } from "@/lib/links";
 import { NEVER_PAUSE } from "@/lib/mutation-mode";
@@ -111,8 +117,10 @@ function ChooseAgent({
       onPendingChange(true);
       const signal = AbortSignal.timeout(TOKEN_CREATE_TIMEOUT_MS);
       try {
+        // Asked anew instead of relying on `existing`: an attempt that failed halfway may have created the agent.
+        const { items } = unwrap(await client.api.GET("/agents", { signal }));
         const agent =
-          existing ??
+          items.find((item) => item.handle === handle) ??
           unwrap(await client.api.POST("/agents", { body: { handle, name: name.trim() }, signal }));
         const { id: tokenId, token } = unwrap(
           await client.api.POST("/agents/{id}/tokens", {
@@ -136,12 +144,11 @@ function ChooseAgent({
         onPendingChange(false);
       }
     },
-    // Also after an error: the agent may exist already, and the next attempt then continues with it.
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: AGENTS_KEY }),
-        queryClient.invalidateQueries({ queryKey: TOKENS_KEY }),
-      ]),
+    // Also after an error, the agent may exist already. Not awaited: while the server hangs, so would the error message.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: AGENTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: TOKENS_KEY });
+    },
   });
 
   return (
@@ -198,7 +205,7 @@ function ChooseAgent({
               {t("common.cancel")}
             </Button>
           </DialogClose>
-          <Button type="submit" disabled={connect.isPending || !agents.isSuccess}>
+          <Button type="submit" disabled={connect.isPending}>
             {t("connect.next")}
           </Button>
         </DialogFooter>
@@ -215,6 +222,7 @@ function Instructions({
   onDone,
 }: Connection & { onDone: () => void }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const heading = useRef<HTMLDivElement>(null);
   useFocusOnMount(true, heading);
   // The address this page was opened at: the agent usually runs on the same computer as the browser.
@@ -226,6 +234,13 @@ function Instructions({
     refetchInterval: (query) =>
       query.state.data?.find((item) => item.id === tokenId)?.lastUsedAt ? false : POLL_MS,
   }).data?.find((item) => item.id === tokenId)?.lastUsedAt;
+  // The lists behind the dialog say when the agent was last active.
+  useEffect(() => {
+    if (connected) void queryClient.invalidateQueries({ queryKey: AGENTS_KEY });
+  }, [connected, queryClient]);
+  // Claude Code gets in touch while it connects and needs a new session; the others only come after their restart.
+  const connectedHint =
+    kind === "claude" ? "connect.status.connectedHint" : "connect.status.connectedHintOther";
 
   return (
     <>
@@ -262,6 +277,9 @@ function Instructions({
               <div>
                 <CopyButton text={setup} label={t("connect.instructions.copyCommand")} />
               </div>
+              <p className="text-muted-foreground text-xs">
+                {t("connect.instructions.replace", { command: CLAUDE_REMOVE })}
+              </p>
             </div>
           </details>
         )}
@@ -282,7 +300,7 @@ function Instructions({
             })}
           </p>
           <p className="text-muted-foreground">
-            {t(connected ? "connect.status.connectedHint" : "connect.status.waitingHint", {
+            {t(connected ? connectedHint : "connect.status.waitingHint", {
               name: agent.name,
             })}
           </p>
