@@ -220,6 +220,18 @@ describe("session cookie without KISTE_PUBLIC_URL", () => {
     expect([...b.jar.keys()]).toEqual([]);
   });
 
+  test("a Secure cookie that version 0.3 set under the plain name gives way and does not lock out http", async () => {
+    const b = await browser();
+    await b.login("http");
+    const old = b.jar.get("kiste_session");
+    b.jar.set("kiste_session", { value: old?.value ?? "", secure: true });
+    expect(await b.login("https")).toBe(200);
+    expect([...b.jar.keys()]).toEqual(["__Host-kiste_session"]);
+    expect([await b.login("http"), await b.me("http"), await b.me("https")]).toEqual([
+      200, 200, 200,
+    ]);
+  });
+
   test("renewing the session keeps the cookie Secure behind a proxy that does not announce https", async () => {
     const b = await browser();
     await b.login("https");

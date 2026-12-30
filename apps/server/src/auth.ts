@@ -136,14 +136,21 @@ export function sessionCookie(publicUrl: PublicUrl) {
     new URL(publicUrl(c)).protocol === "https:" ||
     getCookie(c, SECURE_SESSION_COOKIE) !== undefined;
   return {
-    set: (c: Context, token: string) =>
-      setCookie(c, secure(c) ? SECURE_SESSION_COOKIE : SESSION_COOKIE, token, {
+    set: (c: Context, token: string) => {
+      const https = secure(c);
+      // The https cookie takes the place of a plain one. Kiste up to 0.3 used the plain name over https too, and such a
+      // `Secure` cookie left behind would keep blocking every sign-in over http.
+      if (https && !getCookie(c, SECURE_SESSION_COOKIE) && getCookie(c, SESSION_COOKIE)) {
+        deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
+      }
+      setCookie(c, https ? SECURE_SESSION_COOKIE : SESSION_COOKIE, token, {
         httpOnly: true,
         sameSite: "Lax",
         path: "/",
-        secure: secure(c),
+        secure: https,
         maxAge: SESSION_TTL_MS / 1000,
-      }),
+      });
+    },
     /** Ends every session this browser sent along and deletes the cookies it lets go of. */
     end: (c: Context, db: Db) => {
       for (const name of [SECURE_SESSION_COOKIE, SESSION_COOKIE]) {
