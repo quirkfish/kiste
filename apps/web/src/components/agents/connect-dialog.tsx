@@ -264,7 +264,7 @@ function Instructions({
         </DialogHeader>
       </div>
       <div className="grid min-w-0 gap-2">
-        <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-secondary p-3 text-xs select-all">
+        <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-secondary p-3 text-xs select-all">
           <code>{prompt}</code>
         </pre>
         <div>

@@ -1879,7 +1879,7 @@
       "localhost": "You opened Kiste as localhost, so this works only for an agent on this computer. For one on another computer, open Kiste at its network address first and connect the agent there.",
       "self": "Rather do it yourself in a terminal?",
       "copyCommand": "Copy command",
-      "replace": "If “kiste” already exists, run this first: {{command}}"
+      "replace": "If you have a “kiste” already and it belongs to another Kiste, write another name into the command, for example “kiste-2”. If it is an old access to this one, run this first: {{command}}"
     },
     "status": {
       "waiting": "Waiting for {{name}} to get in touch …",
@@ -1889,9 +1889,9 @@
       "connectedHintOther": "You can ask it now, for example: “Create a project for my game in Kiste and put the logo there.” If it does not know Kiste yet, restart it."
     },
     "prompt": {
-      "claude": "Connect yourself to Kiste, my server for reviewing assets. Run the following command. It adds the MCP server “kiste” for all my projects; the access token in it was created for you.\n\n{{setup}}\n\nIf “kiste” already exists, remove it first with: claude mcp remove --scope user kiste\nIf the command “claude” is not found, run the program in $CLAUDE_CODE_EXECPATH instead.\nThen check the connection with: claude mcp list\nOnce it is connected, tell me to start a new session, because you can use Kiste only from then on.",
-      "codex": "Connect yourself to Kiste, my server for reviewing assets. Add the following section to ~/.codex/config.toml, or replace the section of that name if there is one. It adds the MCP server “kiste”; the access token in it was created for you.\n\n{{setup}}\n\nThen tell me to restart you, because you can use Kiste only from then on.",
-      "other": "Connect yourself to Kiste, my server for reviewing assets. Add the following MCP server to your configuration, for all my projects and not only for this one. It consists of name, address and header; the access token in it was created for you.\n\n{{setup}}\n\nThen tell me what I have to do so that you can use it, for example restart you."
+      "claude": "Connect yourself to Kiste, my server for reviewing assets. Run the following command. It adds the MCP server “kiste” for all my projects; the access token in it was created for you.\n\n{{setup}}\n\nIf claude mcp list shows a “kiste” already, look at its address. If it is the same one, remove the entry first with: claude mcp remove --scope user kiste\nIf it is another address, the entry may belong to another Kiste that I still use: do not remove it, ask me first. If I want to keep it, write another name into the command, for example kiste-2.\nIf the command “claude” is not found, run the program in $CLAUDE_CODE_EXECPATH instead.\nThen check the connection with: claude mcp list\nOnce it is connected, tell me to start a new session, because you can use Kiste only from then on.",
+      "codex": "Connect yourself to Kiste, my server for reviewing assets. Add the following section to ~/.codex/config.toml. It adds the MCP server “kiste”; the access token in it was created for you.\n\n{{setup}}\n\nIf there is a section of that name already, look at its address. If it is the same one, replace the section. If it is another address, the section may belong to another Kiste that I still use: do not touch it, ask me first. If I want to keep it, give the new section another name, for example [mcp_servers.kiste-2].\nThen tell me to restart you, because you can use Kiste only from then on.",
+      "other": "Connect yourself to Kiste, my server for reviewing assets. Add the following MCP server to your configuration, for all my projects and not only for this one. It consists of name, address and header; the access token in it was created for you.\n\n{{setup}}\n\nIf you have a “kiste” at another address already, it may belong to another Kiste that I still use: do not remove it, ask me first. If I want to keep it, give the new one another name, for example kiste-2.\nThen tell me what I have to do so that you can use it, for example restart you."
     },
     "errors": {
       "no_username": "No username can be made from this name. Use Latin letters or digits, and not a reserved word such as “admin”.",

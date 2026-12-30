@@ -131,7 +131,10 @@ test("an agent that exists gets another access; Codex gets its config section, o
   expect(await dialog().findByText(/“Claude Code” already exists/)).toBeTruthy();
   next();
   await screen.findByRole("dialog", { name: "Give this text to Claude Code" });
-  expect(dialog().getByText(/run this first: claude mcp remove --scope user kiste/)).toBeTruthy();
+  expect(dialog().getByText(/run this first: claude mcp remove --scope user kiste$/)).toBeTruthy();
+  // An entry of the same name may lead to another Kiste: the agent must not remove that connection on its own.
+  const askFirst = /another Kiste that I still use: do not (remove|touch) it, ask me first/;
+  expect(prompt()).toMatch(askFirst);
   expect(calls.some((c) => c.route === "POST /agents")).toBe(false);
   expect(calls.some((c) => c.route === `POST /agents/${CLAUDE.id}/tokens`)).toBe(true);
   fireEvent.click(dialog().getByRole("button", { name: "Close" }));
@@ -144,6 +147,7 @@ test("an agent that exists gets another access; Codex gets its config section, o
   expect(prompt()).toContain(
     `[mcp_servers.kiste]\nurl = "${location.origin}/mcp"\nhttp_headers = { "Authorization" = "Bearer ${secretOf(2)}" }`,
   );
+  expect(prompt()).toMatch(askFirst);
   fireEvent.click(dialog().getByRole("button", { name: "Close" }));
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -159,6 +163,7 @@ test("an agent that exists gets another access; Codex gets its config section, o
   expect(prompt()).toContain(
     `${location.origin}/mcp (Streamable HTTP)\nAuthorization: Bearer ${secretOf(3)}`,
   );
+  expect(prompt()).toMatch(askFirst);
 });
 
 test("“My tokens” sends admins to the agent dialog and tells members whom to ask", async () => {
