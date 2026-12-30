@@ -47,7 +47,7 @@ You need Docker with Compose (or Podman with `podman compose`). The image [`ghcr
    curl -fsSLO https://raw.githubusercontent.com/quirkfish/kiste/main/docker-compose.yml   # Windows PowerShell: curl.exe
    ```
 
-2. **Kiste on a NAS or home server?** So that your other devices reach it, create a file `.env` next to it with this line. Skip this if you only use Kiste on the computer it runs on.
+2. **Kiste on a NAS or home server?** So that your other devices reach it, create a file `.env` next to it with this line. Skip this if you only use Kiste on the computer it runs on. (Podman on Windows ignores it: it opens ports for that computer only.)
 
    ```bash
    KISTE_BIND=0.0.0.0
@@ -84,7 +84,7 @@ There is nothing else to configure: Kiste works at whatever address you open it.
 
 ## Connecting an agent
 
-In Kiste: Administration → Agents → **Connect agent**. For Claude Code, the text you get contains this command:
+In Kiste: Administration → Agents → **Connect agent**. For Claude Code, the text you get contains this command (if you use two Kistes, give the second one another name than `kiste`):
 
 ```bash
 claude mcp add --transport http --scope user kiste http://localhost:3000/mcp --header "Authorization: Bearer <TOKEN>"

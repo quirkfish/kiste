@@ -137,7 +137,7 @@ kiste comment --resolve <id> --fixed-in 3
 
 ## MCP
 
-Kiste is an MCP server (Streamable HTTP) at `<address of your Kiste>/mcp`. The easiest way in is **Connect agent** (Administration → Agents, or the start page until an agent has been in touch, [ADR 0038](decisions/0038-setup-and-connecting-an-agent.md)): choose Claude Code, Codex or another agent and give it the text Kiste shows. The dialog creates the agent and its token (`read`, `write` and `comment`, all projects, valid for a year) and shows when the agent has been in touch. By hand, with Claude Code:
+Kiste is an MCP server (Streamable HTTP) at `<address of your Kiste>/mcp`. The easiest way in is **Connect agent** (Administration → Agents, or the start page until an agent has been in touch, [ADR 0038](decisions/0038-setup-and-connecting-an-agent.md)): choose Claude Code, Codex or another agent and give it the text Kiste shows. The dialog creates the agent and its token (`read`, `write` and `comment`, all projects, valid for a year) and shows when the agent has been in touch. The text tells the agent to leave a connection named `kiste` to another Kiste alone unless you say otherwise; two of them need two names. By hand, with Claude Code:
 
 ```bash
 claude mcp add --transport http --scope user kiste http://localhost:3000/mcp --header "Authorization: Bearer <TOKEN>"
